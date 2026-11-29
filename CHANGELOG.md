@@ -4,6 +4,17 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- `pnpm check:diagrams` checks the hand-drawn draw.io diagrams (#624). It runs in `pnpm check`
+  and in the Repository checks CI job, and fails when a `*.drawio.svg` does not open (not
+  well-formed, no `<mxfile>` with a `<diagram>` page in its SVG `content` attribute, a page whose
+  inline or compressed model does not decode, or nothing drawn), when no Markdown file outside
+  `docs/diagrams/` links to it with a relative link or image, or when a Markdown link points at a
+  `.drawio.svg` that does not exist. It does not check that a diagram is accurate: `AGENTS.md`
+  adds the review rule that a change to how the layers communicate updates the layers diagram in
+  the same pull request. See
+  [Diagrams](docs/diagrams/README.md#keeping-the-diagrams-accurate). No stored format, API or
+  dependency changes.
+
 - Windows launcher cold starts follow the configured startup timeout
   ([ADR-0092](docs/decisions/ADR-0092-configured-windows-helper-allowance.md)): the enrollment
   and initial ownership checks each allow `max(15, StartupTimeoutSeconds)` seconds, 60 in the

@@ -80,4 +80,11 @@ All six diagrams use the same visual language, so a colour or line style means t
 ## Keeping the diagrams accurate
 
 <!-- diagram-accuracy:start -->
+
+The diagrams are drawn by hand in draw.io and never generated from code, so they stay accurate only when the changes that affect them update them.
+
+- **Review rule.** A change to how the layers communicate (a new app or package, a changed dependency direction, a new protocol, transport or process boundary) updates [the layers diagram](02-layers.drawio.svg) in the same pull request. A change that alters what another diagram shows updates that diagram; the **Update it when** line in its section says which changes those are. Reviewers hold pull requests to this rule, which [AGENTS.md](../../AGENTS.md) also states.
+- **Owner approval.** The owner sees and approves every diagram before [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624) can close (owner requirement, 2026-11-28). Opposite-family review and a passing CI run are not enough on their own.
+- **`pnpm check:diagrams`** runs in `pnpm check` and in the Repository checks CI job. It fails when a `.drawio.svg` does not open as a draw.io diagram (it is not well-formed, its SVG embeds no diagram in a `content` attribute, a page does not decode, or nothing is drawn), when no Markdown file outside `docs/diagrams/` links to it or embeds it with a relative link, or when a Markdown link points at a `.drawio.svg` that does not exist. Links from this index do not count. The check does not compare a diagram with the code, check its layout or check the conventions above; the review rule covers that.
+
 <!-- diagram-accuracy:end -->

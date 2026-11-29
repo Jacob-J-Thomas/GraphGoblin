@@ -88,7 +88,7 @@ scripts/    install scripts
 docs/       design, ADRs, research, user guide
 ```
 
-Start with [docs/README.md](docs/README.md) for the design. Layer rules are enforced by `pnpm check:layers` and `pnpm check:deps`. Every package must keep unit-test coverage above 90% of lines and branches; `pnpm test:coverage` fails otherwise.
+Start with [docs/README.md](docs/README.md) for the design; [docs/diagrams/](docs/diagrams/README.md) has one-page diagrams of the system, its layers and its main flows. Layer rules are enforced by `pnpm check:layers` and `pnpm check:deps`. Every package must keep unit-test coverage above 90% of lines and branches; `pnpm test:coverage` fails otherwise.
 
 ## Development
 
