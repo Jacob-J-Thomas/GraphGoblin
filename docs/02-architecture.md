@@ -34,6 +34,8 @@ For a source-referenced snapshot of the code as it stands at `c379f80`, includin
 
 The packages and apps, the layer rules on their imports, the engine ports with what implements them, and the run-time paths between the apps ([reading notes](diagrams/README.md#2-layers-and-how-they-communicate)).
 
+**Current implementation note (2026-11-28).** Some passages in this document predate the code the diagrams show and are left for the documentation refresh in [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625). The Stack table calls Codex the only harness, but Codex, Claude Code and Ollama are all wired (`apps/api/src/container.ts`), and it lists OpenTelemetry, which is not implemented. The package layout describes `adapter-jev` as a `DeciderPort` (it implements `ClassifierPort`), calls `adapter-codex` an optional install, names a `SignalPort` that does not exist, and omits the `claude` and `ollama` infrastructure folders and `apps/windows-launcher`. The ports table lists only `adapter-codex` for `HarnessPort`, places `ClassifierRegistryPort` in the adapters (it is `apps/api/src/classifier-registry.ts`), and omits `TriggerAdmissionPort` and `ModelCatalogPort`.
+
 Layers are the unit of design; packages are the unit of distribution. A package exists only at a genuine boundary: a different runtime (browser versus Node), reuse by several apps, or an optional or licence-sensitive dependency. Inside a package, layers are folders, and folder rules are enforced by lint and dependency-cruiser rather than by manifests. See ADR-0014.
 
 A package may only import packages its manifest declares, `pnpm check:layers` enforces direction between packages, and each package exposes a deliberate public surface through its `exports` map. Dev dependencies are exempt from the layer rules so a lower layer can test itself against a higher one; production, peer, and optional dependencies are what the rules constrain.
@@ -118,6 +120,8 @@ The engine must boot and pass its full test suite with fake implementations of e
 ![System context](diagrams/01-system-context.drawio.svg)
 
 One installation on one machine: who calls the gateway, the GraphGoblin processes, and every outside system the gateway calls, with transports ([reading notes](diagrams/README.md#1-system-context)).
+
+**Current implementation note (2026-11-28).** The text diagram below predates the current code: it shows Codex as the only harness and a separate signal bus, while inputs and signals go through the `RunManager`. The diagram above shows the current callers and outside systems. The text is left for [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625).
 
 ### 1.0: one process on a laptop (Decided)
 
