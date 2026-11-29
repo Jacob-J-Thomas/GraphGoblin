@@ -51,9 +51,9 @@ All six diagrams use the same visual language, so a colour or line style means t
 
 <!-- diagram-01:start -->
 
-![System context: agents, the owner, paired devices and inbound callers on the left reach the GraphGoblin gateway on this machine; the gateway spawns the Codex and Claude Code CLIs, scripts and whisper-cli, calls Ollama, classifier services and your HTTP endpoints, and keeps everything in the data directory](01-system-context.drawio.svg)
+![System context: agents, the owner, paired devices and inbound callers on the left reach the GraphGoblin gateway on this machine; the gateway spawns the Codex and Claude Code CLIs, scripts and whisper-cli, calls Ollama, classifier services and your HTTP endpoints, writes to your folders, and keeps its default owned data in the data directory](01-system-context.drawio.svg)
 
-Read it from left to right. Everything that calls GraphGoblin is on the left, the GraphGoblin processes on this machine are inside the dashed boundary, and everything the gateway calls is on the right, with the transport on each arrow. Agents are the main users and reach GraphGoblin through the MCP server; the owner watches and makes small changes in the web app. The Codex and Claude Code CLIs sign in and talk to OpenAI and Anthropic themselves; GraphGoblin only starts them.
+Read it from left to right. Everything that calls GraphGoblin is on the left, the GraphGoblin processes on this machine are inside the dashed boundary, and everything the gateway calls is on the right, with the transport on each arrow. Agents are the main users and reach GraphGoblin through the MCP server; the owner watches and makes small changes in the web app. The Codex and Claude Code CLIs sign in and talk to OpenAI and Anthropic themselves; GraphGoblin only starts them. The data directory holds the default owned data; fixed working directories, absolute file returns and a database chosen with `GG_DB_URL` can live elsewhere.
 
 **Sources**
 
@@ -88,9 +88,9 @@ Each dashed band is a layer from `tooling/layers.json`, with the imports it allo
 
 <!-- diagram-03:start -->
 
-![Run execution: a trigger fires, the run is admitted with its version pinned, queued and executed node by node; handlers return done, park or exit; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
+![Run execution: a trigger fires, the run is admitted with its version pinned, queued and executed node by node; handlers return done, decision, park or exit; finalization can end after execution; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
 
-Follow the numbered steps. A trigger fires (1), the run is admitted with its definition version pinned (2) and queued (3), and the executor runs one node at a time (4, 5). A handler that returns done is recorded and routed to the next node (6), one that parks waits for a timer, input, signal or child (7), and an exit finishes (8) and finalizes the run (9). Every step lands in the event log, which observers follow over SSE; the red strip lists how runs fail and recover.
+Follow the numbered steps. A trigger fires (1), the run is admitted with its definition version pinned (2) and queued (3), and the executor runs one node at a time (4, 5). A handler that returns done or decision is recorded and routed to the next node (6); a wait, heartbeat or subloop parks until its timer, input, signal or child arrives (7) and then returns done. An exit finishes execution (8); finalization (9) starts or continues return delivery, notifies a waiting parent, and marks the run finalized only once all delivery and cleanup have settled, so it can end well after execution. Every step lands in the event log, which observers follow over SSE; the red strip lists how runs fail and recover.
 
 **Sources**
 
