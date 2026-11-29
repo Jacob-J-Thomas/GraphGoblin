@@ -6,6 +6,8 @@
 
 How a run is admitted, executed node by node, recorded, observed and recovered ([reading notes](diagrams/README.md#3-how-a-run-executes)).
 
+**Current implementation note (2026-11-28).** Some passages below predate the current engine and are left for the documentation refresh in [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625). The event log is not the only persistence: the runs row, harness sessions, timers and admission receipts are written separately. The node handler contract lists a `loop-back` result and omits `decision`; `packages/engine/src/handler.ts` has `done`, `decision`, `park` and `exit`. The run lifecycle also allows pause from `queued` and failure from any active status, resuming a paused run appends `run.resumed` before its status, and there is no separate signal registration. Crash recovery enumerates `listRecoveryCandidates`, not `listUnfinalized`, and also appends `run.started` with a higher attempt. On cancellation, run finalization drops the timers, not the wait and heartbeat handlers. Return payloads are not offloaded to artifacts (`run.finished.resultRef` has no producer). `RunManager.withAdmission` has no production caller.
+
 The engine is a small interpreter over a loop version. It walks the graph with one active token, calls a node handler per node, applies the returned patch to the context thread, follows the returned route, and appends everything it does to the run's event log. The event log is the only persistence the engine needs. The current thread, the current node, and the run status are projections over it.
 
 The engine is pure TypeScript in `packages/engine`, written against the ports listed in 02, and must pass its full test suite with fake ports.
