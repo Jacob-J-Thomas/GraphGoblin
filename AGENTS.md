@@ -2,6 +2,8 @@
 
 GraphGoblin is a pnpm + Turborepo monorepo in TypeScript. Read `docs/README.md` first; `docs/12-implementation-plan.md` says what is being built now and `docs/decisions/` records settled decisions.
 
+`docs/diagrams/README.md` indexes one-page draw.io diagrams of the system and what it talks to, the layers and how they communicate, run execution, the harness integrations, installation and launch, and the delivery flow.
+
 ## Layout
 
 - `packages/contracts` - Zod schemas and types. Depends on zod only.
@@ -27,6 +29,7 @@ Node 22 LTS is the supported runtime; installation, development and gates need N
 - Only permissive licences (MIT, Apache-2.0, BSD, ISC). `pnpm check:licenses` enforces the allowlist in `tooling/license-allowlist.json`; add a line to `docs/research/licenses.md` for every new dependency.
 - Relative imports use explicit `.js` extensions (NodeNext). Zod 4: use `.prefault({})` for object defaults whose fields have defaults.
 - Keep docs in sync: a behaviour change updates the relevant numbered doc; a decision change adds an ADR.
+- Keep the diagrams in sync too. A change to how the layers communicate (a new app or package, a changed dependency direction, a new protocol, transport or process boundary) updates `docs/diagrams/02-layers.drawio.svg` in the same pull request, and a change that alters what another diagram shows updates that diagram (each diagram's section in `docs/diagrams/README.md` says when). Diagrams are drawn by hand in draw.io, not generated. `pnpm check:diagrams` checks that every diagram opens and is linked from a doc, not that it is accurate. The owner approves every new or changed diagram.
 - Clean design over backward compatibility, until the owner says otherwise (2026-10-04): the product is not released and has no production users. Do not build compatibility schemas, deprecated input paths, tolerant parsing of old data shapes, or dual code paths. Change the contract to its clean shape. A schema change within the current format is an ordinary Drizzle migration that keeps existing data; Drizzle migrations are for schema changes only. Stored content that a change makes invalid is never rewritten by migration code: the CHANGELOG upgrade note says which stored values to correct and how (for example the SQL), and the orchestrator corrects the owner's store by hand (ADR-0062). A change of the stored, export or device-draft format moves the current format and refuses older data clearly, with no converter, and the owner resets with `--reset` (ADR-0042); say so, and what exports or clients must change, in the CHANGELOG upgrade notes.
 - Before picking up a GitHub issue, read `docs/15-issue-workflow.md` for its gate, routing, and delivery rules.
 - Commits carry no assistant attribution of any kind.

@@ -13,6 +13,7 @@ GraphGoblin is built for AI engineers. AI-driven development lifecycle (AIDLC) p
 | -   | [User guide](guide/README.md)                                | Install locally, build loops, run and observe, configure triggers and integrations                              |
 | 01  | [Vision and scope](01-vision-and-scope.md)                   | Purpose, target users, mental model, principles, 1.0 scope, post-1.0 roadmap                                    |
 | 02  | [Architecture](02-architecture.md)                           | Stack, layering, package layout, ports, process topology, cross-cutting concerns                                |
+| -   | [Diagrams](diagrams/README.md)                               | Six draw.io diagrams: system context, layers, run execution, harnesses, install and launch, AIDLC delivery      |
 | -   | [Architecture snapshot](architecture/README.md)              | Structural map of the code at `c379f80`: packages, data, storage, API, web, adapters, triggers, one traced loop |
 | -   | [Debt register](architecture/debt-register.md)               | Technical debt items, reconciled issues, prioritized follow-ups and owner decisions (#163)                      |
 | 03  | [Domain model](03-domain-model.md)                           | Loops, versions, nodes, runs, events, invocations, the context thread                                           |
