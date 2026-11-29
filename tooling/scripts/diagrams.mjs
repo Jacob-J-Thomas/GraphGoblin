@@ -358,6 +358,21 @@ function* walk(node, include, inherited = 1) {
 }
 
 /**
+ * Map each footnote label to the definition GFM selects for it: the first to close, in postorder,
+ * as cmark-gfm collects definitions when it leaves each node. A definition nested inside another
+ * one with the same label therefore wins over it, and one nested inside an earlier definition of
+ * another label wins over a later top-level one. Where a definition sits does not stop it from
+ * rendering: cmark-gfm moves every rendered footnote to the end of the document.
+ * @param {MarkdownNode} node
+ * @param {Map<string, MarkdownNode>} footnotes
+ */
+function selectFootnotes(node, footnotes) {
+  if ('children' in node) for (const child of node.children) selectFootnotes(child, footnotes);
+  if (node.type === 'footnoteDefinition' && !footnotes.has(node.identifier))
+    footnotes.set(node.identifier, node);
+}
+
+/**
  * A tree extension that records every footnote call micromark parses, including a call inside an
  * image description, which the tree flattens into alt text. It runs as the call's `^` marker
  * closes, while the call's footnoteReference node is open; the node's identifier is set after.
@@ -467,12 +482,13 @@ function diagramPath(destination) {
  * them. A link counts where it renders an `<a href>` or `<img src>`: an inline link or image; a
  * full, collapsed or shortcut reference, through the first definition of its label; or an
  * `<img src>` or `<a href>` in raw HTML, which parse5 parses. Links in a footnote count only when
- * the footnote renders: it is the first definition of its label and a call to it was parsed.
- * Nothing in code, HTML comments, raw HTML text or attributes, an image's description (which
- * renders as alt text), an unused definition or a footnote that does not render counts. Destinations are taken as rendered, with escapes and character references
+ * the footnote renders: it is the definition GFM selects for its label and a call to it was parsed
+ * (see selectFootnotes). Nothing in code, HTML comments, raw HTML text or attributes, an image's
+ * description (which renders as alt text), an unused definition or a footnote that does not
+ * render counts. Destinations are taken as rendered, with escapes and character references
  * decoded. GitHub renders with cmark-gfm, which decodes character references before backslash
  * escapes, so an escaped `\&` followed by a reference is the one known destination it reads
- * differently.
+ * differently. References are returned in line order.
  * @param {string} markdown
  * @returns {DiagramReference[]}
  */
@@ -484,19 +500,17 @@ export function diagramReferences(markdown) {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown(), footnoteCalls(calls)],
   });
+  // Ordinary reference definitions: the first in the document wins, wherever it is.
   /** @type {Map<string, string>} */
   const definitions = new Map();
-  /** @type {Map<string, MarkdownNode>} */
-  const footnotes = new Map();
-  for (const [node] of walk(tree, () => true)) {
+  for (const [node] of walk(tree, () => true))
     if (node.type === 'definition' && !definitions.has(node.identifier))
       definitions.set(node.identifier, node.url);
-    else if (node.type === 'footnoteDefinition' && !footnotes.has(node.identifier))
-      footnotes.set(node.identifier, node);
-  }
-  // As cmark-gfm renders footnotes: the first definition of a label renders when a call to it was
-  // parsed anywhere, even in an image description or in a footnote that does not render itself.
-  // An unused footnote and a later definition of the same label render nothing.
+  /** @type {Map<string, MarkdownNode>} */
+  const footnotes = new Map();
+  selectFootnotes(tree, footnotes);
+  // A selected footnote renders, once, when a call to its label was parsed anywhere, even in an
+  // image description or in a footnote that does not render itself.
   const rendered = new Set(calls.map((call) => footnotes.get(call.identifier)));
   /** @type {DiagramReference[]} */
   const references = [];
@@ -506,16 +520,22 @@ export function diagramReferences(markdown) {
     if (path !== undefined) references.push({ line, target, path });
   };
   /** @param {MarkdownNode} node */
-  const renders = (node) => node.type !== 'footnoteDefinition' || rendered.has(node);
-  for (const [node, line] of walk(tree, renders)) {
-    // micromark forms a reference only for a defined label.
-    if (node.type === 'link' || node.type === 'image') add(line, node.url);
-    else if (node.type === 'linkReference' || node.type === 'imageReference')
-      add(line, /** @type {string} */ (definitions.get(node.identifier)));
-    else if (node.type === 'html')
-      for (const link of htmlLinks(node.value)) add(line + link.line - 1, link.url);
-  }
-  return references;
+  const content = (node) => node.type !== 'footnoteDefinition';
+  // The document without any footnote body, then each rendered footnote's body on its own, without
+  // the footnote definitions nested in it, which render (or not) separately.
+  const bodies = [...rendered].map((footnote) =>
+    walk(/** @type {MarkdownNode} */ (footnote), (node) => node === footnote || content(node)),
+  );
+  for (const nodes of [walk(tree, content), ...bodies])
+    for (const [node, line] of nodes) {
+      // micromark forms a reference only for a defined label.
+      if (node.type === 'link' || node.type === 'image') add(line, node.url);
+      else if (node.type === 'linkReference' || node.type === 'imageReference')
+        add(line, /** @type {string} */ (definitions.get(node.identifier)));
+      else if (node.type === 'html')
+        for (const link of htmlLinks(node.value)) add(line + link.line - 1, link.url);
+    }
+  return references.sort((a, b) => a.line - b.line);
 }
 
 /**
