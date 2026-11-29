@@ -4,14 +4,14 @@ Six one-page draw.io diagrams of GraphGoblin ([#624](https://github.com/Jacob-J-
 
 <!-- diagram-index:start -->
 
-| #   | Diagram                                                    | What it shows                                                                                                    |
-| --- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1   | [System context](01-system-context.drawio.svg)             | GraphGoblin on one machine, the people and agents that use it, and every external system it talks to             |
-| 2   | [Layers](02-layers.drawio.svg)                             | Packages and apps, the layer rules between them, and how the layers communicate                                  |
-| 3   | [Run execution](03-run-execution.drawio.svg)               | How a run is admitted, executed node by node, persisted, observed and recovered                                  |
-| 4   | [Harness integrations](04-harness-integrations.drawio.svg) | How Codex, Claude Code and Ollama are reached for inference, and how the plugins expose GraphGoblin to them      |
-| 5   | [Install and launch](05-install-and-launch.drawio.svg)     | Installation and launch on Windows, macOS and Linux, and the one-instance-per-machine rule                       |
-| 6   | [AIDLC delivery](06-aidlc-delivery.drawio.svg)             | How work moves from an issue through gates, implementation, cross-family review, QA and merge in this repository |
+| #   | Diagram                                                    | What it shows                                                                                                                             |
+| --- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | [System context](01-system-context.drawio.svg)             | GraphGoblin on one machine, the people and agents that use it, and every external system it talks to                                      |
+| 2   | [Layers](02-layers.drawio.svg)                             | Packages and apps, the layer rules between them, and how the layers communicate                                                           |
+| 3   | [Run execution](03-run-execution.drawio.svg)               | How a run is admitted, executed node by node, persisted, observed and recovered                                                           |
+| 4   | [Harness integrations](04-harness-integrations.drawio.svg) | How Codex, Claude Code and Ollama are reached for inference, and how the plugins expose GraphGoblin to them                               |
+| 5   | [Install and launch](05-install-and-launch.drawio.svg)     | Installation and launch on Windows, macOS, Linux and Docker, where the data lives, and what stops two gateways sharing one data directory |
+| 6   | [AIDLC delivery](06-aidlc-delivery.drawio.svg)             | How work moves from an issue through gates, implementation, cross-family review, QA and merge in this repository                          |
 
 <!-- diagram-index:end -->
 
