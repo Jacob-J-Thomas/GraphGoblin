@@ -465,6 +465,47 @@ test('links in a footnote count only when GitHub renders the footnote', () => {
     assert.deepEqual(linesAndPaths(markdown), expected, markdown);
 });
 
+test('GFM selects the footnote definition that closes first, whatever it is nested in', () => {
+  // Astra's fourth-round cases and their variants, each rendered through GitHub's Markdown API.
+  for (const [markdown, expected] of [
+    // A duplicate nested inside the first definition is the one that renders.
+    [
+      'Text[^a]\n\n[^a]: ![Outer](outer.drawio.svg)\n\n    [^a]: ![Inner](inner.drawio.svg)',
+      [[5, 'inner.drawio.svg']],
+    ],
+    [
+      'Text[^a]\n\n[^a]: ![A1](a1.drawio.svg)\n\n    [^b]: x\n\n        [^a]: ![A2](a2.drawio.svg)',
+      [[7, 'a2.drawio.svg']],
+    ],
+    // One nested in an earlier definition of another label wins over a later top-level one.
+    [
+      'Text[^a]\n\n[^x]:\n    [^a]: ![N](n.drawio.svg)\n\n[^a]: ![T](t.drawio.svg)',
+      [[4, 'n.drawio.svg']],
+    ],
+    ['Text[^a]\n\n> [^a]: ![Q](q.drawio.svg)\n\n[^a]: ![T](t.drawio.svg)', [[3, 'q.drawio.svg']]],
+    // A called footnote renders though it sits in an unused or shadowed definition, or a list item.
+    ['Text[^inner]\n\n[^outer]:\n    [^inner]: ![Diagram](x.drawio.svg)', [[4, 'x.drawio.svg']]],
+    [
+      'Text[^a][^inner]\n\n[^a]: plain\n\n[^a]:\n    [^inner]: ![D](x.drawio.svg)',
+      [[6, 'x.drawio.svg']],
+    ],
+    ['- item[^a]\n\n  [^b]:\n      [^a]: ![L](l.drawio.svg)', [[4, 'l.drawio.svg']]],
+    // A rendered body never includes the definitions nested in it: each renders once, if called.
+    [
+      'Text[^outer][^inner]\n\n[^outer]: ![O](o.drawio.svg)\n\n    [^inner]: ![I](i.drawio.svg)',
+      [
+        [3, 'o.drawio.svg'],
+        [5, 'i.drawio.svg'],
+      ],
+    ],
+    [
+      'Text[^outer]\n\n[^outer]: ![O](o.drawio.svg)\n\n    [^inner]: ![I](i.drawio.svg)',
+      [[3, 'o.drawio.svg']],
+    ],
+  ])
+    assert.deepEqual(linesAndPaths(markdown), expected, markdown);
+});
+
 test('quoted multiline definitions and every HTML named character reference are understood', () => {
   // Astra's second-round positives: a definition continued inside its block quote, and a named
   // reference outside the few the scanner used to decode.
@@ -713,6 +754,24 @@ test('a diagram is linked only by a link that renders, and a broken rendered lin
       'README.md:3: links to docs/diagrams/missing.drawio.svg, but docs/diagrams/missing.drawio.svg does not exist',
     ],
   );
+  // Nested footnotes: the selected inner definition's missing target is the broken link, and the
+  // outer definition's diagram, which does not render, stays unlinked.
+  assert.deepEqual(
+    check(
+      'Text[^a]\n\n[^a]: ![Outer](docs/diagrams/a.drawio.svg)\n\n' +
+        '    [^a]: ![Inner](docs/diagrams/missing.drawio.svg)',
+    ),
+    [
+      'README.md:5: links to docs/diagrams/missing.drawio.svg, but docs/diagrams/missing.drawio.svg does not exist',
+      unlinked,
+    ],
+  );
+  // A called footnote nested in an unused or a shadowed definition links its diagram.
+  for (const markdown of [
+    'Text[^inner]\n\n[^outer]:\n    [^inner]: ![Diagram](docs/diagrams/a.drawio.svg)',
+    'Text[^a][^inner]\n\n[^a]: plain\n\n[^a]:\n    [^inner]: ![D](docs/diagrams/a.drawio.svg)',
+  ])
+    assert.deepEqual(check(markdown), [], markdown);
   for (const markdown of [
     '![Diagram](docs/diagrams/a.drawio.svg)',
     '![Diagram][a]\n\n[a]:\n  docs/diagrams/a.drawio.svg',
