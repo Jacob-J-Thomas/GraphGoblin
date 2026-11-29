@@ -37,6 +37,21 @@ const vertex =
 /** draw.io's compressed page form: base64 of raw-deflated, URI-encoded XML. */
 const compress = (xml) => deflateRawSync(Buffer.from(encodeURIComponent(xml))).toString('base64');
 const base64 = (text) => Buffer.from(text).toString('base64');
+const NO_LAYER =
+  'no page draws anything: no vertex or edge belongs, through its parents, to a layer';
+const refusedWith = (file, prefix) =>
+  assert.throws(
+    () => openDiagram(file),
+    (error) => {
+      assert.ok(
+        error.message.startsWith(prefix),
+        `${error.message}\ndoes not start with\n${prefix}`,
+      );
+      return true;
+    },
+  );
+const linesAndPaths = (markdown) =>
+  diagramReferences(markdown).map(({ line, path }) => [line, path]);
 
 test('real draw.io exports open in both the uncompressed and the compressed form', () => {
   // A dashed container, two labelled boxes, a step circle wrapped in a UserObject and an edge.
@@ -58,7 +73,7 @@ test('fixtures draw.io cannot open, or that draw nothing, are refused with the r
       '(unexpected end of file)',
   });
   assert.throws(() => openDiagram(fixture('empty-model')), {
-    message: 'no page draws anything: there is no vertex or edge beyond the root cells',
+    message: `${NO_LAYER} of the root cell`,
   });
 });
 
@@ -115,30 +130,47 @@ test('the SVG root, the embedded mxfile and every page are checked', () => {
   }
 });
 
-test('only vertex and edge cells count as drawn, and empty pages are allowed beside a drawn one', () => {
-  const edge =
-    '<mxCell id="e" edge="1" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>';
-  const wrapped = `<UserObject label="Step" id="u"><mxCell vertex="1" parent="1"/></UserObject>`;
-  const layer = '<mxCell id="2" parent="0"/>';
-  assert.deepEqual(openDiagram(svg(mxfile(page(model(vertex, edge, wrapped))))), {
-    pages: 1,
-    cells: 3,
-  });
+test('a cell is drawn only when its parents reach a layer whose parent is the root cell', () => {
+  const opens = (...cells) => openDiagram(svg(mxfile(page(model(...cells)))));
+  const edge = '<mxCell id="e" edge="1" parent="1"/>';
+  const wrapped = '<UserObject label="Step" id="u"><mxCell vertex="1" parent="1"/></UserObject>';
+  const contained = '<mxCell id="c" vertex="1" parent="1"/><mxCell id="in" vertex="1" parent="c"/>';
+  // An <object> without an id of its own takes its inner cell's; a cell may have no id at all.
+  const object = '<object label="x"><mxCell id="o" vertex="1" parent="1"/></object>';
+  assert.deepEqual(opens(vertex, edge, wrapped), { pages: 1, cells: 3 });
+  assert.deepEqual(opens(contained), { pages: 1, cells: 2 });
+  assert.deepEqual(opens(object, '<mxCell vertex="1" parent="o"/>'), { pages: 1, cells: 2 });
   assert.deepEqual(
     openDiagram(svg(mxfile(page(''), page(' \n '), page(model()), page(compress(model(edge)))))),
     { pages: 4, cells: 1 },
   );
-  for (const empty of [model(layer), '<mxGraphModel/>', '<other/>'])
-    assert.throws(() => openDiagram(svg(mxfile(page(empty)))), { message: /^no page draws/ });
+  for (const body of [
+    model('<mxCell id="2" parent="0"/>'), // an empty second layer
+    model('<mxCell id="x" vertex="1" parent="0"/>'), // on the root cell, not on a layer
+    model('<mxCell id="x" vertex="1" parent="missing"/>'), // disconnected
+    model('<mxCell id="x" vertex="1"/>'), // without a parent
+    model('<mxCell id="a" vertex="1" parent="b"/><mxCell id="b" vertex="1" parent="a"/>'), // a cycle
+    model('<other id="x"/>', '<UserObject id="w"/>'), // nothing wraps a cell
+    `<mxGraphModel>${vertex}</mxGraphModel>`, // outside <root>
+    `<mxGraphModel><root>${vertex}</root></mxGraphModel>`, // no root cell or layer
+    '<mxGraphModel/>',
+    '<other/>',
+  ])
+    assert.throws(() => openDiagram(svg(mxfile(page(body)))), { message: /^no page draws/ }, body);
+  assert.throws(() => opens('<mxCell id="1" parent="0"/>'), {
+    message: 'page 1 ("Page") has two cells with id "1"',
+  });
 });
 
 test('parseXml accepts the XML draw.io writes and decodes references', () => {
+  const astral = String.fromCodePoint(0x1f600);
   const root = parseXml(
     String.fromCharCode(0xfeff) +
-      '<?xml version="1.0" encoding="UTF-8"?>\n<!-- note -->\n' +
+      "<?xml version='1.0' encoding='UTF-8' standalone='no'?>\n<!-- note -->\n" +
       '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/svg11.dtd">\n' +
+      '<?xml-stylesheet href="a.css"?>\n' +
       `<a x='1' y="&lt;&#65;&#x42;&apos;&quot;&gt;&amp;" z = "">` +
-      '<b/><![CDATA[<raw> & ]]>t&#10;<?pi?><c></c ><!-- c --></a>\n<!-- after -->\n',
+      `<b/><![CDATA[<raw> & ]] ]]>t&#10;${astral}<?pi?><c></c ><!---->x]]y</a>\n<!-- after -->\n`,
   );
   assert.equal(root.name, 'a');
   assert.deepEqual({ ...root.attributes }, { x: '1', y: `<AB'">&`, z: '' });
@@ -146,11 +178,12 @@ test('parseXml accepts the XML draw.io writes and decodes references', () => {
     root.children.map((child) => child.name),
     ['b', 'c'],
   );
-  assert.equal(root.text, '<raw> & t\n');
+  assert.equal(root.text, `<raw> & ]] t\n${astral}x]]y`);
   assert.equal(parseXml('<a:b xmlns:a="u" data-x.y="1"/>').name, 'a:b');
 });
 
 test('parseXml refuses what is not well-formed, naming the problem and its line', () => {
+  const character = (code) => String.fromCharCode(code);
   for (const [xml, message] of [
     ['', 'no root element at line 1'],
     ['<!-- only -->\n', 'no root element at line 2'],
@@ -160,11 +193,26 @@ test('parseXml refuses what is not well-formed, naming the problem and its line'
     ['<a></a>\n<b/>', 'second root element <b> at line 2'],
     ['x<a/>', 'text outside the root element at line 1'],
     ['<a/>x', 'text outside the root element at line 1'],
+    [`<a>\n${character(1)}</a>`, 'character U+0001 is not allowed in XML at line 2'],
+    [`<a x="${character(0x1f)}"/>`, 'character U+001F is not allowed in XML at line 1'],
+    [`<a>${character(0xd800)}</a>`, 'character U+D800 is not allowed in XML at line 1'],
+    [`<a>${character(0xfffe)}</a>`, 'character U+FFFE is not allowed in XML at line 1'],
+    ['<a>x]]>y</a>', '"]]>" in character data at line 1'],
     ['<a><!-- x</a>', 'unterminated comment at line 1'],
-    ['<a><? x</a>', 'unterminated processing instruction at line 1'],
+    ['<a><!-- x --', 'unterminated comment at line 1'],
+    ['<a><!-- a -- b --></a>', '"--" inside a comment at line 1'],
+    ['<a><!-- a ---></a>', '"--" inside a comment at line 1'],
+    ['<a/>\n<?xml version="1.0"?>', 'XML declaration not at the start of the document at line 2'],
+    [' <?xml version="1.0"?><a/>', 'XML declaration not at the start of the document at line 1'],
+    ['<?xml?><a/>', 'malformed XML declaration "<?xml" at line 1'],
+    ['<?xml version="2.0"?><a/>', 'malformed XML declaration "<?xml" at line 1'],
+    ['<?XML version="1.0"?><a/>', 'malformed XML declaration "<?XML" at line 1'],
+    ['<a><? x?></a>', 'malformed processing instruction at line 1'],
+    ['<a><?pi x</a>', 'unterminated processing instruction at line 1'],
     ['<a><![CDATA[x</a>', 'unterminated CDATA section at line 1'],
     ['<![CDATA[x]]><a/>', 'CDATA section outside the root element at line 1'],
     ['<!DOCTYPE a [<!ENTITY e "x">]><a/>', /^malformed DOCTYPE \(an internal subset/],
+    ['<!DOCTYPE a>\n<!DOCTYPE a><a/>', 'second DOCTYPE at line 2'],
     ['<a><!DOCTYPE a></a>', 'DOCTYPE after the root element at line 1'],
     ['<a x="1" x="2"/>', 'duplicate attribute x on <a> at line 1'],
     ['<a x=1/>', 'malformed start tag <a> at line 1'],
@@ -173,7 +221,9 @@ test('parseXml refuses what is not well-formed, naming the problem and its line'
     ['<a>&nbsp;</a>', '"&" starts no character or predefined entity reference at line 1'],
     ['<a x="\n\n&"/>', '"&" starts no character or predefined entity reference at line 3'],
     ['<a>&#0;</a>', 'character reference &#0; names no valid character at line 1'],
+    ['<a>&#1;</a>', 'character reference &#1; names no valid character at line 1'],
     ['<a>&#xD800;</a>', 'character reference &#xD800; names no valid character at line 1'],
+    ['<a>&#xFFFE;</a>', 'character reference &#xFFFE; names no valid character at line 1'],
     ['<a>&#x110000;</a>', 'character reference &#x110000; names no valid character at line 1'],
     ['<a>\n< b</a>', '"<" starts no tag at line 2'],
     ['<a></a', 'malformed end tag at line 1'],
@@ -181,79 +231,284 @@ test('parseXml refuses what is not well-formed, naming the problem and its line'
     assert.throws(() => parseXml(xml), { name: 'SyntaxError', message }, JSON.stringify(xml));
 });
 
-test('diagram references come from links, images, definitions and HTML, outside code and comments', () => {
-  const markdown = [
-    '# Doc', //                                                                       1
-    '![Layers](diagrams/02-layers.drawio.svg)', //                                    2
-    '[Run](<diagrams/03 run.drawio.svg> "Title") [Enc](diagrams/03%20run.drawio.svg#page-1)', // 3
-    '[![Nested](a.drawio.svg)](b.drawio.svg?raw=1)', //                               4
-    '[Esc](c\\(1\\).drawio.svg) [Balanced](d(1).drawio.svg) [Bad](e%zz.drawio.svg)', // 5
-    '[ref]: ./f.drawio.svg "Title"', //                                               6
-    '<img src="g.drawio.svg" width="900"> <a href=\'h.drawio.svg\'>H</a> <IMG alt=x SRC=i.drawio.svg>', // 7
-    '[Upper](J.DRAWIO.SVG) [Wrapped](', //                                             8
-    '  k.drawio.svg)', //                                                               9
-    '[Web](https://example.com/x.drawio.svg) [Host](//example.com/x.drawio.svg) [Mail](mailto:x.drawio.svg)', // 10
-    '[Other](notes.md) [Svg](plain.svg) [Root](/docs/diagrams/l.drawio.svg)', //       11
-    '`[Code](x.drawio.svg)` ``[Ticks `in` span](x.drawio.svg)`` [M](m.drawio.svg)', // 12
-    // The backtick inside the second comment belongs to the comment, which starts first.
-    '<!-- [Comment](x.drawio.svg) --> [N](n.drawio.svg) <!-- `x --> [O](o.drawio.svg)', // 13
-    '```md', //                                                                        14
-    '[Fenced](x.drawio.svg)', //                                                       15
-    '``', //                                                                           16
-    '````', //                                     a longer run closes the fence:     17
-    '~~~~', //                                                                         18
-    '[Tilde](x.drawio.svg)', //                                                        19
-    '~~~', //                                      a shorter run does not:            20
-    '[Still fenced](x.drawio.svg)', //                                                 21
-    '```', //                                      nor does the other character:      22
-    '~~~~~', //                                                                        23
-    '1. Step', //                                                                      24
-    '   ```', //                                                                       25
-    '   [Listed fence](x.drawio.svg)', //                                              26
-    '   ``` ', //                                                                      27
-    '```not a fence``` [P](p.drawio.svg)\r', //                                        28
-    '```\r', //                                                                        29
-    '[CRLF fence](x.drawio.svg)\r', //                                                 30
-    '```\r', //                                                                        31
-    // A lone backtick opens no code span: a span cannot cross a blank line.
-    'A lone ` backtick [R](r.drawio.svg)', //                                          32
-    '', //                                                                             33
-    '[S](s.drawio.svg) and another ` here', //                                         34
-    '[Q](q.drawio.svg) <!-- unterminated [x](x.drawio.svg)', //                        35
-    '[Hidden](x.drawio.svg)', //                                                       36
-  ].join('\n');
-  assert.deepEqual(
-    diagramReferences(markdown).map(({ line, path }) => [line, path]),
-    [
-      [2, 'diagrams/02-layers.drawio.svg'],
-      [3, 'diagrams/03 run.drawio.svg'],
-      [3, 'diagrams/03 run.drawio.svg'],
-      [4, 'a.drawio.svg'],
-      [4, 'b.drawio.svg'],
-      [5, 'c(1).drawio.svg'],
-      [5, 'd(1).drawio.svg'],
-      [5, 'e%zz.drawio.svg'],
-      [6, './f.drawio.svg'],
-      [7, 'g.drawio.svg'],
-      [7, 'h.drawio.svg'],
-      [7, 'i.drawio.svg'],
-      [8, 'J.DRAWIO.SVG'],
-      [8, 'k.drawio.svg'],
-      [11, '/docs/diagrams/l.drawio.svg'],
-      [12, 'm.drawio.svg'],
-      [13, 'n.drawio.svg'],
-      [13, 'o.drawio.svg'],
-      [28, 'p.drawio.svg'],
-      [32, 'r.drawio.svg'],
-      [34, 's.drawio.svg'],
-      [35, 'q.drawio.svg'],
-    ],
+test('the file, its content attribute and every compressed page are held to the same XML rules', () => {
+  const control = String.fromCharCode(1);
+  const inFile = (bad) => `<svg content="${escapeXml(mxfile(page(model(vertex))))}">${bad}</svg>`;
+  const inContent = (bad) => svg(`<mxfile>${bad}${page(model(vertex))}</mxfile>`);
+  const inPage = (bad) =>
+    svg(mxfile(page(compress(model(vertex).replace('<root>', `${bad}<root>`)))));
+  for (const [bad, reason] of [
+    ['<!-- a -- b -->', '"--" inside a comment'],
+    ['<x>a]]>b</x>', '"]]>" in character data'],
+    ['<?xml version="1.0"?>', 'XML declaration not at the start of the document'],
+    ['<?xml?>', 'malformed XML declaration "<?xml"'],
+    [`<x>${control}</x>`, 'character U+0001 is not allowed in XML'],
+  ]) {
+    refusedWith(inFile(bad), `the file is not well-formed XML: ${reason}`);
+    // A literal control character reaches the content attribute only through the file, which
+    // refuses it first; a reference to one is refused in the content attribute itself.
+    if (bad.includes(control))
+      refusedWith(inContent(bad), `the file is not well-formed XML: ${reason}`);
+    else refusedWith(inContent(bad), `its content attribute is not well-formed XML: ${reason}`);
+    refusedWith(
+      inPage(bad),
+      `page 1 ("Page") decompresses to XML that is not well-formed: ${reason}`,
+    );
+  }
+  refusedWith(
+    svg('<mxfile>&#1;</mxfile>'),
+    'its content attribute is not well-formed XML: character reference &#1; names no valid',
   );
+  const twice = '<!DOCTYPE x><!DOCTYPE x>';
+  refusedWith(twice + svg(mxfile(page(model(vertex)))), 'the file is not well-formed XML: second');
+  refusedWith(
+    svg(twice + mxfile(page(model(vertex)))),
+    'its content attribute is not well-formed XML: second DOCTYPE',
+  );
+  refusedWith(
+    svg(mxfile(page(compress(twice + model(vertex))))),
+    'page 1 ("Page") decompresses to XML that is not well-formed: second DOCTYPE',
+  );
+});
+
+test("Astra's reproductions render no link, so they reference no diagram", () => {
+  for (const markdown of [
+    '[unused]: docs/diagrams/a.drawio.svg',
+    '![Diagram](docs/diagrams/a.drawio.svg',
+    '\\[Diagram](docs/diagrams/a.drawio.svg)',
+    '<img href="docs/diagrams/a.drawio.svg">',
+    '    ![Example](docs/diagrams/missing.drawio.svg)',
+  ])
+    assert.deepEqual(diagramReferences(markdown), [], markdown);
+  // The multiline definition and the character reference do reference the diagram.
+  assert.deepEqual(linesAndPaths('![Diagram][a]\n\n[a]:\n  docs/diagrams/a.drawio.svg'), [
+    [1, 'docs/diagrams/a.drawio.svg'],
+  ]);
+  assert.deepEqual(linesAndPaths('<img src="docs/diagrams/a&#46;drawio.svg">'), [
+    [1, 'docs/diagrams/a.drawio.svg'],
+  ]);
+  // A definition cannot interrupt a paragraph, so this one stays paragraph text on GitHub.
+  assert.deepEqual(diagramReferences('![Diagram][a]\n[a]:\n  docs/diagrams/a.drawio.svg'), []);
+});
+
+test('complete inline links and images, and HTML img src and a href, reference diagrams', () => {
+  const markdown = [
+    '# Doc',
+    '![Layers](diagrams/02-layers.drawio.svg)',
+    '[Run](<diagrams/03 run.drawio.svg> "Title") [Enc](diagrams/03%20run.drawio.svg#page-1)',
+    '[![Nested](a.drawio.svg)](b.drawio.svg?raw=1)',
+    '[Esc](c\\(1\\).drawio.svg) [Balanced](d(1).drawio.svg) [Bad](e%zz.drawio.svg)',
+    '<img src="g.drawio.svg" width="900"> <a href=\'h.drawio.svg\'>H</a> <IMG alt=x SRC=i.drawio.svg>',
+    '[Upper](J.DRAWIO.SVG) [Wrapped](',
+    '  k.drawio.svg "Title")',
+    '[Web](https://example.com/x.drawio.svg) [Host](//example.com/x.drawio.svg) [Mail](mailto:x.drawio.svg)',
+    '[Other](notes.md) [Root](/docs/diagrams/l.drawio.svg) [Empty]() [Pointy](<>)',
+    '<img src="m&#46;drawio.svg"> ![N](n&#x2E;drawio.svg) ![O](o\\&#46;drawio.svg) ![P](p&amp;q.drawio.svg)',
+    '[a [inner](q.drawio.svg) b](r.drawio.svg) ![Bad reference](s&#0;.drawio.svg)',
+    '<img src="t.drawio.svg" src="x.drawio.svg"> <img src> <a href=u.drawio.svg>U</a>',
+    '[Title](v.drawio.svg (paren title)) [No space](w.drawio.svg"t") [Bad title](x.drawio.svg "a',
+    '',
+    'b")',
+  ].join('\n');
+  assert.deepEqual(linesAndPaths(markdown), [
+    [2, 'diagrams/02-layers.drawio.svg'],
+    [3, 'diagrams/03 run.drawio.svg'],
+    [3, 'diagrams/03 run.drawio.svg'],
+    [4, 'b.drawio.svg'],
+    [4, 'a.drawio.svg'],
+    [5, 'c(1).drawio.svg'],
+    [5, 'd(1).drawio.svg'],
+    [5, 'e%zz.drawio.svg'],
+    [6, 'g.drawio.svg'],
+    [6, 'h.drawio.svg'],
+    [6, 'i.drawio.svg'],
+    [7, 'J.DRAWIO.SVG'],
+    [7, 'k.drawio.svg'],
+    [10, '/docs/diagrams/l.drawio.svg'],
+    [11, 'm.drawio.svg'],
+    [11, 'n.drawio.svg'],
+    [11, 'o.drawio.svg'],
+    [11, 'p&q.drawio.svg'],
+    [12, 'q.drawio.svg'],
+    [12, `s${String.fromCharCode(0xfffd)}.drawio.svg`],
+    [13, 't.drawio.svg'],
+    [13, 'u.drawio.svg'],
+    [14, 'v.drawio.svg'],
+  ]);
   assert.deepEqual(diagramReferences('[Run](<x 1.drawio.svg> "t")')[0], {
     line: 1,
     target: 'x 1.drawio.svg',
     path: 'x 1.drawio.svg',
   });
+  for (const markdown of [
+    '[Diagram\\](docs/diagrams/a.drawio.svg)',
+    '<a src="docs/diagrams/a.drawio.svg">A</a>',
+    '<img src="docs/diagrams/a.drawio.svg"',
+    '\\<img src="docs/diagrams/a.drawio.svg">',
+    '[D](docs/diagrams/a(1.drawio.svg)',
+    '[D](a((1).drawio.svg)',
+    '[D](a(1 b).drawio.svg)',
+    '[D](<a.drawio.svg)',
+    '[D](a.drawio.svg\\',
+    'Text \\',
+    '[D\n\n](docs/diagrams/a.drawio.svg)',
+    '<docs/diagrams/a.drawio.svg>',
+  ])
+    assert.deepEqual(diagramReferences(markdown), [], markdown);
+  // References to invalid code points decode to U+FFFD, as GitHub renders them.
+  const replaced = `a${String.fromCharCode(0xfffd)}.drawio.svg`;
+  assert.deepEqual(linesAndPaths('![D](a&#xD800;.drawio.svg) ![E](a&#x110000;.drawio.svg)'), [
+    [1, replaced],
+    [1, replaced],
+  ]);
+});
+
+test('an image description renders as alt text, so links and HTML inside it do not count', () => {
+  for (const markdown of [
+    '![a [b](x.drawio.svg) c](y.drawio.svg)',
+    '![a ![b](x.drawio.svg) c](y.drawio.svg)',
+    '![<img src="x.drawio.svg">](y.drawio.svg)',
+  ])
+    assert.deepEqual(linesAndPaths(markdown), [[1, 'y.drawio.svg']], markdown);
+  // An image inside a link's text does render.
+  assert.deepEqual(linesAndPaths('[a ![b](x.drawio.svg) c](y.drawio.svg) ![z](z.drawio.svg)'), [
+    [1, 'y.drawio.svg'],
+    [1, 'x.drawio.svg'],
+    [1, 'z.drawio.svg'],
+  ]);
+});
+
+test('reference links count through the first definition of their label, wherever it is', () => {
+  const markdown = [
+    '![Full][Layers]',
+    '[Collapsed][] and [shortcut]',
+    '[Multi]',
+    '[Dup] [Titled] [Tab][A \t B] [Blank][ ] [Missing][nowhere]',
+    '[Falls back](not a link)',
+    '',
+    '[layers]: diagrams/02-layers.drawio.svg',
+    '[COLLAPSED]: <c 1.drawio.svg>',
+    '[shortcut]: s.drawio.svg',
+    '[multi]:',
+    '  m.drawio.svg',
+    '  "A title on its own line"',
+    '[dup]: first.drawio.svg',
+    '[dup]: second.drawio.svg',
+    "[titled]: t.drawio.svg 'Title'",
+    '[a b]: tab.drawio.svg',
+    '[falls back]: f.drawio.svg',
+    '- [listed]: l.drawio.svg',
+    '> [quoted]: q.drawio.svg',
+    '[ ]: blank.drawio.svg',
+    '[junk]: j.drawio.svg "t" junk',
+    '',
+    '[listed] [quoted] [junk] [unknown] [a\\]b][]',
+    '',
+    '[a\\]b]: e.drawio.svg',
+  ].join('\n');
+  assert.deepEqual(linesAndPaths(markdown), [
+    [1, 'diagrams/02-layers.drawio.svg'],
+    [2, 'c 1.drawio.svg'],
+    [2, 's.drawio.svg'],
+    [3, 'm.drawio.svg'],
+    [4, 'first.drawio.svg'],
+    [4, 't.drawio.svg'],
+    [4, 'tab.drawio.svg'],
+    [5, 'f.drawio.svg'],
+    [23, 'l.drawio.svg'],
+    [23, 'q.drawio.svg'],
+    [23, 'e.drawio.svg'],
+  ]);
+  // A reference reports the definition's destination as written, where the reference renders.
+  assert.deepEqual(diagramReferences('Text\n\n[a]\n\n[a]: a%20b.drawio.svg'), [
+    { line: 3, target: 'a%20b.drawio.svg', path: 'a b.drawio.svg' },
+  ]);
+});
+
+test('links in fenced or indented code, code spans and HTML comments do not count', () => {
+  const markdown = [
+    'Text', // 1
+    '',
+    '    ![Indented](x.drawio.svg)', // 3: indented code
+    '\t![Tab](x.drawio.svg)', // 4: indented code
+    '',
+    'Para', // 6
+    '    ![Continuation](a.drawio.svg)', // 7: a paragraph continuation
+    '',
+    '1. Step', // 9
+    '',
+    '   ![In item](b.drawio.svg)', // 11: the item's paragraph
+    '',
+    '       ![Code in item](x.drawio.svg)', // 13: code inside the item
+    '   ```',
+    '   ![Fenced in item](x.drawio.svg)',
+    '   ```',
+    '-      ![Wide marker](x.drawio.svg)', // 17: code after a marker and five spaces
+    '- a',
+    '  - b',
+    '',
+    '    ![Nested item](c.drawio.svg)', // 21: item b's paragraph
+    '',
+    'Done',
+    '```md',
+    '[Fenced](x.drawio.svg)',
+    '````',
+    '~~~~',
+    '[Tilde](x.drawio.svg)',
+    '~~~',
+    '```',
+    '~~~~~',
+    '``` a`b [Info](d.drawio.svg)', // 32: no fence, as the info string holds a backtick
+    '',
+    '`[Span](x.drawio.svg)` ``[Ticks `in` span](x.drawio.svg)`` \\`[Escaped](e.drawio.svg)\\`', // 34
+    'a <!-- [Comment](x.drawio.svg) --> [After](f.drawio.svg)', // 35
+    '<!-- [Block](x.drawio.svg) --> [Same line](x.drawio.svg)',
+    '<!--',
+    '[Multi-line](x.drawio.svg)',
+    '-->',
+    '<!-- <img src="x.drawio.svg"> -->',
+    '`<img src="x.drawio.svg">`',
+    'Title',
+    '===',
+    '    ![After setext](x.drawio.svg)',
+    '> Quote',
+    '>',
+    '>     ![Quoted code](x.drawio.svg)',
+    '> ![Quoted](g.drawio.svg)', // 48
+    'A lone ` backtick [R](r.drawio.svg)', // 49: a lone backtick opens no code span
+    '',
+    '```',
+    '[Unclosed fence](x.drawio.svg)',
+  ].join('\n');
+  assert.deepEqual(linesAndPaths(markdown), [
+    [7, 'a.drawio.svg'],
+    [11, 'b.drawio.svg'],
+    [21, 'c.drawio.svg'],
+    [32, 'd.drawio.svg'],
+    [34, 'e.drawio.svg'],
+    [35, 'f.drawio.svg'],
+    [48, 'g.drawio.svg'],
+    [49, 'r.drawio.svg'],
+  ]);
+});
+
+test('list items, lazy continuations and block quotes follow CommonMark', () => {
+  for (const [markdown, expected] of [
+    ['- item\nlazy ![A](a.drawio.svg)', [[2, 'a.drawio.svg']]],
+    ['Text\n2. b\n    ![B](b.drawio.svg)', [[3, 'b.drawio.svg']]],
+    ['Text\n- ![C](c.drawio.svg)', [[2, 'c.drawio.svg']]],
+    ['-\n  ![D](d.drawio.svg)', [[2, 'd.drawio.svg']]],
+    ['Text\n-\n    ![X](x.drawio.svg)', []],
+    ['Text\n1. a\n\n      ![A](a.drawio.svg)', [[4, 'a.drawio.svg']]],
+    ['Text\n1. a\n\n       ![X](x.drawio.svg)', []],
+    ['- item\n\ntext\n\n    ![X](x.drawio.svg)', []],
+    ['> q\n\n    ![X](x.drawio.svg)', []],
+    ['* * *\n    ![X](x.drawio.svg)', []],
+    ['```\ncode\n    ```\n![X](x.drawio.svg)', []],
+    ['1. Step\n   ```\n   code\nOut ![E](e.drawio.svg)', [[4, 'e.drawio.svg']]],
+    ['Text\r\n\r\n    ![X](x.drawio.svg)\r\n![F](f.drawio.svg)', [[4, 'f.drawio.svg']]],
+  ])
+    assert.deepEqual(linesAndPaths(markdown), expected, markdown);
 });
 
 test('link paths resolve against the Markdown file, or the repository root after a slash', () => {
@@ -287,6 +542,38 @@ test('a repository passes when every diagram opens and is linked from outside th
   assert.equal(INDEX_DIRECTORY, 'docs/diagrams/');
 });
 
+test('a diagram is linked only by a link that renders, and a broken rendered link fails', () => {
+  const check = (markdown) => {
+    const files = { 'docs/diagrams/a.drawio.svg': uncompressed, 'README.md': markdown };
+    return checkDiagrams(Object.keys(files), (path) => files[path]).problems.map(formatProblem);
+  };
+  const unlinked =
+    'docs/diagrams/a.drawio.svg: is not linked from any Markdown file outside docs/diagrams/';
+  for (const markdown of [
+    '[unused]: docs/diagrams/a.drawio.svg',
+    '![Diagram](docs/diagrams/a.drawio.svg',
+    '\\[Diagram](docs/diagrams/a.drawio.svg)',
+    '<img href="docs/diagrams/a.drawio.svg">',
+  ])
+    assert.deepEqual(check(markdown), [unlinked], markdown);
+  for (const markdown of [
+    '![Diagram](docs/diagrams/a.drawio.svg)',
+    '![Diagram][a]\n\n[a]:\n  docs/diagrams/a.drawio.svg',
+    '<img src="docs/diagrams/a&#46;drawio.svg">',
+    // An indented example is code, so its missing target is no broken link.
+    'Text\n\n    ![Example](docs/diagrams/missing.drawio.svg)\n\n![D](docs/diagrams/a.drawio.svg)',
+  ])
+    assert.deepEqual(check(markdown), [], markdown);
+  // The first of two definitions wins: the reference renders a link to the missing diagram.
+  assert.deepEqual(
+    check('![A][d]\n\n[d]: docs/diagrams/missing.drawio.svg\n[d]: docs/diagrams/a.drawio.svg'),
+    [
+      'README.md:1: links to docs/diagrams/missing.drawio.svg, but docs/diagrams/missing.drawio.svg does not exist',
+      unlinked,
+    ],
+  );
+});
+
 test('unopenable, unlinked and missing diagrams are each reported; fixtures are not checked', () => {
   const files = {
     'docs/diagrams/README.md':
@@ -317,7 +604,7 @@ test('unopenable, unlinked and missing diagrams are each reported; fixtures are 
     'docs/guide.md:4: links to ../../outside.drawio.svg, which leaves the repository',
     'docs/diagrams/02-two.drawio.svg: is not linked from any Markdown file outside docs/diagrams/',
     'docs/diagrams/03-plain.drawio.svg: does not open as a draw.io diagram: its <svg> root has no content attribute, so it embeds no diagram (export with "Include a copy of my diagram", -e on the command line)',
-    'docs/diagrams/notes/04-empty.drawio.svg: does not open as a draw.io diagram: no page draws anything: there is no vertex or edge beyond the root cells',
+    `docs/diagrams/notes/04-empty.drawio.svg: does not open as a draw.io diagram: ${NO_LAYER} of the root cell`,
     'docs/diagrams/notes/04-empty.drawio.svg: is not linked from any Markdown file outside docs/diagrams/',
   ]);
   assert.equal(result.diagrams, 4);
