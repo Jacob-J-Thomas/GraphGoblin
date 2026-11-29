@@ -18,11 +18,13 @@ Six one-page draw.io diagrams of GraphGoblin ([#624](https://github.com/Jacob-J-
 ## Edit a diagram
 
 1. Open the `.drawio.svg` in draw.io desktop or the draw.io VS Code extension, edit it, and save it in place. Keep the `.drawio.svg` extension so draw.io keeps embedding the diagram.
-2. To export from the command line instead, write the diagram as draw.io XML and run draw.io desktop's exporter with the embedded diagram, uncompressed XML, the light theme and a 24 px border:
+2. To export from the command line instead, run draw.io desktop's exporter with the embedded diagram, uncompressed XML, the light theme, no embedded fonts and a 24 px border. The input can be draw.io XML or a copy of the existing `.drawio.svg`, because the exporter reads the embedded diagram:
 
    ```
-   draw.io -x -f svg -e -u --theme light -b 24 -o docs/diagrams/<name>.drawio.svg <source>.drawio
+   draw.io -x -f svg -e -u --theme light --embed-svg-fonts false -b 24 -o docs/diagrams/<name>.drawio.svg <source>
    ```
+
+   Without `--embed-svg-fonts false`, draw.io 32 adds a PNG copy of every text label as a fallback, and a file grows from about 100 KB to about 2 MB. If saving from the editor grows a file like that, re-export it with this command.
 
 3. Check the result at the size GitHub shows it, then update the "As of" line in the diagram's subtitle.
 
