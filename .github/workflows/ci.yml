@@ -212,6 +212,9 @@ jobs:
       - name: Generated docs are current
         run: pnpm check:docs
 
+      - name: Diagrams open and are linked from the docs
+        run: pnpm check:diagrams
+
       - name: Design token contrast table is current and passing
         run: pnpm check:contrast
 
