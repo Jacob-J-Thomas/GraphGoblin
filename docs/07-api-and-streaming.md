@@ -393,6 +393,8 @@ a timeout returns finished:false with pending delivery snapshots even if status 
 
 ## MCP server (Decided)
 
+[Diagram 4, harness integrations](diagrams/04-harness-integrations.drawio.svg), shows the MCP server's transports, what the Codex and Claude Code plugins register, and how MCP calls reach the API ([reading notes](diagrams/README.md#4-codex-claude-and-ollama-integrations)).
+
 `apps/mcp` (`@graphgoblin/mcp`) is a thin client over the REST API through `@graphgoblin/api-client`, built on `@modelcontextprotocol/sdk` 1.31. It identifies itself with `client: 'mcp'`, so runs it starts record the `manual.mcp` invocation source.
 
 `describe_loop` and `start_run` resolve an exact loop ID first. Only `LOOP_NOT_FOUND`

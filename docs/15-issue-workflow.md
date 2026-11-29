@@ -2,6 +2,10 @@
 
 GitHub issues are the shared work queue for this repository's development pipeline. Every non-epic issue carries at least one gate label. A triager sets the type, area, gate, QA, and routing labels from the issue and its dependencies.
 
+![AIDLC delivery: role swimlanes with numbered steps from approval and triage, through an optional plan, implementation, CI, opposite-family review, QA and an optional batch sign-off, to merge and post-merge human QA, with the issue hierarchy, labels and model routing tiers below](diagrams/06-aidlc-delivery.drawio.svg)
+
+Who does what as a bolt moves from triage to merge and closure, with its gates, rework loops and model routing ([reading notes and sources](diagrams/README.md#6-aidlc-delivery-flow)).
+
 ## Gates
 
 - `aidlc-ready`: the issue may enter this repository's agent-led development pipeline. Its approved behaviour is accepted through independent agent review, tests appropriate to the acceptance criteria and independent QA: tests through public methods that directly establish a criterion are sufficient for that criterion, and API, native-process or browser evidence is added where a criterion needs it. Use for bug fixes, maintainability, chores, backend work and ordinary testable feature and UI work.

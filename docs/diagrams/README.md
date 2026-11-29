@@ -65,16 +65,58 @@ All six diagrams use the same visual language, so a colour or line style means t
 ## 4. Codex, Claude and Ollama integrations
 
 <!-- diagram-04:start -->
+
+![Harness integrations: Codex and Claude Code sessions with the GraphGoblin plugins, and any other MCP client, call apps/mcp, which calls the apps/api REST gateway through packages/api-client; inside the gateway the inference handler calls HarnessPort, whose Codex, Claude and Ollama adapters drive the Codex CLI, the claude.exe CLI and an Ollama server, with event streams flowing back](04-harness-integrations.drawio.svg)
+
+Read it top to bottom. The top band is inbound control: an agent session runs `apps/mcp` as a stdio child (or another client posts to its Streamable HTTP endpoint), and the MCP server calls the gateway's REST API. Everything inside the gateway box runs in the `apps/api` process: the inference handler calls `HarnessPort`, and the adapter for the node's harness turns the call into a Codex SDK thread, a `claude.exe` child process or an Ollama `/api/chat` request. Dashed arrows are the event streams that come back and are normalised into `HarnessEvent`s.
+
+**Sources**
+
+- [06 - Harness integration](../06-harness-integration.md) and [07 - API, streaming, and MCP](../07-api-and-streaming.md)
+- `packages/engine/src/ports.ts` and `packages/engine/src/handlers/inference.ts`
+- `packages/adapter-codex/src/`, `packages/infrastructure/src/claude/` and `packages/infrastructure/src/ollama/`
+- `apps/api/src/container.ts`, `apps/mcp/src/`, `apps/plugin-codex/`, `apps/plugin-claude/` and `packages/api-client/src/`
+
+**Update it when** `HarnessPort` or an adapter changes how it starts, resumes, streams or cancels a turn, a harness is added or removed, the MCP transports or tools change, a plugin registers the MCP server differently, or `apps/api/src/container.ts` wires the harnesses differently.
+
 <!-- diagram-04:end -->
 
 ## 5. Installation and launch on Windows, macOS and Linux
 
 <!-- diagram-05:start -->
+
+![Install and launch: a checkout install script leads to the optional Windows launcher, the optional macOS launcher or pnpm start from a shell, and docker compose builds the container service; each starts the same apps/api gateway process, which keeps its data in a per-platform data directory; the bottom row shows upgrade and reset steps and the one-gateway-per-data-directory refusal](05-install-and-launch.drawio.svg)
+
+Read each column top to bottom: how the platform is installed, what starts the gateway, and where its data and logs live. All four paths start the same `node apps/api/dist/main.js` gateway, described once in the shared row. The red box lists what the code enforces: one gateway per data directory and SQLite file, plus the launchers' own locks. No code checks that a machine has only one installation.
+
+**Sources**
+
+- [README](../../README.md), [11 - Security and distribution](../11-security-and-distribution.md) and [Install and make a first run](../guide/01-install-and-first-run.md)
+- `scripts/install.ps1`, `scripts/install.sh`, `scripts/install-windows-launcher.ps1` and `scripts/install-macos-launcher.sh`
+- `apps/windows-launcher/Launcher.cs` and `apps/macos-launcher/`
+- `apps/api/src/main.ts`, `config.ts`, `container.ts`, `data-dir-lock.ts`, `master-key.ts`, `preflight.ts` and `reset/reset.ts`
+- `Dockerfile` and `docker-compose.yml`
+
+**Update it when** an install script, a launcher, the `Dockerfile` or `docker-compose.yml`, the gateway's startup order, default port or data directory, the master key source, the lock files or the reset behaviour changes, or Linux gains a launcher.
+
 <!-- diagram-05:end -->
 
 ## 6. AIDLC delivery flow
 
 <!-- diagram-06:start -->
+
+![AIDLC delivery: swimlanes for owner, orchestrator, implementer, reviewer, QA agent and CI with eleven numbered steps from approving the work and triage, through an optional written plan, implementation, CI, opposite-family review, QA and an optional batch sign-off, to merge and post-merge human QA; red dashed arrows return findings to the implementer; reference panels show the intent, unit-of-work and bolt hierarchy, the labels and the model routing tiers](06-aidlc-delivery.drawio.svg)
+
+Follow the numbered steps: each lane is a role, and time runs left to right. A bolt with `aidlc-ready` goes straight to implementation; one with `needs-plan-approval` waits for a written plan and the owner's `plan-approved`. Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request. The bottom panels show the issue hierarchy, the labels a triager sets and the model routing tiers.
+
+**Sources**
+
+- [15 - Issue workflow](../15-issue-workflow.md) and the batch registers under [docs/delivery/](../delivery/)
+- `.github/ISSUE_TEMPLATE/`, `.github/workflows/ci.yml` and `.github/workflows/routing-perf.yml`
+- The live GitHub labels and issues [#278](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/278), [#640](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/640), [#653](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/653) and [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624)
+
+**Update it when** a gate, parking marker, QA or routing label, model tier, CI job or the batch sign-off rule changes, or a role takes on a different step.
+
 <!-- diagram-06:end -->
 
 ## Keeping the diagrams accurate
