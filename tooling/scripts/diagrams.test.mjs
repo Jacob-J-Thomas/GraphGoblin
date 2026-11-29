@@ -383,6 +383,9 @@ test('raw HTML is parsed as HTML: only real img src and a href count, never its 
     '<template><img src="x.drawio.svg"></template>',
     '<template>\n<img src="x.drawio.svg">\n</template>',
     '<noscript><img src="x.drawio.svg"></noscript>',
+    // Parsed with scripting off, as GitHub renders a <noscript> block's content.
+    '<noscript>\n  <img src="x.drawio.svg">\n</noscript>',
+    '<div><noscript><img src="x.drawio.svg"></noscript></div>',
     '<textarea><img src="x.drawio.svg"></textarea>',
     '<script><img src="x.drawio.svg"></script>',
   ])
@@ -417,6 +420,49 @@ test('raw HTML is parsed as HTML: only real img src and a href count, never its 
     [1, 'x.drawio.svg'],
   ]);
   assert.deepEqual(linesAndPaths('<p><a href="y.drawio.svg">a<p>b'), [[1, 'y.drawio.svg']]);
+});
+
+test('links in a footnote count only when GitHub renders the footnote', () => {
+  // Each expectation was rendered through GitHub's Markdown API. cmark-gfm renders the first
+  // definition of a label when a call to it is parsed anywhere in the document.
+  for (const [markdown, expected] of [
+    ['[^unused]: ![D](x.drawio.svg)', []],
+    ['Text[^a]\n\n[^a]: ![D](x.drawio.svg)', [[3, 'x.drawio.svg']]],
+    ['Text[^A]\n\n[^a]: ![D](x.drawio.svg)', [[3, 'x.drawio.svg']]],
+    ['`[^a]`\n\n[^a]: ![D](x.drawio.svg)', []],
+    ['Text[^a]\n\n[^a]: ![D](x.drawio.svg) see[^a]', [[3, 'x.drawio.svg']]],
+    // Duplicates: only the first definition of a label renders.
+    [
+      'Text[^a]\n\n[^a]: ![D](first.drawio.svg)\n\n[^a]: ![D](second.drawio.svg)',
+      [[3, 'first.drawio.svg']],
+    ],
+    // Nested: a footnote called from a rendered footnote renders.
+    ['Text[^a]\n\n[^a]: See[^b]\n\n[^b]: ![D](x.drawio.svg)', [[5, 'x.drawio.svg']]],
+    // A call inside a footnote that does not render still counts, as it does on GitHub: from an
+    // unused footnote, from a shadowed duplicate, or around a cycle no text calls.
+    ['Text\n\n[^unused]: See[^b]\n\n[^b]: ![D](x.drawio.svg)', [[5, 'x.drawio.svg']]],
+    ['Text[^a]\n\n[^a]: plain\n\n[^a]: see[^b]\n\n[^b]: ![D](x.drawio.svg)', [[7, 'x.drawio.svg']]],
+    [
+      'Text[^a]\n\n[^a]: ![D](first.drawio.svg)\n\n[^a]: ![E](second.drawio.svg)[^b]\n\n' +
+        '[^b]: ![F](third.drawio.svg)',
+      [
+        [3, 'first.drawio.svg'],
+        [7, 'third.drawio.svg'],
+      ],
+    ],
+    ['Text\n\n[^a]: ![D](x.drawio.svg)[^b]\n\n[^b]: see[^a]', [[3, 'x.drawio.svg']]],
+    // So does a call in an image description, which the tree turns into plain alt text.
+    [
+      '![a[^b]](y.drawio.svg)\n\n[^b]: ![D](x.drawio.svg)',
+      [
+        [1, 'y.drawio.svg'],
+        [3, 'x.drawio.svg'],
+      ],
+    ],
+    // An ordinary reference definition inside an unused footnote still applies everywhere.
+    ['[ref]\n\n[^u]: [ref]: x.drawio.svg', [[1, 'x.drawio.svg']]],
+  ])
+    assert.deepEqual(linesAndPaths(markdown), expected, markdown);
 });
 
 test('quoted multiline definitions and every HTML named character reference are understood', () => {
@@ -649,8 +695,24 @@ test('a diagram is linked only by a link that renders, and a broken rendered lin
     '![Diagram](docs/diagrams/a.drawio.svg',
     '\\[Diagram](docs/diagrams/a.drawio.svg)',
     '<img href="docs/diagrams/a.drawio.svg">',
+    // Footnotes that do not render: unused, and a shadowed second definition.
+    '[^unused]: ![Diagram](docs/diagrams/a.drawio.svg)',
+    'Text[^a]\n\n[^a]: plain\n\n[^a]: ![Diagram](docs/diagrams/a.drawio.svg)',
   ])
     assert.deepEqual(check(markdown), [unlinked], markdown);
+  // An unused footnote naming a missing diagram is no broken link; a rendered one is.
+  assert.deepEqual(
+    check('[^unused]: ![D](docs/diagrams/missing.drawio.svg)\n\n![A](docs/diagrams/a.drawio.svg)'),
+    [],
+  );
+  assert.deepEqual(
+    check(
+      'Text[^a]\n\n[^a]: ![D](docs/diagrams/missing.drawio.svg)\n\n![A](docs/diagrams/a.drawio.svg)',
+    ),
+    [
+      'README.md:3: links to docs/diagrams/missing.drawio.svg, but docs/diagrams/missing.drawio.svg does not exist',
+    ],
+  );
   for (const markdown of [
     '![Diagram](docs/diagrams/a.drawio.svg)',
     '![Diagram][a]\n\n[a]:\n  docs/diagrams/a.drawio.svg',
