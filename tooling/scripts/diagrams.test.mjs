@@ -303,7 +303,7 @@ test('complete inline links and images, and HTML img src and a href, reference d
     '  k.drawio.svg "Title")',
     '[Web](https://example.com/x.drawio.svg) [Host](//example.com/x.drawio.svg) [Mail](mailto:x.drawio.svg)',
     '[Other](notes.md) [Root](/docs/diagrams/l.drawio.svg) [Empty]() [Pointy](<>)',
-    '<img src="m&#46;drawio.svg"> ![N](n&#x2E;drawio.svg) ![O](o\\&#46;drawio.svg) ![P](p&amp;q.drawio.svg)',
+    '<img src="m&#46;drawio.svg"> ![N](n&#x2E;drawio.svg) ![P](p&amp;q.drawio.svg)',
     '[a [inner](q.drawio.svg) b](r.drawio.svg) ![Bad reference](s&#0;.drawio.svg)',
     '<img src="t.drawio.svg" src="x.drawio.svg"> <img src> <a href=u.drawio.svg>U</a>',
     '[Title](v.drawio.svg (paren title)) [No space](w.drawio.svg"t") [Bad title](x.drawio.svg "a',
@@ -327,7 +327,6 @@ test('complete inline links and images, and HTML img src and a href, reference d
     [10, '/docs/diagrams/l.drawio.svg'],
     [11, 'm.drawio.svg'],
     [11, 'n.drawio.svg'],
-    [11, 'o.drawio.svg'],
     [11, 'p&q.drawio.svg'],
     [12, 'q.drawio.svg'],
     [12, `s${String.fromCharCode(0xfffd)}.drawio.svg`],
@@ -361,6 +360,102 @@ test('complete inline links and images, and HTML img src and a href, reference d
     [1, replaced],
     [1, replaced],
   ]);
+  // The one known difference from GitHub: micromark resolves an escape and a reference in one
+  // pass, so an escaped "&" starts no reference, while cmark-gfm decodes references first and
+  // renders this destination as o.drawio.svg.
+  assert.deepEqual(diagramReferences('![O](o\\&#46;drawio.svg)'), []);
+});
+
+test('raw HTML is parsed as HTML: only real img src and a href count, never its text or attributes', () => {
+  for (const markdown of [
+    // Astra's second-round reproductions, each of which renders no link.
+    '<pre>\n![x](x.drawio.svg)\n</pre>',
+    '<a title="![x](x.drawio.svg)">text</a>',
+    '[x\n# heading\n](x.drawio.svg)',
+    '<!-- <img src="x.drawio.svg"> -->',
+    '<!--\n<img src="x.drawio.svg">',
+    '<p title=\'<img src="x.drawio.svg">\'>text</p>',
+  ])
+    assert.deepEqual(diagramReferences(markdown), [], markdown);
+  // GitHub unwraps <template> and <noscript> and escapes <textarea>, <title> and <script>, so an
+  // image inside any of them renders, inline or as an HTML block.
+  for (const markdown of [
+    '<template><img src="x.drawio.svg"></template>',
+    '<template>\n<img src="x.drawio.svg">\n</template>',
+    '<noscript><img src="x.drawio.svg"></noscript>',
+    '<textarea><img src="x.drawio.svg"></textarea>',
+    '<script><img src="x.drawio.svg"></script>',
+  ])
+    assert.deepEqual(
+      diagramReferences(markdown).map(({ path }) => path),
+      ['x.drawio.svg'],
+      markdown,
+    );
+  // Real HTML images and anchors, in HTML blocks and inline, with their lines.
+  const markdown = [
+    '<p align="center">',
+    '  <img alt="Layers" width="900"',
+    '       src="docs/diagrams/a.drawio.svg">',
+    '</p>',
+    '',
+    'Inline <img src="docs/diagrams/b.drawio.svg"> and <a href="docs/diagrams/c.drawio.svg">C</a>.',
+    '<a href="docs/diagrams/d.drawio.svg"><img src="docs/diagrams/e.drawio.svg"></a>',
+    '',
+    '[<img src="docs/diagrams/f.drawio.svg">](docs/diagrams/g.drawio.svg)',
+  ].join('\n');
+  assert.deepEqual(linesAndPaths(markdown), [
+    [2, 'docs/diagrams/a.drawio.svg'],
+    [6, 'docs/diagrams/b.drawio.svg'],
+    [6, 'docs/diagrams/c.drawio.svg'],
+    [7, 'docs/diagrams/d.drawio.svg'],
+    [7, 'docs/diagrams/e.drawio.svg'],
+    [9, 'docs/diagrams/g.drawio.svg'],
+    [9, 'docs/diagrams/f.drawio.svg'],
+  ]);
+  // An element the HTML parser re-creates around misnested tags counts once, at its own tag.
+  assert.deepEqual(linesAndPaths('<a href="x.drawio.svg"><p>one</a>two</p>'), [
+    [1, 'x.drawio.svg'],
+  ]);
+  assert.deepEqual(linesAndPaths('<p><a href="y.drawio.svg">a<p>b'), [[1, 'y.drawio.svg']]);
+});
+
+test('quoted multiline definitions and every HTML named character reference are understood', () => {
+  // Astra's second-round positives: a definition continued inside its block quote, and a named
+  // reference outside the few the scanner used to decode.
+  assert.deepEqual(linesAndPaths('> [x]:\n>   x.drawio.svg\n\n![x][x]'), [[4, 'x.drawio.svg']]);
+  assert.deepEqual(linesAndPaths('<img src="x&period;drawio.svg">'), [[1, 'x.drawio.svg']]);
+  assert.deepEqual(linesAndPaths('![x](x&period;drawio&period;svg)'), [[1, 'x.drawio.svg']]);
+});
+
+test('a document whose text hides "drawio" behind references or escapes is still parsed', () => {
+  // These spell the diagram path only once decoded; every other document is skipped unparsed.
+  assert.deepEqual(
+    linesAndPaths(
+      [
+        '![A](a.&#100;rawio.svg) ![B](b.dr&#x61;wio.svg)',
+        '![C](c.%64rawio.svg) ![D](d.&percnt;64rawio.svg) ![E](e.dr&#x41;wi&#79;.svg)',
+        `![F](f&#x1F600;.drawi%6&fjlig;.svg)`,
+      ].join('\n'),
+    ),
+    [
+      [1, 'a.drawio.svg'],
+      [1, 'b.drawio.svg'],
+      [2, 'c.drawio.svg'],
+      [2, 'd.drawio.svg'],
+      [2, 'e.drAwiO.svg'],
+    ],
+  );
+  assert.deepEqual(diagramReferences('No diagram: ![A](a.svg) &#x1F600; 100% &fjlig;'), []);
+  // Autolinks are URLs, never repository paths. After an unmatched "[", GFM's autolink transform
+  // creates one without a source position, so it takes its parent's line.
+  assert.deepEqual(
+    diagramReferences('See https://example.com/x.drawio.svg and www.drawio.com'),
+    [],
+  );
+  assert.deepEqual(
+    linesAndPaths('Text\n[{"type":"https://example.com/x.drawio.svg"} ![D](d.drawio.svg)'),
+    [[2, 'd.drawio.svg']],
+  );
 });
 
 test('an image description renders as alt text, so links and HTML inside it do not count', () => {

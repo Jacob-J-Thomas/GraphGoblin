@@ -11,21 +11,28 @@
  * form, decoded as draw.io's `Graph.decompress` does). A page with neither is an empty page.
  *
  * A diagram is linked when a Markdown file outside docs/diagrams/ renders a relative link or image
- * to it: a complete inline link, a reference link whose definition names it, or an HTML `<img src>`
- * or `<a href>`. The index in docs/diagrams/README.md does not count. A rendered link to a
- * `.drawio.svg` that is not among the listed files is broken. Paths with a `__fixtures__` segment
- * are test fixtures: they are not checked themselves, though a link to one resolves.
+ * to it, as a CommonMark and GFM parser (micromark) reads the Markdown and an HTML parser (parse5)
+ * reads its raw HTML: an inline link or image, a reference through its definition, or an HTML
+ * `<img src>` or `<a href>`. The index in docs/diagrams/README.md does not count. A rendered link
+ * to a `.drawio.svg` that is not among the listed files is broken. Paths with a `__fixtures__`
+ * segment are test fixtures: they are not checked themselves, though a link to one resolves.
  *
  * The check establishes that each diagram opens and is reachable from the docs, never that it is
  * accurate. See docs/diagrams/README.md.
  */
 import { posix } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmFromMarkdown } from 'mdast-util-gfm';
+import { gfm } from 'micromark-extension-gfm';
+import { parseFragment } from 'parse5';
 
 /**
  * @typedef {{ name: string; attributes: Record<string, string>; children: XmlElement[]; text: string }} XmlElement
  * @typedef {{ line: number; target: string; path: string }} DiagramReference
  * @typedef {{ path: string; line?: number; message: string }} DiagramProblem
+ * @typedef {import('mdast').Nodes} MarkdownNode
+ * @typedef {import('parse5').DefaultTreeAdapterMap['parentNode']} HtmlParent
  */
 
 /** The diagram index. A link from Markdown under it must resolve, but does not count as linked. */
@@ -33,7 +40,6 @@ export const INDEX_DIRECTORY = 'docs/diagrams/';
 const FIXTURES = '__fixtures__';
 const DIAGRAM = /\.drawio\.svg$/i;
 const MARKDOWN = /\.md$/i;
-const REPLACEMENT_CHARACTER = String.fromCharCode(0xfffd);
 
 // XML whitespace, and an XML name approximated by Unicode letters, marks, digits and `_.:-`.
 const SPACE = '[ \\t\\r\\n]';
@@ -334,366 +340,78 @@ export function openDiagram(svg) {
   return { pages: pages.length, cells };
 }
 
-/** @param {string} text */
-const blank = (text) => text.replace(/[^\r\n]/g, ' ');
-
-/** @param {string} label CommonMark label matching: case-folded, whitespace collapsed. */
-const normalizeLabel = (label) =>
-  label
-    .trim()
-    .replace(/[ \t\r\n]+/g, ' ')
-    .toLowerCase()
-    .toUpperCase();
-
 /**
- * The absolute column of the first character after the leading spaces and tabs of `text`, which
- * starts at column `start`, with tab stops every four columns, and how many characters they span.
- * @param {string} text @param {number} start
+ * Every node of a Markdown tree with its line, each parent before its children, in document
+ * order. Nodes the GFM autolink transform creates have no position and take their parent's line.
+ * @param {MarkdownNode} node
+ * @param {number} [inherited]
+ * @returns {Generator<[MarkdownNode, number]>}
  */
-function leading(text, start) {
-  let column = start;
-  let length = 0;
-  for (; length < text.length; length++) {
-    if (text[length] === ' ') column++;
-    else if (text[length] === '\t') column += 4 - (column % 4);
-    else break;
-  }
-  return { column, length };
+function* walk(node, inherited = 1) {
+  const line = node.position?.start.line ?? inherited;
+  yield [node, line];
+  if ('children' in node) for (const child of node.children) yield* walk(child, line);
 }
 
-const BLANK = /^[ \t]*$/;
-const QUOTE = /^(?: {0,3}>[ \t]?)*/;
-const FENCE = /^(`{3,}|~{3,})(.*)$/;
-const HEADING = /^#{1,6}(?:[ \t]|$)/;
-const THEMATIC_BREAK = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
-const SETEXT = /^(?:=+|-+)[ \t]*$/;
-const LIST_MARKER = /^(?:[-+*]|(\d{1,9})[.)])(?=[ \t]|$)/;
-// A link reference definition: a label, a colon, a destination after optional whitespace with at
-// most one line break, then an optional title, and nothing else on its last line.
-const DEFINITION = new RegExp(
-  String.raw`^\[((?:[^\\\[\]\n]|\\.){1,999})\]:[ \t]*\n?[ \t]*` +
-    String.raw`(?:<((?:[^\\<>\n]|\\.)*)>|(?!<)((?:[^\\\s()]|\\.|\((?:[^\\\s()]|\\.)*\))+))` +
-    String.raw`(?:(?:[ \t]+|[ \t]*\n[ \t]*)` +
-    String.raw`(?:"(?:[^\\"]|\\[\s\S])*"|'(?:[^\\']|\\[\s\S])*'|\((?:[^\\()]|\\[\s\S])*\)))?` +
-    String.raw`[ \t]*(?=\n|$)`,
-);
+const DRAWIO = /drawio/i;
+// GFM's tag filter (spec section 6.11): GitHub escapes the "<" of these tags in raw HTML.
+const FILTERED_TAG =
+  /<(\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?=[\t\n\f\r />]))/gi;
 
 /**
- * The marker of the fence `rest` opens; a backtick fence's info string cannot hold a backtick.
- * @param {string} rest
- */
-function fenceOf(rest) {
-  const found = FENCE.exec(rest);
-  return found && !(found[1][0] === '`' && found[2].includes('`')) ? found[1] : undefined;
-}
-
-/**
- * Whether `rest`, a line without its indentation, starts a block other than a paragraph.
- * @param {string} rest
- */
-const startsBlock = (rest) =>
-  fenceOf(rest) !== undefined ||
-  HEADING.test(rest) ||
-  THEMATIC_BREAK.test(rest) ||
-  rest.startsWith('>') ||
-  rest.startsWith('<!--') ||
-  LIST_MARKER.test(rest);
-
-/**
- * The block structure links depend on, after CommonMark. Returns the lines with everything that
- * cannot hold a rendered link blanked to spaces (fenced and indented code, HTML comment blocks and
- * link reference definitions) and the definitions, the first for each label winning.
- *
- * List items are followed by their content column, so a continuation indented under an item is
- * not taken for code, and a paragraph continues lazily. Block quote markers are stripped where a
- * line starts with them. Other HTML blocks are read as paragraphs, and a list or code block nested
- * inside a block quote inside a list is approximated.
- * @param {string[]} lines
- */
-function scanBlocks(lines) {
-  const kept = [...lines];
-  /** @type {Map<string, string>} */
-  const definitions = new Map();
-  /** @type {number[]} */
-  const items = [];
-  let paragraph = false;
-  let comment = false;
-  /** @type {{ marker: string; base: number } | undefined} */
-  let fence;
-
-  /**
-   * The lines a definition starting with `rest` on line `index` spans, or 0.
-   * @param {string} rest @param {number} index
-   */
-  const definition = (rest, index) => {
-    let end = index + 1;
-    while (end < lines.length && end <= index + 20 && !BLANK.test(lines[end])) end++;
-    const found = DEFINITION.exec([rest, ...lines.slice(index + 1, end)].join('\n'));
-    if (!found || !/\S/.test(found[1])) return 0;
-    const label = normalizeLabel(found[1]);
-    if (!definitions.has(label)) definitions.set(label, found[2] ?? found[3]);
-    return found[0].split('\n').length;
-  };
-
-  /**
-   * Classify `content`, the part of line `index` from absolute column `start`, inside block quote
-   * markers ending at column `base`: 'text', 'code', or the number of lines a definition spans.
-   * @param {string} content @param {number} start @param {number} base @param {number} index
-   * @returns {'text' | 'code' | number}
-   */
-  const block = (content, start, base, index) => {
-    const { column, length } = leading(content, start);
-    const rest = content.slice(length);
-    while (items.length > 0 && column < /** @type {number} */ (items.at(-1))) {
-      if (paragraph && !startsBlock(rest)) return 'text';
-      items.pop();
-      paragraph = false;
-    }
-    const container = Math.max(items.at(-1) ?? 0, base);
-    if (column - container >= 4) return paragraph ? 'text' : 'code';
-    const marker = fenceOf(rest);
-    if (marker !== undefined) {
-      fence = { marker, base: container };
-      paragraph = false;
-      return 'code';
-    }
-    if (rest.startsWith('<!--')) {
-      comment = !rest.slice(4).includes('-->');
-      paragraph = false;
-      return 'code';
-    }
-    if (!paragraph && rest.startsWith('[')) {
-      const spanned = definition(rest, index);
-      if (spanned > 0) return spanned;
-    }
-    // A thematic break, an ATX heading or a setext underline ends any paragraph.
-    if (THEMATIC_BREAK.test(rest) || HEADING.test(rest) || (paragraph && SETEXT.test(rest))) {
-      paragraph = false;
-      return 'text';
-    }
-    const list = LIST_MARKER.exec(rest);
-    if (list) {
-      const markerEnd = column + list[0].length;
-      const after = leading(rest.slice(list[0].length), markerEnd);
-      const empty = list[0].length + after.length === rest.length;
-      // Only a non-empty bullet item, or an ordered one starting at 1, can interrupt a paragraph.
-      if (!paragraph || (!empty && (list[1] === undefined || Number(list[1]) === 1))) {
-        const wide = after.column - markerEnd >= 5;
-        items.push(empty || wide ? markerEnd + 1 : after.column);
-        paragraph = false;
-        if (empty) return 'text';
-        return wide
-          ? block(rest.slice(list[0].length), markerEnd, base, index)
-          : block(rest.slice(list[0].length + after.length), after.column, base, index);
-      }
-    }
-    paragraph = true;
-    return 'text';
-  };
-
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    if (comment) {
-      kept[index] = blank(line);
-      comment = !line.includes('-->');
-      continue;
-    }
-    const quote = /** @type {RegExpExecArray} */ (QUOTE.exec(line))[0];
-    const start = leading(quote.replace(/>/g, ' '), 0).column;
-    const content = line.slice(quote.length);
-    if (fence) {
-      const { column, length } = leading(content, start);
-      const rest = content.slice(length);
-      if (rest === '' || column >= fence.base) {
-        kept[index] = blank(line);
-        const close = FENCE.exec(rest);
-        if (
-          close?.[1][0] === fence.marker[0] &&
-          close[1].length >= fence.marker.length &&
-          close[2].trim() === '' &&
-          column - fence.base < 4
-        )
-          fence = undefined;
-        continue;
-      }
-      // A line outdented from the fence's list item or block quote ends both.
-      fence = undefined;
-    }
-    if (BLANK.test(content)) {
-      paragraph = false;
-      continue;
-    }
-    const kind = block(content, start, start, index);
-    if (kind === 'code') kept[index] = blank(line);
-    else if (typeof kind === 'number') {
-      for (let spanned = 0; spanned < kind; spanned++)
-        kept[index + spanned] = blank(lines[index + spanned]);
-      index += kind - 1;
-    }
-  }
-  return { kept, definitions };
-}
-
-const PUNCTUATION = /[!-/:-@[-`{-~]/;
-const BLANK_LINE = /\n[ \t]*(?:\n|$)/y;
-const WHITESPACE = /[ \t]*(?:\n[ \t]*)?/y;
-const POINTY_DESTINATION = /(?:[^\\<>\n]|\\.)*>/y;
-const TITLE = /"(?:[^\\"]|\\[\s\S])*"|'(?:[^\\']|\\[\s\S])*'|\((?:[^\\()]|\\[\s\S])*\)/y;
-const REFERENCE_LABEL = /(?:[^\\[\]]|\\[\s\S]){0,999}\]/y;
-// Inline HTML comments and code spans, whichever starts first, within one paragraph.
-const INLINE_HIDDEN =
-  /<!--(?:(?!\n[ \t]*\n)[\s\S])*?-->|(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g;
-const HTML_TAG =
-  /(?<!\\)<(img|a)((?:[ \t\r\n]+[^\s"'>/=]+(?:[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)[ \t\r\n]*\/?>/gi;
-const HTML_ATTRIBUTE =
-  /([^\s"'>/=]+)(?:[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const CHARACTER_REFERENCE = /&(?:#(\d{1,7})|#[xX]([\da-fA-F]{1,6})|(amp|lt|gt|quot|apos|nbsp));/g;
-/** @type {Record<string, string>} */
-const HTML_ENTITIES = { ...ENTITIES, nbsp: String.fromCharCode(0xa0) };
-
-/** @param {RegExp} pattern @param {string} text @param {number} at */
-const stickyEnd = (pattern, text, at) => {
-  pattern.lastIndex = at;
-  return pattern.test(text) ? pattern.lastIndex : -1;
-};
-
-/**
- * The inline link that starts at `j`, just after a link text's `]`, in the masked `text`:
- * `(destination "title")` with optional whitespace and at most one line break around its parts.
- * @param {string} text @param {number} j
- */
-function inlineLink(text, j) {
-  if (text[j] !== '(') return undefined;
-  let k = stickyEnd(WHITESPACE, text, j + 1);
-  let from = k;
-  let to;
-  if (text[k] === '<') {
-    const end = stickyEnd(POINTY_DESTINATION, text, k + 1);
-    if (end === -1) return undefined;
-    from = k + 1;
-    to = end - 1;
-    k = end;
-  } else {
-    // A bare destination: no whitespace or control characters, parentheses balanced.
-    let depth = 0;
-    for (; k < text.length; k++) {
-      const char = text[k];
-      if (char === '\\' && PUNCTUATION.test(text[k + 1] ?? '')) k++;
-      else if (char === '(') depth++;
-      else if (char === ')' && depth > 0) depth--;
-      else if (char === ')' || char <= ' ' || char === '\x7f') break;
-    }
-    if (depth !== 0) return undefined;
-    to = k;
-  }
-  const afterDestination = k;
-  k = stickyEnd(WHITESPACE, text, k);
-  if (k > afterDestination) {
-    const end = stickyEnd(TITLE, text, k);
-    if (end !== -1 && !/\n[ \t]*\n/.test(text.slice(k, end))) k = stickyEnd(WHITESPACE, text, end);
-  }
-  return text[k] === ')' ? { from, to, end: k + 1 } : undefined;
-}
-
-/**
- * Every link, image or HTML element in `markdown` that renders a link to a destination, with the
- * destination as written and the offset in the joined lines where it renders.
+ * Whether `markdown` could render a link to a `.drawio.svg` at all, so that other documents need
+ * not be parsed. A rendered diagram path contains "drawio" once its destination is decoded. The
+ * only decodings that can produce one of its letters are a numeric character reference, a
+ * percent escape, and the two named references that yield ASCII letters, digits or "%" (`&fjlig;`
+ * and `&percnt;`, from the full HTML table). A document in which "drawio" does not appear after
+ * those decodings, applied in the renderer's order, cannot reference a diagram.
  * @param {string} markdown
  */
-function renderedDestinations(markdown) {
-  const { kept, definitions } = scanBlocks(markdown.split(/\r?\n/));
-  const original = kept.join('\n');
-  const text = original.replace(INLINE_HIDDEN, blank);
-  /** @type {{ at: number; destination: string; html: boolean }[]} */
+function mayLinkDiagram(markdown) {
+  if (DRAWIO.test(markdown)) return true;
+  const decoded = markdown
+    .replace(/&#(?:[xX]([\da-fA-F]+)|(\d+));?/g, (reference, hex, decimal) => {
+      const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
+      return code < 0x80 ? String.fromCharCode(code) : reference;
+    })
+    .replaceAll('&fjlig;', 'fj')
+    .replaceAll('&percnt;', '%')
+    .replace(/%([\da-fA-F]{2})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+  return DRAWIO.test(decoded);
+}
+
+/**
+ * The `<img src>` and `<a href>` values in a fragment of raw HTML, parsed as a browser parses it:
+ * character references are decoded with the full HTML table, and text, comments and other
+ * attributes never count. Each comes with its line in the fragment. An element the parser
+ * re-creates while repairing misnested tags is counted once, at the tag that wrote it. Each raw
+ * HTML node is parsed on its own, which matches GitHub: its sanitizer unwraps elements such as
+ * `<template>` and `<noscript>`, and GFM's tag filter escapes `<textarea>`, `<title>`, `<script>`
+ * and the other raw-text tags, so no surrounding tag stops an image inside it from rendering.
+ * @param {string} html
+ */
+function htmlLinks(html) {
+  /** @type {{ line: number; url: string }[]} */
   const found = [];
-  /** @type {{ start: number; textStart: number; image: boolean; active: boolean }[]} */
-  const openers = [];
-  /** @type {[number, number][]} */
-  const descriptions = [];
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === '\\' && PUNCTUATION.test(text[i + 1] ?? '')) i++;
-    else if (char === '\n' && stickyEnd(BLANK_LINE, text, i) !== -1) openers.length = 0;
-    else if (char === '!' && text[i + 1] === '[') {
-      openers.push({ start: i, textStart: i + 2, image: true, active: true });
-      i++;
-    } else if (char === '[')
-      openers.push({ start: i, textStart: i + 1, image: false, active: true });
-    else if (char === ']') {
-      const opener = openers.pop();
-      if (!opener?.active) continue;
-      const inline = inlineLink(text, i + 1);
-      let destination;
-      let end;
-      if (inline) {
-        destination = original.slice(inline.from, inline.to);
-        end = inline.end;
-      } else {
-        // A full [label], a collapsed [] or a shortcut reference, resolved through a definition.
-        let label = original.slice(opener.textStart, i);
-        end = i + 1;
-        const close = text[i + 1] === '[' ? stickyEnd(REFERENCE_LABEL, text, i + 2) : -1;
-        if (close !== -1) {
-          const inner = original.slice(i + 2, close - 1);
-          if (inner !== '') label = inner;
-          end = close;
-        }
-        destination = definitions.get(normalizeLabel(label));
-        if (destination === undefined) continue;
+  const seen = new Set();
+  /** @param {HtmlParent} parent */
+  const visit = (parent) => {
+    for (const child of parent.childNodes) {
+      if (!('tagName' in child)) continue;
+      const wanted = child.tagName === 'img' ? 'src' : child.tagName === 'a' ? 'href' : undefined;
+      const attribute = child.attrs.find((candidate) => candidate.name === wanted);
+      const location = child.sourceCodeLocation;
+      if (attribute && location && !seen.has(location.startOffset)) {
+        seen.add(location.startOffset);
+        found.push({ line: location.startLine, url: attribute.value });
       }
-      if (opener.image) {
-        // An image's description renders as plain alt text: links and images inside it do not.
-        while ((found.at(-1)?.at ?? -1) > opener.start) found.pop();
-        descriptions.push([opener.textStart, i]);
-      } else {
-        // Links cannot contain links, so earlier link openers stay literal.
-        for (const earlier of openers) if (!earlier.image) earlier.active = false;
-      }
-      found.push({ at: opener.start, destination, html: false });
-      i = end - 1;
+      visit(child);
+      // GitHub's sanitizer unwraps <template>, so what parse5 keeps in its content renders.
+      if ('content' in child) visit(child.content);
     }
-  }
-  for (const tag of text.matchAll(HTML_TAG)) {
-    if (descriptions.some(([from, to]) => tag.index >= from && tag.index < to)) continue;
-    const wanted = tag[1].toLowerCase() === 'img' ? 'src' : 'href';
-    const attributes = original.slice(tag.index + 1 + tag[1].length, tag.index + tag[0].length);
-    for (const attribute of attributes.matchAll(HTML_ATTRIBUTE)) {
-      if (attribute[1].toLowerCase() !== wanted) continue;
-      const value = attribute[2] ?? attribute[3] ?? attribute[4] ?? '';
-      found.push({ at: tag.index, destination: value, html: true });
-      break;
-    }
-  }
-  return { text, found: found.sort((a, b) => a.at - b.at) };
-}
-
-/**
- * The character a numeric or named character reference stands for, as CommonMark and HTML decode
- * it: an invalid code point becomes U+FFFD.
- * @param {string | undefined} decimal
- * @param {string | undefined} hex
- * @param {string | undefined} named
- */
-function character(decimal, hex, named) {
-  if (named) return HTML_ENTITIES[named];
-  const code =
-    decimal === undefined ? Number.parseInt(/** @type {string} */ (hex), 16) : Number(decimal);
-  return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
-    ? REPLACEMENT_CHARACTER
-    : String.fromCodePoint(code);
-}
-
-/**
- * A destination as GitHub renders it. Character references are decoded first and, in Markdown
- * only, backslash escapes are removed after, in cmark-gfm's order. Of the named references, the
- * five XML entities and `&nbsp;` are decoded; others stay as written.
- * @param {string} destination @param {boolean} html
- */
-function decodeDestination(destination, html) {
-  const decoded = destination.replace(CHARACTER_REFERENCE, (_, decimal, hex, named) =>
-    character(decimal, hex, named),
-  );
-  return html ? decoded : decoded.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  };
+  visit(parseFragment(html.replace(FILTERED_TAG, '&lt;$1'), { sourceCodeLocationInfo: true }));
+  return found;
 }
 
 /**
@@ -714,24 +432,46 @@ function diagramPath(destination) {
 }
 
 /**
- * Every rendered link in `markdown` to a `.drawio.svg`, in document order: complete, unescaped
- * inline links and images; full, collapsed and shortcut references whose definition (the first
- * for its label) names the diagram, reported where the reference renders; and HTML `<img src>` and
- * `<a href>`. Nothing in fenced or indented code, code spans, HTML comments, an image's description
- * (which renders as alt text) or the definitions themselves counts. Markdown destinations lose
- * backslash escapes, and character references are decoded in both forms. Checked against GitHub's
- * renderer case by case; the block structure approximates CommonMark where noted in scanBlocks.
+ * Every rendered link in `markdown` to a `.drawio.svg`, in document order, with its line.
+ *
+ * The Markdown is parsed with micromark, a CommonMark parser, with its GFM extensions, so block
+ * boundaries, containers, code, raw HTML and references are read as a CommonMark renderer reads
+ * them. A link counts where it renders an `<a href>` or `<img src>`: an inline link or image; a
+ * full, collapsed or shortcut reference, through the first definition of its label; or an
+ * `<img src>` or `<a href>` in raw HTML, which parse5 parses. Nothing in code, HTML comments, raw
+ * HTML text or attributes, an image's description (which renders as alt text) or an unused
+ * definition counts. Destinations are taken as rendered, with escapes and character references
+ * decoded. GitHub renders with cmark-gfm, which decodes character references before backslash
+ * escapes, so an escaped `\&` followed by a reference is the one known destination it reads
+ * differently.
  * @param {string} markdown
  * @returns {DiagramReference[]}
  */
 export function diagramReferences(markdown) {
-  const { text, found } = renderedDestinations(markdown);
+  if (!mayLinkDiagram(markdown)) return [];
+  const tree = fromMarkdown(markdown, {
+    extensions: [gfm()],
+    mdastExtensions: [gfmFromMarkdown()],
+  });
+  /** @type {Map<string, string>} */
+  const definitions = new Map();
+  for (const [node] of walk(tree))
+    if (node.type === 'definition' && !definitions.has(node.identifier))
+      definitions.set(node.identifier, node.url);
   /** @type {DiagramReference[]} */
   const references = [];
-  for (const { at, destination, html } of found) {
-    const path = diagramPath(decodeDestination(destination, html));
-    if (path !== undefined)
-      references.push({ line: text.slice(0, at).split('\n').length, target: destination, path });
+  /** @param {number} line @param {string} target */
+  const add = (line, target) => {
+    const path = diagramPath(target);
+    if (path !== undefined) references.push({ line, target, path });
+  };
+  for (const [node, line] of walk(tree)) {
+    // micromark forms a reference only for a defined label.
+    if (node.type === 'link' || node.type === 'image') add(line, node.url);
+    else if (node.type === 'linkReference' || node.type === 'imageReference')
+      add(line, /** @type {string} */ (definitions.get(node.identifier)));
+    else if (node.type === 'html')
+      for (const link of htmlLinks(node.value)) add(line + link.line - 1, link.url);
   }
   return references;
 }
