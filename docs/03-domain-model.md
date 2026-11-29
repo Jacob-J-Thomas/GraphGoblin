@@ -291,6 +291,8 @@ engine-owned region. Usage roll-up remains an engine operation.
 
 ## Run (Decided)
 
+The [run execution diagram](diagrams/03-run-execution.drawio.svg) shows how a run moves through admission, execution, parking, finishing and recovery ([reading notes](diagrams/README.md#3-how-a-run-executes)).
+
 | Field                                                  | Notes                                                                                                                                                                                                            |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`, `ownerId`, `loopId`, `versionId`, `parentRunId?` | Identity; `versionId` is the immutable definition record the run executes                                                                                                                                        |
