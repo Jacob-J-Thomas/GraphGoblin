@@ -6,6 +6,8 @@ Webhooks use one strict `type: 'webhook'` object with nested authentication, bod
 not converted ([ADR-0042](decisions/ADR-0042-explicit-resets-replace-conversion.md)).
 The invocation envelope continues to record the source as `trigger.kind`.
 
+Steps 1 and 2 of the [run execution diagram](diagrams/03-run-execution.drawio.svg) show how each trigger kind is admitted into a run ([reading notes](diagrams/README.md#3-how-a-run-executes)).
+
 ## Trigger envelope (Decided)
 
 Every trigger source produces the same envelope, embedded in the invocation and therefore in the thread.

@@ -30,6 +30,10 @@ For a source-referenced snapshot of the code as it stands at `c379f80`, includin
 
 ## Layering (Decided)
 
+![Layers and how they communicate](diagrams/02-layers.drawio.svg)
+
+The packages and apps, the layer rules on their imports, the engine ports with what implements them, and the run-time paths between the apps ([reading notes](diagrams/README.md#2-layers-and-how-they-communicate)).
+
 Layers are the unit of design; packages are the unit of distribution. A package exists only at a genuine boundary: a different runtime (browser versus Node), reuse by several apps, or an optional or licence-sensitive dependency. Inside a package, layers are folders, and folder rules are enforced by lint and dependency-cruiser rather than by manifests. See ADR-0014.
 
 A package may only import packages its manifest declares, `pnpm check:layers` enforces direction between packages, and each package exposes a deliberate public surface through its `exports` map. Dev dependencies are exempt from the layer rules so a lower layer can test itself against a higher one; production, peer, and optional dependencies are what the rules constrain.
@@ -110,6 +114,10 @@ Signals and inputs are delivered through the `RunManager` itself, which the API 
 The engine must boot and pass its full test suite with fake implementations of every port. That is how it reaches the coverage bar without spending tokens. `@graphgoblin/engine/testing` exports those fakes plus a scenario helper for other packages' tests.
 
 ## Process topology
+
+![System context](diagrams/01-system-context.drawio.svg)
+
+One installation on one machine: who calls the gateway, the GraphGoblin processes, and every outside system the gateway calls, with transports ([reading notes](diagrams/README.md#1-system-context)).
 
 ### 1.0: one process on a laptop (Decided)
 

@@ -50,16 +50,56 @@ All six diagrams use the same visual language, so a colour or line style means t
 ## 1. System context
 
 <!-- diagram-01:start -->
+
+![System context: agents, the owner, paired devices and inbound callers on the left reach the GraphGoblin gateway on this machine; the gateway spawns the Codex and Claude Code CLIs, scripts and whisper-cli, calls Ollama, classifier services and your HTTP endpoints, and keeps everything in the data directory](01-system-context.drawio.svg)
+
+Read it from left to right. Everything that calls GraphGoblin is on the left, the GraphGoblin processes on this machine are inside the dashed boundary, and everything the gateway calls is on the right, with the transport on each arrow. Agents are the main users and reach GraphGoblin through the MCP server; the owner watches and makes small changes in the web app. The Codex and Claude Code CLIs sign in and talk to OpenAI and Anthropic themselves; GraphGoblin only starts them.
+
+**Sources**
+
+- [02 Architecture](../02-architecture.md), [06 Harness integration](../06-harness-integration.md), [07 API, streaming and MCP](../07-api-and-streaming.md), [08 Triggers and integrations](../08-triggers-and-integrations.md), [11 Security and distribution](../11-security-and-distribution.md)
+- `apps/api/src/container.ts`, `apps/api/src/config.ts`, `apps/api/src/plugins/auth.ts`, `apps/api/src/routes/`
+- `packages/adapter-codex/src/`, `packages/adapter-jev/src/`, `packages/infrastructure/src/{claude,ollama,http,process,fs,sqlite}/`
+- `apps/mcp/src/`, `apps/plugin-codex/`, `apps/plugin-claude/`, `apps/windows-launcher/`, `apps/macos-launcher/`
+
+**Update it when** the gateway gains or loses an outside system, a caller, a transport or a default address, or the data directory layout or secret storage changes.
+
 <!-- diagram-01:end -->
 
 ## 2. Layers and how they communicate
 
 <!-- diagram-02:start -->
+
+![Layers: the app layer (plugins, apps/mcp, apps/web, apps/api) above the api-client, infrastructure and adapter layers, then the engine with its ports, then domain and contracts; run-time arrows between the apps carry REST and SSE](02-layers.drawio.svg)
+
+Each dashed band is a layer from `tooling/layers.json`, with the imports it allows. Unlabelled arrows point down from a package to a package it declares as a production dependency; labelled arrows between the apps are run-time requests, and the dashed arrow is the SSE event stream. The infrastructure and adapter boxes list the engine ports each one implements; the engine reaches storage, harnesses and the operating system only through those ports.
+
+**Sources**
+
+- [02 Architecture](../02-architecture.md) (layering, package layout, ports)
+- `tooling/layers.json`, `tooling/scripts/layers.mjs`, `.dependency-cruiser.cjs`, every `package.json` under `apps/` and `packages/`
+- `packages/engine/src/ports.ts`, `packages/engine/src/admission.ts`, `apps/api/src/container.ts`
+
+**Update it when** a package or app is added or removed, a layer rule or declared dependency changes, a port is added, removed or moved to another implementation, or the apps start talking to each other differently.
+
 <!-- diagram-02:end -->
 
 ## 3. How a run executes
 
 <!-- diagram-03:start -->
+
+![Run execution: a trigger fires, the run is admitted with its version pinned, queued and executed node by node; handlers return done, park or exit; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
+
+Follow the numbered steps. A trigger fires (1), the run is admitted with its definition version pinned (2) and queued (3), and the executor runs one node at a time (4, 5). A handler that returns done is recorded and routed to the next node (6), one that parks waits for a timer, input, signal or child (7), and an exit finishes (8) and finalizes the run (9). Every step lands in the event log, which observers follow over SSE; the red strip lists how runs fail and recover.
+
+**Sources**
+
+- [05 Execution engine](../05-execution-engine.md), [08 Triggers and integrations](../08-triggers-and-integrations.md)
+- `packages/engine/src/run-manager.ts`, `packages/engine/src/handler.ts`, `packages/engine/src/handlers/`, `packages/engine/src/run-deadline.ts`, `packages/engine/src/run-recovery.ts`
+- `packages/infrastructure/src/sqlite/admission.ts`, `packages/infrastructure/src/sqlite/events.ts`, `apps/api/src/triggers/`, `apps/api/src/sse.ts`, `apps/api/src/shutdown.ts`
+
+**Update it when** admission, version pinning, the executor loop, a node kind or its result, the event log or its projections, the SSE contract, or a failure or recovery rule changes.
+
 <!-- diagram-03:end -->
 
 ## 4. Codex, Claude and Ollama integrations

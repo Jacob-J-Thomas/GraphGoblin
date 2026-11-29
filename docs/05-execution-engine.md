@@ -2,6 +2,10 @@
 
 ## Overview (Decided)
 
+![How a run executes](diagrams/03-run-execution.drawio.svg)
+
+How a run is admitted, executed node by node, recorded, observed and recovered ([reading notes](diagrams/README.md#3-how-a-run-executes)).
+
 The engine is a small interpreter over a loop version. It walks the graph with one active token, calls a node handler per node, applies the returned patch to the context thread, follows the returned route, and appends everything it does to the run's event log. The event log is the only persistence the engine needs. The current thread, the current node, and the run status are projections over it.
 
 The engine is pure TypeScript in `packages/engine`, written against the ports listed in 02, and must pass its full test suite with fake ports.
