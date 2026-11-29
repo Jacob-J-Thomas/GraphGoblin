@@ -11,7 +11,7 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   `docs/diagrams/` links to it with a relative link or image, or when a Markdown link points at a
   `.drawio.svg` that does not exist. It does not check that a diagram is accurate: `AGENTS.md`
   adds the review rule that a change to how the layers communicate updates the layers diagram in
-  the same pull request, and the owner approves every new or changed diagram. See
+  the same pull request. See
   [Diagrams](docs/diagrams/README.md#keeping-the-diagrams-accurate). No stored format, API or
   dependency changes.
 
