@@ -6,6 +6,12 @@ Decision routes and temporary boolean predicates use the Codex decider; structur
 [ADR-0019](decisions/ADR-0019-inference-node-harness.md) and
 [ADR-0023](decisions/ADR-0023-installed-claude-code.md).
 
+![Harness integrations: agents reach the gateway through the plugins and the MCP server; the inference handler reaches the Codex CLI, the Claude Code CLI and an Ollama server through HarnessPort and one adapter per harness](diagrams/04-harness-integrations.drawio.svg)
+
+How agents drive GraphGoblin over MCP, and how the engine reaches Codex, Claude Code and Ollama through `HarnessPort` ([reading notes and sources](diagrams/README.md#4-codex-claude-and-ollama-integrations)).
+
+**Current implementation note.** The diagram follows the code, and a few passages below predate it. [Jev decider](#jev-decider-decided-m4) says `packages/adapter-jev` implements `DeciderPort` (`id: 'jev'`); `JevDecider` implements `ClassifierPort` and is reached through the classifier registry, and `ports.deciders` holds only `CodexDecider` (`apps/api/src/container.ts`). [The harness port](#the-harness-port-decided) sketch omits the optional `contextWindow?()` method and shows an older `usage` event shape (`packages/engine/src/ports.ts`). The documentation refresh is tracked separately in [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625).
+
 ## Native Chat workflow integration (#443)
 
 Native Chat is an entry point into the existing engine, not a second inference implementation.

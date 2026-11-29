@@ -6,6 +6,8 @@ Evidence labels used here and in the register: **Observed** means a command or t
 
 ## 1. Packages, layers and composition roots
 
+The Mermaid diagram below is part of this `c379f80` snapshot and is not kept current. For the current packages, layer rules and run-time paths, see the [layer diagram](../diagrams/02-layers.drawio.svg) ([reading notes](../diagrams/README.md#2-layers-and-how-they-communicate)).
+
 ```mermaid
 flowchart TB
   subgraph browser[Browser]

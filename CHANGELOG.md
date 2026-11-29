@@ -4,6 +4,21 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Added six editable draw.io diagrams covering system context, layers, execution, harness
+  integrations, installation and delivery (#624). They are hand-drawn `.drawio.svg` files in
+  [docs/diagrams/](docs/diagrams/README.md), linked from the docs they illustrate.
+  `pnpm check:diagrams`, in `pnpm check` and the Repository checks CI job, fails when a diagram
+  does not open (malformed XML in the file, its embedded `<mxfile>` or a page's model; no
+  `<diagram>` page; or nothing drawn on a layer), when no Markdown file outside `docs/diagrams/`
+  renders a relative link or image to it, or when a rendered Markdown link points at a
+  `.drawio.svg` that does not exist. Links are read as a renderer reads them: Markdown with
+  micromark and its GFM extensions, raw HTML with parse5. It does not check that a diagram is
+  accurate: `AGENTS.md` adds the review rule that a change to how the layers communicate updates
+  the layers diagram in the same pull request. See
+  [Diagrams](docs/diagrams/README.md#keeping-the-diagrams-accurate). No stored format or API
+  changes; `tooling` adds the MIT-licensed dev dependencies `mdast-util-from-markdown`,
+  `micromark-extension-gfm`, `mdast-util-gfm` and `parse5`.
+
 - Windows launcher cold starts follow the configured startup timeout
   ([ADR-0092](docs/decisions/ADR-0092-configured-windows-helper-allowance.md)): the enrollment
   and initial ownership checks each allow `max(15, StartupTimeoutSeconds)` seconds, 60 in the
