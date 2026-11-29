@@ -1,5 +1,7 @@
 # Install and make a first run
 
+For an overview of every install and launch path, and where each keeps its data, see the [install and launch diagram](../diagrams/05-install-and-launch.drawio.svg) ([reading notes](../diagrams/README.md#5-installation-and-launch-on-windows-macos-and-linux)).
+
 ## Check prerequisites
 
 Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.8.1 and the Codex SDK to 0.160.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows only; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
