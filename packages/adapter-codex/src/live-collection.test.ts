@@ -298,6 +298,14 @@ async function cancelCollectionAt(
   let finishTask: Promise<void> | undefined;
   let cleanup: Promise<void> | undefined;
   let helperLifetime: Promise<void> = Promise.resolve();
+  let observerFailure: { reason: unknown } | undefined;
+  const observe = (callback: () => void): void => {
+    try {
+      callback();
+    } catch (reason) {
+      observerFailure ??= { reason };
+    }
+  };
 
   testContext.onTestFinished(() => {
     cleanup ??= (async () => {
@@ -328,7 +336,7 @@ async function cancelCollectionAt(
         expect(lifecycle.isRegistered()).toBe(true);
         const allocatedRoot = await mkdtemp(join(allocatedOwnerDirectory, 'fixture-'));
         fixtureRoot = allocatedRoot;
-        observers.fixtureAllocated?.(allocatedRoot);
+        observe(() => observers.fixtureAllocated?.(allocatedRoot));
         if (boundary === 'mkdtemp') {
           reached.resolve(undefined);
           await gate.promise;
@@ -361,7 +369,7 @@ async function cancelCollectionAt(
           launch.options,
         );
         child = started;
-        observers.childStarted?.(started);
+        observe(() => observers.childStarted?.(started));
         return started;
       },
       waitForClose: (started) => {
@@ -433,6 +441,8 @@ async function cancelCollectionAt(
       } else {
         await waitForFixtureBoundary(reached.promise);
       }
+      // Let collectLive take ownership before surfacing an observer error.
+      if (observerFailure !== undefined) throw observerFailure.reason;
       expect(lifecycle.isRegistered()).toBe(true);
       expect(fixtureRoot).toBeDefined();
       if (fixtureRoot === undefined) throw new Error('fixture root was not allocated');
