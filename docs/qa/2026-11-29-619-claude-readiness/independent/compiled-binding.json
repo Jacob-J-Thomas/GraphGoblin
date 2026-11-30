@@ -1,0 +1,72 @@
+{
+  "candidateCommit": "4ebbc46fd859e8bb8cc892999d626c4a36280a50",
+  "runtime": "v22.23.4",
+  "publicImportUrls": [
+    "file:///G:/ggq/gg-619-qa/GraphGoblin/packages/infrastructure/dist/claude/index.js",
+    "file:///G:/ggq/gg-619-qa/GraphGoblin/apps/api/dist/index.js"
+  ],
+  "buildCommands": [
+    {
+      "command": "pnpm.cmd build",
+      "exitCode": 1,
+      "log": "build.log",
+      "cause": "Web unresolved resources/sse/wait JS in partially emitted api-client/dist"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api-client exec tsc -b tsconfig.build.json --force",
+      "exitCode": 0,
+      "log": "api-client-force-emit.log"
+    },
+    {
+      "command": "pnpm.cmd build --force",
+      "exitCode": 0,
+      "log": "build-force.log",
+      "tasks": "12 successful / 12 total; 0 cached"
+    }
+  ],
+  "behaviorCommand": "node work/qa619/synthetic-qa.mjs <qa-root> --candidate-ready",
+  "behaviorExitCode": 0,
+  "behaviorCasesPassed": 27,
+  "files": [
+    {
+      "path": "packages/infrastructure/src/claude/harness.ts",
+      "sha256": "11e99b96565ce5aad27e13eea096c557084eb4b8b4463cbecadcaa9223326e4f"
+    },
+    {
+      "path": "packages/infrastructure/src/claude/protocol.ts",
+      "sha256": "48c512907b6a2f117ebdb84d836f28de7e6fd451f332058b9d597ecd75fe0f68"
+    },
+    {
+      "path": "packages/engine/src/handlers/inference.ts",
+      "sha256": "fe76bb9a12c84379b765049847287b3ed50fe43a647710eff91986fb7adc6ea4"
+    },
+    {
+      "path": "packages/infrastructure/dist/claude/index.js",
+      "sha256": "7d932a9d3798e1ba5153485238006dec5b6f2d34ea6ff49206010843205df93f"
+    },
+    {
+      "path": "packages/infrastructure/dist/claude/harness.js",
+      "sha256": "7f65c643fbafd2ebed28ee70563a81bd956ca3481e5407d5d54c976ee5a685fa"
+    },
+    {
+      "path": "packages/infrastructure/dist/claude/protocol.js",
+      "sha256": "f1062c63dc4ae3ff6e2f6c122a74795d8cd4155f290b084b0979f539245fa223"
+    },
+    {
+      "path": "packages/engine/dist/handlers/inference.js",
+      "sha256": "48247cdb84525e91751c7255b73037a37a678b080b93ded17d4f102c98acb063"
+    },
+    {
+      "path": "apps/api/dist/index.js",
+      "sha256": "41684ed0183c4ce5ae20df59edb0bb896fb28d06a19a433ca0c5b91384048e96"
+    },
+    {
+      "path": "apps/api/dist/app.js",
+      "sha256": "56091afbd989b25faac361a4d24bcb3729bef043b63eab39ec589c7f5305b216"
+    },
+    {
+      "path": "apps/api/dist/container.js",
+      "sha256": "99d2caeb7f0a748e0e09e5db48a3a8a9fd5e9518196ca9e11ac0ca12013db98b"
+    }
+  ]
+}

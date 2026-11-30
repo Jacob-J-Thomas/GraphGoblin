@@ -46,9 +46,9 @@ describe('Claude no-turn executable boundary', () => {
       const check = ' Check that the Claude CLI starts and responds, then retry preflight.';
       const problems: Record<string, string[]> = {
         ready: [],
-        old: ['Claude CLI 2.1.284 is older than the minimum version 2.1.285.' + update],
-        'missing-model': ['Claude CLI 2.1.287 does not list required options: --model.' + update],
-        'missing-effort': ['Claude CLI 2.1.287 does not list required options: --effort.' + update],
+        old: ['Claude CLI 2.1.325 is older than the minimum version 2.1.326.' + update],
+        'missing-model': ['Claude CLI 2.1.327 does not list required options: --model.' + update],
+        'missing-effort': ['Claude CLI 2.1.327 does not list required options: --effort.' + update],
         auth: ['Claude is not signed in. Run claude auth login, then retry preflight.'],
         quota: [
           'Claude account usage limit reached. Wait for the usage limit to reset, then retry preflight.',

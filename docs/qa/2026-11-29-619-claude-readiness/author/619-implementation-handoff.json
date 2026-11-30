@@ -1,0 +1,64 @@
+{
+  "issue": 619,
+  "base": "1e5d71515c6c1b5456276fcba897bd0df3defec3",
+  "commit": "4ebbc46fd859e8bb8cc892999d626c4a36280a50",
+  "checkout": "G:\\ggq\\gg-619\\GraphGoblin",
+  "runtime": "Node v22.23.4 native Windows; pnpm12.8.1",
+  "files": [
+    "G:\\ggq\\gg-619\\GraphGoblin\\CHANGELOG.md",
+    "G:\\ggq\\gg-619\\GraphGoblin\\apps\\api\\scripts\\claude-result.cli.mjs",
+    "G:\\ggq\\gg-619\\GraphGoblin\\apps\\api\\scripts\\claude-result.fixture.mjs",
+    "G:\\ggq\\gg-619\\GraphGoblin\\apps\\api\\src\\nested-readiness.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\apps\\api\\src\\readiness-evidence.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\docs\\06-harness-integration.md",
+    "G:\\ggq\\gg-619\\GraphGoblin\\docs\\diagrams\\README.md",
+    "G:\\ggq\\gg-619\\GraphGoblin\\docs\\research\\claude-no-query-2.1.326.json",
+    "G:\\ggq\\gg-619\\GraphGoblin\\docs\\research\\claude-no-query-2.1.326.md",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\engine\\src\\handlers\\inference-refusal.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\engine\\src\\handlers\\inference.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\fixtures\\readiness-cli.mjs",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\fixtures\\turn-cli.mjs",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\harness.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\harness.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\process-failure.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\protocol.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\protocol.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\readiness.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\result-acceptance.test.ts",
+    "G:\\ggq\\gg-619\\GraphGoblin\\packages\\infrastructure\\src\\claude\\start-refusal.test.ts"
+  ],
+  "checks": {
+    "claude_focused": "341 passed across13files, including native non-inferencing readiness",
+    "api_focused": "28 passed: readiness-evidence.test.ts + nested-readiness.test.ts",
+    "engine_focused": "24 passed: inference-refusal.test.ts",
+    "lint": "infrastructure, engine, API passed",
+    "typecheck": "infrastructure full typecheck; engine and API tsc -p tsconfig.json passed",
+    "format": "all21changedfiles passed Prettier and git diff --check",
+    "engine_full_coverage": "2018 passed /68files; statements95.77%, branches91.65%, functions97.74%, lines97.04%; exit0",
+    "infrastructure_full_coverage": "52 failed,1258 passed /76files; exit1; no coverage table emitted due failures"
+  },
+  "baseline": {
+    "checkout": "G:\\ggq\\gg-619-qa\\GraphGoblin",
+    "head": "1e5d71515c6c1b5456276fcba897bd0df3defec3",
+    "runtime": "Node v22.23.4; same pnpm coverage script/default worker configuration",
+    "voice_command": "pnpm.cmd --filter @graphgoblin/infrastructure test:coverage src/process/voice.test.ts",
+    "voice_result": "46 failed,89 passed; same symlink EPERM and0600-vs0666 assertions as candidate",
+    "other_command": "pnpm.cmd --filter @graphgoblin/infrastructure test:coverage src/fs/chat-audio.test.ts src/sqlite/chat.test.ts src/sqlite/catalog.test.ts",
+    "other_result": "4 failed,70 passed: same chat-audio EPERM and newline filename ENOENT; sqlite files passed",
+    "distinction": "50/52 candidate failures reproduced at base;2SQLite cleanup EBUSY observations not reproduced. No candidate rerun to green, exclusions or thresholds changed."
+  },
+  "evidence": [
+    "619-infrastructure-coverage.log",
+    "619-engine-coverage.log",
+    "619-baseline-voice-coverage.log",
+    "619-baseline-other-infrastructure.log",
+    "619-native-whitespace-no-query.json"
+  ],
+  "remaining": [
+    "Linux exact-head CI must establish full infrastructure coverage threshold and repo gates",
+    "Coordinator-owned live Claude step acceptance, opposite-family formal review, independent named QA and final audit",
+    "Protocol trust for future native releases is documented: minimum2.1.326 is source-qualified; no-query and whitespace guards are not a guarantee about arbitrary future binaries"
+  ],
+  "authority": "Implementation commit only; no inference, push, PR, merge or formal review by implementer",
+  "ledger": "docs/delivery/2026-11-29-619-claude-readiness.md remains coordinator-owned and untracked"
+}

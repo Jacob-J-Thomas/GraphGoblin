@@ -883,7 +883,7 @@ export const inferenceHandler: NodeHandler<'inference'> = {
           ? missingFailure(pending).message
           : failure !== afterResultFailure && uncertain && !canContinueTurn(pending)
             ? failure.message +
-              (failure instanceof InternalRunFailureError ? ' ' : '. ') +
+              (/[.!?]$/.test(failure.message) ? ' ' : '. ') +
               recoveryFailure(pending, ctx.node.id).message
             : failure.message;
         const options: RunFailureError['options'] = {

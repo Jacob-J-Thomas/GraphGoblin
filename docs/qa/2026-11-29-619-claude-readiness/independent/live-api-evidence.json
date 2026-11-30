@@ -1,0 +1,1028 @@
+{
+  "role": "independent behavior QA",
+  "classification": "real installed Claude through built HTTP API",
+  "candidateCommit": "4ebbc46fd859e8bb8cc892999d626c4a36280a50",
+  "capturedAt": "2026-11-30T00:52:33.656Z",
+  "runtime": "v22.23.4",
+  "checkout": "G:\\ggq\\gg-619-qa\\GraphGoblin",
+  "dataDir": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa619\\live-api-kmY1Rv\\data",
+  "workDir": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa619\\live-api-kmY1Rv\\empty-workspace",
+  "allowanceGuard": "Coordinator verified extra usage disabled; one included-allowance smoke authorized",
+  "requested": {
+    "harness": "claude",
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "sandbox": "read-only",
+    "approval": "never",
+    "session": "fresh"
+  },
+  "http": [
+    {
+      "method": "GET",
+      "route": "/harness/preflight",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "state": "ready",
+            "ok": true,
+            "version": "0.160.0",
+            "authenticated": true,
+            "problems": [],
+            "harness": "codex"
+          },
+          {
+            "state": "ready",
+            "ok": true,
+            "version": "2.1.326",
+            "authenticated": true,
+            "problems": [],
+            "authMethod": "claude.ai",
+            "supportedPolicies": [
+              {
+                "sandbox": "read-only",
+                "approval": "never",
+                "permissionMode": "dontAsk",
+                "tools": [
+                  "Read",
+                  "Glob",
+                  "Grep"
+                ],
+                "authMethod": "claude.ai",
+                "boundary": "builtin-tools",
+                "network": "unconfined"
+              },
+              {
+                "sandbox": "danger-full-access",
+                "approval": "never",
+                "permissionMode": "dontAsk",
+                "tools": [
+                  "Read",
+                  "Glob",
+                  "Grep",
+                  "Edit",
+                  "Write",
+                  "Bash"
+                ],
+                "authMethod": "claude.ai",
+                "boundary": "unconfined",
+                "network": "unconfined"
+              }
+            ],
+            "models": [
+              {
+                "model": "claude-opus-5-5",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "model": "claude-fable-5-1",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "model": "claude-sonnet-5-5",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "model": "claude-haiku-5-5",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              }
+            ],
+            "harness": "claude"
+          },
+          {
+            "state": "unknown",
+            "ok": false,
+            "problems": [
+              "Ollama is off in Settings"
+            ],
+            "harness": "ollama"
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "route": "/loops",
+      "status": 201,
+      "body": {
+        "loop": {
+          "id": "01M8MZ14QRRVRJMPBCRKB350N4",
+          "ownerId": "local",
+          "name": "Independent QA #619 real Claude 2.1.326 smoke",
+          "draftVersionId": "01M8MZ14QRRVRJMPBCRKB350N5",
+          "createdAt": "2026-11-30T00:52:41.848Z",
+          "updatedAt": "2026-11-30T00:52:41.848Z"
+        },
+        "draft": {
+          "id": "01M8MZ14QRRVRJMPBCRKB350N5",
+          "loopId": "01M8MZ14QRRVRJMPBCRKB350N4",
+          "version": 1,
+          "status": "draft",
+          "definition": {
+            "schemaVersion": 4,
+            "name": "Independent QA #619 real Claude 2.1.326 smoke",
+            "settings": {
+              "workingDirectory": {
+                "kind": "fixed",
+                "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa619\\live-api-kmY1Rv\\empty-workspace"
+              },
+              "defaults": {
+                "byHarness": {}
+              },
+              "maxNodeVisits": 10,
+              "runDeadlineSeconds": null,
+              "structuredTimeoutMs": null,
+              "subloopDepthLimit": 8
+            },
+            "variables": {},
+            "nodes": [
+              {
+                "id": "start",
+                "label": "Start",
+                "ui": {
+                  "x": 0,
+                  "y": 0
+                },
+                "kind": "trigger",
+                "config": {
+                  "type": "manual",
+                  "exposeTo": [
+                    "ui",
+                    "api",
+                    "mcp"
+                  ]
+                }
+              },
+              {
+                "id": "ask",
+                "label": "Claude acceptance",
+                "ui": {
+                  "x": 0,
+                  "y": 0
+                },
+                "kind": "inference",
+                "config": {
+                  "harness": "claude",
+                  "model": "claude-haiku-5-5",
+                  "effort": "low",
+                  "session": {
+                    "policy": "fresh"
+                  },
+                  "prompt": {
+                    "template": "Reply with exactly the single word OK and nothing else. Do not use tools."
+                  },
+                  "input": [],
+                  "harnessOptions": {
+                    "sandbox": "read-only",
+                    "approval": "never"
+                  },
+                  "output": {
+                    "captureTranscript": "artifact",
+                    "toMessages": "final",
+                    "transforms": []
+                  },
+                  "timeoutSeconds": 90
+                }
+              },
+              {
+                "id": "done",
+                "label": "Done",
+                "ui": {
+                  "x": 0,
+                  "y": 0
+                },
+                "kind": "exit",
+                "config": {
+                  "outcome": "success",
+                  "returns": "none",
+                  "destinations": [
+                    {
+                      "kind": "caller"
+                    }
+                  ]
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "e1",
+                "from": {
+                  "node": "start",
+                  "port": "out"
+                },
+                "to": {
+                  "node": "ask",
+                  "port": "in"
+                }
+              },
+              {
+                "id": "e2",
+                "from": {
+                  "node": "ask",
+                  "port": "out"
+                },
+                "to": {
+                  "node": "done",
+                  "port": "in"
+                }
+              }
+            ]
+          },
+          "createdAt": "2026-11-30T00:52:41.848Z"
+        },
+        "issues": []
+      }
+    },
+    {
+      "method": "POST",
+      "route": "/loops/01M8MZ14QRRVRJMPBCRKB350N4/publish",
+      "status": 200,
+      "body": {
+        "version": {
+          "id": "01M8MZ14QRRVRJMPBCRKB350N5",
+          "loopId": "01M8MZ14QRRVRJMPBCRKB350N4",
+          "version": 1,
+          "status": "published",
+          "definition": {
+            "schemaVersion": 4,
+            "name": "Independent QA #619 real Claude 2.1.326 smoke",
+            "settings": {
+              "workingDirectory": {
+                "kind": "fixed",
+                "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa619\\live-api-kmY1Rv\\empty-workspace"
+              },
+              "defaults": {
+                "byHarness": {}
+              },
+              "maxNodeVisits": 10,
+              "runDeadlineSeconds": null,
+              "structuredTimeoutMs": null,
+              "subloopDepthLimit": 8
+            },
+            "variables": {},
+            "nodes": [
+              {
+                "id": "start",
+                "label": "Start",
+                "ui": {
+                  "x": 0,
+                  "y": 0
+                },
+                "kind": "trigger",
+                "config": {
+                  "type": "manual",
+                  "exposeTo": [
+                    "ui",
+                    "api",
+                    "mcp"
+                  ]
+                }
+              },
+              {
+                "id": "ask",
+                "label": "Claude acceptance",
+                "ui": {
+                  "x": 0,
+                  "y": 0
+                },
+                "kind": "inference",
+                "config": {
+                  "harness": "claude",
+                  "model": "claude-haiku-5-5",
+                  "effort": "low",
+                  "session": {
+                    "policy": "fresh"
+                  },
+                  "prompt": {
+                    "template": "Reply with exactly the single word OK and nothing else. Do not use tools."
+                  },
+                  "input": [],
+                  "harnessOptions": {
+                    "sandbox": "read-only",
+                    "approval": "never"
+                  },
+                  "output": {
+                    "captureTranscript": "artifact",
+                    "toMessages": "final",
+                    "transforms": []
+                  },
+                  "timeoutSeconds": 90
+                }
+              },
+              {
+                "id": "done",
+                "label": "Done",
+                "ui": {
+                  "x": 0,
+                  "y": 0
+                },
+                "kind": "exit",
+                "config": {
+                  "outcome": "success",
+                  "returns": "none",
+                  "destinations": [
+                    {
+                      "kind": "caller"
+                    }
+                  ]
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "e1",
+                "from": {
+                  "node": "start",
+                  "port": "out"
+                },
+                "to": {
+                  "node": "ask",
+                  "port": "in"
+                }
+              },
+              {
+                "id": "e2",
+                "from": {
+                  "node": "ask",
+                  "port": "out"
+                },
+                "to": {
+                  "node": "done",
+                  "port": "in"
+                }
+              }
+            ]
+          },
+          "createdAt": "2026-11-30T00:52:41.848Z",
+          "publishedAt": "2026-11-30T00:52:48.373Z"
+        },
+        "issues": []
+      }
+    },
+    {
+      "method": "POST",
+      "route": "/loops/01M8MZ14QRRVRJMPBCRKB350N4/runs",
+      "status": 202,
+      "body": {
+        "run": {
+          "id": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+          "ownerId": "local",
+          "loopId": "01M8MZ14QRRVRJMPBCRKB350N4",
+          "versionId": "01M8MZ14QRRVRJMPBCRKB350N5",
+          "pinned": {
+            "source": "published",
+            "version": 1,
+            "name": "Independent QA #619 real Claude 2.1.326 smoke",
+            "label": "Independent QA #619 real Claude 2.1.326 smoke v1",
+            "defaults": {
+              "owner": {
+                "byHarness": {}
+              },
+              "process": {
+                "byHarness": {
+                  "claude": {
+                    "model": "claude-haiku-5-5",
+                    "effort": "low"
+                  }
+                }
+              }
+            },
+            "limits": {
+              "maxNodeVisits": 10,
+              "runDeadlineSeconds": null,
+              "structuredTimeoutMs": null
+            },
+            "classifiers": {}
+          },
+          "invocationId": "01M8MZ1B48Y8F9EW7EQ1FC5M6F",
+          "status": "queued",
+          "iteration": 1,
+          "createdAt": "2026-11-30T00:52:48.392Z",
+          "lastEventSeq": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "route": "/runs/01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+      "status": 200,
+      "body": {
+        "id": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+        "ownerId": "local",
+        "loopId": "01M8MZ14QRRVRJMPBCRKB350N4",
+        "versionId": "01M8MZ14QRRVRJMPBCRKB350N5",
+        "pinned": {
+          "source": "published",
+          "version": 1,
+          "name": "Independent QA #619 real Claude 2.1.326 smoke",
+          "label": "Independent QA #619 real Claude 2.1.326 smoke v1",
+          "defaults": {
+            "owner": {
+              "byHarness": {}
+            },
+            "process": {
+              "byHarness": {
+                "claude": {
+                  "model": "claude-haiku-5-5",
+                  "effort": "low"
+                }
+              }
+            }
+          },
+          "limits": {
+            "maxNodeVisits": 10,
+            "runDeadlineSeconds": null,
+            "structuredTimeoutMs": null
+          },
+          "classifiers": {}
+        },
+        "invocationId": "01M8MZ1B48Y8F9EW7EQ1FC5M6F",
+        "status": "succeeded",
+        "iteration": 1,
+        "outcome": "success",
+        "createdAt": "2026-11-30T00:52:48.392Z",
+        "startedAt": "2026-11-30T00:52:54.796Z",
+        "finishedAt": "2026-11-30T00:52:59.734Z",
+        "finalizedAt": "2026-11-30T00:52:59.741Z",
+        "lastEventSeq": 16,
+        "recovery": {
+          "observedSeq": 16,
+          "resume": {
+            "allowed": false,
+            "code": "RUN_FINISHED",
+            "message": "This run has finished. Resume only continues paused runs or supported failures."
+          },
+          "replayDefault": {
+            "allowed": false,
+            "code": "REPLAY_NODE_NOT_REACHED",
+            "message": "This run never reached this node."
+          },
+          "replay": [
+            {
+              "nodeId": "start",
+              "label": "Start",
+              "action": {
+                "allowed": true
+              },
+              "effects": [
+                {
+                  "nodeId": "ask",
+                  "label": "Claude acceptance",
+                  "kind": "inference"
+                }
+              ]
+            },
+            {
+              "nodeId": "ask",
+              "label": "Claude acceptance",
+              "action": {
+                "allowed": true
+              },
+              "effects": [
+                {
+                  "nodeId": "ask",
+                  "label": "Claude acceptance",
+                  "kind": "inference"
+                }
+              ]
+            },
+            {
+              "nodeId": "done",
+              "label": "Done",
+              "action": {
+                "allowed": true
+              },
+              "effects": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "route": "/runs/01M8MZ1B48Y8F9EW7EQ1FC5M6E/thread",
+      "status": 200,
+      "body": {
+        "schemaVersion": 1,
+        "run": {
+          "id": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+          "loopId": "01M8MZ14QRRVRJMPBCRKB350N4",
+          "versionId": "01M8MZ14QRRVRJMPBCRKB350N5",
+          "iteration": 1
+        },
+        "invocation": {
+          "id": "01M8MZ1B48Y8F9EW7EQ1FC5M6F",
+          "source": "manual.api",
+          "caller": {
+            "kind": "user",
+            "id": "local"
+          },
+          "trigger": {
+            "nodeId": "start",
+            "kind": "manual",
+            "payload": null,
+            "receivedAt": "2026-11-30T00:52:48.392Z"
+          }
+        },
+        "messages": [
+          {
+            "id": "01M8MZ1P5PYEAF17XMF0VZ78JV",
+            "role": "assistant",
+            "content": "OK",
+            "nodeId": "ask",
+            "ts": "2026-11-30T00:52:59.702Z"
+          }
+        ],
+        "vars": {},
+        "artifacts": [
+          {
+            "id": "01M8MZ1P5PYEAF17XMF0VZ78JT",
+            "kind": "transcript",
+            "ref": "artifact:transcript/be2cf349f3f2fd1e0acf24120dc854863a048bfc0418359b5eaa30a6c7287828",
+            "nodeId": "ask",
+            "label": "transcript ask",
+            "bytes": 947
+          }
+        ],
+        "outputs": {
+          "start": {
+            "nodeId": "start",
+            "value": null,
+            "at": "2026-11-30T00:52:54.826Z"
+          },
+          "ask": {
+            "nodeId": "ask",
+            "value": "OK",
+            "at": "2026-11-30T00:52:59.702Z"
+          }
+        },
+        "lastOutput": {
+          "nodeId": "ask",
+          "value": "OK",
+          "at": "2026-11-30T00:52:59.702Z"
+        },
+        "gates": {},
+        "counters": {
+          "nodeVisits": {
+            "start": 1,
+            "ask": 1,
+            "done": 1
+          },
+          "usage": {
+            "inputTokens": 5313,
+            "outputTokens": 4,
+            "cachedInputTokens": 3001,
+            "reasoningOutputTokens": 0
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "route": "/runs/01M8MZ1B48Y8F9EW7EQ1FC5M6E/events?limit=1000",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 1,
+            "ts": "2026-11-30T00:52:48.392Z",
+            "type": "run.queued",
+            "versionId": "01M8MZ14QRRVRJMPBCRKB350N5",
+            "pinned": {
+              "source": "published",
+              "version": 1,
+              "name": "Independent QA #619 real Claude 2.1.326 smoke",
+              "label": "Independent QA #619 real Claude 2.1.326 smoke v1",
+              "defaults": {
+                "owner": {
+                  "byHarness": {}
+                },
+                "process": {
+                  "byHarness": {
+                    "claude": {
+                      "model": "claude-haiku-5-5",
+                      "effort": "low"
+                    }
+                  }
+                }
+              },
+              "limits": {
+                "maxNodeVisits": 10,
+                "runDeadlineSeconds": null,
+                "structuredTimeoutMs": null
+              },
+              "classifiers": {}
+            },
+            "initialThread": {
+              "schemaVersion": 1,
+              "run": {
+                "id": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+                "loopId": "01M8MZ14QRRVRJMPBCRKB350N4",
+                "versionId": "01M8MZ14QRRVRJMPBCRKB350N5",
+                "iteration": 1
+              },
+              "invocation": {
+                "id": "01M8MZ1B48Y8F9EW7EQ1FC5M6F",
+                "source": "manual.api",
+                "caller": {
+                  "kind": "user",
+                  "id": "local"
+                },
+                "trigger": {
+                  "nodeId": "start",
+                  "kind": "manual",
+                  "payload": null,
+                  "receivedAt": "2026-11-30T00:52:48.392Z"
+                }
+              },
+              "messages": [],
+              "vars": {},
+              "artifacts": [],
+              "outputs": {},
+              "gates": {},
+              "counters": {
+                "nodeVisits": {},
+                "usage": {
+                  "inputTokens": 0,
+                  "outputTokens": 0,
+                  "cachedInputTokens": 0,
+                  "reasoningOutputTokens": 0
+                }
+              }
+            }
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 2,
+            "ts": "2026-11-30T00:52:54.800Z",
+            "type": "run.started",
+            "attempt": 1
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 3,
+            "ts": "2026-11-30T00:52:54.821Z",
+            "type": "node.started",
+            "nodeId": "start",
+            "kind": "trigger",
+            "attempt": 1,
+            "configHash": "527dee9c4254fe4e"
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 4,
+            "ts": "2026-11-30T00:52:54.829Z",
+            "type": "node.finished",
+            "nodeId": "start",
+            "patch": [
+              {
+                "op": "add",
+                "path": "/outputs/start",
+                "value": {
+                  "nodeId": "start",
+                  "value": null,
+                  "at": "2026-11-30T00:52:54.826Z"
+                }
+              },
+              {
+                "op": "add",
+                "path": "/lastOutput",
+                "value": {
+                  "nodeId": "start",
+                  "value": null,
+                  "at": "2026-11-30T00:52:54.826Z"
+                }
+              }
+            ],
+            "route": "out",
+            "durationMs": 1
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 5,
+            "ts": "2026-11-30T00:52:54.861Z",
+            "type": "node.started",
+            "nodeId": "ask",
+            "kind": "inference",
+            "attempt": 1,
+            "configHash": "184b36988aa781c6"
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 6,
+            "ts": "2026-11-30T00:52:54.881Z",
+            "type": "harness.turn",
+            "nodeId": "ask",
+            "visitId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E:5",
+            "turnId": "01M8MZ1HF1TGBFX2X83NR0ND0J",
+            "harness": "claude",
+            "promptKind": "authored",
+            "prompt": "Reply with exactly the single word OK and nothing else. Do not use tools."
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 7,
+            "ts": "2026-11-30T00:52:58.497Z",
+            "type": "harness.session",
+            "nodeId": "ask",
+            "harness": "claude",
+            "sessionId": "a756e6af-9732-444b-8724-7bc96c1ab4a9",
+            "mode": "fresh",
+            "model": "claude-haiku-5-5",
+            "effort": "low"
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 8,
+            "ts": "2026-11-30T00:52:58.499Z",
+            "type": "node.progress",
+            "nodeId": "ask",
+            "progress": {
+              "item": {
+                "id": "claude-policy",
+                "summary": "Claude account login; read-only built-in tools; no OS sandbox",
+                "type": "other"
+              }
+            }
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 9,
+            "ts": "2026-11-30T00:52:59.598Z",
+            "type": "harness.submission",
+            "nodeId": "ask",
+            "visitId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E:5",
+            "turnId": "01M8MZ1HF1TGBFX2X83NR0ND0J",
+            "submission": "submitted",
+            "marker": "claude.assistant"
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 10,
+            "ts": "2026-11-30T00:52:59.601Z",
+            "type": "node.progress",
+            "nodeId": "ask",
+            "progress": {
+              "item": {
+                "id": "claude-1",
+                "summary": "OK",
+                "type": "message"
+              }
+            }
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 11,
+            "ts": "2026-11-30T00:52:59.683Z",
+            "type": "harness.usage",
+            "nodeId": "ask",
+            "usage": {
+              "inputTokens": 5313,
+              "outputTokens": 4,
+              "cachedInputTokens": 3001,
+              "reasoningOutputTokens": 0
+            }
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 12,
+            "ts": "2026-11-30T00:52:59.707Z",
+            "type": "node.finished",
+            "nodeId": "ask",
+            "patch": [
+              {
+                "op": "add",
+                "path": "/artifacts/-",
+                "value": {
+                  "id": "01M8MZ1P5PYEAF17XMF0VZ78JT",
+                  "kind": "transcript",
+                  "ref": "artifact:transcript/be2cf349f3f2fd1e0acf24120dc854863a048bfc0418359b5eaa30a6c7287828",
+                  "nodeId": "ask",
+                  "bytes": 947,
+                  "label": "transcript ask"
+                }
+              },
+              {
+                "op": "add",
+                "path": "/messages/-",
+                "value": {
+                  "id": "01M8MZ1P5PYEAF17XMF0VZ78JV",
+                  "role": "assistant",
+                  "content": "OK",
+                  "nodeId": "ask",
+                  "ts": "2026-11-30T00:52:59.702Z"
+                }
+              },
+              {
+                "op": "add",
+                "path": "/outputs/ask",
+                "value": {
+                  "nodeId": "ask",
+                  "value": "OK",
+                  "at": "2026-11-30T00:52:59.702Z"
+                }
+              },
+              {
+                "op": "replace",
+                "path": "/lastOutput",
+                "value": {
+                  "nodeId": "ask",
+                  "value": "OK",
+                  "at": "2026-11-30T00:52:59.702Z"
+                }
+              },
+              {
+                "op": "replace",
+                "path": "/counters/usage",
+                "value": {
+                  "inputTokens": 5313,
+                  "outputTokens": 4,
+                  "cachedInputTokens": 3001,
+                  "reasoningOutputTokens": 0
+                }
+              }
+            ],
+            "route": "out",
+            "durationMs": 4840
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 13,
+            "ts": "2026-11-30T00:52:59.725Z",
+            "type": "node.started",
+            "nodeId": "done",
+            "kind": "exit",
+            "attempt": 1,
+            "configHash": "caacd31f1376b30f"
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 14,
+            "ts": "2026-11-30T00:52:59.731Z",
+            "type": "exit.evaluated",
+            "nodeId": "done",
+            "outcome": "success"
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 15,
+            "ts": "2026-11-30T00:52:59.731Z",
+            "type": "node.finished",
+            "nodeId": "done",
+            "patch": [],
+            "durationMs": 1
+          },
+          {
+            "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+            "seq": 16,
+            "ts": "2026-11-30T00:52:59.731Z",
+            "type": "run.finished",
+            "status": "succeeded",
+            "outcome": "success"
+          }
+        ],
+        "nextAfter": 16,
+        "hasMore": false
+      }
+    },
+    {
+      "method": "GET",
+      "route": "/runs/01M8MZ1B48Y8F9EW7EQ1FC5M6E/artifacts/01M8MZ1P5PYEAF17XMF0VZ78JT",
+      "status": 200,
+      "body": [
+        {
+          "id": "claude-policy",
+          "type": "other",
+          "summary": "Claude account login; read-only built-in tools; no OS sandbox",
+          "detail": {
+            "sandbox": "read-only",
+            "approval": "never",
+            "permissionMode": "dontAsk",
+            "tools": [
+              "Read",
+              "Glob",
+              "Grep"
+            ],
+            "structuredOutputCarrier": null,
+            "authMethod": "claude.ai",
+            "inputTransport": "stream-json",
+            "promptDeliveryProof": "assistant-or-result",
+            "requestedModel": "claude-haiku-5-5",
+            "requestedEffort": "low",
+            "effectiveEffort": null,
+            "boundary": "builtin-tools",
+            "network": "unconfined",
+            "advertisedPluginCount": 3,
+            "advertisedSkillCount": 17,
+            "builtinPlugins": [
+              "cc-plugin-agents-md",
+              "cc-plugin-privacy",
+              "cc-plugin-plugin-authoring"
+            ],
+            "builtinSkills": [
+              "deep-research",
+              "dataviz",
+              "update-config",
+              "verify",
+              "debug",
+              "code-review",
+              "simplify",
+              "batch",
+              "fewer-permission-prompts",
+              "doctor",
+              "loop",
+              "schedule",
+              "claude-api",
+              "workflow-authoring",
+              "run",
+              "run-skill-generator",
+              "plugin-authoring"
+            ]
+          }
+        },
+        {
+          "type": "message",
+          "summary": "OK",
+          "detail": {
+            "text": "OK"
+          },
+          "id": "claude-1"
+        }
+      ]
+    }
+  ],
+  "baseUrl": "http://127.0.0.1:52763",
+  "runId": "01M8MZ1B48Y8F9EW7EQ1FC5M6E",
+  "persistedPolicy": {
+    "sandbox": "read-only",
+    "approval": "never",
+    "permissionMode": "dontAsk",
+    "tools": [
+      "Read",
+      "Glob",
+      "Grep"
+    ],
+    "structuredOutputCarrier": null,
+    "authMethod": "claude.ai",
+    "inputTransport": "stream-json",
+    "promptDeliveryProof": "assistant-or-result",
+    "requestedModel": "claude-haiku-5-5",
+    "requestedEffort": "low",
+    "effectiveEffort": null,
+    "boundary": "builtin-tools",
+    "network": "unconfined",
+    "advertisedPluginCount": 3,
+    "advertisedSkillCount": 17,
+    "builtinPlugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring"
+    ],
+    "builtinSkills": [
+      "deep-research",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ]
+  },
+  "outcome": "passed",
+  "finishedAt": "2026-11-30T00:52:59.788Z"
+}

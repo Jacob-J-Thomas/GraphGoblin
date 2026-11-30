@@ -451,13 +451,14 @@ describe('manual admission over pinned nested definitions', () => {
           import.meta.url,
         ),
       );
-      async function runFixture(args: readonly string[], cwd: string) {
+      async function runFixture(args: readonly string[], cwd: string, stdin?: string) {
         commands.push([...args]);
         const childProcess = spawn(process.execPath, [fixture, scenario, ...args], {
           cwd,
           windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: ['pipe', 'pipe', 'pipe'],
         });
+        childProcess.stdin.end(stdin ?? '');
         let stdout = '';
         let stderr = '';
         childProcess.stdout.on('data', (data: Buffer) => {
@@ -474,7 +475,7 @@ describe('manual admission over pinned nested definitions', () => {
           ? new ClaudeHarness({
               platform: 'win32',
               runner: async (request) => {
-                const result = await runFixture(request.args, request.cwd);
+                const result = await runFixture(request.args, request.cwd, request.stdin);
                 return {
                   exitCode: result.code,
                   stdout: result.stdout,

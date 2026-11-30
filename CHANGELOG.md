@@ -23,6 +23,14 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
   No insert is needed for the new models.
 
+- Claude launch policy accepts Claude-owned plugins and skills by native provenance markers,
+  without fixed name lists (#619). Each turn records their identities. Readiness checks both
+  supported launch policies through the same validator using nonpersistent, zero-query native
+  initialization, so an unmarked customization or mismatched effective policy cannot report
+  ready. Turn failures append recovery guidance with one sentence separator. **Upgrade:**
+  Claude Code 2.1.326 is the minimum source-qualified no-query protocol version; update an
+  older installed CLI. No stored format, migration, reset or provider credentials change.
+
 - Added six editable draw.io diagrams covering system context, layers, execution, harness
   integrations, installation and delivery (#624). They are hand-drawn `.drawio.svg` files in
   [docs/diagrams/](docs/diagrams/README.md), linked from the docs they illustrate.

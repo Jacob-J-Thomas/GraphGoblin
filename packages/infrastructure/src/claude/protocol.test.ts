@@ -4,6 +4,7 @@ import { HarnessOptionsSchema } from '@graphgoblin/contracts';
 import { claudePolicy } from './policy.js';
 import { CLAUDE_RECOVERY_HINT } from './errors.js';
 import {
+  CLAUDE_INITIALIZE_ID,
   ClaudeAccumulator,
   JsonLines,
   authCategory,
@@ -45,14 +46,17 @@ const result = (extra: Record<string, unknown> = {}) => ({
   modelUsage: { 'claude-opus-5-5': {} },
   ...extra,
 });
-const accumulator = (schema?: Record<string, unknown>, resumeId?: string) =>
-  new ClaudeAccumulator({
+const accumulator = (schema?: Record<string, unknown>, resumeId?: string) => {
+  const acc = new ClaudeAccumulator({
     policy,
     model: 'claude-opus-5-5',
     mode: resumeId ? 'resumed' : 'fresh',
     ...(schema ? { schema } : {}),
     ...(resumeId ? { resumeId } : {}),
   });
+  acc.push(initializeCommands());
+  return acc;
+};
 // Derived from the exact restricted adapter environment capture. Identities, host paths,
 // timestamp and account rate-limit values are synthetic; every original field is retained.
 const capturedRecords = () => {
@@ -62,6 +66,24 @@ const capturedRecords = () => {
     ...parser.finish(),
   ];
 };
+const initializeCommands = (
+  names: string[] = [
+    'verify',
+    ...capturedRecords()
+      .filter((record) => record.type === 'system' && record.subtype === 'init')
+      .flatMap((record) => record.skills as string[]),
+  ],
+) => ({
+  type: 'control_response',
+  response: {
+    subtype: 'success',
+    request_id: CLAUDE_INITIALIZE_ID,
+    response: {
+      commands: names.map((name) => ({ name, description: '', argumentHint: '', builtin: true })),
+    },
+  },
+});
+
 describe('strict Claude auth/capability parsing', () => {
   it('retains only the accepted auth category', () => {
     expect(
@@ -100,22 +122,22 @@ describe('strict Claude auth/capability parsing', () => {
       '--no-session-persistence',
       '--resume',
     ];
-    expect(verifyInstalledCapabilities('2.1.285 (Claude Code)', flags.join(' '))).toBe('2.1.285');
+    expect(verifyInstalledCapabilities('2.1.326 (Claude Code)', flags.join(' '))).toBe('2.1.326');
     expect(
       verifyInstalledCapabilities(
-        '2.1.285 (Claude Code)',
+        '2.1.326 (Claude Code)',
         flags
           .map((flag) => (flag === '--allowedTools' ? '--allowedTools, --allowed-tools' : flag))
           .join(' '),
       ),
-    ).toBe('2.1.285');
-    for (const version of ['2.1.286', '2.1.287', '2.2.0', '3.0.0'])
+    ).toBe('2.1.326');
+    for (const version of ['2.1.327', '2.1.328', '2.2.0', '3.0.0'])
       expect(verifyInstalledCapabilities(version + ' (Claude Code)', flags.join(' '))).toBe(
         version,
       );
-    for (const version of ['1.9.999', '2.0.999', '2.1.284'])
+    for (const version of ['1.9.999', '2.0.999', '2.1.325'])
       expect(() => verifyInstalledCapabilities(version, flags.join(' '))).toThrow(
-        new RegExp(`${version.replaceAll('.', '\\.')}.*minimum version 2\\.1\\.285`),
+        new RegExp(`${version.replaceAll('.', '\\.')}.*minimum version 2\\.1\\.326`),
       );
     for (const text of ['PRIVATE', '2.1', '2.1.287-beta', '9999999.1.1'])
       expect(() => verifyInstalledCapabilities(text, flags.join(' '))).toThrow(
@@ -124,10 +146,10 @@ describe('strict Claude auth/capability parsing', () => {
     for (const removed of flags)
       expect(() =>
         verifyInstalledCapabilities(
-          '2.1.285 (Claude Code)',
+          '2.1.326 (Claude Code)',
           flags.filter((flag) => flag !== removed).join(' '),
         ),
-      ).toThrow(`Claude CLI 2.1.285 does not list required options: ${removed}.`);
+      ).toThrow(`Claude CLI 2.1.326 does not list required options: ${removed}.`);
   });
 });
 describe('bounded JSONL parser', () => {
@@ -161,7 +183,7 @@ describe('Claude stream contract and honest execution evidence', () => {
           type: 'other',
           summary: expect.stringContaining('Claude account login'),
           detail: expect.objectContaining({
-            inputTransport: 'text',
+            inputTransport: 'stream-json',
             promptDeliveryProof: 'assistant-or-result',
           }),
         }),
@@ -206,7 +228,7 @@ describe('Claude stream contract and honest execution evidence', () => {
         expect.objectContaining({
           id: 'claude-policy',
           detail: expect.objectContaining({
-            inputTransport: 'text',
+            inputTransport: 'stream-json',
             promptDeliveryProof: 'assistant-or-result',
           }),
         }),
@@ -640,6 +662,7 @@ describe('Claude transcript and error evidence limits', () => {
       'win32',
     );
     const acc = new ClaudeAccumulator({ policy: full, model: 'claude-opus-5-5', mode: 'fresh' });
+    acc.push(initializeCommands());
     acc.push(init({ tools: [...full.tools], plugins: [], skills: [] }));
     const events = acc.push({
       type: 'assistant',
@@ -845,7 +868,10 @@ describe('Claude CLI 2.1.287 captured stream', () => {
     expect(() => acc.push(init({ ...extra, private: 'PRIVATE_BODY' }))).toThrow(
       expect.objectContaining({
         code: 'HARNESS_UNSUPPORTED_POLICY',
-        message: `Claude advertised an unexpected ${kind}: ${name}. ${CLAUDE_RECOVERY_HINT}`,
+        message:
+          kind === 'tool'
+            ? `Claude advertised an unexpected tool: ${name}. ${CLAUDE_RECOVERY_HINT}`
+            : `Claude advertised a ${kind} without built-in provenance: ${name}. ${CLAUDE_RECOVERY_HINT}`,
       }),
     );
     expect(() => acc.policyEvidence).toThrow();
@@ -874,7 +900,7 @@ describe('Claude CLI 2.1.287 captured stream', () => {
     { path: 'builtin', source: 'cc-plugin-plugin-authoring@builtin' },
     { path: undefined, source: 'cc-plugin-agents-md@builtin' },
     { path: 'builtin', source: undefined },
-  ])('refuses an allowlisted plugin with unverified provenance %j', (provenance) => {
+  ])('refuses a plugin with unverified provenance %j', (provenance) => {
     const acc = accumulator();
     expect(() =>
       acc.push(init({ plugins: [{ name: 'cc-plugin-agents-md', ...provenance }] })),
@@ -999,7 +1025,7 @@ describe('documented command-cache bootstrap without execution evidence', () => 
     session_id: id,
     uuid: id,
     commands: [
-      { name: 'help', description: 'PRIVATE_DESCRIPTION', argumentHint: '', builtin: true },
+      { name: 'verify', description: 'PRIVATE_DESCRIPTION', argumentHint: '', builtin: true },
     ],
     ...extra,
   });
@@ -1119,5 +1145,137 @@ describe('complete accepted transcripts (#243)', () => {
             'text' in item.detail,
         ),
     ).toHaveLength(2);
+  });
+});
+
+// The provider's command row marker identifies skills; aliases and familiar names do not.
+describe('Claude-owned customization provenance (#619)', () => {
+  const fresh = (probe?: true) =>
+    new ClaudeAccumulator({
+      policy,
+      model: 'claude-opus-5-5',
+      mode: 'fresh',
+      ...(probe ? { probe } : {}),
+    });
+  const native = (name: string, builtin: unknown = true, aliases?: string[]) => ({
+    name,
+    description: 'PRIVATE_DESCRIPTION',
+    argumentHint: '',
+    builtin,
+    ...(aliases ? { aliases } : {}),
+  });
+  const initialize = (commands: unknown[]) => ({
+    type: 'control_response',
+    response: { subtype: 'success', request_id: CLAUDE_INITIALIZE_ID, response: { commands } },
+  });
+  it('accepts unknown Claude-marked plugin/skill identities and records both in turn evidence', () => {
+    const acc = fresh();
+    acc.push(initialize([native('future-skill')]));
+    const events = acc.push(
+      init({
+        plugins: [{ name: 'future-plugin', path: 'builtin', source: 'future-plugin@builtin' }],
+        skills: ['future-skill'],
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'item',
+        item: expect.objectContaining({
+          detail: expect.objectContaining({
+            builtinPlugins: ['future-plugin'],
+            builtinSkills: ['future-skill'],
+            advertisedPluginCount: 1,
+            advertisedSkillCount: 1,
+          }),
+        }),
+      }),
+    );
+    acc.push(result());
+    expect(acc.finish().items[0]?.detail).toMatchObject({
+      builtinPlugins: ['future-plugin'],
+      builtinSkills: ['future-skill'],
+    });
+    expect(JSON.stringify(acc.finish())).not.toContain('PRIVATE_DESCRIPTION');
+  });
+  it.each([false, undefined, 'true', 1])(
+    'refuses familiar skill names with marker %s and names the row',
+    (builtin) => {
+      expect(() => fresh().push(initialize([{ ...native('verify'), builtin }]))).toThrow(
+        /unverified customization: verify/,
+      );
+    },
+  );
+  it('requires exact marked row names and never treats a marked alias as skill provenance', () => {
+    const acc = fresh();
+    acc.push(initialize([native('verified-name', true, ['future-skill'])]));
+    expect(() => acc.push(init({ skills: ['future-skill'] }))).toThrow(
+      /skill without built-in provenance: future-skill/,
+    );
+  });
+  it('requires a matching initialize response before accepting any init policy', () => {
+    expect(() => fresh().push(init({ skills: [] }))).toThrow(/command provenance is missing/);
+    for (const response of [
+      null,
+      {},
+      { subtype: 'error', request_id: CLAUDE_INITIALIZE_ID, error: 'PRIVATE' },
+      { subtype: 'success', request_id: 'another', response: { commands: [] } },
+      { subtype: 'success', request_id: CLAUDE_INITIALIZE_ID, response: { commands: {} } },
+    ])
+      expect(() => fresh().push({ type: 'control_response', response })).toThrow(/protocol/);
+    const acc = fresh();
+    acc.push(initialize([]));
+    expect(() => acc.push(initialize([]))).toThrow(/protocol/);
+  });
+  it.each(
+    [
+      Array.from({ length: 1001 }, () => native('verify')),
+      [native('v'.repeat(101))],
+      [{ ...native('verify'), description: 1 }],
+      [{ ...native('verify'), argumentHint: 'x'.repeat(1001) }],
+      [{ ...native('verify'), aliases: ['x'.repeat(101)] }],
+    ].map((commands) => ({ commands })),
+  )('bounds command provenance metadata', ({ commands }) => {
+    expect(() => fresh().push(initialize(commands))).toThrow(/protocol/);
+  });
+  const zeroResult = (extra: Record<string, unknown> = {}) =>
+    result({
+      num_turns: 0,
+      duration_api_ms: 0,
+      total_cost_usd: 0,
+      usage: { input_tokens: 0, output_tokens: 0 },
+      modelUsage: {},
+      ...extra,
+    });
+  it('checks the identical init policy in a no-query probe without publishing prompt acceptance', () => {
+    const acc = fresh(true);
+    expect(acc.push(initialize([native('verify')]))).toEqual([]);
+    acc.push(init());
+    expect(acc.push(zeroResult())).toEqual([]);
+    expect(acc.finish().usage).toMatchObject({ inputTokens: 0, outputTokens: 0 });
+  });
+  it.each([
+    { num_turns: 1 },
+    { duration_api_ms: 1 },
+    { total_cost_usd: 0.001 },
+    { modelUsage: { 'claude-opus-5-5': {} } },
+    { usage: { input_tokens: 1, output_tokens: 0 } },
+    { usage: { input_tokens: 0, output_tokens: 1 } },
+    { usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1 } },
+    { num_turns: undefined },
+    { modelUsage: null },
+  ])('never reports a probe ready when zero inference usage is unproven: %j', (extra) => {
+    const acc = fresh(true);
+    acc.push(initialize([native('verify')]));
+    acc.push(init());
+    expect(() => acc.push(zeroResult(extra))).toThrow(/zero inference usage/);
+    expect(() => acc.finish()).toThrow();
+  });
+  it('refuses any assistant record during a no-query probe', () => {
+    const acc = fresh(true);
+    acc.push(initialize([native('verify')]));
+    acc.push(init());
+    expect(() =>
+      acc.push({ type: 'assistant', message: { content: [{ type: 'text', text: 'PRIVATE' }] } }),
+    ).toThrow(/unexpectedly started inference/);
   });
 });

@@ -385,16 +385,20 @@ state, without a remote-stop guarantee. See
 ## No-turn readiness (#179)
 
 For Codex and Claude, readiness describes CLI prerequisites, independently of catalog enablement. `ready` confirms
-version, required CLI flags and local login only; it never promises account access to a model.
+version, required CLI flags and local login; Claude also verifies the effective launch policy
+through its zero-query initialization protocol. It never promises account access to a model.
 The `models` field lists adapter identities and efforts, even when the CLI is not ready.
-No probe sends a prompt, creates a session, or checks entitlement through inference.
+No probe checks entitlement through inference. Claude initializes a nonpersistent native
+session with a fixed whitespace-only `shouldQuery: false` message to obtain launch metadata.
+It has no meaningful prompt or synthetic/meta flag, so native noninteractive empty-input
+rejection also prevents inference if the explicit field is absent.
 Ollama instead probes its configured HTTP service as described above; it has no CLI/login prerequisite.
 
 | State                 | Meaning and next action                                                                                                                                                                   |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `checking` (web only) | No result exists yet. A recheck keeps the last result instead; this is not a server readiness result.                                                                                     |
 | `unknown`             | Timeout, cancellation, empty/unrecognized login output (even after exit 0) or another inconclusive probe. Login stays unestablished. Check the CLI and retry; model support is undecided. |
-| `ready`               | Required CLI capabilities and local authentication passed; account model access remains untested.                                                                                         |
+| `ready`               | Required CLI capabilities and local authentication passed, including Claude effective launch policy; account model access remains untested.                                               |
 | `cli-missing`         | Executable not found. Install it or correct the configured binary path, then retry.                                                                                                       |
 | `cli-incompatible`    | Version or required CLI capability failed verification. Update the installed CLI and retry.                                                                                               |
 | `auth`                | Positive sign-out, wrong Claude account method or authentication-error evidence, including explicit HTTP/API 401/403. Run `claude auth login` or `codex login`, then retry.               |
@@ -407,13 +411,22 @@ A failed catalog fetch is unknown, not removal. An effort or wrong-harness confi
 is reported separately. This change adds no retirement, substitution or usage-recovery behavior.
 
 Claude probes its configured executable (default `%USERPROFILE%\.local\bin\claude.exe`) in a
-fresh empty directory: version (minimum 2.1.285), help with the hidden `--max-turns` parser check,
-and local auth status. Help must advertise every launch flag, including `--model` and `--effort`.
+fresh empty directory: version (minimum 2.1.326), help with the hidden `--max-turns` parser check,
+and local auth status. After those prerequisites pass, it initializes each supported launch
+policy with `--no-session-persistence` and native `shouldQuery: false`. The same accumulator
+that checks a real turn verifies the probe's model, account source, permission mode, tools, MCP
+servers, plugin provenance and skill provenance. Each probe uses `CLAUDE_MODEL` at `low`, without
+`--json-schema` or the `StructuredOutput` carrier, in the empty temporary directory. Checks for
+the selected turn's model identity, schema carrier and workspace remain runtime-only.
+The probe requires a successful zero-turn result with zero
+API duration, cost and token usage and empty model usage; incomplete or incompatible metadata
+cannot report ready. Settings and `/harness/preflight` consume this same result. See the
+[source qualification](research/claude-no-query-2.1.326.md). Help must advertise every launch flag, including `--model` and `--effort`.
 Codex probes the SDK-bundled CLI or `GG_CODEX_BINARY`: version (minimum SDK baseline 0.160.0),
 `exec --help`, `exec resume --help`, then `login status`, also in a fresh empty directory.
 The exec help must advertise `--json`, `--model`, `--sandbox`, `--cd`, `--skip-git-repo-check`,
 `--output-schema`, and `--config` (the SDK uses the latter for reasoning effort and policy).
-Each command has a 15-second deadline; neither command includes a prompt. Advertised flags
+Each command has a 15-second deadline; none requests model inference. Advertised flags
 establish syntax only; runtime verification still owns model/effort execution truth.
 
 Draft create, template-draft create, import and save validate catalog/configuration only: they
@@ -852,7 +865,7 @@ Kev-4B's owner recommends `kev.serve` on CUDA or Apple Silicon MLX; the protocol
 
 GraphGoblin calls the owner's installed Claude Code CLI directly. It adds no Anthropic SDK or
 other Anthropic runtime dependency and never installs, downloads, or bundles the CLI. This
-adapter currently supports native Windows only and requires CLI `2.1.285` or newer with all required policy and protocol flags;
+adapter currently supports native Windows only and requires CLI `2.1.326` or newer with all required policy and protocol flags;
 older versions, missing capabilities and other operating systems fail closed. `GG_CLAUDE_BINARY` selects an explicit
 executable. Otherwise the adapter uses `%USERPROFILE%\.local\bin\claude.exe`.
 
@@ -910,7 +923,7 @@ first-party model with every effort level. On 2026-10-23 one real Sonnet 5.5 tur
 Haiku 5.5 turn passed again through the built API on Claude Code 2.1.308, which lists both. The
 [model configuration page](https://code.claude.com/docs/en/model-config), checked on 2026-10-18,
 names Claude Code 2.1.293 as the minimum for Haiku 5.5; the turns above passed on 2.1.292, and GraphGoblin keeps its single CLI
-minimum (2.1.285) rather than a per-model one. Not admitted: `claude-haiku-4-5-20251001`, whose
+minimum (now 2.1.326 for the qualified no-query launch check) rather than a per-model one. Not admitted: `claude-haiku-4-5-20251001`, whose
 registry entry has no effort capability, so the CLI drops any requested effort (a direct turn at
 `max` ran without error, which shows only that the flag is ignored); and `claude-sonnet-5`, the
 previous Sonnet.
@@ -930,13 +943,16 @@ restricts tool lists, permission prompts, settings sources, and MCP configuratio
 the effective model, authentication source, tools, MCP servers, plugins, and skills reported by
 the CLI before accepting the session policy. Managed policy remains in force. The two hostile-project policy canaries passed for the tested restrictions; their limits and bounded native fresh/resume evidence are recorded in the [#26 QA report](qa/2026-10-07-issue-26.md).
 
-The plugin allowlist contains exactly the CLI-bundled `cc-plugin-agents-md` and
-`cc-plugin-plugin-authoring`; the explicit built-in skill allowlist includes `plugin-authoring`.
-Names are checked individually, without prefix wildcards. Each advertised plugin must also
-report `path: "builtin"` and `source: "<name>@builtin"`; a local plugin reusing a built-in name
-is refused. `--safe-mode`, empty setting sources
-and strict MCP configuration suppress user customizations; an unknown plugin, skill or tool
-still fails with `HARNESS_UNSUPPORTED_POLICY` before session evidence is accepted.
+Plugins and skills use Claude-authored provenance, without fixed name lists. Every advertised
+plugin must report `path: "builtin"` and `source: "<name>@builtin"`. Every advertised skill name
+must exactly match a command row marked `builtin: true` in that process's native `initialize`
+response (or subsequent `commands_changed` replacement). Aliases never grant provenance. A
+familiar name without its marker is refused, and a new name with the marker is accepted. The
+policy evidence item records `builtinPlugins` and `builtinSkills` identities as well as their
+counts; descriptions, aliases and raw initialization account metadata are not retained.
+`--safe-mode`, empty setting sources and strict MCP configuration suppress user customizations;
+unmarked plugins, skills or commands and unexpected tools still fail with
+`HARNESS_UNSUPPORTED_POLICY` before session policy evidence is accepted.
 
 When an inference turn requests an output schema, the supported CLI init must advertise exactly
 the allowed execution tools plus one `StructuredOutput` carrier. Without a schema, that carrier
@@ -1002,7 +1018,8 @@ uncaught exception. A started process's stdout or stderr failure stops its tree 
 output can hide acceptance) or the check ("Claude CLI check output could not be read."). The 258-character wording states the path's length against the documented limit; it is
 not proof of the cause.
 
-The CLI streams JSON lines. GraphGoblin records bounded progress, usage, the transcript artifact,
+Turns send a stream-json `initialize` control request followed by the authored user message,
+and receive JSON lines. GraphGoblin records bounded progress, usage, the transcript artifact,
 and a policy-evidence item when transcript capture is enabled. Provider response bodies and raw
 stderr are not included in diagnostics. Cancellation owns the CLI process tree; if termination
 cannot be confirmed, the run fails with `HARNESS_TERMINATION_UNCONFIRMED` and is not reported as
@@ -1015,7 +1032,9 @@ requires a nonempty string `event` of at most 100 characters and valid UUID-shap
 `session_id`. Both metadata records must use the same session as each other and init. They emit
 no progress, session, prompt-delivery or execution evidence. Verified init alone announces the
 session. Status, partial-message and rate-limit metadata also carry no execution evidence.
-Before init, only init and the two validated metadata records are accepted. After init,
+Before init, only the required validated initialize `control_response`, init and the two
+validated metadata records are accepted. The initialize response must precede init; a
+`control_response` after init is a protocol error. After init,
 unrecognised record types and system subtypes emit no events or stored evidence. The system
 subtypes `hook_started`, `hook_response`, `hook_progress` and `plugin_install` remain refused
 at any time. No record may follow the final result.
@@ -1033,7 +1052,7 @@ included. Only bounded name-shaped metadata is included, never prompt, response,
 rate-limit bodies. A green preflight verifies prerequisites; it does not run a model turn or
 guarantee that a future CLI stream will pass runtime verification.
 
-The text-input transport supplies no acknowledgement tied to the exact prompt bytes. Session
+The stream-json input transport supplies no acknowledgement tied to the exact prompt bytes. Session
 init and writing stdin are not proof. The adapter does emit `submitted` on validated evidence
 that a turn was consumed (below); it does not claim an exact-byte receipt. This is not exact-byte context-delivery proof (#38). Own-session selection follows
 #33; it does not invent acceptance evidence.
