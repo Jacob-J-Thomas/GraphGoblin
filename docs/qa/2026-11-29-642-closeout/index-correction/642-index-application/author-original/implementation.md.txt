@@ -1,0 +1,47 @@
+## Summary
+
+This replaces only the ADR-0083 paragraph at `docs/decisions/README.md:105`, as one line in the same position.
+
+- **Preserved:**
+  - the link to `ADR-0083-swift-native-coverage.md`
+  - the 90% line and region thresholds
+  - "preserves the V8 gates"
+  - the historical CI13 hosted verification
+  - `(#456)`
+- **Removed:** "with explicit branch-outcome tests".
+- **Added:** one sentence stating that the owner's 2026-11-27 rework (#642) removed the separate requirement for explicit branch-outcome tests, and that ordinary tests must still establish real outcomes and invariants. The wording follows the amended ADR-0083 header and doc10.
+
+Nothing else changes: no other index entry, document, code, test or CI file, nothing for ADR-0093 and nothing for #606. The replacement is ASCII with an LF ending, and the context lines are copied byte for byte from the supplied file.
+
+```diff
+diff --git a/docs/decisions/README.md b/docs/decisions/README.md
+--- a/docs/decisions/README.md
++++ b/docs/decisions/README.md
+@@ -102,7 +102,7 @@
+ 
+ [ADR-0082 - Per-user macOS Finder and Dock launcher](ADR-0082-macos-finder-dock-launcher.md) records saved native runtime inputs, detached lifetime, conservative admission, AppKit presentation, receipt-bound atomic installation and the shared managed-log writer (#456).
+ 
+-[ADR-0083 - Native Swift coverage for the macOS launcher](ADR-0083-swift-native-coverage.md) sets the 90% line and region policy with explicit branch-outcome tests, preserves the V8 gates, and records the complete historical hosted verification on CI13 (#456).
++[ADR-0083 - Native Swift coverage for the macOS launcher](ADR-0083-swift-native-coverage.md) sets the 90% line and region policy, preserves the V8 gates, and records the complete historical hosted verification on CI13 (#456). The owner's 2026-11-27 rework (#642) removed the original approval's separate requirement for explicit branch-outcome tests; ordinary tests must still establish real outcomes and invariants.
+ 
+ [ADR-0084 - Independent CI lanes behind a fail-closed Gates check](ADR-0084-independent-ci-lanes-behind-gates.md) runs repository checks and serial coverage as independent jobs behind the always-evaluated `Gates` aggregate, which passes only when both succeed (#488).
+ 
+```
+
+## Validation not run
+
+I had no tools, so I edited nothing and ran nothing. For root and QA:
+
+- **Not computed:**
+  - the new file's SHA256
+  - the blob IDs (the patch has no `index` line)
+- **Blank context lines:** they carry a single leading space. If a copy step strips it, `git apply` normally still treats an empty line as blank context, but check that.
+- **Not run:**
+  - `git apply --check` against `5b18836…e00e`
+  - `git diff --stat`, which should show 1 file, 1 insertion, 1 deletion
+  - a byte check that only line 105 differs and the line endings stay LF
+- **Prettier not run:** `prettier --check docs/decisions/README.md` / `pnpm format:check` (the edit is one prose line).
+- **Search not run:** a current-doc search for `branch-outcome` / `branch outcome`, excluding historical QA, delivery and research, to confirm no stale restatement is left.
+- **No other checks or CI run.**
+
+Formal scans remain 0/3. Nothing here implies approval or owner acceptance.

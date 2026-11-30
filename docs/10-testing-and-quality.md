@@ -293,9 +293,11 @@ The separate-process recovery check runs with `pnpm build` followed by `pnpm tes
 ## Native Swift coverage policy (#456, accepted)
 
 The owner approved at least 90% line coverage and 90% region coverage for the macOS launcher's
-complete production source, plus explicit behavior tests of branch outcomes. Swift's current LLVM
-export has no branch denominator, so the policy uses tests for branch outcomes rather than a
-numeric branch percentage. This native policy is separate from, and does not change, the V8 policy above.
+complete production source. The owner's 2026-11-27 rework (#642) removed the original approval's
+separate requirement for explicit behavior tests of branch outcomes. Swift's current LLVM export
+has no branch denominator, and the policy sets no numeric branch percentage; ordinary tests must
+still establish real outcomes and invariants, and native acceptance is unchanged. This native
+policy is separate from, and does not change, the V8 policy above.
 See [ADR-0083](decisions/ADR-0083-swift-native-coverage.md) and the
 [CI #03 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-03/README.md).
 

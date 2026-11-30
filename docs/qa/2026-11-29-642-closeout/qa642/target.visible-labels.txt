@@ -1,0 +1,54 @@
+AIDLC delivery: how an issue moves to merge in this repository
+Who does what from an approved intent to a merged, closed bolt, with the gates, routing and rework loops.As of 2026-11-28 · main fed1af3
+Legend
+Role step or decision
+GitHub issue or labels
+Role lane
+Hand-off
+Findings back to fix
+1
+Step order
+Owner
+Orchestrator
+Implementer
+Reviewer
+QA agent
+CI
+Approve the workRoadmap #278 orders theintents; the owner admitseach batch, whose registergoes in docs/delivery/
+1
+Approve the planHuman only: replaceneeds-plan-approval withplan-approved + aidlc-ready
+4
+Post-merge human QABy label or ownerrequirement: record build,observations and outcomebefore closure
+11
+Triage each boltA triager sets type:, area:,gate, qa:, impl:, review:backlog, needs-refinement:parked, no gate label
+2
+Plan first, if gatedneeds-plan-approval: anagent posts a written planas an issue comment
+3
+MergeAfter review, QA, green CIand any batch sign-offCloses #n closes the issue;Part of #n keeps it open
+10
+Implementimpl: model, isolated branchor worktree; pnpm checkPR says Closes #n, or Partof #n if human QA is due
+5
+Opposite-family reviewreview: model from theother model family readsthe PR diff
+7
+Batch sign-off, if setOnly when the batch register(docs/delivery/) sets it: afresh auditor's SIGN-OFFnames exact head and target
+9
+Independent QAScope from the qa: labelResults in PR and issueEvidence under docs/qa/
+8
+GitHub Actions CI on every PR and push to main (.github/workflows/ci.yml)Repository checks: build, acceptance suites, typecheck, lint, format, rule checks, auditCoverage (≥ 90%) · Gates · Browser · Windows launcher · macOS launcher · Template imageRouting performance runs on editor PRs
+6
+plan-approved
+Ready; no pending plan
+QA passed
+SIGN-OFF
+sign-off not required
+green CI
+Human QA required
+findings
+defects
+failed checks
+Intent · kind:intent, type:epic · [I14] #640Roadmap #278 lists intents; children start with Part of #<parent>Pipelines ignore epics (type:epic)
+UoW · kind:uow, type:epic · [I14/U38] #653
+Bolt · kind:bolt · [I14/U38/B113] #624The deliverable: gate, qa:, impl:, review: labels
+Issue labels (live in GitHub)Gate: aidlc-ready · human-in-the-loop · needs-plan-approval· plan-approved (set by a human only)Parking, no gate: backlog · needs-refinementQA scope: qa:touched-systems · qa:full-regressionType: type:bug, feature, ui-polish, architecture, chore, research, epicArea: area:web, editor, settings, api, engine, contracts, design-system, templates, integrations, installer, harnessMilestones: Pre-merge #151 · After merge: evaluate and stabilise · Later
+Model routing (impl: and review: labels, xhigh reasoning)Tier 1 · gpt-6-luna · mundane workTier 2 · gpt-6.1-sol · default workTier 3 · claude-opus-5.5 · harder work and sign-offTier 4 · gpt-6-astra · hardest work and escalationThe other family reviews: OpenAI work gets a Claude reviewer,Claude work gets an OpenAI reviewerA worker that cannot finish escalates to the next tierBatch rule in current docs/delivery/ registers: ≤ 3 scans per PR
+Sources: docs/15-issue-workflow.md, docs/delivery/, .github/, live GitHub labels and issues #278, #640, #653, #624 · Edit: open this .drawio.svg in draw.io

@@ -1,0 +1,82 @@
+## Summary
+
+These edits change text only, in two files. Geometry, styles, arrow endpoints and all other cells and sections are untouched. Nothing was applied or run.
+
+**`docs/diagrams/06-aidlc-delivery.drawio.svg`**
+
+Each phrase occurs three times: in the embedded model, the foreignObject HTML and the fallback `<text>`. One literal replacement per phrase updates all three.
+
+- **b71 (routing panel), last line.** "Batch rule in current docs/delivery/ registers: ≤ 3 scans per PR" becomes "Every PR: ≤ 3 review scans; at cap the orchestrator fixes and reviews". This makes the cap standing and names who completes the work at the cap.
+  - Estimated width is about 338 px at 11 px Helvetica/Arial, against a 432 px text width; the old line was about 304 px.
+  - It stays one line, so the line count is unchanged.
+- **lt14 (legend for the red dashed arrow).** "Findings back to fix" becomes "Rework before cap". The legend is shared by e64 (findings), e65 (defects) and e66 (failed checks), so this one change qualifies all three implementer-bound arrows.
+  - The guide has the orchestrator fix every in-contract blocker at the cap, not only review findings.
+  - Estimated width is about 92 px in a 120 px cell; the old text was about 94 px.
+- **Unchanged:** the e64/e65/e66 labels, b45 (exact-head batch sign-off), b39 (merge after review, QA, green CI and any sign-off), all gates, QA and CI.
+
+**`docs/diagrams/README.md`, diagram-06 section only**
+
+- **Image alt text:** notes that red arrows go to the implementer before the standing three-scan cap, and that at the cap the orchestrator fixes and reviews.
+- **Reading note:** qualifies the red arrows as pre-cap and states the standing cap. That covers how scans are counted (reviews, applicable final audits and any batch sign-off; no reset on a new head or reviewer) and the at-cap route:
+  - no fourth scan
+  - the orchestrator fixes and reviews
+  - independent QA and required CI must still pass
+  - findings stay recorded
+  - no gate is waived and no human approval is added
+
+  It also points to the routing panel for the cap.
+- **"Update it when":** adds "the review cap", because the cap is no longer covered by "the batch sign-off rule".
+
+## Text-edit specification
+
+```json
+{
+  "edits": [
+    {
+      "path": "docs/diagrams/06-aidlc-delivery.drawio.svg",
+      "old": "Findings back to fix",
+      "new": "Rework before cap",
+      "expected_count": 3
+    },
+    {
+      "path": "docs/diagrams/06-aidlc-delivery.drawio.svg",
+      "old": "Batch rule in current docs/delivery/ registers: ≤ 3 scans per PR",
+      "new": "Every PR: ≤ 3 review scans; at cap the orchestrator fixes and reviews",
+      "expected_count": 3
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "old": "red dashed arrows return findings to the implementer;",
+      "new": "red dashed arrows return findings to the implementer before the standing three-scan review cap, and at the cap the orchestrator fixes and reviews;",
+      "expected_count": 1
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "old": "Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers.",
+      "new": "Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request before the review cap. The cap is a standing rule: opposite-family reviews, applicable final audits and any batch sign-off total at most three scans per pull request, and a new head or reviewer never resets the count. At the cap there is no fourth scan: the orchestrator fixes and reviews in-contract blockers itself, independent QA and the required CI on the current head must still pass, and every finding stays recorded; the cap waives no gate and adds no pre-merge human approval. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers with the review cap.",
+      "expected_count": 1
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "old": "model tier, CI job or the batch sign-off rule changes, or a role takes on a different step.",
+      "new": "model tier, CI job, the review cap or the batch sign-off rule changes, or a role takes on a different step.",
+      "expected_count": 1
+    }
+  ],
+  "validation_not_run": [
+    "Exact occurrence counts for each old string against the files at the stated SHA-256 values. The counts were derived by reading the supplied source; the SVG counts assume ≤ is stored as a literal UTF-8 character in the content attribute, the foreignObject div and the fallback tspan, as shown.",
+    "XML well-formedness of the SVG and of the decoded embedded mxGraphModel after replacement.",
+    "Opening the edited file in draw.io and visually checking that the b71 last line and the lt14 legend label each stay on one line at GitHub display size. Widths were estimated from Helvetica metrics only.",
+    "pnpm check:diagrams",
+    "pnpm format:check (README.md prose stays on single unwrapped lines)",
+    "Any docs link checks (no links added or changed)"
+  ],
+  "scope_concerns": [
+    "The subtitle cell t2 still reads 'As of 2026-11-28 · main fed1af3'. The README edit procedure asks for the 'As of' line to be updated after an edit, but the correct reference for an uncommitted branch change is not known, so it is left for the coordinator to set or leave.",
+    "The at-cap route is shown in text (routing panel line, legend and reading note), not as an arrow into the Orchestrator lane, because a new edge would change geometry. The red arrows still end at the Implementer box and are qualified as pre-cap by the legend.",
+    "Edge labels e64/e65/e66 are unchanged. A per-arrow 'before cap' label would cover the rounded corner of e65 next to its label and collide with the e58 and e65 vertical lines at e66's label, so the shared legend carries the qualifier instead.",
+    "The docs/15-issue-workflow.md image alt text is unchanged. It does not describe where findings are routed, so it does not contradict the capped route, and that file is outside this follow-up's allowed scope.",
+    "These edits do not settle the pending owner approval of every diagram under #624, or any layout, vision or mascot review."
+  ]
+}
+```

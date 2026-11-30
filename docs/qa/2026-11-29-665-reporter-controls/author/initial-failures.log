@@ -1,0 +1,7 @@
+Observed initial failures — NOT a complete raw capture
+
+The initial ESLint failure is preserved verbatim in web-eslint-initial-fail.log. The initial web typecheck command exited 1 and the tool reported:
+  e2e/pwa.spec.ts(755,21): error TS18048: 'options' is possibly 'undefined'.
+That initial typecheck stdout/stderr was not saved as a raw file before the corrected rerun. This note transcribes the diagnostic observed in the tool output; it is not a raw log and must not be treated as one.
+
+Corrections applied before commit: removed async from the stub callback and returned its rejected Promise; guarded optional attachment options before testing for body. The corrected ESLint and typecheck command invocations each returned exit code 0 in the tool. Their current raw log files contain no diagnostics; the typecheck log contains the package script banner. Prettier returned exit code 0.

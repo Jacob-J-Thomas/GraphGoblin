@@ -1,0 +1,79 @@
+{
+  "source_head": "b97f33bb6053babea9c2147292f8b022d46aea76",
+  "corrected_head": "268d3df048f88c54ea0cd4fdfd93f513f006ead3",
+  "target": "c910c30f1cc91b7c52915bc4c25d9e45d4853fa4",
+  "source_author": "actual Claude Opus5.5 xhigh",
+  "coordinator_role": "verbatim mechanical application only",
+  "finding": "C642-2",
+  "native_patch_sha256": "abbbd2e6ec461dc6b3f6b7fab77f18617253cb4d944931cb3a6886216ebb823d",
+  "recount_used": false,
+  "format_changed": false,
+  "changed_paths": [
+    "docs/decisions/README.md"
+  ],
+  "all_other_source_and_published_evidence_unchanged": true,
+  "commands": [
+    {
+      "name": "apply-check",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "apply",
+        "--check",
+        "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\642-index-application\\patch.native.diff"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "apply",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "apply",
+        "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\642-index-application\\patch.native.diff"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "format-check",
+      "argv": [
+        "pnpm.cmd",
+        "exec",
+        "prettier",
+        "--check",
+        "docs/decisions/README.md"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "diff-check",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "stage",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "add",
+        "docs/decisions/README.md"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "commit",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "commit",
+        "--quiet",
+        "-m",
+        "docs: align the Swift decision index with the approved amendment"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "formal_scans": 0,
+  "original_QA_FAIL_and_v2_PASS_preserved": true,
+  "author_report_limit": "The unrun validation bullet names an abbreviated 5b18836...e00e identifier rather than the candidate commit. Original preserved; actual coordinator apply-check bound to b97f33bb6053babea9c2147292f8b022d46aea76."
+}
