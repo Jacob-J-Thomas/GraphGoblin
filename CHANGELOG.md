@@ -11,6 +11,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   libsql fork-crash investigation remains open. **Upgrade:** rebuild the API. No dependency,
   stored format, migration or reset change.
 
+- `--create-api-key` keeps the operation failure primary when SQLite close or lease cleanup also
+  fails. An unconfirmed close retains the acquired writer leases until process exit; after a
+  confirmed close, each lease is released once in database-then-directory order (#600).
+
 - Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector
   now takes the remaining width of its row instead of leaving New chat beside it; when enlarged
   text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat
