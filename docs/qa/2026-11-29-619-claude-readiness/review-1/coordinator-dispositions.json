@@ -1,0 +1,50 @@
+{
+  "issue": 619,
+  "pr": 739,
+  "reviewed_head": "ba95de8468dc5f7bc1435b9e06342920556c989c",
+  "target": "1e5d71515c6c1b5456276fcba897bd0df3defec3",
+  "reviewer": "actual claude-opus-5-5, xhigh",
+  "original_verdict": "READY FOR FINAL AUDIT",
+  "original_report_sha256": "d8fd5ee2f058d0a22172b57cc38d9b2c125e555699725d7dba52e8183b612582",
+  "formal_scans_used": 1,
+  "formal_scan_cap": 3,
+  "findings": [
+    {
+      "id": "F1",
+      "disposition": "FIX-IN-PR",
+      "severity": "Low, non-blocking in original review",
+      "root_cause": "Three stale or incomplete protocol/readiness documentation passages",
+      "correction": "753e154ab8367cc0d5b47c96bb9c63510dcf7465",
+      "evidence": "Only docs/06-harness-integration.md changed; source still4ebbc46f. Required initialize-before-init ordering, stream-json transport, and fixed-model/low/no-schema/empty-workspace probe limits clarified. check:docs, format and diff checks passed."
+    },
+    {
+      "id": "F2",
+      "disposition": "DEFER-ISSUE",
+      "issue": 743,
+      "severity": "Low, unverified risk; no demonstrated defect",
+      "reason": "A fixed-run native state/process measurement is worthwhile but not established by current evidence. No broad cleanup or owner-native configuration deletion is authorized. Existing claims mean no deliberate product configuration/deployment change; they do not prove absence of all CLI-managed cache/auth/project metadata effects. #743 preserves that limitation."
+    },
+    {
+      "id": "F3",
+      "disposition": "DEFER-ISSUE",
+      "issues": [33, 205, 265],
+      "tracking_issue": 661,
+      "severity": "Low, evidence scope",
+      "reason": "#619 explicitly unblocks the existing real-provider acceptance pass. Its one live fresh/read-only/schema-less/nonempty prompt does not establish every resume/schema/policy/empty-input combination. Fixture coverage and fail-closed behavior remain, and downstream owner/provider acceptance is not claimed. No extra provider inference is authorized by this disposition."
+    },
+    {
+      "id": "F4",
+      "disposition": "DEFER-ISSUE",
+      "issue": 744,
+      "severity": "Low, non-blocking",
+      "reason": "The launch-policy cause is named correctly, satisfying #619's refusal contract. Generic cli-incompatible guidance may append a conflicting action; #744 owns one consistent action without broadening this provenance/readiness correction."
+    }
+  ],
+  "other_observations": [
+    "Default transcript artifact capture retains identities; broader persistence semantics are not newly selected here.",
+    "Serial probe latency and changing the non-inferencing probe model are not required corrections; no model substitution or new limit is selected.",
+    "Original native/source/compiled evidence remains bound to4ebbc46f. Publication commits and the F1 correction change only documentation/evidence; final auditor must verify blob identity and inspect omitted unchanged context/diagram directly.",
+    "#741 remains a separately delivered test correction for the earlier browser assertion; no original failure was erased and current #619 CI must still pass."
+  ],
+  "delivery": "Pending updated exact-head CI and fresh independent Astra MAX final audit; no merge, owner acceptance or deployment claimed."
+}

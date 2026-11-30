@@ -60,3 +60,22 @@ red because of the browser failure above. No exclusions or thresholds changed.
 This packet is behavior and gate evidence. Opposite-family review, the final
 signed audit, current CI, engineering merge, owner acceptance and deployment are
 separate delivery records. See the [delivery ledger](../../delivery/2026-11-29-619-claude-readiness.md).
+
+## Opposite-family review and documentation correction
+
+[Actual Claude Opus 5.5 review](review-1/review.md.txt) returned **READY FOR FINAL
+AUDIT** at `ba95de8468dc5f7bc1435b9e06342920556c989c`, after every job in CI run
+46334223835 passed. This was formal scan 1 of 3. The original report, request,
+result and stream are retained byte-for-byte with their hashes.
+
+[Coordinator dispositions](review-1/coordinator-dispositions.json) record F1's
+doc-only correction at `753e154ab8367cc0d5b47c96bb9c63510dcf7465`, the bounded native
+state/process measurement follow-up #743, the existing #33/#205/#265 real-provider
+acceptance obligations under #661, and the non-blocking readiness-action follow-up
+#744. No deliberate product configuration or deployment change was made; the
+current evidence does not establish absence of all CLI-managed cache, authentication
+or per-project metadata effects. That uncertainty is retained explicitly.
+
+Production source remains identical to the independently tested implementation.
+Updated exact-head CI and a fresh Astra MAX final audit are still required; this
+review is not merge authorization or owner acceptance.
