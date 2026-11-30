@@ -17,6 +17,14 @@ identity controls. A passing bounded built-app workload does not establish that 
 libsql fork access violation is test-only; #601 remains open for that investigation. Its original
 coverage-run failures and current non-reproduction are retained separately.
 
+The Windows launcher CI job also runs `apps/api/src/reset/reset-sidecars.test.ts` after the build,
+serially and with verbose test names, under a three-minute step timeout (#602). Its Windows block
+uses real hard links and the native `realpathSync.native` final-path lookup to prove which listed
+SQLite sidecar is removed, which other name is kept, and that ambiguous or failed lookups refuse
+without changing the store. The full file runs without a test-name filter, so the Windows cases
+cannot be hidden by selecting zero tests. Linux reset acceptance and the package coverage policy
+remain separate and unchanged.
+
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
 the application, runs the affected API tests, runs the Swift engine/installer/presentation

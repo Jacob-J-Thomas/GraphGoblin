@@ -135,6 +135,15 @@ jobs:
           path: ${{ steps.finalize.outputs.paths }}
           if-no-files-found: error
           include-hidden-files: false
+      # The existing sidecar suite exercises the real Windows final-path lookup used by reset.
+      # Run the whole file so its named NTFS cases cannot disappear behind an empty test filter.
+      - name: Windows reset sidecar tests
+        id: windows-reset
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        env:
+          PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: 'false'
+        run: pnpm --filter @graphgoblin/api exec vitest run src/reset/reset-sidecars.test.ts --maxWorkers=1 --reporter=verbose
       # Windows venue for the built-entry startup and log refusal cases (#565). Last, after a
       # successful build whatever the native and evidence steps did, so it cannot change their
       # outcomes; its own failure still fails the job.
