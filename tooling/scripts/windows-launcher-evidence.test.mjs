@@ -2017,12 +2017,17 @@ test('the Windows job runs the exact native command after a successful build wha
     steps.filter((step) => step.id).map((step) => [step.id, step.run]),
   );
   const apiEntry = 'pnpm --filter @graphgoblin/api test src/main.test.ts';
+  const ownerPublication = 'pnpm test:owner-publication';
+  const ownerSteps = steps.filter((step) => step.id === 'owner_publication');
+  assert.equal(ownerSteps.length, 1, 'the owner check has exactly one stable step ID');
+  assert.equal(ownerSteps[0].if, undefined, 'the owner check uses implicit success()');
   assert.deepEqual(
     [
       commands.install,
       commands.build,
       commands.sqlite_paths,
       commands.database_config,
+      commands.owner_publication,
       commands.native,
       commands['api-entry'],
     ],
@@ -2031,6 +2036,7 @@ test('the Windows job runs the exact native command after a successful build wha
       'pnpm build',
       'pnpm --filter @graphgoblin/infrastructure exec vitest run src/sqlite/db.test.ts --maxWorkers=1',
       'pnpm --filter @graphgoblin/api exec vitest run src/config.test.ts --maxWorkers=1',
+      ownerPublication,
       'pnpm test:windows-launcher',
       apiEntry,
     ],
@@ -2063,6 +2069,7 @@ test('the Windows job runs the exact native command after a successful build wha
     'build',
     'sqlite_paths',
     'database_config',
+    'owner_publication',
     'evidence',
     'native',
     'finalize',
@@ -2083,6 +2090,7 @@ test('the Windows job runs the exact native command after a successful build wha
       'build',
       'sqlite_paths',
       'database_config',
+      'owner_publication',
       'evidence',
       'native',
       'api-entry',
@@ -2104,6 +2112,7 @@ test('the Windows job runs the exact native command after a successful build wha
       ![
         'sqlite_paths',
         'database_config',
+        'owner_publication',
         'evidence',
         'native',
         'finalize',
@@ -2123,12 +2132,13 @@ test('the Windows job runs the exact native command after a successful build wha
       [
         result.outcomes.sqlite_paths,
         result.outcomes.database_config,
+        result.outcomes.owner_publication,
         result.outcomes.native,
         result.outcomes['api-entry'],
         'finalize' in result.ran,
         'upload' in result.ran,
       ],
-      ['skipped', 'skipped', 'skipped', 'skipped', true, true],
+      ['skipped', 'skipped', 'skipped', 'skipped', 'skipped', true, true],
     );
     const outcome = finalizeFrom(result, setup);
     assert.equal(outcome.status, 'not-run');
@@ -2139,14 +2149,19 @@ test('the Windows job runs the exact native command after a successful build wha
     );
   }
 
-  // The focused native checks run after a successful build, the second under GitHub's implicit
-  // success(), so it is skipped once the first fails. A failed check fails the job yet still
+  // The focused native checks run after a successful build under GitHub's implicit success(), so
+  // later checks are skipped once one fails. A failed check fails the job yet still
   // prepares evidence and runs the exact native command with its folder, then finalizes and
   // uploads. The API entry also runs after a failure. Cancellation skips evidence, native work
   // and the API entry.
-  for (const [check, focused] of [
-    ['sqlite_paths', ['sqlite_paths']],
-    ['database_config', ['sqlite_paths', 'database_config']],
+  for (const [check, focused, focusedOutcomes] of [
+    ['sqlite_paths', ['sqlite_paths'], ['failure', 'skipped', 'skipped']],
+    ['database_config', ['sqlite_paths', 'database_config'], ['success', 'failure', 'skipped']],
+    [
+      'owner_publication',
+      ['sqlite_paths', 'database_config', 'owner_publication'],
+      ['success', 'success', 'failure'],
+    ],
   ]) {
     const { setup, outputs } = prepared();
     const failed = schedule(steps, { outputs, end: { [check]: 'failure' } });
@@ -2161,12 +2176,22 @@ test('the Windows job runs the exact native command after a successful build wha
       'api-entry',
     ]);
     assert.deepEqual(
-      [failed.outcomes.sqlite_paths, failed.outcomes.database_config],
-      check === 'sqlite_paths' ? ['failure', 'skipped'] : ['success', 'failure'],
+      [
+        failed.outcomes.sqlite_paths,
+        failed.outcomes.database_config,
+        failed.outcomes.owner_publication,
+      ],
+      focusedOutcomes,
     );
     assert.equal(failed.ran.native.run, 'pnpm test:windows-launcher');
     assert.equal(failed.ran.native.env[DIRECTORY_VARIABLE], setup.directory);
     assert.equal(failed.outcomes.native, 'success');
+    assert.deepEqual(
+      [failed.outcomes.finalize, failed.outcomes.upload],
+      ['success', 'success'],
+      'a failed owner/native prerequisite cannot suppress prepared launcher evidence',
+    );
+    assert.deepEqual(failed.ran.finalize.env, schedule(steps, { outputs }).ran.finalize.env);
     assert.equal(failed.outcomes['api-entry'], 'success');
     assert.equal(failed.conclusion, 'failure');
 
@@ -2216,6 +2241,38 @@ test('the Windows job runs the exact native command after a successful build wha
   });
   assert.equal(refusal.outcomes.upload, 'skipped');
   assert.ok('upload' in schedule(steps, { ...prepared(), end: { finalize: 'failure' } }).ran);
+
+  // The Ubuntu lane executes the same owner command after build/recovery, keeps its failure or
+  // cancellation, and does not run later ordinary checks after either result.
+  const repositorySteps = workflowSteps('repository-checks');
+  const repositoryOwners = repositorySteps.filter((step) => step.id === 'owner_publication');
+  assert.equal(repositoryOwners.length, 1);
+  assert.equal(repositoryOwners[0].run, ownerPublication);
+  assert.equal(repositoryOwners[0].if, undefined);
+  const ownerIndex = repositorySteps.findIndex((step) => step.id === 'owner_publication');
+  assert.equal(repositorySteps[ownerIndex - 1].run, 'pnpm test:recovery-process');
+  assert.equal(repositorySteps[ownerIndex + 1].run, 'pnpm test:chat-restart');
+  const buildIndex = repositorySteps.findIndex((step) => step.run === 'pnpm build');
+  assert.ok(buildIndex >= 0 && buildIndex < ownerIndex);
+  assert.equal(schedule(repositorySteps).outcomes.owner_publication, 'success');
+  const repositoryBuild = repositorySteps[buildIndex].id ?? `#${buildIndex}`;
+  assert.equal(
+    schedule(repositorySteps, { end: { [repositoryBuild]: 'failure' } }).outcomes.owner_publication,
+    'skipped',
+  );
+  for (const result of ['failure', 'cancelled']) {
+    const repository = schedule(repositorySteps, { end: { owner_publication: result } });
+    assert.equal(repository.ran.owner_publication.run, ownerPublication);
+    assert.equal(repository.outcomes.owner_publication, result);
+    assert.equal(repository.conclusion, result);
+    assert.ok(
+      repositorySteps.slice(ownerIndex + 1).every((step, offset) => {
+        const id = step.id ?? `#${ownerIndex + 1 + offset}`;
+        return repository.outcomes[id] === 'skipped';
+      }),
+      'later Ubuntu checks keep their implicit success() scheduling',
+    );
+  }
 });
 
 // Correction of #496 root 2: only the exact manifest bytes `init` wrote are accepted.

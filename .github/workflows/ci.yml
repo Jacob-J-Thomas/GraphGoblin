@@ -98,6 +98,7 @@ jobs:
         id: database_config
         run: pnpm --filter @graphgoblin/api exec vitest run src/config.test.ts --maxWorkers=1
       - name: Atomic owner publication and native contention
+        id: owner_publication
         run: pnpm test:owner-publication
       # Native evidence (#496): a fresh, non-hidden folder directly below the runner temp,
       # outside the checkout and every fixture. The suite writes typed records only. Prepared
@@ -171,6 +172,7 @@ jobs:
         run: pnpm test:recovery-process
 
       - name: Atomic owner publication and native contention
+        id: owner_publication
         run: pnpm test:owner-publication
 
       - name: Chat restart acceptance
