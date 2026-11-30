@@ -1,0 +1,20 @@
+# GraphGoblin #741 implementation handoff
+
+Frozen source: `94d18910804942932b5f1e97151818e3795b5226` on `codex/741-routing-gate-geometry`, base `1e5d71515c6c1b5456276fcba897bd0df3defec3`. Only `apps/web/e2e/routing-toolbar.spec.ts` changed. Checkout is clean. No push, PR, formal scan, product change, or provider call was performed by this implementer.
+
+The natural 320px opening now checks Above priority from public measured room. One trusted public pan establishes Above, then another establishes Below in light and dark themes. The crossing fixture establishes the owner-accepted F2 Clamp overlap explicitly. All 63 point hits, pane containment, no overflow, target sizes, wrapping/order, normal uncovered-handle checks, keyboard/remove/undo and camera-not-saved checks remain. Neither production code nor placement solver is imported into the oracle.
+
+## Verification
+
+- `pnpm.cmd build`: 12/12 tasks passed; web rebuilt. `build.log`.
+- Focused routing-toolbar suite: 8 passed, 0 skipped, 0 failed, 0 flaky; 1 worker, zero retries, one attempt, Windows/existing Edge channel, disposable server and fake providers. `attempt-1/run.log`, `results.json`, `receipt.json`; every passing case retains geometry/screens/trace under `attempt-1/test-results`. No owned child process remained.
+- Scoped web lint/typecheck, changed-file Prettier, and `git diff --check`: all exit0 in `static-receipt.json`; raw sibling logs retained. Lint reports five existing unrelated ref-name warnings, zero errors. Node22.23.4 is recorded; pnpm exec confirms child Node22.23.4.
+- Both 320px themes observed opening Below, then explicit Above, Below, F2 Clamp. Every measured stage had63 hits. F2 row216x72, labely339.5, rowtop357.5, coversHandle=true; no overflow. Full32stage geometry is in `evidence-summary.json`.
+
+## Evidence limits
+
+Old hosted evidence still shows the accepted F2 overlap; old local head/base controls failed earlier on opening Above. They remain distinct observations. All36 original manifest entries were checked by SHA256/size with no mismatch and no writes. The initial-Fit transform discrepancy was not isolated. This test correction validates actual public geometry without presuming one fixed opening direction and separately establishes exact directional cases.
+
+Only the focused Windows/Edge run was performed here. Exact-head Linux CI, independent QA, actual Claude review, and fresh Astra MAX final audit remain root-owned gates (formal scans0/3 at implementation handoff). Deferred F5 mobile overlap is unchanged.
+
+`evidence-summary.json` contains exact commands and runtime facts. Trace confirms channelmsedge; native Edge executable read afterward reports158.0.4370.45. The fixed Desktop Chrome device profile UA is153.0.8010.12 and is not native version proof. `manifest.json` seals this new evidence; the old QA evidence stays in its original directory.

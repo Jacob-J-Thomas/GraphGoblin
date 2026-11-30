@@ -1,0 +1,33 @@
+{
+  "issue": 741,
+  "pr": 742,
+  "reviewed_head": "4b637675c364d93696b3704dc07fce90e51a3814",
+  "target": "1e5d71515c6c1b5456276fcba897bd0df3defec3",
+  "reviewer": "actual claude-opus-5-5, xhigh",
+  "original_verdict": "READY FOR FINAL AUDIT",
+  "original_report_sha256": "5186e0390dc79cebbd1030d6126c183562954edf33dd8f5da89063a77225d4f6",
+  "formal_scans_used": 1,
+  "formal_scan_cap": 3,
+  "findings": [
+    {
+      "id": "F1",
+      "disposition": "DEFER-ISSUE",
+      "issue": 746,
+      "severity": "Low, unproven cause",
+      "reason": "Same-platform initial camera variance is observed; attribution to a platform difference or Fit timing race is unproven. The packet already states the transform difference was not isolated. #746 preserves bounded diagnosis outside the initial finite priority-0 pool. Product Fit and deferred #87/#331 remain unchanged."
+    },
+    {
+      "id": "F2",
+      "disposition": "NO-CHANGE",
+      "severity": "Optional diagnostic nit, not a contract defect",
+      "reason": "The unrecorded pre-pan crossing snapshot has no oracle role. Post-pan F2 geometry and full retained assertions establish the accepted contract. Historical hosted failure and separate observer evidence are retained. Adding diagnostic capture is optional and is not necessary for this bounded gate correction."
+    }
+  ],
+  "audit_verifications": [
+    "Confirm current CI run attempt and new 320 light/dark titles from raw hosted Browser logs.",
+    "Review is tool-free and does not itself verify hashes or execute tests; inspect all original evidence directly.",
+    "Root check:qa passed before publication: work/741-packet-publication-check.log. protocol.md and observer-recovery-delta.md were formatted when sealed and passed. Verify source blobs and exact raw hashes again for the final head.",
+    "Target main will be integrated after #619 signed merge; preserve scan count and rerun required current-head/current-target CI, with fresh Astra MAX scan2 only after stable publication."
+  ],
+  "delivery": "Not merged; final audit pending; no owner acceptance or deployment."
+}

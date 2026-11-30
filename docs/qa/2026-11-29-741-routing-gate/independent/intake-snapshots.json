@@ -1,0 +1,235 @@
+{
+  "retrievedAt": "2026-11-30T01:37:14.992Z",
+  "issue741": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Action completed."
+      }
+    ],
+    "structuredContent": {
+      "issue": {
+        "id": 6686848755,
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741",
+        "title": "[I11/U32] Align the narrow routing-toolbar browser gate with the retained placement rule",
+        "issue_number": 741,
+        "body": "Part of #647. AIDLC health follow-up discovered while delivering #619 / PR #739; delivery_priority 0.\n\nThe initial PR #739 browser CI run failed `e2e/routing-toolbar.spec.ts:850` in the dark 320×800 case: its crossing stage asserts `coversHandle === false`, while the retained artifact reports a clamped toolbar covering a handle. All63 Remove-button hit probes passed. This exact fallback is already documented as #604 F2. The [owner decision](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604#issuecomment-7233964909) keeps Above when there is room, otherwise Below, with no additional fallback. #604 is closed; do not reopen that product decision or the deferred mobile Controls-panel limit.\n\nIndependent Windows/Edge controls on both the #619 candidate and unchanged base1e5d71515c6c1b5456276fcba897bd0df3defec3 fail the earlier hard-coded opening expectation (Below expected; Above observed), while retaining all63 Remove hit probes and no overflow/covered handle. They stop before the hosted crossing assertion and are not claimed as a reproduction of that later stage. The entire apps/web source tree is identical between those heads:8b89bb7717780436dfaf2fcee72e167b523f95ae.\n\nEvidence: [original CI run](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/46331382627), browser job141561759593, artifact15338872540 (SHA25677ac6ba580591ee841880bf07011ad650e884511d2e744db14ad7884d523c8f0); preserved raw job log in PR #739 under docs/qa/2026-11-29-619-claude-readiness/ci/. Independent control packet is retained by the active delivery chat under work/qa619-browser-control. Seven bounded all-state searches and inspection of #601 found no dedicated open issue for this assertion discrepancy; #479 records an earlier opening mismatch.\n\nScope: correct the browser test's fixtures/oracles to enforce the already accepted placement contract across supported browser/platform geometry. No product CSS, placement algorithm, fallback, visual design or owner decision change is authorized by this issue.\n\nAcceptance:\n- Preserve the initial hosted failure and both local candidate/base observations, with exact source/browser/runtime/viewport identities.\n- Establish a deterministic fixture or public geometry assertion for Above/Below/Clamp consistent with the settled #604 decision; do not assume one direction when platform geometry legitimately selects another.\n- Keep checks for real button hit targets, containment, wrapping, ordering, keyboard behavior and existing controls; explicitly retain known accepted limits instead of weakening unrelated cases.\n- Verify relevant narrow cases on supported Edge venues, zero retries, and retain full current CI. Do not skip the case, add retries, relax unrelated assertions or change coverage thresholds.\n- Use an isolated checkout, GPT-6.1 Sol xhigh implementation, actual Claude Opus5.5 xhigh review, separately named independent behavior QA, fresh Astra MAX final audit and the existing three-total-scan cap.\n\nDisposition for #619: pre-existing test/accepted-fallback discrepancy, not an introduced Claude-readiness defect. No gate is waived: #619 still requires current green CI and final signed disposition. This new item has no implementation claim or consumed formal scan yet; queue it with AIDLC health. Owner acceptance and deployment remain separate.",
+        "state": "open",
+        "user": {
+          "login": "Jacob-J-Thomas",
+          "name": "Jacob-J-Thomas",
+          "email": null,
+          "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+          "id": 92639671
+        },
+        "assignees": null,
+        "labels": [
+          {
+            "name": "aidlc-ready",
+            "color": "0E8A16",
+            "description": "Eligible for agent delivery under required review, QA, CI and merge authority."
+          },
+          {
+            "name": "qa:touched-systems",
+            "color": "FBCA04",
+            "description": "QA tests and catalogues every system the change touches, positive and negative"
+          },
+          {
+            "name": "impl:gpt-6.1-sol",
+            "color": "1D76DB",
+            "description": "Implementer: Codex gpt-6.1-sol (default implementation), reasoning xhigh"
+          },
+          {
+            "name": "review:claude-opus-5.5",
+            "color": "006B75",
+            "description": "Cross-vendor reviewer: Claude Opus 5.5"
+          },
+          {
+            "name": "type:chore",
+            "color": "CFD3D7",
+            "description": "Maintenance, tooling, or docs"
+          },
+          {
+            "name": "area:editor",
+            "color": "BFDADC",
+            "description": "Loop editor canvas and node forms"
+          },
+          {
+            "name": "kind:bolt",
+            "color": "1d76db",
+            "description": "Bounded deliverable with dependencies and acceptance"
+          }
+        ],
+        "milestone": null,
+        "state_reason": null,
+        "comments": 1,
+        "created_at": "2026-11-30T01:24:52Z",
+        "updated_at": "2026-11-30T01:26:16Z",
+        "closed_at": null,
+        "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741",
+        "display_title": "[I11/U32] Align the narrow routing-toolbar browser gate with the retained placement rule"
+      },
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741",
+      "title": "[I11/U32] Align the narrow routing-toolbar browser gate with the retained placement rule",
+      "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741",
+      "display_title": "[I11/U32] Align the narrow routing-toolbar browser gate with the retained placement rule"
+    },
+    "isError": false
+  },
+  "issue604": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Action completed."
+      }
+    ],
+    "structuredContent": {
+      "issue": {
+        "id": 6628929066,
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604",
+        "title": "Selected-connection toolbar placement follow-ups after #479",
+        "issue_number": 604,
+        "body": "From the independent review and Edge QA of PR #595 (#479):\n\n- **F2 (design decision).** When the Below placement would cover a port or segment target and below has more room, Clamp lands in the same place as Below (the design taken literally). Seen in real Edge at 320×800 with a manual lane through a card: while the connection is selected, a Decision port centre lands on Reset route and a card's out port on \"Crosses a card\". The design said a further fallback needs exactly this evidence — owner design call.\n- **F5.** The placement boundary ignores xyflow's in-pane Controls panel: at 320×568 coarse after Fit, 7/63 probes on Remove land on the Controls (its centre stays hittable); 320×640 coarse with the wrapped row reaches 56–61/63. Not introduced by #479. Documented as a known limit in docs/09 and the CHANGELOG.\n\nPart of #567's follow-up findings.",
+        "state": "closed",
+        "user": {
+          "login": "Jacob-J-Thomas",
+          "name": "Jacob-J-Thomas",
+          "email": null,
+          "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+          "id": 92639671
+        },
+        "assignees": null,
+        "labels": [
+          {
+            "name": "type:ui-polish",
+            "color": "F9D0C4",
+            "description": "Visual or interaction polish"
+          },
+          {
+            "name": "area:editor",
+            "color": "BFDADC",
+            "description": "Loop editor canvas and node forms"
+          },
+          {
+            "name": "needs-refinement",
+            "color": "B60205",
+            "description": "Needs human-driven refinement with the owner before any plan or implementation"
+          }
+        ],
+        "milestone": null,
+        "state_reason": "completed",
+        "comments": 2,
+        "created_at": "2026-11-26T14:36:08Z",
+        "updated_at": "2026-11-28T05:18:26Z",
+        "closed_at": "2026-11-28T05:18:26Z",
+        "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604",
+        "display_title": "Selected-connection toolbar placement follow-ups after #479"
+      },
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604",
+      "title": "Selected-connection toolbar placement follow-ups after #479",
+      "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604",
+      "display_title": "Selected-connection toolbar placement follow-ups after #479"
+    },
+    "isError": false
+  },
+  "comments741": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Action completed."
+      }
+    ],
+    "structuredContent": {
+      "comments": [
+        {
+          "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741#issuecomment-7266135075",
+          "body": "Admitted for bounded test-only correction by `implement_619` (actual GPT-6.1 Sol xhigh) in isolated branch `codex/741-routing-gate-geometry`, after current state refresh. The existing owner placement decision and mobile limitation remain unchanged. Independent diagnostic worker `intake_refresh` performed exactly two zero-retry focused head/base controls; both failed the same opening assertion with identical public geometry, while the hosted later crossing failure remains separately retained. Required actual Claude Opus5.5 review, separately named behavior QA, fresh Astra MAX final audit and current CI remain pending; formal scans0/3. No product change, merge, owner acceptance or deployment is claimed.",
+          "user": {
+            "login": "Jacob-J-Thomas",
+            "name": "Jacob-J-Thomas",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+            "id": 92639671
+          },
+          "id": 7266135075,
+          "pull_request_review_id": null,
+          "in_reply_to_id": null,
+          "created_at": null,
+          "updated_at": null,
+          "review": null,
+          "side": null,
+          "line": null,
+          "start_line": null,
+          "path": null,
+          "body_html": "<p dir=\"auto\">Admitted for bounded test-only correction by <code class=\"notranslate\">implement_619</code> (actual GPT-6.1 Sol xhigh) in isolated branch <code class=\"notranslate\">codex/741-routing-gate-geometry</code>, after current state refresh. The existing owner placement decision and mobile limitation remain unchanged. Independent diagnostic worker <code class=\"notranslate\">intake_refresh</code> performed exactly two zero-retry focused head/base controls; both failed the same opening assertion with identical public geometry, while the hosted later crossing failure remains separately retained. Required actual Claude Opus5.5 review, separately named behavior QA, fresh Astra MAX final audit and current CI remain pending; formal scans0/3. No product change, merge, owner acceptance or deployment is claimed.</p>"
+        }
+      ],
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741",
+      "title": "Jacob-J-Thomas/GraphGoblin Issue #741 comments",
+      "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/741",
+      "display_title": "Jacob-J-Thomas/GraphGoblin Issue #741 comments"
+    },
+    "isError": false
+  },
+  "comments604": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Action completed."
+      }
+    ],
+    "structuredContent": {
+      "comments": [
+        {
+          "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604#issuecomment-7233964909",
+          "body": "Owner decision on 2026-11-27, during QA check E3: **keep the current rule**. The toolbar goes above the label when there's room, otherwise below it; no further fallback. That settles F2. F5 (the in-pane Controls panel overlap) stays a documented known limit; the refinement session decides whether anything else remains here.",
+          "user": {
+            "login": "Jacob-J-Thomas",
+            "name": "Jacob-J-Thomas",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+            "id": 92639671
+          },
+          "id": 7233964909,
+          "pull_request_review_id": null,
+          "in_reply_to_id": null,
+          "created_at": null,
+          "updated_at": null,
+          "review": null,
+          "side": null,
+          "line": null,
+          "start_line": null,
+          "path": null,
+          "body_html": "<p dir=\"auto\">Owner decision on 2026-11-27, during QA check E3: <strong>keep the current rule</strong>. The toolbar goes above the label when there's room, otherwise below it; no further fallback. That settles F2. F5 (the in-pane Controls panel overlap) stays a documented known limit; the refinement session decides whether anything else remains here.</p>"
+        },
+        {
+          "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604#issuecomment-7234586821",
+          "body": "Closed in refinement on 2026-11-27. F2 was settled by the owner: keep the current rule, placing the toolbar above the label when there's room and below it otherwise. F5, where the toolbar can overlap the in-canvas zoom controls at 320 px with touch, wasn't introduced by #479. It is already documented as a known limit in docs/09 and belongs with the deferred mobile work, L06 #331.",
+          "user": {
+            "login": "Jacob-J-Thomas",
+            "name": "Jacob-J-Thomas",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+            "id": 92639671
+          },
+          "id": 7234586821,
+          "pull_request_review_id": null,
+          "in_reply_to_id": null,
+          "created_at": null,
+          "updated_at": null,
+          "review": null,
+          "side": null,
+          "line": null,
+          "start_line": null,
+          "path": null,
+          "body_html": "<p dir=\"auto\">Closed in refinement on 2026-11-27. F2 was settled by the owner: keep the current rule, placing the toolbar above the label when there's room and below it otherwise. F5, where the toolbar can overlap the in-canvas zoom controls at 320 px with touch, wasn't introduced by <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"6397853882\" data-permission-text=\"Title is private\" data-url=\"https://github.com/Jacob-J-Thomas/GraphGoblin/issues/479\" data-hovercard-type=\"issue\" data-hovercard-url=\"/Jacob-J-Thomas/GraphGoblin/issues/479/hovercard\" href=\"https://github.com/Jacob-J-Thomas/GraphGoblin/issues/479\">#479</a>. It is already documented as a known limit in docs/09 and belongs with the deferred mobile work, L06 <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"5902519290\" data-permission-text=\"Title is private\" data-url=\"https://github.com/Jacob-J-Thomas/GraphGoblin/issues/331\" data-hovercard-type=\"issue\" data-hovercard-url=\"/Jacob-J-Thomas/GraphGoblin/issues/331/hovercard\" href=\"https://github.com/Jacob-J-Thomas/GraphGoblin/issues/331\">#331</a>.</p>"
+        }
+      ],
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604",
+      "title": "Jacob-J-Thomas/GraphGoblin Issue #604 comments",
+      "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604",
+      "display_title": "Jacob-J-Thomas/GraphGoblin Issue #604 comments"
+    },
+    "isError": false
+  }
+}
