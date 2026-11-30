@@ -51,6 +51,13 @@ const RESOURCE: Record<RetainedOwnership['resource'], string> = {
   'directory-lease': 'data-directory lease',
 };
 
+/** One display line: control characters and line separators become `\uXXXX` escapes. */
+export const escapeDisplayControls = (message: string): string =>
+  message.replace(
+    /[\p{Cc}\p{Zl}\p{Zp}]/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+
 /** Bounded detail: closed labels, vetted codes and configured paths, never secondary messages. */
 export function describeStartupCleanup(
   cleanup: readonly StartupCleanupFailure[],

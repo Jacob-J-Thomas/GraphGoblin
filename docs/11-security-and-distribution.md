@@ -309,6 +309,18 @@ the worker before relying on it. See [missing Codex tools](guide/07-troubleshoot
 
 With `GG_REQUIRE_API_KEY=true`, `POST /api-keys` needs a key, so the first one cannot come from the API. Stop any API using the data directory first. `graphgoblin-api --create-api-key <name> [--scopes a,b]` (`node apps/api/dist/main.js ...`) reads the same environment as the server, takes its data-directory lock, creates the database if needed and applies migrations (as a start would), inserts a key for the local owner, prints the token once to standard output, releases the lock, and exits without starting the HTTP server. A held lock exits 1 before any database work. Nothing is logged; only the SHA-256 hash is stored. Scopes default to `*` only when `--scopes` is absent: an unknown or repeated option, a stray argument, a missing value, or a malformed scope exits 2 with the usage before anything is written. The install scripts print the command; in the container use `docker compose run --rm` with the API stopped, as shown in the guide.
 
+After creating the key, the command closes SQLite before releasing ownership. If the close fails,
+it fails without trying another close and keeps every acquired writer lease until the process exits,
+because the connection may still be open. The close failure is primary when key creation succeeded;
+when an earlier operation failed, that original error remains primary and the close failure is
+attached by its bounded operation label and code. Once close succeeds, the database lease and then
+the data-directory lease are each released once, even if the first release fails. A failed release
+is reported with the ownership retained. When key creation succeeded, the first cleanup failure is
+the primary error and prints its ordinary message; later cleanup failures appear only as operation
+labels and codes, without their messages. The command prints the token only after close and lease
+cleanup both settle successfully. If cleanup fails after the key row was committed, only its hash
+remains stored and the token is not returned.
+
 ## Trigger credential boundaries (#29)
 
 Body-signature verification uses the exact raw bytes before decoding or parsing. The configured signing header is excluded case-insensitively from the shared `$headers` binding before dedupe and filter expressions run. Receipts and run invocations store content/signature hashes or authored business keys, never that request credential. Unsigned event and delivery headers cannot authorize a GitHub action: presets check the signed repository/object/action fields. HTTP probes remove authorization, cookie, set-cookie and API-key response headers before returning a result that may be persisted. Transport and process errors use safe diagnostic codes. This does not redact arbitrary application payload fields or make untrusted script execution safe.
