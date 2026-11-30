@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createTestEngine, singleNodeLoop } from '@graphgoblin/engine/testing';
 import { ClaudeHarness } from './harness.js';
+import { CLAUDE_INITIALIZE_ID } from './protocol.js';
 import type { ClaudeCliRunner, ClaudeProcessResult } from './process.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -27,10 +28,25 @@ it.each(['resume-previous', 'resume-named'] as const)(
       observed = resolve;
     });
     const runner: ClaudeCliRunner = async (request, onStdout) => {
-      if (request.args.includes('--version')) return { ...outcome, stdout: '2.1.304' };
+      if (request.args.includes('--version')) return { ...outcome, stdout: '2.1.326' };
       if (request.args.includes('--help')) return { ...outcome, stdout: help };
       if (request.args.includes('auth'))
         return { ...outcome, stdout: '{"authMethod":"claude.ai"}' };
+      const prompt = (
+        JSON.parse(request.stdin!.split('\n')[1]!) as { message: { content: string } }
+      ).message.content;
+      onStdout?.(
+        Buffer.from(
+          JSON.stringify({
+            type: 'control_response',
+            response: {
+              subtype: 'success',
+              request_id: CLAUDE_INITIALIZE_ID,
+              response: { commands: [] },
+            },
+          }) + '\n',
+        ),
+      );
       onStdout?.(
         Buffer.from(
           JSON.stringify({
@@ -54,13 +70,13 @@ it.each(['resume-previous', 'resume-named'] as const)(
             subtype: 'success',
             is_error: false,
             session_id: id,
-            result: request.stdin,
+            result: prompt,
             usage: { input_tokens: 2, output_tokens: 3 },
             modelUsage: { 'claude-opus-5-5': {} },
           }) + '\n',
         ),
       );
-      if (request.stdin === 'Task B') {
+      if (prompt === 'Task B') {
         observed();
         await exit;
       }

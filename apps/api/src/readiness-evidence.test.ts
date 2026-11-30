@@ -38,9 +38,14 @@ describe('CLI evidence through Settings preflight and draft validation', () => {
             ? `${id === 'claude' ? 'Claude' : 'Codex'} is not signed in.`
             : undefined,
         );
-      const commands: { harness: HarnessId; args: readonly string[] }[] = [];
-      async function executable(harness: HarnessId, args: readonly string[], cwd: string) {
-        commands.push({ harness, args });
+      const commands: { harness: HarnessId; args: readonly string[]; stdin?: string }[] = [];
+      async function executable(
+        harness: HarnessId,
+        args: readonly string[],
+        cwd: string,
+        stdin?: string,
+      ) {
+        commands.push({ harness, args, ...(stdin === undefined ? {} : { stdin }) });
         const fixture = fileURLToPath(
           new URL(
             harness === 'claude'
@@ -52,8 +57,9 @@ describe('CLI evidence through Settings preflight and draft validation', () => {
         const child = spawn(process.execPath, [fixture, scenario, ...args], {
           cwd,
           windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: ['pipe', 'pipe', 'pipe'],
         });
+        child.stdin.end(stdin ?? '');
         let stdout = '',
           stderr = '';
         child.stdout.on('data', (chunk: Buffer) => {
@@ -68,7 +74,7 @@ describe('CLI evidence through Settings preflight and draft validation', () => {
       const claude = new ClaudeHarness({
         platform: 'win32',
         runner: async (request) => {
-          const result = await executable('claude', request.args, request.cwd);
+          const result = await executable('claude', request.args, request.cwd, request.stdin);
           return {
             exitCode: result.code,
             stdout: result.stdout,
@@ -163,8 +169,14 @@ describe('CLI evidence through Settings preflight and draft validation', () => {
       expect((await app.app.inject('/runs')).json().items).toEqual([]);
       expect(
         commands.every(
-          ({ args }) =>
-            args.includes('--version') || args.includes('--help') || args.includes('status'),
+          ({ args, stdin }) =>
+            args.includes('--version') ||
+            args.includes('--help') ||
+            args.includes('status') ||
+            (args.includes('--no-session-persistence') &&
+              stdin !== undefined &&
+              (JSON.parse(stdin.split('\n')[1]!) as { shouldQuery?: boolean }).shouldQuery ===
+                false),
         ),
       ).toBe(true);
     },

@@ -1,0 +1,53 @@
+# Independent behavior QA: #619
+
+Outcome: PASS for the bounded issue acceptance at implementation candidate `4ebbc46fd859e8bb8cc892999d626c4a36280a50`.
+
+Role: independent behavior QA, separate from the implementer and opposite-family reviewer. This is public-interface behavior evidence, not a formal code scan. Node was v22.23.4. The dedicated QA checkout had no source changes before or after execution.
+
+## Executed behavior evidence
+
+The independent `synthetic-qa.mjs` driver passed 27/27 cases through exported `ClaudeHarness.start`/`preflight` and the built HTTP API. Its fixture is explicitly synthetic and never invokes a native CLI or provider.
+
+| Touched system | Positive control | Negative controls and observations | Result |
+| --- | --- | --- | --- |
+| Claude-owned plugins and skills | New unknown plugin `qa-future-claude-plugin-619` and skill `qa-future-claude-skill-619` accepted; result and persisted transcript name both. | Missing/user plugin path and mismatched source refused by name; absent/false command built-in marker and skill/name mismatch refused by name. | PASS |
+| Native launch metadata | Both read-only and full-access no-query probes report ready with matching tools/auth/model/MCP policy. | Missing/foreign/duplicate initialize response, unexpected tool/MCP/auth refused; preflight and turn preserve the same root cause. | PASS |
+| Non-inferencing readiness | Each readiness request carries initialize plus one ordinary-space user envelope with `shouldQuery:false`, no authored prompt, and no session persistence. | Nonzero turns/API duration/cost/input/output/cache/model usage, missing API duration/result, session mismatch, and assistant content all prevent ready. | PASS |
+| Settings readiness API | Positive `/harness/preflight` and `/system/preflight` preserve ready. | A mismarked plugin produces not-ready with its name through both routes; no authored inference is sent. | PASS |
+| Persisted run evidence | Disposable HTTP create/publish/start flow succeeds and its transcript retains plugin/skill identities and counts. | A separately controlled turn-only policy mismatch fails the run and retains its named cause. | PASS |
+| Engine error text | Turn failure includes the prompt-delivery suffix. | Persisted public failure has no doubled full stop; the turn-only post-init refusal stays delivery-uncertain. | PASS |
+
+Raw inputs, process requests, public results/events, route responses, and case outcomes are in `synthetic-evidence.json`. Only public exports were invoked; private parser methods were not called.
+
+## One real installed-Claude step
+
+The coordinator explicitly authorized exactly one fresh Haiku step after refreshing the included-allowance guard. `usage-before-smoke.json` records Max subscription, five-hour usage 0%, seven-day usage 94%, extra usage disabled, and no credit payment. `live-launch.json` records the outer Node environment allowlist; provider/API/payment variables were removed. No fallback, retry, paid usage, or inference escalation was authorized or used.
+
+`live-api-smoke.mjs` used the built API with its native container composition, an in-memory disposable database, empty disposable working directory, timers disabled, and HTTP port 0 (observed port was neither 4747 nor 4748). It created and published one trigger/inference/exit loop, started it, then read run/thread/events/transcript through HTTP.
+
+- Native readiness reported Claude Code `2.1.326`, `claude.ai`, and `ready`.
+- Run `01M8MZ1B48Y8F9EW7EQ1FC5M6E` finished `succeeded`; the assistant returned exactly `OK`.
+- The recorded session was Claude, fresh, requested `claude-haiku-5-5`, effort `low`.
+- Persisted policy was read-only/never with Read/Glob/Grep, three built-in plugins including `cc-plugin-privacy`, and all 17 built-in skills. Counts equal the stored name-array lengths.
+- Usage was 5313 input tokens, 4 output tokens, and 3001 cached input tokens. Effective effort remains null because the CLI exposes only requested effort.
+- The app and container were closed in the driver's finally block; process exited 0. No second live inference was performed.
+
+`live-api-evidence.json` is the raw HTTP/result/policy evidence. `live-stdout.log` and `live-stderr.log` retain the process output. The repository's separate native zero-query qualification projection is `docs/research/claude-no-query-2.1.326.json`; it is supporting native evidence and is not mislabeled as a real provider turn from this QA driver.
+
+## Build and binding
+
+The first `pnpm.cmd build` failed: api-client/dist had partially emitted/restored output, leaving `resources.js`, `sse.js`, and `wait.js` missing although source files and build metadata existed. The original `build.log` is preserved. With coordinator direction, `pnpm.cmd --filter @graphgoblin/api-client exec tsc -b tsconfig.build.json --force` regenerated those outputs. `pnpm.cmd build --force` then passed all 12 tasks with zero cached tasks. No source change or deletion was needed. Recovery logs are `api-client-force-emit.log` and `build-force.log`.
+
+`compiled-binding.json` records exact source/build hashes and public import URLs. It binds the tested compiled harness, protocol, engine handler, and built API exports to the frozen checkout. Publication commit `809b2e62a` was described by the coordinator as delivery-ledger-only; the tested implementation remains `4ebbc46fd859e8bb8cc892999d626c4a36280a50`.
+
+Limits: this QA does not claim full repository gate success, human QA, deployment, or provider-effective effort. The author's broader infrastructure failures and controlled baseline comparisons remain separately catalogued in the coordinator's handoff; this independent acceptance does not erase those gate observations. No owner store, running owner app, owner ports, source files, or external records were changed.
+
+## Original scratch execution paths
+
+The exact frozen source checkout was `G:\ggq\gg-619-qa\GraphGoblin`. The synthetic command ran there with the project Node directory first on PATH:
+
+```powershell
+node 'C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa619\synthetic-qa.mjs' 'C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa619' --candidate-ready
+```
+
+The separately authorized native command was Node v22.23.4 executing `C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa619\live-api-smoke.mjs` with arguments `G:\ggq\gg-619-qa\GraphGoblin`, the same scratch root, and `--live-authorized`, from that frozen checkout. Its process environment was cleared and rebuilt from the explicit `live-launch.json` OS/runtime/profile/path allowlist before starting. Reproduction of that command requires fresh coordinator authorization and the same allowance guard; this packet does not authorize another inference.
