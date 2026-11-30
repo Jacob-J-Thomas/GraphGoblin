@@ -12,7 +12,7 @@ import {
 import { Icon } from '../components/icons/index.js';
 import { GoblinMark } from '../components/icons/Logo.js';
 import { PageHeader } from '../components/layout/index.js';
-import { Alert, Button, ConfirmAction, Label, Select } from '../components/ui/index.js';
+import { Alert, Button, ConfirmAction, FieldGroup, Label, Select } from '../components/ui/index.js';
 import { ChatApiError, type ChatClient } from './client.js';
 import { ChatController, isActiveTurn } from './controller.js';
 import { getChatUpdateLocked, setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
@@ -550,6 +550,7 @@ export function ChatSurface({
                 <Button
                   size="sm"
                   variant="ghost"
+                  className="ml-auto"
                   disabled={Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}
                   onClick={newConversation}
                 >
@@ -584,10 +585,11 @@ export function ChatSurface({
           )}
         </p>
       ) : null}
-      <div className="mt-4 flex items-end gap-2">
+      {/* The selector takes the remaining width and New chat keeps the right edge (#677). */}
+      <div className="mt-4 flex flex-wrap items-end gap-2">
         {state.conversations.length > 1 ||
         (state.conversations.length > 0 && !state.conversationId) ? (
-          <>
+          <FieldGroup className="grow basis-40">
             <Label htmlFor="chat-conversation" className="sr-only">
               Conversation
             </Label>
@@ -607,12 +609,13 @@ export function ChatSurface({
                 </option>
               ))}
             </Select>
-          </>
+          </FieldGroup>
         ) : null}
         {!owner && state.turns.length ? (
           <Button
             size="sm"
             variant="ghost"
+            className="ml-auto"
             disabled={Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}
             onClick={newConversation}
           >
