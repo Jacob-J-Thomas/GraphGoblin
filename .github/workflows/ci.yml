@@ -162,32 +162,56 @@ jobs:
           $logPath = Join-Path $evidenceDir 'test.log'
           $receiptPath = Join-Path $evidenceDir 'receipt.json'
           $testFile = 'apps/api/src/reset/reset-sidecars.test.ts'
+          $testFilter = 'src/reset/reset-sidecars.test.ts'
           $workflowFile = '.github/workflows/ci.yml'
           $evidenceErrors = [System.Collections.Generic.List[string]]::new()
-          $commandExitCode = 127
+          $commandExitCode = $null
           $commandException = $null
           $commandStartedUtc = $null
           $commandEndedUtc = $null
           $commandElapsedMs = $null
+          $testWasInvoked = $false
           $requiredCaseSummary = @()
           $reportSummary = $null
 
           if (Test-Path -LiteralPath $evidenceDir) {
             throw "Evidence directory already exists: $evidenceDir"
           }
-          if (Test-Path -LiteralPath $tempDir) {
-            throw "Test temp directory already exists: $tempDir"
-          }
           New-Item -ItemType Directory -Path $evidenceDir | Out-Null
-          New-Item -ItemType Directory -Path $tempDir | Out-Null
 
-          $runnerTempFull = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
-          $tempFull = [IO.Path]::GetFullPath($tempDir).TrimEnd('\')
-          if (-not $tempFull.StartsWith("$runnerTempFull\", [StringComparison]::OrdinalIgnoreCase)) {
-            $evidenceErrors.Add('The test temp directory is outside RUNNER_TEMP.')
+          $runnerTempFull = $null
+          $tempFull = $null
+          try {
+            $runnerTempFull = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+            if ([string]::IsNullOrWhiteSpace($tempDir)) {
+              throw 'TEMP is missing.'
+            }
+            $tempFull = [IO.Path]::GetFullPath($tempDir).TrimEnd('\')
+            if (-not $tempFull.StartsWith("$runnerTempFull\", [StringComparison]::OrdinalIgnoreCase)) {
+              $evidenceErrors.Add('The test temp directory is outside RUNNER_TEMP.')
+            }
+          } catch {
+            $evidenceErrors.Add("Could not bind the runner-owned temp paths: $($_.Exception.Message)")
           }
           if (($env:TMP -ne $tempDir) -or ($env:TMPDIR -ne $tempDir)) {
             $evidenceErrors.Add('TEMP, TMP and TMPDIR do not identify the same private test temp directory.')
+          }
+          $tempAlreadyExists = $false
+          if ($tempDir) {
+            try {
+              $tempAlreadyExists = Test-Path -LiteralPath $tempDir
+            } catch {
+              $evidenceErrors.Add("Could not inspect the private test temp directory: $($_.Exception.Message)")
+            }
+          }
+          if ($tempAlreadyExists) {
+            $evidenceErrors.Add("The private test temp directory already exists: $tempDir")
+          } elseif (($evidenceErrors.Count -eq 0) -and $tempFull) {
+            try {
+              New-Item -ItemType Directory -Path $tempDir | Out-Null
+            } catch {
+              $evidenceErrors.Add("Could not create the private test temp directory: $($_.Exception.Message)")
+            }
           }
 
           $repoRoot = (Resolve-Path '.').Path
@@ -199,12 +223,26 @@ jobs:
           $workflowPath = Join-Path $repoRoot $workflowFile
           $testHashBefore = (Get-FileHash -LiteralPath $testPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $workflowHashBefore = (Get-FileHash -LiteralPath $workflowPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          $nodeExecutable = (Get-Command node.exe).Source
-          $pnpmExecutable = (Get-Command pnpm.cmd).Source
-          $nodeVersion = ((& node.exe --version 2>&1) -join ' ').Trim()
-          $nodeVersionExitCode = $LASTEXITCODE
-          $pnpmVersion = ((& pnpm.cmd --version 2>&1) -join ' ').Trim()
-          $pnpmVersionExitCode = $LASTEXITCODE
+          $nodeExecutable = $null
+          $pnpmExecutable = $null
+          $nodeVersion = $null
+          $nodeVersionExitCode = $null
+          $pnpmVersion = $null
+          $pnpmVersionExitCode = $null
+          try {
+            $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
+            $nodeVersion = ((& node.exe --version 2>&1) -join ' ').Trim()
+            $nodeVersionExitCode = $LASTEXITCODE
+          } catch {
+            $evidenceErrors.Add("Could not bind the Node runtime: $($_.Exception.Message)")
+          }
+          try {
+            $pnpmExecutable = (Get-Command pnpm.cmd -ErrorAction Stop).Source
+            $pnpmVersion = ((& pnpm.cmd --version 2>&1) -join ' ').Trim()
+            $pnpmVersionExitCode = $LASTEXITCODE
+          } catch {
+            $evidenceErrors.Add("Could not bind pnpm: $($_.Exception.Message)")
+          }
           if (($nodeVersionExitCode -ne 0) -or [string]::IsNullOrWhiteSpace($nodeVersion)) {
             $evidenceErrors.Add('Could not bind the Node runtime version.')
           }
@@ -219,23 +257,52 @@ jobs:
           }
 
           $commandArgs = @(
-            '--filter', '@graphgoblin/api', 'exec', 'vitest', 'run', $testFile,
+            '--filter', '@graphgoblin/api', 'exec', 'vitest', 'run', $testFilter,
             '--maxWorkers=1', '--reporter=verbose', '--reporter=json', "--outputFile.json=$reportPath"
           )
-          $commandStartedUtc = [DateTimeOffset]::UtcNow
-          $commandTimer = [Diagnostics.Stopwatch]::StartNew()
-          try {
-            $LASTEXITCODE = 0
-            & pnpm.cmd @commandArgs *> $logPath
-            $commandExitCode = [int]$LASTEXITCODE
-          } catch {
-            $commandException = $_.Exception.Message
-          } finally {
-            $commandTimer.Stop()
-            $commandEndedUtc = [DateTimeOffset]::UtcNow
-            $commandElapsedMs = [long]$commandTimer.ElapsedMilliseconds
+          if ($evidenceErrors.Count -eq 0) {
+            $testWasInvoked = $true
+            $commandExitCode = 127
+            $commandStartedUtc = [DateTimeOffset]::UtcNow
+            $commandTimer = [Diagnostics.Stopwatch]::StartNew()
+            try {
+              $LASTEXITCODE = 0
+              & pnpm.cmd @commandArgs *> $logPath
+              $commandExitCode = [int]$LASTEXITCODE
+            } catch {
+              $commandException = $_.Exception.Message
+            } finally {
+              $commandTimer.Stop()
+              $commandEndedUtc = [DateTimeOffset]::UtcNow
+              $commandElapsedMs = [long]$commandTimer.ElapsedMilliseconds
+            }
+          } else {
+            $commandException = 'Vitest was not invoked because the evidence preflight failed.'
+            $preflightResult = [ordered]@{
+              schemaVersion = 1
+              resultKind = 'preflight-not-run'
+              success = $false
+              testsInvoked = $false
+              evidenceErrors = @($evidenceErrors)
+            }
+            [IO.File]::WriteAllText($reportPath, ($preflightResult | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+            $logText = @(
+              'Vitest was not invoked because the evidence preflight failed.'
+              $evidenceErrors | ForEach-Object { "- $_" }
+            ) -join "`r`n"
+            [IO.File]::WriteAllText($logPath, "$logText`r`n", [Text.UTF8Encoding]::new($false))
+            $reportSummary = [ordered]@{
+              success = $false
+              status = 'not-run'
+              totalTests = 0
+              passedTests = 0
+              failedTests = 0
+              pendingTests = 0
+              testSuites = 0
+              selectedFileCount = 0
+            }
           }
-          if ($commandElapsedMs -gt 150000) {
+          if ($testWasInvoked -and ($commandElapsedMs -gt 150000)) {
             $evidenceErrors.Add("The Vitest command exceeded its 150000 ms target ($commandElapsedMs ms).")
           }
 
@@ -250,46 +317,48 @@ jobs:
             'refuses an ambiguity first seen under the locks and releases them (stale locks: false)',
             'refuses an ambiguity first seen under the locks and releases them (stale locks: true)'
           )
-          try {
-            if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
-              throw 'Vitest did not write its JSON report.'
-            }
-            $vitest = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -Depth 100
-            $selectedFileResults = @($vitest.testResults | Where-Object {
-              [IO.Path]::GetFileName($_.name) -ieq 'reset-sidecars.test.ts'
-            })
-            if ($selectedFileResults.Count -ne 1) {
-              $evidenceErrors.Add("Expected exactly one reset-sidecars.test.ts result; found $($selectedFileResults.Count).")
-            }
-            $assertions = @($selectedFileResults | ForEach-Object { $_.assertionResults })
-            $requiredCaseSummary = @(
-              foreach ($caseName in $requiredCases) {
-                $caseMatches = @($assertions | Where-Object {
-                  $_.fullName.IndexOf($caseName, [StringComparison]::Ordinal) -ge 0
-                })
-                $caseStatus = if ($caseMatches.Count -eq 1) { $caseMatches[0].status } else { 'missing-or-ambiguous' }
-                [ordered]@{ name = $caseName; matches = $caseMatches.Count; status = $caseStatus }
+          if ($testWasInvoked) {
+            try {
+              if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+                throw 'Vitest did not write its JSON report.'
               }
-            )
-            foreach ($case in $requiredCaseSummary) {
-              if (($case.matches -ne 1) -or ($case.status -ne 'passed')) {
-                $evidenceErrors.Add("Required Windows case did not pass exactly once: $($case.name) ($($case.status), matches=$($case.matches)).")
+              $vitest = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -Depth 100
+              $selectedFileResults = @($vitest.testResults | Where-Object {
+                [IO.Path]::GetFileName($_.name) -ieq 'reset-sidecars.test.ts'
+              })
+              if ($selectedFileResults.Count -ne 1) {
+                $evidenceErrors.Add("Expected exactly one reset-sidecars.test.ts result; found $($selectedFileResults.Count).")
               }
+              $assertions = @($selectedFileResults | ForEach-Object { $_.assertionResults })
+              $requiredCaseSummary = @(
+                foreach ($caseName in $requiredCases) {
+                  $caseMatches = @($assertions | Where-Object {
+                    $_.fullName.IndexOf($caseName, [StringComparison]::Ordinal) -ge 0
+                  })
+                  $caseStatus = if ($caseMatches.Count -eq 1) { $caseMatches[0].status } else { 'missing-or-ambiguous' }
+                  [ordered]@{ name = $caseName; matches = $caseMatches.Count; status = $caseStatus }
+                }
+              )
+              foreach ($case in $requiredCaseSummary) {
+                if (($case.matches -ne 1) -or ($case.status -ne 'passed')) {
+                  $evidenceErrors.Add("Required Windows case did not pass exactly once: $($case.name) ($($case.status), matches=$($case.matches)).")
+                }
+              }
+              if (($vitest.success -ne $true) -or ($vitest.numTotalTests -le 0) -or ($vitest.numFailedTests -ne 0)) {
+                $evidenceErrors.Add('Vitest JSON summary is unsuccessful, empty or has failed tests.')
+              }
+              $reportSummary = [ordered]@{
+                success = $vitest.success
+                totalTests = $vitest.numTotalTests
+                passedTests = $vitest.numPassedTests
+                failedTests = $vitest.numFailedTests
+                pendingTests = $vitest.numPendingTests
+                testSuites = $vitest.numTotalTestSuites
+                selectedFileCount = $selectedFileResults.Count
+              }
+            } catch {
+              $evidenceErrors.Add("Could not validate the Vitest JSON report: $($_.Exception.Message)")
             }
-            if (($vitest.success -ne $true) -or ($vitest.numTotalTests -le 0) -or ($vitest.numFailedTests -ne 0)) {
-              $evidenceErrors.Add('Vitest JSON summary is unsuccessful, empty or has failed tests.')
-            }
-            $reportSummary = [ordered]@{
-              success = $vitest.success
-              totalTests = $vitest.numTotalTests
-              passedTests = $vitest.numPassedTests
-              failedTests = $vitest.numFailedTests
-              pendingTests = $vitest.numPendingTests
-              testSuites = $vitest.numTotalTestSuites
-              selectedFileCount = $selectedFileResults.Count
-            }
-          } catch {
-            $evidenceErrors.Add("Could not validate the Vitest JSON report: $($_.Exception.Message)")
           }
 
           $headAfter = ((& git rev-parse HEAD) -join '').Trim()
@@ -316,7 +385,7 @@ jobs:
             schemaVersion = 1
             issue = 602
             outcome = if (($commandExitCode -eq 0) -and ($evidenceErrors.Count -eq 0)) { 'success' } else { 'failure' }
-            command = [ordered]@{ executable = $pnpmExecutable; arguments = $commandArgs; workingDirectory = $repoRoot }
+            command = [ordered]@{ executable = $pnpmExecutable; arguments = $commandArgs; workingDirectory = $repoRoot; invoked = $testWasInvoked }
             commandExitCode = $commandExitCode
             commandException = $commandException
             commandStartedAtUtc = if ($commandStartedUtc) { $commandStartedUtc.ToString('o') } else { $null }
@@ -371,16 +440,19 @@ jobs:
               evidenceDirectory = $evidenceDir
               uploadedFiles = @('results.json', 'test.log', 'receipt.json')
             }
+            resultKind = if ($testWasInvoked) { 'vitest-json' } else { 'preflight-not-run' }
+            logKind = if ($testWasInvoked) { 'vitest-verbose-output' } else { 'preflight-failure' }
             results = $reportSummary
             requiredWindowsCases = $requiredCaseSummary
             evidenceErrors = @($evidenceErrors)
             files = [ordered]@{
-              report = [ordered]@{ path = 'results.json'; sha256 = $reportHash }
+              report = [ordered]@{ path = 'results.json'; kind = if ($testWasInvoked) { 'vitest-json' } else { 'preflight-not-run' }; sha256 = $reportHash }
               originalLog = [ordered]@{ path = 'test.log'; sha256 = $logHash }
             }
           }
           [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
 
+          if (-not $testWasInvoked) { exit 1 }
           if ($commandExitCode -ne 0) { exit $commandExitCode }
           if ($evidenceErrors.Count -gt 0) { exit 1 }
       - name: Upload Windows reset test evidence

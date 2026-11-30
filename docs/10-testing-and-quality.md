@@ -26,8 +26,9 @@ checked for one passing instance of each of the nine required Windows cases. Thi
 selection, a skipped mandatory case, or a misrouted file. The command uses a runner-owned private
 temp root. CI retains the JSON result, original verbose log, and a receipt binding the command,
 exit, timing, tested source, runtime, runner and case summary in a separate exact-file artifact on
-success or failure. No fixture or temp tree is uploaded. Linux reset acceptance and the package
-coverage policy remain separate and unchanged.
+success or failure. A failed evidence preflight records a not-run result and log and never invokes
+Vitest. No fixture or temp tree is uploaded. Linux reset acceptance and the package coverage
+policy remain separate and unchanged.
 
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
