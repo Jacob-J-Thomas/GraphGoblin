@@ -27,6 +27,23 @@ behavior, Linux reset acceptance, coverage threshold, job gate or existing job t
 - Implementer route: GPT-6 Luna; opposite-family reviewer route: Claude Opus 5.5; QA route:
   touched systems. Root retains review, independent QA, formal scan budget, hosted CI and merge.
 
+## 2026-11-30 temp-boundary correction
+
+The independent QA positive workflow phase exited 1 before tests because the requested private
+test-temp directory already existed when the PowerShell step began. The timestamp establishes that
+the directory predated scalar start; its creator and mechanism are unproven. No reset cases ran,
+and the existing refusal receipt records preflight-not-run with zero tests. This is a workflow temp
+boundary failure, not evidence of a reset or platform defect. Preserve that failed attempt and its
+receipt as-is.
+
+The workflow now starts PowerShell with `TEMP`, `TMP` and `TMPDIR` on runner-owned `RUNNER_TEMP`,
+passes the requested fresh test directory in `GG_RESET_TEST_TEMP`, validates its confinement and
+absence, creates it, and only then sets all three process-local variables before the first Node or
+pnpm command. A failed temp preflight skips both runtime probes and Vitest while retaining the
+preflight-not-run, zero-case report, refusal log and receipt. The selected test path remains bound
+in the receipt. This correction preserves the nine cases, exact invocation, exit propagation,
+separate exact-file artifact and existing step/job time limits. It changes no reset implementation.
+
 ## Validation status and bounded plan
 
 The preceding author execution passed 63 tests with three existing skips, including all nine
