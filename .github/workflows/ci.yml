@@ -220,7 +220,8 @@ jobs:
             $evidenceErrors.Add("The requested test temp directory already exists: $tempDir")
           } elseif (($evidenceErrors.Count -eq 0) -and $tempFull) {
             try {
-              New-Item -ItemType Directory -LiteralPath $tempFull | Out-Null
+              $escapedTempPath = [System.Management.Automation.WildcardPattern]::Escape($tempFull)
+              New-Item -ItemType Directory -Path $escapedTempPath | Out-Null
               if (-not (Test-Path -LiteralPath $tempFull -PathType Container)) {
                 throw 'The requested test temp path was not created as a directory.'
               }
