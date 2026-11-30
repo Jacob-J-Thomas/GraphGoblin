@@ -33,6 +33,9 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
+  CONFIGURATION_REFUSAL as configRefusal,
+  FREE_STORE_LINE as freeStoreLine,
+  IDENTITY_LINE as identityLine,
   aliasStage,
   errorCodeOf,
   isExpectedOwnershipRefusal,

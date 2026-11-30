@@ -477,9 +477,9 @@ const MEASURED_IDENTITY_REFUSAL = new RegExp(
     String.raw`\d+ ms allowance; stdout \d+ bytes, stderr \d+ bytes\)\. Check the configured runtime, ` +
     String.raw`GG_\* overrides and read permissions on the store's lock files\.$`,
 );
-const CONFIGURATION_REFUSAL = /belongs to an unrelated or differently configured service/;
-const IDENTITY_LINE = /^[a-f0-9]{64}\n$/;
-const FREE_STORE_LINE = '{"state":"free"}\n';
+export const CONFIGURATION_REFUSAL = /belongs to an unrelated or differently configured service/;
+export const IDENTITY_LINE = /^[a-f0-9]{64}\n$/;
+export const FREE_STORE_LINE = '{"state":"free"}\n';
 
 /** Public evidence text for the launcher acceptance report; arbitrary output stays suppressed. */
 export function publicCommandOutput(output, protocol = false) {
