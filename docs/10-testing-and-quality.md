@@ -1,5 +1,22 @@
 # 10 - Testing and quality
 
+The API's 1,000-user retained-workspace cleanup case (#601) separates real fixture setup from
+cleanup acceptance. Setup still creates and finalizes every run through its repository and
+registers every workspace through the real workspace port. Its 120-second setup watchdog and
+60-second acceptance watchdog provide finite deadlock protection; neither is a performance SLA
+or a claim that wall time is independent of host load. Each phase prints measured milliseconds
+without asserting a speed. Acceptance approves one owner, makes exactly one cleanup poll and
+capacity read, checks the removed workspace and deleted row count, and verifies all 1,000 retained
+run IDs through at most three 500-row pages. There is no retry-until-pass, fixture bulk-SQL shortcut
+or reduced cardinality. The other cases retain the package's 20-second defaults.
+
+The WMI exit regression cases cover main/database locks and guard markers through the public
+lock APIs, with deterministic query/liveness ordering. Native evidence separately controls a
+real holder's exit while the actual CIM query is scheduled, and preserves live and unavailable
+identity controls. A passing bounded built-app workload does not establish that the historical
+libsql fork access violation is test-only; #601 remains open for that investigation. Its original
+coverage-run failures and current non-reproduction are retained separately.
+
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
 the application, runs the affected API tests, runs the Swift engine/installer/presentation

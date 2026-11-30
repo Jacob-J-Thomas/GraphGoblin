@@ -1,0 +1,48 @@
+from pathlib import Path
+import subprocess, json, hashlib, difflib
+w=Path(__file__).resolve().parent;r=Path('G:/ggq/gg-605/GraphGoblin');g='C:/Program Files/Git/cmd/git.exe'
+base='5a92e0f165694ecc08462331b7d1ee5b1e63446f';old='52faebb4b81f0c042dcbfca733206bab8ecd5a3e';target='6bcd978bfe39a28f8c4c089d694ea9e2c2985883'
+def git(*a):return subprocess.check_output([g,'-C',str(r),*a])
+assert git('rev-parse','HEAD').decode().strip()==old
+assert git('rev-parse','MERGE_HEAD').decode().strip()==target
+overlap={'CHANGELOG.md','docs/10-testing-and-quality.md'}
+own=set(git('diff','--name-only',base,old).decode().splitlines());incoming=set(git('diff','--name-only',base,target).decode().splitlines())
+assert own&incoming==overlap
+reconstructed={}
+for p in sorted(overlap):
+    b=git('show',base+':'+p).decode().splitlines(keepends=True)
+    ours=git('show',old+':'+p).decode().splitlines(keepends=True)
+    final=git('show',target+':'+p).decode()
+    edits=[x for x in difflib.SequenceMatcher(None,b,ours).get_opcodes() if x[0]!='equal']
+    assert len(edits)==1 and edits[0][0]=='insert', (p,edits)
+    _,i1,i2,j1,j2=edits[0]
+    anchor=''.join(b[i2:i2+8]);addition=''.join(ours[j1:j2])
+    assert final.count(anchor)==1 and addition not in final
+    expected=final.replace(anchor,addition+anchor,1)
+    if p.startswith('docs/'):
+        actual=(r/p).read_text()
+        assert actual.count(addition)==1 and actual.replace(addition,'',1)==final,'automatic docs10 merge does not preserve exact target plus original insertion'
+    (r/p).write_bytes(expected.encode())
+    reconstructed[p]={'target_plus_exact_original_insert':True,'added_lines':j2-j1,'sha256':hashlib.sha256(expected.encode()).hexdigest()}
+git('add','--',*sorted(overlap))
+def tree(ref):
+    result={}
+    for row in git('ls-tree','-r',ref).decode().splitlines():
+        meta,p=row.split('\t',1);result[p]=meta.split()[2]
+    return result
+ot=tree(old);tt=tree(target)
+index={}
+for row in git('ls-files','-s').decode().splitlines():
+    meta,p=row.split('\t',1);mode,blob,stage=meta.split();assert stage=='0';index[p]=blob
+assert set(index)==set(ot)|set(tt)
+for p in index:
+    if p in overlap:continue
+    expected=ot[p] if p in own else tt[p]
+    assert index[p]==expected,p
+proof={'issue':605,'previous_head':old,'previous_target':base,'new_target':target,'intersection':sorted(overlap),'docs_reconstruction':reconstructed,'preserved_candidate_paths':len(own-overlap),'preserved_incoming_paths':len(incoming-overlap),'all_other_index_blobs_verified':len(index)-len(overlap),'source_test_config_original_QA_unchanged':True,'formal_scans':1,'new_ci':'required before final audit; old reviewedCI46365598368 historical','no_owner_environment_change':True}
+(w/'605-post601-integration-proof.json').write_text(json.dumps(proof,indent=2)+'\n')
+p=r/'docs/qa/2026-11-30-605-post601-integration';p.mkdir(exist_ok=False)
+(p/'proof.json').write_text(json.dumps(proof,indent=2)+'\n')
+(p/'.gitattributes').write_text('** -text -whitespace\nREADME.md text eol=lf\n',newline='\n')
+(p/'README.md').write_text('# #605 integration after #601 delivery\n\nSigned main `6bcd978bfe39a28f8c4c089d694ea9e2c2985883` was integrated into the fixture-writer candidate `52faebb4b81f0c042dcbfca733206bab8ecd5a3e`. [The exact preservation proof](proof.json) records every candidate and incoming Git blob check. Both shared documents retain the full incoming text plus the exact #605 insertion. The qualified fixture source, configuration and prior immutable evidence are unchanged.\n\nActual Claude opposite-family scan 1/3 was dispatched at the preceding head/target with passing CI run 46365598368; that source-bound review and CI remain historical for this target movement. The complete independent QA, including negative mutations and limitations, remains in [the independent packet](../2026-11-30-605-independent/README.md). New current-head/current-target CI and a fresh Astra MAX final audit remain required. This mechanical integration is not a new test run, review verdict, merge, owner acceptance or deployment.\n',newline='\n')
+print(json.dumps(proof))

@@ -1,0 +1,164 @@
+
+ RUN  v5.0.3 G:/ggq/gg-601/GraphGoblin/apps/api
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts (18 tests | 6 failed) 283ms
+   ❯ WMI holder exit: main (6)
+     × recognizes a holder that exits while WMI returns undefined, without changing status-inspected bytes 23ms
+     × recognizes a holder that exits while WMI returns 134388256826197750, without changing status-inspected bytes 6ms
+   ❯ WMI holder exit: guard (6)
+     × recognizes a holder that exits while WMI returns undefined, without changing status-inspected bytes 18ms
+     × recognizes a holder that exits while WMI returns 134388256826197750, without changing status-inspected bytes 12ms
+   ❯ WMI holder exit: database (6)
+     × recognizes a holder that exits while WMI returns undefined, without changing status-inspected bytes 6ms
+     × recognizes a holder that exits while WMI returns 134388256826197750, without changing status-inspected bytes 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/data-dir-lock-wmi-exit.test.ts > WMI holder exit: main > recognizes a holder that exits while WMI returns undefined, without changing status-inspected bytes
+AssertionError: expected { state: 'held', …(2) } to deeply equal { state: 'free' }
+
+- Expected
++ Received
+
+  {
+-   "state": "free",
++   "detail": "Store ownership could not be verified (WMI returned no valid process creation identity)",
++   "path": "C:\\Users\\98jak\\AppData\\Local\\Temp\\gg-wmi-exit-ObWMgk\\graphgoblin.lock",
++   "state": "held",
+  }
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts:62:67
+     60|           : { reason: 'WMI returned no valid process creation identity…
+     61|       });
+     62|       expect(await dataDirLockState(directory, fixture.filename)).toEq…
+       |                                                                   ^
+     63|       expect(kill).toHaveBeenCalledTimes(2);
+     64|       expect(query).toHaveBeenCalledExactlyOnceWith(foreignPid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  src/data-dir-lock-wmi-exit.test.ts > WMI holder exit: main > recognizes a holder that exits while WMI returns 134388256826197750, without changing status-inspected bytes
+AssertionError: expected { state: 'held', …(2) } to deeply equal { state: 'free' }
+
+- Expected
++ Received
+
+  {
+-   "state": "free",
++   "detail": "another GraphGoblin process holds this store; check its port/configuration or let startup/shutdown finish",
++   "path": "C:\\Users\\98jak\\AppData\\Local\\Temp\\gg-wmi-exit-8BNCv6\\graphgoblin.lock",
++   "state": "held",
+  }
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts:62:67
+     60|           : { reason: 'WMI returned no valid process creation identity…
+     61|       });
+     62|       expect(await dataDirLockState(directory, fixture.filename)).toEq…
+       |                                                                   ^
+     63|       expect(kill).toHaveBeenCalledTimes(2);
+     64|       expect(query).toHaveBeenCalledExactlyOnceWith(foreignPid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  src/data-dir-lock-wmi-exit.test.ts > WMI holder exit: guard > recognizes a holder that exits while WMI returns undefined, without changing status-inspected bytes
+AssertionError: expected { state: 'held', …(2) } to deeply equal { state: 'free' }
+
+- Expected
++ Received
+
+  {
+-   "state": "free",
++   "detail": "Store ownership could not be verified (WMI returned no valid process creation identity)",
++   "path": "C:\\Users\\98jak\\AppData\\Local\\Temp\\gg-wmi-exit-0VsZw2\\graphgoblin.lock.reclaim",
++   "state": "held",
+  }
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts:62:67
+     60|           : { reason: 'WMI returned no valid process creation identity…
+     61|       });
+     62|       expect(await dataDirLockState(directory, fixture.filename)).toEq…
+       |                                                                   ^
+     63|       expect(kill).toHaveBeenCalledTimes(2);
+     64|       expect(query).toHaveBeenCalledExactlyOnceWith(foreignPid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  src/data-dir-lock-wmi-exit.test.ts > WMI holder exit: guard > recognizes a holder that exits while WMI returns 134388256826197750, without changing status-inspected bytes
+AssertionError: expected { state: 'held', …(2) } to deeply equal { state: 'free' }
+
+- Expected
++ Received
+
+  {
+-   "state": "free",
++   "detail": "another GraphGoblin process holds this store; check its port/configuration or let startup/shutdown finish",
++   "path": "C:\\Users\\98jak\\AppData\\Local\\Temp\\gg-wmi-exit-r72jWR\\graphgoblin.lock.reclaim",
++   "state": "held",
+  }
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts:62:67
+     60|           : { reason: 'WMI returned no valid process creation identity…
+     61|       });
+     62|       expect(await dataDirLockState(directory, fixture.filename)).toEq…
+       |                                                                   ^
+     63|       expect(kill).toHaveBeenCalledTimes(2);
+     64|       expect(query).toHaveBeenCalledExactlyOnceWith(foreignPid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  src/data-dir-lock-wmi-exit.test.ts > WMI holder exit: database > recognizes a holder that exits while WMI returns undefined, without changing status-inspected bytes
+AssertionError: expected { state: 'held', …(2) } to deeply equal { state: 'free' }
+
+- Expected
++ Received
+
+  {
+-   "state": "free",
++   "detail": "Store ownership could not be verified (WMI returned no valid process creation identity)",
++   "path": "C:\\Users\\98jak\\AppData\\Local\\Temp\\gg-wmi-exit-eYWJcj\\external.db.graphgoblin.lock",
++   "state": "held",
+  }
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts:62:67
+     60|           : { reason: 'WMI returned no valid process creation identity…
+     61|       });
+     62|       expect(await dataDirLockState(directory, fixture.filename)).toEq…
+       |                                                                   ^
+     63|       expect(kill).toHaveBeenCalledTimes(2);
+     64|       expect(query).toHaveBeenCalledExactlyOnceWith(foreignPid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  src/data-dir-lock-wmi-exit.test.ts > WMI holder exit: database > recognizes a holder that exits while WMI returns 134388256826197750, without changing status-inspected bytes
+AssertionError: expected { state: 'held', …(2) } to deeply equal { state: 'free' }
+
+- Expected
++ Received
+
+  {
+-   "state": "free",
++   "detail": "another GraphGoblin process holds this store; check its port/configuration or let startup/shutdown finish",
++   "path": "C:\\Users\\98jak\\AppData\\Local\\Temp\\gg-wmi-exit-3xPrOp\\external.db.graphgoblin.lock",
++   "state": "held",
+  }
+
+ ❯ src/data-dir-lock-wmi-exit.test.ts:62:67
+     60|           : { reason: 'WMI returned no valid process creation identity…
+     61|       });
+     62|       expect(await dataDirLockState(directory, fixture.filename)).toEq…
+       |                                                                   ^
+     63|       expect(kill).toHaveBeenCalledTimes(2);
+     64|       expect(query).toHaveBeenCalledExactlyOnceWith(foreignPid);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 12 passed (18)
+   Start at  22:37:11
+   Duration  643ms (tests 63%, transform 19%, import 16%, worker 2%)
+
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in G:\ggq\gg-601\GraphGoblin\apps\api
+
