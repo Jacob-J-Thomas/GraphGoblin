@@ -1,0 +1,449 @@
+{
+  "observed_at_utc": "2026-11-30T03:54:05.219254+00:00",
+  "qa_role": "/root/qa_642 (independent behavior/documentation QA)",
+  "repository": "G:\\ggq\\gg-642-qa\\GraphGoblin",
+  "head": "b68c7a10bc066da72c26b53f718a3680dd12c079",
+  "target": "c910c30f1cc91b7c52915bc4c25d9e45d4853fa4",
+  "prior_qa_head": "4ed25bca3b87305b04b294fb2ca4408eca6f1204",
+  "tree": "5b5cffefe0bb78d9a3457e17d56b24cc60e4486c",
+  "head_parents": [
+    "4ed25bca3b87305b04b294fb2ca4408eca6f1204"
+  ],
+  "status_porcelain": "",
+  "changed_from_prior": [
+    "docs/10-testing-and-quality.md"
+  ],
+  "changed_from_target": [
+    "AGENTS.md",
+    "docs/09-frontend-and-pwa.md",
+    "docs/10-testing-and-quality.md",
+    "docs/15-issue-workflow.md",
+    "docs/decisions/ADR-0083-swift-native-coverage.md",
+    "docs/diagrams/06-aidlc-delivery.drawio.svg",
+    "docs/diagrams/README.md"
+  ],
+  "prior_six_paths": {
+    "AGENTS.md": {
+      "prior_blob": "5e6174ba7f90c8f654bfe141e23fe18dc07155f1",
+      "candidate_blob": "5e6174ba7f90c8f654bfe141e23fe18dc07155f1",
+      "prior_sha256": "9260762bf6140bb0627a27851ad4cfe8c09756a2d040c71fa23a4cf80635f388",
+      "candidate_sha256": "9260762bf6140bb0627a27851ad4cfe8c09756a2d040c71fa23a4cf80635f388",
+      "exact_bytes_unchanged": true
+    },
+    "docs/09-frontend-and-pwa.md": {
+      "prior_blob": "8dbea5f7f8e193928b22522270637e4916f35619",
+      "candidate_blob": "8dbea5f7f8e193928b22522270637e4916f35619",
+      "prior_sha256": "5c59804cdf282b90a5df1384449685bfd6ffef85489b620f2c6ce600c15cb434",
+      "candidate_sha256": "5c59804cdf282b90a5df1384449685bfd6ffef85489b620f2c6ce600c15cb434",
+      "exact_bytes_unchanged": true
+    },
+    "docs/15-issue-workflow.md": {
+      "prior_blob": "2301a8ce0ec8c921db29ab86d9bf80c2ad9eb2b7",
+      "candidate_blob": "2301a8ce0ec8c921db29ab86d9bf80c2ad9eb2b7",
+      "prior_sha256": "54245cade326091af5eeb87c6a4e2d2c56d4030fa5264807852199a877f20d8b",
+      "candidate_sha256": "54245cade326091af5eeb87c6a4e2d2c56d4030fa5264807852199a877f20d8b",
+      "exact_bytes_unchanged": true
+    },
+    "docs/decisions/ADR-0083-swift-native-coverage.md": {
+      "prior_blob": "9fc987bfe502d21e2a9b566c72a4500018134f28",
+      "candidate_blob": "9fc987bfe502d21e2a9b566c72a4500018134f28",
+      "prior_sha256": "e3aa4943c20722b9a5daacc87e7ebd7ff81b2e2cee75b7cd73de2da9a9afd06c",
+      "candidate_sha256": "e3aa4943c20722b9a5daacc87e7ebd7ff81b2e2cee75b7cd73de2da9a9afd06c",
+      "exact_bytes_unchanged": true
+    },
+    "docs/diagrams/06-aidlc-delivery.drawio.svg": {
+      "prior_blob": "2141f2097dc412df95d35c8a94b94f61b13ec6e0",
+      "candidate_blob": "2141f2097dc412df95d35c8a94b94f61b13ec6e0",
+      "prior_sha256": "680797fe64ee2e760c0f2b624cca20059bad6f8562a2fe1c17454d084afa23d8",
+      "candidate_sha256": "680797fe64ee2e760c0f2b624cca20059bad6f8562a2fe1c17454d084afa23d8",
+      "exact_bytes_unchanged": true
+    },
+    "docs/diagrams/README.md": {
+      "prior_blob": "c13855996f2b1b320d62910639ddd71448731b95",
+      "candidate_blob": "c13855996f2b1b320d62910639ddd71448731b95",
+      "prior_sha256": "6e127aa1857bf29fc587d74eebcccbf485a8f3e38a48df907e12b3d5eae66fc2",
+      "candidate_sha256": "6e127aa1857bf29fc587d74eebcccbf485a8f3e38a48df907e12b3d5eae66fc2",
+      "exact_bytes_unchanged": true
+    }
+  },
+  "doc10": {
+    "prior": {
+      "sha256": "d57756fa4a43fca2ab9b59e02dccce2c1f0361b509bf11f4de7c5c6e7193c258",
+      "excerpt": [
+        {
+          "line": 270,
+          "text": "## TypeScript/JavaScript V8 coverage policy (Decided)"
+        },
+        {
+          "line": 271,
+          "text": ""
+        },
+        {
+          "line": 272,
+          "text": "- Every package, including `apps/web` and `tooling`, inherits the V8 coverage gate from `tooling/vitest.shared.mjs`: lines, branches, functions and statements each have a numerical threshold of 90. Vitest accepts exactly 90%; results below 90 fail. Package configs extend the shared configuration without lowering these four thresholds."
+        },
+        {
+          "line": 273,
+          "text": "- The shared denominator includes `src/**/*.ts` and `src/**/*.tsx`, including `src/testing` helpers. It excludes tests, type declarations, `src/**/__fixtures__/**` and `src/**/generated/**`. The generated OpenAPI declarations are excluded; handwritten API-client code is measured. SQL migrations are outside the TypeScript include and have migration/startup acceptance checks. No maintained source is excluded to raise its score."
+        },
+        {
+          "line": 274,
+          "text": "- Coverage uses Vitest's V8 provider. Each package writes its own text summary, `coverage-summary.json` and LCOV; the root Turbo gate runs these package gates. There is no aggregate repository percentage or merged cross-package report. CI uploads the package summaries, including tooling's."
+        },
+        {
+          "line": 275,
+          "text": ""
+        },
+        {
+          "line": 276,
+          "text": "## Native Swift coverage policy (#456, accepted)"
+        },
+        {
+          "line": 277,
+          "text": ""
+        },
+        {
+          "line": 278,
+          "text": "The owner approved at least 90% line coverage and 90% region coverage for the macOS launcher's"
+        },
+        {
+          "line": 279,
+          "text": "complete production source, plus explicit behavior tests of branch outcomes. Swift's current LLVM"
+        },
+        {
+          "line": 280,
+          "text": "export has no branch denominator, so the policy uses tests for branch outcomes rather than a"
+        },
+        {
+          "line": 281,
+          "text": "numeric branch percentage. This native policy is separate from, and does not change, the V8 policy above."
+        },
+        {
+          "line": 282,
+          "text": "See [ADR-0083](decisions/ADR-0083-swift-native-coverage.md) and the"
+        },
+        {
+          "line": 283,
+          "text": "[CI #03 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-03/README.md)."
+        },
+        {
+          "line": 284,
+          "text": ""
+        },
+        {
+          "line": 285,
+          "text": "The coverage inventory includes all 25 production source files across six targets. The collector"
+        },
+        {
+          "line": 286,
+          "text": "must verify each source-to-object mapping and executable entry, combine the verified counters"
+        },
+        {
+          "line": 287,
+          "text": "across targets, and stop if any production source or entry is missing or unmapped."
+        },
+        {
+          "line": 288,
+          "text": "Declaration-only sources with no executable regions remain inventoried with that status"
+        },
+        {
+          "line": 289,
+          "text": "established from the complete object mapping. No production source may be excluded to raise"
+        },
+        {
+          "line": 290,
+          "text": "coverage."
+        },
+        {
+          "line": 291,
+          "text": ""
+        },
+        {
+          "line": 292,
+          "text": "CI #03 predates the collector/check step and maps only 21 of the 25 production files:"
+        },
+        {
+          "line": 293,
+          "text": "2,177/3,588 lines (60.67%) and 1,015/2,040 regions (49.75%), with no branch denominator. The"
+        },
+        {
+          "line": 294,
+          "text": "declaration and entry mapping gap makes these partial measurements; they do not establish a"
+        },
+        {
+          "line": 295,
+          "text": "passing 90% result. The `pnpm test:macos-coverage` package command is now wired into the macOS"
+        },
+        {
+          "line": 296,
+          "text": "CI job before `pnpm test:macos-launcher`. CI12 at `53f41045` accounted for all 25 sources and"
+        },
+        {
+          "line": 297,
+          "text": "passed 154 Swift tests, then correctly failed the region threshold: 3,439/3,627 lines (94.82%)"
+        },
+        {
+          "line": 298,
+          "text": "and 1,775/2,056 regions (86.33%). That result establishes complete measurement, not a passing"
+        },
+        {
+          "line": 299,
+          "text": "native gate. CI13 at `4d725033` passed 168 Swift tests and the complete native gate with"
+        },
+        {
+          "line": 300,
+          "text": "3,492/3,627 lines (96.28%) and 1,868/2,056 regions (90.86%). All five CI jobs passed; this does"
+        },
+        {
+          "line": 301,
+          "text": "not establish the separate interactive Finder/Dock criteria or owner acceptance. See the"
+        },
+        {
+          "line": 302,
+          "text": "[CI13 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-13/README.md) and"
+        },
+        {
+          "line": 303,
+          "text": "[current QA record](qa/2026-11-16-macos-launcher/README.md)."
+        },
+        {
+          "line": 304,
+          "text": "The native evidence upload retains `.tmp/macos-launcher-*` and Swift `codecov` output for seven days."
+        },
+        {
+          "line": 305,
+          "text": ""
+        },
+        {
+          "line": 306,
+          "text": "## Maintained scripts and executable evidence (#264)"
+        },
+        {
+          "line": 307,
+          "text": ""
+        },
+        {
+          "line": 308,
+          "text": "`tooling` uses Vitest rather than the Node test runner for ordinary unit tests, so the same V8 provider and all four shared thresholds apply without a second coverage implementation. `pnpm lint` discovers its lint script through the existing Turbo task. Tooling lint covers maintained `.mjs` scripts, perf modules and configs; declaration files and the deliberately malformed TypeScript design-token fixtures are outside that JavaScript invocation. The acceptance test suites `tooling/scripts/reset.acceptance.mjs` and `upgrade.acceptance.mjs` remain independent `node --test` checks of the built app, and are excluded as test code from tooling coverage. Their current-format migration checks remain maintained; only the historical format converters were retired."
+        },
+        {
+          "line": 309,
+          "text": ""
+        },
+        {
+          "line": 310,
+          "text": "The tooling denominator includes every runtime `.mjs` under `scripts/` and `perf/`, plus `vitest.shared.mjs`. Only `*.test.mjs`, executable `*.acceptance.mjs` test suites and the existing fixture directory are excluded. Turbo builds the API and web before tooling tests; direct package commands require `pnpm build` first. Native CLI coverage is attached with Vitest's `autoAttachSubprocess`; production helpers are loaded natively so parent and child V8 byte offsets agree. The numerical gate remains enforced even when a native or load failure prevents a full local pass."
+        },
+        {
+          "line": 311,
+          "text": ""
+        },
+        {
+          "line": 312,
+          "text": "Maintained auxiliary generators are measured explicitly: API-client `scripts/codegen.ts` and `scripts/generate.ts`, web `scripts/generate-icons.mjs`, API `scripts/check-templates.mjs`, and the API's `src/templates/copy-catalog.ts` build entry. Optional output directories let their tests generate into disposable destinations, check exact output and refuse malformed inputs or blocked paths without touching committed outputs. The web's `scripts/**/*.test.ts` include also runs integration assertions over the engine; it does not imply that one-off QA drivers are product source. `scripts/replay-seed-fixture.ts` is an integration corpus, and `scripts/replay-seed-repro.ts` is a historical disposable investigation driver; neither is maintained runtime. The adapter's `packages/adapter-codex/scripts/record.mjs` is a manually invoked provider recorder (`pnpm --filter @graphgoblin/adapter-codex record`), outside ordinary coverage because it requires an authenticated installed provider and spends usage. It is not a provider-free regression gate. No converter or recorder is silently represented as tested runtime."
+        },
+        {
+          "line": 313,
+          "text": ""
+        },
+        {
+          "line": 314,
+          "text": "The MCP lifecycle suite builds its entry first, connects a disposable stdio child with the real SDK, lists tools, calls a disposable API, and checks stdin EOF and invalid/rejected startup exit codes. Linux alone checks native SIGINT and SIGTERM: Windows Node force-kills the child for those signals without running its JavaScript handlers. Forced teardown never establishes graceful exit."
+        },
+        {
+          "line": 315,
+          "text": ""
+        }
+      ]
+    },
+    "candidate": {
+      "sha256": "8298b12ca58214fcad2e7098e82db7830ce621b3ed98cd67ee348d360dc20e9c",
+      "excerpt": [
+        {
+          "line": 270,
+          "text": "## TypeScript/JavaScript V8 coverage policy (Decided)"
+        },
+        {
+          "line": 271,
+          "text": ""
+        },
+        {
+          "line": 272,
+          "text": "- Every package, including `apps/web` and `tooling`, inherits the V8 coverage gate from `tooling/vitest.shared.mjs`: lines, branches, functions and statements each have a numerical threshold of 90. Vitest accepts exactly 90%; results below 90 fail. Package configs extend the shared configuration without lowering these four thresholds."
+        },
+        {
+          "line": 273,
+          "text": "- The shared denominator includes `src/**/*.ts` and `src/**/*.tsx`, including `src/testing` helpers. It excludes tests, type declarations, `src/**/__fixtures__/**` and `src/**/generated/**`. The generated OpenAPI declarations are excluded; handwritten API-client code is measured. SQL migrations are outside the TypeScript include and have migration/startup acceptance checks. No maintained source is excluded to raise its score."
+        },
+        {
+          "line": 274,
+          "text": "- Coverage uses Vitest's V8 provider. Each package writes its own text summary, `coverage-summary.json` and LCOV; the root Turbo gate runs these package gates. There is no aggregate repository percentage or merged cross-package report. CI uploads the package summaries, including tooling's."
+        },
+        {
+          "line": 275,
+          "text": ""
+        },
+        {
+          "line": 276,
+          "text": "## Native Swift coverage policy (#456, accepted)"
+        },
+        {
+          "line": 277,
+          "text": ""
+        },
+        {
+          "line": 278,
+          "text": "The owner approved at least 90% line coverage and 90% region coverage for the macOS launcher's"
+        },
+        {
+          "line": 279,
+          "text": "complete production source. The owner's 2026-11-27 rework (#642) removed the original approval's"
+        },
+        {
+          "line": 280,
+          "text": "separate requirement for explicit behavior tests of branch outcomes. Swift's current LLVM export"
+        },
+        {
+          "line": 281,
+          "text": "has no branch denominator, and the policy sets no numeric branch percentage; ordinary tests must"
+        },
+        {
+          "line": 282,
+          "text": "still establish real outcomes and invariants, and native acceptance is unchanged. This native"
+        },
+        {
+          "line": 283,
+          "text": "policy is separate from, and does not change, the V8 policy above."
+        },
+        {
+          "line": 284,
+          "text": "See [ADR-0083](decisions/ADR-0083-swift-native-coverage.md) and the"
+        },
+        {
+          "line": 285,
+          "text": "[CI #03 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-03/README.md)."
+        },
+        {
+          "line": 286,
+          "text": ""
+        },
+        {
+          "line": 287,
+          "text": "The coverage inventory includes all 25 production source files across six targets. The collector"
+        },
+        {
+          "line": 288,
+          "text": "must verify each source-to-object mapping and executable entry, combine the verified counters"
+        },
+        {
+          "line": 289,
+          "text": "across targets, and stop if any production source or entry is missing or unmapped."
+        },
+        {
+          "line": 290,
+          "text": "Declaration-only sources with no executable regions remain inventoried with that status"
+        },
+        {
+          "line": 291,
+          "text": "established from the complete object mapping. No production source may be excluded to raise"
+        },
+        {
+          "line": 292,
+          "text": "coverage."
+        },
+        {
+          "line": 293,
+          "text": ""
+        },
+        {
+          "line": 294,
+          "text": "CI #03 predates the collector/check step and maps only 21 of the 25 production files:"
+        },
+        {
+          "line": 295,
+          "text": "2,177/3,588 lines (60.67%) and 1,015/2,040 regions (49.75%), with no branch denominator. The"
+        },
+        {
+          "line": 296,
+          "text": "declaration and entry mapping gap makes these partial measurements; they do not establish a"
+        },
+        {
+          "line": 297,
+          "text": "passing 90% result. The `pnpm test:macos-coverage` package command is now wired into the macOS"
+        },
+        {
+          "line": 298,
+          "text": "CI job before `pnpm test:macos-launcher`. CI12 at `53f41045` accounted for all 25 sources and"
+        },
+        {
+          "line": 299,
+          "text": "passed 154 Swift tests, then correctly failed the region threshold: 3,439/3,627 lines (94.82%)"
+        },
+        {
+          "line": 300,
+          "text": "and 1,775/2,056 regions (86.33%). That result establishes complete measurement, not a passing"
+        },
+        {
+          "line": 301,
+          "text": "native gate. CI13 at `4d725033` passed 168 Swift tests and the complete native gate with"
+        },
+        {
+          "line": 302,
+          "text": "3,492/3,627 lines (96.28%) and 1,868/2,056 regions (90.86%). All five CI jobs passed; this does"
+        },
+        {
+          "line": 303,
+          "text": "not establish the separate interactive Finder/Dock criteria or owner acceptance. See the"
+        },
+        {
+          "line": 304,
+          "text": "[CI13 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-13/README.md) and"
+        },
+        {
+          "line": 305,
+          "text": "[current QA record](qa/2026-11-16-macos-launcher/README.md)."
+        },
+        {
+          "line": 306,
+          "text": "The native evidence upload retains `.tmp/macos-launcher-*` and Swift `codecov` output for seven days."
+        },
+        {
+          "line": 307,
+          "text": ""
+        },
+        {
+          "line": 308,
+          "text": "## Maintained scripts and executable evidence (#264)"
+        },
+        {
+          "line": 309,
+          "text": ""
+        },
+        {
+          "line": 310,
+          "text": "`tooling` uses Vitest rather than the Node test runner for ordinary unit tests, so the same V8 provider and all four shared thresholds apply without a second coverage implementation. `pnpm lint` discovers its lint script through the existing Turbo task. Tooling lint covers maintained `.mjs` scripts, perf modules and configs; declaration files and the deliberately malformed TypeScript design-token fixtures are outside that JavaScript invocation. The acceptance test suites `tooling/scripts/reset.acceptance.mjs` and `upgrade.acceptance.mjs` remain independent `node --test` checks of the built app, and are excluded as test code from tooling coverage. Their current-format migration checks remain maintained; only the historical format converters were retired."
+        },
+        {
+          "line": 311,
+          "text": ""
+        },
+        {
+          "line": 312,
+          "text": "The tooling denominator includes every runtime `.mjs` under `scripts/` and `perf/`, plus `vitest.shared.mjs`. Only `*.test.mjs`, executable `*.acceptance.mjs` test suites and the existing fixture directory are excluded. Turbo builds the API and web before tooling tests; direct package commands require `pnpm build` first. Native CLI coverage is attached with Vitest's `autoAttachSubprocess`; production helpers are loaded natively so parent and child V8 byte offsets agree. The numerical gate remains enforced even when a native or load failure prevents a full local pass."
+        },
+        {
+          "line": 313,
+          "text": ""
+        },
+        {
+          "line": 314,
+          "text": "Maintained auxiliary generators are measured explicitly: API-client `scripts/codegen.ts` and `scripts/generate.ts`, web `scripts/generate-icons.mjs`, API `scripts/check-templates.mjs`, and the API's `src/templates/copy-catalog.ts` build entry. Optional output directories let their tests generate into disposable destinations, check exact output and refuse malformed inputs or blocked paths without touching committed outputs. The web's `scripts/**/*.test.ts` include also runs integration assertions over the engine; it does not imply that one-off QA drivers are product source. `scripts/replay-seed-fixture.ts` is an integration corpus, and `scripts/replay-seed-repro.ts` is a historical disposable investigation driver; neither is maintained runtime. The adapter's `packages/adapter-codex/scripts/record.mjs` is a manually invoked provider recorder (`pnpm --filter @graphgoblin/adapter-codex record`), outside ordinary coverage because it requires an authenticated installed provider and spends usage. It is not a provider-free regression gate. No converter or recorder is silently represented as tested runtime."
+        },
+        {
+          "line": 315,
+          "text": ""
+        }
+      ]
+    }
+  }
+}

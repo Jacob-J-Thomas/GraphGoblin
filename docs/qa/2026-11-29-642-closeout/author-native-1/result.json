@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 356504,
+    "stop_reason": "end_turn",
+    "session_id": "a3029463-3b0f-4422-9c3a-51c6851afa59",
+    "total_cost_usd": 1.9667276,
+    "usage": {
+      "input_tokens": 4,
+      "cache_creation_input_tokens": 134296,
+      "cache_read_input_tokens": 137718,
+      "output_tokens": 39894,
+      "output_tokens_details": {
+        "thinking_tokens": 33838
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 134296,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 39890,
+          "cache_read_input_tokens": 136007,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 4,
+        "outputTokens": 43240,
+        "cacheReadInputTokens": 137718,
+        "cacheCreationInputTokens": 134296,
+        "webSearchRequests": 0,
+        "costUSD": 1.9667276,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 33838,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 134296,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "## Implementation summary\n\nPatch against `a69e094b65177c14817f9438fb38196a927c713c` for branch `codex/642-aidlc-closeout`. It touches only the four allowed files. I applied nothing and ran nothing.\n\n- **`AGENTS.md`**\n  - Adds the owner's framing after the opening paragraph:\n    - GraphGoblin is built for agents, with human observability in mind.\n    - Its processes are cheap to repeat and easy to inspect and modify.\n    - The recommended way to build a loop is to expose GraphGoblin as an MCP server and ask an agent to create it.\n    - The management UI is mainly for observability and small changes.\n    - Goblin clients explicitly keep their separate, settled full consumer and power-user scope.\n  - Removes \"plus explicit behavior tests of branch outcomes\" from the Swift coverage rule. The 90% line and region thresholds, the complete-source requirement and the V8 policy are unchanged.\n  - Adds one rule bullet summarizing the shared UI conventions. It says they apply to new and changed UI, are not a claim about current UI, settle no held reviews and never override accessibility needs.\n- **`docs/09-frontend-and-pwa.md`**\n  - Adds a \"Shared UI conventions (presumed design, #642)\" section between Shape and Screens, with the five approved conventions.\n  - It states that other sections describe current behaviour, which changes only through its own issue.\n  - Pending layout, visual and mascot reviews stay held. No styling details are chosen, and accessibility needs are named as not set aside.\n- **`docs/15-issue-workflow.md`**\n  - Adds a \"Capped review route\" subsection (T9):\n    - At most three formal scans per pull request, counting reviews and applicable final audits; new heads or reviewers never reset the count.\n    - Batch sign-off counts within the cap, with what it requires left to the batch register.\n    - At the cap there is no fourth scan: the orchestrator fixes and reviews in-contract blockers, independent QA and current required CI must pass, and findings stay recorded. No gate is waived and no new pre-merge human approval is added.\n    - QA is outside the cap, with no blind retries and no evidence changes.\n  - Adds a \"Decision registers\" section: architecture and product trade-offs only, with process choices kept in workflow and delivery records. Historical entries and the gates they authorize are preserved.\n- **ADR-0083**\n  - Drops the explicit branch-outcome test bullet.\n  - Adds a one-line amendment note dated 2026-11-27.\n  - Drops \"supplement explicit outcome tests\" from Consequences, keeping the V8 and native acceptance statement.\n\n```diff\ndiff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -2,6 +2,8 @@\n \n GraphGoblin is a pnpm + Turborepo monorepo in TypeScript. Read `docs/README.md` first; `docs/12-implementation-plan.md` says what is being built now and `docs/decisions/` records settled decisions.\n \n+GraphGoblin is a tool built for agents, with human observability in mind. It lets agents automate their own processes so they are easily and cheaply repeatable, and easy to inspect and modify. The recommended way to build a loop is to expose GraphGoblin as an MCP server (`apps/mcp`) and ask an agent to create it; the GraphGoblin management UI mostly exists for observability and small changes. This framing is about authoring and running loops: Goblin clients keep their separate, settled scope as full consumer and power-user apps.\n+\n `docs/diagrams/README.md` indexes one-page draw.io diagrams of the system and what it talks to, the layers and how they communicate, run execution, the harness integrations, installation and launch, and the delivery flow.\n \n ## Layout\n@@ -22,14 +24,15 @@\n \n - `tooling` participates in the shared Vitest V8 coverage gate and the Turbo lint pipeline; its independent built-app acceptance suites remain separate.\n - Every package must keep unit-test coverage at or above 90% of lines and branches. `pnpm test:coverage` fails otherwise. Do not lower thresholds or add exclusions beyond generated code.\n-- Native Swift coverage for the macOS launcher follows ADR-0083: at least 90% line and region coverage, plus explicit behavior tests of branch outcomes. The collector/check runs as `pnpm test:macos-coverage` in the macOS CI job. It must account for every production source and executable entry; a partial report or a result below either threshold is not a passing gate. Keep unmapped production sources visible and leave the V8 policy above unchanged. Current execution evidence is recorded under `docs/qa/2026-11-16-macos-launcher/`.\n+- Native Swift coverage for the macOS launcher follows ADR-0083: at least 90% line and region coverage. The collector/check runs as `pnpm test:macos-coverage` in the macOS CI job. It must account for every production source and executable entry; a partial report or a result below either threshold is not a passing gate. Keep unmapped production sources visible and leave the V8 policy above unchanged. Current execution evidence is recorded under `docs/qa/2026-11-16-macos-launcher/`.\n - `pnpm typecheck` runs `tsc -b tsconfig.build.json && tsc -p tsconfig.json` in every TypeScript package (the web app runs `tsc -p tsconfig.json --noEmit`), so test files and fixtures are type-checked too; fix their types rather than casting to `any`. `tooling` is JavaScript: it has lint and coverage, not a typecheck task.\n - Tests, lint, and typechecking need no prior build in the TypeScript packages: each lists a `development` export condition pointing at its TypeScript source, which TypeScript, Vitest, and ESLint resolve. Node at runtime loads `dist/`, so run `pnpm build` before starting an app. A new TypeScript workspace package must follow the same export-map shape. `tooling` tests drive the built API and web app: Turbo builds them first, and a direct package test needs `pnpm build` first.\n - API subprocess tests build the API first through Turbo's `test` and `test:coverage` task dependencies.\n - Only permissive licences (MIT, Apache-2.0, BSD, ISC). `pnpm check:licenses` enforces the allowlist in `tooling/license-allowlist.json`; add a line to `docs/research/licenses.md` for every new dependency.\n - Relative imports use explicit `.js` extensions (NodeNext). Zod 4: use `.prefault({})` for object defaults whose fields have defaults.\n - Keep docs in sync: a behaviour change updates the relevant numbered doc; a decision change adds an ADR.\n - Keep the diagrams in sync too. A change to how the layers communicate (a new app or package, a changed dependency direction, a new protocol, transport or process boundary) updates `docs/diagrams/02-layers.drawio.svg` in the same pull request, and a change that alters what another diagram shows updates that diagram (each diagram's section in `docs/diagrams/README.md` says when). Diagrams are drawn by hand in draw.io, not generated. `pnpm check:diagrams` checks that every diagram opens and is linked from a doc, not that it is accurate.\n+- UI work follows the presumed shared UI conventions in `docs/09-frontend-and-pwa.md` (see \"Shared UI conventions\"): less visual noise as a fundamental principle; hide controls that can do nothing, but keep the reason where it tells the user what to do; one standard notice from the component library, with an \u00d7 on the right, report notices that clear themselves, decision notices that stay until answered, and closing that never changes the text; real modal confirmations; and standardize in the library, never patching one-offs. They are approved conventions for new and changed UI, not a claim that the current UI already follows them; they settle no pending layout, visual or mascot review and never set aside an accessibility need.\n - Clean design over backward compatibility, until the owner says otherwise (2026-10-04): the product is not released and has no production users. Do not build compatibility schemas, deprecated input paths, tolerant parsing of old data shapes, or dual code paths. Change the contract to its clean shape. A schema change within the current format is an ordinary Drizzle migration that keeps existing data; Drizzle migrations are for schema changes only. Stored content that a change makes invalid is never rewritten by migration code: the CHANGELOG upgrade note says which stored values to correct and how (for example the SQL), and the orchestrator corrects the owner's store by hand (ADR-0062). A change of the stored, export or device-draft format moves the current format and refuses older data clearly, with no converter, and the owner resets with `--reset` (ADR-0042); say so, and what exports or clients must change, in the CHANGELOG upgrade notes.\n - Before picking up a GitHub issue, read `docs/15-issue-workflow.md` for its gate, routing, and delivery rules.\n - Commits carry no assistant attribution of any kind.\ndiff --git a/docs/09-frontend-and-pwa.md b/docs/09-frontend-and-pwa.md\n--- a/docs/09-frontend-and-pwa.md\n+++ b/docs/09-frontend-and-pwa.md\n@@ -58,6 +58,16 @@\n retry metadata, safe pinned configuration and run links; acknowledgement does not imply run\n creation or deduplication of unkeyed repeats. Its per-delivery **Webhook configuration** disclosure\n shows authentication recipe, secret names, body/extraction/key settings or unavailable history.\n+\n+## Shared UI conventions (presumed design, #642)\n+\n+The owner approved these conventions as the presumed design for GraphGoblin's web UI and its shared component library. They guide new and changed UI; they do not claim that every current screen already follows them. The other sections of this document describe current behaviour, and a screen that differs changes through its own issue. Pending owner reviews of layout, visual details and the mascot stay held: these conventions choose no styling details and never set aside an accessibility need, such as keyboard reach, focus, accessible names, announcements or touch targets.\n+\n+- **Less visual noise** is a fundamental principle.\n+- **Hide controls that can do nothing.** A control that cannot act in the current state is not shown. Where the reason it cannot act tells the user what to do, that reason stays visible.\n+- **One standard notice**, from the component library, closed by an \u00d7 on the right. A notice that reports clears itself; a notice that asks for a decision stays until it is answered; closing a notice never changes its text.\n+- **Real modal confirmations.** A confirmation is a genuine modal dialog, as `components/ui/confirm-action.tsx` already is for deletions and revocations.\n+- **Standardize in the library.** What more than one screen needs is built or fixed once in `components/ui/`, never patched as a one-off.\n \n ## Screens (Decided list, Draft details)\n \ndiff --git a/docs/15-issue-workflow.md b/docs/15-issue-workflow.md\n--- a/docs/15-issue-workflow.md\n+++ b/docs/15-issue-workflow.md\n@@ -72,3 +72,15 @@\n An issue is picked up according to its gate label. The implementer named by its `impl:` label works in an isolated branch. The reviewer named by its `review:` label reviews the diff and comes from the opposite model family. A QA agent tests according to the `qa:` label and records results in the PR and the issue. `human-in-the-loop` issues additionally get human QA of the merged build, tracked as described above. `needs-plan-approval` issues get a human-approved plan before implementation. When a human QA step is required before an issue closes (by the label, or by the owner in a comment on the issue), its pull requests reference it as \"Part of\" rather than \"Closes\", the pipeline never closes it, and the human who exercised the merged build closes it with a comment saying what was checked.\n \n The label names and this process are specific to this repository and are not used by the product's template loops, which users run against their own repositories with their own configurable trigger label and role models (tracked in [the AIDLC template loops epic on GitHub](https://github.com/Jacob-J-Thomas/GraphGoblin/issues?q=is%3Aissue%20label%3Atype%3Aepic%20label%3Aarea%3Atemplates)).\n+\n+### Capped review route\n+\n+Owner-confirmed standing rule (T9): formal adversarial reviews by the opposite model family, together with any applicable final audits, total at most three per pull request. A new head commit or a different reviewer never resets the count. A batch sign-off review counts within the same cap; the batch's register under `docs/delivery/` records what its sign-off requires.\n+\n+At the cap there is no fourth scan. The delivery orchestrator fixes and reviews in-contract blockers itself, independent behaviour QA and the required CI on the current head must pass, and every finding and its disposition stays recorded; the pull request then merges under its existing authority. The cap waives no known blocker, approval, sign-off or plan gate and adds no new pre-merge human approval.\n+\n+QA is not a review scan and sits outside the cap: after a fix it rechecks what the fix could change. Being outside the cap never justifies blind retries, and original evidence is never changed.\n+\n+## Decision registers\n+\n+Decision registers record architecture and product trade-offs only, never process choices. Record architecture trade-offs there far more often: test architecture and strategy, layer boundaries and how layers communicate, dependencies, and CI design, wherever a choice has genuine alternatives and consequences. Process choices, such as review routing, the review cap, sign-off overlays and QA procedure, belong in this workflow guide or in delivery records under `docs/delivery/`. Owner decisions and process records already in a register stay as historical records, and the standing gates they authorize remain in force.\ndiff --git a/docs/decisions/ADR-0083-swift-native-coverage.md b/docs/decisions/ADR-0083-swift-native-coverage.md\n--- a/docs/decisions/ADR-0083-swift-native-coverage.md\n+++ b/docs/decisions/ADR-0083-swift-native-coverage.md\n@@ -2,6 +2,7 @@\n \n Date: 2026-11-16. Status: Accepted policy; complete hosted measurement and threshold enforcement verified.\n Approved by the owner in the [#456 coverage and shutdown decision](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/456#issuecomment-6935644999).\n+Amended by the owner's rework of 2026-11-27 (#642): the separate requirement for explicit behavior tests of branch outcomes is removed; the 90% line and region thresholds, the complete production-source denominator and ordinary acceptance testing are unchanged.\n \n ## Context\n \n@@ -20,9 +21,6 @@\n \n - Require at least 90% line coverage and at least 90% region coverage over the verified union of\n   production source across all six Swift targets.\n-- Require explicit behavior tests of branch outcomes, including readiness, refusal, cancellation,\n-  and shutdown decisions. The LLVM export provides no branch denominator, so the policy does not\n-  set a numeric branch threshold.\n - Use the full roster of 25 production source files. Verify source paths against the compiled\n   objects and each executable entry point before combining counters across targets. Stop on any\n   missing or unmapped production source or entry point; do not exclude it from the denominator.\n@@ -56,5 +54,5 @@\n ## Consequences\n \n The native coverage report will account for all six production targets and their entry points.\n-Swift's line and region thresholds supplement explicit outcome tests; they do not replace the\n-existing V8 gates or native installer, gateway, and presentation acceptance.\n+Swift's line and region thresholds do not replace the existing V8 gates or native installer,\n+gateway, and presentation acceptance.\n```\n\n## Validation (not run)\n\n- `git apply --check` on the patch at the baseline. Hunk line numbers were counted by hand from the supplied files.\n- `pnpm format:check`, to confirm Prettier accepts the new Markdown in all four files.\n- `pnpm check:diagrams` and any docs link checks, as a sanity check. No links or diagrams were added.\n- Review by reading:\n  - ADR-0083 and `AGENTS.md` still state 90% line and region, complete production-source coverage, and an unchanged V8 policy.\n  - The 90% V8 line and branch rule in `AGENTS.md` is untouched.\n\n## Scope concerns\n\n- **Delivery diagram not updated.** `docs/diagrams/06-aidlc-delivery.drawio.svg` and its README section may not show the three-scan cap. `AGENTS.md` says a change to what a diagram shows updates that diagram, but it is outside the four allowed files. The coordinator should decide whether it needs a follow-up.\n- **Sign-off details left to the register.** The cap text defers what the current batch's sign-off requires to the batch register. It does not restate the Astra MAX requirement, so nothing in the register is duplicated or contradicted.\n- **Existing docs/09 behaviour differs from the new conventions.** Examples include `aria-disabled` controls kept visible for focus and Tab order, inline reviews, and the Space cards result text. The new section says these change only through their own issues, so nothing existing is rewritten.\n- **\"Decision change adds an ADR\" left as is.** That line in `AGENTS.md` is unchanged. I read it as consistent with the new register scope, but a reviewer may want it aligned explicitly.",
+    "ttft_ms": 315642,
+    "type": "result",
+    "duration_ms": 356842,
+    "uuid": "e3722337-50c8-42a4-9a18-323bd6a8f9ab",
+    "ttft_stream_ms": 1229,
+    "time_to_request_ms": 337,
+    "first_content_frame_ms": 1230,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 4,
+        "outputTokens": 43240,
+        "cacheReadInputTokens": 137718,
+        "cacheCreationInputTokens": 134296,
+        "webSearchRequests": 0,
+        "costUSD": 1.9667276,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 33838,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 134296,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796008785.1866121
+}

@@ -59,6 +59,16 @@ retry metadata, safe pinned configuration and run links; acknowledgement does no
 creation or deduplication of unkeyed repeats. Its per-delivery **Webhook configuration** disclosure
 shows authentication recipe, secret names, body/extraction/key settings or unavailable history.
 
+## Shared UI conventions (presumed design, #642)
+
+The owner approved these conventions as the presumed design for GraphGoblin's web UI and its shared component library. They guide new and changed UI; they do not claim that every current screen already follows them. The other sections of this document describe current behaviour, and a screen that differs changes through its own issue. Pending owner reviews of layout, visual details and the mascot stay held: these conventions choose no styling details and never set aside an accessibility need, such as keyboard reach, focus, accessible names, announcements or touch targets.
+
+- **Less visual noise** is a fundamental principle.
+- **Hide controls that can do nothing.** A control that cannot act in the current state is not shown. Where the reason it cannot act tells the user what to do, that reason stays visible.
+- **One standard notice**, from the component library, closed by an × on the right. A notice that reports clears itself; a notice that asks for a decision stays until it is answered; closing a notice never changes its text.
+- **Real modal confirmations.** A confirmation is a genuine modal dialog, as `components/ui/confirm-action.tsx` already is for deletions and revocations.
+- **Standardize in the library.** What more than one screen needs is built or fixed once in `components/ui/`, never patched as a one-off.
+
 ## Screens (Decided list, Draft details)
 
 | Screen        | Purpose                                                                                                                                        |

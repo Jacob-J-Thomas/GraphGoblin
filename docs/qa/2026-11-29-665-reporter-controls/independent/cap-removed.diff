@@ -1,0 +1,16 @@
+diff --git "a/work\\qa665\\candidate-pwa.spec.ts.txt" "b/work\\qa665\\mutants\\cap-removed.spec.ts"
+index 6c26d41..b5a3083 100644
+--- "a/work\\qa665\\candidate-pwa.spec.ts.txt"
++++ "b/work\\qa665\\mutants\\cap-removed.spec.ts"
+@@ -570,10 +570,7 @@ async function bodyThenCleanup(
+  */
+ async function reportCleanupError(info: TestInfo, error: unknown): Promise<void> {
+   try {
+-    const text = (error instanceof Error ? (error.stack ?? error.message) : String(error)).slice(
+-      0,
+-      cleanupDiagnosticLimit,
+-    );
++    const text = (error instanceof Error ? (error.stack ?? error.message) : String(error));
+     console.error(
+       `${cleanupDiagnostic} (secondary; the body error remains the test error):\n${text}`,
+     );

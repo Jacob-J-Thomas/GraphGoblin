@@ -742,6 +742,48 @@ test('guarded-update-error-precedence: a body error stays primary when cleanup f
   expect(test.info().errors).toHaveLength(0);
 });
 
+test('guarded-update-error-precedence: reporter failures stay secondary and long diagnostics stay bounded', async () => {
+  const info = test.info();
+  const originalAttach = info.attach;
+  const originalConsoleError = console.error;
+  const primary = new Error('guarded-update-error-precedence body');
+  const primaryStack = primary.stack;
+  const oversizedCleanupError = new Error('x'.repeat(cleanupDiagnosticLimit * 3));
+  let attemptedAttachment = '';
+  let stderr = '';
+  info.attach = (_name, options) => {
+    if (!options || !('body' in options)) throw new Error('expected a diagnostic body');
+    attemptedAttachment =
+      typeof options.body === 'string' ? options.body : options.body.toString('utf8');
+    return Promise.reject(new Error('guarded-update reporter unavailable'));
+  };
+  console.error = (...values: unknown[]) => {
+    stderr = values.map(String).join(' ');
+  };
+
+  let rejection: unknown;
+  try {
+    rejection = await bodyThenCleanup(
+      () => Promise.reject(primary),
+      () => Promise.reject(oversizedCleanupError),
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  } finally {
+    info.attach = originalAttach;
+    console.error = originalConsoleError;
+  }
+
+  const heading = `${cleanupDiagnostic} (secondary; the body error remains the test error):\n`;
+  expect(rejection).toBe(primary);
+  expect(rejection).toHaveProperty('stack', primaryStack);
+  expect(stderr.startsWith(heading)).toBe(true);
+  expect(stderr.slice(heading.length).length).toBeLessThanOrEqual(cleanupDiagnosticLimit);
+  expect(attemptedAttachment).toHaveLength(cleanupDiagnosticLimit);
+  expect(info.errors).toHaveLength(0);
+});
+
 test('guarded-update-error-precedence: a body error is unchanged when cleanup succeeds', async () => {
   const steps: string[] = [];
   const primary = new Error('guarded-update-error-precedence body');

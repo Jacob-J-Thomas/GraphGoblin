@@ -1,0 +1,226 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: qa665-reporter-catch-removed.spec.ts >> guarded-update-error-precedence: reporter failures stay secondary and long diagnostics stay bounded
+- Location: e2e\qa665-reporter-catch-removed.spec.ts:741:1
+
+# Error details
+
+```
+Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: [Error: guarded-update-error-precedence body]
+Received: [Error: guarded-update reporter unavailable]
+```
+
+# Test source
+
+```ts
+  675 |     },
+  676 |   );
+  677 | });
+  678 | 
+  679 | // Controls for bodyThenCleanup (#555). Owned request contexts stand in for torn-down fixtures, so
+  680 | // the errors are Playwright's own: one disposed without a reason, as the runner disposes
+  681 | // `request`, and one with a reason, as it closes the page's context. Playwright rejects a later
+  682 | // call there with the same TargetClosedError, carrying that reason, that a pending page wait
+  683 | // receives. Each reset goes to a disposed context and never reaches the E2E server.
+  684 | const cleanupDiagnostics = () =>
+  685 |   test.info().attachments.filter((attachment) => attachment.name === cleanupDiagnostic);
+  686 | 
+  687 | test('guarded-update-error-precedence: a body error stays primary when cleanup fails after teardown', async ({
+  688 |   playwright,
+  689 | }) => {
+  690 |   const ownedRequest = await playwright.request.newContext();
+  691 |   const bodyRequest = await playwright.request.newContext();
+  692 |   await ownedRequest.dispose();
+  693 |   await bodyRequest.dispose({ reason: 'guarded-update-error-precedence teardown' });
+  694 |   const steps: string[] = [];
+  695 |   let primary: unknown;
+  696 |   let primaryStack: string | undefined;
+  697 |   let secondary: unknown;
+  698 |   const rejection = await bodyThenCleanup(
+  699 |     async () => {
+  700 |       steps.push('body');
+  701 |       try {
+  702 |         await bodyRequest.get('/app/loops');
+  703 |       } catch (error) {
+  704 |         primary = error;
+  705 |         primaryStack = error instanceof Error ? error.stack : undefined;
+  706 |         throw error;
+  707 |       }
+  708 |     },
+  709 |     async () => {
+  710 |       steps.push('cleanup');
+  711 |       try {
+  712 |         await control(ownedRequest, '/worker/reset');
+  713 |       } catch (error) {
+  714 |         secondary = error;
+  715 |         throw error;
+  716 |       }
+  717 |     },
+  718 |   ).then(
+  719 |     () => undefined,
+  720 |     (error: unknown) => error,
+  721 |   );
+  722 |   expect(steps).toEqual(['body', 'cleanup']);
+  723 |   expect(primary).toBeInstanceOf(Error);
+  724 |   expect(rejection).toBe(primary);
+  725 |   expect(rejection).toHaveProperty('stack', primaryStack);
+  726 |   expect(rejection).toHaveProperty(
+  727 |     'message',
+  728 |     'apiRequestContext.get: guarded-update-error-precedence teardown',
+  729 |   );
+  730 |   expect(secondary).toBeInstanceOf(Error);
+  731 |   expect(secondary).not.toBe(primary);
+  732 |   const secondaryMessage = (secondary as Error).message.split('\n')[0]!;
+  733 |   expect(secondaryMessage).toMatch(/^apiRequestContext\.post: /);
+  734 |   const diagnostics = cleanupDiagnostics();
+  735 |   expect(diagnostics).toHaveLength(1);
+  736 |   expect(diagnostics[0]!.contentType).toBe('text/plain');
+  737 |   expect(diagnostics[0]!.body?.toString()).toContain(secondaryMessage);
+  738 |   expect(test.info().errors).toHaveLength(0);
+  739 | });
+  740 | 
+  741 | test('guarded-update-error-precedence: reporter failures stay secondary and long diagnostics stay bounded', async () => {
+  742 |   const info = test.info();
+  743 |   const originalAttach = info.attach;
+  744 |   const originalConsoleError = console.error;
+  745 |   const primary = new Error('guarded-update-error-precedence body');
+  746 |   const primaryStack = primary.stack;
+  747 |   const oversizedCleanupError = new Error('x'.repeat(cleanupDiagnosticLimit * 3));
+  748 |   let attemptedAttachment = '';
+  749 |   let stderr = '';
+  750 |   info.attach = (_name, options) => {
+  751 |     if (!options || !('body' in options)) throw new Error('expected a diagnostic body');
+  752 |     attemptedAttachment =
+  753 |       typeof options.body === 'string' ? options.body : options.body.toString('utf8');
+  754 |     return Promise.reject(new Error('guarded-update reporter unavailable'));
+  755 |   };
+  756 |   console.error = (...values: unknown[]) => {
+  757 |     stderr = values.map(String).join(' ');
+  758 |   };
+  759 | 
+  760 |   let rejection: unknown;
+  761 |   try {
+  762 |     rejection = await bodyThenCleanup(
+  763 |       () => Promise.reject(primary),
+  764 |       () => Promise.reject(oversizedCleanupError),
+  765 |     ).then(
+  766 |       () => undefined,
+  767 |       (error: unknown) => error,
+  768 |     );
+  769 |   } finally {
+  770 |     info.attach = originalAttach;
+  771 |     console.error = originalConsoleError;
+  772 |   }
+  773 | 
+  774 |   const heading = `${cleanupDiagnostic} (secondary; the body error remains the test error):\n`;
+> 775 |   expect(rejection).toBe(primary);
+      |                     ^ Error: expect(received).toBe(expected) // Object.is equality
+  776 |   expect(rejection).toHaveProperty('stack', primaryStack);
+  777 |   expect(stderr.startsWith(heading)).toBe(true);
+  778 |   expect(stderr.slice(heading.length).length).toBeLessThanOrEqual(cleanupDiagnosticLimit);
+  779 |   expect(attemptedAttachment).toHaveLength(cleanupDiagnosticLimit);
+  780 |   expect(info.errors).toHaveLength(0);
+  781 | });
+  782 | 
+  783 | test('guarded-update-error-precedence: a body error is unchanged when cleanup succeeds', async () => {
+  784 |   const steps: string[] = [];
+  785 |   const primary = new Error('guarded-update-error-precedence body');
+  786 |   const primaryStack = primary.stack;
+  787 |   await expect(
+  788 |     bodyThenCleanup(
+  789 |       () => {
+  790 |         steps.push('body');
+  791 |         return Promise.reject(primary);
+  792 |       },
+  793 |       () => {
+  794 |         steps.push('cleanup');
+  795 |         return Promise.resolve();
+  796 |       },
+  797 |     ),
+  798 |   ).rejects.toBe(primary);
+  799 |   expect(primary.stack).toBe(primaryStack);
+  800 |   expect(steps).toEqual(['body', 'cleanup']);
+  801 |   expect(cleanupDiagnostics()).toHaveLength(0);
+  802 | });
+  803 | 
+  804 | test('guarded-update-error-precedence: a cleanup error fails a passing body', async ({
+  805 |   playwright,
+  806 | }) => {
+  807 |   const ownedRequest = await playwright.request.newContext();
+  808 |   await ownedRequest.dispose();
+  809 |   const steps: string[] = [];
+  810 |   let secondary: unknown;
+  811 |   const rejection = await bodyThenCleanup(
+  812 |     () => {
+  813 |       steps.push('body');
+  814 |       return Promise.resolve();
+  815 |     },
+  816 |     async () => {
+  817 |       steps.push('cleanup');
+  818 |       try {
+  819 |         await control(ownedRequest, '/worker/reset');
+  820 |       } catch (error) {
+  821 |         secondary = error;
+  822 |         throw error;
+  823 |       }
+  824 |     },
+  825 |   ).then(
+  826 |     () => undefined,
+  827 |     (error: unknown) => error,
+  828 |   );
+  829 |   expect(steps).toEqual(['body', 'cleanup']);
+  830 |   expect(secondary).toBeInstanceOf(Error);
+  831 |   expect(rejection).toBe(secondary);
+  832 |   expect(cleanupDiagnostics()).toHaveLength(0);
+  833 | });
+  834 | 
+  835 | test('guarded-update-error-precedence: a passing body and cleanup pass', async () => {
+  836 |   const steps: string[] = [];
+  837 |   await expect(
+  838 |     bodyThenCleanup(
+  839 |       () => {
+  840 |         steps.push('body');
+  841 |         return Promise.resolve();
+  842 |       },
+  843 |       () => {
+  844 |         steps.push('cleanup');
+  845 |         return Promise.resolve();
+  846 |       },
+  847 |     ),
+  848 |   ).resolves.toBeUndefined();
+  849 |   expect(steps).toEqual(['body', 'cleanup']);
+  850 |   expect(cleanupDiagnostics()).toHaveLength(0);
+  851 | });
+  852 | 
+  853 | test('a legacy active worker requires all app windows to close before the guarded update activates', async ({
+  854 |   page,
+  855 |   context,
+  856 |   request,
+  857 | }) => {
+  858 |   const messages = await observeUpdateMessages(page);
+  859 |   await control(request, '/worker/build', { mode: 'legacy' });
+  860 |   let late: Awaited<ReturnType<typeof context.newPage>> | undefined;
+  861 |   let observer: Awaited<ReturnType<typeof context.newPage>> | undefined;
+  862 |   let reopened: Awaited<ReturnType<typeof context.newPage>> | undefined;
+  863 |   try {
+  864 |     await page.goto('/app/loops');
+  865 |     await ensureControlledPage(page);
+  866 |     expect(await workerCapability(page, 'active')).toBeNull();
+  867 |     const toast = await showWaitingWorker(page, request);
+  868 |     late = await context.newPage();
+  869 |     await late.goto('/app/loops');
+  870 |     await ensureControlledPage(late);
+  871 |     const initial = await page.evaluateHandle(async () => {
+  872 |       const registration = await navigator.serviceWorker.getRegistration('/app/');
+  873 |       if (!registration?.active || !registration.waiting) throw new Error('missing update pair');
+  874 |       return {
+  875 |         active: registration.active,
+```
