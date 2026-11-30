@@ -1,0 +1,9 @@
+# #663 documentation correction after review 2
+
+Actual Claude Opus 5.5 xhigh [formal scan 2](review2-original.md.txt) accepted F1's cancellation-observer correction and required F2: the Codex heading split the native testing guidance. Actual GPT-6 Luna xhigh moved the unchanged 1,272-byte section to the end of that introductory guidance in `7ff30de632997a52c08b538c010c51829f86dbe7`, relative to `e46986f9db71e40772fecf28acf7b8b505e32734`.
+
+Separate actual GPT-6.1 Sol xhigh [documentation QA](report-original.md.txt) independently reconstructed the complete new document byte-for-byte and verified all 47,565 other paths retained their blobs, modes and types. macOS presentation guidance is contiguous again; the Codex section immediately precedes the V8 policy heading. No code, tests, configuration or existing evidence changed. No Node, formatter, build, native test or formal scan ran in this focused QA.
+
+Root read the full report and verified all 17 sealed files and all 19 archived payloads. The [archive index](archive-index.json) retains complete documents, Git trees, exact reconstruction, original review and receipts. The original receipt's unverified guidance URL incorrectly uses issue663; the actual source comment is [PR765 comment7277966482](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/765#issuecomment-7277966482). This citation correction changes no original bytes or QA conclusion.
+
+The original review's CHANGES REQUIRED verdict at its old head is preserved. Root accepts F2 as resolved by the exact relocation and independent documentation QA; it does not rewrite Claude's verdict. Publishing this packet changes only QA evidence. The previous all-seven CI result at e469 remains historical, and the intermediate 7ff CI run is bound to that head. All seven jobs must pass on the final published head before the fresh actual GPT-6 Astra MAX audit uses scan3. No fourth scan or budget reset, owner acceptance or deployment is implied.
