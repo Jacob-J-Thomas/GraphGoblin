@@ -1,0 +1,91 @@
+{
+  "issue": 600,
+  "owner_decision_comment": 7234508282,
+  "recorded_date": "2026-11-29 America/Chicago",
+  "base_commit": "920cf13e136ca3b4232500a7962a3b060a59f872",
+  "source_commit": "27f1e91d3588bf9f8d0cd3e738c7d5bee6250267",
+  "source_tree": "ca9a71ac78f62c9626dab0a52f5961c294c2ef5e",
+  "source_parent": "920cf13e136ca3b4232500a7962a3b060a59f872",
+  "branch": "codex/600-api-key-cleanup",
+  "author_runtime": {
+    "platform": "win32",
+    "node": "22.23.4",
+    "pnpm": "12.8.1",
+    "checkout": "G:\\ggq\\gg-600\\GraphGoblin"
+  },
+  "source_files": [
+    {
+      "path": "apps/api/src/create-api-key.ts",
+      "git_blob": "b4d5c44951117943bea15b7565b19951a9edba19",
+      "sha256": "8cd42107b6e7cff77b9593d5a5571b5eeb3193ede7422ae62a2ceb11f4ac156f"
+    },
+    {
+      "path": "apps/api/src/create-api-key-cleanup.test.ts",
+      "git_blob": "053fdc3e700c540693eed08b6ec3b847c39509e3",
+      "sha256": "3d6026aeadbb205a9041b71387d7026303ef3eabfc6e1412e1f45f3d08d8df42"
+    },
+    {
+      "path": "docs/11-security-and-distribution.md",
+      "git_blob": "8e108bc7651e44a1e29785997f5696f85c83a5e1",
+      "sha256": "02fdc25278d200c33e4b2d326f93c8e63fb5065f0a42378f1f2388dfdbb6aba6"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "git_blob": "181f6811011f60088cfc32f6f606961ce9f6b910",
+      "sha256": "0b1a1202c042d0075d84a5c76be9a1f5a21ae1059a94b68d5d6551265225b71d"
+    }
+  ],
+  "author_checks": [
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api exec vitest run src/create-api-key-cleanup.test.ts src/create-api-key.test.ts",
+      "status": "passed",
+      "files": 2,
+      "tests": 17,
+      "output": "author-vitest-output.txt",
+      "output_sha256": "c2bcefb3e452ea810532ed8b57a794ea6d53916c41aba508003a5d096e585087"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api typecheck",
+      "status": "passed"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api build",
+      "status": "passed"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api exec eslint src/create-api-key.ts src/create-api-key-cleanup.test.ts",
+      "status": "passed"
+    },
+    {
+      "command": "pnpm.cmd exec prettier --check apps/api/src/create-api-key.ts apps/api/src/create-api-key-cleanup.test.ts docs/11-security-and-distribution.md CHANGELOG.md",
+      "status": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ],
+  "prepublication_check": {
+    "command": "pnpm.cmd check:qa --base 920cf13e136ca3b4232500a7962a3b060a59f872",
+    "status": "passed",
+    "selected_paths": 3,
+    "markdown_checked": 1,
+    "raw_artifacts_retained": 2
+  },
+  "negative_environment_attempt": {
+    "node": "23.10.0",
+    "result": "pnpm rejected the unsupported runtime with ERR_PNPM_BAD_RUNTIME_VERSION before checks ran; PATH was corrected to Node 22.23.4, with no policy bypass"
+  },
+  "signature_check": {
+    "coordinator_reported_github_verification": "verified=true",
+    "local_git_verify_commit": "could not check because public key B5690EEEBB952194 was absent from this clone"
+  },
+  "formal_scans_used": 0,
+  "independent_qa": "qa_600 dispatched against the frozen source candidate; result pending",
+  "opposite_family_review": "pending",
+  "final_audit": "pending",
+  "current_ci": "pending",
+  "merge": "not performed",
+  "owner_acceptance": "not claimed",
+  "deployment": "not performed"
+}
