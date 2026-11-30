@@ -6,7 +6,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 - Add the issue-specific #611 native reset verifier with separate seeder and reset temp roots,
   complete residue inventory, and exact-candidate external admission. This changes test tooling
-  only; native execution remains pending and the intermittent sidecar failure's cause is unknown.
+  only. Its single admitted native qualification reported `verified:true` for candidate
+  `79afe7d163821c563c3334d588dd3bfd028f62a2` against `0f8a1f97a3f43c4d96619b0862f9f80276e24f90`
+  on one Windows/NTFS host: six positive reset CLI calls and one refused mismatch. See the
+  [#611 independent QA record](docs/qa/2026-11-30-611-independent/README.md). No product reset
+  change was made; the historical sidecar failure's cause remains UNKNOWN, and no other
+  platform or filesystem is qualified.
 
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
