@@ -1,0 +1,32 @@
+# Independent public HTTP QA supplement: #615
+
+Outcome: PASS, 26/26 cases, at corrected frozen candidate `b5c50331a6f2957c30333c9d3a5c43f98bb42faf`.
+
+This supplements the original four-case SQLite packet without altering it. Role: independent behavior QA, separate from implementation and opposite-family review; not a formal code scan. Public route/type contracts were inspected before the driver was authored. The implementer's updated API tests were not used to design these cases.
+
+The independent checkout was `G:\ggq\gg-615-qa\GraphGoblin`, with Node v22.23.4 and LIVE=0/LIVE_CLAUDE=0. A complete `pnpm.cmd build` passed 12/12 tasks, six cached, without recovery or source changes. The driver's full commit argument was verified before imports/execution.
+
+| Cases | Public behavior established | Result |
+| --- | --- | --- |
+| 1 fresh catalog | GET /model-catalog returns enabled GPT-6.2 Sol and Astra with exact displays, low default, and exactly low/medium/high/xhigh/max. Neither none nor ultra is offered; GPT-5.5 is absent from fresh seeds and ecosystem defaults are unchanged. | PASS |
+| 8 authored inference/decision | Both new models at low and max create, validate, publish, and run successfully through HTTP. Public FakeHarness/FakeDecider call records receive the exact authored model and effort. Run status/events are retained. | PASS |
+| 8 invalid authored efforts | None and ultra for both models and both node kinds return 400 from POST /loops, before any additional fake AI call. None identifies EFFORT_UNSUPPORTED. | PASS |
+| 4 owner defaults and inherited runs | PUT/GET /settings accepts each model with low/max, then an inference omitting model/effort inherits exactly those saved values into the fake harness call. | PASS |
+| 4 invalid owner defaults | None and ultra return 400 without changing saved settings or fake AI call counts. | PASS |
+| 1 legacy restart | A prior disabled harness-owned GPT-5.5 row and explicitly authored legacy inference draft are retained across complete API close/reopen over a disposable file DB. MODEL_DISABLED remains visible; publication is blocked with 422. No fake AI call occurs. | PASS |
+
+All executed AI ports were public engine fakes: FakeHarness, FakeDecider, and FakeStructured. The 12 successful run cases produced eight fake inference calls and four fake decision calls. No native CLI, live model, or provider fallback was invoked. No owner app/store, ports 4747/4748, source files, or external records were changed.
+
+The app and container were awaited closed after the fresh phase and legacy phases, including the final finally block. The Node process exited 0, leaving no running test gateway. Disposable file DBs remain only under this supplement's scratch directory and are excluded from publication.
+
+`http-supplement-evidence.json` retains raw HTTP status/body observations, public run events, fake call arguments/counters, and before/after legacy row/draft observations. `compiled-binding.json` records exact public import URLs, command receipt, and source/build hashes. `build.log` retains the successful full build.
+
+Relative to original production candidate `092edf8ba1d2aa35d8ee639ec2a3ac9b04888409`, the only changed apps/packages paths at this corrected head are seven API test files and `apps/web/e2e/model-effort.spec.ts`; no production source changed. The original SQLite QA remains separate evidence at its recorded head.
+
+Exact original execution, from the frozen checkout with the project Node directory first on PATH:
+
+```powershell
+node 'C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa615-api\http-supplement.mjs' 'C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa615-api' b5c50331a6f2957c30333c9d3a5c43f98bb42faf --execute-frozen
+```
+
+Limits: these checks establish HTTP/storage/admission and fake-port forwarding behavior, not real provider model entitlement. No full suite, formal scan, human QA, deployment, or external publication is claimed.

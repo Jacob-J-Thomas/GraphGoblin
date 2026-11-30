@@ -37,6 +37,20 @@ initial accidentally broad test command was cancelled and is incomplete, not a
 pass. Independent public-interface QA passed all four fresh/reopen/preservation
 and exact-SQL cases; [sealed evidence](../qa/2026-11-29-615-catalog/README.md).
 
-PR, opposite-family review, final audit and CI remain pending. Engineering
-delivery: not merged. Owner acceptance: not claimed. Deployment and owner-store
+Draft PR: #740. Repository-wide local static checks passed. Initial CI run
+`46331569663` failed 28 API tests in six files because they still implicitly
+required a seeded GPT-5.5 row or assigned older GPT-6 effort expectations to the
+new GPT-6.2 entries. Correction `b5c50331a6f2957c30333c9d3a5c43f98bb42faf`
+retains negative assertions and explicitly stored legacy rows; it changes eight
+test fixtures only. Seven focused API files passed 174 tests, and the browser
+model-effort spec passed 24 cases. Relevant type/lint/format and build checks
+passed. Independent HTTP QA passed all 26 catalog, authored-run, owner-default,
+negative-effort and stored-row restart cases. The [sealed supplement](../qa/2026-11-29-615-http/README.md)
+retains those results and the original CI failure. The superseded initial browser
+run was cancelled, not passed. Opposite-family review, final audit and current
+CI remain pending, with no formal scan consumed. This ledger is a publication
+checkpoint; later immutable verdicts and exact-head/current-target disposition
+are recorded on the PR and issue.
+
+Engineering delivery: not merged. Owner acceptance: not claimed. Deployment and owner-store
 correction: not authorized or performed.
