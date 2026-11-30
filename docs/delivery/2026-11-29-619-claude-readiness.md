@@ -29,13 +29,13 @@ qualification limitation rather than silently weakening it.
 
 ## Roles and gates
 
-| Role                     | Identity and status                                           |
-| ------------------------ | ------------------------------------------------------------- |
-| Coordinator              | Current implementation chat                                   |
-| Implementer              | `implement_619`, GPT-6.1 Sol, xhigh                           |
-| Opposite-family reviewer | Actual Claude Code Opus 5.5, xhigh; not dispatched            |
-| Independent QA           | `qa_619`, GPT-6.1 Sol, xhigh; acceptance preparation complete |
-| Final auditor            | Fresh GPT-6 Astra, max; not dispatched                        |
+| Role                     | Identity and status                                                       |
+| ------------------------ | ------------------------------------------------------------------------- |
+| Coordinator              | Current implementation chat                                               |
+| Implementer              | `implement_619`, GPT-6.1 Sol, xhigh                                       |
+| Opposite-family reviewer | Actual Claude Code Opus 5.5, xhigh; not dispatched                        |
+| Independent QA           | `qa_619`, GPT-6.1 Sol, xhigh; 27 synthetic cases and one real loop passed |
+| Final auditor            | Fresh GPT-6 Astra, max; not dispatched                                    |
 
 Formal adversarial scans used: **0 of 3**. Opposite-family review and final audit
 count together; new commits and reviewers do not reset this budget. Preserve all
@@ -73,8 +73,21 @@ line/branch coverage at 90% or higher. Serialize heavy suites.
   observations did not reproduce in the focused baseline control; they remain
   recorded failures. No exclusions, thresholds or unrelated source were changed.
   Exact-head Linux CI must establish the full infrastructure coverage gate.
-- Repository-wide typecheck and lint passed. Remaining static checks, independent
-  review/QA, final audit and CI are pending. PR: pending.
+- All repository-wide local static gates passed. Independent QA passed 27 public
+  harness/HTTP scenarios and one real disposable Claude Code 2.1.326 published
+  loop: `OK`, three built-in plugins including `cc-plugin-privacy`, 17 skills.
+  The [sealed packet](../qa/2026-11-29-619-claude-readiness/README.md) preserves the
+  original observations, build failure/recovery, source bindings and hashes.
+- Draft PR: #739. Initial CI `46331382627` passed repository checks, Linux package
+  coverage, both native launchers and the template image. Infrastructure passed
+  1,296 tests and API passed 2,492 tests. The browser job failed one unchanged
+  narrow dark routing-toolbar geometry assertion (#479), with 540 tests passed.
+  That failure is preserved and undergoing a focused independent control; it is
+  not described as a green CI run or as introduced by this patch without proof.
+  The queued formal review did not dispatch. Formal scans remain 0/3.
+- Opposite-family review, fresh final audit and current all-green CI remain
+  mandatory. This ledger is a publication checkpoint; later immutable verdicts
+  and exact-head/current-target disposition are recorded on the PR and issue.
 
 ## Delivery boundaries
 
