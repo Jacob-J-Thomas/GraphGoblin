@@ -1,0 +1,108 @@
+# #607 independent QA plan — frozen before candidate access
+
+Status: **PLAN ONLY; no QA execution or passing result.**
+
+The acceptance is to pin the refusal message's parameter name for every output option accepted by the existing Windows launcher installer. This is a coverage bolt, not an installer redesign. The signed baseline already appears to select the intended names. A baseline runtime failure is neither expected nor required to establish the historical test gap.
+
+## Authority, identity and immutable scope
+
+- Issue: [#607](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/607), parent #647, intent #637; batch A, delivery priority 0, `aidlc-ready`, `qa:touched-systems`, no `blocked_by` entries.
+- Owner refinement: [7234961587](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/607#issuecomment-7234961587). Admission: [7271844416](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/607#issuecomment-7271844416), created 2026-11-30T07:32:17Z, separately copied after the older comments snapshot.
+- Planner: separate agent `/root/qa607_plan`; required dispatch is actual GPT-6.1 Sol, xhigh. The orchestration record owns the actual model identity; this packet records the requested route and does not infer a model from its prose or make a provider call to prove it.
+- Baseline: `6bcd978bfe39a28f8c4c089d694ea9e2c2985883`, supplied as signed main by the coordinator. All repository inputs came from `git show <baseline>:<path>` in `G:\ggq\gg-600\GraphGoblin`. That checkout's current HEAD/worktree was not used as the baseline and was not changed. Signature verification itself was not rerun by this planning task.
+- No candidate exists or was accessed. Freeze this packet before author dispatch. Later execution records the exact candidate, target and diff separately; an addendum records changed assumptions without rewriting this original.
+- Implementation: actual GPT-6 Luna xhigh; opposite-family review: actual Claude Opus 5.5 xhigh; independent QA remains separate; fresh actual GPT-6 Astra MAX final audit, current-head/current-target CI, native Windows evidence and signed merge remain coordinator gates. Three total formal scans per PR; QA is outside that cap. This plan authorizes no merge, deployment or owner acceptance.
+- The copied open-PR snapshot lists #754/#752/#750, none referring to #607. This is admission evidence at its timestamp, not a standing claim about future PR state.
+
+Full baseline inputs, including the installer, complete native acceptance suite, C# launcher and native checks, gate commands, CI, workflow/testing policy and installation guides, are preserved in `sources/baseline/`; their Git blob IDs are in `baseline-inputs.json`. Full copied intake is in `sources/intake/`. Snapshot Markdown is kept as `.md.txt` to preserve its original bytes.
+
+## Source-derived contract and diagnostic gates
+
+Owning source references below use line numbers in the preserved baseline files.
+
+| Public option | Output slot | Selection and required canonical name |
+| --- | --- | --- |
+| `InstallDir` | 0: `<InstallDir>\GraphGoblin.exe` | Always selected; refusal says `-InstallDir`. |
+| `InstallDir` | 1: adjacent `GraphGoblin.exe.json` | Always selected; refusal also says `-InstallDir`. Test this independently of slot 0. |
+| `DesktopShortcut` | 2: Desktop `.lnk` | Explicit or Desktop default when shortcuts enabled; refusal says `-DesktopShortcut`. |
+| `StartMenuShortcut` | 3: Programs `.lnk` | Explicit or Start-menu default when shortcuts enabled; refusal says `-StartMenuShortcut`. |
+| `PinnedShortcut` | 4: existing pinned `.lnk` | Included only when explicitly bound and shortcuts enabled; refusal says `-PinnedShortcut`. |
+
+The parameter block has no declared `[Alias]` attributes. `RepoPath`, `NodePath`, `DataDir`, `Port`, `PwaShortcut` and `Environment` are inputs/configuration, not output-path selectors. `NoShortcuts` suppresses Desktop/Programs/Pinned outputs while keeping both InstallDir outputs and an ordinary PWA source mandatory. PowerShell common parameters are not additional output options. Normal case-insensitive parameter binding must continue to report the canonical application parameter name; do not create aliases or new option behavior for this bolt.
+
+The installer constructs `$paths` and the parallel `$outputParameters` at lines 327–355; the latter is `InstallDir, InstallDir, DesktopShortcut, StartMenuShortcut, PinnedShortcut`. The output loop at lines 356–385 applies these gates in order:
+
+1. Blank path: `Choose a valid output shortcut path.`
+2. Unavailable path/parent identity: `Choose an available output path and parent directory.`
+3. Source/output ancestor overlap, duplicate canonical path or duplicate file ID: the distinct-files-and-paths refusal, before any reparse diagnostic.
+4. Directory output: the regular-output/required-shortcut-extension refusal.
+5. Existing leaf reported as a reparse point: the parameter-specific diagnostic below, before that destination's digest.
+6. Shortcut slot with a non-`.lnk` extension: the same regular-output refusal.
+7. After the loop: executable/config adjacency remains required, including when an install folder is a junction.
+
+Additional preconditions are earlier than these output checks: Windows OS; forbidden credential overrides; real supported Node 22 executable/version; resolvable checkout and built-entry files; valid selected/default PWA source; source identity, directory and reparse checks; source digest; optional PinnedShortcut existence. A linked source gets its own `-PwaShortcut` guidance, including with `NoShortcuts`; it must not be mistaken for an output refusal. Compilation, PWA shell-link/origin validation, enrollment/config validation, late source checks, publication/rollback and cleanup follow the output loop. Preserve their existing diagnostics and ordering; #607 does not require names to be added to generic refusals.
+
+For each selected output leaf the expected complete message is this existing literal, with the canonical option substituted **in both positions**:
+
+> An existing launcher output selected by PARAMETER is a link or other reparse point, which the installer does not replace; files in cloud-synced folders can be reparse points. Choose an ordinary local path that is not synced with PARAMETER, then run the installer again.
+
+Guide 07 lines 89–96 promises the four canonical option names, including default Desktop/Start-menu locations. Guide 01 lines 79–96 supplies the output options and NoShortcuts semantics. Existing acceptance lines 1844–1934 compare the full diagnostic but instantiate only DesktopShortcut and PinnedShortcut. The absent slots are both InstallDir artifacts and StartMenuShortcut.
+
+## Bounded native acceptance matrix
+
+Later execution uses Windows PowerShell 5.1 through the public shipped script, a project-scoped supported Node 22, and native file symbolic links in a venue that **already** permits their creation. Use explicit disposable paths in a single owned fixture root, never a real Desktop, Programs folder, pin, installed launcher or owner store. Do not change Developer Mode, security policy, symlink rights, registry or owner ACLs. Only fixture-owned directories may receive the existing private-directory ACL preparation.
+
+The candidate's acceptance cases and a small independent driver must invoke the complete public installer. Neither may extract production functions or stub the diagnostic/path-selection implementation. Early-refusal fixtures may use the minimum ordinary source and built-file existence fixtures needed to reach the output loop; label that evidence as preflight-only. The positive controls use the real built candidate plus a genuine disposable shell link with an inert fixture `chrome_proxy.exe` target; no Chrome/PWA launch or provider turn is needed.
+
+| ID | Fixture and call | Required observation |
+| --- | --- | --- |
+| N1 | Only `GraphGoblin.exe` is a native file symlink; remaining selected outputs ordinary and distinct. | Exit 1; complete message has `-InstallDir` twice. |
+| N2 | Only `GraphGoblin.exe.json` is a native file symlink; executable is an ordinary file. | Exit 1; complete message has `-InstallDir` twice. This must reach the second slot. |
+| N3 | Only explicit Desktop output is a native file symlink. | Exit 1; complete message has `-DesktopShortcut` twice. Preserve existing coverage. |
+| N4 | Only explicit Start-menu output is a native file symlink. | Exit 1; complete message has `-StartMenuShortcut` twice. |
+| N5 | Only explicit, existing Pinned output is a native file symlink. | Exit 1; complete message has `-PinnedShortcut` twice. Preserve existing coverage. |
+| P1 | All outputs ordinary; public install then same-path reinstall with explicit disposable Pinned output. | Existing success/config and shell-link readback controls pass; outputs are usable files, source unchanged, store empty, stages removed. This demonstrates the named options really bind and publish. |
+| P2 | `NoShortcuts` with ordinary InstallDir outputs and deliberately linked unused Desktop/Start/Pinned inputs. | Successful public installation publishes only executable/config; ignored links/targets retain identity and bytes. Then rerun N1 and N2 with NoShortcuts to prove neither InstallDir slot is suppressed. |
+| B1 | Bind the N4 value using case-variant `startmenushortcut` once. | Same canonical `-StartMenuShortcut` message, not invocation spelling. No new aliases or abbreviation matrix. |
+| D1 | Existing guarded, process-local default-folder resolver with a distinct Chrome Apps source: make the default Desktop output a native file symlink, then separately the default Programs output. | Full messages name `-DesktopShortcut` and `-StartMenuShortcut` respectively; guards prove no real special-folder lookup/write. A failed resolver guard is fixture failure, not product refusal. |
+
+All N cases have exactly one offending leaf. Its target is an ordinary **distinct** file outside every other selected output/source path, so collision and directory checks cannot mask the intended gate. For each case, native readback must first establish a file reparse point, not a directory, and its intended target. A hard link is not a reparse substitute.
+
+For N1–N5 and the NoShortcuts variants, hold the link target without sharing in a separately owned process, using the existing bounded readiness/release pattern. The installer's zero-access identity read can succeed; digest/content read would fail. The exact reparse message, rather than an unavailable/generic message, establishes refusal before that target's content read. Release and verify the exact holder in `finally`; a holder/setup failure fails the probe.
+
+Every refusal records the raw child outcome and decoded message, checks exit 1 and absence of `Launcher configured.`, and checks all link/target/source/existing-output bytes and file identities before/after, an empty disposable store and no installer stage creation or residue. Retain the existing stage-observer calibration from an ordinary successful run. Final filesystem inspection alone cannot prove that no transient stage existed. Do not demand a new diagnostic format or expose raw secrets/owner paths through CI evidence.
+
+The independent driver uses literal case-to-option expectations. It captures the actual exception message from the public script (or decodes CLIXML as the existing suite does), removes only rendering whitespace when needed, and compares the complete established message. It must not derive its expected option from `$paths`, `$outputParameters`, the candidate table, or the observed output. Each expected name must occur in both message positions; another output option cannot substitute for it. A nonzero exit or the words `reparse point` alone cannot pass.
+
+## Guard-preservation controls
+
+Retain the original acceptance cases and add only the missing output coverage plus small controls above. The independent driver also performs these limited negative controls to prevent the name checks from blessing the wrong gate:
+
+- A Desktop output link resolving to the PWA source must still produce the complete distinct-files collision diagnostic before the output-reparse diagnostic.
+- An ordinary directory as a shortcut output and an ordinary wrong-extension shortcut output must retain the regular-output diagnostic, not a parameter-specific reparse diagnostic.
+- Missing explicit PinnedShortcut, when shortcuts are enabled, must retain its existing-file prerequisite diagnostic.
+- A linked PWA source, with and without NoShortcuts, must retain the source-specific message; it must not report an output option.
+
+Existing unmodified tests remain the evidence for unavailable paths, adjacent config, resource/non-resource compiler failures, credential protection, native enrollment, source re-observation and rollback. Reuse their results rather than expanding this bolt into fresh tests for every installer feature. If author changes reach those paths, record a scope/diff review and extend execution appropriately before any passing verdict.
+
+## Causal sensitivity: original versus candidate assertions
+
+Acceptance is stronger only if a wrong parameter name **alone** fails it. Later execution creates disposable overlays; the production checkout is not edited for controls.
+
+1. Run the frozen independent driver and the revised acceptance cases against the unmodified baseline installer and candidate installer. Both are expected to satisfy the correct message contract if product code is unchanged. Record exact source hashes; this is not a before/after runtime-bug claim.
+2. Make five single-cell mutants of `$outputParameters`, one for each slot. Replace only that cell with a different canonical output option; retain exit behavior, complete diagnostic wording, path handling and every other byte. Keep slot 0 and slot 1 mutations separate even though both correctly map to InstallDir. Seal each input and exact patch.
+3. The revised acceptance cases and independent driver must kill all five mutants at the corresponding complete-message assertion. Retain raw failure text identifying the wrong name, while the refusal code, preservation and stage checks still hold. A fixture, link-creation, build or unrelated assertion failure does not count as a kill.
+4. Run the baseline's original reparse-output acceptance section unchanged against the InstallDir-slot-0, InstallDir-slot-1 and StartMenuShortcut mutants in isolated overlays. Its existing Desktop/Pinned checks are expected to survive those name-only faults. Run the corresponding candidate section against the same faults and require failure. This establishes the original missing assertions with executed evidence; do not label a static reading as an executed survivor. The original Desktop/Pinned checks should already kill their respective name-only mutants and remain intact.
+5. Add one first-occurrence-only and one second-occurrence-only diagnostic-name mutant in a disposable overlay, using the StartMenu case, to ensure that both selected-by and recovery-guidance names are pinned. Each must fail the expected full-message assertion. Never change a fixture and a production expectation together to manufacture a result.
+
+Keep sensitivity runs finite: one clean control per baseline/candidate source, the five mapping mutants, the two positional-message mutants and the three original-suite gap controls. One attempt per variant. Investigate a concrete setup failure once and retain the first result; no retry-until-pass, enlarged watchdog or assertion weakening. Select the exact affected acceptance subtests with a verified runner filter/isolated unchanged section; record which tests actually ran so a zero-test selection cannot count as a survivor or kill. Do not use a whole unrelated native regression run for each mutation.
+
+## Execution, gates and evidence handoff
+
+No commands in this section were run during planning. Later, first verify the frozen manifest and bind the candidate/target/diff. Use the project Node 22 runtime for the whole shell and `pnpm.cmd` on Windows. Serialize build/native/coverage work. Existing per-child and parent watchdogs remain deadlock bounds, not performance requirements; added cases must fit their actual finite allocation without hiding a timeout.
+
+The focused native installer case is `Windows PowerShell 5.1 installer validates before replacing native launcher files` in `tooling/scripts/windows-launcher.acceptance.mjs`. The public full native entry is `pnpm.cmd test:windows-launcher`, which runs both native acceptance files sequentially. Current CI's Windows launcher job builds before that entry and preserves typed failure evidence. Full current-target CI and repository-required checks remain coordinator gates. Tooling lint/coverage and `pnpm.cmd check:qa --base <exact target>` apply to the final touched files/evidence; package coverage thresholds stay at least 90%, with no exclusions added. No macOS work, browser qualification, installed-PWA acceptance or real taskbar behavior belongs to this bolt.
+
+Later QA returns a per-ID positive/negative result catalogue; raw process logs; genuine link/target observations; before/after identity and digest receipts; stage and owned-holder outcomes; original/candidate/manipulated input hashes and exact patches; mutant assertion outcomes; actual test counts/skips; environment/runtime/tool versions; candidate/target hashes; gate results and limits. Preserve originals as opaque bytes and use a new packet for corrections. A no-symlink-privilege EPERM is an unmet native fixture prerequisite, never a product failure, pass or silent skip; use an already-capable isolated venue without changing owner permissions.
+
+Planning completion is only this frozen plan and input provenance. Native qualification, independent QA acceptance, formal review, current CI, audit, signed merge, issue closure and deployment remain unperformed by this agent.
