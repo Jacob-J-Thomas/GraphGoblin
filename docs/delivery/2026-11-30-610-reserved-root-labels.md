@@ -13,6 +13,9 @@ reserved root is labeled by its own path; reset removal behavior stays unchanged
 Base: signed main `55a5eea201fa51b26af2a17bdb136fbb7546000e`.
 Branch: `codex/610-reserved-root-labels` in the isolated checkout
 `G:\ggq\gg-610\GraphGoblin`.
+Implementation checkpoint: commit `3aa976eb4777e22affc00f478195d89ab9b72a81`,
+tree `8fb97f8573349d5cedc6f827d2bac7569cda1b6c`. Target at admission was `main`
+at the base above; refresh the target before review and merge.
 
 The bounded change corrects dry-run `Keeps` labels for regular files occupying
 `workspaces`, `artifacts` or `chat-audio` when a hard-link alias is listed first.
@@ -62,8 +65,17 @@ and run the frozen install as an explicit command; do not let pnpm start an
 implicit install. After setup, use only the process-scoped
 `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false` setting specified by the handoff.
 
-Then run the API reset-sidecar and reset suites, API typecheck, ESLint on the two
-changed TypeScript files, and Prettier check on all changed formatted files.
+After dependencies are available, set the process-only
+`PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false` setting to prevent an implicit setup.
+Run these author checks:
+
+```powershell
+pnpm.cmd --filter @graphgoblin/api test -- src/reset/reset-sidecars.test.ts src/reset/reset.test.ts src/reset/reset-ownership.test.ts
+pnpm.cmd --filter @graphgoblin/api typecheck
+pnpm.cmd --filter @graphgoblin/api exec eslint src/reset/reset.ts src/reset/reset-sidecars.test.ts
+pnpm.cmd exec prettier --check CHANGELOG.md apps/api/src/reset/reset.ts apps/api/src/reset/reset-sidecars.test.ts docs/11-security-and-distribution.md docs/delivery/2026-11-30-610-reserved-root-labels.md
+```
+
 Preserve every original failure and log. The coordinator owns the separately
 frozen independent public-interface QA, actual opposite-family review, current
 repository CI, scan budget and final audit. No public or owner-store reset is in
