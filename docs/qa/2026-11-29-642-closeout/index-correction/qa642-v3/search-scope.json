@@ -1,0 +1,44 @@
+{
+  "candidate": "268d3df048f88c54ea0cd4fdfd93f513f006ead3",
+  "scope": "AGENTS.md and docs excluding historical QA/delivery/research trees; both searches are targeted evidence, not a guarantee over arbitrary alternate wording",
+  "searches": [
+    {
+      "args": [
+        "git",
+        "grep",
+        "-n",
+        "-i",
+        "-E",
+        "branch[- ]outcome|branch[- ]behaviou?r|behavior tests.{0,30}branch|native Swift|Swift.{0,80}branch|Swift.{0,80}coverage|coverage.{0,80}Swift",
+        "268d3df048f88c54ea0cd4fdfd93f513f006ead3",
+        "--",
+        "AGENTS.md",
+        "docs",
+        ":(exclude)docs/qa/**",
+        ":(exclude)docs/delivery/**",
+        ":(exclude)docs/research/**"
+      ],
+      "exit": 0,
+      "match_lines": 10
+    },
+    {
+      "args": [
+        "git",
+        "grep",
+        "-n",
+        "-i",
+        "-E",
+        "ADR-0083|test:macos-coverage|90%.{0,40}region",
+        "268d3df048f88c54ea0cd4fdfd93f513f006ead3",
+        "--",
+        "AGENTS.md",
+        "docs",
+        ":(exclude)docs/qa/**",
+        ":(exclude)docs/delivery/**",
+        ":(exclude)docs/research/**"
+      ],
+      "exit": 0,
+      "match_lines": 11
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "role": "independent behavior QA",
+  "boundary": "public Playwright reporter events",
+  "label": "expected-failure-cap-removed",
+  "sourceCommit": "ac2fc3cd573d92673cca551fcac2bdd781aae8d2",
+  "status": "failed",
+  "configuration": {
+    "rootDir": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e",
+    "workers": 1,
+    "retries": [
+      0
+    ],
+    "projects": [
+      "chromium"
+    ],
+    "totalTests": 1
+  },
+  "tests": [
+    {
+      "title": "guarded-update-error-precedence: reporter failures stay secondary and long diagnostics stay bounded",
+      "file": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\qa665-cap-removed.spec.ts",
+      "line": 742,
+      "status": "failed",
+      "expectedStatus": "passed",
+      "retry": 0,
+      "errors": [
+        {
+          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m2000\u001b[39m\nReceived:    \u001b[31m7315\u001b[39m",
+          "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m2000\u001b[39m\nReceived:    \u001b[31m7315\u001b[39m\n    at G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\qa665-cap-removed.spec.ts:779:47"
+        }
+      ],
+      "attachments": [
+        {
+          "name": "error-context",
+          "contentType": "text/markdown",
+          "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa665\\cap-removed-results\\qa665-cap-removed-guarded--b7092-ng-diagnostics-stay-bounded-chromium\\error-context.md",
+          "bodyUtf8": null,
+          "bodyBytes": null
+        },
+        {
+          "name": "trace",
+          "contentType": "application/zip",
+          "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa665\\cap-removed-results\\qa665-cap-removed-guarded--b7092-ng-diagnostics-stay-bounded-chromium\\trace.zip",
+          "bodyUtf8": null,
+          "bodyBytes": null
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "kind": "stderr",
+      "title": null,
+      "text": "(node:72168) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 310330,
+    "stop_reason": "end_turn",
+    "session_id": "6d6cac45-1964-4283-9129-9a1993ad339d",
+    "total_cost_usd": 1.3754582,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 84546,
+      "cache_read_input_tokens": 1711,
+      "output_tokens": 34937,
+      "output_tokens_details": {
+        "thinking_tokens": 32641
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 84546,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 34937,
+          "cache_read_input_tokens": 1711,
+          "cache_creation_input_tokens": 84546,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 84546
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 34937,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 84546,
+        "webSearchRequests": 0,
+        "costUSD": 1.3754582,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 32641,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 84546,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "## Summary\n\nThese edits change text only, in two files. Geometry, styles, arrow endpoints and all other cells and sections are untouched. Nothing was applied or run.\n\n**`docs/diagrams/06-aidlc-delivery.drawio.svg`**\n\nEach phrase occurs three times: in the embedded model, the foreignObject HTML and the fallback `<text>`. One literal replacement per phrase updates all three.\n\n- **b71 (routing panel), last line.** \"Batch rule in current docs/delivery/ registers: \u2264 3 scans per PR\" becomes \"Every PR: \u2264 3 review scans; at cap the orchestrator fixes and reviews\". This makes the cap standing and names who completes the work at the cap.\n  - Estimated width is about 338 px at 11 px Helvetica/Arial, against a 432 px text width; the old line was about 304 px.\n  - It stays one line, so the line count is unchanged.\n- **lt14 (legend for the red dashed arrow).** \"Findings back to fix\" becomes \"Rework before cap\". The legend is shared by e64 (findings), e65 (defects) and e66 (failed checks), so this one change qualifies all three implementer-bound arrows.\n  - The guide has the orchestrator fix every in-contract blocker at the cap, not only review findings.\n  - Estimated width is about 92 px in a 120 px cell; the old text was about 94 px.\n- **Unchanged:** the e64/e65/e66 labels, b45 (exact-head batch sign-off), b39 (merge after review, QA, green CI and any sign-off), all gates, QA and CI.\n\n**`docs/diagrams/README.md`, diagram-06 section only**\n\n- **Image alt text:** notes that red arrows go to the implementer before the standing three-scan cap, and that at the cap the orchestrator fixes and reviews.\n- **Reading note:** qualifies the red arrows as pre-cap and states the standing cap. That covers how scans are counted (reviews, applicable final audits and any batch sign-off; no reset on a new head or reviewer) and the at-cap route:\n  - no fourth scan\n  - the orchestrator fixes and reviews\n  - independent QA and required CI must still pass\n  - findings stay recorded\n  - no gate is waived and no human approval is added\n\n  It also points to the routing panel for the cap.\n- **\"Update it when\":** adds \"the review cap\", because the cap is no longer covered by \"the batch sign-off rule\".\n\n## Text-edit specification\n\n```json\n{\n  \"edits\": [\n    {\n      \"path\": \"docs/diagrams/06-aidlc-delivery.drawio.svg\",\n      \"old\": \"Findings back to fix\",\n      \"new\": \"Rework before cap\",\n      \"expected_count\": 3\n    },\n    {\n      \"path\": \"docs/diagrams/06-aidlc-delivery.drawio.svg\",\n      \"old\": \"Batch rule in current docs/delivery/ registers: \u2264 3 scans per PR\",\n      \"new\": \"Every PR: \u2264 3 review scans; at cap the orchestrator fixes and reviews\",\n      \"expected_count\": 3\n    },\n    {\n      \"path\": \"docs/diagrams/README.md\",\n      \"old\": \"red dashed arrows return findings to the implementer;\",\n      \"new\": \"red dashed arrows return findings to the implementer before the standing three-scan review cap, and at the cap the orchestrator fixes and reviews;\",\n      \"expected_count\": 1\n    },\n    {\n      \"path\": \"docs/diagrams/README.md\",\n      \"old\": \"Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers.\",\n      \"new\": \"Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request before the review cap. The cap is a standing rule: opposite-family reviews, applicable final audits and any batch sign-off total at most three scans per pull request, and a new head or reviewer never resets the count. At the cap there is no fourth scan: the orchestrator fixes and reviews in-contract blockers itself, independent QA and the required CI on the current head must still pass, and every finding stays recorded; the cap waives no gate and adds no pre-merge human approval. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers with the review cap.\",\n      \"expected_count\": 1\n    },\n    {\n      \"path\": \"docs/diagrams/README.md\",\n      \"old\": \"model tier, CI job or the batch sign-off rule changes, or a role takes on a different step.\",\n      \"new\": \"model tier, CI job, the review cap or the batch sign-off rule changes, or a role takes on a different step.\",\n      \"expected_count\": 1\n    }\n  ],\n  \"validation_not_run\": [\n    \"Exact occurrence counts for each old string against the files at the stated SHA-256 values. The counts were derived by reading the supplied source; the SVG counts assume \u2264 is stored as a literal UTF-8 character in the content attribute, the foreignObject div and the fallback tspan, as shown.\",\n    \"XML well-formedness of the SVG and of the decoded embedded mxGraphModel after replacement.\",\n    \"Opening the edited file in draw.io and visually checking that the b71 last line and the lt14 legend label each stay on one line at GitHub display size. Widths were estimated from Helvetica metrics only.\",\n    \"pnpm check:diagrams\",\n    \"pnpm format:check (README.md prose stays on single unwrapped lines)\",\n    \"Any docs link checks (no links added or changed)\"\n  ],\n  \"scope_concerns\": [\n    \"The subtitle cell t2 still reads 'As of 2026-11-28 \u00b7 main fed1af3'. The README edit procedure asks for the 'As of' line to be updated after an edit, but the correct reference for an uncommitted branch change is not known, so it is left for the coordinator to set or leave.\",\n    \"The at-cap route is shown in text (routing panel line, legend and reading note), not as an arrow into the Orchestrator lane, because a new edge would change geometry. The red arrows still end at the Implementer box and are qualified as pre-cap by the legend.\",\n    \"Edge labels e64/e65/e66 are unchanged. A per-arrow 'before cap' label would cover the rounded corner of e65 next to its label and collide with the e58 and e65 vertical lines at e66's label, so the shared legend carries the qualifier instead.\",\n    \"The docs/15-issue-workflow.md image alt text is unchanged. It does not describe where findings are routed, so it does not contradict the capped route, and that file is outside this follow-up's allowed scope.\",\n    \"These edits do not settle the pending owner approval of every diagram under #624, or any layout, vision or mascot review.\"\n  ]\n}\n```",
+    "ttft_ms": 292306,
+    "type": "result",
+    "duration_ms": 310507,
+    "uuid": "971812e1-64a8-4089-b2a8-08ff79ec3219",
+    "ttft_stream_ms": 919,
+    "time_to_request_ms": 175,
+    "first_content_frame_ms": 919,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 34937,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 84546,
+        "webSearchRequests": 0,
+        "costUSD": 1.3754582,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 32641,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 84546,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796009710.9689596
+}

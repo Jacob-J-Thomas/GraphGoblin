@@ -102,7 +102,7 @@ reclamation after PID reuse and shared launcher/API ownership checks.
 
 [ADR-0082 - Per-user macOS Finder and Dock launcher](ADR-0082-macos-finder-dock-launcher.md) records saved native runtime inputs, detached lifetime, conservative admission, AppKit presentation, receipt-bound atomic installation and the shared managed-log writer (#456).
 
-[ADR-0083 - Native Swift coverage for the macOS launcher](ADR-0083-swift-native-coverage.md) sets the 90% line and region policy with explicit branch-outcome tests, preserves the V8 gates, and records the complete historical hosted verification on CI13 (#456).
+[ADR-0083 - Native Swift coverage for the macOS launcher](ADR-0083-swift-native-coverage.md) sets the 90% line and region policy, preserves the V8 gates, and records the complete historical hosted verification on CI13 (#456). The owner's 2026-11-27 rework (#642) removed the original approval's separate requirement for explicit branch-outcome tests; ordinary tests must still establish real outcomes and invariants.
 
 [ADR-0084 - Independent CI lanes behind a fail-closed Gates check](ADR-0084-independent-ci-lanes-behind-gates.md) runs repository checks and serial coverage as independent jobs behind the always-evaluated `Gates` aggregate, which passes only when both succeed (#488).
 

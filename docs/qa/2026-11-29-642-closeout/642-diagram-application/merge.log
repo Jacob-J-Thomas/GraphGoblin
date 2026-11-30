@@ -1,0 +1,223 @@
+Merge made by the 'ort' strategy.
+ apps/web/e2e/routing-toolbar.spec.ts               |  146 +-
+ docs/delivery/2026-11-29-741-routing-gate.md       |   45 +
+ docs/qa/2026-11-29-741-routing-gate/.gitattributes |    2 +
+ docs/qa/2026-11-29-741-routing-gate/README.md      |   62 +
+ .../author-browser-receipt.json                    |  307 +
+ .../author-browser-results.json                    |  451 ++
+ .../2026-11-29-741-routing-gate/author-browser.log |   15 +
+ .../2026-11-29-741-routing-gate/author-build.log   |   80 +
+ .../author-diff-check.log                          |    0
+ .../author-evidence.json                           | 1289 ++++
+ .../2026-11-29-741-routing-gate/author-format.log  |    2 +
+ .../author-full-artifact-manifest.json             |  327 +
+ .../2026-11-29-741-routing-gate/author-install.log |   44 +
+ .../qa/2026-11-29-741-routing-gate/author-lint.log |   13 +
+ .../author-report.md.txt                           |   20 +
+ .../author-run-focused.py                          |   55 +
+ .../author-static-receipt.json                     |    7 +
+ .../author-typecheck.log                           |    1 +
+ .../independent/build/receipt.json                 |  337 +
+ .../independent/build/run.log                      |   87 +
+ .../independent/checkout.log                       |    1 +
+ .../independent/final-receipt.json                 |  171 +
+ .../independent/focused/receipt.json               |  310 +
+ .../independent/focused/results.json               |  402 ++
+ .../independent/focused/run.log                    |   15 +
+ .../focused/test-results/.last-run.json            |    4 +
+ .../coarse-dark-acceptance.png                     |  Bin 0 -> 110920 bytes
+ .../coarse-dark-collapsed-panels-fit.png           |  Bin 0 -> 110944 bytes
+ .../coarse-dark-default-fit.png                    |  Bin 0 -> 134509 bytes
+ .../coarse-dark-opening.png                        |  Bin 0 -> 133466 bytes
+ .../coarse-dark-zoom.png                           |  Bin 0 -> 108994 bytes
+ .../geometry.json                                  |  182 +
+ .../geometry.json                                  |   38 +
+ .../shared-id.png                                  |  Bin 0 -> 150688 bytes
+ .../geometry.json                                  |   74 +
+ .../reset-held-after.png                           |  Bin 0 -> 144847 bytes
+ .../reset-held-before.png                          |  Bin 0 -> 144003 bytes
+ .../desktop-dark-acceptance.png                    |  Bin 0 -> 138081 bytes
+ .../desktop-dark-collapsed-panels-fit.png          |  Bin 0 -> 138071 bytes
+ .../desktop-dark-default-fit.png                   |  Bin 0 -> 197091 bytes
+ .../desktop-dark-label-off-pane.png                |  Bin 0 -> 132414 bytes
+ .../desktop-dark-opening.png                       |  Bin 0 -> 197463 bytes
+ .../desktop-dark-ordinary-pan.png                  |  Bin 0 -> 138779 bytes
+ .../desktop-dark-zoom.png                          |  Bin 0 -> 130552 bytes
+ .../geometry.json                                  |  254 +
+ .../desktop-light-acceptance.png                   |  Bin 0 -> 143460 bytes
+ .../desktop-light-collapsed-panels-fit.png         |  Bin 0 -> 143405 bytes
+ .../desktop-light-default-fit.png                  |  Bin 0 -> 197236 bytes
+ .../desktop-light-label-off-pane.png               |  Bin 0 -> 137370 bytes
+ .../desktop-light-opening.png                      |  Bin 0 -> 197409 bytes
+ .../desktop-light-ordinary-pan.png                 |  Bin 0 -> 144100 bytes
+ .../desktop-light-zoom.png                         |  Bin 0 -> 141178 bytes
+ .../geometry.json                                  |  254 +
+ .../geometry.json                                  |  146 +
+ .../narrow320-light-crossing.png                   |  Bin 0 -> 43770 bytes
+ .../narrow320-light-opening.png                    |  Bin 0 -> 41820 bytes
+ .../narrow320-light-room-above.png                 |  Bin 0 -> 42568 bytes
+ .../narrow320-light-room-below.png                 |  Bin 0 -> 41748 bytes
+ .../geometry.json                                  |  146 +
+ .../narrow320-dark-crossing.png                    |  Bin 0 -> 44087 bytes
+ .../narrow320-dark-opening.png                     |  Bin 0 -> 41853 bytes
+ .../narrow320-dark-room-above.png                  |  Bin 0 -> 42493 bytes
+ .../narrow320-dark-room-below.png                  |  Bin 0 -> 41778 bytes
+ .../geometry.json                                  |   74 +
+ .../narrow-light-fit.png                           |  Bin 0 -> 82321 bytes
+ .../narrow-light-opening.png                       |  Bin 0 -> 47752 bytes
+ .../independent/install/receipt.json               |   62 +
+ .../independent/install/run.log                    |   43 +
+ .../independent/intake-snapshots.json              |  235 +
+ .../independent/manifest.json                      |  421 ++
+ .../artificial-off-pane.png                        |  Bin 0 -> 39762 bytes
+ .../artificial-overlay.png                         |  Bin 0 -> 38930 bytes
+ .../dark-above.png                                 |  Bin 0 -> 42257 bytes
+ .../dark-below.png                                 |  Bin 0 -> 41556 bytes
+ .../dark-f2-accepted.png                           |  Bin 0 -> 43677 bytes
+ .../dark-f2-before-pan.png                         |  Bin 0 -> 46398 bytes
+ .../dark-natural.png                               |  Bin 0 -> 42711 bytes
+ .../light-above.png                                |  Bin 0 -> 41922 bytes
+ .../light-below.png                                |  Bin 0 -> 41137 bytes
+ .../light-f2-accepted.png                          |  Bin 0 -> 43077 bytes
+ .../light-f2-before-pan.png                        |  Bin 0 -> 45677 bytes
+ .../light-natural.png                              |  Bin 0 -> 42085 bytes
+ .../observations.json                              | 7404 ++++++++++++++++++++
+ .../observer-module-loader-recovery-1/receipt.json |  214 +
+ .../restored-after-artificial-controls.png         |  Bin 0 -> 41137 bytes
+ .../observer-module-loader-recovery-1/run.log      |   18 +
+ .../observer-module-loader-recovery-1/server.log   |    2 +
+ .../independent/observer-recovery-delta.md         |    5 +
+ .../independent/observer/public-observer.cjs.txt   |  192 +
+ .../independent/observer/receipt.json              |  142 +
+ .../independent/observer/run-stage.py.txt          |   88 +
+ .../independent/observer/run.log                   |   19 +
+ .../independent/preserved-input-bindings.json      |   32 +
+ .../independent/protocol.md                        |   13 +
+ .../independent/provision.log                      |    2 +
+ .../independent/public-observer.cjs                |  194 +
+ .../independent/qa-report.md.txt                   |   48 +
+ .../independent/run-stage.py                       |   90 +
+ .../independent/seal.py                            |   66 +
+ .../packet-manifest.json                           |  559 ++
+ .../prepublication-check.log                       |  106 +
+ .../previous-diagnosis.json                        |  347 +
+ .../previous-diagnosis.md.txt                      |   37 +
+ .../previous-disposition.json                      |   16 +
+ .../review-1/dispositions.json                     |   33 +
+ .../review-1/events.jsonl                          |  201 +
+ .../review-1/manifest.json                         |   31 +
+ .../review-1/request.json                          |   40 +
+ .../review-1/result.json                           |  127 +
+ .../review-1/review.md.txt                         |  109 +
+ .../review-1/stderr.log                            |    0
+ 111 files changed, 16211 insertions(+), 46 deletions(-)
+ create mode 100644 docs/delivery/2026-11-29-741-routing-gate.md
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/.gitattributes
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/README.md
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-browser-receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-browser-results.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-browser.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-build.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-diff-check.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-evidence.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-format.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-full-artifact-manifest.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-install.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-lint.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-report.md.txt
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-run-focused.py
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-static-receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/author-typecheck.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/build/receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/build/run.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/checkout.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/final-receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/results.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/run.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/.last-run.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-coarse-poi-d4e3e-ndo-restores-the-draft-479--chromium/coarse-dark-acceptance.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-coarse-poi-d4e3e-ndo-restores-the-draft-479--chromium/coarse-dark-collapsed-panels-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-coarse-poi-d4e3e-ndo-restores-the-draft-479--chromium/coarse-dark-default-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-coarse-poi-d4e3e-ndo-restores-the-draft-479--chromium/coarse-dark-opening.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-coarse-poi-d4e3e-ndo-restores-the-draft-479--chromium/coarse-dark-zoom.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-coarse-poi-d4e3e-ndo-restores-the-draft-479--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-1d1a2-on-changes-nothing-479-481--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-1d1a2-on-changes-nothing-479-481--chromium/shared-id.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-77ac5-s-the-manual-route-479-207--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-77ac5-s-the-manual-route-479-207--chromium/reset-held-after.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-77ac5-s-the-manual-route-479-207--chromium/reset-held-before.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-acceptance.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-collapsed-panels-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-default-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-label-off-pane.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-opening.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-ordinary-pan.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/desktop-dark-zoom.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ad0e9-ndo-restores-the-draft-479--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-acceptance.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-collapsed-panels-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-default-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-label-off-pane.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-opening.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-ordinary-pan.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/desktop-light-zoom.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-desktop-12-ee3ee-ndo-restores-the-draft-479--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-a30bf-t-and-hittable-479-604-741--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-a30bf-t-and-hittable-479-604-741--chromium/narrow320-light-crossing.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-a30bf-t-and-hittable-479-604-741--chromium/narrow320-light-opening.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-a30bf-t-and-hittable-479-604-741--chromium/narrow320-light-room-above.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-a30bf-t-and-hittable-479-604-741--chromium/narrow320-light-room-below.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-f9381-t-and-hittable-479-604-741--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-f9381-t-and-hittable-479-604-741--chromium/narrow320-dark-crossing.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-f9381-t-and-hittable-479-604-741--chromium/narrow320-dark-opening.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-f9381-t-and-hittable-479-604-741--chromium/narrow320-dark-room-above.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-320-f9381-t-and-hittable-479-604-741--chromium/narrow320-dark-room-below.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-390-74242--and-one-Undo-restores-479--chromium/geometry.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-390-74242--and-one-Undo-restores-479--chromium/narrow-light-fit.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/focused/test-results/routing-toolbar-narrow-390-74242--and-one-Undo-restores-479--chromium/narrow-light-opening.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/install/receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/install/run.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/intake-snapshots.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/manifest.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/artificial-off-pane.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/artificial-overlay.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/dark-above.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/dark-below.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/dark-f2-accepted.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/dark-f2-before-pan.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/dark-natural.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/light-above.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/light-below.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/light-f2-accepted.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/light-f2-before-pan.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/light-natural.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/observations.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/restored-after-artificial-controls.png
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/run.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-module-loader-recovery-1/server.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer-recovery-delta.md
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer/public-observer.cjs.txt
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer/receipt.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer/run-stage.py.txt
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/observer/run.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/preserved-input-bindings.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/protocol.md
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/provision.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/public-observer.cjs
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/qa-report.md.txt
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/run-stage.py
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/independent/seal.py
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/packet-manifest.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/prepublication-check.log
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/previous-diagnosis.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/previous-diagnosis.md.txt
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/previous-disposition.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/dispositions.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/events.jsonl
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/manifest.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/request.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/result.json
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/review.md.txt
+ create mode 100644 docs/qa/2026-11-29-741-routing-gate/review-1/stderr.log

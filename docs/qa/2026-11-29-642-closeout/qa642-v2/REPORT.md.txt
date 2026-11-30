@@ -1,0 +1,46 @@
+# Independent bounded QA recheck — GraphGoblin #642
+
+Verdict: PASS for candidate b68c7a10bc066da72c26b53f718a3680dd12c079 against target c910c30f1cc91b7c52915bc4c25d9e45d4853fa4, under the original frozen plan.
+
+QA agent: /root/qa_642, assigned GPT-6.1 Sol xhigh, separate from the implementer and formal reviewer. This is independent behavior/documentation QA, not a formal review scan, owner acceptance, signed merge approval, current-target CI or deployment evidence.
+
+## Exact source and evidence binding
+
+- Detached QA checkout: G:/ggq/gg-642-qa/GraphGoblin; no author checkout modification.
+- Candidate tree: 5b5cffefe0bb78d9a3457e17d56b24cc60e4486c.
+- Candidate parent and prior QA head: 4ed25bca3b87305b04b294fb2ca4408eca6f1204.
+- Frozen plan SHA-256 remains 11c420efbc550c16734bbe6d4af0187eb91725071fc534875b9c8048da326e30.
+- Original FAIL report SHA-256 remains 37536fee20159100b97993de2cfd60fde5b36f0c189597fcc8fc6606ec6b3d67. Original manifest SHA-256 remains 979492a90c9f8a093bbcc3210db9506b2f327a7d1d6f66e66b4f4d6490d872ea. Every one of its 27 listed artifacts was rehashed and matches; the original packet was not edited.
+- Exact old-to-new Git diff changes only docs/10-testing-and-quality.md, within the current Native Swift coverage policy paragraph. The prior six changed paths have identical Git blob IDs and SHA-256 content hashes at both heads, including diagram06 and its README. Full target-to-candidate scope is the seven necessary documentation files; no runtime, test, coverage configuration, dependency, CI, source-denominator or unrelated change.
+- source-binding.json, correction.diff.txt and original-evidence-preservation.json preserve the exact source/extent and original-artifact checks. The QA checkout remained clean.
+
+## Q642-1 correction and criterion 4 replay
+
+PASS. docs/10-testing-and-quality.md:278-284 now agrees with ADR-0083:5 and AGENTS.md:27. It states at least 90% line and 90% region coverage over complete production source, explicitly attributes the removal of the separate branch-outcome-test requirement to the owner's 2026-11-27 rework (#642), and retains the fact that LLVM has no branch denominator and this policy has no numeric Swift branch percentage. It explicitly preserves ordinary tests of real outcomes/invariants, native acceptance and the separate V8 policy.
+
+Positive policy scenario: complete source must still meet both native numerical thresholds and normal acceptance must still establish real behavior. Negative scenarios: the amendment cannot add a numerical Swift branch gate, lower either threshold, excuse an unmapped source/entry point, remove ordinary invariant testing, replace V8 thresholds or claim native/owner acceptance. The correction does none of these. The following paragraph's complete 25-source/six-target/object/entry inventory and no-exclusion rules are unchanged, as are partial CI03, failed CI12, passing CI13 and later native/owner-observation distinctions. No historical artifact is rewritten.
+
+The original negative verdict at 4ed25bca is retained as historical evidence; this PASS is newly bound to the corrected immutable head above.
+
+## Remaining frozen criteria
+
+Criteria 1, 2, 3, 5 and 6 remain PASS based on direct byte-preservation verification of all previously tested content and the bounded doc10 correction:
+
+- Owner-approved scope and traceability: the sole added seventh path is the necessary current-policy synchronization identified by Q642-1. No broader feature, architecture, runtime or owner-scope choice is introduced.
+- Review/gates: standing three-scan cap, non-resetting count, at-cap finite orchestration, finding retention, independent QA, required CI, existing sign-off/plan/merge authority and separate human closure remain unchanged. The original scope-interpretation addendum still distinguishes this batch's fresh Astra MAX exact-head/current-target overlay from global future-PR routing. No gate is weakened by doc10.
+- Register purpose/history: the architectural/product-trade-off rule, substantive test/layer/dependency/CI examples, process-record placement and preserved historical authorizations are unchanged.
+- Presumed UI and agent-first framing: all five shared conventions, accessibility and pending owner-review boundaries, management UI/MCP guidance and Goblin's full consumer/power-user scope are unchanged.
+- Diagram: exact committed SVG blob, embedded-model and visible-label bytes are unchanged from the independently analyzed/rendered prior candidate. Original evidence establishes the three intended label-value changes, unchanged 74-cell geometry/style/endpoints/model attributes, identical 36 paths and 54/54 editable-visible label agreement. No rerender was needed or performed for unchanged bytes. Agent visual QA does not complete owner diagram approval.
+
+## Bounded checks and limits
+
+- Node v22.23.4 selected.
+- pnpm.cmd exec prettier --check docs/10-testing-and-quality.md — PASS.
+- git diff --check 4ed25bca b68c7a10b — PASS, exit 0.
+- git diff --check c910c30f b68c7a10b — PASS, exit 0.
+- Independent object-content/extent/original-evidence preservation script — PASS; all six previous blobs and all 27 original artifacts match.
+- Original generated-doc, diagram-open/link and five-touched-Markdown formatting checks remain applicable because their inputs/content are unchanged except doc10, which has its own formatting check. No schema, route, generated-reference, diagram or check implementation changed; no repeat of those unchanged checks or full application tests was necessary.
+
+The original QA harness's first cp1252 diagnostic-print failure exists only in the tool transcript, with no separate local raw failure log. The later successful UTF-8 run overwrote analysis files and produced the saved success log. original-console-output-limit.md.txt records that exact limitation without reconstructing missing evidence or altering the original sealed packet. It does not undermine the successful analysis or candidate result.
+
+No browser/GitHub render, microphone/native platform qualification, owner app/store, ports 4747/4748, publication, provider inference, paid usage, merge or deployment was performed. This report does not revalidate author-provider provenance, signed merge authority or external current-target CI. Owner layout/diagram/visual/mascot reviews and any required human acceptance remain pending under their existing ownership and tracking. A later head or target requires appropriate new source binding and validation.

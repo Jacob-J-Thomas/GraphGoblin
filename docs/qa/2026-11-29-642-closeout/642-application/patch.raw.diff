@@ -1,0 +1,97 @@
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -2,6 +2,8 @@
+ 
+ GraphGoblin is a pnpm + Turborepo monorepo in TypeScript. Read `docs/README.md` first; `docs/12-implementation-plan.md` says what is being built now and `docs/decisions/` records settled decisions.
+ 
++GraphGoblin is a tool built for agents, with human observability in mind. It lets agents automate their own processes so they are easily and cheaply repeatable, and easy to inspect and modify. The recommended way to build a loop is to expose GraphGoblin as an MCP server (`apps/mcp`) and ask an agent to create it; the GraphGoblin management UI mostly exists for observability and small changes. This framing is about authoring and running loops: Goblin clients keep their separate, settled scope as full consumer and power-user apps.
++
+ `docs/diagrams/README.md` indexes one-page draw.io diagrams of the system and what it talks to, the layers and how they communicate, run execution, the harness integrations, installation and launch, and the delivery flow.
+ 
+ ## Layout
+@@ -22,14 +24,15 @@
+ 
+ - `tooling` participates in the shared Vitest V8 coverage gate and the Turbo lint pipeline; its independent built-app acceptance suites remain separate.
+ - Every package must keep unit-test coverage at or above 90% of lines and branches. `pnpm test:coverage` fails otherwise. Do not lower thresholds or add exclusions beyond generated code.
+-- Native Swift coverage for the macOS launcher follows ADR-0083: at least 90% line and region coverage, plus explicit behavior tests of branch outcomes. The collector/check runs as `pnpm test:macos-coverage` in the macOS CI job. It must account for every production source and executable entry; a partial report or a result below either threshold is not a passing gate. Keep unmapped production sources visible and leave the V8 policy above unchanged. Current execution evidence is recorded under `docs/qa/2026-11-16-macos-launcher/`.
++- Native Swift coverage for the macOS launcher follows ADR-0083: at least 90% line and region coverage. The collector/check runs as `pnpm test:macos-coverage` in the macOS CI job. It must account for every production source and executable entry; a partial report or a result below either threshold is not a passing gate. Keep unmapped production sources visible and leave the V8 policy above unchanged. Current execution evidence is recorded under `docs/qa/2026-11-16-macos-launcher/`.
+ - `pnpm typecheck` runs `tsc -b tsconfig.build.json && tsc -p tsconfig.json` in every TypeScript package (the web app runs `tsc -p tsconfig.json --noEmit`), so test files and fixtures are type-checked too; fix their types rather than casting to `any`. `tooling` is JavaScript: it has lint and coverage, not a typecheck task.
+ - Tests, lint, and typechecking need no prior build in the TypeScript packages: each lists a `development` export condition pointing at its TypeScript source, which TypeScript, Vitest, and ESLint resolve. Node at runtime loads `dist/`, so run `pnpm build` before starting an app. A new TypeScript workspace package must follow the same export-map shape. `tooling` tests drive the built API and web app: Turbo builds them first, and a direct package test needs `pnpm build` first.
+ - API subprocess tests build the API first through Turbo's `test` and `test:coverage` task dependencies.
+ - Only permissive licences (MIT, Apache-2.0, BSD, ISC). `pnpm check:licenses` enforces the allowlist in `tooling/license-allowlist.json`; add a line to `docs/research/licenses.md` for every new dependency.
+ - Relative imports use explicit `.js` extensions (NodeNext). Zod 4: use `.prefault({})` for object defaults whose fields have defaults.
+ - Keep docs in sync: a behaviour change updates the relevant numbered doc; a decision change adds an ADR.
+ - Keep the diagrams in sync too. A change to how the layers communicate (a new app or package, a changed dependency direction, a new protocol, transport or process boundary) updates `docs/diagrams/02-layers.drawio.svg` in the same pull request, and a change that alters what another diagram shows updates that diagram (each diagram's section in `docs/diagrams/README.md` says when). Diagrams are drawn by hand in draw.io, not generated. `pnpm check:diagrams` checks that every diagram opens and is linked from a doc, not that it is accurate.
++- UI work follows the presumed shared UI conventions in `docs/09-frontend-and-pwa.md` (see "Shared UI conventions"): less visual noise as a fundamental principle; hide controls that can do nothing, but keep the reason where it tells the user what to do; one standard notice from the component library, with an × on the right, report notices that clear themselves, decision notices that stay until answered, and closing that never changes the text; real modal confirmations; and standardize in the library, never patching one-offs. They are approved conventions for new and changed UI, not a claim that the current UI already follows them; they settle no pending layout, visual or mascot review and never set aside an accessibility need.
+ - Clean design over backward compatibility, until the owner says otherwise (2026-10-04): the product is not released and has no production users. Do not build compatibility schemas, deprecated input paths, tolerant parsing of old data shapes, or dual code paths. Change the contract to its clean shape. A schema change within the current format is an ordinary Drizzle migration that keeps existing data; Drizzle migrations are for schema changes only. Stored content that a change makes invalid is never rewritten by migration code: the CHANGELOG upgrade note says which stored values to correct and how (for example the SQL), and the orchestrator corrects the owner's store by hand (ADR-0062). A change of the stored, export or device-draft format moves the current format and refuses older data clearly, with no converter, and the owner resets with `--reset` (ADR-0042); say so, and what exports or clients must change, in the CHANGELOG upgrade notes.
+ - Before picking up a GitHub issue, read `docs/15-issue-workflow.md` for its gate, routing, and delivery rules.
+ - Commits carry no assistant attribution of any kind.
+diff --git a/docs/09-frontend-and-pwa.md b/docs/09-frontend-and-pwa.md
+--- a/docs/09-frontend-and-pwa.md
++++ b/docs/09-frontend-and-pwa.md
+@@ -58,6 +58,16 @@
+ retry metadata, safe pinned configuration and run links; acknowledgement does not imply run
+ creation or deduplication of unkeyed repeats. Its per-delivery **Webhook configuration** disclosure
+ shows authentication recipe, secret names, body/extraction/key settings or unavailable history.
++
++## Shared UI conventions (presumed design, #642)
++
++The owner approved these conventions as the presumed design for GraphGoblin's web UI and its shared component library. They guide new and changed UI; they do not claim that every current screen already follows them. The other sections of this document describe current behaviour, and a screen that differs changes through its own issue. Pending owner reviews of layout, visual details and the mascot stay held: these conventions choose no styling details and never set aside an accessibility need, such as keyboard reach, focus, accessible names, announcements or touch targets.
++
++- **Less visual noise** is a fundamental principle.
++- **Hide controls that can do nothing.** A control that cannot act in the current state is not shown. Where the reason it cannot act tells the user what to do, that reason stays visible.
++- **One standard notice**, from the component library, closed by an × on the right. A notice that reports clears itself; a notice that asks for a decision stays until it is answered; closing a notice never changes its text.
++- **Real modal confirmations.** A confirmation is a genuine modal dialog, as `components/ui/confirm-action.tsx` already is for deletions and revocations.
++- **Standardize in the library.** What more than one screen needs is built or fixed once in `components/ui/`, never patched as a one-off.
+ 
+ ## Screens (Decided list, Draft details)
+ 
+diff --git a/docs/15-issue-workflow.md b/docs/15-issue-workflow.md
+--- a/docs/15-issue-workflow.md
++++ b/docs/15-issue-workflow.md
+@@ -72,3 +72,15 @@
+ An issue is picked up according to its gate label. The implementer named by its `impl:` label works in an isolated branch. The reviewer named by its `review:` label reviews the diff and comes from the opposite model family. A QA agent tests according to the `qa:` label and records results in the PR and the issue. `human-in-the-loop` issues additionally get human QA of the merged build, tracked as described above. `needs-plan-approval` issues get a human-approved plan before implementation. When a human QA step is required before an issue closes (by the label, or by the owner in a comment on the issue), its pull requests reference it as "Part of" rather than "Closes", the pipeline never closes it, and the human who exercised the merged build closes it with a comment saying what was checked.
+ 
+ The label names and this process are specific to this repository and are not used by the product's template loops, which users run against their own repositories with their own configurable trigger label and role models (tracked in [the AIDLC template loops epic on GitHub](https://github.com/Jacob-J-Thomas/GraphGoblin/issues?q=is%3Aissue%20label%3Atype%3Aepic%20label%3Aarea%3Atemplates)).
++
++### Capped review route
++
++Owner-confirmed standing rule (T9): formal adversarial reviews by the opposite model family, together with any applicable final audits, total at most three per pull request. A new head commit or a different reviewer never resets the count. A batch sign-off review counts within the same cap; the batch's register under `docs/delivery/` records what its sign-off requires.
++
++At the cap there is no fourth scan. The delivery orchestrator fixes and reviews in-contract blockers itself, independent behaviour QA and the required CI on the current head must pass, and every finding and its disposition stays recorded; the pull request then merges under its existing authority. The cap waives no known blocker, approval, sign-off or plan gate and adds no new pre-merge human approval.
++
++QA is not a review scan and sits outside the cap: after a fix it rechecks what the fix could change. Being outside the cap never justifies blind retries, and original evidence is never changed.
++
++## Decision registers
++
++Decision registers record architecture and product trade-offs only, never process choices. Record architecture trade-offs there far more often: test architecture and strategy, layer boundaries and how layers communicate, dependencies, and CI design, wherever a choice has genuine alternatives and consequences. Process choices, such as review routing, the review cap, sign-off overlays and QA procedure, belong in this workflow guide or in delivery records under `docs/delivery/`. Owner decisions and process records already in a register stay as historical records, and the standing gates they authorize remain in force.
+diff --git a/docs/decisions/ADR-0083-swift-native-coverage.md b/docs/decisions/ADR-0083-swift-native-coverage.md
+--- a/docs/decisions/ADR-0083-swift-native-coverage.md
++++ b/docs/decisions/ADR-0083-swift-native-coverage.md
+@@ -2,6 +2,7 @@
+ 
+ Date: 2026-11-16. Status: Accepted policy; complete hosted measurement and threshold enforcement verified.
+ Approved by the owner in the [#456 coverage and shutdown decision](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/456#issuecomment-6935644999).
++Amended by the owner's rework of 2026-11-27 (#642): the separate requirement for explicit behavior tests of branch outcomes is removed; the 90% line and region thresholds, the complete production-source denominator and ordinary acceptance testing are unchanged.
+ 
+ ## Context
+ 
+@@ -20,9 +21,6 @@
+ 
+ - Require at least 90% line coverage and at least 90% region coverage over the verified union of
+   production source across all six Swift targets.
+-- Require explicit behavior tests of branch outcomes, including readiness, refusal, cancellation,
+-  and shutdown decisions. The LLVM export provides no branch denominator, so the policy does not
+-  set a numeric branch threshold.
+ - Use the full roster of 25 production source files. Verify source paths against the compiled
+   objects and each executable entry point before combining counters across targets. Stop on any
+   missing or unmapped production source or entry point; do not exclude it from the denominator.
+@@ -56,5 +54,5 @@
+ ## Consequences
+ 
+ The native coverage report will account for all six production targets and their entry points.
+-Swift's line and region thresholds supplement explicit outcome tests; they do not replace the
+-existing V8 gates or native installer, gateway, and presentation acceptance.
++Swift's line and region thresholds do not replace the existing V8 gates or native installer,
++gateway, and presentation acceptance.
