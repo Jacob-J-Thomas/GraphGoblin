@@ -14,4 +14,8 @@ Source commit `4701f550e638a691e8ac14a26249204e903d29a7` changed only those two 
 
 The initial integration formatting attempt failed because it passed `.gitattributes` to Prettier, which has no parser for that file. The [original failure](independent/author/615-integration-format.log), [corrected Markdown formatting output](independent/author/615-integration-format-markdown.log), and [generated-doc check](independent/author/615-integration-check-docs.log) are retained. No product source changed in this evidence update.
 
-Full current-head CI, opposite-family review, the #619 exact-target audit, merge, owner acceptance, and deployment remain separate gates. The 26-case fake HTTP result and focused four-case browser rerun do not substitute for those gates.
+## Local integration with main
+
+After evidence commit `eea7eb38ed256691c0930049710ef1fbc7b6e22b`, `origin/main` was fetched at `a69e094b65177c14817f9438fb38196a927c713c` and merged locally as `c543cd83084b7e9b4802e8b5d525496bddb91afe`. The merge parents are the evidence commit and that main target. The merge tree is identical to the pre-merge tree (`49d82f545c9cb1c251827004d5328bd06017b2bf`); both the full-tree diff and the `apps`, `packages`, and `tooling` diff are empty. [Integration receipt](integration.json) records the target, parents, and checks.
+
+`pnpm check:qa --base origin/main` passed before the main merge, checking 114 QA paths. The existing generated-doc check passed on the identical tree before that ancestry-only merge. No build or tests were repeated after the merge; the coordinator owns the final pre-publication QA check. No source file or retained QA artifact changed in the merge. The branch remains local and unpushed; current-head CI, #615 review, PR merge, owner acceptance, and deployment remain separate gates. The 26-case fake HTTP result and focused four-case browser rerun do not substitute for those gates.

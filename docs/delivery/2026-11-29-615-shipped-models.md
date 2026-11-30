@@ -71,6 +71,13 @@ to the admitted `GPT-6.2 Sol` fresh seed. The focused dark/light viewport and co
 then passed 4/4, with scoped web typecheck, ESLint and Prettier passing. No product behavior changed.
 
 The earlier formatting failure was limited to passing `.gitattributes` to Prettier; scoped Markdown
-formatting and the generated-doc check passed afterward. Current-head CI and #619's exact-target
-audit remain coordinator-owned. This publication does not push or merge the branch and does not
-change owner acceptance, deployment or store state.
+formatting and the generated-doc check passed afterward. After evidence commit
+`eea7eb38ed256691c0930049710ef1fbc7b6e22b`, the fetched `origin/main` target
+`a69e094b65177c14817f9438fb38196a927c713c` was merged locally as
+`c543cd83084b7e9b4802e8b5d525496bddb91afe`, with parents `eea7eb38...` and `a69e094b...`.
+The merge tree equals the pre-merge tree; full-tree and `apps`/`packages`/`tooling` diffs are empty.
+The [integration receipt](../qa/2026-11-29-615-integration/integration.json) records the exact
+parents, target and result. No tests or builds were repeated after this ancestry-only merge. The
+coordinator owns the final pre-publication `check:qa`; current-head CI, #615 review, PR merge, owner
+acceptance, deployment and store state remain separate gates. No push or product-source change was
+made in this evidence integration.
