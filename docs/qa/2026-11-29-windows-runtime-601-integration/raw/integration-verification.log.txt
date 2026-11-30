@@ -1,0 +1,77 @@
+{
+  "verifiedAtUtc": "2026-11-30T04:57:08.926Z",
+  "source": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+  "metadataSuccessor": "c79f6531353186ec70fc5a0161b72d1c7d3ef11d",
+  "qaPublication": "72f7c464d60065666561d55cb3ac030eb2f55128",
+  "base": "c910c30f1cc91b7c52915bc4c25d9e45d4853fa4",
+  "incomingMain": "920cf13e136ca3b4232500a7962a3b060a59f872",
+  "onlyConflict": "CHANGELOG.md",
+  "conflictResolution": "Concatenate the exact #601 insertion and exact incoming #615 insertion above the unchanged base tail; no entry rewording.",
+  "exactChangelogInsertions": [
+    {
+      "issue": 601,
+      "sha256": "0608b66e5b8095fbe9ed0dbacde248ca0b99abdf4949219acc41cf44327eaac9",
+      "bytes": 522
+    },
+    {
+      "issue": 615,
+      "sha256": "2b617af265853373d737ddf6f46b56026a7f678bf5e23c807f0594b5e4a3875e",
+      "bytes": 957
+    }
+  ],
+  "preservedOwnBlobs": [
+    {
+      "path": "apps/api/src/data-dir-lock-wmi-exit.test.ts",
+      "blob": "6f0257b181e85ebb1c748498be4ecf1a6ef1f246",
+      "runtimeOrTest": true
+    },
+    {
+      "path": "apps/api/src/data-dir-lock.ts",
+      "blob": "6e873181edbbbb827683cca1ddef4ee5080fa3be",
+      "runtimeOrTest": true
+    },
+    {
+      "path": "apps/api/src/history-cleanup.test.ts",
+      "blob": "cc815bdd1a4fd2dfefebed9ac8b5a2fcef74deac",
+      "runtimeOrTest": true
+    },
+    {
+      "path": "docs/10-testing-and-quality.md",
+      "blob": "cc9aa0af1c8aba2dd3f303daffb8092f35c1b478",
+      "runtimeOrTest": false
+    },
+    {
+      "path": "docs/11-security-and-distribution.md",
+      "blob": "c15aa3a8b9c2a741872d44e53d9f610e2f3a12fd",
+      "runtimeOrTest": false
+    }
+  ],
+  "preservedArtifactTrees": [
+    {
+      "path": "docs/qa/2026-11-29-windows-runtime-601",
+      "historicalRef": "c79f6531353186ec70fc5a0161b72d1c7d3ef11d",
+      "exactTree": "d066bdb011200fad6816d48473efd691c32f8382"
+    },
+    {
+      "path": "docs/qa/2026-11-29-windows-runtime-601-independent",
+      "historicalRef": "72f7c464d60065666561d55cb3ac030eb2f55128",
+      "exactTree": "787dd26eff25be083d319c667afc20e6b9c92e58"
+    }
+  ],
+  "verifiedPackets": [
+    {
+      "packet": "docs/qa/2026-11-29-windows-runtime-601",
+      "entries": 42,
+      "manifestSha256": "60284d8d953bd20f2724206945df129f7da8649159d47858d35fb9f6a4c8371d"
+    },
+    {
+      "packet": "docs/qa/2026-11-29-windows-runtime-601-independent",
+      "entries": 70,
+      "manifestSha256": "460d64e23e8faaac4be1bba18170a419cce064545c850b69055513fb701b84a3"
+    }
+  ],
+  "verifiedOriginalQaCopies": 65,
+  "integrationIndexTree": "5e655173b5289cafd6b32caf60d1e7918b3a4c91",
+  "checksDeferred": "No runtime/native/test replay or formal scan. Packet/format/docs/diff checks only; root independently reruns check:qa before publication.",
+  "issue601": "Open: WMI/history implemented and independently QA-passed at unchanged source; libsql INCONCLUSIVE."
+}

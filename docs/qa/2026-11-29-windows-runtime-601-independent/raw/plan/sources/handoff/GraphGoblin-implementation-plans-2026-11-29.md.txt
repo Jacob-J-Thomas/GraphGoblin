@@ -1,0 +1,1415 @@
+# GraphGoblin implementation-plan packet — 2026-11-29
+
+This is the prepared implementation-plan packet. D1's qualification sequence, D2's gateway/local-default/explicit-cloud decision and #680's selected visual composition are owner-approved. D3–D5, specific synthesis dependency qualification and remaining issue-level plan gates stay pending; no blanket plan approval is implied. Read the delivery register and native GitHub prerequisites first.
+
+1. **D1 — Owner-approved sequence: qualify the PWA first.** Qualify the existing installed PWA against all accepted desktop listening, quiet sign-in, permission/mute restoration, recovery and quit requirements. This is now an owner decision, not a recommendation awaiting agreement. Preserve the existing interface if it qualifies. If a required capability fails, conduct an exhaustive, evidence-based alternatives review and bring the findings back to the owner before selecting a replacement. No automatic fallback or preferred successor is approved: a native companion, Tauri, Electron, supported browser-only remedies and other credible architectures must be assessed on evidence. Distinguish a reproducible capability gap from an application defect, configuration problem or inconclusive test. Do not weaken requirements or silently narrow platforms to claim a pass. The failure review must include comparable prototypes for viable finalists, native reliability evidence, footprint/CPU/memory/energy/latency, privacy/security and permissions, pairing/remote gateway behavior, UI reuse, installation/update/signing, licensing, maintenance/migration cost, rejected options and independent critique. GraphGoblin execution stays in the gateway; this decision concerns device-side client behavior. #720 remaining qualification now belongs to the active implementation chat by the latest owner correction. Continue from retained evidence, complete the qualification and prepare any required rigorous alternatives comparison there; material runtime/platform decisions return to the owner before selection or implementation. #721 retains its implementation-plan gate. No runtime cutover or qualification result is approved by agreement on this sequence.
+
+2. **D2 — Owner-approved gateway-generated speech.** Generate transient reply audio at the GraphGoblin gateway, using a qualified permissive local engine by default and cloud only if explicitly configured. Local means the gateway host, including for Goblins on other devices. Reuse the shared voice configuration; no automatic cloud or device-native substitution on failure. Text remains the durable answer and reply audio is discarded. #720 still qualifies the specific engine/model, complete synthesis pipeline, licenses, footprint and latency. This decision settles generation location, default and cloud opt-in; it does not approve an unqualified package or the remaining reply/audio-lifetime contract plan. Affects #681/#722.
+
+3. **D3 — Recovery when allowance cannot be checked without continuing a turn.** Prefer a supported non-spending provider check. Codex documents `account/rateLimits/read`; the reviewed Claude interface documents rate-limit events during sessions, but a suitable standalone check for the installed CLI still needs qualification. If none exists, recommend allowing at most one real continuation of the original unfinished inference per provider-reported reset window, with backoff and no dummy prompt, new session, provider switch or purchase. A rejection leaves the run waiting; a mere elapsed timestamp never marks the account restored or opens new admission. This is a proposed exception to the current strict restoration-evidence boundary and needs explicit owner agreement. The alternative is to keep that provider waiting until authoritative evidence or an explicit user-directed continuation is available. No automatic attempt for unknown reset time or credit-required status. [Codex app-server interface](https://learn.chatgpt.com/docs/app-server), [Claude Agent SDK events](https://code.claude.com/docs/en/agent-sdk/typescript). Affects #725/#726/#730.
+
+4. **D4 — Live histories in loop exports.** Recommend exporting definitions without provider transcripts, provider session IDs or live history bindings. An imported loop must deliberately bind a compatible existing history or start a new one; it must not accidentally resume private context from another installation. Same-harness model incompatibility stops clearly rather than silently forking or substituting a session. The existing #38 paired context walkthrough remains a prerequisite to final history-design approval; this recommendation does not claim that walkthrough happened. Affects #723–#729.
+
+5. **D5 — Context for scheduled work.** Recommend that each scheduled invocation receives the saved task instruction/inputs and whatever context its owning loop deliberately reads. Returning the result to the originating chat should not automatically resume that chat's live provider session or pull in every later conversation message. This keeps tasks repeatable while still allowing an explicitly authored loop to use selected history. The tradeoff is that conversational context needed by the task must be captured or deliberately referenced. All tasks still use the Goblin's one loop, and results still appear in the originating conversation. Affects #717/#719/#703; this does not reopen deferred #708.
+
+
+## #34 — [L02/B118] Distribution plan: installers, in-app setup wizard, supported platforms
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/34#issuecomment-7261020979)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Release packaging contract and qualification matrix**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Define a versioned release manifest consumed by #673, separating gateway bundle, desktop-client bundle and platform installer artifacts. Package the supported Node22 gateway runtime so consumers do not need a developer checkout/build toolchain.
+2. Keep normal signed Windows/macOS installers and Ubuntu .deb; choose packaging tools only after permissive license/toolchain qualification. Desktop client packaging follows approved D1 without changing the gateway runtime major.
+3. Publish an explicit minimum OS/CPU/browser matrix backed by current native evidence, including Ubuntu LTS GNOME. Inventory the actual Mac target with its owner; any narrowing of an already-promised platform or addition of an untested CPU family returns to the owner before claiming support.
+4. Define signing/notarization identity and release-secret boundaries, verified checksums, installation roots, enrollment/data separation, compatible upgrades/uninstall and client-only artifacts.
+5. Write ADR/docs and implement release-manifest validation/build contracts; platform package implementation is #36/#635/#737, setup #35/#39, client delivery #685. Final native release acceptance runs against published-equivalent artifacts after remaining features.
+
+### Acceptance and failure verification
+
+- Manifest target/version/digest/signature rejection, reproducible package inventory and no missing runtime/license notices.
+- Artifact acceptance matrix names real qualified versions and evidence; signing/notarization or unavailable native infrastructure remains an explicit release blocker, not a fabricated pass.
+
+### Decisions, data and delivery boundaries
+
+D1 runtime footprint. Exact supported matrix is evidence-dependent; any scope tradeoff returns to the owner.
+
+No release publishing, signing-secret provisioning, purchasing or owner installation is authorized by this planning step. Completion boundary: this bolt delivers the distribution ADR, qualified target/build contract, versioned release manifest and validation tests, plus the native artifact acceptance matrix. Actual package install/upgrade/uninstall evidence belongs to #36/#635/#737 and parent #327, so those children are not blocked waiting for their own future artifacts to close #34.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: none.
+
+## #35 — [L02/B121] Guided setup wizard: Jev key, Codex install and login detection, misconfiguration remediation
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/35#issuecomment-7261021214)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Integrated first-install setup with reusable Settings completion**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Store setup completion and service configuration in the same validated Settings service used later. The installer launches first-time setup and waits for the app's truthful finish/skip outcome rather than treating opening a page as success.
+2. Use #39 readiness/detection before offering explicit install/login. Keep shared secrets in gateway-managed settings, not template definitions, QR payloads or client storage.
+3. Allow optional prerequisites to be skipped with accurate unavailable status and later Settings completion. Missing selected Jev credentials stay unavailable with no replacement evaluator.
+4. Include #705 startup choices and #685 Create Goblin/Add device entry points, with local microphone handling delegated to #672. Existing configured installations retain settings and do not repeat first-time setup.
+5. Render bounded remediation for absent/auth-required/incompatible/unavailable dependencies and interrupted setup; retries are idempotent and do not install a second harness.
+
+### Acceptance and failure verification
+
+- Fresh/partially configured/existing install, optional skip, login/install failure, restart mid-setup and successful later completion.
+- Shared setup occurs once; remote clients receive capability state without receiving gateway secrets.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+Claude owns UI, GPT reviews; backend changes retain opposite-family review and independent touched-system QA.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #39.
+
+## #36 — [L02/B119] Windows installer (downloadable, wraps the setup wizard)
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/36#issuecomment-7261021432)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Downloadable Windows installation and first-run enrollment**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Implement the #34 qualified signed Windows package containing the gateway runtime and launcher; enroll only this installation's resolved data/settings identity.
+2. Reuse #710/#711 launch/port behavior and #687 private launcher-folder permissions; keep setup integrated through #35 and optional startup #705.
+3. Support clean install/update/repair/uninstall with data retained by default. Verify artifacts before privileged/system file operations; client-only install remains #685.
+4. Connect #673 release/update manifest and preserve failed-update recovery. Do not treat a development checkout install as acceptance of the downloadable package.
+
+### Acceptance and failure verification
+
+- Native disposable Windows clean install, existing install, occupied port, path aliases/spaces, permissions refusal, interrupted update, repair and uninstall preserving data.
+- Verify actual signature/runtime/first-launch/setup and no second installed gateway or silent origin move.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+ Build against the #34 release/update contract and #732 supervision interface. Completion of #673 is not a package-start prerequisite. Cross-version updater acceptance is recorded under #673 after real package artifacts exist; initial package acceptance still verifies clean install, repair, uninstall, data preservation and its own upgrade behavior.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #35, #34.
+
+## #39 — [L02/B122] Harness setup: detect existing installations and offer installation when missing
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/39#issuecomment-7261021746)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Detect and install external-use harnesses explicitly**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Add a typed readiness matrix over the existing Codex/Claude detection and preflight code: absent, present/incompatible, auth-required, ready and unavailable. Separate executable detection from paid inference.
+2. Reuse an existing usable installation. For a selected missing harness, present the actual supported installation/login action and execute only after the normal user interaction; no private duplicate installation.
+3. Verify the resulting executable version and non-spending authentication/readiness state; expose progress/cancel/retry and actionable diagnostics without logging secrets.
+4. Keep normal harness commands usable outside GraphGoblin; resolve platform paths/quoting and preserve existing personal configuration. Unsupported current CLI changes become a concrete limitation for owner review.
+
+### Acceptance and failure verification
+
+- Existing usable install, missing, incompatible version, PATH ambiguity, unauthenticated, interrupted installation and failed verification on each supported platform.
+- No unnecessary provider turn, paid API fallback, secret echo or overwrite of personal config.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+Qualification uses current official installation interfaces at implementation time; no stale copied installer commands.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #619.
+
+## #415 — [I15/U40/B114] MCP actions are recorded as the local user; the mcp-client actor kind is never produced
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/415#issuecomment-7261069373)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Attribute MCP actions to the real client and scoped originating step**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Apply the recorded 2026-11-27 owner decision: external MCP actions use client information or the named API key; GraphGoblin-started steps can additionally identify their real run and node.
+2. Build a short-lived turn-scoped credential/context over #713/#714/#715. Authority and actor identity are bound by the gateway, not accepted from model arguments; revoke at turn completion/cancel and deny expired/replayed credentials.
+3. Carry the validated actor through API/MCP commands and run events. Reuse this capability context for #703 own-loop management; do not implement a second token mechanism there.
+4. Record ADR, audit schema and viewer wording. External clients cannot claim a GraphGoblin run/node identity merely by supplying matching names.
+
+### Acceptance and failure verification
+
+- Named external client, API-key fallback, unknown name, forged run/node identity, wrong scope, expired/revoked token and run cancellation.
+- Events identify the actual client and originating step where provable; no secret/token values in history.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+This replaces the stale question in the issue body with the owner decision already recorded in its comments. Backend architecture plan approval remains required.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #715, #714.
+
+## #451 — [I18/U45/B117] Add non-audio attachments to Chat and Goblin
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/451#issuecomment-7261069601)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Private attachments passed directly into the owning loop**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Amend the chat trigger input contract for text-or-voice plus up to 10 private attachment descriptors; enforce 25 MB/file and 100 MB/message on the server as well as the client.
+2. Support only the approved PNG/JPEG/WebP/GIF, text-like files and PDF. Validate content/type/size and store behind conversation-audience authorization, with opaque references and delete-ready retention.
+3. Materialize approved files into the Codex/Claude step workspace; pass compatible images to image-capable models. Ollama receives supported text/image input only and remains tool-free. Refuse an unsupported file/model combination before sending; PDF must not silently disappear for an adapter unable to consume it.
+4. Add picker/drop/paste, removable chips/progress/retry and the accepted left-side + placement alongside #623 microphone. Keep all model processing inside the owning native loop and preserve #707 queued-input identity.
+5. Amend ADR-0065/0068, generated contracts/docs and touched diagrams; no Office/broader-media scope from deferred #684.
+
+### Acceptance and failure verification
+
+- Limits/boundaries, MIME mismatch, unsafe filename/path, another device forbidden, interrupted upload/retry and conversation/history deletion.
+- Each supported adapter/model receives the intended files exactly once; unsupported input blocks Send with a truthful explanation and no intermediary model.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+The old instruction to remove the attachment button was a prior delivery phase, not a competing current requirement. Claude owns UI; backend slices follow repository routing.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #707, #626, #623.
+
+## #635 — [L02/B120] Downloadable macOS installer, matching the Windows installer
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/635#issuecomment-7261022025)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Mac-owned downloadable installation and native qualification**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Coordinate all implementation with the existing Mac session (#37/#456); use its launcher/enrollment contracts and preserve existing diagnostic/review receipts.
+2. Build #34 qualified signed/notarized macOS artifact with the gateway runtime; integrate first-time #35 setup, same-install reuse, #673 update adapter and #724 optional sign-in startup.
+3. Keep bundle/package installation files separate from user store and per-user settings. Uninstall retains data, and interrupted installation/stage-cleanup failure remains accurately classified.
+4. Validate the supported architecture/OS target on a real Mac; do not infer Intel support from an arm64 build or reset #585's exhausted review budget.
+
+### Acceptance and failure verification
+
+- Native clean/warm install, old same-store process, Gatekeeper/notarization result, occupied port, failed staging, upgrade, startup toggles and uninstall.
+- Preserve #502/#559/#585 ownership and evidence; report unavailable native/signing prerequisites as release blockers.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+ Build against the #34 release/update contract and #732 supervision interface. Completion of #673 is not a package-start prerequisite. Cross-version updater acceptance is recorded under #673 after real package artifacts exist; initial package acceptance still verifies clean install, repair, uninstall, data preservation and its own upgrade behavior.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #35, #34.
+
+## #673 — Discover stable releases and install updates from the local app
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/673#issuecomment-7261022261)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Stable release discovery, explicit installation and compatible recovery**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Use #34 versioned release manifest with platform/architecture/version/checksum/signature metadata. Discover stable releases automatically and expose Check for updates/release notes without staging or installing implicitly.
+2. On explicit Install, download into a bounded staging area, verify authenticity/integrity/target compatibility before replacement, then invoke #732 supervised drain/restart. Developer checkouts do not become consumer-updater targets.
+3. Persist update identity/stage/result so duplicate clicks and restart cannot apply twice. Surface transfer/verify/stage/restart/health/failure status, local client version and remote gateway version distinctly.
+4. Keep a rollback candidate only when its application/data format is compatible; failed download/stage preserves the running installation. Never silently reset a store, downgrade incompatible data or discard unsent input.
+5. Deliver as bounded PR slices: release-manifest/discovery service; staged install/supervisor and platform adapters; shared UI/progress; native release-asset acceptance. Backend is GPT, UI actual Claude, each PR retains independent review/QA and its own recorded review budget.
+
+### Acceptance and failure verification
+
+- No-update/new-release/invalid manifest, wrong platform, corrupt/signature-invalid download, interrupted stage, duplicate install, active work, failed new health check and incompatible rollback refusal.
+- Windows/Mac/Ubuntu native asset tests after packages exist; contract fixtures before packaging do not count as native release installation evidence.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+Native Mac adapter remains Mac-owned. No automatic install merely because the gateway is idle; #613 controls restart only after explicit staging. Dependency types: #34 release contract and #732 supervisor are implementation prerequisites. #36/#635/#737 supply later native release-asset verification evidence; they are not blocked on completion of this updater ticket. Implementation can proceed against verified disposable manifest/artifact fixtures, but #673 cannot claim final platform acceptance until actual package tests pass.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #732, #34.
+
+## #680 — [I18/U49/B139] Rethink the Goblin layout: chats in a side panel, use the available space
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/680#issuecomment-7261022483)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Accepted Goblin layout through concrete visual approval and implementation**
+
+The owner approved the concrete visual composition on 2026-11-29: Image 1's overall/conversation layout with Image 3's schedules panel, as recorded in the issue body. This bounded UI plan may proceed through the existing delivery process and dependencies. This approval does not extend to unrelated architecture or schedule contracts.
+
+1. Use approved references assets/layout-1.png and assets/layout-3.png in the shared GraphGoblin-owner-review-2026-11-29 packet. Preserve Image 1's single collapsible sidebar, readable conversation and on-demand details; use Image 3's schedules table/stacked rows in the main area. Keep New chat right-aligned above its list, compact device/settings controls and the same one-loop task model.
+2. The pre-implementation visual approval is recorded in the issue's latest owner decision. Apply the walkthrough's explicit corrections to incidental generated labels/controls, preserve existing mascot/status semantics and magenta focus/top accents, and return material deviations to the owner.
+3. After approval, implement the approved responsive composition in ChatSurface and shared controls. Reuse #699 magenta accent/focus and #626 notices; preserve keyboard focus, draft state, conversation selection and exact schedule Edit context.
+4. Integrate #704 panel only after its data contract and approved layout exist. Keep post-merge aesthetic owner checks separate from objective browser QA.
+
+### Acceptance and failure verification
+
+- Responsive widths/zoom, navigation/drawer keyboard behavior, busy/empty/error states, long text, schedule links and no lost drafts.
+- Owner checklist on merged build: composition, readable width, magenta accent/glow restraint and desktop/narrow-screen navigation match the approved artifacts.
+
+### Decisions, data and delivery boundaries
+
+Concrete visual approval is complete for Image 1's layout plus Image 3's schedules panel. Keep post-merge owner acceptance separate; no runtime cutover or dependent contract approval is implied.
+
+
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: none.
+
+## #681 — [I18/U48/B140] Loops can answer with voice
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/681#issuecomment-7261022696)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Text-authoritative replies with transient speech presentation**
+
+D2's generation location, local default and cloud opt-in are explicitly owner-approved as of 2026-11-29. The specific synthesis engine/model still requires #720 qualification, and the remaining reply/audio-lifetime contract plan retains its approval gate. Do not re-ask D2 or infer approval of an unqualified package.
+
+1. Extend the validated loop reply contract with output-medium intent and an authoritative readable text representation. Resolve voice-input/text-input/explicit-override rules per request, not as a sticky conversation mode.
+2. Implement accepted D2: gateway-side speech generation behind a narrow synthesis port using shared configuration. Local means the GraphGoblin gateway host, even when the Goblin is on another device. Use a permissive local engine by default after #720 qualification; cloud is used only when explicitly configured, with no automatic cloud/device-native substitution on failure. Existing voice.ts is transcription, so do not pretend it already supplies TTS.
+3. Generate/transmit short-lived audio with authenticated request-bound access. Record text/outcome durably first; audio has no durable history attachment, replay URL, export entry or offline cache entry.
+4. Delete transient files/handles on completion, cancellation or expiry and sweep abandoned transient work on restart. Preserve text on generation/playback failure; do not regenerate speech on history retrieval.
+5. Client presentation is #722; it reports completion for follow-up listening. Do not transcribe synthesized speech again just to recover the text already used to produce it.
+
+### Acceptance and failure verification
+
+- Contract validation and medium matrix; synthesis success/error/cancel; expired handle, wrong device, closed client, crash/restart and bounded cleanup.
+- Local-default speech makes no cloud synthesis request, client devices consume shared gateway configuration, and unavailable synthesis reports an error without silently changing the backend. Explicit cloud configuration is respected.
+- History reload retains text with no response audio; existing user input/run artifacts are not deleted by this change.
+
+### Decisions, data and delivery boundaries
+
+D2 is owner-approved: generate transient speech at the GraphGoblin gateway, using a qualified local engine by default and cloud only when explicitly configured. Local means the gateway host, including when Goblins connect from other devices. Reuse the shared voice configuration; do not silently switch to cloud or device-native synthesis. The specific engine/model and complete dependency pipeline still require #720 qualification; this decision does not approve an unreviewed package or the remaining reply/audio-lifetime contract plan.
+
+Amend reply/audio-lifetime ADR and diagram. Keep synthesis outside pure domain and contracts, with no mandatory cloud fallback.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #720.
+
+## #682 — [I18/U48/B141] Wake word activation in Goblin
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/682#issuecomment-7261022948)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Local hands-free controller in the approved desktop runtime**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Use #720 qualified local wake detector and #721 approved runtime; detect the configurable wake phrase locally. Only activated utterances enter the existing recorder/transcription pipeline.
+2. Model disabled/muted/armed/listening/sending/responding/follow-up states explicitly. Persist prior enabled/muted preference per device but never override OS microphone permission; full quit/sleep stops capture.
+3. Support minimized/background Windows and macOS using native evidence. Integrate #672 permission/device errors and #705 quiet sign-in startup; unsupported browser/mobile/lock-screen behavior is described truthfully.
+4. After a hands-free reply finishes, open the adjustable/disableable 10-second window to begin speech; once speech starts, #683 2.5-second adjustable silence governs sending. Resumed speech cancels pending send.
+5. No immediate live interruption feature: #706 stays deferred. Avoid capturing/re-submitting the client's own spoken output; queued follow-ups follow #707.
+
+### Acceptance and failure verification
+
+- Wake phrase/custom phrase, false activation, mute, pre-activation no-network-audio, silence boundaries and follow-up speech beginning just before expiry.
+- Native minimized/background/quit/sleep, microphone revoked, output feedback, reconnect and prior muted-state restore.
+
+### Decisions, data and delivery boundaries
+
+D1 desktop runtime and #720 wake-engine qualification. Do not promise configurable phrases unless the qualified implementation supports them.
+
+
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #722, #721, #672.
+
+## #685 — [L02/B144] Install Goblin clients on every kind of device
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/685#issuecomment-7261023174)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Create Goblin, install client-only and pair across supported devices**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Add Create Goblin/Add device flow using #718 canonical independent loop provisioning and existing pairing APIs/QR. Issue scoped expiring pairing material; never include gateway provider secrets.
+2. Package the D1 desktop runtime where background voice/startup is required; keep existing PWA installation where its capabilities are qualified. Do not start a separate native phone project or promise phone background/lock-screen wake.
+3. Guide the user to an existing gateway through local/LAN trusted HTTPS or an explicitly supplied reachable remote endpoint/private network. Do not expose ports publicly, set up a relay or change router/firewall rules silently.
+4. Persist the client's connection and pairing, explain unavailable/untrusted/revoked endpoints and allow deliberate repair. Reuse #672 mic onboarding and #705 startup preferences.
+5. Verify each client-only artifact and install path independently of gateway setup. The client uses its own one-loop triggers/schedules; #708 is not part of this design.
+
+### Acceptance and failure verification
+
+- Fresh/new device, expired/reused QR, wrong gateway, trusted/untrusted TLS, offline/reconnect, revoked pairing and remote-only client.
+- Independent loop edits, shared service configuration without secret copying, native background/startup capability and no duplicate local gateway.
+
+### Decisions, data and delivery boundaries
+
+D1 desktop runtime. Phone capabilities remain qualified limitations, not new native-mobile scope.
+
+
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #721, #718, #705, #35, #34.
+
+## #703 — [I18/U47/B150] Create and edit schedules from the main chat
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/703#issuecomment-7261023402)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Scoped trigger management through the normal Chat/Goblin loop**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Build on #717, #718 and #719. Add typed list/create/update/pause/resume/remove operations over the existing trigger/definition/publication services, not a second scheduler.
+2. Bind the tool context to the authenticated device/owner and its own loop. Derive that authority from the invocation, never a model-supplied loop ID. Preserve definition revision checks and pinned in-flight versions; use operation identity for acknowledgement recovery.
+3. Use qualified Codex/Claude tool access from #714/#715. The canonical Goblin template explicitly enables its own scoped management capability; ordinary inference defaults still keep the broad GraphGoblin plugin off. No broad owner token is copied to the client or given to a model.
+4. Validate timing/timezone and activation fields; complete requests publish then report stored timing and actual next occurrence. Missing details leave no unintended active schedule. Edit carries the exact schedule ID and changes only selected fields.
+5. Default automated results to the originating conversation through #719. Reuse stored recurrence skip/catch-up semantics. Keep other trigger kinds manageable through the same own-loop contract and all schedules on this one loop.
+
+### Acceptance and failure verification
+
+- API/MCP authorization: another device/loop refused; arbitrary model-supplied owner/loop cannot widen authority.
+- Main chat create, paused create, exact edit, pause/resume/remove, concurrent publication, lost acknowledgement, invalid timezone/DST recurrence and durable result retrieval.
+- Run through the actual native loop with fixture harnesses; no false success, duplicate schedule or client-side timer.
+
+### Decisions, data and delivery boundaries
+
+D5: scheduled invocations receive saved task instructions/inputs and explicit loop context, rather than automatically resuming the originating chat provider session. Result delivery remains in the originating chat either way. This proposal needs owner agreement.
+
+Amend ADR-0065 and relevant contracts/trigger docs. Existing schema content is not rewritten; document any clean definition-format change.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: #415, #719, #718, #717, #715, #714.
+
+## #705 — [I09/U26/B152] Start GraphGoblin and Goblin clients at sign-in
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/705#issuecomment-7261023597)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Separate opt-in user-sign-in startup for gateway and Goblins**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Add shared typed startup preferences and installer/Settings UI: gateway and each installed Goblin are independently off by default. Registration is explicit and idempotent.
+2. Implement the Windows per-user startup adapter using the installed launcher/client entry points; quote paths safely, reuse enrolled identity and reject foreign processes. Do not run setup scripts from a writable arbitrary working directory.
+3. Quiet background launch restores connection/pairing and previous hands-free/mute preference; it never forces focus or starts a local gateway for a client paired to a remote gateway.
+4. Mac-native registration belongs to #724 and the Mac owner. Ubuntu service integration belongs to #734. Keep platform adapters separate behind one preference contract.
+5. Opt-out/uninstall removes only this installation's registration. Settings and first-install wizard use the same operation and report unsupported/failed registration honestly.
+
+### Acceptance and failure verification
+
+- Windows native sign-in, each toggle alone/both/off, duplicate start, path with spaces, stale/moved install, remote client and permissions failure.
+- Previous muted/armed state, no focus theft, no duplicate gateway, no automatic startup enablement on upgrade.
+
+### Decisions, data and delivery boundaries
+
+D1 for desktop-client entry point; gateway startup behavior is already accepted.
+
+
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+### Platform decomposition boundary
+
+ Completion boundary: #705 delivers the shared preference/registration contract, Windows gateway/client adapters and shared UI. Mac-native acceptance belongs to #724; Ubuntu-native startup acceptance belongs to #734. Those platform bolts depend on this shared foundation, not on an all-platform completion claim for #705. Parent units retain the complete cross-platform acceptance.
+
+
+Native open prerequisites: #721, #710.
+
+## #707 — [I18/U49/B154] Queue chat messages while the current request runs
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/707#issuecomment-7261023877)
+
+## Technical decomposition and implementation plan — 2026-11-29
+
+**Durable same-conversation FIFO with atomic native-turn admission**
+
+This plan implements the already-approved product behavior; it is prepared for owner review, not self-approved or dispatched.
+
+1. Add pending input identity, monotonic per-conversation order, medium and immutable submitted content to chat contracts/SQLite. Separate pending-input records from admitted native turns and automated result records.
+2. Replace CHAT_BUSY handling in apps/api/src/chat/service.ts and sqlite/chat.ts with one transaction that either admits the head or persists a waiting message; one active native turn remains invariant.
+3. On terminal completion (success, failure or explicit cancellation), recheck ownership, conversation existence and allowance before dispatching the next independent pending message. This never resumes the terminated run. Confirmed quota exhaustion retains the active waiting turn and blocks new affected admission.
+4. Persist/reconcile request IDs across restart, duplicate requests, lost acknowledgements and client reconnect. If a queued message cannot be admitted, leave it visibly unsent with its content rather than silently deleting, rerouting or claiming it ran.
+5. Use a minimal inline pending/not-yet-sent indication in shared ChatSurface/controller. Preserve voice finalization/input-medium and existing draft bounds; no queue-management screen. A deleted conversation cannot dispatch orphan pending messages.
+
+### Acceptance and failure verification
+
+- Two clients racing the same conversation, FIFO, one active turn, text/voice and caption classification, terminal failure/cancel followed by next message.
+- Restart at persist/admit/ack boundaries, quota becomes exhausted before dispatch, conversation deleted/revoked and input cannot be lost or duplicated.
+
+### Decisions, data and delivery boundaries
+
+None beyond approval of this architecture plan.
+
+Amend ADR-0065; schema-only migration for pending records. UI substep is authored by actual Claude and independently reviewed by GPT; backend retains existing routing. Budget reviews per actual PR.
+
+Use the issue's native prerequisites and current #278 ordering. Schema changes are data-preserving Drizzle migrations only; no automatic stored-content rewrite, compatibility shim or owner-store reset. Disclose any format/upgrade impact. Update behavior docs, ADRs and hand-drawn diagrams where relevant.
+
+Preserve issue routing, independently named touched-systems QA, required pnpm/coverage/CI gates, the batch's three-total-adversarial-scan cap including opposite-family review and fresh independent Astra MAX final audit, and signed-merge policy. Only the human owner may approve the plan and set plan-approved. Owner visual/behavior acceptance remains separate.
+
+
+Native open prerequisites: none.
+
+## #710 — [I11/U29/B155] Keep installed launch identity stable across ordinary updates
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/710#issuecomment-7261024225)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Separate immutable enrolled launcher inputs/store identity from build-derived defaults in apps/windows-launcher/Launcher.cs, NativeChecks.cs, installer enrollment and apps/api/src/instance-identity.ts; amend ADR-0090.
+2. Adopt the new build identity only after proving the same install inputs and resolved store. Treat the older same-install gateway as ours without weakening foreign-listener/store refusal.
+3. Keep settings writes installer-owned. Publish a protocol fixture for Mac-owned parity and Ubuntu consumers; do not introduce old/new schema compatibility paths.
+
+## Acceptance and failure verification
+
+- Native Windows: cold start after changed defaults/protocol, warm older-build reuse, changed data target refusal, unrelated listener refusal, PID reuse, tampered settings and path alias controls.
+- Verify no owner service or data is touched; document any required enrollment format change before rollout.
+
+## Dependencies and decisions
+
+No additional issue prerequisite; apply the current batch ordering.
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: none.
+
+## #711 — [I11/U29/B157] Choose an installation port and perform an explicit safe port move
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/711#issuecomment-7261024625)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Keep port selection and enrollment in scripts/install-windows-launcher.ps1 and the native launcher contract. Recheck occupancy at binding; report bounded actionable failure on races.
+2. Identify the conflicting process where available without requiring privileged inspection; expose a move operation that reruns installer configuration only after user action.
+3. Explain that installed apps reopen and device-only edits remain with the old origin. Do not silently copy credentials, browser storage or drafts across origins.
+
+## Acceptance and failure verification
+
+- Native Windows: initial port free/busy, race, process details unavailable, explicit move success/failure, unchanged old settings on failed move.
+- Browser/app links follow the committed new origin; old-origin drafts are not silently discarded or misrepresented.
+
+## Dependencies and decisions
+
+#710
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #710.
+
+## #713 — [I15/U39/B160] Resolve and pin tool access from Settings through loop and inference step
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/713#issuecomment-7261024850)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Replace the unused capabilities contract in packages/contracts/src/nodes.ts; add Settings/loop/node inheritance and pure resolution in domain.
+2. Pin the resolved choice for a run and record per-turn availability through engine ports; reject unsupported selections and harness mismatches before dispatch.
+3. Use schema-only Drizzle changes for stored settings. Disclose definition-format impact and required owner correction/reset; never rewrite stored definitions or harness config files.
+
+## Acceptance and failure verification
+
+- Inheritance/default/override matrix, removed discovery item, unsupported capability, configuration mutation during a run, GraphGoblin-plugin default off and Ollama tool rejection.
+- Validate data boundaries, audit evidence and exact clean-format upgrade behavior.
+
+## Dependencies and decisions
+
+#712
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #712.
+
+## #714 — [I15/U39/B161] Map discovered Codex tools to isolated per-turn selections
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/714#issuecomment-7261025082)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Implement discovery and translation in packages/adapter-codex using the qualified matrix from #712.
+2. Carry pinned selections through start/resume and session identity; reject a selection the installed harness cannot enforce.
+3. Keep launch isolation and submission evidence. Test configured personal features on and explicit per-item off; no fixed catalog or auto provider substitution.
+
+## Acceptance and failure verification
+
+- Protocol fixtures and native CLI configuration inspection: plugin/MCP/skill selections, missing items, global-vs-item conflicts, resume restrictions.
+- No personal config writes or unexpected secret disclosure; actual supported live smoke only under existing provider authorization.
+
+## Dependencies and decisions
+
+#713
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #713.
+
+## #715 — [I15/U39/B162] Map discovered Claude tools to isolated per-turn selections
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/715#issuecomment-7261025294)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Replace the fixed launch policy in packages/infrastructure/src/claude/{policy,process,harness}.ts only as approved by #712.
+2. Discover configured plugins/MCP/skills and Claude controls; assemble session settings without editing personal files or tolerating unexpected unselected capabilities.
+3. Preserve #619 built-in-plugin compatibility and original-session identity; surface supported-interface limitations rather than silently changing availability.
+
+## Acceptance and failure verification
+
+- Actual installed-version launch/protocol fixtures, default on/off matrix, built-in plugin, strict selection, missing config, hooks/memory implications and resume behavior.
+- Demonstrate selected GraphGoblin tools are usable in scoped Goblin runs; own plugin remains off for ordinary inference defaults.
+
+## Dependencies and decisions
+
+#713, #619
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #713, #619.
+
+## #717 — [I18/U47/B164] Represent inactive trigger entries in valid Goblin loop definitions
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/717#issuecomment-7261025513)
+
+## Proposed technical plan
+
+1. Amend packages/contracts/src/nodes.ts and packages/domain/src/chat.ts: retain the immediate manual chat entry and represent valid inactive cron/webhook/event/poll entries without fake runnable configurations.
+2. Define validation of inactive drafts versus activation requirements; preserve the chat response-envelope invariant for all invocations.
+3. Update apps/api/src/triggers/trigger-service.ts publication/arming, generated schemas/docs and relevant ADR/diagrams. Reuse existing cron catch-up/skip semantics.
+
+## Acceptance and failure verification
+
+- All five kinds in a valid template; no inactive registration/execution; activation rejects missing fields; pause removes registrations; republish/restart remains idempotent.
+- Existing non-Goblin trigger behavior and native chat response validation remain correct.
+
+## Dependencies and decisions
+
+No additional issue prerequisite; apply the current batch ordering.
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+**D5 — owner decision pending:** The proposed scheduled invocation receives saved task instructions/inputs and context deliberately read by its loop; sending its result to the originating chat does not automatically resume that chat's provider session. Confirm this separation with the owner before implementing the invocation/context binding. No choice is implied by the already-approved result destination.
+
+Written architecture plan for owner review. No plan approval or implementation dispatch. Preserve Delivery rules in the issue and #278.
+
+Native open prerequisites: none.
+
+## #718 — [I18/U46/B165] Provision independent Goblin loops from the canonical default template
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/718#issuecomment-7261025779)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Use the canonical definition factory in packages/domain/src/chat.ts and device creation in packages/infrastructure/src/sqlite/chat.ts.
+2. Assign independent definition/node identities and device ownership atomically with pairing; expose template provenance only as descriptive metadata, never a live inheritance binding.
+3. Remove new-client copying of gateway alterations. Do not mutate existing client loops, add reset-to-default behavior or propagate template updates.
+
+## Acceptance and failure verification
+
+- Create two Goblins, edit gateway and one client, then create a third; each matches its own expected independent definition.
+- Concurrent pairing, failed transaction, retry and existing customized clients retain correct ownership without shared mutable IDs.
+
+## Dependencies and decisions
+
+#717
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #717.
+
+## #719 — [I18/U47/B166] Persist automated-task results and missed occurrences in the originating chat
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/719#issuecomment-7261026018)
+
+## Proposed technical plan
+
+1. Store stable task/run/conversation provenance and result-delivery identity in chat persistence; trigger executions use the owning Goblin loop, not a fabricated user message.
+2. Extend chat API/event contracts for automated result/failure and unread state. Reconcile after reconnect without duplicate deliveries.
+3. Reuse scheduler occurrence/missed information: gateway downtime skips by default with explicit catch-up policy; closed client does not imply gateway downtime. Define deleted-origin recovery as a visible task-linked result without inventing a new target loop.
+
+## Acceptance and failure verification
+
+- Closed client, gateway restart, duplicate completion event, failed run, missed recurrence, explicit catch-up, unread/read transitions and deleted origin.
+- Exactly one visible outcome per execution; opening result links never starts a run.
+
+## Dependencies and decisions
+
+#717, #718
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+**D5 — owner decision pending:** The proposed scheduled invocation receives saved task instructions/inputs and context deliberately read by its loop; sending its result to the originating chat does not automatically resume that chat's provider session. Confirm this separation with the owner before implementing the invocation/context binding. No choice is implied by the already-approved result destination.
+
+Written architecture plan for owner review. No plan approval or implementation dispatch. Preserve Delivery rules in the issue and #278.
+
+Native open prerequisites: #718, #717.
+
+## #721 — [I18/U48/B168] Provide the approved desktop runtime for Goblin background listening
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/721#issuecomment-7261026249)
+
+## Refinement ownership hold â€” 2026-11-29
+
+The latest owner correction assigns remaining #720 qualification to the active Codex implementation chat. It completes the evidence and prepares any required rigorous alternatives comparison. This #721 implementation still requires complete evidence and an owner-approved architecture; qualification ownership does not select a fallback or waive plan approval. Windows synthetic-audio results remain partial evidence. Material runtime/platform decisions return to the owner.
+
+## Proposed technical plan
+
+1. Consume #720's PWA qualification evidence. The owner has approved PWA-first qualification; no replacement runtime has been selected. If the PWA passes, prepare the bounded implementation around the existing PWA.
+2. If a required behavior fails qualification, hold replacement-runtime implementation until the delivery session completes the exhaustive evidence-based comparison in #720 and the owner selects the path. Consume its documented failure, supported remedies, candidate prototypes, tradeoffs and independent critique. No automatic companion/Tauri/Electron fallback, preference inheritance or reduced requirement.
+3. Implement only the subsequently approved architecture plan. Preserve the existing web UI where appropriate and keep all GraphGoblin execution in the Node 22 gateway. Record any native component, runtime, protocol, permission, dependency and build boundary in an ADR.
+4. Scope pairing/connection and previous hands-free/mute state to the client. Verify narrow authenticated communications, clear mute/quit behavior, remote-gateway use without another local gateway, and native permission/recovery behavior. Framework choice alone is not acceptance evidence.
+
+## Acceptance and failure verification
+
+- Required Windows/macOS foreground/obscured/minimized/background, quiet sign-in, mute restoration, full quit, sleep/resume, microphone revocation and remote gateway failure/recovery behavior.
+- PWA qualification evidence precedes runtime selection; any failure has a complete alternatives review and an explicit owner decision before replacement implementation.
+- No unrestricted bridge, untrusted navigation privilege escalation, silent microphone activation, extra local execution engine or unsupported-platform claim.
+
+## Dependencies and decisions
+
+#720, #672
+
+D1's PWA-first qualification and failure-review sequence are approved. Qualification evidence, any fallback selection and this implementation plan's existing architecture approval remain outstanding. No plan-approved label is inferred from agreement on the research sequence.
+
+
+
+## Owner decision â€” PWA qualification first, 2026-11-29
+
+The owner approved qualifying the existing PWA first. If it fails qualification, alternatives must be reviewed in extreme depth and with rigorous evidence before the owner selects a path. There is no automatic fallback to a companion, Tauri, Electron or a native rewrite, and no alternative is ranked as the approved successor.
+
+A failure means a reproducible unmet required behavior after separating implementation defects, configuration/permission problems and browser/OS constraints. A missing prototype, unavailable test machine or incomplete evidence is inconclusive, not a PWA failure or pass. Do not weaken requirements or silently narrow the supported platform set to obtain a pass.
+
+If qualification fails, deliver a decision packet covering supported browser-only remedies and all credible alternative architectures. Use comparable native prototypes for viable finalists, measured resource use and reliability, clear uncertainty, and independent technical review. Include microphone/wake behavior, foreground/background/startup/quit lifecycle, UI reuse, pairing and remote-gateway behavior, privacy/security and permission boundaries, installation/update/signing, runtime and model footprint, CPU/memory/energy/latency, cross-platform testability, permissive licensing, maintenance and migration cost. Document rejected candidates and why; present the evidence, tradeoffs and recommendation to the owner before approving a replacement or changing scope.
+
+The gateway remains responsible for loop execution. This decision concerns client-device behavior and does not approve a second execution engine or a mobile expansion.
+
+Written architecture implementation plan remains pending owner approval. Preserve issue Delivery rules and #278.
+
+Native open prerequisites: #720, #672.
+
+## #723 — [I16/U42/B170] Store harness-owned session histories independently of runs
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/723#issuecomment-7261026464)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. After #38 and D4, add typed history identities, harness ownership and always/per-run/never/every-N reset policy to contracts/domain.
+2. Add schema-only history/binding records in SQLite; keep provider session IDs as opaque external references, separate from Chat conversations.
+3. Deleting a loop removes loop-owned histories; named histories remain explicitly managed. Definition exports exclude live provider context under proposed D4; imported bindings require deliberate resolution.
+
+## Acceptance and failure verification
+
+- Ownership, per-node/per-loop/named cross-loop binding, all reset policies, deletion, clean upgrade refusal and harness mismatch at publication.
+- No automatic rewriting or importing of private provider transcript/history; retention agrees with existing #187 policy.
+
+## Dependencies and decisions
+
+#38
+
+Owner decision hold: **D4; #38 owner context walkthrough**. The recommendation is not approved.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #38.
+
+## #724 — [I09/U26/B178] Integrate optional macOS sign-in startup with gateway and Goblin lifecycle
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/724#issuecomment-7261028199)
+
+## Proposed technical plan
+
+1. Coordinate with #456/#37 native owner; implement supported user-login registration for gateway and approved Goblin desktop runtime.
+2. Read shared startup preferences from #705, reuse the enrolled gateway, and preserve remote client connection and previous hands-free/mute state.
+3. Unregister cleanly on opt-out/uninstall; avoid parallel legacy/login mechanisms and duplicate startup processes.
+
+## Acceptance and failure verification
+
+- Native Mac: sign-out/sign-in both toggles independently, opt-out, duplicate launch, moved app, revoked permissions and remote-only client.
+- No focus theft, no unexpected local gateway and no restoration to armed state from a previously muted client.
+
+## Dependencies and decisions
+
+#705, #721
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+
+
+The base Mac launcher is delivered by merged #501 at eadb202946d4e76db5d8e2ff4af1733197e96ea2. #456 remains a coordination/evidence source with the native Mac owner, not a requirement to close every remaining acceptance item before this startup integration. The concrete start prerequisites are #705 and #721. Mac ownership and existing review budgets remain unchanged.
+
+Written plan pending owner approval; no implementation dispatch.
+
+Native open prerequisites: #721, #705.
+
+## #725 — [L10/U52/B179] Represent confirmed provider allowance exhaustion and restoration evidence
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/725#issuecomment-7261028472)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Add typed provider/account/bucket exhaustion and restoration observations in contracts/engine ports; qualify actual CLI interfaces for Codex and Claude.
+2. Implement adapter normalization with trustworthy reset metadata where available; never derive restored allowance solely from elapsed time or a generic 429.
+3. Persist allowance state and explain unknown/credit-required states without buying credits or changing provider/account. D3 controls the fallback where non-spending confirmation is unavailable.
+
+## Acceptance and failure verification
+
+- Quota vs transient-rate/auth/context/model/generic errors, multiple accounts/buckets, stale reset, unknown reset, credits-required and restored event.
+- Read-only capability evidence and no inference probe loops or paid fallback.
+
+## Dependencies and decisions
+
+No additional issue prerequisite; apply the current batch ordering.
+
+Owner decision hold: **D3**. The recommendation is not approved.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: none.
+
+## #726 — [L10/U52/B180] Resume only the unfinished quota-exhausted inference in its original session
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/726#issuecomment-7261028694)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Persist run/node/logical visit, exact provider/account/model/session identity, submission/turn checkpoint and original continuation information atomically at confirmed quota exhaustion.
+2. Add quota-wait state to run-manager/recovery; after approved restoration evidence, invoke HarnessPort.resume on that exact session. Preserve current definitely-not-submitted transport retry within a live turn as a separate existing path.
+3. Keep waits durable across restart and honor only explicit loop deadlines/cancel. Missing/mismatched original session becomes visibly blocked/stopped, with no fresh-session fallback, completed-step replay or unfinished-node skip.
+
+## Acceptance and failure verification
+
+- Quota before/after submission, partial output, restart during wait/continuation, duplicate restoration, missing session and changed provider/model.
+- Completed graph-step side effects occur once, unfinished inference actually completes, next node runs only afterwards; crashes/timeouts/cancel do not auto-continue.
+
+## Dependencies and decisions
+
+#725
+
+Owner decision hold: **D3**. The recommendation is not approved.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #725.
+
+## #727 — [I16/U42/B171] Serialize shared session-history turns and apply reset policies
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/727#issuecomment-7261026694)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Use durable history leases and ordered waiters in engine ports/infrastructure; reset and acquisition are atomic at the logical visit boundary.
+2. Integrate original-session continuation: a quota-waiting in-flight inference retains exclusive history ownership until resumed/cancelled, while unrelated histories proceed.
+3. Cross-harness binding is invalid. Preserve explicit missing-session recovery; a model/session incompatibility stops visibly and requires explicit fresh history, never silent reuse or fallback.
+
+## Acceptance and failure verification
+
+- Parallel branches/runs, cancellation of waiter/holder, gateway crash, quota wait/restore, repeated Nth visit, missing provider session and deadlock/cycle diagnosis.
+- Exactly one active provider turn per history; completed graph work is not replayed by lease recovery.
+
+## Dependencies and decisions
+
+#723, #726
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #726, #723.
+
+## #728 — [I16/U42/B172] Expose session-history listing, deletion and retention controls
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/728#issuecomment-7261026940)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Add authenticated API/MCP operations over #723; return ownership, harness, usage and active/waiting state without exposing secrets.
+2. Refuse deletion of an active/leased history with actionable state until its work is cancelled/finished; delete inactive references transactionally and apply documented retention.
+3. Reuse loop deletion cleanup and audit actor identity; clarify provider-side deletion capabilities rather than claiming local record deletion erases external transcripts.
+
+## Acceptance and failure verification
+
+- List/pagination, wrong owner, active deletion refusal, missing history, linked loop deletion, retention and orphan external-session reference.
+- API/MCP parity and no leak of other actors' history content.
+
+## Dependencies and decisions
+
+#723, #727, #415
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #727, #723, #415.
+
+## #730 — [L10/U52/B181] Reject new runs on exhausted accounts and expose bounded allowance checks
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/730#issuecomment-7261028939)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Centralize admission in gateway run services and apply it to API, MCP, Chat, Goblin and automated trigger starts before spending inference.
+2. Resolve pinned required provider/account selections; unknown or dynamic selections are checked again at the inference boundary rather than claiming universal static knowledge.
+3. Return a stable exhaustion error with trustworthy reset/status info; refuse new work rather than silently queue it. Implement Cancel/Check again with supported read-only checks, deduplication and backoff; D3 controls unavailable checks.
+
+## Acceptance and failure verification
+
+- Two clients/same account, independent selected account, scheduled starts, queue dispatch after exhaustion, stale status and multi-step different-provider runs.
+- No automatic provider/model substitution, no repeated inference probes, no bypass through another client or API route.
+
+## Dependencies and decisions
+
+#725, #726
+
+Owner decision hold: **D3**. The recommendation is not approved.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #726, #725.
+
+## #732 — [I11/U29/B156] Drain and restart the enrolled gateway after a staged update
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/732#issuecomment-7261024435)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Extend existing #319 drain admission and launcher supervision, preserving verified install identity from #710.
+2. Model staged, waiting-for-idle, draining, restarting, healthy and failed states with durable update identity; resume supervision after launcher interruption without duplicate gateway processes.
+3. Only the owning supervisor replaces its enrolled process after verified drain/termination; never kill a listener based on port alone. Expose shared status/actions for the companion launcher UI bolt and #673.
+
+## Acceptance and failure verification
+
+- Native process tests: idle, active run, quota-waiting run, queued chat, failed health check, duplicate restart request, crashed supervisor, unrelated PID, deliberate stop.
+- No silent cancellation of work or unsent input; test refusal/recovery when safe restart cannot be established.
+
+## Dependencies and decisions
+
+#710
+
+No new product choice proposed. Owner architecture approval is still required where labelled.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #710.
+
+## #734 — [I17/U43/B174] Install and manage the Ubuntu gateway as a systemd user service
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/734#issuecomment-7261027155)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Extend scripts/install.sh with user-service enrollment using the same verified install identity and drain rules as #710/#732.
+2. Keep restart-after-crash and journal logs, service start on demand, and optional separate sign-in startup from #705; no root/system service or automatic linger.
+3. Make install/reinstall/uninstall bounded and idempotent; keep user data unless separately requested.
+
+## Acceptance and failure verification
+
+- Ubuntu VM: initial install, reinstall, crash restart, deliberate stop, sign-in opt-in/off, no systemd session, foreign listener and uninstall preserving data.
+- Native journal/service evidence plus Linux CI unit/process tests; never provision the owner VM or change host settings without its own authorization.
+
+## Dependencies and decisions
+
+#710, #732, #705
+
+No new product choice proposed. Owner architecture approval is still required where labelled.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #732, #710, #705.
+
+## #735 — [I17/U43/B175] Add Ubuntu app-menu launch, warm reuse and explicit port repair
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/735#issuecomment-7261027402)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Install a freedesktop .desktop entry and launcher wrapper using #734; implement warm reuse and same-store old-build identity.
+2. Use install-time free-port selection and explicit installer-driven move from #711; do not silently change origins.
+3. Open the supported browser/PWA path with actionable missing-browser/service diagnostics and quiet background behavior for sign-in.
+
+## Acceptance and failure verification
+
+- GNOME native app-menu click cold/warm, two clicks, busy port, missing browser, wrong store/listener and changed install inputs.
+- No duplicate process; desktop file argument escaping and uninstall leave no broken entry.
+
+## Dependencies and decisions
+
+#734, #711
+
+No new product choice proposed. Owner architecture approval is still required where labelled.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #734, #711.
+
+## #736 — [I17/U43/B176] Add Ubuntu launcher CI and native desktop acceptance evidence
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/736#issuecomment-7261027658)
+
+## Written architecture plan for owner review — 2026-11-29
+
+## Proposed technical plan
+
+1. Add maintained CI for service/installer/launcher behavior and contract fixtures without faking a graphical login session.
+2. Provide native Ubuntu LTS GNOME QA on a disposable VM, disk on G: where available; record exact OS/architecture/browser/systemd versions.
+3. Compare cold/warm/restart/port/startup/uninstall behavior with shared rules and record unsupported environments. Native execution capacity is a prerequisite, not evidence by itself.
+
+## Acceptance and failure verification
+
+- Positive and negative matrix from #734/#735, current Node22 and clean data fixture.
+- Retain raw evidence and QA manifest; no claim of native success from mocked CI alone.
+
+## Dependencies and decisions
+
+#735
+
+No new product choice proposed. Owner architecture approval is still required where labelled.
+
+This is the concrete plan required by docs/15-issue-workflow.md. It is not approved or dispatched. Preserve the detailed Delivery section, native prerequisites, current #278 ordering and any D1–D4 hold. Only the owner may approve and set plan-approved. No owner data or installation changes are authorized by this comment.
+
+Native open prerequisites: #735.
+
+## #737 — [L02/B177] Package the supported Ubuntu release as a downloadable .deb
+
+[Authoritative written plan](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/737#issuecomment-7261027928)
+
+## Proposed technical plan
+
+1. Use #34 release manifest/runtime decisions and package the tested #734/#735 implementation with first-run #35 setup.
+2. Separate machine package files from user enrollment/data. Package hooks do not start an unrequested per-user gateway or delete data.
+3. Publish verified release asset/checksum metadata consumed by #673. AppImage/Flatpak and other distributions remain outside scope.
+
+## Acceptance and failure verification
+
+- Clean install/update/uninstall/reinstall on qualified Ubuntu GNOME, runtime availability, damaged package, interrupted setup and preserved data.
+- CI build artifact plus native installation evidence; supported release/CPU matrix must be explicit before publishing.
+
+## Dependencies and decisions
+
+#34, #35, #736
+
+No new product choice proposed. Owner architecture approval is still required where labelled.
+
+
+
+## Dependency clarification — 2026-11-29
+
+#34 supplies the versioned release/update contract and #732 supplies supervision. #673 consumes the resulting packages for later native updater verification; completion of #673 is not a prerequisite to building this package. Native prerequisites are #34, #35 and #736. Initial install/repair/uninstall and package-upgrade evidence remain required here.
+
+Written architecture plan for owner review. No implementation dispatch or plan approval.
+
+Native open prerequisites: #736, #35, #34.
+
+## Research and ordinary UI slices
+
+### #712 — [I15/U39/B159] Qualify installed harness tool controls and record the replacement policy ADR
+Part of #654
+
+## Outcome
+
+Produce a versioned, evidence-backed capability matrix for Codex and Claude before promising per-item switches.
+
+## Proposed technical plan
+
+1. Inspect actual installed CLI/app-server interfaces and official primary documentation for plugins, skills, MCP, personal instructions, memories, hooks, apps, sub-agents, goals and built-ins. No real provider turn is needed for static discovery.
+2. Record supported selection granularity, default behavior, unsupported cases, shared MCP/skill identity, and whether a change requires a new provider session.
+3. Draft the clean replacement for unused capabilities and ADR-0063/0067/0072 restrictions; preserve owner defaults (configured features on; GraphGoblin own plugin off; Ollama tool-free). Any unavailable promised control returns to the owner as a concrete limitation, never a pretend toggle.
+
+## Acceptance and failure verification
+
+- Reproducible discovery fixtures for installed/missing/old CLI versions and malformed output; cite exact versions and commands.
+- Independent opposite-family critique of matrix/ADR and explicit list of unresolved supported-interface questions.
+
+## Dependencies and decisions
+
+#619
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+## Delivery
+
+Prepared during technical grooming on 2026-11-29. This is a concrete proposed implementation plan, not owner plan approval or implementation dispatch. Read #278 and docs/15-issue-workflow.md. Preserve clean contracts, schema-only migrations, permissive dependencies and owner-environment boundaries. Document behavior/ADR/diagram changes in the same PR.
+
+Use an isolated checkout, current Node 22 and required pnpm gates, independent opposite-family review and a separately named QA agent. QA covers every touched system with positive and negative evidence. Preserve the batch's three-total-adversarial-scan cap (including opposite-family review and final independent Astra MAX audit), exact-head/current-target CI and signed-merge rules. Do not reset review budgets or self-apply plan-approved. Post-merge owner acceptance is separate from engineering completion.
+
+Implementer: GPT-6.1 Sol xhigh. Reviewer: actual Claude Opus 5.5 xhigh. Independent QA agent: `qa_tools_research`.
+
+Execution batch A; one canonical parent, with cross-intent prerequisites expressed as dependencies. Research bolts authorize only the bounded qualification packet; they do not authorize the resulting runtime/provider or an architecture cutover.
+
+
+### #716 — [I15/U39/B163] Expose inherited harness tool access in Settings, loops and steps
+Part of #654
+
+## Outcome
+
+Users can inspect and override discovered tool access at the same layers as model and effort.
+
+## Proposed technical plan
+
+1. Add harness Settings, loop defaults and step overrides using #713; show source of inherited values and only supported controls.
+2. Use shared component behavior from #626/#629. Explain hooks/memory effects where the user enables or changes them.
+3. Do not show tool controls for Ollama; preserve incomplete editor input and display actionable discovery failures.
+
+## Acceptance and failure verification
+
+- Browser tests for inherited vs overridden choices, removed tools, empty discovery, failed refresh, keyboard access and save/reload.
+- Effective run evidence matches UI selection for both supported harnesses.
+
+## Dependencies and decisions
+
+#714, #715, #626, #629
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+## Delivery
+
+Prepared during technical grooming on 2026-11-29. This is a concrete proposed implementation plan, not owner plan approval or implementation dispatch. Read #278 and docs/15-issue-workflow.md. Preserve clean contracts, schema-only migrations, permissive dependencies and owner-environment boundaries. Document behavior/ADR/diagram changes in the same PR.
+
+Use an isolated checkout, current Node 22 and required pnpm gates, independent opposite-family review and a separately named QA agent. QA covers every touched system with positive and negative evidence. Preserve the batch's three-total-adversarial-scan cap (including opposite-family review and final independent Astra MAX audit), exact-head/current-target CI and signed-merge rules. Do not reset review budgets or self-apply plan-approved. Post-merge owner acceptance is separate from engineering completion.
+
+Implementer: actual Claude Code Opus 5.5 xhigh. Reviewer: GPT-6.1 Sol xhigh. Independent QA agent: `qa_tools_ui`.
+
+Execution batch D; one canonical parent, with cross-intent prerequisites expressed as dependencies. Research bolts authorize only the bounded qualification packet; they do not authorize the resulting runtime/provider or an architecture cutover.
+
+
+### #720 — [I18/U48/B167] Qualify PWA lifecycle, local wake and transient speech dependencies
+Part of #675
+
+## Qualification handoff — latest owner correction, 2026-11-29
+
+The owner has now directed that the remaining PWA qualification be handed to the active Codex implementation chat, "Begin GraphGoblin implementation" (01a229c9-9d06-7e32-a430-75e822d4f62f). This supersedes the earlier restriction keeping qualification in the originating refinement chat.
+
+#720 is admitted research/qualification under aidlc-ready with its existing implementation/review/QA routing. Continue from the retained Windows evidence and disposable fixture; do not repeat completed experiments without a reason. Complete native microphone/wake/speech workload, sign-in/focus/reuse, sleep/device-loss/recovery, permission/privacy and supported-platform qualification. Coordinate any Mac evidence with the existing Mac owner and arrange disruptive sign-in/sleep tests with the user. Missing hardware or evidence is inconclusive, not a pass or platform failure.
+
+If a required capability fails after supported remedies, prepare the already-required rigorous alternatives comparison and return the material runtime/platform decision to the owner before selecting or implementing a replacement. No Electron/Tauri/companion fallback, narrowed requirements or #721 plan approval is inferred. Accepted product behavior and existing owner-environment boundaries remain unchanged.
+
+## Windows qualification checkpoint — 2026-11-29
+
+**Overall qualification remains inconclusive.** These are bounded Windows Chrome synthetic-input results, not a full Windows/macOS pass or evidence to choose a replacement.
+
+- Owner-installed test PWA, Chrome 157.0.8103.79 on Windows 11 Pro build 26300; isolated profile and synthetic tone input. No human microphone recording, provider calls or product source changes.
+- Current GraphGoblin recorder deliberately stops when hidden (`apps/web/src/chat/recorder.ts:482-513`). That is an application behavior, not proof of a PWA platform limitation.
+- Original 48 kHz probe stayed live when minimized but its audio clock ran at about 0.657× wall time during a 309.5-second debugger-free interval. A live indicator alone is not a pass.
+- Supported browser configuration `{sampleRate:16000, latencyHint:'playback', sinkId:{type:'none'}}` passed a subsequent 310.4-second debugger-free minimized clock/liveness check: 0.9986× wall time, 15,982 frames/s, zero worklet errors. This is a candidate remedy in the fixture, not a product patch or native-signal-fidelity qualification. [Chrome silent-output documentation](https://developer.chrome.com/blog/audiocontext-setsinkid/).
+- Three full cold launches restored capture without any new user activation. Native window bounds were minimized and the page was unfocused, but Page Visibility reported visible: real sign-in, focus/no-flash and existing-browser reuse still need native evidence.
+- Muted cold restart: zero frames/no AudioContext. Correctly held denied-permission override: NotAllowedError and zero frames; restoration resumed capture. The first denied-reload setup lost its override on debugger detach and was preserved as invalid, then rerun correctly.
+- Edge results excluded: fresh profile automatically inherited Windows sign-in and displayed a sync modal; no account UI was acted on, and that test browser was closed. No Mac test was performed.
+- Fake-input timing and silent-output scheduling remain possible contributors to the baseline drift; do not generalize it to a physical microphone or declare the PWA impossible. No lifecycle/autoplay bypass flags or audible keepalive were used.
+
+Report/evidence: `GraphGoblin-PWA-qualification-2026-11-29.md`, `GraphGoblin-PWA-results-2026-11-29.json` and `GraphGoblin-PWA-evidence-2026-11-29.zip` in the current grooming output packet and shared handoff evidence folder. The installed test fixture is retained, muted and closed; test browsers and localhost server are stopped.
+
+**Still required here:** real microphone/wake workload and signal continuity; longer native soak and energy/latency measurements; actual Windows sign-in, sleep/device recovery; actual macOS and valid Edge evidence; qualified wake/speech dependencies and end-to-end follow-up behavior. No full qualification, exhaustive-fallback-review completion or runtime selection is claimed. Per the latest owner correction above, the active implementation chat owns the remaining qualification; material runtime/platform selection returns to the owner.
+
+## Outcome
+
+Qualify the existing PWA against the accepted desktop voice/lifecycle requirements before selecting any additional runtime.
+
+## Owner decision — PWA qualification first, 2026-11-29
+
+The owner approved qualifying the existing PWA first. If it fails qualification, alternatives must be reviewed in extreme depth and with rigorous evidence before the owner selects a path. There is no automatic fallback to a companion, Tauri, Electron or a native rewrite, and no alternative is ranked as the approved successor.
+
+A failure means a reproducible unmet required behavior after separating implementation defects, configuration/permission problems and browser/OS constraints. A missing prototype, unavailable test machine or incomplete evidence is inconclusive, not a PWA failure or pass. Do not weaken requirements or silently narrow the supported platform set to obtain a pass.
+
+If qualification fails, deliver a decision packet covering supported browser-only remedies and all credible alternative architectures. Use comparable native prototypes for viable finalists, measured resource use and reliability, clear uncertainty, and independent technical review. Include microphone/wake behavior, foreground/background/startup/quit lifecycle, UI reuse, pairing and remote-gateway behavior, privacy/security and permission boundaries, installation/update/signing, runtime and model footprint, CPU/memory/energy/latency, cross-platform testability, permissive licensing, maintenance and migration cost. Document rejected candidates and why; present the evidence, tradeoffs and recommendation to the owner before approving a replacement or changing scope.
+
+The gateway remains responsible for loop execution. This decision concerns client-device behavior and does not approve a second execution engine or a mobile expansion.
+
+## Proposed technical plan
+
+1. Establish the agreed requirements and an explicit Windows/macOS OS/browser/install-variant matrix before testing. Assess the existing installed PWA first, using the intended local capture/wake workload in a bounded disposable prototype where the feature is not yet implemented. Absence of the feature today is not evidence that the platform cannot support it.
+2. Test real foreground, obscured, minimized and sustained-background operation; quiet sign-in with previously granted consent; prior mute/armed restoration; microphone revocation/device change; speech and follow-up transitions; gateway disconnect/reconnect; sleep/resume; and full quit. Assess the same browser constraints for the main GraphGoblin PWA without silently extending its product feature scope.
+3. Predeclare reproducible scenarios, expected observations, repetition counts, soak duration and failure thresholds. Record exact versions, setup/permissions, timestamped state transitions, raw traces and measured resource use. Use comparable controlled audio fixtures; distinguish virtual/fixture evidence from actual native device evidence. Preserve existing privacy rules and native Mac ownership.
+4. Classify each result pass, fail or inconclusive. Reproduce failures and distinguish a repairable application bug from a permission/setup problem or supported-interface limitation. Preserve failing evidence; verify a repair against the same case. Ordinary supported remediation is part of fair PWA qualification, not permission to lower the product requirement.
+5. Only if a required behavior remains reproducibly unsatisfied, open the rigorous alternative review specified below. No automatic runtime selection. A passing PWA result proceeds to a PWA implementation plan; an inconclusive result requires missing evidence to be resolved.
+6. Keep local wake detection on the client and qualify synthesis on the gateway host, as approved under D2 on 2026-11-29. Use a local synthesis engine by default; cloud is allowed only if explicitly configured. Audit model weights, phonemizers, native libraries and optional cloud interfaces end to end; permissive weights alone do not qualify the pipeline. Measure gateway model footprint/resource use, generation-to-playback latency and transient playback/cleanup on supported clients. Prove local failure does not cause an automatic cloud/device-native switch. No particular package/model is approved by the D2 decision.
+
+## Acceptance and failure verification
+
+- A requirement-by-platform matrix with linked evidence, observed behavior, repeatability and an explicit pass/fail/inconclusive result for every agreed capability.
+- Sustained background capture/wake evidence, quiet startup without focus theft, truthful readiness after permission/network errors, preserved mute state and stopped capture at full quit/sleep.
+- Demonstrate that pre-activation audio stays local and that client closure/background state does not get confused with gateway execution.
+- Exact package/dependency versions and licenses, measured idle/armed CPU/memory/latency and limitations; no pass based solely on a framework setting or a small download.
+- On failure, the complete alternative decision packet and an independent critique, with no replacement runtime implemented or selected without the owner's decision.
+
+## Dependencies and decisions
+
+No additional issue prerequisite for bounded qualification. The PWA-first sequence and rigorous review on failure are owner-approved. D2 is now owner-approved: gateway-generated transient speech, a local engine by default, and cloud only if explicitly configured. Specific synthesis dependencies and any material runtime/platform cutover remain subject to qualification and their separate plan gates. Native tests requiring unavailable hardware or permissions remain inconclusive until real evidence exists.
+
+## Delivery
+
+Prepared during technical grooming on 2026-11-29. This is a concrete proposed implementation plan, not owner plan approval or implementation dispatch. Read #278 and docs/15-issue-workflow.md. Preserve clean contracts, schema-only migrations, permissive dependencies and owner-environment boundaries. Document behavior/ADR/diagram changes in the same PR.
+
+Use an isolated checkout, current Node 22 and required pnpm gates, independent opposite-family review and a separately named QA agent. QA covers every touched system with positive and negative evidence. Preserve the batch's three-total-adversarial-scan cap (including opposite-family review and final independent Astra MAX audit), exact-head/current-target CI and signed-merge rules. Do not reset review budgets or self-apply plan-approved. Post-merge owner acceptance is separate from engineering completion.
+
+Qualification owner: the active Codex implementation chat, by the owner's latest handoff correction. Complete the research and evidence; material runtime/platform decisions return to the owner. Eventual product code follows the repository's independent review and QA gates.
+
+Execution batch B at Goblin priority for the admitted qualification; one canonical parent, with cross-intent prerequisites expressed as dependencies. The qualification packet does not authorize the resulting runtime/provider or an architecture cutover.
+
+### #722 — [I18/U48/B169] Play transient voice replies while preserving text-only history
+Part of #675
+
+## Outcome
+
+Voice-mode replies speak once and leave readable text, with no retained reply audio or replay controls.
+
+## Accepted speech source — 2026-11-29
+
+The owner accepted D2 in #681: GraphGoblin generates speech on the gateway host, with a centrally configured local engine by default and cloud only if explicitly configured. Goblins play the resulting transient audio; they do not select a device-native substitute or automatically fall back to cloud. Specific synthesis dependencies remain subject to #720 qualification.
+
+## Proposed technical plan
+
+1. Render the typed text-plus-transient-audio response from #681 in apps/web/src/chat; keep readable text authoritative through playback/network failures.
+2. Dispose playback buffers/object URLs and revoke temporary server handles after consumption/expiry; never persist response audio in history, offline caches or client drafts.
+3. Signal natural reply completion for #682 follow-up listening; honor explicit text/voice override and voice+caption versus textbox-dictation input semantics.
+
+## Acceptance and failure verification
+
+- Audio success/failure/cancel/reconnect, text-only response, synthesis unavailable, closed client, cache inspection and duplicate delivery.
+- Verify playback uses the gateway-generated voice across client devices; unavailable synthesis leaves a readable answer and truthful error without a client-selected cloud or device-native fallback.
+- Text remains readable; no saved clip/replay/pause UI for text; do not delete historical user-input audio artifacts under this issue.
+
+## Dependencies and decisions
+
+#681
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+## Delivery
+
+Prepared during technical grooming on 2026-11-29. This is a concrete proposed implementation plan, not owner plan approval or implementation dispatch. Read #278 and docs/15-issue-workflow.md. Preserve clean contracts, schema-only migrations, permissive dependencies and owner-environment boundaries. Document behavior/ADR/diagram changes in the same PR.
+
+Use an isolated checkout, current Node 22 and required pnpm gates, independent opposite-family review and a separately named QA agent. QA covers every touched system with positive and negative evidence. Preserve the batch's three-total-adversarial-scan cap (including opposite-family review and final independent Astra MAX audit), exact-head/current-target CI and signed-merge rules. Do not reset review budgets or self-apply plan-approved. Post-merge owner acceptance is separate from engineering completion.
+
+Implementer: actual Claude Code Opus 5.5 xhigh. Reviewer: GPT-6.1 Sol xhigh. Independent QA agent: `qa_voice_playback`.
+
+Execution batch B; one canonical parent, with cross-intent prerequisites expressed as dependencies. Research bolts authorize only the bounded qualification packet; they do not authorize the resulting runtime/provider or an architecture cutover.
+
+
+### #729 — [I16/U42/B173] Separate session-history target and reset policy in the editor
+Part of #657
+
+## Outcome
+
+Users choose when history resets independently from which history is resumed, with truthful waiting/deletion status.
+
+## Proposed technical plan
+
+1. Replace Conversation wording with session history where it describes provider history, keeping native Chat conversations distinct.
+2. Hide history target for Always reset; show node/loop/named targets otherwise and N only for every-N policy.
+3. Add Settings history list/delete and run waiting feedback over #728; surface incompatible harness/missing-history errors before publication.
+
+## Acceptance and failure verification
+
+- Browser matrix of all policies/targets, shared named history, invalid harness, save/reload, always-reset hidden target and busy deletion refusal.
+- No implicit conversion of old definition shapes; exact current-format upgrade guidance is visible.
+
+## Dependencies and decisions
+
+#728, #626, #629
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+## Delivery
+
+Prepared during technical grooming on 2026-11-29. This is a concrete proposed implementation plan, not owner plan approval or implementation dispatch. Read #278 and docs/15-issue-workflow.md. Preserve clean contracts, schema-only migrations, permissive dependencies and owner-environment boundaries. Document behavior/ADR/diagram changes in the same PR.
+
+Use an isolated checkout, current Node 22 and required pnpm gates, independent opposite-family review and a separately named QA agent. QA covers every touched system with positive and negative evidence. Preserve the batch's three-total-adversarial-scan cap (including opposite-family review and final independent Astra MAX audit), exact-head/current-target CI and signed-merge rules. Do not reset review budgets or self-apply plan-approved. Post-merge owner acceptance is separate from engineering completion.
+
+Implementer: actual Claude Code Opus 5.5 xhigh. Reviewer: GPT-6.1 Sol xhigh. Independent QA agent: `qa_history_ui`.
+
+Execution batch D; one canonical parent, with cross-intent prerequisites expressed as dependencies. Research bolts authorize only the bounded qualification packet; they do not authorize the resulting runtime/provider or an architecture cutover.
+
+
+### #731 — [L10/U52/B182] Show allowance exhaustion and preserved work across GraphGoblin and Goblin
+Part of #709
+
+## Outcome
+
+Users see why new work is refused and can inspect/cancel the eligible waiting inference without losing unsent input.
+
+## Proposed technical plan
+
+1. Use shared notices/status from #626 and #730; distinguish refused unsent requests, queued existing messages and an inference waiting on its original session.
+2. Show reliable reset information only when known, Cancel and Check again; disable misleading retry/countdown promises.
+3. Preserve composer text/attachments on refusal and integrate #707 FIFO dispatch. Waiting state survives reconnect with no automatic duplicate send.
+
+## Acceptance and failure verification
+
+- Browser/API: exhausted new request, queue reaches admission, quota restored, unknown reset, missing session, Cancel, Check again backoff and reconnect.
+- Both clients show the same scope/state; an independently selected available account is not globally disabled.
+
+## Dependencies and decisions
+
+#730, #707, #626
+
+No new product choice proposed. Architecture approval, where labelled, still requires the owner's review of this written plan.
+
+## Delivery
+
+Prepared during technical grooming on 2026-11-29. This is a concrete proposed implementation plan, not owner plan approval or implementation dispatch. Read #278 and docs/15-issue-workflow.md. Preserve clean contracts, schema-only migrations, permissive dependencies and owner-environment boundaries. Document behavior/ADR/diagram changes in the same PR.
+
+Use an isolated checkout, current Node 22 and required pnpm gates, independent opposite-family review and a separately named QA agent. QA covers every touched system with positive and negative evidence. Preserve the batch's three-total-adversarial-scan cap (including opposite-family review and final independent Astra MAX audit), exact-head/current-target CI and signed-merge rules. Do not reset review budgets or self-apply plan-approved. Post-merge owner acceptance is separate from engineering completion.
+
+Implementer: actual Claude Code Opus 5.5 xhigh. Reviewer: GPT-6.1 Sol xhigh. Independent QA agent: `qa_quota_ui`.
+
+Execution batch C; one canonical parent, with cross-intent prerequisites expressed as dependencies. Research bolts authorize only the bounded qualification packet; they do not authorize the resulting runtime/provider or an architecture cutover.
+
+
+### #733 — [I11/U29/B158] Show update-ready, restart and port-repair controls consistently
+Part of #613
+
+## Outcome
+
+Users can understand a staged update or port conflict and invoke the accepted action without losing active work.
+
+## Proposed technical plan
+
+1. Render #732/#711 states through shared notices (#626); use explicit Restart now and Move GraphGoblin to a free port actions.
+2. Give concise progress/failure/retry feedback, preserve drafts, and prevent repeated actions while the same operation is in flight.
+3. Keep release discovery/download policy in #673 and settings mutations in the installer.
+
+## Acceptance and failure verification
+
+- UI/native integration: active vs idle updates, failed drain, declined port move, stale status, keyboard focus, reconnect and duplicate clicks.
+- Verify new-origin/device-edit warning before the move and no silent restart of an active run.
+
+## Dependencies and decisions
+
+#732, #711, #626
+
+No new product choice proposed. Owner architecture approval is still required where labelled.
+
+## Delivery
+
+Technical decomposition prepared 2026-11-29; no implementation dispatch or plan approval. Read #278 and docs/15-issue-workflow.md. Use isolated checkouts, Node22/pnpm, permissive dependencies, clean contracts, schema-only migrations and updated docs/ADRs/diagrams. Preserve owner environment and native Mac ownership. Implementer: actual Claude Code Opus 5.5 xhigh. Opposite-family reviewer: GPT-6.1 Sol xhigh. Independent QA agent: `qa_launch_ui`; cover every touched system with positive/negative evidence.
+
+Preserve the batch's three-total-adversarial-scan cap including opposite-family review and final independent Astra MAX audit, exact-head/current-target CI and signed-merge rules. Do not reset a review budget or self-apply plan-approved. Owner acceptance is separate from engineering completion. Execution batch A.
+
+
+## Source boundaries inspected
+
+Source baseline: `1e5d71515c6c1b5456276fcba897bd0df3defec3`. Paths below are implementation entry points, not a claim that the planned capability exists.
+
+- `packages/contracts/src/{nodes,chat,voice}.ts`, `packages/domain/src/chat.ts`: trigger kinds, current chat invariants and transcription-only voice configuration.
+- `apps/api/src/chat/{service,voice-service,media}.ts`, `routes/{chat,chat-pairing,triggers,voice,settings}.ts`, `triggers/trigger-service.ts`: native chat admission, pairing, central trigger registration and configuration.
+- `packages/infrastructure/src/sqlite/{chat,schema,sessions,triggers,settings}.ts`, `scheduler/cron-scheduler.ts`: atomic CHAT_BUSY boundary, identities, occurrence/catch-up behavior and durable state.
+- `packages/engine/src/{ports,run-manager,run-recovery,session-recovery}.ts`, `handlers/inference.ts`: original session/turn identity and separate pre-submission transport retry.
+- `packages/adapter-codex/src/{harness,events,client,cli}.ts`, `packages/infrastructure/src/claude/{harness,policy,protocol,process}.ts`: actual adapter boundaries and quota classification.
+- `apps/web/src/chat/{ChatSurface,controller,client,recorder,pcm-worklet,DevicesPage,PairingQr}.tsx/.ts`, `apps/web/src/pwa/`: shared client UI, recording, pairing and guarded updates.
+- `apps/windows-launcher`, `apps/macos-launcher`, `apps/api/src/instance-identity.ts`, `scripts/install*.{ps1,sh}`: native enrollment/identity and currently available platform installers. No Ubuntu desktop launcher already exists.
+
+Planning structure used the run-agentic-pr-pipeline skill; repository-specific AIDLC and the historical batch review overlay take precedence over its generic review budget.

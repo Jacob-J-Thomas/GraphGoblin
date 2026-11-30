@@ -4,6 +4,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
+  confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
+  still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations
+  while separating fixture setup from cleanup acceptance and recording phase times. The native
+  libsql fork-crash investigation remains open. **Upgrade:** rebuild the API. No dependency,
+  stored format, migration or reset change.
+
 - Codex live-suite collection now registers teardown before fixture allocation, joins the full
   setup body before removing its root, and rechecks cancellation before starting the child (#663).
   Deterministic cases hold each awaited boundary, cancel setup, and verify teardown waits for the

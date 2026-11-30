@@ -1,0 +1,76 @@
+# Issue 601 diagnosis and proposed bounded correction
+
+Outcome: WMI exit race reproduced. History timeout mechanism identified. Libsql app-versus-test boundary remains inconclusive. No repository source edits, commit, push, PR, review, dependency change or runtime choice.
+
+Worker: actual GPT-6.1 Sol xhigh. Source/build: `c910c30f1cc91b7c52915bc4c25d9e45d4853fa4`, isolated branch `codex/601-windows-runtime-reliability`, clone `G:\ggq\gg-601\GraphGoblin`. Node `v22.23.4`, Windows. `source-build-binding.json` binds source, lockfile and built entry/lock modules. `native-addon-binding.json` binds the installed addon. Installed versions: `@libsql/client` 0.18.0, `libsql` and `@libsql/win32-x64-msvc` 0.5.29.
+
+## Authoritative scope and ownership
+
+Live issue 601 and owner comment 7235014782 govern the three items. The corrected handoff, manifest, plan packet and audit were read; `corrected-intake-rows.json` retains 601 plus the 720/721 transfer context. The parent coordinator owns the global queue and #720 transfer. No owner decision is required merely because a diagnosis remains inconclusive.
+
+PR750/#618 still owns the publication work in `data-dir-lock.ts`, `owner-record-publication.ts`, corresponding tests, shared CI and ADR0093. This diagnosis read those paths without editing them. The WMI proposal below awaits the coordinator's ownership check and later implementation dispatch.
+
+## Original negative evidence retained
+
+Exact-byte copies live under `original/`; source and copied SHA-256 values are recorded in `original-manifest.json`. The originals in the repository were not changed.
+
+- PR576 supplementary packet: `docs/qa/2026-11-26-preflight-fixture-584/raw/author/13-api-coverage-post-merge.log.txt` reports the subloop restart WMI refusal; `15-api-coverage-attempt2.log.txt` reports the 20 s history timeout and a fork exit code 3221225477 while `classifiers.test.ts` was in started state.
+- PR596 packet: `docs/qa/2026-11-26-store-recovery-542-537-560/raw/author/api-coverage-run2-8ffe5c0b.log.txt` reports exit code 3221225477 while `create-api-key.test.ts` was in started state. Runs 1 and 3 retain timeout failures. Run 3 contains other timeout failures too; this is not a rewritten green account of that run.
+- Native contention JSON from PR596 remains unchanged. Its original checks passed under their then-defined criteria; that does not convert the WMI unknown refusals into ordinary contention.
+- These logs establish native access-violation exits of test fork processes. They contain no native crash stack and do not themselves identify the faulting addon. The issue's libsql attribution remains the working diagnosis rather than a proven stack-level cause.
+
+## WMI: reproduced defect and smallest proposal
+
+`lockFileState` calls `pidState(owner.pid)` before awaiting `windowsProcessIdentity`. If the awaited query returns no identity, it returns `unknown(current.reason)` immediately. It does not recheck whether the previously live process exited during the query.
+
+`wmi-exit-probe.mjs` calls the unchanged built public `dataDirLockState`. It uses a real owned child PID and its actual CIM creation identity. Its only scheduling intervention closes that child's stdin after the lock path has reached the foreign-PID identity query, waits for exit, then executes the actual CIM query. It does not fake the query result or modify product source. This is a controlled race reproduction, not a frequency estimate.
+
+Results in `wmi/result.json`:
+
+| Case | Native query / final PID state | Public result | Record bytes |
+| --- | --- | --- | --- |
+| live main owner | valid matching identity / alive | ordinary held | unchanged |
+| main owner exits during query | empty CIM result / ESRCH | held with WMI unknown detail | unchanged |
+| guard holder exits during query | empty CIM result / ESRCH | held with WMI unknown detail | unchanged |
+
+Minimal source proposal: after the awaited foreign-PID identity query, perform one fresh liveness check. Only a positive `ESRCH` result establishes `stale`; still-alive or uncheckable PIDs keep the existing identity/unknown decisions. Do not retry WMI or infer death from a failed identity query. Checking after any identity result also handles an owner that exits after a successful query.
+
+Independent tests should cover main lock, guard marker and external database lock; alive/matching identity; exit during query with missing identity; exit during successful query; EPERM or unrecognized post-query liveness failure; still-alive timeout/missing identity; malformed stored identity; and reused PID identity mismatch. Public status remains read-only. Native controlled cases should establish both no false contention after proven exit and refusal while a holder remains live.
+
+Likely implementation paths: `apps/api/src/data-dir-lock.ts`, the existing lock unit/failure tests, behavior documentation/CHANGELOG, and a narrowly scoped evidence packet. Publication algorithm, dependencies and CI need no change for this slice. Coordinate with #618 before any edits.
+
+## History: deterministic scope and honest watchdog
+
+The 1,000-user API test has no elapsed-time assertion. Vitest's package-wide 20,000 ms watchdog includes creating two loop versions, 75 directories, 1,000 sequential repository create/finalize calls, 1,000 real workspace registrations, approval, cleanup, HTTP checks and teardown. A watchdog failure therefore does not show the cleanup algorithm exceeded a specified operation bound.
+
+Do not replace this fixture with raw bulk SQL without explicitly replacing its evidence obligation: the infrastructure history test says the API/native fixtures separately register all 1,000 uses through repositories and workspace ports. That obligation should be preserved.
+
+Proposed test-only correction: place this case in a dedicated describe with its real fixture construction in a separately named setup hook, give that setup an explicit conservative deadlock watchdog, and keep approval plus one cleanup pass and assertions in the test body. Keep all 1,000 real registrations and positive/negative resource assertions. Verify the retained cardinality as well as the final retained run. Use fixed work limits/operation counts for behavior claims; do not assert a host-speed deadline or poll repeatedly until green. Record the watchdog's purpose as deadlock protection, not a performance guarantee.
+
+A finite wall-clock watchdog cannot literally be independent of arbitrary host load. Merely increasing 20 s to another arbitrary value would not establish that criterion. The coordinator should approve the exact fixture/setup bound and the deterministic operation assertions in the small implementation contract. No product cleanup change is supported by this diagnosis.
+
+## Libsql: current bounded comparison and unresolved proof
+
+Install: `pnpm.cmd install --frozen-lockfile --offline`, exit 0 (`install.log`). Build: `pnpm.cmd exec turbo run build --filter=@graphgoblin/api --concurrency=1`, 7 successful tasks, exit 0 (`build.log`).
+
+`app-probe.mjs` launched the real built `main()` / `serve()` in an ordinary Node child twice, serially, reopening the same disposable file store. Each lifecycle performed 210 real local HTTP API-key/classifier/storage requests (420 total), then closed and exited 0. Ports were 57592 and 57597; owner ports 4747/4748 were not used. Ollama was disabled, no runs/inference were started, and the configured provider executable paths were nonexistent scratch paths. No provider call or paid usage occurred. `app/result.json` and per-round stdout/stderr preserve the results. No native crash occurred in this bounded workload.
+
+One serial focused selection ran:
+
+`pnpm.cmd --filter @graphgoblin/api exec vitest run src/classifiers.test.ts src/create-api-key.test.ts src/history-cleanup.test.ts --maxWorkers=1 --no-file-parallelism`
+
+Result: 3 files, 77 tests passed, exit 0, duration 30.90 s (`focused-vitest.log`). This run did not enable V8 coverage and did not recreate the original full-suite concurrent/coverage conditions. No repeat search or whole-suite coverage run was made. It is a functional comparison, not a coverage gate or proof of containment.
+
+Read-only Application event 1000 lookup since 2026-11-24 found no retained matching `node.exe` / libsql event (`windows-application-crashes.json`). Missing records do not prove no crash occurred. No native dump was available here.
+
+The existing `docs/research/sqlite-libsql.md` experiment concerns Node23 worker_threads teardown. The new historical failure is a Node22 Vitest **fork process** in started state. The old main-thread/fork successes do not establish that the new failure is test-only.
+
+Conclusion: neither a running-app crash nor a test-only boundary has been established. Do not claim that worker isolation is a proven fix. Do not upgrade, replace or select a dependency/runtime from this non-reproduction. Leave #601 open for this item. A later bounded diagnosis should capture a native stack/dump at the next original-condition failure, preserving worker process identity and phase plus source/runtime/addon hashes; then compare a matched ordinary-process workload. Any app-affecting dependency decision returns to the owner with concrete evidence and options.
+
+## Touched files and completion state
+
+- Repository tracked files: none; final `git status --short` is clean. Install/build outputs are ignored.
+- Scratch only: contract/report, three probe scripts, raw logs/results, copied original failures, intake and source/native bindings, evidence hash manifest.
+- Processes: only owned probe children were closed; both API child lifecycles exited 0; WMI holder children exited through stdin closure. No owner process was terminated.
+- No implementation, formal review, independent QA acceptance, CI gate, merge, deployment or owner acceptance is claimed.
+- Suggested coordinator disposition: admit WMI plus history test correction after the ownership check; retain an explicit unresolved libsql investigation item under #601. No material owner dependency choice is yet supported.

@@ -1,0 +1,65 @@
+{
+  "node": "v22.23.4",
+  "platform": "win32",
+  "controlledSchedule": true,
+  "events": [
+    {
+      "event": "query-intercepted",
+      "pid": 73052,
+      "alive": true
+    },
+    {
+      "event": "owned-holder-exited",
+      "pid": 73052
+    },
+    {
+      "event": "native-query-completed",
+      "stdout": ""
+    },
+    {
+      "event": "query-intercepted",
+      "pid": 77216,
+      "alive": true
+    },
+    {
+      "event": "owned-holder-exited",
+      "pid": 77216
+    },
+    {
+      "event": "native-query-completed",
+      "stdout": ""
+    }
+  ],
+  "results": [
+    {
+      "mode": "live",
+      "state": {
+        "state": "held",
+        "detail": "another GraphGoblin process holds this store; check its port/configuration or let startup/shutdown finish",
+        "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi\\live\\graphgoblin.lock"
+      },
+      "holderAfter": "alive",
+      "recordUnchanged": true
+    },
+    {
+      "mode": "main-exit",
+      "state": {
+        "state": "held",
+        "detail": "Store ownership could not be verified (WMI returned no valid process creation identity)",
+        "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi\\main-exit\\graphgoblin.lock"
+      },
+      "holderAfter": "ESRCH",
+      "recordUnchanged": true
+    },
+    {
+      "mode": "guard-exit",
+      "state": {
+        "state": "held",
+        "detail": "Store ownership could not be verified (WMI returned no valid process creation identity)",
+        "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi\\guard-exit\\graphgoblin.lock.reclaim"
+      },
+      "holderAfter": "ESRCH",
+      "recordUnchanged": true
+    }
+  ]
+}
