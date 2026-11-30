@@ -1,6 +1,16 @@
-import { LoopDefinitionSchema } from '@graphgoblin/contracts';
+import { LoopDefinitionSchema, type ModelCatalogEntry } from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import { test, expect, control, openNode, closeNode } from './fixtures.js';
+
+const legacyGpt55Catalog: ModelCatalogEntry = {
+  harness: 'codex',
+  model: 'gpt-5.5',
+  source: 'harness',
+  displayName: 'GPT-5.5',
+  efforts: ['low', 'medium', 'high', 'xhigh'],
+  defaultEffort: 'medium',
+  enabled: true,
+};
 
 function inheritedInference(name: string, config: Record<string, unknown> = {}) {
   const source = minimalLoop();
@@ -360,13 +370,14 @@ for (const kind of ['inference', 'llm'] as const) {
   }
 }
 
-test('Codex effort choices follow the model: none first as no reasoning, max requested unchanged, neither for GPT-5.5', async ({
+test('Codex effort choices follow shipped models and an explicitly seeded legacy GPT-5.5 row', async ({
   page,
   request,
 }) => {
   const instance = await control(request, '/apps');
   const url = String(instance['url']);
   const instanceId = String(instance['instanceId']);
+  await control(request, '/catalog/upsert', { ...legacyGpt55Catalog, instanceId });
   const created = await request.post(url + '/loops', {
     data: { definition: inheritedInference('205 Codex max', { model: 'gpt-6-luna' }) },
   });
@@ -416,6 +427,7 @@ for (const kind of ['inference', 'llm'] as const) {
     const instance = await control(request, '/apps');
     const url = String(instance['url']);
     const instanceId = String(instance['instanceId']);
+    await control(request, '/catalog/upsert', { ...legacyGpt55Catalog, instanceId });
     const definition = codexNodeLoop(`205 none ${kind}`, kind, { model: 'gpt-6-luna' });
     const created = await request.post(url + '/loops', { data: { definition } });
     expect(created.status()).toBe(201);
@@ -469,6 +481,8 @@ for (const kind of ['inference', 'llm'] as const) {
   }) => {
     const instance = await control(request, '/apps');
     const url = String(instance['url']);
+    const instanceId = String(instance['instanceId']);
+    await control(request, '/catalog/upsert', { ...legacyGpt55Catalog, instanceId });
     const source = minimalLoop();
     const definition = LoopDefinitionSchema.parse({
       ...source,
@@ -547,15 +561,8 @@ for (const kind of ['inference', 'llm'] as const) {
     const instance = await control(request, '/apps');
     const url = String(instance['url']);
     const instanceId = String(instance['instanceId']);
-    const catalog = (await (await request.get(url + '/model-catalog')).json()) as {
-      items: Record<string, unknown>[];
-    };
-    const { ecosystemDefault: _, ...gpt55 } = catalog.items.find(
-      (entry) => entry['harness'] === 'codex' && entry['model'] === 'gpt-5.5',
-    )!;
-    expect(gpt55['efforts']).toEqual(['low', 'medium', 'high', 'xhigh']);
-    // A draft saved while the GPT-5.5 row listed none (for example a hand-edited catalog row); the
-    // next start restores the shipped efforts.
+    const gpt55 = legacyGpt55Catalog;
+    // Explicitly seed the removed row: this acceptance case covers a persisted legacy catalog.
     await control(request, '/catalog/upsert', {
       ...gpt55,
       instanceId,
@@ -615,12 +622,8 @@ test('Settings Codex default effort follows the default model, lists none first,
   const instance = await control(request, '/apps');
   const url = String(instance['url']);
   const instanceId = String(instance['instanceId']);
-  const catalog = (await (await request.get(url + '/model-catalog')).json()) as {
-    items: Record<string, unknown>[];
-  };
-  const { ecosystemDefault: _, ...gpt55 } = catalog.items.find(
-    (entry) => entry['harness'] === 'codex' && entry['model'] === 'gpt-5.5',
-  )!;
+  const gpt55 = legacyGpt55Catalog;
+  await control(request, '/catalog/upsert', { ...gpt55, instanceId });
   const withNone = {
     ...gpt55,
     instanceId,

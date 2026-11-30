@@ -325,7 +325,7 @@ describe('offline startup catalog admission', () => {
     // Codex preflight refuses an unsupported effort as startup does (#545).
     {
       harness: 'codex',
-      model: 'gpt-5.5',
+      model: 'gpt-6.2-sol',
       effort: 'none',
       status: 'FAIL',
       code: 1,
@@ -545,7 +545,7 @@ describe('Codex GG_DEFAULTS effort (#545)', () => {
         await writeFile(dbFile, Buffer.alloc(0));
       }
       const environment = env(dbFile, {
-        byHarness: { codex: { model: 'gpt-5.5', ...(effort ? { effort } : {}) } },
+        byHarness: { codex: { model: 'gpt-6.2-sol', ...(effort ? { effort } : {}) } },
       });
       const before = store === 'missing' ? undefined : await storeBytes(dbFile);
       const report = await cli(environment);
@@ -557,10 +557,10 @@ describe('Codex GG_DEFAULTS effort (#545)', () => {
           status,
           'Default model',
           status === 'FAIL'
-            ? `GG_DEFAULTS.byHarness.codex.effort "none" is not supported by gpt-5.5 in ${where} (EFFORT_UNSUPPORTED); start refuses it. Pick an effort the model lists`
+            ? `GG_DEFAULTS.byHarness.codex.effort "none" is not supported by gpt-6.2-sol in ${where} (EFFORT_UNSUPPORTED); start refuses it. Pick an effort the model lists`
             : status === 'ok'
-              ? `gpt-5.5 (codex) is in ${where} and supports effort low`
-              : `gpt-5.5 (codex) is in ${where}, but GG_DEFAULTS.byHarness.codex.effort is not set; runs need a supported effort from the loop or Settings defaults`,
+              ? `gpt-6.2-sol (codex) is in ${where} and supports effort low`
+              : `gpt-6.2-sol (codex) is in ${where}, but GG_DEFAULTS.byHarness.codex.effort is not set; runs need a supported effort from the loop or Settings defaults`,
         ),
       );
       // An invalid declaration stays separate from the harness prerequisite.
@@ -589,9 +589,11 @@ describe('Codex GG_DEFAULTS effort (#545)', () => {
       try {
         expect(status).not.toBe('FAIL');
         await outcome.container.start();
-        expect(await outcome.container.repos.catalog.findOne('codex', 'gpt-5.5')).toMatchObject({
-          enabled: true,
-        });
+        expect(await outcome.container.repos.catalog.findOne('codex', 'gpt-6.2-sol')).toMatchObject(
+          {
+            enabled: true,
+          },
+        );
       } finally {
         await outcome.container.stop();
       }

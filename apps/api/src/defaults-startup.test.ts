@@ -13,7 +13,7 @@ afterEach(async () => {
 }, 60_000);
 
 it.each([
-  ['codex', 'gpt-5.5'],
+  ['codex', 'gpt-6.2-sol'],
   ['claude', 'claude-haiku-5-5'],
 ] as const)(
   'prints the GG_DEFAULTS %s effort refusal without a stack and exits 1',
