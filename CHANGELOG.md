@@ -4,9 +4,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
-- The Windows CI job now runs the reset sidecar test file, including its native final-path,
-  hard-link, case-alias and refusal cases (#602). The step is serial, prints test names and has a
-  three-minute cap. The Linux reset acceptance and coverage thresholds are unchanged.
+- The Windows CI job now runs the reset sidecar test file, including all nine required native
+  final-path, hard-link, case-alias and refusal cases (#602). It records Vitest JSON, the original
+  verbose log and a command/source/runner/timing receipt in an exact-file artifact. The serial
+  step remains capped at three minutes; the Linux reset acceptance and coverage thresholds are
+  unchanged.
 
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID

@@ -21,9 +21,13 @@ The Windows launcher CI job also runs `apps/api/src/reset/reset-sidecars.test.ts
 serially and with verbose test names, under a three-minute step timeout (#602). Its Windows block
 uses real hard links and the native `realpathSync.native` final-path lookup to prove which listed
 SQLite sidecar is removed, which other name is kept, and that ambiguous or failed lookups refuse
-without changing the store. The full file runs without a test-name filter, so the Windows cases
-cannot be hidden by selecting zero tests. Linux reset acceptance and the package coverage policy
-remain separate and unchanged.
+without changing the store. The full file runs without a test-name filter, and its JSON result is
+checked for one passing instance of each of the nine required Windows cases. This catches an empty
+selection, a skipped mandatory case, or a misrouted file. The command uses a runner-owned private
+temp root. CI retains the JSON result, original verbose log, and a receipt binding the command,
+exit, timing, tested source, runtime, runner and case summary in a separate exact-file artifact on
+success or failure. No fixture or temp tree is uploaded. Linux reset acceptance and the package
+coverage policy remain separate and unchanged.
 
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
