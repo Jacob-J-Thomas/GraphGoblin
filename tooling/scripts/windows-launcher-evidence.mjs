@@ -129,8 +129,6 @@ const NATIVE_CHECKS_FLAGS = [
 const MODES = [
   ...LAUNCHER_FLAGS,
   ...NATIVE_CHECKS_FLAGS,
-  'pwa-launch',
-  'profile-proxy',
   'relaunch-checks',
   'compile',
   'acl',
@@ -443,12 +441,9 @@ export function describeCommand(file, args = []) {
   if (name === 'whoami.exe') return { tool: 'system-tool', mode: 'user' };
   if (name === 'nativechecks.exe') {
     const flag = NATIVE_CHECKS_FLAGS.find((candidate) => values.has(`--${candidate}`));
-    const profileProxy =
-      [...values].some((value) => value.startsWith('--profile-directory=')) &&
-      [...values].some((value) => value.startsWith('--app-id='));
     return {
       tool: 'native-checks',
-      mode: flag ?? (profileProxy ? 'profile-proxy' : 'relaunch-checks'),
+      mode: flag ?? 'relaunch-checks',
     };
   }
   if (name === 'node.exe' || name === 'node') {
@@ -469,11 +464,7 @@ export function describeCommand(file, args = []) {
   if (name.endsWith('.exe'))
     return {
       tool: 'launcher',
-      mode:
-        LAUNCHER_FLAGS.find((candidate) => values.has(`--${candidate}`)) ??
-        (name === 'graphgoblin.exe' && (values.size === 0 || values.has('--config'))
-          ? 'pwa-launch'
-          : 'other'),
+      mode: LAUNCHER_FLAGS.find((candidate) => values.has(`--${candidate}`)) ?? 'other',
     };
   return { tool: 'other', mode: 'other' };
 }

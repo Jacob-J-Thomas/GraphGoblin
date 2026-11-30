@@ -6,10 +6,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 - Windows launcher evidence and tests (#669) now classify enrollment timeouts, preserve the closed
   measured helper-refusal line in the acceptance summary, and assign explicit evidence modes to
-  every launcher and `NativeChecks` command. The oversized-output fixture now sends valid
-  enrollment JSON with legal whitespace beyond the byte limit, returns a valid ownership response,
-  and writes its canary to stderr so only the size guard causes refusal. No production launcher or
-  runtime behavior changes.
+  dispatched launcher and `NativeChecks` flags while preserving fallback modes for default routes.
+  The oversized-output fixture now sends valid enrollment JSON with legal whitespace beyond the
+  byte limit, returns a valid ownership response, and writes its canary to stderr before the stdout
+  flood so only the size guard causes refusal. No production launcher or runtime behavior changes.
 
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID

@@ -391,8 +391,8 @@ const NATIVE_COMMAND_CASES = [
     CANARY,
   ),
   launcherCommand('ensure-gateway', '--config', CANARY, '--ensure-gateway'),
-  launcherCommand('pwa-launch', '--config', CANARY),
-  launcherCommand('pwa-launch'),
+  launcherCommand('other', '--config', CANARY),
+  launcherCommand('other'),
   nativeChecksCommand('bounded-log-checks', '--bounded-log-checks', CANARY, process.execPath),
   nativeChecksCommand('enrollment-checks', '--enrollment-checks', CANARY),
   nativeChecksCommand('handoff-checks', '--handoff-checks', CANARY),
@@ -410,7 +410,7 @@ const NATIVE_COMMAND_CASES = [
   nativeChecksCommand('close-window', '--close-window', '123'),
   nativeChecksCommand('stamp-window', '--stamp-window', '123', CANARY, CANARY),
   nativeChecksCommand('relaunch-window', '--relaunch-window', '123'),
-  nativeChecksCommand('profile-proxy', '--profile-directory=fixture', '--app-id=abc'),
+  nativeChecksCommand('relaunch-checks', '--profile-directory=fixture', '--app-id=abc'),
   nativeChecksCommand('relaunch-checks', 'C:\\x.exe', 'y.json'),
 ];
 

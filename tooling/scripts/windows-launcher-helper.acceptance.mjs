@@ -371,7 +371,7 @@ process.stdout.write(mode==='--store-state'?free:enrollment);`,
     // A valid line padded beyond the 256 KiB stdout cap: refused without deadlock or content.
     const oversized = await fixture('stdout oversized', {
       helper: `${prelude}if(mode==='--store-state')process.stdout.write(free);
-else{fs.writeSync(1,enrollment+' '.repeat(300000));fs.writeSync(2,${JSON.stringify(canary)});}`,
+else{fs.writeSync(2,${JSON.stringify(canary)});fs.writeSync(1,enrollment+' '.repeat(300000));}`,
     });
     const refused = await click(oversized);
     const seen = await assertHelperRefusal(refused, oversized, 'helper-invalid');

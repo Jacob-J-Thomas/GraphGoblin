@@ -133,10 +133,11 @@ time, allowance and exact byte counts, and a canary written to both streams appe
 failed held-store retry keeps the held reason and lock location and appends its own observation.
 Strict ownership JSON, held-retry budgets, retained guidance after a stalled or malformed retry
 and real WMI stay with the native suite and are not repeated there. The maintained evidence
-classifier covers enrollment timeouts, and its command inventory has explicit closed modes for the
-launcher and `NativeChecks` dispatch paths, including install enrollment and native enrollment and
-handoff checks. The public acceptance summary retains only the legacy or launcher-measured closed
-`helper-refused` message; other command output remains suppressed.
+classifier covers enrollment timeouts, and its command inventory assigns explicit closed modes to
+the launcher and `NativeChecks` dispatch flags, including install enrollment and native enrollment
+and handoff checks. Positional and default launch routes keep their existing closed fallback modes.
+The public acceptance summary retains only the legacy or launcher-measured closed `helper-refused`
+message; other command output remains suppressed.
 
 Warm discovery (#566, ADR-0090) has API unit tests that pin the launch projection and digest with
 a golden vector and its exhaustive `ApiConfig` decisions. They check equality across Node and
