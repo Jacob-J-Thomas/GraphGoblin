@@ -1,0 +1,148 @@
+diff --git a/apps/web/e2e/chat-new-alignment.spec.ts b/apps/web/e2e/chat-new-alignment.spec.ts
+--- a/apps/web/e2e/chat-new-alignment.spec.ts
++++ b/apps/web/e2e/chat-new-alignment.spec.ts
+@@ -71,52 +71,115 @@
+   await expect(chat.locator('[data-chat-reply]')).toContainText(reply);
+ }
+ 
++/**
++ * Playwright's trial click checks the hit target without clicking. Here it checks the middle of a
++ * control and near the middle of each edge, avoiding rounded corners: every point must land on the
++ * control itself, so nothing covers or clips any part of it.
++ */
++async function expectOwnHitArea(target: Locator, label: string): Promise<void> {
++  await test.step(`${label} hit area`, async () => {
++    const box = await target.boundingBox();
++    if (!box) throw new Error(`${label} has no box`);
++    const { width, height } = box;
++    for (const position of [
++      { x: width / 2, y: height / 2 },
++      { x: 4, y: height / 2 },
++      { x: width - 4, y: height / 2 },
++      { x: width / 2, y: 4 },
++      { x: width / 2, y: height - 4 },
++    ]) {
++      await target.click({ trial: true, position });
++    }
++  });
++}
++
+ /**
+- * New chat is enabled, unobscured, ends at the chat column's right edge and overlaps nothing. A
+- * selector starts at the column's left edge and either fills its line up to New chat or spans the
+- * column on a line of its own, stacked with New chat.
++ * New chat is enabled, ends at the chat column's right edge, keeps its whole label and hit area
++ * and overlaps nothing beside it. A selector starts at the column's left edge, keeps its whole hit
++ * area, and either fills its line up to New chat or spans the column on a line of its own, stacked
++ * with New chat.
++ *
++ * Horizontal containment covers the blocks holding the title, New chat and the selector (the page
++ * header and the conversation row, direct children of the chat column): nothing in them may leave
++ * the column's content box or overflow its block. The conversation turns below are outside #677
++ * and outside this check; their reflow at 320 px with 200% text is a separate follow-up.
+  */
+ async function expectAligned(
+   chat: Locator,
+   placement: Placement,
+   withSelector: boolean,
+   label: string,
+ ): Promise<void> {
+   const newChat = chat.getByRole('button', { name: 'New chat', exact: true });
+   const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });
+   await expect(selector, label).toHaveCount(withSelector ? 1 : 0);
+   await expect(newChat, label).toBeEnabled();
+-  // A trial click scrolls New chat into view and checks that nothing else takes its pointer.
+-  await newChat.click({ trial: true });
++  await expectOwnHitArea(newChat, `${label}: New chat`);
++  if (withSelector) {
++    await expect(selector, label).toBeEnabled();
++    await expectOwnHitArea(selector, `${label}: selector`);
++  }
+   const geometry = await chat.evaluate((section) => {
+-    const box = (element: Element | null | undefined) => {
+-      if (!element) return null;
+-      const { left, right, top, bottom } = element.getBoundingClientRect();
+-      return { left, right, top, bottom };
+-    };
+-    const outer = section.getBoundingClientRect();
+-    const style = getComputedStyle(section);
+-    return {
+-      contentLeft: outer.left + parseFloat(style.paddingLeft),
+-      contentRight: outer.right - parseFloat(style.paddingRight),
+-      overflow: section.scrollWidth - section.clientWidth,
+-      innerWidth: window.innerWidth,
+-      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+-      heading: box(section.querySelector('h1')),
+-      selector: box(section.querySelector('select')),
+-      newChat: box(
+-        [...section.querySelectorAll('button')].find(
+-          (candidate) => candidate.textContent?.trim() === 'New chat',
+-        ),
+-      ),
+-    };
++    const rect = (element: Element) => {
++      const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
++      return { left, right, top, bottom, width, height };
++    };
++    const describe = (element: Element) =>
++      `${element.tagName.toLowerCase()} "${(element.textContent ?? '').trim().slice(0, 40)}"`;
++    const outer = section.getBoundingClientRect();
++    const style = getComputedStyle(section);
++    const contentLeft = outer.left + parseFloat(style.paddingLeft);
++    const contentRight = outer.right - parseFloat(style.paddingRight);
++    const heading = section.querySelector('h1');
++    const select = section.querySelector('select');
++    const button = [...section.querySelectorAll('button')].find(
++      (candidate) => candidate.textContent?.trim() === 'New chat',
++    );
++    if (!button) return null;
++    // The chat column's direct child that holds an element: the page header or conversation row.
++    const block = (element: Element) => {
++      let current = element;
++      while (current.parentElement && current.parentElement !== section) {
++        current = current.parentElement;
++      }
++      return current;
++    };
++    const held = [heading, button, select].flatMap((element) => (element ? [element] : []));
++    const blocks = [...new Set(held.map(block))];
++    const descendants = (element: Element) => [element, ...element.querySelectorAll('*')];
++    // A visually hidden label is a 1 px box without a visible edge.
++    const visible = (element: Element) => rect(element).width > 1 && rect(element).height > 1;
++    const escapes = (element: Element) =>
++      rect(element).left < contentLeft - 1 || rect(element).right > contentRight + 1;
++    const overflows = (element: Element) => element.scrollWidth - element.clientWidth > 1;
++    const clipped = (element: Element) => element.clientWidth > 0 && overflows(element);
++    const siblings = Array.from(button.parentElement?.children ?? []);
++    const others = siblings.filter((element) => element !== button && visible(element));
++    return {
++      contentLeft,
++      contentRight,
++      innerWidth: window.innerWidth,
++      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
++      escaped: blocks.flatMap(descendants).filter(visible).filter(escapes).map(describe),
++      overflowing: blocks.filter(overflows).map(describe),
++      cutOff: descendants(button).filter(clipped).map(describe),
++      neighbours: others.map(rect),
++      heading: heading ? rect(heading) : null,
++      selector: select ? rect(select) : null,
++      newChat: rect(button),
++    };
+   });
+-  const { contentLeft, contentRight, newChat: button, selector: field } = geometry;
+-  if (!button) throw new Error(`${label}: New chat has no box`);
+-  expect(geometry.overflow, `${label}: chat column overflow`).toBeLessThanOrEqual(1);
++  if (!geometry) throw new Error(`${label}: New chat has no box`);
++  const { contentLeft, contentRight, newChat: button, selector: field } = geometry;
+   expect(contentRight, `${label}: column in viewport`).toBeLessThanOrEqual(geometry.innerWidth);
++  expect(geometry.escaped, `${label}: header or row outside the column`).toEqual([]);
++  expect(geometry.overflowing, `${label}: header or row overflows`).toEqual([]);
++  expect(geometry.cutOff, `${label}: New chat label cut off`).toEqual([]);
+   near(button.right, contentRight, `${label}: New chat right edge`);
+   expect(button.left, `${label}: New chat left edge`).toBeGreaterThanOrEqual(contentLeft - 1);
++  for (const neighbour of geometry.neighbours) {
++    expect(overlaps(button, neighbour), `${label}: New chat over another action`).toBe(false);
++  }
+   if (geometry.heading)
+     expect(overlaps(button, geometry.heading), `${label}: New chat over title`).toBe(false);
+   if (!withSelector) return;
