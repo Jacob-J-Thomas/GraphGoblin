@@ -10,6 +10,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   staging debris, and unknown legacy owners remain protected without manual-deletion advice.
   **Upgrade:** no stored format, migration, reset or owner-store change. See
   [ADR-0093](docs/decisions/ADR-0093-atomic-store-owner-publication.md).
+- Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
+  confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
+  still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations
+  while separating fixture setup from cleanup acceptance and recording phase times. The native
+  libsql fork-crash investigation remains open. **Upgrade:** rebuild the API. No dependency,
+  stored format, migration or reset change.
 
 - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
   (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
