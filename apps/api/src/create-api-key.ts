@@ -1,10 +1,21 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { SqliteApiKeys, databaseFilePath, openDatabase } from '@graphgoblin/infrastructure/sqlite';
+import {
+  SqliteApiKeys,
+  databaseFilePath,
+  openDatabase,
+  type DatabaseHandle,
+} from '@graphgoblin/infrastructure/sqlite';
 import { loadConfig, type ApiConfig } from './config.js';
 import { LOCAL_OWNER } from './container.js';
 import { acquireDataDirLock, acquireDatabaseLock, type DataDirLock } from './data-dir-lock.js';
 import { UlidIds } from './ids.js';
+import {
+  cleanupStep,
+  withStartupCleanup,
+  type RetainedOwnership,
+  type StartupCleanupFailure,
+} from './startup-cleanup.js';
 
 /**
  * `graphgoblin-api --create-api-key <name> [--scopes a,b]` (docs/11): mint an API key for the
@@ -82,30 +93,78 @@ export async function createApiKey(
 ): Promise<{ id: string; token: string; scopes: string[] }> {
   const lock = await acquireDataDirLock(config.dataDir);
   let databaseLock: DataDirLock | undefined;
+  let databaseLockFile: string | undefined;
+  let handle: DatabaseHandle | undefined;
+  let created: { id: string; token: string; scopes: string[] } | undefined;
+  let primary: unknown;
+  let hasPrimary = false;
+  const cleanup: StartupCleanupFailure[] = [];
+  const retained: RetainedOwnership[] = [];
   try {
     if (!config.dbUrl.startsWith(':memory:') && !config.dbUrl.includes('mode=memory')) {
       await mkdir(config.dataDir, { recursive: true });
     }
     const dbFile = databaseFilePath(config.dbUrl);
-    if (dbFile) databaseLock = await acquireDatabaseLock(dbFile);
-    if (dbFile) await mkdir(dirname(dbFile), { recursive: true });
-    const handle = openDatabase({ url: config.dbUrl });
-    try {
-      await handle.migrate();
-      const clock = { now: () => new Date() };
-      const keys = new SqliteApiKeys(handle.db, clock, new UlidIds(clock));
-      const { record, token } = await keys.create(LOCAL_OWNER, args.label, args.scopes);
-      return { id: record.id, token, scopes: record.scopes };
-    } finally {
-      handle.close();
+    if (dbFile) {
+      databaseLockFile = dbFile;
+      databaseLock = await acquireDatabaseLock(dbFile);
     }
-  } finally {
+    if (dbFile) await mkdir(dirname(dbFile), { recursive: true });
+    handle = openDatabase({ url: config.dbUrl });
+    await handle.migrate();
+    const clock = { now: () => new Date() };
+    const keys = new SqliteApiKeys(handle.db, clock, new UlidIds(clock));
+    const { record, token } = await keys.create(LOCAL_OWNER, args.label, args.scopes);
+    created = { id: record.id, token, scopes: record.scopes };
+  } catch (error) {
+    primary = error;
+    hasPrimary = true;
+  }
+
+  let closed = handle === undefined;
+  if (handle) {
     try {
-      await databaseLock?.release();
-    } finally {
-      await lock.release();
+      handle.close();
+      closed = true;
+    } catch (error) {
+      closed = false;
+      if (hasPrimary) cleanup.push(cleanupStep('database-close', error));
+      else {
+        primary = error;
+        hasPrimary = true;
+      }
     }
   }
+
+  if (!closed) {
+    if (databaseLock && databaseLockFile)
+      retained.push({ resource: 'database-lease', path: databaseLockFile });
+    retained.push({ resource: 'directory-lease', path: config.dataDir });
+    throw withStartupCleanup(primary, cleanup, retained);
+  }
+
+  if (databaseLock && databaseLockFile) {
+    try {
+      await databaseLock.release();
+    } catch (error) {
+      cleanup.push(cleanupStep('database-lease-release', error));
+      retained.push({ resource: 'database-lease', path: databaseLockFile });
+    }
+  }
+  try {
+    await lock.release();
+  } catch (error) {
+    cleanup.push(cleanupStep('directory-lease-release', error));
+    retained.push({ resource: 'directory-lease', path: config.dataDir });
+  }
+
+  if (hasPrimary) throw withStartupCleanup(primary, cleanup, retained);
+  if (cleanup.length) {
+    const [first, ...more] = cleanup;
+    throw withStartupCleanup(first!.error, more, retained);
+  }
+  if (!created) throw new Error('API key creation completed without a result');
+  return created;
 }
 
 /** Run the command; returns the process exit code. */
