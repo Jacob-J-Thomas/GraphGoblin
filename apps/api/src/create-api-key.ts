@@ -12,6 +12,8 @@ import { acquireDataDirLock, acquireDatabaseLock, type DataDirLock } from './dat
 import { UlidIds } from './ids.js';
 import {
   cleanupStep,
+  escapeDisplayControls,
+  StartupCleanupError,
   withStartupCleanup,
   type RetainedOwnership,
   type StartupCleanupFailure,
@@ -198,9 +200,13 @@ export async function runCreateApiKeyCli(options: CreateApiKeyCliOptions = {}): 
     );
     return 0;
   } catch (error) {
-    writeError(
-      `could not create the API key: ${error instanceof Error ? error.message : String(error)}\n`,
-    );
+    const message =
+      error instanceof StartupCleanupError
+        ? `${error.primary instanceof Error ? error.primary.message : String(error.primary)}\n${escapeDisplayControls(error.detail)}`
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    writeError(`could not create the API key: ${message}\n`);
     return 1;
   }
 }

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import * as sqlite from '@graphgoblin/infrastructure/sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.js';
-import { createApiKey } from './create-api-key.js';
+import { createApiKey, runCreateApiKeyCli } from './create-api-key.js';
 import * as locks from './data-dir-lock.js';
 import { StartupCleanupError } from './startup-cleanup.js';
 
@@ -36,6 +36,7 @@ function injected(fault: Fault) {
 
 let dataDir: string;
 let database: string;
+let tempRoot: string;
 let faults: Map<Fault, Error>;
 let calls: string[];
 const held: locks.DataDirLock[] = [];
@@ -55,7 +56,8 @@ function wrapLease(kind: 'database' | 'directory', lease: locks.DataDirLock): lo
 }
 
 beforeEach(async () => {
-  dataDir = await realpath(await mkdtemp(join(tmpdir(), 'gg-create-key-cleanup-')));
+  tempRoot = await realpath(await mkdtemp(join(tmpdir(), 'gg-create-key-cleanup-')));
+  dataDir = tempRoot;
   database = join(dataDir, 'graphgoblin.db');
   faults = new Map();
   calls = [];
@@ -105,7 +107,7 @@ afterEach(async () => {
   vi.mocked(sqlite.openDatabase).mockReset();
   vi.mocked(locks.acquireDataDirLock).mockReset();
   vi.mocked(locks.acquireDatabaseLock).mockReset();
-  await rm(dataDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
+  await rm(tempRoot, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
 });
 
 function config() {
@@ -265,6 +267,33 @@ describe('createApiKey cleanup', () => {
       'directory-lease-release',
     ]);
     expect(await present(join(dataDir, 'graphgoblin.lock'))).toBe(false);
+    expect(await present(`${database}.graphgoblin.lock`)).toBe(true);
+  });
+
+  it('escapes legal control and line-separator characters in retained-path CLI diagnostics', async () => {
+    dataDir = join(tempRoot, 'legal\u0085\u2028retained-directory');
+    database = join(tempRoot, 'legal\u2029external', 'keys.db');
+    const primary = injected('database-migrate');
+    faults.set('database-migrate', primary);
+    faults.set('database-close', injected('database-close'));
+    const out: string[] = [];
+    const err: string[] = [];
+
+    const code = await runCreateApiKeyCli({
+      argv: ['--create-api-key', 'test'],
+      env: { GG_DATA_DIR: dataDir, GG_DB_URL: pathToFileURL(database).href },
+      write: (text) => out.push(text),
+      writeError: (text) => err.push(text),
+    });
+
+    const diagnostic = err.join('');
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(diagnostic).toBe(
+      `could not create the API key: ${primary.message}\ncleanup also failed: database-close (EIO); ownership retained: database lease ${database.replace('\u2029', '\\u2029')}, data-directory lease ${dataDir.replace('\u0085', '\\u0085').replace('\u2028', '\\u2028')}\n`,
+    );
+    expect(diagnostic).not.toContain('injected database-close failure');
+    expect(await present(join(dataDir, 'graphgoblin.lock'))).toBe(true);
     expect(await present(`${database}.graphgoblin.lock`)).toBe(true);
   });
 });
