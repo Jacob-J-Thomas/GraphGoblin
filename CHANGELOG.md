@@ -4,6 +4,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Preflight catalog tests (#605) now reject fixture SQLite writer paths passed to either `cli()` or
+  `storeBytes()`, including decoded file URLs and paths retained after close. The genuine WAL
+  controls write on a private source and copy the database and sidecars to the inspected path.
+
 - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
   (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
   `low`, `medium`, `high`, `xhigh`, and `max` as its available efforts. The provider's `ultra`
