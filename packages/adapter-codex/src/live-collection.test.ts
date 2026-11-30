@@ -93,6 +93,12 @@ interface CollectionHarnessOperations {
   removeRoot(path: string): Promise<void>;
 }
 
+/** Observes the controlled run's real side effects, after allocation or spawn succeeds. */
+interface CollectionRunObservers {
+  fixtureAllocated?(root: string): void;
+  childStarted?(child: ChildProcess): void;
+}
+
 const collectionOperations: CollectionOperations = {
   mkdtemp: (prefix) => mkdtemp(prefix),
   mkdir: (path) => mkdir(path),
@@ -272,8 +278,8 @@ async function waitForOperationOrAbort<T>(operation: Promise<T>, signal: AbortSi
 async function cancelCollectionAt(
   boundary: CollectionAwait,
   testContext: CollectionContext,
-  operations: CollectionOperations = collectionOperations,
   harnessOperations: CollectionHarnessOperations = collectionHarnessOperations,
+  observers: CollectionRunObservers = {},
 ): Promise<void> {
   type BodyOutcome =
     { status: 'fulfilled'; value: Collected } | { status: 'rejected'; reason: unknown };
@@ -318,11 +324,11 @@ async function cancelCollectionAt(
     testContext.signal.throwIfAborted();
 
     const controlledOperations: CollectionOperations = {
-      ...operations,
       mkdtemp: async () => {
         expect(lifecycle.isRegistered()).toBe(true);
         const allocatedRoot = await mkdtemp(join(allocatedOwnerDirectory, 'fixture-'));
         fixtureRoot = allocatedRoot;
+        observers.fixtureAllocated?.(allocatedRoot);
         if (boundary === 'mkdtemp') {
           reached.resolve(undefined);
           await gate.promise;
@@ -355,6 +361,7 @@ async function cancelCollectionAt(
           launch.options,
         );
         child = started;
+        observers.childStarted?.(started);
         return started;
       },
       waitForClose: (started) => {
@@ -557,23 +564,18 @@ describe('Codex live collection cancellation ownership (#663)', () => {
         await rm(path, { recursive: true, force: true, maxRetries: 10 });
       },
     };
-    const innerOperations: CollectionOperations = {
-      ...collectionOperations,
-      mkdtemp: (prefix) => {
-        innerAllocations += 1;
-        return collectionOperations.mkdtemp(prefix);
-      },
-      startChild: (launch) => {
-        childStarts += 1;
-        return collectionOperations.startChild(launch);
-      },
-    };
-
     const helper = cancelCollectionAt(
       'mkdtemp',
       lifecycle.context,
-      innerOperations,
       helperOperations,
+      {
+        fixtureAllocated: () => {
+          innerAllocations += 1;
+        },
+        childStarted: () => {
+          childStarts += 1;
+        },
+      },
     );
     const helperResult: Promise<HelperOutcome> = helper.then(
       () => ({ status: 'fulfilled' as const }),
@@ -609,18 +611,33 @@ describe('Codex live collection cancellation ownership (#663)', () => {
       expect(outcome.reason).toMatchObject({ name: 'AbortError' });
     }
     await finish;
-    expect({ removeCount, innerAllocations, childStarts }).toEqual({
-      removeCount: 1,
-      innerAllocations: 0,
-      childStarts: 0,
-    });
+    expect(removeCount).toBe(1);
+    expect(innerAllocations, 'outer abandonment must prevent a real inner fixture allocation').toBe(
+      0,
+    );
+    expect(childStarts, 'outer abandonment must prevent the controlled child from starting').toBe(
+      0,
+    );
     await expect(readdir(ownerRoot)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it.for(['mkdtemp', 'mkdir', 'close', 'report', 'record', 'readdir'] as const)(
     'joins the full fixture lifetime when cancellation lands during %s',
     { timeout: 30_000 },
-    async (boundary, context) => cancelCollectionAt(boundary, context),
+    async (boundary, context) => {
+      let allocations = 0;
+      let childStarts = 0;
+      await cancelCollectionAt(boundary, context, collectionHarnessOperations, {
+        fixtureAllocated: () => {
+          allocations += 1;
+        },
+        childStarted: () => {
+          childStarts += 1;
+        },
+      });
+      expect(allocations).toBe(1);
+      expect(childStarts).toBe(boundary === 'mkdtemp' || boundary === 'mkdir' ? 0 : 1);
+    },
   );
 });
 
