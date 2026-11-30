@@ -87,6 +87,12 @@ interface CollectionOperations {
   removeRoot(path: string): Promise<void>;
 }
 
+interface CollectionHarnessOperations {
+  mkdtemp(prefix: string): Promise<string>;
+  writeSentinel(path: string, contents: string): Promise<void>;
+  removeRoot(path: string): Promise<void>;
+}
+
 const collectionOperations: CollectionOperations = {
   mkdtemp: (prefix) => mkdtemp(prefix),
   mkdir: (path) => mkdir(path),
@@ -99,6 +105,12 @@ const collectionOperations: CollectionOperations = {
   waitForClose: (child) => new Promise((resolve) => child.once('close', (code) => resolve(code))),
   readFile: (path) => readFile(path, 'utf8'),
   readdir: (path) => readdir(path),
+  removeRoot: (root) => rm(root, { recursive: true, force: true, maxRetries: 10 }),
+};
+
+const collectionHarnessOperations: CollectionHarnessOperations = {
+  mkdtemp: (prefix) => mkdtemp(prefix),
+  writeSentinel: (path, contents) => writeFile(path, contents),
   removeRoot: (root) => rm(root, { recursive: true, force: true, maxRetries: 10 }),
 };
 
@@ -237,20 +249,34 @@ function controlledContext(): {
   };
 }
 
+async function waitForOperationOrAbort<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([operation, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 async function cancelCollectionAt(
   boundary: CollectionAwait,
-  testContext: TestContext,
+  testContext: CollectionContext,
+  operations: CollectionOperations = collectionOperations,
+  harnessOperations: CollectionHarnessOperations = collectionHarnessOperations,
 ): Promise<void> {
-  type BodyOutcome =
-    { status: 'fulfilled'; value: Collected } | { status: 'rejected'; reason: unknown };
+  type BodyOutcome = { status: 'fulfilled'; value: Collected } | { status: 'rejected'; reason: unknown };
 
   const gate = deferred();
   const reached = deferred();
   const closeEntered = deferred();
   const childClosed = deferred<number | null>();
-  const harnessRoot = deferred<string | undefined>();
   const lifecycle = controlledContext();
-  const work: { bodyOutcome?: Promise<BodyOutcome> } = {};
+  let ownerDirectory: string | undefined;
   let fixtureRoot: string | undefined;
   let child: ChildProcess | undefined;
   let spawnCount = 0;
@@ -258,185 +284,198 @@ async function cancelCollectionAt(
   let sawClose = false;
   let finishTask: Promise<void> | undefined;
   let cleanup: Promise<void> | undefined;
+  let helperLifetime: Promise<void> = Promise.resolve();
 
   testContext.onTestFinished(() => {
     cleanup ??= (async () => {
       gate.resolve(undefined);
       lifecycle.abort();
       if (lifecycle.isRegistered()) finishTask ??= lifecycle.finish();
-      await Promise.allSettled([work.bodyOutcome, finishTask, harnessRoot.promise]);
-      const ownerDirectory = await harnessRoot.promise;
+      await helperLifetime;
       if (ownerDirectory !== undefined) {
-        await rm(ownerDirectory, { recursive: true, force: true, maxRetries: 10 });
+        await harnessOperations.removeRoot(ownerDirectory);
       }
     })();
     return cleanup;
   });
 
-  const harnessRootTask = mkdtemp(join(tmpdir(), 'gg-live-cancel-harness-')).then(
-    (root) => {
-      harnessRoot.resolve(root);
-      return root;
-    },
-    (error: unknown) => {
-      harnessRoot.resolve(undefined);
-      throw error;
-    },
-  );
-  const ownerDirectory = await harnessRootTask;
-  const sentinel = join(ownerDirectory, 'unrelated-sibling.txt');
-  await writeFile(sentinel, 'preserve this sibling');
+  const run = async (): Promise<void> => {
+    testContext.signal.throwIfAborted();
+    const allocatedOwnerDirectory = await harnessOperations.mkdtemp(
+      join(tmpdir(), 'gg-live-cancel-harness-'),
+    );
+    ownerDirectory = allocatedOwnerDirectory;
+    testContext.signal.throwIfAborted();
+    const sentinel = join(allocatedOwnerDirectory, 'unrelated-sibling.txt');
+    await harnessOperations.writeSentinel(sentinel, 'preserve this sibling');
+    testContext.signal.throwIfAborted();
 
-  const operations: CollectionOperations = {
-    ...collectionOperations,
-    mkdtemp: async () => {
-      expect(lifecycle.isRegistered()).toBe(true);
-      const allocatedRoot = await mkdtemp(join(ownerDirectory, 'fixture-'));
-      fixtureRoot = allocatedRoot;
-      if (boundary === 'mkdtemp') {
-        reached.resolve(undefined);
-        await gate.promise;
-      }
-      return allocatedRoot;
-    },
-    mkdir: async (path) => {
-      await mkdir(path);
-      if (boundary === 'mkdir') {
-        reached.resolve(undefined);
-        await gate.promise;
-      }
-    },
-    startChild: (launch) => {
-      spawnCount += 1;
-      const source = [
-        "import { writeFile } from 'node:fs/promises';",
-        'await writeFile(process.argv[1], JSON.stringify({ testResults: [] }));',
-        "if (process.argv[2] === 'hold') setInterval(() => {}, 1000);",
-      ].join('\n');
-      const started = spawn(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          source,
-          launch.report,
-          boundary === 'close' ? 'hold' : 'exit',
-        ],
-        launch.options,
-      );
-      child = started;
-      return started;
-    },
-    waitForClose: (started) => {
-      const closed = new Promise<number | null>((resolve) =>
-        started.once('close', (code) => {
-          sawClose = true;
-          childClosed.resolve(code);
-          resolve(code);
-        }),
-      );
-      if (boundary !== 'close') return closed;
-      closeEntered.resolve(undefined);
-      return closed.then(async (code) => {
-        await gate.promise;
-        return code;
-      });
-    },
-    readFile: async (path) => {
-      if (boundary === 'report' && path.endsWith('report.json')) {
-        const text = await readFile(path, 'utf8');
-        reached.resolve(undefined);
-        await gate.promise;
-        return text;
-      }
-      if (boundary === 'record' && path.endsWith('record.json')) {
-        try {
-          return await readFile(path, 'utf8');
-        } catch (error) {
+    const controlledOperations: CollectionOperations = {
+      ...operations,
+      mkdtemp: async () => {
+        expect(lifecycle.isRegistered()).toBe(true);
+        const allocatedRoot = await mkdtemp(join(allocatedOwnerDirectory, 'fixture-'));
+        fixtureRoot = allocatedRoot;
+        if (boundary === 'mkdtemp') {
           reached.resolve(undefined);
           await gate.promise;
-          throw error;
         }
+        return allocatedRoot;
+      },
+      mkdir: async (path) => {
+        await mkdir(path);
+        if (boundary === 'mkdir') {
+          reached.resolve(undefined);
+          await gate.promise;
+        }
+      },
+      startChild: (launch) => {
+        spawnCount += 1;
+        const source = [
+          "import { writeFile } from 'node:fs/promises';",
+          'await writeFile(process.argv[1], JSON.stringify({ testResults: [] }));',
+          "if (process.argv[2] === 'hold') setInterval(() => {}, 1000);",
+        ].join('\n');
+        const started = spawn(
+          process.execPath,
+          [
+            '--input-type=module',
+            '-e',
+            source,
+            launch.report,
+            boundary === 'close' ? 'hold' : 'exit',
+          ],
+          launch.options,
+        );
+        child = started;
+        return started;
+      },
+      waitForClose: (started) => {
+        const closed = new Promise<number | null>((resolve) =>
+          started.once('close', (code) => {
+            sawClose = true;
+            childClosed.resolve(code);
+            resolve(code);
+          }),
+        );
+        if (boundary !== 'close') return closed;
+        closeEntered.resolve(undefined);
+        return closed.then(async (code) => {
+          await gate.promise;
+          return code;
+        });
+      },
+      readFile: async (path) => {
+        if (boundary === 'report' && path.endsWith('report.json')) {
+          const text = await readFile(path, 'utf8');
+          reached.resolve(undefined);
+          await gate.promise;
+          return text;
+        }
+        if (boundary === 'record' && path.endsWith('record.json')) {
+          try {
+            return await readFile(path, 'utf8');
+          } catch (error) {
+            reached.resolve(undefined);
+            await gate.promise;
+            throw error;
+          }
+        }
+        return readFile(path, 'utf8');
+      },
+      readdir: async (path) => {
+        const names = await readdir(path);
+        if (boundary === 'readdir') {
+          reached.resolve(undefined);
+          await gate.promise;
+        }
+        return names;
+      },
+      removeRoot: async (path) => {
+        removeCount += 1;
+        await rm(path, { recursive: true, force: true, maxRetries: 10 });
+      },
+    };
+
+    const body = collectLive(lifecycle.context, '1', {}, controlledOperations);
+    const bodyOutcome: Promise<BodyOutcome> = body.then(
+      (value) => ({ status: 'fulfilled', value }),
+      (reason: unknown) => ({ status: 'rejected', reason }),
+    );
+    const waitForFixtureBoundary = async (boundaryPromise: Promise<void>): Promise<void> => {
+      const finishedBeforeBoundary = bodyOutcome.then((outcome) => {
+        if (outcome.status === 'rejected') throw outcome.reason;
+        throw new Error('collection completed before the controlled boundary was reached');
+      });
+      await waitForOperationOrAbort(
+        Promise.race([boundaryPromise, finishedBeforeBoundary]),
+        testContext.signal,
+      );
+    };
+
+    try {
+      if (boundary === 'close') {
+        await waitForFixtureBoundary(closeEntered.promise);
+      } else {
+        await waitForFixtureBoundary(reached.promise);
       }
-      return readFile(path, 'utf8');
-    },
-    readdir: async (path) => {
-      const names = await readdir(path);
-      if (boundary === 'readdir') {
-        reached.resolve(undefined);
-        await gate.promise;
-      }
-      return names;
-    },
-    removeRoot: async (path) => {
-      removeCount += 1;
-      await rm(path, { recursive: true, force: true, maxRetries: 10 });
-    },
-  };
-
-  const body = collectLive(lifecycle.context, '1', {}, operations);
-  const bodyOutcome: Promise<BodyOutcome> = body.then(
-    (value) => ({ status: 'fulfilled', value }),
-    (reason: unknown) => ({ status: 'rejected', reason }),
-  );
-  work.bodyOutcome = bodyOutcome;
-
-  try {
-    if (boundary === 'close') {
-      await closeEntered.promise;
-    } else {
-      await reached.promise;
-    }
-    expect(lifecycle.isRegistered()).toBe(true);
-    expect(fixtureRoot).toBeDefined();
-    if (fixtureRoot === undefined) throw new Error('fixture root was not allocated');
-    lifecycle.abort();
-    finishTask = lifecycle.finish();
-    const secondFinish = lifecycle.finish();
-    await Promise.resolve();
-    expect(removeCount).toBe(0);
-    await expect(readdir(fixtureRoot)).resolves.toBeDefined();
-
-    if (boundary === 'close') {
-      await childClosed.promise;
-      expect(sawClose).toBe(true);
-      if (child === undefined) throw new Error('controlled child was not started');
-      expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+      expect(lifecycle.isRegistered()).toBe(true);
+      expect(fixtureRoot).toBeDefined();
+      if (fixtureRoot === undefined) throw new Error('fixture root was not allocated');
+      lifecycle.abort();
+      finishTask = lifecycle.finish();
+      const secondFinish = lifecycle.finish();
       await Promise.resolve();
       expect(removeCount).toBe(0);
-    }
+      await expect(readdir(fixtureRoot)).resolves.toBeDefined();
 
-    gate.resolve(undefined);
-    const [bodyResult] = await Promise.allSettled([bodyOutcome, finishTask, secondFinish]);
-    expect(bodyResult?.status).toBe('fulfilled');
-    if (bodyResult?.status === 'fulfilled') {
-      expect(bodyResult.value).toMatchObject({ status: 'rejected' });
-      if (bodyResult.value.status === 'rejected') {
-        expect(bodyResult.value.reason).toMatchObject({ name: 'AbortError' });
+      if (boundary === 'close') {
+        await childClosed.promise;
+        expect(sawClose).toBe(true);
+        if (child === undefined) throw new Error('controlled child was not started');
+        expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+        await Promise.resolve();
+        expect(removeCount).toBe(0);
+      }
+
+      gate.resolve(undefined);
+      const [bodyResult] = await Promise.allSettled([bodyOutcome, finishTask, secondFinish]);
+      expect(bodyResult?.status).toBe('fulfilled');
+      if (bodyResult?.status === 'fulfilled') {
+        expect(bodyResult.value).toMatchObject({ status: 'rejected' });
+        if (bodyResult.value.status === 'rejected') {
+          expect(bodyResult.value.reason).toMatchObject({ name: 'AbortError' });
+        }
+      }
+      await Promise.all([finishTask, secondFinish]);
+      expect(spawnCount).toBe(boundary === 'mkdtemp' || boundary === 'mkdir' ? 0 : 1);
+      expect(removeCount).toBe(1);
+      expect(await readdir(allocatedOwnerDirectory)).toEqual(['unrelated-sibling.txt']);
+      expect(await readFile(sentinel, 'utf8')).toBe('preserve this sibling');
+      expect(sawClose).toBe(boundary !== 'mkdtemp' && boundary !== 'mkdir');
+
+      const traceAfterFinish = { spawnCount, removeCount };
+      gate.resolve(undefined);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect({ spawnCount, removeCount }).toEqual(traceAfterFinish);
+    } finally {
+      gate.resolve(undefined);
+      lifecycle.abort();
+      if (lifecycle.isRegistered()) finishTask ??= lifecycle.finish();
+      await Promise.allSettled([bodyOutcome, finishTask]);
+      if (fixtureRoot !== undefined) {
+        await expect(readdir(fixtureRoot)).rejects.toMatchObject({ code: 'ENOENT' });
       }
     }
-    await Promise.all([finishTask, secondFinish]);
-    expect(spawnCount).toBe(boundary === 'mkdtemp' || boundary === 'mkdir' ? 0 : 1);
-    expect(removeCount).toBe(1);
-    expect(await readdir(ownerDirectory)).toEqual(['unrelated-sibling.txt']);
-    expect(await readFile(sentinel, 'utf8')).toBe('preserve this sibling');
-    expect(sawClose).toBe(boundary !== 'mkdtemp' && boundary !== 'mkdir');
+  };
 
-    const traceAfterFinish = { spawnCount, removeCount };
-    gate.resolve(undefined);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect({ spawnCount, removeCount }).toEqual(traceAfterFinish);
-  } finally {
-    gate.resolve(undefined);
-    lifecycle.abort();
-    if (lifecycle.isRegistered()) finishTask ??= lifecycle.finish();
-    await Promise.allSettled([bodyOutcome, finishTask]);
-    if (fixtureRoot !== undefined) {
-      await expect(readdir(fixtureRoot)).rejects.toMatchObject({ code: 'ENOENT' });
-    }
-    await rm(ownerDirectory, { recursive: true, force: true, maxRetries: 10 });
-  }
+  const body = run();
+  helperLifetime = body.then(
+    () => undefined,
+    () => undefined,
+  );
+  return await body;
 }
 
 describe('Codex live collection cancellation ownership (#663)', () => {
@@ -468,6 +507,113 @@ describe('Codex live collection cancellation ownership (#663)', () => {
     await lifecycle.finish();
     expect({ allocations, spawns, removals }).toEqual({ allocations: 0, spawns: 0, removals: 0 });
   });
+
+  it(
+    'joins the cancellation helper while its initial sentinel write is still pending',
+    async (testContext) => {
+      type HelperOutcome = { status: 'fulfilled' } | { status: 'rejected'; reason: unknown };
+
+      const lifecycle = controlledContext();
+      const writeEntered = deferred();
+      const releaseWrite = deferred();
+      let ownerDirectory: string | undefined;
+      let removeCount = 0;
+      let innerAllocations = 0;
+      let childStarts = 0;
+      let finishTask: Promise<void> | undefined;
+      let helperOutcome: Promise<HelperOutcome> | undefined;
+      let cleanup: Promise<void> | undefined;
+
+      testContext.onTestFinished(() => {
+        cleanup ??= (async () => {
+          releaseWrite.resolve(undefined);
+          lifecycle.abort();
+          if (lifecycle.isRegistered()) finishTask ??= lifecycle.finish();
+          await Promise.allSettled([helperOutcome, finishTask]);
+          if (ownerDirectory !== undefined) {
+            await rm(ownerDirectory, { recursive: true, force: true, maxRetries: 10 });
+          }
+        })();
+        return cleanup;
+      });
+
+      const helperOperations: CollectionHarnessOperations = {
+        mkdtemp: async (prefix) => {
+          const root = await mkdtemp(prefix);
+          ownerDirectory = root;
+          return root;
+        },
+        writeSentinel: async (path, contents) => {
+          await writeFile(path, contents);
+          writeEntered.resolve(undefined);
+          await releaseWrite.promise;
+        },
+        removeRoot: async (path) => {
+          removeCount += 1;
+          await rm(path, { recursive: true, force: true, maxRetries: 10 });
+        },
+      };
+      const innerOperations: CollectionOperations = {
+        ...collectionOperations,
+        mkdtemp: (prefix) => {
+          innerAllocations += 1;
+          return collectionOperations.mkdtemp(prefix);
+        },
+        startChild: (launch) => {
+          childStarts += 1;
+          return collectionOperations.startChild(launch);
+        },
+      };
+
+      const helper = cancelCollectionAt(
+        'mkdtemp',
+        lifecycle.context,
+        innerOperations,
+        helperOperations,
+      );
+      const helperResult = helper.then(
+        () => ({ status: 'fulfilled' }),
+        (reason: unknown) => ({ status: 'rejected', reason }),
+      );
+      helperOutcome = helperResult;
+
+      await Promise.race([
+        writeEntered.promise,
+        helperResult.then(() => {
+          throw new Error('cancellation helper settled before its sentinel write completed');
+        }),
+      ]);
+      expect(ownerDirectory).toBeDefined();
+      if (ownerDirectory === undefined) throw new Error('cancellation helper root was not created');
+      const ownerRoot = ownerDirectory;
+      lifecycle.abort();
+      let finishSettled = false;
+      const finish = lifecycle.finish().then(() => {
+        finishSettled = true;
+      });
+      finishTask = finish;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(removeCount).toBe(0);
+      expect(finishSettled).toBe(false);
+      await expect(
+        readFile(join(ownerRoot, 'unrelated-sibling.txt'), 'utf8'),
+      ).resolves.toBe('preserve this sibling');
+
+      releaseWrite.resolve(undefined);
+      const outcome = await helperResult;
+      expect(outcome.status).toBe('rejected');
+      if (outcome.status === 'rejected') {
+        expect(outcome.reason).toMatchObject({ name: 'AbortError' });
+      }
+      await finish;
+      expect({ removeCount, innerAllocations, childStarts }).toEqual({
+        removeCount: 1,
+        innerAllocations: 0,
+        childStarts: 0,
+      });
+      await expect(readdir(ownerRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+    },
+  );
 
   it.for(['mkdtemp', 'mkdir', 'close', 'report', 'record', 'readdir'] as const)(
     'joins the full fixture lifetime when cancellation lands during %s',

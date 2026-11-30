@@ -40,7 +40,10 @@ the fixture and start teardown while work is pending, then release the operation
 no child or fixture root survives and an unrelated sibling remains intact. The child-close case
 uses a real test-owned Node process. The existing child-Vitest checks still cover disabled and
 enabled suites, both preflight outcomes, fixture reporting, and turn refusal through the controlled
-adapter setup; they make no provider request.
+adapter setup; they make no provider request. The cancellation driver also owns its initial root
+and sentinel-write setup: an outer finish hook joins its whole body before root removal. A real
+write whose side effect has completed but whose promise is withheld verifies outer abandonment
+cannot remove the root early or start a late inner collection.
 
 The presentation tests use an injected clock, engine, opener and surface. Five offscreen
 window tests require an available Quartz session; report their actual skips separately.
