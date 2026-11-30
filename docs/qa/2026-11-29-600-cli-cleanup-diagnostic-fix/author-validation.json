@@ -1,0 +1,87 @@
+{
+  "issue": 600,
+  "finding": "C15-supplement-unicode-path-controls",
+  "base_commit": "1770523a70813d06fd44c6880b4b2ca7f8e12158",
+  "source_commit": "bb447fcfd8153a06bd8b30489b2037a7a99b2eea",
+  "source_tree": "d59b6085e03062a9e7b51c0d24fd6398391b6560",
+  "source_files": [
+    {
+      "path": "apps/api/src/create-api-key.ts",
+      "git_blob": "6b4b947089b644c7f21cbd68e1e9830be90b0730",
+      "sha256": "0604cf07a65d292cf4cfee1f6155c46ebc44d6885a2db27536e234a673de64c0"
+    },
+    {
+      "path": "apps/api/src/create-api-key-cleanup.test.ts",
+      "git_blob": "35f319c8ac78dce4d89d550a9b5e1b10d41c3312",
+      "sha256": "b4c07b16f09e1c51f52fd664c45469126a80d69ac46f6e1d472d8b1a5b6833ac"
+    },
+    {
+      "path": "apps/api/src/startup-cleanup.ts",
+      "git_blob": "46cb8f6a827d5fcbc75b63b9867594aea7c90d56",
+      "sha256": "b363246a96f3856b1fb9e24b67fe63f80b06f6da5fc915a905bc691b3555f7f0"
+    },
+    {
+      "path": "apps/api/src/serve.ts",
+      "git_blob": "b04be3e05a564ea831b8d6a19d866299cb15984c",
+      "sha256": "e9306888c92e073aa72ddb3c607886e430eb3c7a0136a2405e8c6a73d8cc647e"
+    }
+  ],
+  "environment": {
+    "platform": "win32",
+    "node": "22.23.4",
+    "pnpm": "12.8.1"
+  },
+  "author_checks": [
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api exec vitest run src/create-api-key-cleanup.test.ts -t 'escapes legal control and line-separator characters in retained-path CLI diagnostics'",
+      "status": "passed",
+      "tests": 1,
+      "output": "focused-cli-test.txt",
+      "output_sha256": "1306388bcd5a10761e5dc4663d5c8165f931c6408249e0ad8cbe95e89ac43bd9"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api exec vitest run src/serve-failure-output.test.ts",
+      "status": "passed",
+      "tests": 25,
+      "output": "serve-failure-output-test.txt",
+      "output_sha256": "edec95b9ce6f7b2bb78991b151d0b79f61c1b7f039c081232235bd5f9ce4be02"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api typecheck",
+      "status": "passed"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api build",
+      "status": "passed"
+    },
+    {
+      "command": "pnpm.cmd --filter @graphgoblin/api exec eslint src/create-api-key.ts src/create-api-key-cleanup.test.ts src/startup-cleanup.ts src/serve.ts",
+      "status": "passed"
+    },
+    {
+      "command": "pnpm.cmd exec prettier --check apps/api/src/create-api-key.ts apps/api/src/create-api-key-cleanup.test.ts apps/api/src/startup-cleanup.ts apps/api/src/serve.ts",
+      "status": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ],
+  "prepublication_check": {
+    "command": "pnpm.cmd check:qa --base 920cf13e136ca3b4232500a7962a3b060a59f872",
+    "status": "passed",
+    "selected_paths": 9,
+    "markdown_checked": 2,
+    "retained_artifacts": 7
+  },
+  "original_qa_failure": {
+    "status": "preserved unchanged",
+    "report_sha256": "cd81782242bf140f743696b4bbe20978641376fd32beb2fcca233fd0f9b200ba",
+    "archive_sha256": "bbe183f97a1d80013bf84fc6af619f37ea4a8d57352f95d11763c0e67d4181c8"
+  },
+  "independent_qa_rerun": "pending",
+  "exact_head_ci": "pending",
+  "formal_scans_used": 0,
+  "merge": "not performed",
+  "owner_acceptance": "not claimed"
+}
