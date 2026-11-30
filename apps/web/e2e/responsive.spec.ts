@@ -329,7 +329,7 @@ for (const theme of ['dark', 'light'] as const) {
         ['New run', `/app/runs/new?loop=${loopId}`, 'Start run'],
         ['Run inspector', `/app/runs/${runId}`, 'Input requested'],
         ['Events', '/app/events', 'issue-opened'],
-        ['Settings', '/app/settings', 'GPT-5.5'],
+        ['Settings', '/app/settings', 'GPT-6.2 Sol'],
         ['404', '/app/nowhere', 'Page not found'],
       ] as const;
       for (const viewport of WIDTHS) {
@@ -759,7 +759,7 @@ for (const theme of ['dark', 'light'] as const) {
       };
       try {
         for (const [path, ready] of [
-          ['/app/settings', 'GPT-5.5'],
+          ['/app/settings', 'GPT-6.2 Sol'],
           ['/app/loops', 'responsive sweep'],
           [`/app/loops/${loopId}/edit`, 'Approve'],
           ['/app/runs', 'responsive sweep'],
