@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "issue": 605,
+  "role": "implementation author evidence",
+  "baseCommit": "920cf13e136ca3b4232500a7962a3b060a59f872",
+  "candidateCommit": "e7e9f6eea746ad42621410c8ba5c2a181179e76e",
+  "candidateTree": "a0fdeafd65dfd4a9fe10b2110fe75873009da533",
+  "branch": "codex/605-fixture-writer-invariant",
+  "runtime": "Node 22.23.4 on Windows",
+  "sourceFiles": [
+    "apps/api/src/preflight-catalog.test.ts",
+    "docs/10-testing-and-quality.md",
+    "CHANGELOG.md"
+  ],
+  "productionBehaviorChanged": false,
+  "checks": [
+    {
+      "name": "focused API preflight catalog test",
+      "command": "pnpm.cmd --filter @graphgoblin/api exec vitest run src/preflight-catalog.test.ts",
+      "exitCode": 0,
+      "result": "1 test file passed; 34 tests passed",
+      "log": "author/605-focused.log.txt",
+      "exitRecord": "author/605-focused.exit.txt"
+    },
+    {
+      "name": "API typecheck",
+      "command": "pnpm.cmd --filter @graphgoblin/api typecheck",
+      "exitCode": 0,
+      "log": "author/605-typecheck.log.txt",
+      "exitRecord": "author/605-typecheck.exit.txt"
+    },
+    {
+      "name": "API lint",
+      "command": "pnpm.cmd --filter @graphgoblin/api lint",
+      "exitCode": 0,
+      "log": "author/605-lint.log.txt",
+      "exitRecord": "author/605-lint.exit.txt"
+    },
+    {
+      "name": "targeted Prettier check",
+      "command": "pnpm.cmd exec prettier --check apps/api/src/preflight-catalog.test.ts CHANGELOG.md docs/10-testing-and-quality.md",
+      "exitCode": 0,
+      "log": "author/605-format.log.txt",
+      "exitRecord": "author/605-format.exit.txt"
+    },
+    {
+      "name": "source diff whitespace check",
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "packetCheck": {
+    "command": "pnpm.cmd check:qa --base 920cf13e136ca3b4232500a7962a3b060a59f872",
+    "exitCode": 0,
+    "selectedPaths": 13,
+    "result": "README formatted; 12 archived originals retained; 0 refused, deleted or unavailable paths"
+  },
+  "firstFocusedAttempt": {
+    "exitCode": 1,
+    "passed": 33,
+    "failed": 1,
+    "details": "The source contract expected two raw writer binding references but found three (import, parameter type, wrapper call); corrected to three and reran successfully.",
+    "rawLogRetained": false,
+    "record": "author/negative-attempts.json"
+  },
+  "independentQAPlan": {
+    "status": "frozen; author did not edit or execute it",
+    "sha256": "d00cca163d0e861df87cf8dd85f763d8e478ff8a98a51bcf16cc721f08c12390"
+  },
+  "notRunByAuthor": [
+    "independent QA matrix and M01-M09 mutations",
+    "full API coverage",
+    "current-target CI",
+    "opposite-family formal review",
+    "fresh Astra MAX final audit",
+    "merge, owner acceptance and deployment"
+  ],
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "25f227bcafd2f976fbe26fc627ece60220d533a8088f31fe569a9c9c8eb368a3",
+      "bytes": 54
+    },
+    {
+      "path": "README.md",
+      "sha256": "be2b4165a8dc74ee9d8ff5db5e8c00eae90a421307f7efa8b2f2d3b9f4f7af32",
+      "bytes": 2688
+    },
+    {
+      "path": "author/negative-attempts.json",
+      "sha256": "ecda10556ce2bcf221ab1665fb32d0f6fd7db48d8413f25a35515cdb62d9361f",
+      "bytes": 1557
+    },
+    {
+      "path": "author/605-focused.log.txt",
+      "sha256": "0b83128fdf088c3aba10cdb58c34ab716db91fce43728bc4e07d260ae61d5c4f",
+      "bytes": 196
+    },
+    {
+      "path": "author/605-focused.exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2
+    },
+    {
+      "path": "author/605-typecheck.log.txt",
+      "sha256": "46ca657a6855acabd4eeb66cde5accdb13936c536eb583d174a9b2b3a35479ca",
+      "bytes": 54
+    },
+    {
+      "path": "author/605-typecheck.exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2
+    },
+    {
+      "path": "author/605-lint.log.txt",
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc",
+      "bytes": 12
+    },
+    {
+      "path": "author/605-lint.exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2
+    },
+    {
+      "path": "author/605-format.log.txt",
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "bytes": 68
+    },
+    {
+      "path": "author/605-format.exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2
+    },
+    {
+      "path": "author/605-source.patch",
+      "sha256": "e2f7baf69959e565c8fb1dc9b6fff250d38c71211c04839fadb2a5da72cb8109",
+      "bytes": 13773
+    }
+  ]
+}
