@@ -15,6 +15,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   fails. An unconfirmed close retains the acquired writer leases until process exit; after a
   confirmed close, each lease is released once in database-then-directory order (#600).
 
+- Preflight catalog tests (#605) now reject fixture SQLite writer paths passed to either `cli()` or
+  `storeBytes()`, including decoded file URLs and paths retained after close. The genuine WAL
+  controls write on a private source and copy the database and sidecars to the inspected path.
+
 - Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector
   now takes the remaining width of its row instead of leaving New chat beside it; when enlarged
   text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat

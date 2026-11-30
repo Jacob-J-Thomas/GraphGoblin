@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "candidateCommit": "e7e9f6eea746ad42621410c8ba5c2a181179e76e",
+  "firstFocusedAttempt": {
+    "command": "pnpm.cmd --filter @graphgoblin/api exec vitest run src/preflight-catalog.test.ts",
+    "exitCode": 1,
+    "passed": 33,
+    "failed": 1,
+    "test": "fixture-writer path invariant > routes the infrastructure SQLite writer import through the path tracker",
+    "assertion": "The source contract expected 2 occurrences of the raw writer binding and observed 3: import, parameter type, and wrapper call.",
+    "resolution": "Corrected the expected count to 3 and reran the focused file successfully.",
+    "rawLogRetained": false
+  },
+  "independentSinkCases": [
+    {
+      "id": "author-storeBytes-negative",
+      "test": "rejects a direct writer path at storeBytes while open and after close and GC",
+      "sink": "storeBytes",
+      "assertedStates": ["writer open", "writer closed; optional explicit GC hook called"],
+      "result": "passed: both calls rejected with the sink and normalized writer path"
+    },
+    {
+      "id": "author-cli-negative",
+      "test": "rejects a direct writer path at cli through its encoded file URL, independently",
+      "sink": "cli",
+      "assertedStates": ["writer open", "writer closed; optional explicit GC hook called"],
+      "result": "passed: both calls rejected with the sink and normalized writer path"
+    }
+  ],
+  "scopeNote": "These are implementation-author tests. They do not execute the frozen independent QA mutation matrix or establish independent QA acceptance."
+}

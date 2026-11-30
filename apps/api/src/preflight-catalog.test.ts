@@ -10,7 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Effort, HarnessDefaults, ModelCatalogEntry } from '@graphgoblin/contracts';
 import { FakeHarness } from '@graphgoblin/engine/testing';
@@ -18,7 +18,7 @@ import {
   DEFAULT_MODEL_CATALOG,
   SqliteModelCatalog,
   databaseView,
-  openDatabase,
+  openDatabase as fixtureWriterDatabase,
   openReadOnlyDatabaseClient,
   readPreMigrationModelCatalog,
 } from '@graphgoblin/infrastructure/sqlite';
@@ -29,6 +29,33 @@ import { runPreflightCli } from './preflight.js';
 
 const KEY = Buffer.alloc(32, 8).toString('base64');
 let dir: string;
+const fixtureWriterPaths = new Map<string, string>();
+
+function databasePathFromUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'file:' ? resolve(fileURLToPath(url)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function databasePathKey(filePath: string): string {
+  const absolute = resolve(filePath);
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
+}
+
+function assertNotFixtureWriterPath(filePath: string, sink: 'cli' | 'storeBytes') {
+  const writerPath = fixtureWriterPaths.get(databasePathKey(filePath));
+  if (writerPath !== undefined)
+    throw new Error(`Fixture writer path reused by ${sink}: ${writerPath}`);
+}
+
+function openDatabase(options: Parameters<typeof fixtureWriterDatabase>[0]) {
+  const filePath = databasePathFromUrl(options.url);
+  if (filePath !== undefined) fixtureWriterPaths.set(databasePathKey(filePath), filePath);
+  return fixtureWriterDatabase(options);
+}
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'gg-preflight-catalog-'));
@@ -58,6 +85,8 @@ function env(dbFile: string, defaults: HarnessDefaults): Record<string, string> 
 }
 
 async function cli(environment: Record<string, string>) {
+  const filePath = environment.GG_DB_URL ? databasePathFromUrl(environment.GG_DB_URL) : undefined;
+  if (filePath !== undefined) assertNotFixtureWriterPath(filePath, 'cli');
   let out = '';
   const code = await runPreflightCli({
     env: environment,
@@ -105,6 +134,7 @@ async function fixture(dbFile: string, rows = DEFAULT_MODEL_CATALOG) {
 
 /** SQLite readers update -shm read marks; only DB/WAL contain the stored data. */
 async function storeBytes(dbFile: string) {
+  assertNotFixtureWriterPath(dbFile, 'storeBytes');
   const names = (await readdir(dirname(dbFile))).filter(
     (name) => name === basename(dbFile) || name === `${basename(dbFile)}-wal`,
   );
@@ -214,6 +244,58 @@ function line(status: 'ok' | 'WARN' | 'FAIL', label: string, text: string) {
     `${status}\\s+${label}\\s+${text.replace(/[.*+?^${}()|[\]\\]/g, (match) => `\\${match}`)}`,
   );
 }
+
+describe('fixture-writer path invariant', () => {
+  it('routes the infrastructure SQLite writer import through the path tracker', async () => {
+    const source = await readFile(fileURLToPath(import.meta.url), 'utf8');
+    const sqliteSpecifier = ['@graphgoblin', 'infrastructure', 'sqlite'].join('/');
+    const trackedWriterBinding = ['fixtureWriter', 'Database'].join('');
+    const sqliteImport = source.match(
+      new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*['"]${sqliteSpecifier}['"]`, 's'),
+    );
+
+    expect(source.split(sqliteSpecifier).length - 1).toBe(1);
+    expect(sqliteImport?.[1]?.match(/\bopenDatabase\b/g)).toHaveLength(1);
+    expect(source.split(trackedWriterBinding).length - 1).toBe(3);
+  });
+
+  it('rejects a direct writer path at storeBytes while open and after close and GC', async () => {
+    const writerPath = join(dir, 'external %20 writer', 'gateway.db');
+    await mkdir(dirname(writerPath));
+    const writer = openDatabase({ url: pathToFileURL(writerPath).href });
+    const rejection = `Fixture writer path reused by storeBytes: ${resolve(writerPath)}`;
+
+    try {
+      await writer.client.execute('CREATE TABLE fixture_writer_marker (value INTEGER)');
+      await expect(storeBytes(writerPath)).rejects.toThrow(rejection);
+    } finally {
+      writer.close();
+    }
+
+    globalThis.gc?.();
+    await expect(storeBytes(writerPath)).rejects.toThrow(rejection);
+  });
+
+  it('rejects a direct writer path at cli through its encoded file URL, independently', async () => {
+    const writerPath = join(dir, 'external %20 writer', 'gateway.db');
+    await mkdir(dirname(writerPath));
+    const writer = openDatabase({ url: pathToFileURL(writerPath).href });
+    const rejection = `Fixture writer path reused by cli: ${resolve(writerPath)}`;
+    const environment = env(writerPath, {
+      byHarness: { codex: { model: 'gpt-6-luna', effort: 'low' } },
+    });
+
+    try {
+      await writer.client.execute('CREATE TABLE fixture_writer_marker (value INTEGER)');
+      await expect(cli(environment)).rejects.toThrow(rejection);
+    } finally {
+      writer.close();
+    }
+
+    globalThis.gc?.();
+    await expect(cli(environment)).rejects.toThrow(rejection);
+  });
+});
 
 describe('offline startup catalog admission', () => {
   it.each([
@@ -492,39 +574,44 @@ describe('offline startup catalog admission', () => {
     const removedEmpty = await storeBytes(dbFile);
     expect(() => expectStoreUnchanged(dbFile, empty, removedEmpty)).toThrow();
 
-    // Produce genuine SQLite frames while keeping the checkpointed database bytes fixed.
-    const writer = openDatabase({ url: pathToFileURL(dbFile).href });
+    // Produce genuine SQLite frames on a private writer path, then copy the committed store to the
+    // untouched snapshot path while the writer is open.
+    const writerSource = join(dir, 'writer-source', 'gateway.db');
+    const frozenFile = join(dir, 'frozen', 'gateway.db');
+    await mkdir(dirname(writerSource));
+    await mkdir(dirname(frozenFile));
+    await copyFile(dbFile, writerSource);
+    const writer = openDatabase({ url: pathToFileURL(writerSource).href });
     try {
       await writer.client.execute('PRAGMA journal_mode = WAL');
       await writer.client.execute(
         "DELETE FROM model_catalog WHERE harness = 'codex' AND model = 'gpt-6.1-terra'",
       );
-      const frames = await storeBytes(dbFile);
-      expect(frames['gateway.db']).toEqual(absent['gateway.db']);
-      expect(frames['gateway.db-wal']!.length).toBeGreaterThan(0);
-      expect(() => expectStoreUnchanged(dbFile, absent, frames)).toThrow();
-      expect(() => expectStoreUnchanged(dbFile, empty, frames)).toThrow();
-
-      const frozenFile = join(dir, 'frozen', 'gateway.db');
-      await mkdir(dirname(frozenFile));
       for (const suffix of ['', '-wal', '-shm'])
-        await copyFile(`${dbFile}${suffix}`, `${frozenFile}${suffix}`);
-      const frozen = await storeBytes(frozenFile);
-      const frozenWal = `${frozenFile}-wal`;
-      const changedWal = Buffer.from(frozen['gateway.db-wal']!);
-      changedWal[changedWal.length - 1] = changedWal[changedWal.length - 1]! ^ 1;
-      await writeFile(frozenWal, changedWal);
-      const walMutation = await storeBytes(frozenFile);
-      expect(() => expectStoreUnchanged(frozenFile, frozen, walMutation)).toThrow();
-      await rm(frozenWal);
-      const removedWal = await storeBytes(frozenFile);
-      expect(() => expectStoreUnchanged(frozenFile, frozen, removedWal)).toThrow();
-      await writeFile(frozenWal, Buffer.alloc(0));
-      const truncatedWal = await storeBytes(frozenFile);
-      expect(() => expectStoreUnchanged(frozenFile, frozen, truncatedWal)).toThrow();
+        await copyFile(`${writerSource}${suffix}`, `${frozenFile}${suffix}`);
     } finally {
       writer.close();
     }
+
+    const frames = await storeBytes(frozenFile);
+    expect(frames['gateway.db']).toEqual(absent['gateway.db']);
+    expect(frames['gateway.db-wal']!.length).toBeGreaterThan(0);
+    expect(() => expectStoreUnchanged(dbFile, absent, frames)).toThrow();
+    expect(() => expectStoreUnchanged(dbFile, empty, frames)).toThrow();
+
+    const frozen = frames;
+    const frozenWal = `${frozenFile}-wal`;
+    const changedWal = Buffer.from(frozen['gateway.db-wal']!);
+    changedWal[changedWal.length - 1] = changedWal[changedWal.length - 1]! ^ 1;
+    await writeFile(frozenWal, changedWal);
+    const walMutation = await storeBytes(frozenFile);
+    expect(() => expectStoreUnchanged(frozenFile, frozen, walMutation)).toThrow();
+    await rm(frozenWal);
+    const removedWal = await storeBytes(frozenFile);
+    expect(() => expectStoreUnchanged(frozenFile, frozen, removedWal)).toThrow();
+    await writeFile(frozenWal, Buffer.alloc(0));
+    const truncatedWal = await storeBytes(frozenFile);
+    expect(() => expectStoreUnchanged(frozenFile, frozen, truncatedWal)).toThrow();
   });
 });
 
