@@ -1978,7 +1978,12 @@ function schedule(steps, { end = {}, outputs = {} } = {}) {
   const ran = {};
   steps.forEach((step, index) => {
     const id =
-      step.id ?? (step.uses?.startsWith('actions/upload-artifact') ? 'upload' : `#${index}`);
+      step.id ??
+      (step.uses?.startsWith('actions/upload-artifact')
+        ? step.name === 'Upload Windows reset test evidence'
+          ? 'reset-upload'
+          : 'upload'
+        : `#${index}`);
     const earlier = Object.values(context.outcomes);
     const cancelled = earlier.includes('cancelled');
     const failed = earlier.includes('failure');
@@ -2067,14 +2072,16 @@ test('the Windows job runs the exact native command after a successful build wha
     'native',
     'finalize',
     'upload',
+    'windows-reset',
+    'reset-upload',
     'api-entry',
   ]);
   assert.equal(passing.ran.native.env[DIRECTORY_VARIABLE], nominal.setup.directory);
   assert.equal(passing.conclusion, 'success');
 
   // A failed preparation, even one that left outputs, still runs the native command and the API
-  // entry after a successful build, keeps its outcome, hands the suite no folder, uploads nothing
-  // and fails.
+  // entry after a successful build. It hands the suite no folder, skips the launcher evidence
+  // upload, and still retains reset evidence from its independent step.
   for (const native of ['success', 'failure']) {
     const failedPrepare = prepared();
     const result = schedule(steps, { ...failedPrepare, end: { evidence: 'failure', native } });
@@ -2085,12 +2092,16 @@ test('the Windows job runs the exact native command after a successful build wha
       'database_config',
       'evidence',
       'native',
+      'windows-reset',
+      'reset-upload',
       'api-entry',
     ]);
     assert.equal(result.ran.native.run, 'pnpm test:windows-launcher');
     assert.equal(result.ran['api-entry'].run, apiEntry);
     assert.equal(result.outcomes.evidence, 'failure');
     assert.equal(result.outcomes.native, native);
+    assert.equal(result.outcomes['windows-reset'], 'success');
+    assert.equal(result.outcomes['reset-upload'], 'success');
     assert.deepEqual([result.outcomes.finalize, result.outcomes.upload], ['skipped', 'skipped']);
     assert.equal(result.conclusion, 'failure');
     const suite = { ...result.ran.native.env, RUNNER_TEMP: failedPrepare.setup.runnerTemp };
@@ -2108,6 +2119,8 @@ test('the Windows job runs the exact native command after a successful build wha
         'native',
         'finalize',
         'upload',
+        'windows-reset',
+        'reset-upload',
         'api-entry',
       ].some((id) => id in result.ran),
     );
@@ -2124,11 +2137,26 @@ test('the Windows job runs the exact native command after a successful build wha
         result.outcomes.sqlite_paths,
         result.outcomes.database_config,
         result.outcomes.native,
-        result.outcomes['api-entry'],
         'finalize' in result.ran,
         'upload' in result.ran,
+        result.outcomes['windows-reset'],
+        result.outcomes['reset-upload'],
+        result.outcomes['api-entry'],
+        'windows-reset' in result.ran,
+        'reset-upload' in result.ran,
       ],
-      ['skipped', 'skipped', 'skipped', 'skipped', true, true],
+      [
+        'skipped',
+        'skipped',
+        'skipped',
+        true,
+        true,
+        'skipped',
+        'skipped',
+        'skipped',
+        false,
+        false,
+      ],
     );
     const outcome = finalizeFrom(result, setup);
     assert.equal(outcome.status, 'not-run');
@@ -2158,6 +2186,8 @@ test('the Windows job runs the exact native command after a successful build wha
       'native',
       'finalize',
       'upload',
+      'windows-reset',
+      'reset-upload',
       'api-entry',
     ]);
     assert.deepEqual(
@@ -2167,14 +2197,31 @@ test('the Windows job runs the exact native command after a successful build wha
     assert.equal(failed.ran.native.run, 'pnpm test:windows-launcher');
     assert.equal(failed.ran.native.env[DIRECTORY_VARIABLE], setup.directory);
     assert.equal(failed.outcomes.native, 'success');
+    assert.equal(failed.outcomes['windows-reset'], 'success');
     assert.equal(failed.outcomes['api-entry'], 'success');
     assert.equal(failed.conclusion, 'failure');
 
     const cancelled = schedule(steps, { outputs, end: { [check]: 'cancelled' } });
     assert.deepEqual(ran(cancelled).slice(3), ['install', 'build', ...focused]);
     assert.deepEqual(
-      ['evidence', 'native', 'finalize', 'upload', 'api-entry'].map((id) => cancelled.outcomes[id]),
-      ['skipped', 'skipped', 'skipped', 'skipped', 'skipped'],
+      [
+        'evidence',
+        'native',
+        'finalize',
+        'upload',
+        'windows-reset',
+        'reset-upload',
+        'api-entry',
+      ].map((id) => cancelled.outcomes[id]),
+      [
+        'skipped',
+        'skipped',
+        'skipped',
+        'skipped',
+        'skipped',
+        'skipped',
+        'skipped',
+      ],
     );
     assert.equal(cancelled.conclusion, 'cancelled');
   }
@@ -2187,6 +2234,19 @@ test('the Windows job runs the exact native command after a successful build wha
   ]) {
     const { setup, outputs } = prepared();
     const result = schedule(steps, { outputs, end: { native } });
+    assert.deepEqual(ran(result).slice(3), [
+      'install',
+      'build',
+      'sqlite_paths',
+      'database_config',
+      'evidence',
+      'native',
+      'finalize',
+      'upload',
+      ...(native === 'failure' ? ['windows-reset', 'reset-upload', 'api-entry'] : []),
+    ]);
+    assert.equal(result.outcomes['windows-reset'], native === 'failure' ? 'success' : 'skipped');
+    assert.equal(result.outcomes['reset-upload'], native === 'failure' ? 'success' : 'skipped');
     assert.ok('upload' in result.ran);
     assert.equal(result.outcomes['api-entry'], api);
     assert.equal(result.conclusion, conclusion);
@@ -2215,7 +2275,11 @@ test('the Windows job runs the exact native command after a successful build wha
     outputs: { evidence: { dir: 'd' } },
   });
   assert.equal(refusal.outcomes.upload, 'skipped');
-  assert.ok('upload' in schedule(steps, { ...prepared(), end: { finalize: 'failure' } }).ran);
+  const incomplete = schedule(steps, { ...prepared(), end: { finalize: 'failure' } });
+  assert.ok('upload' in incomplete.ran);
+  assert.ok('reset-upload' in incomplete.ran);
+  assert.equal(incomplete.outcomes.upload, 'success');
+  assert.equal(incomplete.outcomes['reset-upload'], 'success');
 });
 
 // Correction of #496 root 2: only the exact manifest bytes `init` wrote are accepted.
