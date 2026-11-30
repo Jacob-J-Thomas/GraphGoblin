@@ -507,7 +507,7 @@ describe('lost check output through the runner and harness (#364)', () => {
           turn?.(scripted);
           return;
         }
-        scripted.stdout?.emit('data', Buffer.from(args.includes('--version') ? '2.1.285' : flags));
+        scripted.stdout?.emit('data', Buffer.from(args.includes('--version') ? '2.1.326' : flags));
         scripted.emit('close', 0);
       });
       return scripted;
@@ -651,7 +651,7 @@ describe('lost check output through the runner and harness (#364)', () => {
       expect(facts).toMatchObject({
         state: 'unknown',
         ok: false,
-        version: '2.1.285',
+        version: '2.1.326',
         problems: [
           'Claude CLI check output could not be read. Check that the Claude CLI starts and responds, then retry preflight.',
         ],

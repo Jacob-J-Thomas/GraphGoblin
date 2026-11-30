@@ -1,0 +1,76 @@
+$ vitest run --coverage src/fs/chat-audio.test.ts src/sqlite/chat.test.ts src/sqlite/catalog.test.ts
+
+ RUN  v5.0.3 G:/ggq/gg-619-qa/GraphGoblin/packages/infrastructure
+      Coverage enabled with v8
+
+ ❯ src/fs/chat-audio.test.ts (39 tests | 4 failed) 384ms
+   ❯ ChatAudioStore (25)
+     × refuses to replace existing files, directories, and symlinks 33ms
+     × refuses a non-directory or symlink dedicated storage root 7ms
+     × deletes only the exact ID, is idempotent, and never follows a file symlink 20ms
+   ❯ bounded chat audio orphan cleanup (14)
+     × continues bounded batches and removes only old recognized regular files without metadata 29ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/fs/chat-audio.test.ts > ChatAudioStore > refuses to replace existing files, directories, and symlinks
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-WmQ8ED\outside' -> 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-WmQ8ED\chat-audio\01ARZ3NDEKTSV4RRFFQ69G5FA2.audio'
+ ❯ src/fs/chat-audio.test.ts:106:5
+    104|     const outside = join(dataDir, 'outside');
+    105|     await fs.writeFile(outside, 'untouched');
+    106|     await fs.symlink(outside, store.resolve(id('2')));
+       |     ^
+    107|     await expect(store.write(id('2'), Buffer.of(2))).rejects.toMatchOb…
+    108|     expect(await fs.readFile(outside, 'utf8')).toBe('untouched');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/fs/chat-audio.test.ts > ChatAudioStore > refuses a non-directory or symlink dedicated storage root
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-VUAD0A\outside' -> 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-VUAD0A\chat-audio'
+ ❯ src/fs/chat-audio.test.ts:230:5
+    228|     const outside = join(dataDir, 'outside');
+    229|     await fs.mkdir(outside);
+    230|     await fs.symlink(outside, directory, 'dir');
+       |     ^
+    231|     await expect(store.write(id(), Buffer.of(1))).rejects.toMatchObjec…
+    232|     await expect(store.remove(id())).rejects.toMatchObject({ code: 'st…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/fs/chat-audio.test.ts > ChatAudioStore > deletes only the exact ID, is idempotent, and never follows a file symlink
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-aLRrZC\outside' -> 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-aLRrZC\chat-audio\01ARZ3NDEKTSV4RRFFQ69G5FA2.audio'
+ ❯ src/fs/chat-audio.test.ts:248:5
+    246|     const outside = join(dataDir, 'outside');
+    247|     await fs.writeFile(outside, 'untouched');
+    248|     await fs.symlink(outside, store.resolve(id('2')));
+       |     ^
+    249|     expect(await store.remove(id('2'))).toBe(true);
+    250|     expect(await fs.readFile(outside, 'utf8')).toBe('untouched');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/fs/chat-audio.test.ts > bounded chat audio orphan cleanup > continues bounded batches and removes only old recognized regular files without metadata
+Error: ENOENT: no such file or directory, open 'C:\Users\98jak\AppData\Local\Temp\gg-chat-audio-BD9DBI\chat-audio\01ARZ3NDEKTSV4RRFFQ69G5FA5.audio
+'
+ ❯ src/fs/chat-audio.test.ts:284:5
+    282|     await fs.writeFile(join(directory, lock), '');
+    283|     await fs.writeFile(join(directory, 'unknown-file'), 'preserved');
+    284|     await fs.writeFile(join(directory, `${id('5')}.audio\n`), 'preserv…
+       |     ^
+    285|     await fs.mkdir(store.resolve(id('6')));
+    286|     const outside = join(dataDir, 'outside');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  4 failed | 70 passed (74)
+   Start at  18:41:20
+   Duration  17.72s (tests 65%, import 20%, transform 14%, worker 1%)
+
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in G:\ggq\gg-619-
+  │ qa\GraphGoblin\packages\infrastructure
+

@@ -1,0 +1,100 @@
+# Formal scan 1 of 3: opposite-family review of GraphGoblin #619
+
+**Verdict: READY FOR FINAL AUDIT**
+
+- **Head:** `ba95de8468dc5f7bc1435b9e06342920556c989c`
+- **Target/base:** `1e5d71515c6c1b5456276fcba897bd0df3defec3`
+- **Reviewer:** Claude Opus 5.5 (`claude-opus-5-5`), xhigh, opposite family to the GPT-6.1 Sol implementer.
+
+I found no introduced in-contract blocker. The findings below are all Low and non-blocking. This is not the signed merge authorization.
+
+## Acceptance mapping
+
+| Acceptance item | Where it is met | Assessment |
+| --- | --- | --- |
+| Claude 2.1.326 step succeeds | Live QA run `01M8MZ1B48Y8F9EW7EQ1FC5M6E`: `OK`, Haiku 5.5/low/read-only/fresh, three built-in plugins including `cc-plugin-privacy`, 17 skills | Met, at QA candidate `4ebbc46f` (see limitations) |
+| Unknown marked plugin and skill accepted and recorded | `protocol.test.ts` "accepts unknown Claude-marked…"; `harness.test.ts` "accepts new native identities…"; QA API case through the persisted transcript | Met |
+| Unmarked plugin or skill refused, named | `harness.test.ts` refusal matrix; `protocol.test.ts` marker `false/undefined/'true'/1` and alias cases; QA cases | Met |
+| Preflight not ready, naming the cause, when the launch check would refuse | `harness.ts:377-423` runs both policies through the same `ClaudeAccumulator.initialize` (`protocol.ts:343-408`); readiness state is `cli-incompatible` with the policy message | Met for CLI-global causes (see F1 on scope wording) |
+| Docs describe the marker rule, not a list | `docs/06-harness-integration.md:941-950` | Met |
+| Doubled full stop fixed | `packages/engine/src/handlers/inference.ts:886`, tested for `.`, none, `!`, `?` | Met |
+
+## Invariants checked
+
+- **Fixed lists:** both lists were removed. The plugin marker check (`path: "builtin"` plus `source: "<name>@builtin"`) is unchanged.
+- **Skill provenance:** comes from exact-name `builtin: true` command rows in the same process. Aliases are not honoured. Any unmarked command row is refused. This does not widen what a user has installed.
+- **Non-spending preflight:**
+  - The launch probe is gated behind passing version, help and auth checks, and the minimum version is 2.1.326. Older CLIs never receive stdin; there is a test for this.
+  - The probe content is fixed. It sends `shouldQuery:false` plus whitespace and uses `--no-session-persistence`.
+  - It fails closed on any assistant record, or on nonzero or missing turns, API duration, cost, tokens (cache tokens included) or `modelUsage`.
+  - The residual protocol trust for future CLI versions is documented.
+- **Exact provider identity and no fallback:** the init model must match exactly and the result `modelUsage` must have exactly one key. The probe uses the exact catalog id. No fallback was added.
+- **Coverage and data:**
+  - Exact-head CI run `46334223835` passed, including the Coverage job.
+  - There is no store, format or migration change.
+  - Descriptions, aliases and account metadata from initialization are not retained.
+
+## Findings
+
+### F1 — Low — Stale and imprecise harness docs after the transport change (FIX-IN-PR, doc-only, non-blocking)
+
+- **`docs/06-harness-integration.md:1030`** says "Before init, only init and the two validated metadata records are accepted." The initialize `control_response` is now required before init (`protocol.ts:240,345-346`). A `control_response` after init is now a protocol error (`protocol.ts:329-331`), not an ignored post-init record.
+- **`docs/06-harness-integration.md:1048`** still says "The text-input transport…". Turns now use `--input-format stream-json` (`harness.ts:557-568`), and the doc itself says so at lines 1016-1017.
+- **`docs/06-harness-integration.md:413-421`** says the "same accumulator that checks a real turn" verifies the model. It does not say what the probe leaves unchecked: the probe always uses `CLAUDE_MODEL` at `low`, no `--json-schema`/`StructuredOutput` carrier, and an empty temporary directory (`harness.ts:382-405`).
+  - Turn-specific inputs therefore stay runtime-only. These are the selected model's init identity, the schema carrier and the workspace.
+  - That is the inherent limit of a harness-wide check, and line 1045 hints at it. One sentence would stop "ready" being read as covering those cases.
+- **Rule:** AGENTS.md "Keep docs in sync". This does not change the verdict.
+
+### F2 — Low (unverified risk) — Native side effects of the new session-initializing preflight were not observed (DEFER-ISSUE, or a bounded check in the final audit)
+
+- **Where:** `harness.ts:273` (a fresh random probe directory per call) and `harness.ts:377-423`.
+- **When it happens:** preflight now starts two full Claude Code sessions on every Settings recheck, `/harness/preflight` call, validate, publish and manual start. Before, it only ran `--version`, `--help` and `auth status`.
+- **What is missing:** the prior process-lifetime measurement (`docs/06:499-502`, WP-F1) covered only those three no-turn commands. Nothing in the packet shows that repeated probe sessions:
+  - leave the owner's native Claude user state unchanged or bounded. One example would be a per-working-directory project record for each random probe path. Shell-snapshot and cache directories are others.
+  - leave no surviving descendant process.
+- **Why it matters:** the ledger and QA README claim "no … installed configuration … changed". The probes ran against the owner's real installation.
+- **Recommendation:** before/after key listings of Claude's user config and `~/.claude` across N preflights, plus a process listing. No defect is demonstrated, and the issue mandates a session-level check, so this is not blocking.
+
+### F3 — Low (evidence scope) — Turn transport change is live-qualified only for one shape (DEFER to the run-based owner QA in #33/#205/#265 that this issue unblocks)
+
+- **Where:** `harness.ts:544-569` and `protocol.ts:50-71`. Every Claude turn moved from text stdin to stream-json: an `initialize` control request followed by the user message.
+- **What is live-qualified:** a fresh, read-only, schema-less, non-empty prompt.
+- **What has only fixture coverage:**
+  - resumed turns (`resume-previous`, `resume-named`, `resume-own`, continuation, and schema repair, which always resumes)
+  - `--json-schema` turns
+  - danger-full-access turns
+  - empty or whitespace authored prompts. The research doc notes that empty content can mean continuation and whitespace becomes non-query. The pre-change baseline for these edge prompts is not in the packet.
+- **Ordering assumption:** the requirement that `control_response` precede init is established by observation, not by the source route in `docs/research/claude-no-query-2.1.326.md`.
+- **Impact if wrong:** a fail-closed `HARNESS_PROTOCOL_ERROR` or a policy refusal, not unsafe acceptance. That is why this is not blocking.
+
+### F4 — Low — Preflight problem text carries two conflicting actions (DEFER-ISSUE)
+
+- **Where:** `harness.ts:440-450`, `protocol.ts:150-151`, `errors.ts:27`.
+- **What happens:** a launch-policy refusal is now surfaced in Settings for the first time. Its detail already ends in "Update GraphGoblin or report this Claude CLI version." `readinessMessage` then appends the `cli-incompatible` action ("Update the Claude CLI, then retry preflight.").
+  - This conflicts with the rule in `docs/06:490-493`: one detail sentence and one action.
+  - For an unmarked managed or user customization, "update the CLI" is the wrong remedy.
+- **Contract:** the cause is still named, so the contract is satisfied. The composed string is inferred from these contracts; the exact text is in `synthetic-evidence.json`, which was not supplied.
+
+### Note for the final auditor (not a finding)
+
+The identities are persisted only in the transcript's `claude-policy` item (`protocol.ts:417-445`, `inference.ts:702-720`). That covers completed turns with `captureTranscript: 'artifact'`, which is the default. They are not in run or event records, and not on post-init failures. Refusals do name the offender.
+
+This meets the stated acceptance test and the live evidence. Whether "each Claude turn's run evidence" should be read more broadly belongs to the owner or #632.
+
+## Non-blocking observations
+
+- **Latency:** the two policy probes run one after the other. In the live evidence, publish (which includes preflight) took about 6.5 s, from 00:52:41.848 to 00:52:48.373. Running the probes concurrently would roughly halve the probe share of that.
+- **Worst-case model:** the probe uses Opus. If the native no-query guard ever regressed, the worst-case allowance use would fall on the most expensive model. Haiku, which the qualification used, would minimise it.
+- **Brittleness tradeoff:** if a future CLI changes the shape of the zero-query result, readiness and manual-start admission are blocked while turns may still work. That is the same family of failure as the original bug. It is the deliberate cost of proving zero spend, and it is documented.
+- **Ledger scope:** `docs/delivery/2026-11-29-619-claude-readiness.md:103-117` records the #720 PWA transfer in the #619 ledger. Consider moving it to the batch register.
+
+## Evidence limitations
+
+- No tools were available, so I ran nothing. All of this is static review of the packet.
+- The live and synthetic QA and the compiled-binding hashes are bound to `4ebbc46f`, not `ba95de84`. I could not verify that the product sources are byte-identical between the two. The final audit should confirm the blob identity of `harness.ts`, `protocol.ts` and `inference.ts`.
+- The current-head CI receipt shows all jobs passing. I did not inspect its logs.
+- The `.drawio.svg` for the harness diagram was not supplied. I can't say whether it depicts the readiness command set that the updated reading note now extends.
+- `INTERNAL_FAILURE_MESSAGE` was not supplied. I assume it ends in punctuation, so the internal-failure separator is unchanged; the passing engine tests and coverage are consistent with that.
+- Unchanged tests and the existing native readiness test (`readiness.test.ts`) were not supplied.
+
+Formal scans consumed: **1 of 3**.

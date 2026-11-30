@@ -116,7 +116,7 @@ Read it top to bottom. The top band is inbound control: an agent session runs `a
 
 - MCP tools: `list_loops`, `describe_loop`, `start_run`, `wait_for_run`, `get_run`, `get_run_thread`, `list_runs`, `read_run_events`, `cancel_run`, `pause_run`, `resume_run`, `replay_run`, `provide_input` and `send_signal`. `--draft-tools` works on stdio only (`--http` refuses it) and adds `create_loop_draft`, `get_loop_draft`, `validate_loop_definition` and `save_loop_draft`.
 - Codex: `@openai/codex-sdk` is pinned at 0.160.0. Thread options become `--model`, `--sandbox`, `--cd` and `model_reasoning_effort`. Readiness runs `--version` (0.160.0 or newer), `exec --help`, `exec resume --help` and `login status`, with no turn. Cancelling aborts the CLI; if its output is still open 5 seconds later, the turn fails `HARNESS_TERMINATION_UNCONFIRMED`.
-- Claude Code: CLI 2.1.285 or later. Readiness runs `--version`, `--max-turns 1 --help` and `auth status --json`, at preflight and again before every turn. Cancelling kills the process tree (`taskkill /T /F` on Windows).
+- Claude Code: CLI 2.1.326 or later. Readiness runs `--version`, `--max-turns 1 --help` and `auth status --json`, at preflight and again before every turn. Preflight also validates both supported launch policies through nonpersistent stream-json initialization with `shouldQuery: false`; native turns obtain command provenance through the same initialize protocol. Cancelling kills the process tree (`taskkill /T /F` on Windows).
 - Ollama: readiness is `GET /api/tags`; the context window comes from `/api/version` and `/api/show`; usage comes from the final NDJSON frame; cancelling aborts the HTTP request.
 
 **Sources**

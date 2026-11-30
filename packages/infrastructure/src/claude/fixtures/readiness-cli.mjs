@@ -3,7 +3,7 @@ import { setInterval } from 'node:timers';
 const print = (text) => process.stdout.write(text + '\n');
 // Controlled executable boundary. This fixture never accepts a prompt or starts a model turn.
 const [scenario, ...args] = process.argv.slice(2);
-if (args.includes('--version')) print(scenario === 'old' ? '2.1.284' : '2.1.287');
+if (args.includes('--version')) print(scenario === 'old' ? '2.1.325' : '2.1.327');
 else if (args.includes('--help')) {
   const flags =
     '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume';
@@ -56,4 +56,55 @@ else if (args.includes('--help')) {
     process.stderr.write(failures[scenario]);
     process.exitCode = 1;
   } else print('{"authMethod":"claude.ai"}');
-} else throw new Error('A no-turn fixture received a turn command');
+} else {
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  const records = input
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  if (
+    !args.includes('--no-session-persistence') ||
+    records.length !== 2 ||
+    records[0].request?.subtype !== 'initialize' ||
+    records[1].shouldQuery !== false
+  )
+    throw new Error('A no-turn fixture received a model query');
+  const id = '11111111-1111-4111-8111-111111111111';
+  const model = args[args.indexOf('--model') + 1];
+  const output = [
+    {
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: records[0].request_id,
+        response: { commands: [] },
+      },
+    },
+    {
+      type: 'system',
+      subtype: 'init',
+      session_id: id,
+      tools: args[args.indexOf('--tools') + 1].split(','),
+      permissionMode: 'dontAsk',
+      model,
+      apiKeySource: 'none',
+      mcp_servers: [],
+      plugins: [],
+      skills: [],
+    },
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      session_id: id,
+      result: '',
+      num_turns: 0,
+      duration_api_ms: 0,
+      total_cost_usd: 0,
+      usage: { input_tokens: 0, output_tokens: 0 },
+      modelUsage: {},
+    },
+  ];
+  for (const record of output) print(JSON.stringify(record));
+}

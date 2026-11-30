@@ -339,7 +339,7 @@ describe('native Claude help-only check refusal (#364)', () => {
     expect(facts).toMatchObject({
       state: 'unknown',
       ok: false,
-      version: '2.1.287',
+      version: '2.1.327',
       authenticated: true,
       authMethod: 'claude.ai',
       problems: [`${detail} ${CHECK}`],

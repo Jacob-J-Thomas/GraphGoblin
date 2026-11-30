@@ -212,3 +212,37 @@ it.each(
     }
   },
 );
+
+it.each([
+  ['Claude CLI version.', 'Claude CLI version. Prompt delivery is uncertain'],
+  ['Claude CLI version', 'Claude CLI version. Prompt delivery is uncertain'],
+  ['Claude CLI failed!', 'Claude CLI failed! Prompt delivery is uncertain'],
+  ['Claude CLI failed?', 'Claude CLI failed? Prompt delivery is uncertain'],
+])(
+  'separates a provider failure ending in %s from recovery guidance once',
+  async (message, expected) => {
+    const e = await createTestEngine();
+    e.ports.harness.script([
+      {
+        error: { code: 'HARNESS_TURN_FAILED', message, retriable: false },
+        submission: 'delivery-uncertain',
+        announceSession: false,
+      },
+    ]);
+    const version = e.publish(
+      singleNodeLoop('punctuation', {
+        id: 'infer',
+        kind: 'inference',
+        label: 'Infer',
+        config: { prompt: { template: 'Original task' } },
+      }),
+    );
+    try {
+      const run = await e.runToIdle(version.loopId);
+      expect(run.failure?.message).toContain(expected);
+      expect(run.failure?.message).not.toContain('.. Prompt');
+    } finally {
+      e.manager.stop();
+    }
+  },
+);

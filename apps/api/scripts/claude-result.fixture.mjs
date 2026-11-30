@@ -10,10 +10,13 @@ import { ClaudeHarness } from '@graphgoblin/infrastructure/claude';
 export function resultFixture(holdResult) {
   const calls = { started: [], resumed: [] };
   const runner = async (request, onStdout) => {
-    const hold = holdResult && request.stdin === 'Task B';
-    if (request.stdin !== undefined) {
+    const input =
+      request.stdin === undefined ? undefined : JSON.parse(request.stdin.split('\n')[1]);
+    const prompt = input?.message?.content;
+    const hold = holdResult && input?.shouldQuery !== false && prompt === 'Task B';
+    if (request.stdin !== undefined && input?.shouldQuery !== false) {
       const index = request.args.indexOf('--resume');
-      const turn = { turn: { prompt: request.stdin } };
+      const turn = { turn: { prompt } };
       if (index < 0) calls.started.push(turn);
       else calls.resumed.push({ sessionId: request.args[index + 1], request: turn });
     }
