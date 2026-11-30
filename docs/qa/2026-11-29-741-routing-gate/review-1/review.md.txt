@@ -1,0 +1,109 @@
+## Verdict: **READY FOR FINAL AUDIT**
+
+- **Head:** `4b637675c364d93696b3704dc07fce90e51a3814`
+- **Target:** `1e5d71515c6c1b5456276fcba897bd0df3defec3`
+- **Scan:** formal scan 1 of 3
+- **Scope of this verdict:** it is not merge authorization.
+
+I found no introduced in-contract blocker. There is one low-severity follow-up and one optional nit. Neither should consume a further scan on its own.
+
+## What I checked
+
+**Scope.** The diff touches only:
+- `apps/web/e2e/routing-toolbar.spec.ts`
+- `.gitattributes`
+- the delivery register
+- the `docs/qa/2026-11-29-741-routing-gate/` packet
+
+Nothing changes in `apps/web/src`, CSS, `toolbarPlacement` or `playwright.config.ts`, so `retries: 0` and `forbidOnly` are unchanged. No coverage thresholds change, and F5 mobile Controls overlap is untouched.
+
+**Tested bytes equal reviewed bytes.** The spec's diff index `a9058cb22..096605f8c` matches the QA `final-receipt.json` `test_blob` `096605f8cbc07f2ba04aebb622b29f6ba2418098`. Independent QA therefore exercised the exact spec at this head.
+
+**Helper split (`routing-toolbar.spec.ts:317-340`)**
+- `expectInPaneAndHittable` keeps the 63-hit probes, the 8 px insets, the 32/44 px height and the no-overflow check.
+- `expectReachable` still adds `coversHandle === false`.
+- Every ordinary caller still uses `expectReachable`: desktop ×2, held Reset, shared id, coarse, 390, and the 320 opening, Above and Below stages.
+- Only the F2 stage uses the narrower helper, and it adds stricter positive assertions instead.
+- Unrelated cases are not weakened.
+
+**Oracle arithmetic against the product rule (`OrthogonalEdge.tsx:259-280`)**
+
+| Stage | Construction | Margin | Observed |
+|---|---|---|---|
+| Opening (`:870-874`) | Above when `label.y-18-row.h ≥ pane.top+8`, else Below | Mirrors `aboveTop >= NOTE_MARGIN` | Windows 354.5 → Above; hosted/author 302.5 → Below |
+| Room Above (`:878-886`) | label → `pane.top+8+18+32+16` | Above fits with 16 px to spare | 351.5 ✓ (author); 359.5 (observer, +24 variant) |
+| Room Below (`:887-896`) | label → `pane.top+8+18+16` | Above misses by 16 px; Below uncovered | 319.5 ✓ |
+| F2 (`:916-936`) | label → `pane.top+8+18+36` with the 72 px wrapped row | Above misses by 36 px. Lower half, so Clamp nominal = belowTop, and Clamp equals Below exactly | 339.5, row top 357.5, covers=true ✓ |
+
+The second and third pans are computed from freshly measured geometry, so pan imprecision corrects itself.
+
+**Regressions the oracle would catch:**
+- A product that always chooses Below fails the room-Above stage.
+- A product that always chooses Above fails containment in the room-Below stage.
+- A product whose Below ignores handle coverage fails at F2 (`placement` would be `below`).
+- A product that adds a new fallback fails at F2, which is correct under the owner's "no further fallback" decision.
+
+**Retained checks:**
+- Child order (`Crosses a card`, `Reset route`, `Remove connection`).
+- Row width ≤ pane less insets.
+- Remove on a later wrapped line.
+- Remove/Undo with a byte-identical restore and reload.
+- Keyboard selection.
+- New at 320: camera moves make no writes and Undo stays disabled.
+- Light theme coverage is added at 320.
+
+**Invariants:**
+- Data: test-only change, no migrations or stored-format change.
+- 90% coverage: e2e is outside `test:coverage` and no thresholds were touched.
+- Non-spending preflight, exact provider identity and no model fallback: untouched (e2e uses fake adapters, LIVE=0).
+- Security and permissions: nothing in scope.
+
+**Current CI.** Run `46337324684` succeeded at this head and target for all seven jobs, including Browser, which runs Linux with zero retries.
+
+## Findings
+
+### F1 — Low — DEFER-ISSUE
+**Location:** `apps/web/e2e/routing-toolbar.spec.ts:870-871` (comment) and the README "transform difference was not isolated".
+
+**Reachable case.** The same harness on Windows produced both initial 320×800 viewports:
+- The author's focused run got `translate(-52.25px, 23.5px)`: label 302.5, Below.
+- The diagnosis head/base spec controls and the QA observer got `75.5px`: label 354.5, Above.
+
+So the opening varies between runs, not only between platforms. The comment's attribution to "native font/layout/initial Fit on each venue", and the issue's "platform geometry" framing, are not established by the evidence.
+
+A 52 px change in `ty` at a fixed zoom of 0.5 is consistent with the initial Fit running against a pane about 104 px taller or shorter than the final layout. That could be a product-side initial-Fit timing race. This is unproven.
+
+**Impact.** No gate impact. The new oracle accepts either settled state, and every later stage is pinned relative to the pane top. It is still an untracked nondeterminism in the opening camera.
+
+**Invariant.** The issue forbids product changes, so this cannot be fixed here.
+
+**Recommendation.** Track a follow-up to isolate the initial-Fit variance, for example by recording the pane size and `ty` at first Fit versus after the readiness banner hides. Optionally correct the comment wording if a later head is cut anyway.
+
+### F2 — Nit — optional, FIX-IN-PR only if another head is produced
+**Location:** `routing-toolbar.spec.ts:913`
+
+**Reachable case.** The `crossing-before-pan` geometry is measured but not passed to `record()`, so it reaches neither `geometry.json` nor a screenshot. It also has no assertion. This natural-camera state is exactly the stage that failed hosted run `46331382627`.
+
+**Impact.** Diagnostic evidence for future venue drift is lost. Contract coverage is unaffected, because the post-pan F2 stage carries every retained check.
+
+**Recommendation.** Call `record(...)` for this stage. Optionally also call `expectInPaneAndHittable(before, false)`, which would hold on both observed venues (Windows wrapped Above; hosted F2 Clamp, 63/63 hits each).
+
+## Acceptance coverage
+
+| Criterion | Status |
+|---|---|
+| Preserve hosted failure plus local head/base observations | Met within what I could see: `previous-diagnosis.md.txt/json`, `previous-disposition.json`, and `preserved-input-bindings.json` binding artifact SHA-256 `77ac6ba5…`. The README states none are erased. |
+| Deterministic or public-geometry Above/Below/Clamp without assuming a direction | Met; see the arithmetic table. |
+| Keep hit, containment, wrap, order and keyboard checks; retain accepted limit explicitly | Met. F2 `coversHandle === true` is asserted positively and narrowly; ordinary cases stay strict. |
+| Edge venues, zero retries, full current CI, no skips, retries or threshold changes | Met: author 8/8 and QA 8/8 on Windows Edge 158.0.4370.45 with retry 0; hosted CI green at the exact head. |
+| Roles and three-scan cap | Recorded in `docs/delivery/2026-11-29-741-routing-gate.md`. This is scan 1. |
+
+## Evidence limitations
+- No tools were available. I ran no tests and verified no hashes.
+- I did not see the following, so I cannot confirm the exact hosted Edge build and Node runtime for the original failure from the `.md` text alone:
+  - `previous-diagnosis.json`
+  - `independent/manifest.json`
+  - the opaque originals
+  - the CI job logs
+- The CI receipt has no `run_attempt` field and no per-test listing. The final audit should confirm attempt 1 and that both new `narrow 320 x 800` titles passed on Linux.
+- The packet has no `pnpm check:qa --base 1e5d71515c…` receipt, which docs/15 requires before publishing a packet. The packet includes sealed `.md` QA records: `independent/protocol.md` and `independent/observer-recovery-delta.md`. Under #524, these are acceptable only if they were Prettier-clean when sealed; otherwise they belong as `.md.txt`. The final audit should confirm `check:qa` passed at this head.
