@@ -1,0 +1,15 @@
+{
+  "state": "PLANNED_ONLY_SIX_EXISTING_CONTROLS",
+  "definition_source": "run_integration_v4.py; same unfinished definitions retained by V5",
+  "control_count": 6,
+  "cases": [
+    {"id":"aggregate-F01","fixture":"frozen F01 with actual source package/checker/full lock before hashes","command":"real pnpm check","expected_exit":0,"expected_witnesses":"every original aggregate sibling except check:decisions, in unchanged chain order"},
+    {"id":"aggregate-F02","fixture":"frozen F02 omitted ADR-0038 fixture row","command":"real pnpm check","expected_exit":1,"expected_witnesses":"exact chain prefix before check:decisions; no later sibling","required_cause":"real checker diagnoses unindexed ADR"},
+    {"id":"mutation-aggregate-removed","fixture":"F02 plus removal only of check:decisions invocation before baseline hashes","command":"real pnpm check","expected_exit":0,"evaluation":"frozen expected-nonzero omission oracle must reject this deliberately invalid success; setup failure is not mutant detection"},
+    {"id":"ci-scalar-F01","fixture":"F01","command":"exact actual source Repository checks run scalar, currently pnpm check:decisions","expected_exit":0,"semantics":"source-bound actual shell/defaults/conditions; no failure suppression"},
+    {"id":"ci-scalar-F02","fixture":"F02","command":"same actual source Repository checks scalar","expected_exit":1,"required_cause":"real checker diagnoses unindexed ADR"},
+    {"id":"mutation-ci-step-removed","fixture":"source-bound actual ci.yml with only the checker step removed in a disposable copy","native_command":false,"evaluation":"existing actual-CI step reader/assertion must refuse the removed invocation"}
+  ],
+  "not_repeated": ["three passed Windows public checker controls","direct checker cases","87 completed status comparisons","whole repository suites"],
+  "scope_limit": "Ubuntu/Bash integration only; Windows full aggregate remains unqualified"
+}
