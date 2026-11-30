@@ -1,0 +1,5 @@
+# #600 integration after #601 delivery
+
+Signed main `6bcd978bfe39a28f8c4c089d694ea9e2c2985883` was integrated into the reviewed cleanup candidate after its bounded documentation correction `f7ba3da6a9c6b001cc8d46d650077efa95cf4f59`. [The exact preservation proof](proof.json) records every candidate and incoming Git blob check. The two shared documents retain the full incoming text plus the exact original #600 insertion. No #600 source, test, configuration or prior immutable evidence changed.
+
+The actual Claude review remains scan 1/3, with its full original and documentation dispositions in [the prior correction packet](../2026-11-30-600-review-doc-correction/README.md). Original independent QA, including its first failure, remains in [the independent packet](../2026-11-30-600-independent/README.md). Integration changes the target and requires new current-head/current-target CI before the fresh Astra MAX final audit. Earlier CI is historical; this document claims no new execution, review verdict, merge, owner acceptance or deployment.
