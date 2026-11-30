@@ -37,6 +37,7 @@ import {
   errorCodeOf,
   isExpectedOwnershipRefusal,
   openWindowsLauncherEvidence,
+  publicCommandOutput,
 } from './windows-launcher-evidence.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -2923,21 +2924,7 @@ test(
   }),
 );
 
-const identityLine = /^[a-f0-9]{64}\n$/;
-const freeStoreLine = '{"state":"free"}\n';
-const identityRefusal =
-  "The Node 22 runtime, launcher configuration or store ownership could not be checked. Check the configured runtime, GG_* overrides and read permissions on the store's lock files.";
-const configRefusal = /belongs to an unrelated or differently configured service/;
 const leaseNames = ['graphgoblin.lock', 'graphgoblin.db.graphgoblin.lock'];
-
-function publicCommandOutput(output, protocol) {
-  if (!output) return '';
-  if (protocol && (identityLine.test(output) || output === freeStoreLine)) return output;
-  const firstLine = output.split(/\r?\n/, 1)[0];
-  if (firstLine === identityRefusal) return firstLine;
-  if (configRefusal.test(firstLine)) return 'unrelated or differently configured service';
-  return `[${Buffer.byteLength(output)} bytes suppressed]`;
-}
 
 async function observeCommand(evidence, name, command) {
   const {
