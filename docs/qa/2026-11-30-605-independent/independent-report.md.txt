@@ -1,0 +1,103 @@
+# Independent touched-systems QA — GraphGoblin #605
+
+**Verdict: PASS for the authorized Windows touched-systems qualification at immutable source `e7e9f6eea746ad42621410c8ba5c2a181179e76e`, against original target `920cf13e136ca3b4232500a7962a3b060a59f872`.**
+
+QA: `qa_605`, assigned GPT-6.1 Sol xhigh. Completed 2026-11-30 UTC.
+Frozen plan SHA-256: `d00cca163d0e861df87cf8dd85f763d8e478ff8a98a51bcf16cc721f08c12390`.
+Candidate patch SHA-256: `e2f7baf69959e565c8fb1dc9b6fff250d38c71211c04839fadb2a5da72cb8109`.
+
+No local acceptance blocker remains. This is independent QA, not formal review, merge approval, current-main CI, owner acceptance or deployment. The native/heavy slot was released after the full API coverage process completed. No further native suites are pending.
+
+## Scope, independence and environment
+
+The original frozen plan was reread and its hash verified before candidate access. The author’s reports and test results were not read or used. The candidate was checked out detached in the new isolated QA worktree `G:/ggq/gg-605-qa/GraphGoblin`; the owner checkout was not changed. QA used project Node 22.23.4 and pnpm 12.8.1. Offline frozen-lockfile dependency installation downloaded nothing.
+
+The candidate changes only `apps/api/src/preflight-catalog.test.ts`, its numbered testing documentation and CHANGELOG. No production source, dependency, lockfile, libsql policy, #615 catalog choice, #618 ownership behavior or #601 reliability fix was changed. QA probes and mutants touched only the isolated worktree test file and were restored byte for byte after every invocation.
+
+Normal API Vitest configuration was retained: forks, exposed GC, existing timeouts and coverage policy. Preflight fixture checks used fake harnesses and real disposable SQLite files. The runner removed inherited `GG_*`, `JEV_API_KEY` and `NODE_V8_COVERAGE`, then set provider discovery off and a disposable test-port range beginning at 5860. Live-provider suites remained skipped. No owner app, store, ports 4747/4748, Mac environment, provider allowance or deployment was deliberately changed or invoked.
+
+## Results and local gates
+
+| Check | Observed result | Evidence |
+| --- | --- | --- |
+| Initial clean focused file | 34 passed, 0 failed, 0 skipped | `raw/clean.*` |
+| Additional independent probes | 3 passed; 34 original cases selected out by the explicit filter | `raw/independent.*` |
+| Final unchanged control, M09 | 34 passed, 0 failed, 0 skipped | `raw/M09.*` |
+| API typecheck with dependency builds | Exit 0 | `raw/typecheck.*` |
+| API lint | Exit 0 | `raw/lint.*` |
+| Full API coverage through Turbo build graph | Exit 0; 8/8 tasks successful, 0 cached; 5m41s | `raw/coverage.*` |
+| Full API suite | 2,496 passed, 42 skipped; 150 files passed, 3 fully skipped | `raw/coverage-terminal-summary.txt` |
+| Changed file inside full coverage | 34 passed | `raw/coverage.stdout.log` |
+
+Coverage remained above the unchanged 90% package thresholds: lines **95.20%** (5,066/5,321), branches **91.14%** (4,004/4,393), statements **93.85%** (5,558/5,922) and functions **91.17%** (1,013/1,111). The original JSON and LCOV bytes are retained as `raw/coverage-summary.json` and `raw/coverage-lcov.info`.
+
+The runner’s exact command arguments, timestamps, exit codes, source hashes, assertions and restoration status are in each `raw/<id>.result.json`. Stdout and stderr were captured directly to file descriptors, then retained unchanged. Filter-selected-out cases are recorded, not counted as passes or turned into a skip policy.
+
+## Frozen acceptance catalogue
+
+| Plan cases | Established behavior | Evidence |
+| --- | --- | --- |
+| P01 | Current and pending fixtures still use valid private staging; catalog, migration and startup/refusal expectations pass. | Clean/M09/full coverage; M01/M02/M05 |
+| P02 | Unsupported format 3 and corrupt stores retain their distinct preflight refusals. | Clean/M09; M03/M06 |
+| P03 | Untouched percent-encoded external stores pass. Actual native writers with spaces and literal percent sequences are refused through decoded URLs; Windows case variants are recognized at both sinks. | Candidate direct-writer tests; independent probe |
+| P04 | Migrated and pending committed-WAL controls still generate genuine frames through native SQLite, copy them to an untouched inspection path, inspect their effects and preserve DB/WAL bytes. | Clean/M09/full coverage; source inventory |
+| P05 | Missing Codex/Claude seeds, stored metadata, absent/empty WAL, startup seeding and migration application retain their assertions. | Clean/M09/full coverage |
+| N01/N02 | Actual writer paths are rejected independently by snapshot and CLI sinks, both while open and after close. | Candidate direct-writer tests; M01–M06; M08 |
+| N03 | Writer history remains after close and GC; detection does not require native WAL disappearance. | Candidate negative tests and guard-first mutation failures |
+| N04 | All seven actual fixture openings route through the tracked wrapper. A raw underlying writer at a real WAL-holder site is independently caught by the normal source-routing test. | `source-inventory.json`; M07store/M07cli |
+| N05 | Strict DB mutation, WAL mutation, removal/truncation and new-frame rejection remain active; a new empty WAL retains its original allowance. A native snapshot read error is propagated. | Original byte-comparison test; independent EISDIR probe; source comparison |
+| N06 | A distinct untouched path with the same basename remains eligible while a prior writer path stays refused. Per-case temporary roots remain isolated. | Independent isolation probe; clean file results |
+
+The original strict comparator, shared staging body and pending fixture are byte-identical to baseline after newline normalization. Snapshot I/O is byte-identical after removing only the newly inserted guard statement. Their extracted hashes and comparisons are retained in `case-analysis.json`. Thus the guard did not relax DB/WAL equality or snapshot read failures.
+
+## Mutation sensitivity
+
+Each row used one scratch source derived from the exact candidate, with its patch and source bytes saved. No mutant was merged or left in the candidate. All 10 negative invocations returned the expected red result on their first run.
+
+| ID | Challenge | Observed result |
+| --- | --- | --- |
+| M01 | Shared staging reverted; current fixture | 2 failures, each `Fixture writer path reused by storeBytes` |
+| M02 | Shared staging reverted; pending fixture | 1 failure, specifically `storeBytes` |
+| M03 | Only unsupported-format staging reverted | 1 failure, specifically `storeBytes` |
+| M04 | Both staging arms reverted | 19 writer-path invariant failures; 15 other cases passed |
+| M05 | Shared arm reverted, CLI reached before any snapshot | 2 failures, specifically `Fixture writer path reused by cli` |
+| M06 | Unsupported arm reverted, CLI reached before any snapshot | 1 failure, specifically `cli` |
+| M07store | Actual WAL-holder opening changed to the raw imported writer; snapshot reached while open | Native sink control passed; source-routing invariant failed on 4 versus 3 raw-binding occurrences |
+| M07cli | Same raw-writer challenge, independent CLI sink | Native sink control passed; source-routing invariant failed on 4 versus 3 occurrences |
+| M08store | Only snapshot guard disabled | Its own negative test failed because the promise resolved instead of rejecting |
+| M08cli | Only CLI guard disabled | Its own independent negative test failed because the promise resolved instead of rejecting |
+| M09 | Original candidate restored | 34/34 passed |
+
+M07 deliberately establishes the enforcement boundary: an extra raw call can bypass runtime registration, so the normal source-routing test is an essential part of the invariant. The raw native writer and successful sink reach are recorded by `QA605_RAW_WRITER_WITNESS` / `QA605_RAW_SINK_REACHED`, separately from the deterministic source-test failure. This is stronger evidence than manually adding a path to the registry.
+
+All arm/sink mutation failures identify the intended invariant, real disposable path and sink. None depends on ENOENT, native crash, timeout, readiness failure, a malformed fixture or an always-failing replacement assertion. The normal configuration remained enabled, and no sleeps or retries supplied the detector.
+
+## Existing full-suite skips and limits
+
+The full coverage run’s 42 skips are retained as skips. #605 adds no skips and its changed file runs all 34 cases.
+
+| Existing file | Skipped cases | Source-defined boundary |
+| --- | --- | --- |
+| `managed-log/gateway-log-writer.test.ts` | 1 | File-symlink creation permission limitation; its existing EPERM skip branch |
+| `reset/reset-sidecars.test.ts` | 3 | Windows-excluded POSIX/FIFO and case-folding fixture shapes |
+| `reset/reset.test.ts` | 1 | POSIX FIFO fixture |
+| `live.test.ts` | 3 | Live Codex/Claude opt-ins not enabled |
+| `macos-local-key.test.ts` | 18 | POSIX effective-user-ID capability unavailable on Windows |
+| `shutdown-process.test.ts` | 5 | Linux native-signal cases and host-conditional unconfirmed-termination cases; the latter require taskkill denial, which this host did not reproduce |
+| `config.test.ts` | 2 | POSIX-only filenames |
+| `perf.test.ts` | 1 | PERF opt-in not enabled |
+| `macos-log/guard-node.test.ts` | 2 | Linux-only native adapter controls |
+| `main.test.ts` | 6 | Linux signal behavior and non-Windows filename/logging controls |
+
+These are not native macOS acceptance, Linux signal evidence or real-provider acceptance. Skip conditions are preserved in the source snapshots/skip inventory and full original log. No requirement was downgraded to obtain the gate.
+
+No full repository/browser repeat, hosted Windows/macOS CI, formal opposite-family review or final Astra audit was performed by this QA agent. The coordinator must establish those required gates at the actual final head/current target. This report does not extend automatically to a later evidence commit, rebase or source change; any successor needs explicit source/config binding and appropriate current-target CI.
+
+## First failures, harness corrections and final state
+
+There were no unexpected candidate test or gate failures and no test reruns used to conceal one. Expected negative mutation failures are preserved in full. The first attempt to construct the JavaScript evidence driver had a nested-template syntax error (`missing ) after argument list`) in the orchestration cell, before tools, files or tests executed. The string assembly was corrected before the first clean run. A later read-only source query named a nonexistent `startup-shutdown.test.ts`; that query error was corrected to the actual source files and never affected a test or gate. No candidate code fix was made.
+
+Final tracked diff in the QA worktree is empty. Its HEAD remains `e7e9f6eea746ad42621410c8ba5c2a181179e76e`, and the restored fixture file hashes to Git blob `9ab578544b023222ed28e6136926306b9fc23aab`, exactly the candidate blob.
+
+The evidence packet includes the frozen plan, original source/config snapshots, exact candidate patch, all mutation patches/source bytes, logs, JSON reports, source-preservation analysis and original coverage reports. `sha256.json` seals retained bytes; this immutable report is `independent-report.md.txt`.
+
