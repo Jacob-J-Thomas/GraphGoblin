@@ -350,7 +350,7 @@ describe('dynamic Ollama process-default startup admission', () => {
   });
 
   it.each([
-    ['codex', 'gpt-5.5'],
+    ['codex', 'gpt-6.2-sol'],
     ['claude', 'claude-haiku-5-5'],
   ] as const)(
     'retains %s effort refusal beside a deferred Ollama process default',

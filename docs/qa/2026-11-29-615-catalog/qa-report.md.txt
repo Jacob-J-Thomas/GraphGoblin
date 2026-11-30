@@ -1,0 +1,28 @@
+# Independent behavior QA: #615
+
+Outcome: PASS at candidate `092edf8ba1d2aa35d8ee639ec2a3ac9b04888409`.
+
+Role: independent behavior QA, separate from the implementer and opposite-family code reviewer. Scope was the shipped Codex catalog, current seeder persistence, and manual correction SQL. This was not a formal code scan.
+
+Execution used Node v22.23.4 and the candidate's already-built public `openDatabase` and `SqliteModelCatalog` exports. No build, broad suite, provider call, owner store operation, running-app operation, or source edit was performed. The checkout was at the expected candidate before and after execution. Only the coordinator's expected untracked delivery ledger was present.
+
+| Case | Observed behavior | Result |
+| --- | --- | --- |
+| Fresh defaults | GPT-6.2 Sol and Astra are enabled harness Codex entries, display names match, default effort is low, and efforts are exactly low/medium/high/xhigh/max. GPT-5.5 is absent. GPT-5.6 Sol and Terra remain. Keys are unique. | PASS |
+| Reopen persistence | Closing/reopening the file-backed disposable DB and seeding inserts zero rows; the removed-seed GPT-5.5 row, authored LiteLLM row, and disabled GPT-6.2 Sol state remain byte-equivalent as public objects. | PASS |
+| Existing-store additions | Starting with both 6.2 rows missing and a retained disabled GPT-5.5 row inserts exactly the two additions; the old and authored rows remain unchanged. | PASS |
+| Documented SQL | The exact first SQL block in CHANGELOG deletes one codex/gpt-5.5/harness row. Different harness and different model controls remain. A same-key LiteLLM source control is preserved on a second execution, which deletes zero rows. | PASS |
+
+Evidence: `catalog-qa-evidence.json` retains all before/after public rows and exact SQL. `catalog-qa.mjs` is the independent scratch driver. Disposable DB data remains in `store-C58YO2` under the QA scratch directory.
+
+The guide and harness documentation describe the two additions and retained stored GPT-5.5 values. CHANGELOG states there is no schema migration, no saved loop/default rewrite, no insert needed, and manual correction of authored values before deleting the legacy row. The SQL includes harness, model, and source predicates. Ultra remains excluded, and no early GPT-5.6 retirement or account discovery was introduced.
+
+Provenance hashes inspected after execution:
+
+- Candidate source `packages/infrastructure/src/sqlite/settings.ts`: `888096CD7DF49DA41BF1A35CAC0E7174137502769C68F81316E7BCF89120E531`
+- Executed build `packages/infrastructure/dist/sqlite/settings.js`: `1D9B5E92EA629E45A748A49DCBE35C41DA091CF1B7646AA5CD56AD2A16A15907`
+- SQL source `CHANGELOG.md`: `954C9C6916DFB8145A1F34C6393AAFF4591F8AAF858669C9835AA334037529B4`
+
+Limits: the tested surface was the public storage repository; #615 changes no route or UI behavior. No provider-effective model claim is made. Existing vocabulary/admission negatives and full repository gates remain the implementer/coordinator's separate checks.
+
+Public import resolution was `file:///G:/ggq/gg-615/GraphGoblin/packages/infrastructure/dist/sqlite/index.js`, whose named exports resolve to sibling `settings.js` and `db.js`. `compiled-binding.json` records their hashes. Candidate-only 6.2 defaults and absent shipped 5.5 were asserted at runtime, so baseline build output could not pass the fresh-default case. No second execution was performed.

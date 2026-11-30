@@ -20,6 +20,15 @@ afterEach(async () => {
 });
 const body = { displayName: 'Changed', efforts: ['low'], defaultEffort: 'low' };
 const url = '/model-catalog/codex/gpt-6-luna';
+const legacyGpt55: ModelCatalogEntry = {
+  harness: 'codex',
+  model: 'gpt-5.5',
+  source: 'harness',
+  displayName: 'GPT-5.5',
+  efforts: ['low', 'medium', 'high', 'xhigh'],
+  defaultEffort: 'medium',
+  enabled: true,
+};
 
 describe('catalog ownership and toggle routes', () => {
   it('identifies the adapters ecosystem defaults without changing catalog enablement', async () => {
@@ -403,31 +412,37 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
     return { ...definition, nodes: [definition.nodes[0]!, node, definition.nodes[2]!] };
   }
 
-  it('offers none to max for GPT-6 and GPT-5.6 models and low to xhigh for GPT-5.5', async () => {
+  async function seedLegacyGpt55(overrides: Partial<ModelCatalogEntry> = {}): Promise<void> {
+    await t.container.repos.catalog.upsert({ ...legacyGpt55, ...overrides });
+  }
+
+  it('offers model-specific efforts for every shipped Codex model', async () => {
     const { items } = (await t.app.inject('/model-catalog')).json<{ items: ModelCatalogEntry[] }>();
     const codex = items.filter((entry) => entry.harness === 'codex');
     const noneToMax: Effort[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const lowToMax: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
     expect(Object.fromEntries(codex.map((entry) => [entry.model, entry.efforts]))).toEqual({
-      'gpt-5.5': ['low', 'medium', 'high', 'xhigh'],
       'gpt-5.6-luna': noneToMax,
       'gpt-5.6-sol': noneToMax,
       'gpt-5.6-terra': noneToMax,
       'gpt-6-astra': noneToMax,
       'gpt-6-luna': noneToMax,
       'gpt-6-sol': noneToMax,
+      'gpt-6.2-astra': lowToMax,
+      'gpt-6.2-sol': lowToMax,
       'gpt-6.1-sol': noneToMax,
       'gpt-6.1-terra': noneToMax,
     });
   });
 
   it.each(['inference', 'decision'] as const)(
-    'accepts none for every GPT-6 and GPT-5.6 model (%s) and requests it under its canonical name',
+    'accepts none for every shipped Codex model that offers it (%s) and requests it under its canonical name',
     async (place) => {
       const { items } = (await t.app.inject('/model-catalog')).json<{
         items: ModelCatalogEntry[];
       }>();
       const models = items
-        .filter((entry) => entry.harness === 'codex' && entry.model !== 'gpt-5.5')
+        .filter((entry) => entry.harness === 'codex' && entry.efforts.includes('none'))
         .map((e) => e.model);
       expect(models).toHaveLength(8);
       for (const model of models) {
@@ -467,6 +482,7 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
   it.each(['inference', 'decision'] as const)(
     'refuses none for GPT-5.5 (%s, and as a default) before any request',
     async (place) => {
+      await seedLegacyGpt55();
       const refused = await t.app.inject({
         method: 'POST',
         url: '/loops',
@@ -526,12 +542,10 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
   it.each(['inference', 'decision'] as const)(
     'fails a stored GPT-5.5 none (%s) from a catalog that listed it without any provider request',
     async (place) => {
-      // A version published while the GPT-5.5 row listed none (for example a hand-edited row).
-      // The next start refreshes the harness rows from the shipped catalog.
-      const gpt55 = await t.container.repos.catalog.findOne('codex', 'gpt-5.5');
-      await t.container.repos.catalog.upsert({ ...gpt55!, efforts: ['none', ...gpt55!.efforts] });
+      // Model a stored GPT-5.5 row that once listed none, then an owner-corrected effort list.
+      await seedLegacyGpt55({ efforts: ['none', ...legacyGpt55.efforts] });
       const loopId = await t.publishLoop(withEffort(place, 'gpt-5.5', 'none'));
-      await t.container.repos.catalog.seed();
+      await seedLegacyGpt55();
       const started = await t.app.inject({
         method: 'POST',
         url: `/loops/${loopId}/runs`,
@@ -558,8 +572,7 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
   it.each(['loop', 'owner'] as const)(
     'fails a run inheriting a stored %s-default GPT-5.5 none with the same details shape, without any request',
     async (level) => {
-      const gpt55 = await t.container.repos.catalog.findOne('codex', 'gpt-5.5');
-      await t.container.repos.catalog.upsert({ ...gpt55!, efforts: ['none', ...gpt55!.efforts] });
+      await seedLegacyGpt55({ efforts: ['none', ...legacyGpt55.efforts] });
       const none = { byHarness: { codex: { model: 'gpt-5.5', effort: 'none' as const } } };
       const inference = modelLoop('inference');
       const loopId = await t.publishLoop(
@@ -570,7 +583,7 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
           (await t.app.inject({ method: 'PUT', url: '/settings', payload: { defaults: none } }))
             .statusCode,
         ).toBe(200);
-      await t.container.repos.catalog.seed();
+      await seedLegacyGpt55();
       const started = await t.app.inject({
         method: 'POST',
         url: `/loops/${loopId}/runs`,
@@ -598,6 +611,7 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
   it.each(['inference', 'decision'] as const)(
     'refuses max for a GPT-5.5 %s before any request and runs max on GPT-6 Luna unchanged',
     async (place) => {
+      await seedLegacyGpt55();
       const refused = await t.app.inject({
         method: 'POST',
         url: '/loops',

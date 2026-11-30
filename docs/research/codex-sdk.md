@@ -79,7 +79,7 @@ Observations that shape the adapter:
 - Configuration warnings arrive as `item.completed` with `item.type === "error"` and do not stop the turn. The adapter must not treat an `error` item as a failed turn; `turn.failed` is the failure signal.
 - `turn.completed.usage` includes `cached_input_tokens` and `reasoning_output_tokens` in addition to input and output tokens.
 - The user's global `config.toml` sets `model = "gpt-6.1-sol"`, `model_reasoning_effort = "xhigh"`, `sandbox_mode = "danger-full-access"`, and `approval_policy = "never"`. The adapter must set model, effort, sandbox, and approval explicitly on every session so loop behaviour does not depend on the machine's defaults. `--ignore-user-config` is available if full isolation is needed; auth still works with it.
-- The owner's model choice for GraphGoblin development and testing is `gpt-6-luna` at `low` effort. Other model ids seen on this machine: `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.5`. These seed the model catalog.
+- The owner's model choice for GraphGoblin development and testing is `gpt-6-luna` at `low` effort. Other model ids seen on this machine: `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.5`. This historical list is not the current seed list: #615 removes `gpt-5.5` from new seeds and adds `gpt-6.2-sol` and `gpt-6.2-astra`; see [the current model catalog](../06-harness-integration.md#model-catalog-decided).
 - `codex exec` also offers `--output-schema <FILE>`, `-o/--output-last-message <FILE>`, `--ephemeral`, `--worktree`, `--add-dir`, `--cd`, and `resume`/`fork` subcommands. The SDK wraps the same protocol.
 
 ## Platform
