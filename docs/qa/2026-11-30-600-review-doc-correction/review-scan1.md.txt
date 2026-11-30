@@ -1,0 +1,82 @@
+# Claude review of GraphGoblin #600, PR #752: READY FOR FINAL AUDIT
+
+- **Verdict:** READY FOR FINAL AUDIT
+- **Head:** `c0fe1ef94f7655a6ff48930dfda27d360720a0ee`
+- **Target:** `5a92e0f165694ecc08462331b7d1ee5b1e63446f`
+- **Scan:** 1 of at most 3 combined reviews and final audits.
+- **What this is not:** It does not approve merge, deployment or owner acceptance. A fresh GPT-6 Astra MAX final audit is still required.
+- **Reviewer:** Claude Opus 5.5 (`claude-opus-5-5`). I can't confirm the reasoning-effort setting from inside this session, so the dispatcher should record it.
+
+**Dispatch gate.** The appended CI receipt covers all seven required jobs for this head and target:
+- Run `46363038868`, attempt 1, with no retries or cancellations.
+- Synthetic merge `4e5ed354` has parents [target, head].
+- All seven jobs report `success`.
+- Every package is at or above 90% on lines and branches.
+- macOS coverage is 96.38% of lines and 91.26% of regions.
+
+I accepted these from the root receipt; I did not re-download the logs.
+
+## Findings
+
+There are no P0, P1 or P2 findings. The two findings below are both P3 and don't block the final audit.
+
+### F1 (P3): docs/11 overstates that cleanup messages are never printed
+
+- **Where:** `docs/11-security-and-distribution.md:313-314`. The sentence is "A failed release is reported with the ownership retained; cleanup error messages are not printed."
+- **When it is wrong:** Key creation succeeds, then the SQLite close fails, or the close succeeds and the first lease release fails.
+  - In that case the cleanup error becomes the primary (`apps/api/src/create-api-key.ts:133-136` and `:164-166`).
+  - The CLI then prints its raw `message` as the primary line (`create-api-key.ts:205`).
+- **Consequence:** The code matches ADR-0091 decision 3 ("a close-only failure is its own primary"). It also matches the #600 contract. Only the security doc says something false about what operators will see.
+  - The doc also doesn't say that in these cases a key row has already been committed. That row is unusable because its token was never printed and only the hash is stored.
+- **Evidence:** In QA2, `runs/original-c15/C15-supplement-release-only/stderr.log` and `C15-supplement-close-only/stderr.log` print the cleanup error's own message as the primary line. The maintained test "uses the first release failure as primary when key creation otherwise succeeds" asserts the same behavior.
+- **Proposed disposition:** Doc-only, within contract. Say that when creation succeeded, the first cleanup failure is the primary and prints in its usual form. Later cleanup failures appear only as labels and codes. Optionally note the unusable committed row.
+
+### F2 (P3): the delivery record and one QA reader page are stale at this head
+
+- **Delivery ledger:** `docs/delivery/2026-11-29-600-create-api-key-cleanup.md` still says, at these lines:
+  - line 14: "Initial and current target: 920cf13…"
+  - line 17: candidate is `27f1…`
+  - lines 29-30 and 41: QA and review are pending
+  - line 33: "No PR or push was created."
+  
+  At this head, PR #752 exists, QA1 failed, QA2 passed, CI passed and the target is `5a92e0f`.
+- **QA reader page:** `docs/qa/2026-11-29-600-cli-cleanup-diagnostic-fix/README.md` cites `work/qa600-execution/sealed-packet-01/report.md.txt`. That path is outside the repository, but `docs/15-issue-workflow.md` requires repository-relative citations. The report now exists in the repo at `docs/qa/2026-11-30-600-independent/qa1/report.md.txt`.
+- **Consequence:** The committed records would mislead anyone reading them after merge. There is no runtime effect.
+- **Proposed disposition:** Update the ledger, which no manifest hashes, and the citation in that reader page. Leave the hash-sealed `docs/qa/2026-11-30-600-independent/` publication unchanged. Its "current evidence head 4190a06" wording is a dated statement, and the root receipt already explains it.
+
+If either fix is applied, the head changes. Under your gate rules, the final audit and CI then need to bind to that new head.
+
+## What I checked and found correct
+
+- **Primary error preserved:** The original operation error stays primary in every path.
+  - A cleanup that settles returns the exact original object.
+  - A `throw undefined` is still handled correctly, because the code tracks `hasPrimary` separately.
+  - A tagged acquisition error is flattened in causal order without duplication.
+  - `cause` and `errors[0]` are the primary.
+- **Close before release:** There is exactly one close attempt.
+  - If the close is not confirmed, both acquired leases are kept, there are no release attempts, and both are reported as retained. Only the directory lease is kept for an in-memory store.
+  - If the close succeeds, the database lease and then the directory lease are each released once, even when the first release fails.
+  - A lease that was never acquired is never released or reported.
+- **Bounded diagnostics:** The cleanup detail shows only closed labels and vetted codes. Retained paths are escaped with the same `escapeDisplayControls` function, moved byte-for-byte from `serve.ts`.
+  - Cleanup error messages are not printed when they are secondary.
+  - The CLI rendering for ordinary errors, plain `AggregateError`s, name-spoofed errors and non-Error values is unchanged.
+  - `shellFailureOutput` in `serve.ts` is unchanged apart from the import.
+- **Token secrecy:** The token reaches only `write`. It never goes into an error, a log or the database; only its hash is stored. It is printed only after close and both releases succeed.
+- **Faults injected in tests:** The maintained tests inject faults only at public seams, using real SQLite and real lease files. The fixture releases every retained lease afterwards.
+- **QA evidence still applies:** QA2 tested the same source this head contains. The four changed source files have SHA-256 values identical to QA2's bindings. These dependency files are byte-identical to QA1's baseline snapshot:
+  - `data-dir-lock.ts`, `container.ts`, `config.ts`, `main.ts` and `index.ts`
+  - `db.ts` and `settings.ts`
+
+## Non-blocking observations outside #600's scope
+
+- The CLI prints the primary unescaped. This includes `StoreOwnershipRefusedError` and `HardLinkedDatabaseRefusedError` paths, which `serve` does escape. This behavior predates the PR and is kept by the approved boundary. A follow-up issue could align them.
+- `escapeDisplayControls` doesn't cover format characters such as U+202E (right-to-left override). This is existing `serve` policy.
+- On Windows, a libsql `close()` that returns normally is treated as confirmed. `storage.test.ts` notes that libsql may keep files open after close on Windows. This applies equally to the container and predates #600.
+
+## Limits of this review
+
+- **No tools used:** I ran no tests, builds, git commands or hash checks. I relied on the byte counts and SHA-256 values in the packet and on the root verifications.
+- **Archives not opened:** I didn't open the two sealed ZIPs. I also didn't see the compiled-binding JSONs, QA1 `execution-metadata.json`, raw CI job logs or coverage artifacts, because none were supplied as text.
+- **Source scope:** I reviewed only the supplied changed files, context files and governance documents. I didn't review the 276 paths that arrived with the new target, or unchanged files outside the context set. Root's statement that the runtime and test patch are identical across the new target is consistent with the matching hashes, but I didn't verify it independently.
+- **Platforms:** The native fault QA ran on Windows only. On Linux and macOS there is only CI execution of the maintained tests.
+- **Sealing:** I can't attest how the derived input with the appended CI receipt was hashed or sealed.
