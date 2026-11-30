@@ -649,7 +649,7 @@ describe('configuration admission before startup writes', () => {
       await expect(access(join(dataDir, name))).rejects.toThrow();
   });
   it.each([
-    ['codex', 'gpt-5.5'],
+    ['codex', 'gpt-6.2-sol'],
     ['claude', 'claude-haiku-5-5'],
   ] as const)(
     'refuses a GG_DEFAULTS %s effort none its model does not offer with EFFORT_UNSUPPORTED, naming harness, model and effort (#205 QA Q205-2)',
