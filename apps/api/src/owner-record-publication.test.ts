@@ -19,7 +19,7 @@ const failure = (code: string) => Object.assign(new Error('synthetic publication
 
 beforeEach(() => {
   link.mockReset().mockResolvedValue(undefined);
-  execute.mockReset().mockResolvedValue({ stdout: 'GG_MOVE:0' });
+  execute.mockReset().mockResolvedValue({ stdout: 'GG_MOVE:OK' });
 });
 afterEach(() => Object.defineProperty(process, 'platform', { value: platform }));
 
@@ -29,9 +29,10 @@ it('publishes with one exclusive link and does not start a helper', async () => 
   expect(execute).not.toHaveBeenCalled();
 });
 
-it.each(['EEXIST', 'EACCES', 'EXDEV', 'EIO', 'EINVAL'])(
-  'preserves link error %s without treating it as absent filesystem support',
+it.each(['EEXIST', 'ENOENT'])(
+  'preserves Windows link error %s without a fallback attempt',
   async (code) => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
     const error = failure(code);
     link.mockRejectedValue(error);
     await expect(publishOwnerRecord(staging, path)).rejects.toBe(error);
@@ -39,7 +40,8 @@ it.each(['EEXIST', 'EACCES', 'EXDEV', 'EIO', 'EINVAL'])(
   },
 );
 
-it('preserves an unclassified link failure', async () => {
+it('preserves an unclassified non-Windows link failure', async () => {
+  Object.defineProperty(process, 'platform', { value: 'linux' });
   link.mockRejectedValue('synthetic non-error');
   await expect(publishOwnerRecord(staging, path)).rejects.toBe('synthetic non-error');
   expect(execute).not.toHaveBeenCalled();
@@ -52,15 +54,34 @@ it('refuses a cross-directory staging path before attempting publication', async
   expect(link).not.toHaveBeenCalled();
 });
 
-it('refuses unsupported non-Windows filesystems without publishing an incomplete fallback', async () => {
-  Object.defineProperty(process, 'platform', { value: 'linux' });
-  const cause = failure('ENOTSUP');
-  link.mockRejectedValue(cause);
-  await expect(publishOwnerRecord(staging, path)).rejects.toMatchObject({ code: 'ENOTSUP', cause });
-  expect(execute).not.toHaveBeenCalled();
-});
-
 it.each(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM'])(
+  'explains non-Windows hard-link refusal %s with actionable storage guidance',
+  async (code) => {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    const cause = failure(code);
+    link.mockRejectedValue(cause);
+    const error = await publishOwnerRecord(staging, path).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'ENOTSUP', cause });
+    expect(String(error)).toContain(path);
+    expect(String(error)).toContain('use storage that supports hard links');
+    expect(String(error)).toContain('move the stopped store there before retrying');
+    expect(String(error)).not.toMatch(/delete|reset/i);
+    expect(execute).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['EACCES', 'EXDEV', 'EIO', 'EINVAL'])(
+  'preserves non-Windows link failure %s without an unsupported-storage claim',
+  async (code) => {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    const error = failure(code);
+    link.mockRejectedValue(error);
+    await expect(publishOwnerRecord(staging, path)).rejects.toBe(error);
+    expect(execute).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM', 'EISDIR', 'EINVAL', 'EACCES', 'EIO', 'EXDEV'])(
   'uses a bounded no-replace/no-copy Windows operation after %s',
   async (code) => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
@@ -72,7 +93,8 @@ it.each(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM'])(
     expect(program).toMatch(/System32[/\\]WindowsPowerShell[/\\]v1.0[/\\]powershell.exe$/);
     expect(args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-Command']);
     expect(args[3]).toContain('MoveFileExW');
-    expect(args[3]).toContain('::Move($env:GG_OWNER_STAGE, $env:GG_OWNER_FINAL, 0)');
+    expect(args[3]).toContain('MoveFileEx(source, destination, 0)');
+    expect(args[3]).toContain('::Move($env:GG_OWNER_STAGE, $env:GG_OWNER_FINAL)');
     expect(args[3]).not.toContain(staging);
     expect(args[3]).not.toContain(path);
     expect(options).toMatchObject({
@@ -84,7 +106,15 @@ it.each(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM'])(
   },
 );
 
+it('attempts the same safe Windows fallback for an unclassified link failure', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  link.mockRejectedValue('synthetic non-error');
+  await expect(publishOwnerRecord(staging, path)).resolves.toBe('moved');
+  expect(execute).toHaveBeenCalledOnce();
+});
+
 it.each([
+  ['0', 'EIO'],
   ['2', 'ENOENT'],
   ['3', 'ENOENT'],
   ['5', 'EACCES'],
@@ -95,33 +125,48 @@ it.each([
   ['9999', 'EIO'],
 ])('keeps native refusal %s as %s', async (native, code) => {
   Object.defineProperty(process, 'platform', { value: 'win32' });
-  link.mockRejectedValue(failure('EPERM'));
-  execute.mockResolvedValue({ stdout: `GG_MOVE:${native}` });
-  await expect(publishOwnerRecord(staging, path)).rejects.toMatchObject({ code });
+  const cause = failure('EPERM');
+  link.mockRejectedValue(cause);
+  execute.mockResolvedValue({ stdout: `GG_MOVE:ERROR:${native}` });
+  await expect(publishOwnerRecord(staging, path)).rejects.toMatchObject({
+    code,
+    cause,
+    nativeCode: Number(native),
+  });
   expect(execute).toHaveBeenCalledOnce();
 });
 
-it.each(['', 'GG_MOVE:0\n', 'GG_MOVE:HELPER', 'untrusted diagnostic\nsecret'])(
-  'refuses invalid helper output %j without printing it',
-  async (stdout) => {
-    Object.defineProperty(process, 'platform', { value: 'win32' });
-    link.mockRejectedValue(failure('ENOTSUP'));
-    execute.mockResolvedValue({ stdout });
-    const error = await publishOwnerRecord(staging, path).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: 'EIO' });
-    expect(String(error)).toContain('invalid output');
-    if (stdout) expect(String(error)).not.toContain(stdout);
-  },
-);
+it.each([
+  '',
+  'GG_MOVE:0',
+  'GG_MOVE:OK\n',
+  ' GG_MOVE:OK',
+  'GG_MOVE:OKsuffix',
+  'GG_MOVE:OKGG_MOVE:OK',
+  'GG_MOVE:ERROR:0\n',
+  'GG_MOVE:HELPER',
+  'untrusted diagnostic\nsecret',
+  'x'.repeat(129),
+])('refuses invalid helper output %j without printing it', async (stdout) => {
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  const cause = failure('ENOTSUP');
+  link.mockRejectedValue(cause);
+  execute.mockResolvedValue({ stdout });
+  const error = await publishOwnerRecord(staging, path).catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ code: 'EIO', cause });
+  expect(String(error)).toContain('invalid output');
+  if (stdout) expect(String(error)).not.toContain(stdout);
+});
 
 it.each([false, true])('reports helper failure/timeout (killed: %s) once', async (killed) => {
   Object.defineProperty(process, 'platform', { value: 'win32' });
-  link.mockRejectedValue(failure('ENOTSUP'));
+  const linkCause = failure('ENOTSUP');
+  link.mockRejectedValue(linkCause);
   const cause = Object.assign(new Error('synthetic helper failure'), { killed });
   execute.mockRejectedValue(cause);
   await expect(publishOwnerRecord(staging, path)).rejects.toMatchObject({
     code: killed ? 'ETIMEDOUT' : 'EIO',
-    cause,
+    cause: { cause: linkCause, errors: [linkCause, cause] },
   });
   expect(execute).toHaveBeenCalledOnce();
 });

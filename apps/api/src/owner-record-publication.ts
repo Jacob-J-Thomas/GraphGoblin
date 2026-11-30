@@ -10,9 +10,8 @@ const unavailableLinks = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM']);
 // A late helper after its parent dies can publish only a complete, dead-owner record; it cannot
 // overwrite a successor. The caller holds the reclamation guard while it is alive.
 const moveCommand = `$ErrorActionPreference='Stop'; try {
-  Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class GraphGoblinOwnerMove { [DllImport("kernel32.dll", EntryPoint="MoveFileExW", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool Move(string source, string destination, int flags); }';
-  if ([GraphGoblinOwnerMove]::Move($env:GG_OWNER_STAGE, $env:GG_OWNER_FINAL, 0)) { [Console]::Out.Write('GG_MOVE:0') }
-  else { [Console]::Out.Write('GG_MOVE:' + [Runtime.InteropServices.Marshal]::GetLastWin32Error()) }
+  Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class GraphGoblinOwnerMove { [DllImport("kernel32.dll", EntryPoint="MoveFileExW", CharSet=CharSet.Unicode, SetLastError=true)] private static extern bool MoveFileEx(string source, string destination, int flags); public static string Move(string source, string destination) { if (MoveFileEx(source, destination, 0)) return "GG_MOVE:OK"; int error = Marshal.GetLastWin32Error(); return "GG_MOVE:ERROR:" + error.ToString(System.Globalization.CultureInfo.InvariantCulture); } }';
+  [Console]::Out.Write([GraphGoblinOwnerMove]::Move($env:GG_OWNER_STAGE, $env:GG_OWNER_FINAL))
 } catch { [Console]::Out.Write('GG_MOVE:HELPER'); exit 1 }`;
 
 const nativeCodes: Readonly<Record<string, string>> = {
@@ -41,19 +40,25 @@ export async function publishOwnerRecord(
 ): Promise<'linked' | 'moved'> {
   if (dirname(staging) !== dirname(path))
     throw publicationFailure(path, 'staging is not in the owner directory', 'EXDEV');
+  let linkFailure: unknown;
   try {
     await link(staging, path);
     return 'linked';
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined;
-    if (typeof code !== 'string' || !unavailableLinks.has(code)) throw error;
-    if (process.platform !== 'win32')
+    if (process.platform !== 'win32') {
+      if (typeof code !== 'string' || !unavailableLinks.has(code)) throw error;
       throw publicationFailure(
         path,
-        `hard-link publication is unavailable (${code}) and no safe exclusive publication method is available on this platform`,
+        `hard-link publication is unavailable (${code}); use storage that supports hard links for the data directory and database, or move the stopped store there before retrying`,
         'ENOTSUP',
         error,
       );
+    }
+    // A no-replace/no-copy move is safe after any other Windows link failure. Filesystem
+    // drivers need not agree on an "unsupported" code. Existing/missing names still refuse.
+    if (code === 'EEXIST' || code === 'ENOENT') throw error;
+    linkFailure = error;
   }
 
   let output: string;
@@ -82,16 +87,22 @@ export async function publishOwnerRecord(
         ? 'exclusive Windows move timed out after 5000 ms'
         : 'exclusive Windows move helper failed',
       timedOut ? 'ETIMEDOUT' : 'EIO',
-      error,
+      new AggregateError([linkFailure, error], 'Hard-link and Windows move publication failed', {
+        cause: linkFailure,
+      }),
     );
   }
-  if (output === 'GG_MOVE:0') return 'moved';
-  const native = /^GG_MOVE:([0-9]{1,5})$/.exec(output)?.[1];
-  throw publicationFailure(
-    path,
-    native
-      ? `exclusive Windows move returned ${native}`
-      : 'exclusive Windows move returned invalid output',
-    native ? (nativeCodes[native] ?? 'EIO') : 'EIO',
+  if (output === 'GG_MOVE:OK') return 'moved';
+  const native = /^GG_MOVE:ERROR:([0-9]{1,5})(?![\s\S])/.exec(output)?.[1];
+  throw Object.assign(
+    publicationFailure(
+      path,
+      native
+        ? `exclusive Windows move returned ${native}`
+        : 'exclusive Windows move returned invalid output',
+      native ? (nativeCodes[native] ?? 'EIO') : 'EIO',
+      linkFailure,
+    ),
+    native === undefined ? {} : { nativeCode: Number(native) },
   );
 }

@@ -30,19 +30,31 @@ operation fails if the destination exists. After success it removes the staging 
 the final record has one link and retains its attested physical identity. An unexpected
 destination is never replaced by publication.
 
-On Windows, an unavailable hard-link operation (`ENOTSUP`, `EOPNOTSUPP`, `ENOSYS` or `EPERM`)
-uses one hidden, profile-free invocation of the system Windows PowerShell executable. Fixed
+On Windows, any hard-link failure except `EEXIST` or `ENOENT` admits one hidden, profile-free
+invocation of the system Windows PowerShell executable. Admission does not guess which error a
+particular filesystem driver uses for unavailable hard links. Fixed
 PowerShell code calls `MoveFileExW` with flags zero through an in-memory .NET declaration. Zero
 omits both `MOVEFILE_REPLACE_EXISTING` and `MOVEFILE_COPY_ALLOWED`: the operation refuses an
 existing destination and cannot copy across volumes. Both names are siblings in the already
 resolved owner directory. Paths pass through dedicated environment values, never interpolated
 command text. The helper has a five-second timeout and a 128-byte output bound; its response is
-one exact closed success marker or numeric native error. Timeout, start failure, native failure
-and invalid output fail acquisition. There is no publication retry.
+one exact closed success marker (`GG_MOVE:OK`) or a disjoint numeric native failure
+(`GG_MOVE:ERROR:<code>`). The C# wrapper captures the native error immediately after a false
+return, before returning to PowerShell; false with error zero is still a failure. Timeout, start
+failure, native failure and invalid output fail acquisition. The original link and helper
+failures remain inspectable, and a native failure retains its numeric code. There is no
+publication retry. A successful move response grants no lease until the public record's bytes
+exactly equal this acquisition's complete record. Mismatch, absence or a verification-read
+failure enters the same ownership-safe failure cleanup while the guard remains held.
 
 On other platforms, unavailable hard-link publication refuses with the path and an explicit
-unsupported-publication explanation. No partial-file or overwriting fallback is used. This
-does not claim universal support for FAT, exFAT or network filesystems.
+unsupported-publication explanation and guidance to use storage that supports hard links or
+move the stopped store there. Both the data directory and the database's directory require
+hard-link support on those platforms. This is an operational upgrade requirement for stores
+that previously started without it: update configured paths after a move and preserve the
+database's association with its master key and artifacts. No partial-file or overwriting
+fallback is used. Actual filesystem and mount configuration determine support; this does not
+claim universal support for FAT, exFAT, network filesystems or container mounts.
 
 A lost helper result can follow a completed move. Before releasing the reclamation guard, a
 failed publication checks the final and staging paths separately by exact complete-token bytes,
@@ -73,7 +85,8 @@ Malformed bytes are never treated as proof of death.
 - Automatically remove malformed legacy records: rejected without independent ownership proof.
 
 The final record's name, JSON, permissions, physical attestation and release contract remain.
-There is no dependency, stored-data format, schema migration, reset or owner-store correction.
+There is no dependency, stored-data format, schema migration or reset change. No owner store is
+changed by implementation; operators of unsupported storage must satisfy the requirement above.
 Ignored crash staging debris can remain. This addresses interrupted process writes; it does not
 promise power-loss durability of directory entries or protection from arbitrary concurrent
 filesystem mutation.

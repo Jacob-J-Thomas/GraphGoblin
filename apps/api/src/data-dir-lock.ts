@@ -97,11 +97,12 @@ export class StoreOwnershipRefusedError extends Error {
   override readonly name = 'StoreOwnershipRefusedError';
 }
 
-const held = (path: string, detail?: string): StoreOwnershipRefusedError =>
+const held = (path: string, detail?: string, cause?: unknown): StoreOwnershipRefusedError =>
   new StoreOwnershipRefusedError(
     detail && !detail.startsWith('another GraphGoblin process')
       ? `${detail}: ${path}; inspect the owner record and running GraphGoblin processes; resolve the ownership uncertainty before retrying`
       : `another GraphGoblin process holds ${path}; check its port/configuration; wait for the owning process to finish or stop it before retrying`,
+    cause === undefined ? undefined : { cause },
   );
 type HeldOwner = { state: 'held'; detail: string };
 type OwnerState = { state: 'absent' } | { state: 'stale' } | HeldOwner;
@@ -797,6 +798,10 @@ async function acquireFile(
       await unlink(staging).catch((error: unknown) => {
         if (!hasCode(error, 'ENOENT')) throw error;
       });
+    } else if (!(await readFile(path)).equals(Buffer.from(record, 'utf8'))) {
+      // A helper response is not ownership proof. Keep the guard and reservation until the
+      // exact public bytes are verified, or ownership-safe failure cleanup has settled.
+      throw held(path, unknown('published owner record does not match this acquisition').detail);
     }
   } catch (error) {
     // A helper failure can be ambiguous after the atomic operation. Check the complete token
@@ -808,7 +813,11 @@ async function acquireFile(
     return {
       failure: {
         primary: hasCode(error, 'EEXIST')
-          ? held(path, unknown('an owner record appeared during exclusive publication').detail)
+          ? held(
+              path,
+              unknown('an owner record appeared during exclusive publication').detail,
+              error,
+            )
           : error,
         cleanup,
         retained: [

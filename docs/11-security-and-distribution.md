@@ -229,10 +229,18 @@ Both owner records are now written and closed under unique sibling staging names
 exclusive publication (#618, [ADR-0093](decisions/ADR-0093-atomic-store-owner-publication.md)).
 The existing reclamation guard serializes conforming writers; the publication operation itself
 also refuses an unexpected destination. Hard-link publication is followed by one staging unlink.
-On Windows, unavailable hard links use a hidden, profile-free system PowerShell helper calling
+On Windows, link failures other than existing or missing names may use a hidden, profile-free system PowerShell helper calling
 `MoveFileExW` with flags zero: neither replacement nor cross-volume copy is allowed. Paths travel
 through environment values, not command text; the helper has a five-second timeout and a
-128-byte response limit. Other platforms refuse unavailable hard-link publication safely.
+128-byte response limit. The native wrapper captures a failed move's error immediately in C#;
+success and failure have disjoint exact markers, including failure with error zero. A moved
+record's exact public bytes must match this acquisition before a lease is granted. Link and
+helper failures remain inspectable causes, and native failures retain their numeric code.
+Other platforms refuse unavailable hard-link publication with the configured path and guidance
+to use hard-link-capable storage or move the stopped store there. Both the data directory and
+the database's directory require that support, including after an upgrade; actual filesystem
+and mount configuration determine it. Keep the database, master key and artifacts associated
+when changing storage and configured paths.
 These filesystem operations do not add power-loss durability guarantees.
 
 Startup keeps its original failure first when cleanup also fails (#560,
