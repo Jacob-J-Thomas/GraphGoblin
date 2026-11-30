@@ -4,6 +4,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector
+  now takes the remaining width of its row instead of leaving New chat beside it; when enlarged
+  text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat
+  keeps New chat in its page header, now right-aligned when the header actions wrap. No upgrade
+  action is needed.
+
 - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
   (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
   `low`, `medium`, `high`, `xhigh`, and `max` as its available efforts. The provider's `ultra`

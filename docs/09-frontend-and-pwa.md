@@ -382,6 +382,14 @@ exhausted or malformed run stays visible as its actual state or a bounded error.
 turns remain visible; owners can open the native run inspector to intervene. Chat cancellation
 uses native run cancellation. The peripheral has no pause, resume, replay, signal or input API.
 
+The conversation row under the title holds the conversation selector, shown when there is another
+conversation to return to, and in Goblin the **New chat** button; owner Chat keeps New chat with
+its page header actions, right-aligned even when they wrap. The selector takes the row's remaining
+width and New chat stays at the right edge of the chat column from 320 px, in both themes and with
+200% text. When enlarged text leaves the selector less than 10rem beside it, New chat moves under
+the selector, still at the right edge, rather than squeezing it. Browser geometry for both
+surfaces is checked by `e2e/chat-new-alignment.spec.ts` (#677).
+
 The gateway owns one seeded **system chat loop**. Loops groups system loops separately and the
 editor identifies the gateway or device association. The workflow is editable: prompts, harness,
 model, effort, scripts, decisions and awaited subloops retain their ordinary meaning. The protected
