@@ -4,6 +4,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Add the issue-specific #611 native reset verifier with separate seeder and reset temp roots,
+  complete residue inventory, and exact-candidate external admission. This changes test tooling
+  only; native execution remains pending and the intermittent sidecar failure's cause is unknown.
+
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
   still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations
