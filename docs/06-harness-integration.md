@@ -414,8 +414,11 @@ Claude probes its configured executable (default `%USERPROFILE%\.local\bin\claud
 fresh empty directory: version (minimum 2.1.326), help with the hidden `--max-turns` parser check,
 and local auth status. After those prerequisites pass, it initializes each supported launch
 policy with `--no-session-persistence` and native `shouldQuery: false`. The same accumulator
-that checks a real turn verifies model, account source, permission mode, tools, MCP servers,
-plugin provenance and skill provenance. It requires a successful zero-turn result with zero
+that checks a real turn verifies the probe's model, account source, permission mode, tools, MCP
+servers, plugin provenance and skill provenance. Each probe uses `CLAUDE_MODEL` at `low`, without
+`--json-schema` or the `StructuredOutput` carrier, in the empty temporary directory. Checks for
+the selected turn's model identity, schema carrier and workspace remain runtime-only.
+The probe requires a successful zero-turn result with zero
 API duration, cost and token usage and empty model usage; incomplete or incompatible metadata
 cannot report ready. Settings and `/harness/preflight` consume this same result. See the
 [source qualification](research/claude-no-query-2.1.326.md). Help must advertise every launch flag, including `--model` and `--effort`.
@@ -1027,7 +1030,9 @@ requires a nonempty string `event` of at most 100 characters and valid UUID-shap
 `session_id`. Both metadata records must use the same session as each other and init. They emit
 no progress, session, prompt-delivery or execution evidence. Verified init alone announces the
 session. Status, partial-message and rate-limit metadata also carry no execution evidence.
-Before init, only init and the two validated metadata records are accepted. After init,
+Before init, only the required validated initialize `control_response`, init and the two
+validated metadata records are accepted. The initialize response must precede init; a
+`control_response` after init is a protocol error. After init,
 unrecognised record types and system subtypes emit no events or stored evidence. The system
 subtypes `hook_started`, `hook_response`, `hook_progress` and `plugin_install` remain refused
 at any time. No record may follow the final result.
@@ -1045,7 +1050,7 @@ included. Only bounded name-shaped metadata is included, never prompt, response,
 rate-limit bodies. A green preflight verifies prerequisites; it does not run a model turn or
 guarantee that a future CLI stream will pass runtime verification.
 
-The text-input transport supplies no acknowledgement tied to the exact prompt bytes. Session
+The stream-json input transport supplies no acknowledgement tied to the exact prompt bytes. Session
 init and writing stdin are not proof. The adapter does emit `submitted` on validated evidence
 that a turn was consumed (below); it does not claim an exact-byte receipt. This is not exact-byte context-delivery proof (#38). Own-session selection follows
 #33; it does not invent acceptance evidence.
