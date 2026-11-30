@@ -1,0 +1,41 @@
+# Independent bounded consistency QA — GraphGoblin #642
+
+Verdict: PASS for exact candidate 268d3df048f88c54ea0cd4fdfd93f513f006ead3 against target c910c30f1cc91b7c52915bc4c25d9e45d4853fa4.
+
+QA role: /root/qa_642, assigned GPT-6.1 Sol xhigh, independent behavior/documentation QA rather than implementer or formal reviewer. The original frozen plan remains in force, SHA-256 11c420efbc550c16734bbe6d4af0187eb91725071fc534875b9c8048da326e30. This recheck consumes no formal adversarial scan and establishes neither owner acceptance nor merge/CI/deployment approval.
+
+## Binding and preservation
+
+The detached QA checkout at G:/ggq/gg-642-qa/GraphGoblin is clean at candidate tree 751a7c8f991488281d2c6ffda093b66974db2691. Its parent is b97f33bb6053babea9c2147292f8b022d46aea76. The exact parent-to-candidate diff changes only docs/decisions/README.md:105, the ADR-0083 index paragraph. No author checkout was modified.
+
+All seven documentation source blobs tested at the prior QA head b68c7a10bc066da72c26b53f718a3680dd12c079 retain identical Git blob IDs and SHA-256 contents in this candidate. Compared with that prior QA head, the other added/changed paths are the decision index and delivery evidence under docs/qa plus docs/delivery/2026-11-29-642-closeout.md. There is no additional runtime, test, dependency, CI or coverage configuration change. Because the only parent-to-head change is the one index paragraph, all published evidence bytes at the parent are unchanged; source-binding.json additionally enumerates 165 docs/qa paths selected by a '642' name match and confirms identical blobs.
+
+The original FAIL packet and v2 PASS packet were independently rehashed without modification. All 27 original artifacts and all 12 v2 artifacts match their sealed manifests. Original manifest SHA-256 remains 979492a90c9f8a093bbcc3210db9506b2f327a7d1d6f66e66b4f4d6490d872ea; v2 manifest SHA-256 remains 066a842845304dc08645b88f37087244fccd93861326700bf73918af672b5265. Prior-evidence-preservation.json records each comparison. Their verdicts remain historical; this is a newly bound recheck of the corrected candidate.
+
+## Coordinator finding C642-2
+
+RESOLVED. The current ADR index no longer describes explicit branch-outcome tests as an additional current coverage-policy requirement. Its paragraph now keeps 90% line and region coverage, V8 gates and historical CI13 verification, then explicitly attributes removal of the original approval's separate branch-outcome-test requirement to the owner's 2026-11-27 rework (#642). It preserves ordinary tests establishing real outcomes and invariants.
+
+This agrees with amended ADR-0083:5/22-33, doc10:278-291 and AGENTS:27. The index correction does not lower a threshold, change the complete-source/entry denominator, introduce a numeric Swift branch percentage, waive ordinary acceptance or native acceptance, or rewrite historical observations. The sole changed paragraph leaves the rest of the index untouched. Exact prior/current index hashes, numbered excerpts and the complete one-paragraph diff are retained.
+
+## Targeted current-policy consistency search
+
+Two searches ran against immutable candidate objects over AGENTS.md and docs, excluding historical QA, delivery and research trees. The first matched branch-outcome/branch-behavior wording and Swift coverage/branch-policy mentions (10 lines); the second matched ADR-0083, test:macos-coverage and line/region threshold references (11 lines). Exact arguments, exits and raw results are retained in search-scope.json and current-policy-search-1/2.log.txt.
+
+Every resulting current policy/reference was assessed. AGENTS:27, doc10's opening CI discussion and current Swift-policy section, ADR-0083's amendment/decision/implementation context, and the index agree. Branch-test wording that remains in current docs explicitly describes its removal, not a standing additional requirement. The former no-numeric-branch-denominator distinction remains explicit in doc10. Current quantitative and inventory statements still require 90% lines/regions over all 25 production files across six targets with verified object/entry mapping, and retain V8 separation and ordinary outcome/invariant tests. Historical partial/failing/passing measurements remain distinguished from separate native and owner acceptance.
+
+No other contradictory current normative restatement was found within those targeted searches and inspected policy references. The searches are bounded evidence, not a guarantee over arbitrary alternate wording; historical trees were deliberately not rewritten or treated as current policy.
+
+## Other frozen criteria and checks
+
+The review-cap/register/UI/framing/diagram source bytes remain unchanged from the prior tested candidate, so their positive/negative scenario results stand: three total non-resetting formal scans with the existing at-cap finite route; no blocker/plan/sign-off/QA/CI weakening; register architecture/product scope with preserved historical process authorizations; presumed accessible shared UI conventions with pending owner reviews; MCP/agent-first guidance with full consumer Goblin scope. The original batch-overlay interpretation remains preserved rather than imposing new global Astra routing.
+
+The diagram and its reading notes are byte-identical to the independently parsed, compared and rendered original candidate. No rerender was needed or performed. Original evidence supports editable/visible semantic consistency, preserved geometry/styles/endpoints and agent-observed readability; owner diagram approval remains separate.
+
+New bounded checks: project Node v22.23.4; pnpm.cmd exec prettier --check docs/decisions/README.md PASS; git diff --check parent candidate PASS; git diff --check target candidate PASS; exact source/published-evidence and both local packet preservation checks PASS. The new paragraph does not alter schemas, routes, generated references, diagrams or check implementations, so generated-doc/diagram/full application suites were not repeated for unchanged inputs.
+
+## Limits
+
+No browser/GitHub rendering, microphone/native platform qualification, owner app/store, ports 4747/4748, provider calls, publication or deployment was performed. Author-provider provenance and external CI were not independently validated. The coordinator reported cancellation of obsolete-head CI46350306747; it is not a completed CI pass, and this QA supplies no new-head CI verdict. Signed merge, formal review and owner acceptance remain separate gates.
+
+The original diagnostic-print encoding failure's raw console output remains tool-transcript-only; no local failed-console log exists. The preserved v2 original-console-output-limit.md.txt records that limitation. Nothing was reconstructed, and neither earlier sealed packet was rewritten.
