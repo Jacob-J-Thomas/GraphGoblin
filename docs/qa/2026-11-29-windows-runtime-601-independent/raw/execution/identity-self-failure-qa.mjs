@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import cp from 'node:child_process';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
+import {promisify} from 'node:util';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const repo=process.env.QA_REPO,out=process.env.QA_OUT,original=cp.execFile;
+let calls=0;
+const wrapper=()=>{throw new Error('unexpected callback execution');};
+wrapper[promisify.custom]=async(_file,args)=>{assert.match(args.join(' '),new RegExp(`ProcessId = ${process.pid}`));calls++;throw Object.assign(new Error('QA own-identity unavailable'),{code:'EACCES'});};
+cp.execFile=wrapper;syncBuiltinESMExports();
+const {acquireDataDirLock}=await import(pathToFileURL(join(repo,'apps/api/dist/data-dir-lock.js')));
+const dir=await fs.mkdtemp(join(out,'temp','own-unavailable-'));await fs.writeFile(join(dir,'sentinel'),'keep');let observed;
+await assert.rejects(acquireDataDirLock(dir),e=>{observed={name:e.name,message:e.message};return /Cannot establish Windows process identity/.test(e.message);});
+assert.equal(calls,2);assert.deepEqual(await fs.readdir(dir),['sentinel']);assert.equal(await fs.readFile(join(dir,'sentinel'),'utf8'),'keep');
+cp.execFile=original;syncBuiltinESMExports();
+const result={candidate:process.env.QA_HEAD,outcome:'PASS',calls,observed,noWriterOrGuardCreated:true,hooksRestored:true};await fs.writeFile(join(out,'identity-self-failure-results.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

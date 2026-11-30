@@ -1,0 +1,39 @@
+{
+  "merge": "609cc71c2d52b0613e47ef7bf94223c499e466c4",
+  "target": "5a92e0f165694ecc08462331b7d1ee5b1e63446f",
+  "nativeBuildOrTestReplay": false,
+  "formalScan": false,
+  "currentCI": "Not run or claimed; root must obtain new exact-head/current-target CI",
+  "results": [
+    {
+      "name": "Scoped format",
+      "command": "pnpm.cmd exec prettier --check AGENTS.md docs/10-testing-and-quality.md docs/15-issue-workflow.md docs/decisions/ADR-0083-swift-native-coverage.md docs/delivery/2026-11-30-601-current-main-integration.md docs/qa/2026-11-30-windows-runtime-601-integration-v2/README.md",
+      "startedAtUtc": "2026-11-30T05:51:59.3805370Z",
+      "completedAtUtc": "2026-11-30T05:52:00.3580401Z",
+      "exitCode": 0,
+      "log": "format-check.log.txt"
+    },
+    {
+      "name": "QA packets",
+      "command": "pnpm.cmd check:qa --base 5a92e0f165694ecc08462331b7d1ee5b1e63446f",
+      "startedAtUtc": "2026-11-30T05:52:00.3626216Z",
+      "completedAtUtc": "2026-11-30T05:52:02.3318261Z",
+      "exitCode": 0,
+      "log": "check-qa.log.txt"
+    },
+    {
+      "name": "Diagrams",
+      "command": "pnpm.cmd check:diagrams",
+      "startedAtUtc": "2026-11-30T05:52:02.3323403Z",
+      "completedAtUtc": "2026-11-30T05:52:07.3386353Z",
+      "exitCode": 0,
+      "log": "check-diagrams.log.txt"
+    },
+    {
+      "name": "Diff whitespace",
+      "command": "git diff --check",
+      "exitCode": 0,
+      "log": "diff-check.log.txt"
+    }
+  ]
+}

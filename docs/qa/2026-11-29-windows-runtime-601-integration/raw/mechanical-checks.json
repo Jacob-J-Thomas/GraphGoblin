@@ -1,0 +1,40 @@
+{
+  "checkedIntegrationMerge": "a873cbc58ceee652fe0d1a275181d53f3da15e6e",
+  "target": "920cf13e136ca3b4232500a7962a3b060a59f872",
+  "mechanicalOnly": true,
+  "runtimeTestsReplayed": false,
+  "formalScan": false,
+  "rootIndependentQaCheckStillRequired": true,
+  "results": [
+    {
+      "name": "Scoped format",
+      "command": "pnpm.cmd exec prettier --check CHANGELOG.md docs/10-testing-and-quality.md docs/11-security-and-distribution.md docs/delivery/2026-11-29-601-windows-runtime-integration.md docs/qa/2026-11-29-windows-runtime-601-independent/README.md docs/qa/2026-11-29-windows-runtime-601-integration/README.md",
+      "startedAtUtc": "2026-11-30T04:59:48.7415320Z",
+      "completedAtUtc": "2026-11-30T04:59:50.0733390Z",
+      "exitCode": 0,
+      "log": "format-check.log.txt"
+    },
+    {
+      "name": "Generated docs",
+      "command": "pnpm.cmd check:docs",
+      "startedAtUtc": "2026-11-30T04:59:50.0807366Z",
+      "completedAtUtc": "2026-11-30T04:59:51.1746678Z",
+      "exitCode": 0,
+      "log": "check-docs.log.txt"
+    },
+    {
+      "name": "QA packets",
+      "command": "pnpm.cmd check:qa --base 920cf13e136ca3b4232500a7962a3b060a59f872",
+      "startedAtUtc": "2026-11-30T04:59:51.1751410Z",
+      "completedAtUtc": "2026-11-30T04:59:52.9541307Z",
+      "exitCode": 0,
+      "log": "check-qa.log.txt"
+    },
+    {
+      "name": "Diff whitespace",
+      "command": "git diff --check",
+      "exitCode": 0,
+      "log": "diff-check.log.txt"
+    }
+  ]
+}

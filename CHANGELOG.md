@@ -4,6 +4,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
+  confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
+  still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations
+  while separating fixture setup from cleanup acceptance and recording phase times. The native
+  libsql fork-crash investigation remains open. **Upgrade:** rebuild the API. No dependency,
+  stored format, migration or reset change.
+
 - Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector
   now takes the remaining width of its row instead of leaving New chat beside it; when enlarged
   text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat
