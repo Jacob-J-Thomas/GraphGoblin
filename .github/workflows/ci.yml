@@ -212,6 +212,9 @@ jobs:
       - name: Generated docs are current
         run: pnpm check:docs
 
+      - name: Decision index covers every ADR
+        run: pnpm check:decisions
+
       - name: Diagrams open and are linked from the docs
         run: pnpm check:diagrams
 
