@@ -4,6 +4,25 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
+  (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
+  `low`, `medium`, `high`, `xhigh`, and `max` as its available efforts. The provider's `ultra`
+  level remains outside GraphGoblin's effort vocabulary. The new rows are seeded at the next API
+  start; the server's selected default model is unchanged. There is no schema migration, and a
+  stored `gpt-5.5` catalog row or saved loop/default value is not removed or rewritten. If saved
+  loops or defaults still select GPT-5.5, correct them manually first. After this version has
+  started once, stop the API and run this SQL against the GraphGoblin database to remove the old
+  harness catalog row:
+
+  ```sql
+  DELETE FROM model_catalog
+  WHERE harness = 'codex'
+    AND model = 'gpt-5.5'
+    AND source = 'harness';
+  ```
+
+  No insert is needed for the new models.
+
 - Added six editable draw.io diagrams covering system context, layers, execution, harness
   integrations, installation and delivery (#624). They are hand-drawn `.drawio.svg` files in
   [docs/diagrams/](docs/diagrams/README.md), linked from the docs they illustrate.

@@ -853,25 +853,34 @@ describe('settings, api keys, model catalog', () => {
     expect(await catalog.seed()).toBe(0);
     const entries = await catalog.list();
     expect(entries.map((m) => m.model)).toContain('gpt-6-luna');
-    // GPT-6 and GPT-5.6 models offer none (no reasoning) to max; GPT-5.5 offers low to xhigh, as
-    // Codex CLI 0.160.0's own compiled model catalog lists for it; Claude Code has no level below
-    // low (#205).
+    // GPT-6 and GPT-5.6 models offer none (no reasoning) to max; GPT-6.2 models offer low to max;
+    // Claude Code has no level below low (#205).
     const noneToMax = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const lowToMax = ['low', 'medium', 'high', 'xhigh', 'max'];
     expect(
       Object.fromEntries(
         entries.filter((m) => m.harness === 'codex').map((m) => [m.model, m.efforts]),
       ),
     ).toEqual({
-      'gpt-5.5': ['low', 'medium', 'high', 'xhigh'],
       'gpt-5.6-luna': noneToMax,
       'gpt-5.6-sol': noneToMax,
       'gpt-5.6-terra': noneToMax,
       'gpt-6-astra': noneToMax,
       'gpt-6-luna': noneToMax,
       'gpt-6-sol': noneToMax,
+      'gpt-6.2-astra': lowToMax,
+      'gpt-6.2-sol': lowToMax,
       'gpt-6.1-sol': noneToMax,
       'gpt-6.1-terra': noneToMax,
     });
+    expect(entries.map((entry) => entry.model)).not.toContain('gpt-5.5');
+    for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra'])
+      expect(entries.find((entry) => entry.model === model)).toMatchObject({
+        displayName: model === 'gpt-6.2-sol' ? 'GPT-6.2 Sol' : 'GPT-6.2 Astra',
+        efforts: lowToMax,
+        defaultEffort: 'low',
+        enabled: true,
+      });
     for (const entry of entries.filter((m) => m.harness === 'claude'))
       expect(entry.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
     for (const entry of entries.filter((m) => m.harness === 'codex'))
@@ -879,8 +888,10 @@ describe('settings, api keys, model catalog', () => {
     expect(await catalog.isAllowed('codex', 'gpt-6-luna', 'low')).toBe(true);
     expect(await catalog.isAllowed('codex', 'gpt-6-luna', 'max')).toBe(true);
     expect(await catalog.isAllowed('codex', 'gpt-6-luna', 'none')).toBe(true);
-    expect(await catalog.isAllowed('codex', 'gpt-5.5', 'none')).toBe(false);
-    expect(await catalog.isAllowed('codex', 'gpt-5.5', 'max')).toBe(false);
+    expect(await catalog.isAllowed('codex', 'gpt-6.2-sol', 'low')).toBe(true);
+    expect(await catalog.isAllowed('codex', 'gpt-6.2-sol', 'none')).toBe(false);
+    expect(await catalog.isAllowed('codex', 'gpt-6.2-astra', 'max')).toBe(true);
+    expect(await catalog.isAllowed('codex', 'gpt-5.5')).toBe(false);
     expect(await catalog.isAllowed('codex', 'gpt-6-luna')).toBe(true);
     expect(await catalog.isAllowed('codex', 'nope')).toBe(false);
     await catalog.upsert({
@@ -897,6 +908,22 @@ describe('settings, api keys, model catalog', () => {
     expect(await catalog.isAllowed('codex', 'gpt-6-luna', 'low')).toBe(false);
     expect(await catalog.delete('codex', 'gpt-6-luna')).toBe(true);
     expect(await catalog.delete('codex', 'gpt-6-luna')).toBe(false);
+  });
+
+  it('preserves a previously stored GPT-5.5 catalog row after it leaves the shipped seeds', async () => {
+    const catalog = new SqliteModelCatalog(handle.db);
+    const legacy: ModelCatalogEntry = {
+      harness: 'codex',
+      model: 'gpt-5.5',
+      source: 'harness',
+      displayName: 'GPT-5.5',
+      efforts: ['low', 'medium', 'high', 'xhigh'],
+      defaultEffort: 'medium',
+      enabled: false,
+    };
+    await catalog.upsert(legacy);
+    await catalog.seed();
+    expect(await catalog.findOne('codex', 'gpt-5.5')).toEqual(legacy);
   });
 });
 
@@ -1024,7 +1051,12 @@ describe('migration 0003 model catalog max effort', () => {
       'gpt-5.6-terra',
       'gpt-5.5',
     ];
-    expect(DEFAULT_MODEL_CATALOG.map((e) => e.model)).toEqual(expect.arrayContaining(seededIn100));
+    // This historical migration still transforms old rows even when a model has left the seeds.
+    const currentSeeds = DEFAULT_MODEL_CATALOG.map((entry) => entry.model);
+    expect(currentSeeds).toEqual(
+      expect.arrayContaining(seededIn100.filter((model) => model !== 'gpt-5.5')),
+    );
+    expect(currentSeeds).not.toContain('gpt-5.5');
     const rows = seededIn100.map((model) => legacyEntry({ model, displayName: model }));
     await withUpgrade(rows, (current) =>
       expectRows(
