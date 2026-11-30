@@ -1,0 +1,9 @@
+Corrected scoped checks — observed tool results
+
+Command: pnpm.cmd --filter @graphgoblin/web exec eslint e2e/pwa.spec.ts
+Result: exit code 0; no diagnostics.
+
+Command: pnpm.cmd --filter @graphgoblin/web typecheck
+Result: exit code 0; no diagnostics.
+
+The captured ESLint stdout file was empty, so Tee-Object left the earlier failed content intact; that file has been renamed web-eslint-initial-fail.log. These results are transcribed from the tool exit statuses, not raw stdout logs.

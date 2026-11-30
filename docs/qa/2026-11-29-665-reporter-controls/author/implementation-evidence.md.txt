@@ -1,0 +1,42 @@
+# #665 implementation evidence handoff
+
+## Identity and scope
+
+- GitHub issue: #665, `[I13/U36/B130] Add controls for the guarded-update test's reporter fallback and output cap` (`https://github.com/Jacob-J-Thomas/GraphGoblin/issues/665`). Live labels at intake: `aidlc-ready`, `qa:touched-systems`, `impl:gpt-6-luna`, `review:claude-opus-5.5`, `type:chore`, `area:web`, `kind:bolt`.
+- Live acceptance: in `apps/web/e2e/pwa.spec.ts`, force the cleanup reporter to reject and supply an oversized diagnostic; prove the original body rejection stays primary and diagnostic outputs remain capped.
+- Actual checkout: `G:\gg-665\GraphGoblin`, branch `codex/665-guarded-update-controls`.
+- Base: `1e5d71515c6c1b5456276fcba897bd0df3defec3`.
+- Implementation commit / final HEAD: `ac2fc3cd573d92673cca551fcac2bdd781aae8d2`.
+- Only committed source path: `apps/web/e2e/pwa.spec.ts`. No production source or behavior changed.
+- Path discrepancy: the original assignment I received specified `G:\gg-665\GraphGoblin`; a later QA message checked `G:\ggq\gg-665\GraphGoblin`, which does not exist. `Get-Location` and `git rev-parse --show-toplevel` confirmed the actual checkout is `G:\gg-665\GraphGoblin`. The checkout was not moved or deleted.
+- Final status check: clean; no non-current process command line contained `G:\gg-665\GraphGoblin`. Browser tests and global setup/teardown had already exited successfully. Snapshot: `checkout-status.txt`.
+
+## Environment and changes
+
+- Node: `v22.23.4`; pnpm: `12.8.1` (`install.log`).
+- Frozen install: `pnpm.cmd install --frozen-lockfile` — exit 0.
+- Test control uses the existing Playwright `TestInfo` and helper boundary. The test temporarily makes `TestInfo.attach` reject, captures `console.error`, and supplies a cleanup error whose stack exceeds three times the 2,000-character limit. It asserts identity and stack of the primary rejection, a maximum 2,000-character logged diagnostic, a 2,000-character attempted attachment, and no test error. The original reporter methods are restored in `finally`.
+
+## Commands and results
+
+Commands ran from `G:\gg-665\GraphGoblin` in PowerShell with Node 22.23.4 prepended to `PATH` as instructed by `AGENTS.md`.
+
+| Command | Result | Evidence |
+| --- | --- | --- |
+| `pnpm.cmd install --frozen-lockfile` | exit 0 | `install.log` |
+| `pnpm.cmd --filter @graphgoblin/web exec eslint e2e/pwa.spec.ts` (initial version) | exit 1: async stub had no `await` | raw `web-eslint-initial-fail.log` |
+| `pnpm.cmd --filter @graphgoblin/web typecheck` (initial version) | exit 1: optional `options` possibly undefined | diagnostic was observed in tool output but its initial raw capture was overwritten; details are transcribed and explicitly labeled non-raw in `initial-failures.log` |
+| `pnpm.cmd --filter @graphgoblin/web exec eslint e2e/pwa.spec.ts` (corrected version) | exit 0, no diagnostics | tool exit result recorded in `corrected-eslint-typecheck-results.txt`; no raw stdout was emitted |
+| `pnpm.cmd --filter @graphgoblin/web typecheck` (corrected version) | exit 0 | `web-typecheck.log` contains the script banner; exit result recorded in `corrected-eslint-typecheck-results.txt` |
+| `pnpm.cmd exec prettier --check apps/web/e2e/pwa.spec.ts` | exit 0 | `prettier.log` |
+| `pnpm.cmd --filter @graphgoblin/web build` (direct, initial attempt) | exit 1 because `@graphgoblin/api-client` had not been built in the fresh worktree; raw failure preserved | `web-build.log` |
+| `pnpm.cmd exec turbo run build --filter=@graphgoblin/web` | exit 0; 9 tasks successful, 8 cached | `turbo-web-build.log` |
+| `pnpm.cmd --filter @graphgoblin/web exec playwright test e2e/pwa.spec.ts --grep 'reporter failures stay secondary' --workers=1` | exit 0; 1 passed | `pwa-focused.log` |
+| `pnpm.cmd --filter @graphgoblin/web exec playwright test e2e/pwa.spec.ts --grep 'guarded-update-error-precedence' --workers=1` (later distinct run) | exit 0; 5 passed | `pwa-guarded-update-controls.log` |
+| `git diff --check` and `git diff --cached --check` | exit 0 | command results observed; commit contains only the one scoped file |
+
+The initial lint failure was fixed by returning the rejected promise without `async`; the initial type error was fixed by guarding optional attachment options. The direct build failure was resolved by the dependency-aware Turbo build. Failed artifacts remain available; no failed output has been recreated as raw output.
+
+## Remaining gates
+
+Independent review, independent QA, root CI, and formal scans remain owned by the coordinator. Browser ownership has transferred to QA. No push, PR, merge, deployment, owner environment, app store, provider, native microphone, or Mac actions were taken.
