@@ -2145,18 +2145,7 @@ test('the Windows job runs the exact native command after a successful build wha
         'windows-reset' in result.ran,
         'reset-upload' in result.ran,
       ],
-      [
-        'skipped',
-        'skipped',
-        'skipped',
-        true,
-        true,
-        'skipped',
-        'skipped',
-        'skipped',
-        false,
-        false,
-      ],
+      ['skipped', 'skipped', 'skipped', true, true, 'skipped', 'skipped', 'skipped', false, false],
     );
     const outcome = finalizeFrom(result, setup);
     assert.equal(outcome.status, 'not-run');
@@ -2213,15 +2202,7 @@ test('the Windows job runs the exact native command after a successful build wha
         'reset-upload',
         'api-entry',
       ].map((id) => cancelled.outcomes[id]),
-      [
-        'skipped',
-        'skipped',
-        'skipped',
-        'skipped',
-        'skipped',
-        'skipped',
-        'skipped',
-      ],
+      ['skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped'],
     );
     assert.equal(cancelled.conclusion, 'cancelled');
   }
