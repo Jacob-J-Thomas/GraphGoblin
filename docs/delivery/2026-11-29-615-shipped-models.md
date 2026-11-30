@@ -54,3 +54,23 @@ are recorded on the PR and issue.
 
 Engineering delivery: not merged. Owner acceptance: not claimed. Deployment and owner-store
 correction: not authorized or performed.
+
+## Integrated QA and responsive readiness correction
+
+Independent fake-HTTP QA at exact local candidate `a84f0ae2b7b6e0ebad765408e3ff78ea45f01d08`
+passed 26/26 cases. The [integrated packet](../qa/2026-11-29-615-integration/README.md) includes
+the byte-verified original ten-file manifest, browser CI evidence and focused responsive rerun.
+The fake HTTP replay used injected AI ports and makes no native Claude readiness claim; the
+existing catalog, HTTP and #619 packets remain separate evidence.
+
+Browser CI run `46335047860` / job `141573333065` at `0243bee124d2b8fea40683d7be98a32486bfc6d1`
+had 537 passes, four failures, and one declared `LIVE` skip; non-browser jobs, including coverage,
+passed. All four failures waited for the retired `GPT-5.5` text in responsive Settings readiness
+markers. Correction `4701f550e638a691e8ac14a26249204e903d29a7` updates those two test-only markers
+to the admitted `GPT-6.2 Sol` fresh seed. The focused dark/light viewport and coarse-pointer cases
+then passed 4/4, with scoped web typecheck, ESLint and Prettier passing. No product behavior changed.
+
+The earlier formatting failure was limited to passing `.gitattributes` to Prettier; scoped Markdown
+formatting and the generated-doc check passed afterward. Current-head CI and #619's exact-target
+audit remain coordinator-owned. This publication does not push or merge the branch and does not
+change owner acceptance, deployment or store state.
