@@ -19,6 +19,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   `storeBytes()`, including decoded file URLs and paths retained after close. The genuine WAL
   controls write on a private source and copy the database and sidecars to the inspected path.
 
+- Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector
+  now takes the remaining width of its row instead of leaving New chat beside it; when enlarged
+  text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat
+  keeps New chat in its page header, now right-aligned when the header actions wrap. No upgrade
+  action is needed.
+
 - Codex live-suite collection now registers teardown before fixture allocation, joins the full
   setup body before removing its root, and rechecks cancellation before starting the child (#663).
   Deterministic cases hold each awaited boundary, cancel setup, and verify teardown waits for the
