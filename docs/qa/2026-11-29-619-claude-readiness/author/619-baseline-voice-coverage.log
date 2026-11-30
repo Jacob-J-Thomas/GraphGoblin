@@ -1,0 +1,659 @@
+$ vitest run --coverage src/process/voice.test.ts
+
+ RUN  v5.0.3 G:/ggq/gg-619-qa/GraphGoblin/packages/infrastructure
+      Coverage enabled with v8
+
+ ❯ src/process/voice.test.ts (135 tests | 46 failed) 3983ms
+   ❯ voice manifests and filesystem boundaries (29)
+     × rejects unavailable or unsafe audio: symlink 21ms
+   ❯ private runtime qualification (42)
+     × requires a matching operator record and all current dependency hashes 17ms
+     × invalidates changed runtime binary and symlink target identities 29ms
+     × refuses unsafe qualification storage: record-public 15ms
+     × refuses unsafe qualification storage: parent-public 16ms
+     × refuses unsafe qualification storage: record-link 15ms
+     × refuses unsafe qualification storage: parent-link 40ms
+     × refuses unsafe qualification storage: bad-json 15ms
+     × refuses unsafe qualification storage: too-large 15ms
+     × refuses unsafe qualification storage: empty 15ms
+     × refuses unsafe qualification storage: directory 41ms
+     × refuses malformed or unreviewed runtime evidence 0 15ms
+     × refuses malformed or unreviewed runtime evidence 1 21ms
+     × refuses malformed or unreviewed runtime evidence 2 18ms
+     × refuses malformed or unreviewed runtime evidence 3 39ms
+     × refuses malformed or unreviewed runtime evidence 4 17ms
+     × refuses malformed or unreviewed runtime evidence 5 15ms
+     × refuses malformed or unreviewed runtime evidence 6 17ms
+     × refuses malformed or unreviewed runtime evidence 7 40ms
+     × refuses malformed or unreviewed runtime evidence 8 14ms
+     × refuses malformed or unreviewed runtime evidence 9 111ms
+     × refuses malformed or unreviewed runtime evidence 10 31ms
+     × refuses malformed or unreviewed runtime evidence 11 42ms
+     × refuses malformed or unreviewed runtime evidence 12 13ms
+     × refuses malformed or unreviewed runtime evidence 13 15ms
+     × refuses malformed or unreviewed runtime evidence 14 15ms
+     × refuses malformed or unreviewed runtime evidence 15 42ms
+     × refuses malformed or unreviewed runtime evidence 16 77ms
+     × rejects selection of a different binary, nonexecutables and invalid paths 158ms
+     × rejects a changed backend loader inventory: added 32ms
+     × rejects a changed backend loader inventory: removed 12ms
+     × rejects a changed backend loader inventory: type 42ms
+     × rejects a changed backend loader inventory: duplicate 11ms
+     × rejects a changed backend loader inventory: target 11ms
+     × rejects a changed backend loader inventory: hash 12ms
+     × rejects a changed backend loader inventory: directory-path 40ms
+     × refuses malformed loader directory inventories 0 17ms
+     × refuses malformed loader directory inventories 1 13ms
+     × refuses malformed loader directory inventories 2 14ms
+     × refuses malformed loader directory inventories 3 37ms
+     × refuses malformed loader directory inventories 4 13ms
+     × refuses malformed loader directory inventories 5 110ms
+   ❯ bounded allowlisted model installation (26)
+     × streams tiny.en into an exclusively created private file and atomically commits verified bytes 319ms
+     × streams base.en into an exclusively created private file and atomically commits verified bytes 152ms
+     × rejects symlinked private voice directories 11ms
+     × rejects symlinked private models directories 10ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 46 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/process/voice.test.ts > voice manifests and filesystem boundaries > rejects unavailable or unsafe audio: symlink
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-XhuZG9\audio.wav' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-XhuZG9\audio.wav-link'
+ ❯ src/process/voice.test.ts:218:9
+    216|       if (kind === 'symlink') {
+    217|         path += '-link';
+    218|         await fs.symlink(audioPath, path);
+       |         ^
+    219|       }
+    220|       if (kind === 'directory') path = directory;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > requires a matching operator record and all current dependency hashes
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-5bSAcq\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-5bSAcq\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:252:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > invalidates changed runtime binary and symlink target identities
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-6Cla8W\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-6Cla8W\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:262:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: record-public
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-apWaR3\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-apWaR3\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: parent-public
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-sFm9sA\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-sFm9sA\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: record-link
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-b7Z0dP\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-b7Z0dP\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: parent-link
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-WNW1Bo\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-WNW1Bo\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: bad-json
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-kl4GPM\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-kl4GPM\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: too-large
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-MZJikM\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-MZJikM\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: empty
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-pOMnvz\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-pOMnvz\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses unsafe qualification storage: directory
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-DfyW2g\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-DfyW2g\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:282:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 0
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-gjuGSP\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-gjuGSP\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 1
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-lDV81D\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-lDV81D\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 2
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-LqM63Z\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-LqM63Z\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 3
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-bR841O\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-bR841O\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 4
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-5dlENp\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-5dlENp\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 5
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-AjOW5o\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-AjOW5o\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 6
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-Tj2ZKR\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-Tj2ZKR\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 7
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-MPPO5j\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-MPPO5j\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 8
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-WWaKde\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-WWaKde\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 9
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-PQOEzu\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-PQOEzu\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 10
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-y5sYEU\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-y5sYEU\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 11
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-1KI0ry\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-1KI0ry\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 12
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-W11qdd\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-W11qdd\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 13
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-uXb0Tf\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-uXb0Tf\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 14
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-bvtVE5\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-bvtVE5\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 15
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-lYWxRR\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-lYWxRR\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed or unreviewed runtime evidence 16
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-nUBP53\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-nUBP53\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:325:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[28/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects selection of a different binary, nonexecutables and invalid paths
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-w0Hjj9\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-w0Hjj9\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:340:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[29/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: added
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-1XfDnT\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-1XfDnT\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[30/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: removed
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-klu6OJ\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-klu6OJ\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[31/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: type
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-lPSFwF\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-lPSFwF\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[32/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: duplicate
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-w1Xrfk\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-w1Xrfk\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[33/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: target
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-UBJhab\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-UBJhab\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[34/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: hash
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-Cpsaz6\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-Cpsaz6\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[35/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > rejects a changed backend loader inventory: directory-path
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-4PRveq\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-4PRveq\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:349:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[36/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed loader directory inventories 0
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-yqIPmI\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-yqIPmI\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:385:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[37/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed loader directory inventories 1
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-RhQwoE\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-RhQwoE\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:385:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[38/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed loader directory inventories 2
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-MZ1Cz2\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-MZ1Cz2\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:385:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[39/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed loader directory inventories 3
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-dZoxrX\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-dZoxrX\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:385:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[40/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed loader directory inventories 4
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-xEXsOk\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-xEXsOk\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:385:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[41/46]⎯
+
+ FAIL  src/process/voice.test.ts > private runtime qualification > refuses malformed loader directory inventories 5
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-mLohzJ\backends\libggml-cpu.so' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-mLohzJ\backends\libggml-alias.so'
+ ❯ qualification src/process/voice.test.ts:115:3
+    113|   await fs.writeFile(backend, 'reviewed backend');
+    114|   const backendAlias = join(loader, 'libggml-alias.so');
+    115|   await fs.symlink(backend, backendAlias);
+       |   ^
+    116|   const record: VoiceRuntimeQualificationRecord = {
+    117|     formatVersion: 1,
+ ❯ src/process/voice.test.ts:385:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[42/46]⎯
+
+ FAIL  src/process/voice.test.ts > bounded allowlisted model installation > streams tiny.en into an exclusively created private file and atomically commits verified bytes
+ FAIL  src/process/voice.test.ts > bounded allowlisted model installation > streams base.en into an exclusively created private file and atomically commits verified bytes
+AssertionError: expected 438 to be 384 // Object.is equality
+
+- Expected
++ Received
+
+- 384
++ 438
+
+ ❯ src/process/voice.test.ts:706:65
+    704|       expect(await fs.readFile(operation.modelPath)).toEqual(bytes);
+    705|       expect(operation.executable).toBe(executable);
+    706|       expect((await fs.stat(operation.modelPath)).mode & 0o777).toBe(0…
+       |                                                                 ^
+    707|       expect((await fs.stat(join(directory, 'voice', 'models'))).mode …
+    708|       expect(await fs.readdir(join(directory, 'voice', 'models'))).toE…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[43/46]⎯
+
+ FAIL  src/process/voice.test.ts > bounded allowlisted model installation > rejects symlinked private voice directories
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-gVNEsX\outside' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-gVNEsX\voice'
+ ❯ src/process/voice.test.ts:816:27
+    814|     const target = join(directory, 'outside');
+    815|     await fs.mkdir(target);
+    816|     if (name === 'voice') await fs.symlink(target, join(directory, 'vo…
+       |                           ^
+    817|     else {
+    818|       await fs.mkdir(join(directory, 'voice'));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[44/46]⎯
+
+ FAIL  src/process/voice.test.ts > bounded allowlisted model installation > rejects symlinked private models directories
+Error: EPERM: operation not permitted, symlink 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-mJPnOY\outside' -> 'C:\Users\98jak\AppData\Local\Temp\gg-voice-test-mJPnOY\voice\models'
+ ❯ src/process/voice.test.ts:819:7
+    817|     else {
+    818|       await fs.mkdir(join(directory, 'voice'));
+    819|       await fs.symlink(target, join(directory, 'voice', 'models'));
+       |       ^
+    820|     }
+    821|     const fetcher = vi.fn<typeof fetch>();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[45/46]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  46 failed | 89 passed (135)
+   Start at  18:39:55
+   Duration  5.50s (tests 92%, transform 4%, import 3%, worker 1%)
+
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in G:\ggq\gg-619-
+  │ qa\GraphGoblin\packages\infrastructure
+

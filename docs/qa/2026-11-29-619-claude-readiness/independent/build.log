@@ -1,0 +1,131 @@
+$ turbo run build
+
+   • turbo 2.11.6
+   • Packages in scope: @graphgoblin/adapter-codex, @graphgoblin/adapter-jev, @graphgoblin/api, @graphgoblin/api-client, @graphgoblin/contracts, @graphgoblin/domain, @graphgoblin/engine, @graphgoblin/infrastructure, @graphgoblin/mcp, @graphgoblin/plugin-claude, @graphgoblin/plugin-codex, @graphgoblin/tooling, @graphgoblin/web
+   • Running build in 13 packages
+   • Remote caching disabled, using shared worktree cache
+
+@graphgoblin/contracts:build: cache hit, replaying logs 3cabba2d2a55679f
+@graphgoblin/contracts:build: $ tsc -b tsconfig.build.json
+@graphgoblin/domain:build: cache hit, replaying logs 7b6afc506e60a6ff
+@graphgoblin/domain:build: $ tsc -b tsconfig.build.json
+@graphgoblin/engine:build: cache hit, replaying logs 5cd17f169c566c1d
+@graphgoblin/engine:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-codex:build: cache hit, replaying logs d92660eba70fb529
+@graphgoblin/adapter-codex:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-jev:build: cache hit, replaying logs 729f5a3ec7554ac9
+@graphgoblin/adapter-jev:build: $ tsc -b tsconfig.build.json
+@graphgoblin/infrastructure:build: cache hit, replaying logs d9e39148bfa7bade
+@graphgoblin/infrastructure:build: $ tsc -b tsconfig.build.json
+@graphgoblin/api:build: cache hit, replaying logs ef8b7eb331fad54c
+@graphgoblin/api:build: $ tsc -b tsconfig.build.json && node dist/templates/copy-catalog.js
+@graphgoblin/api-client:build: cache miss, executing 3a8cfba4e52a7660
+@graphgoblin/api-client:build: $ tsc -b tsconfig.build.json
+@graphgoblin/web:build: cache miss, executing ebbb9cccc9b16c13
+@graphgoblin/mcp:build: cache hit, replaying logs e26a4fff78bf54e7
+@graphgoblin/mcp:build: $ tsc -b tsconfig.build.json
+@graphgoblin/plugin-claude:build: cache bypass, force executing 0b6f07599983e305
+@graphgoblin/plugin-codex:build: cache bypass, force executing 96c49e126c31bfe8
+@graphgoblin/web:build: $ vite build && vite build --config vite.goblin.config.ts
+@graphgoblin/plugin-claude:build: $ tsc -b tsconfig.build.json && node dist/cli.js
+@graphgoblin/plugin-codex:build: $ tsc -b tsconfig.build.json && node dist/cli.js
+@graphgoblin/plugin-claude:build: Assembled GraphGoblin for Claude Code. Load with claude --plugin-dir "G:\ggq\gg-619-qa\GraphGoblin\apps\plugin-claude\dist\plugin\graphgoblin"
+@graphgoblin/plugin-codex:build: Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.
+@graphgoblin/plugin-codex:build: Install: codex plugin marketplace add "G:\ggq\gg-619-qa\GraphGoblin\apps\plugin-codex\dist\marketplace"
+@graphgoblin/plugin-codex:build:          codex plugin add graphgoblin@graphgoblin-local
+@graphgoblin/web:build: vite v8.3.4 building client environment for production...
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✗ Build failed in 3.03s
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  4 entries (0.00 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   dist/sw.js.map
+@graphgoblin/web:build:   dist/sw.js
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js.map
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js
+@graphgoblin/web:build: warnings
+@graphgoblin/web:build:   One of the glob patterns doesn't match any files. Please remove or fix the following: {
+@graphgoblin/web:build:   "globDirectory": "G:\\ggq\\gg-619-qa\\GraphGoblin\\apps\\web\\dist",
+@graphgoblin/web:build:   "globPattern": "**/*.{js,css,html,svg,png,webmanifest,woff2}",
+@graphgoblin/web:build:   "globIgnores": [
+@graphgoblin/web:build:     "**/node_modules/**/*",
+@graphgoblin/web:build:     "sw.js",
+@graphgoblin/web:build:     "workbox-*.js"
+@graphgoblin/web:build:   ]
+@graphgoblin/web:build: }
+@graphgoblin/web:build: 
+@graphgoblin/web:build: error during build:
+@graphgoblin/web:build: Build failed with 1 error:
+@graphgoblin/web:build: 
+@graphgoblin/web:build: [plugin vite-plugin-pwa:build]
+@graphgoblin/web:build: Error: Build failed with 3 errors:
+@graphgoblin/web:build: 
+@graphgoblin/web:build: [31m[UNRESOLVED_IMPORT] [0mCould not resolve './resources.js' in ../../packages/api-client/dist/index.js
+@graphgoblin/web:build:     [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m ../../packages/api-client/dist/index.js:10:122 [38;5;246m][0m
+@graphgoblin/web:build:     [38;5;246m│[0m
+@graphgoblin/web:build:  [38;5;246m10 │[0m [38;5;249me[0m[38;5;249mx[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249m{[0m[38;5;249m [0m[38;5;249ma[0m[38;5;249mp[0m[38;5;249mi[0m[38;5;249mK[0m[38;5;249me[0m[38;5;249my[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249me[0m[38;5;249mv[0m[38;5;249me[0m[38;5;249mn[0m[38;5;249mt[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mc[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mn[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249ml[0m[38;5;249mo[0m[38;5;249mo[0m[38;5;249mp[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mm[0m[38;5;249mo[0m[38;5;249md[0m[38;5;249me[0m[38;5;249ml[0m[38;5;249mC[0m[38;5;249ma[0m[38;5;249mt[0m[38;5;249ma[0m[38;5;249ml[0m[38;5;249mo[0m[38;5;249mg[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mc[0m[38;5;249ml[0m[38;5;249ma[0m[38;5;249ms[0m[38;5;249ms[0m[38;5;249mi[0m[38;5;249mf[0m[38;5;249mi[0m[38;5;249me[0m[38;5;249mr[0m[38;5;249mM[0m[38;5;249mo[0m[38;5;249md[0m[38;5;249me[0m[38;5;249ml[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mr[0m[38;5;249mu[0m[38;5;249mn[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249ms[0m[38;5;249me[0m[38;5;249mc[0m[38;5;249mr[0m[38;5;249me[0m[38;5;249mt[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249ms[0m[38;5;249me[0m[38;5;249mt[0m[38;5;249mt[0m[38;5;249mi[0m[38;5;249mn[0m[38;5;249mg[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249ms[0m[38;5;249my[0m[38;5;249ms[0m[38;5;249mt[0m[38;5;249me[0m[38;5;249mm[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mt[0m[38;5;249me[0m[38;5;249mm[0m[38;5;249mp[0m[38;5;249ml[0m[38;5;249ma[0m[38;5;249mt[0m[38;5;249me[0m[38;5;249ms[0m[38;5;249m [0m[38;5;249m}[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m"./resources.js"[38;5;249m;[0m
+@graphgoblin/web:build:  [38;5;240m   │[0m                                                                                                                          ────────┬───────  
+@graphgoblin/web:build:  [38;5;240m   │[0m                                                                                                                                  ╰───────── Module not found.
+@graphgoblin/web:build:  [38;5;240m   │[0m 
+@graphgoblin/web:build:  [38;5;240m   │[0m [38;5;115mHelp[0m: '../../packages/api-client/dist/index.js' is imported by the following path:
+@graphgoblin/web:build:  [38;5;240m   │[0m         - ../../packages/api-client/dist/index.js
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/api/context.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/app/bootstrap.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/main.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - index.html
+@graphgoblin/web:build: [38;5;246m────╯[0m
+@graphgoblin/web:build: 
+@graphgoblin/web:build: [31m[UNRESOLVED_IMPORT] [0mCould not resolve './sse.js' in ../../packages/api-client/dist/index.js
+@graphgoblin/web:build:     [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m ../../packages/api-client/dist/index.js:11:93 [38;5;246m][0m
+@graphgoblin/web:build:     [38;5;246m│[0m
+@graphgoblin/web:build:  [38;5;246m11 │[0m [38;5;249me[0m[38;5;249mx[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249m{[0m[38;5;249m [0m[38;5;249mR[0m[38;5;249mu[0m[38;5;249mn[0m[38;5;249mE[0m[38;5;249mv[0m[38;5;249me[0m[38;5;249mn[0m[38;5;249mt[0m[38;5;249mP[0m[38;5;249ma[0m[38;5;249mr[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249mE[0m[38;5;249mr[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mS[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249mP[0m[38;5;249ma[0m[38;5;249mr[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249mr[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249ms[0m[38;5;249mu[0m[38;5;249mb[0m[38;5;249ms[0m[38;5;249mc[0m[38;5;249mr[0m[38;5;249mi[0m[38;5;249mb[0m[38;5;249me[0m[38;5;249mR[0m[38;5;249mu[0m[38;5;249mn[0m[38;5;249mE[0m[38;5;249mv[0m[38;5;249me[0m[38;5;249mn[0m[38;5;249mt[0m[38;5;249ms[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mT[0m[38;5;249mE[0m[38;5;249mR[0m[38;5;249mM[0m[38;5;249mI[0m[38;5;249mN[0m[38;5;249mA[0m[38;5;249mL[0m[38;5;249m_[0m[38;5;249mR[0m[38;5;249mU[0m[38;5;249mN[0m[38;5;249m_[0m[38;5;249mE[0m[38;5;249mV[0m[38;5;249mE[0m[38;5;249mN[0m[38;5;249mT[0m[38;5;249m_[0m[38;5;249mT[0m[38;5;249mY[0m[38;5;249mP[0m[38;5;249mE[0m[38;5;249mS[0m[38;5;249m [0m[38;5;249m}[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m"./sse.js"[38;5;249m;[0m
+@graphgoblin/web:build:  [38;5;240m   │[0m                                                                                             ─────┬────  
+@graphgoblin/web:build:  [38;5;240m   │[0m                                                                                                  ╰────── Module not found.
+@graphgoblin/web:build:  [38;5;240m   │[0m 
+@graphgoblin/web:build:  [38;5;240m   │[0m [38;5;115mHelp[0m: '../../packages/api-client/dist/index.js' is imported by the following path:
+@graphgoblin/web:build:  [38;5;240m   │[0m         - ../../packages/api-client/dist/index.js
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/api/context.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/app/bootstrap.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/main.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - index.html
+@graphgoblin/web:build: [38;5;246m────╯[0m
+@graphgoblin/web:build: 
+@graphgoblin/web:build: [31m[UNRESOLVED_IMPORT] [0mCould not resolve './wait.js' in ../../packages/api-client/dist/index.js
+@graphgoblin/web:build:     [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m ../../packages/api-client/dist/index.js:12:40 [38;5;246m][0m
+@graphgoblin/web:build:     [38;5;246m│[0m
+@graphgoblin/web:build:  [38;5;246m12 │[0m [38;5;249me[0m[38;5;249mx[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249m{[0m[38;5;249m [0m[38;5;249mo[0m[38;5;249mb[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249mr[0m[38;5;249mv[0m[38;5;249me[0m[38;5;249mR[0m[38;5;249mu[0m[38;5;249mn[0m[38;5;249m,[0m[38;5;249m [0m[38;5;249mw[0m[38;5;249ma[0m[38;5;249mi[0m[38;5;249mt[0m[38;5;249mF[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mR[0m[38;5;249mu[0m[38;5;249mn[0m[38;5;249m [0m[38;5;249m}[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m"./wait.js"[38;5;249m;[0m
+@graphgoblin/web:build:  [38;5;240m   │[0m                                        ─────┬─────  
+@graphgoblin/web:build:  [38;5;240m   │[0m                                             ╰─────── Module not found.
+@graphgoblin/web:build:  [38;5;240m   │[0m 
+@graphgoblin/web:build:  [38;5;240m   │[0m [38;5;115mHelp[0m: '../../packages/api-client/dist/index.js' is imported by the following path:
+@graphgoblin/web:build:  [38;5;240m   │[0m         - ../../packages/api-client/dist/index.js
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/api/context.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/app/bootstrap.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - src/main.tsx
+@graphgoblin/web:build:  [38;5;240m   │[0m         - index.html
+@graphgoblin/web:build: [38;5;246m────╯[0m
+@graphgoblin/web:build:     at aggregateBindingErrorsIntoJsError (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/error-Bj1xBdEY.mjs:49:18)
+@graphgoblin/web:build:     at plugin (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/bindingify-input-options-DCTviPFW.mjs:1638:60)
+@graphgoblin/web:build:     at file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/bindingify-input-options-DCTviPFW.mjs:2118:21
+@graphgoblin/web:build:     at plugin.<computed> (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/bindingify-input-options-DCTviPFW.mjs:2316:18)
+@graphgoblin/web:build:     at aggregateBindingErrorsIntoJsError (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/error-Bj1xBdEY.mjs:49:18)
+@graphgoblin/web:build:     at unwrapBindingResult (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/error-Bj1xBdEY.mjs:19:128)
+@graphgoblin/web:build:     at #build (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/rolldown@1.2.12/node_modules/rolldown/dist/shared/rolldown-jmAeXo_f.mjs:133:34)
+@graphgoblin/web:build:     at async buildEnvironment (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/vite@8.3.4_@types+node@22.2_79c918432028d6b7b81d88feec7f9ec5/node_modules/vite/dist/node/chunks/node.js:34716:66)
+@graphgoblin/web:build:     at async Object.build (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/vite@8.3.4_@types+node@22.2_79c918432028d6b7b81d88feec7f9ec5/node_modules/vite/dist/node/chunks/node.js:35137:19)
+@graphgoblin/web:build:     at async Object.buildApp (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/vite@8.3.4_@types+node@22.2_79c918432028d6b7b81d88feec7f9ec5/node_modules/vite/dist/node/chunks/node.js:35134:153)
+@graphgoblin/web:build:     at async CAC.<anonymous> (file:///G:/ggq/gg-619-qa/GraphGoblin/node_modules/.pnpm/vite@8.3.4_@types+node@22.2_79c918432028d6b7b81d88feec7f9ec5/node_modules/vite/dist/node/cli.js:780:3) {
+@graphgoblin/web:build:   errors: [Getter/Setter]
+@graphgoblin/web:build: }
+@graphgoblin/web:build: [ELIFECYCLE] Command failed with exit code 1.
+@graphgoblin/web#build:  ERROR  command (G:\ggq\gg-619-qa\GraphGoblin\apps\web) C:\nvm4w\nodejs\pnpm.cmd run build exited (1)
+
+ Tasks:    11 successful, 12 total
+Cached:    8 cached, 12 total
+  Time:    32.16s 
+Failed:    @graphgoblin/web#build
+
+ ERROR  run failed: command  exited (1)
+[ELIFECYCLE] Command failed with exit code 1.
