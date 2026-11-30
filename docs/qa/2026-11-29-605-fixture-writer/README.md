@@ -26,7 +26,7 @@ checks passed. The command output and exit records are in [`author/`](author/), 
 `manifest.json`.
 
 The first packet check passed but excluded the command logs because the repository ignores `*.log`.
-I retained them as `.log.txt` and reran `check:qa`; the final run selected all 12 packet paths.
+I retained them as `.log.txt` and reran `check:qa`; the final run selected all 13 packet paths.
 
 The first focused attempt was red because the new source contract expected two references to the
 tracked writer import, while its import, parameter type and wrapper call make three. That assertion
