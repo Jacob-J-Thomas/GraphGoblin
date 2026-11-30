@@ -1,0 +1,67 @@
+{
+  "name": "graphgoblin",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Design, run, and observe agent loops. A PWA plus gateway backend for AI engineers.",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^22.22.2",
+      "onFail": "error"
+    }
+  },
+  "packageManager": "pnpm@12.8.1",
+  "scripts": {
+    "build": "turbo run build",
+    "start": "node apps/api/dist/main.js",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:coverage": "turbo run test:coverage",
+    "check:layers": "node tooling/scripts/check-layers.mjs",
+    "check:tokens": "node tooling/scripts/check-design-tokens.mjs",
+    "check:deps": "depcruise packages apps --config .dependency-cruiser.cjs",
+    "check:licenses": "node tooling/scripts/check-licenses.mjs",
+    "docs:generate": "pnpm --filter @graphgoblin/contracts build && node tooling/scripts/gen-docs.mjs",
+    "check:docs": "pnpm --filter @graphgoblin/contracts build && node tooling/scripts/gen-docs.mjs --check",
+    "check:decisions": "node tooling/scripts/check-decisions.mjs",
+    "docs:contrast": "node tooling/scripts/design-contrast.mjs",
+    "check:contrast": "node tooling/scripts/design-contrast.mjs --check",
+    "check:qa": "node tooling/scripts/check-qa-packet.mjs",
+    "check:diagrams": "node tooling/scripts/check-diagrams.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm check:layers && pnpm check:migrations && pnpm check:tokens && pnpm check:deps && pnpm test:coverage && pnpm check:templates && pnpm check:licenses && pnpm check:docs && pnpm check:decisions && pnpm check:diagrams && pnpm check:contrast",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:recovery-process": "node --test apps/api/scripts/recovery-process.integration.mjs",
+    "test:chat-restart": "node --test apps/api/scripts/chat-restart.acceptance.mjs",
+    "test:reset": "node --test tooling/scripts/reset.acceptance.mjs",
+    "test:prompt-evidence": "node apps/api/scripts/failure-evidence.integration.mjs",
+    "test:prompt-restart": "node --test apps/api/scripts/prompt-restart.integration.mjs",
+    "test:wait-restart": "node apps/api/scripts/wait-restart.acceptance.mjs",
+    "test:webhook-retry": "node apps/api/scripts/webhook-retry.acceptance.mjs",
+    "test:upgrade": "node --test tooling/scripts/upgrade.acceptance.mjs",
+    "test:windows-launcher": "node --test --test-concurrency=1 tooling/scripts/windows-launcher.acceptance.mjs tooling/scripts/windows-launcher-helper.acceptance.mjs",
+    "test:macos-launcher": "node --test tooling/scripts/macos-launcher.acceptance.mjs",
+    "test:macos-coverage": "node tooling/scripts/macos-launcher-coverage.acceptance.mjs .tmp/macos-launcher-coverage",
+    "check:templates": "pnpm --filter @graphgoblin/api exec tsx --conditions=development scripts/check-templates.mjs",
+    "check:migrations": "node tooling/scripts/check-migrations.mjs"
+  },
+  "devDependencies": {
+    "@eslint-react/eslint-plugin": "^5.23.3",
+    "@eslint/js": "^10.0.1",
+    "@vitest/coverage-v8": "^5.0.3",
+    "dependency-cruiser": "^18.5.0",
+    "eslint": "^10.11.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.9.9",
+    "turbo": "^2.11.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.71.0",
+    "vitest": "^5.0.3"
+  }
+}
