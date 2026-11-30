@@ -1,0 +1,79 @@
+# GraphGoblin #663 author correction — implementation packet
+
+Status: **candidate is implemented and locally committed; ready for the next independent QA allocation.** This packet reports author checks only. It is not an independent QA verdict, formal review scan, issue closure, or deployment record.
+
+## Frozen QA failure retained
+
+Independent QA failed candidate `a711b495f048304e81852060c67bb7ff59420532` on a confirmed lifetime gap in `cancelCollectionAt`. During a real sentinel write whose filesystem side effect had completed but whose promise was withheld, outer finish removed the helper root before the helper body settled. After releasing that write, the pre-aborted inner collection never reached its expected gate, leaving the helper unsettled. The immutable failed packet remains under `work/qa663-execution/`; its report, raw result, trace, and manifest were not edited.
+
+Frozen evidence identifiers:
+
+- Failed-packet manifest SHA-256: `9fba73bb561baf6707043f95f016c0c1b46ca60fb006bdf8dbd88586457f92a5`.
+- Independent QA report: `work/qa663-execution/final-report.md.txt`, SHA-256 `6cfe9179d16c7229a5f4f0e6eb8d3acb6e88f52813083b1b4d7fb4fbc7d5a695`.
+- Original guarded Vitest output: `work/qa663-execution/raw/guarded-v3.vitest.json`, SHA-256 `3b07cb8c21f40e92ccc5a7597f2b4faf1f14be0419d2a4d9e471c4d373f417b4`.
+- Matched outer witness trace: `work/qa663-execution/raw/outer-witness-matched.trace.ndjson`, SHA-256 `6caa361ea79f6e86df3eb46ecbba7c07d6a201efed14e24c2edaa5324f6d030c`.
+- Frozen QA plan: `work/qa663-plan/QA-plan.md`, SHA-256 `97d78802874352191fd1d92f25f78be08372e176aa52c7119a26e9a33291f388`.
+
+The prior failed independent run recorded 30 passes, one failure and 11 intentionally skipped cases; maintained clean cases passed 11/11, seven scoped mutants were detected, and typecheck/lint passed. Coverage was not run after that blocker. Those results and earlier startup/guard failures remain in the original packet.
+
+## Correction
+
+- `cancelCollectionAt` registers its finish hook before setup and tracks the complete helper body in a settled lifetime promise. Finish releases the controlled gate, aborts the inner lifecycle, joins the whole helper body, then removes its helper root.
+- Root allocation and sentinel writing are followed by outer-signal checks, so cancellation during either operation cannot start a late inner collection.
+- Boundary waiting is abort-aware and observes early collection failure, avoiding a helper hang when an inner operation fails before the boundary witness.
+- The added regression holds a real sentinel write after its side effect, aborts the outer context, and starts finish. It requires root removal and finish to remain pending until the write is released; then the helper must settle with cancellation and no inner allocation or child start.
+- Existing deterministic collection-cancellation boundaries, the controlled-child Vitest integration and no-provider safeguards remain. Real-provider/live opt-in cases remain skipped.
+- `docs/10-testing-and-quality.md` and `CHANGELOG.md` describe the helper lifetime and bounded fixture behavior.
+
+## Candidate and provenance
+
+- Branch: `codex/663-live-collection-cancellation`.
+- Full candidate HEAD: `1086af0de653820c01ea41a322f508867fb63f20`.
+- HEAD tree: `0615266be3ba584281230ed00b75f778090acc0f`.
+- Author correction commit: `f9316f8508dd2d2622113958e333fee51e9bb7d8`.
+- Final type/lint/format cleanup commit: `1086af0de653820c01ea41a322f508867fb63f20`.
+- Current main `6bcd978bfe39a28f8c4c089d694ea9e2c2985883` is an ancestor through mechanical integration commit `1aa6bb141`; incoming #601 content/evidence and the #663 changes were retained.
+- Worktree was clean after the final commit. No push, PR, provider review, merge, or GitHub mutation was performed.
+
+Final changed-file SHA-256 values:
+
+- `packages/adapter-codex/src/live-collection.test.ts`: `6b641ccd8c7e915e9b0a08f25953fa0949b02ac4388070e4a16ed03b784300aa`.
+- `docs/10-testing-and-quality.md`: `7bcc332c83d63c0a6329d8d0e045fe26494ac3ba072e3a36cdcb7400005da808`.
+- `CHANGELOG.md`: `31dd6a1118f49a2ddf6934723b6976d54f2311701240099f87099786c88ec7a5`.
+
+## Author validation
+
+Final candidate commands were run on Node `v22.23.4` and pnpm `12.8.1`:
+
+- `pnpm.cmd --filter @graphgoblin/adapter-codex typecheck` — passed.
+- `pnpm.cmd --filter @graphgoblin/adapter-codex lint` — passed.
+- `pnpm.cmd exec prettier --check CHANGELOG.md docs/10-testing-and-quality.md packages/adapter-codex/src/live-collection.test.ts` — passed.
+- `pnpm.cmd --filter @graphgoblin/adapter-codex test:coverage` — one full package-coverage run, 19 files passed and 1 skipped; 719 tests passed and 4 skipped; statements 98.47%, branches 96.00%, functions 99.38%, lines 99.31%.
+- `git diff --check` — no whitespace errors before the final source commit.
+- A read-only process check found no `node.exe` command line referencing the 663 checkout after validation.
+
+The earlier focused run in `round-1/focused.log` passed 12/12 before the final cleanup and used Node `v23.10.0`; it is historical support only. Final candidate validation is the Node 22 package coverage run above, which includes the changed fixture regression and retained controlled-child/no-provider checks. Real-provider requests and opt-in live cases were not run.
+
+Initial failure logs were retained unchanged: `round-1/typecheck.log` (type narrowing errors), `round-1/lint.log` (unused import, promise rejection rule and never-reassigned variable), and `round-1/prettier-check-node22.log` (style finding). The source was corrected, formatted, and final commands rerun. Successful final logs are `round-1/typecheck-final-node22.log`, `round-1/lint-final-node22.log`, `round-1/prettier-final-node22.log`, and `round-1/adapter-codex-coverage-node22.log`; the formatter write and intermediate successful checks also remain in that directory.
+
+Round-1 log SHA-256 values:
+
+- `adapter-codex-coverage-node22.log`: `ec3f5568d09bc61f767c8dc21cf2a9aba40158e9fab1a347ecbcc289b4fe7e73`.
+- `focused.log`: `cfbdd3c975203ba01809fa031729244a1d4b7266e536bdca963bdabf52537c78`.
+- `lint-final-node22.log` and `lint-node22.log`: `cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc`.
+- `lint.log`: `a60d44e7966e68ed2c4f9dd91041e28baf22069b3acf3addad2492e255a2536d`.
+- `prettier-check-node22.log`: `0f829920c1ad827248a888f4f1ea6573c7e7ae160955fa78483974954847492c`.
+- `prettier-final-node22.log`: `f20510a9da4717c51c4cffeed6d0dd88d6c9a723d0a83711d01216f5b48961283`.
+- `prettier-write-node22.log`: `db4a65e46d263386eeeb050a1293f015e721c2509af25702f5ff26e4396e40543`.
+- `typecheck-after-fix.log`, `typecheck-final-node22.log`, and `typecheck-node22.log`: `46ca657a6855acabd4eeb66cde5accdb13936c536eb583d174a9b2b3a35479ca`.
+- `typecheck.log`: `5ed4da7aef1df3a919ba8eecd0cbab326f2cf6ff547b47f0de29c946a96d7143`.
+
+## Runtime path disclosure
+
+I initially found Node `v23.10.0` on PATH and only that version in `nvm list`. I then ran `nvm install 22.23.4`, which created `C:\Users\98jak\AppData\Local\nvm\v22.23.4` at `2026-11-30 07:43:50 UTC` (last write `07:44:26 UTC`). Direct entries include `node.exe`, `node_modules`, `CHANGELOG.md`, `LICENSE`, `README.md`, `install_tools.bat`, `nodevars.bat`, and npm/npx/corepack launchers. `node.exe` is 87,034,184 bytes, SHA-256 `dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f`.
+
+I did **not** run `nvm use`; each validation PowerShell session prepended that directory to its process-local PATH. Thus final validation used `C:\Users\98jak\AppData\Local\nvm\v22.23.4\node.exe`, not the pre-existing `C:\Users\98jak\.claude\codex-runs\GraphGoblin\runtime\node-v22.23.4-win-x64\node.exe`. Root has been notified; the unnecessary user NVM installation is left unchanged for root to inspect and handle safely.
+
+## Gate status
+
+The candidate corrects the previously confirmed authoring failure and passes bounded author checks. It still requires fresh independent QA against this exact HEAD. Formal review scans remain `0/3`. No plan approval, issue closure, provider review, deployment, owner-store access, or platform qualification is claimed.
