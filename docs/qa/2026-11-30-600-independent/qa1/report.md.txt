@@ -1,0 +1,45 @@
+# Independent QA report: GraphGoblin #600
+
+Verdict: FAIL on the frozen C15 operator-diagnostics criterion. The core primary-error and writer-ownership repair passed the independently designed native probes, but the physical CLI does not escape legal Unicode controls/line separators in retained ownership paths. This report does not approve merge, consume a formal adversarial scan, complete full CI/coverage, or claim owner acceptance/deployment.
+
+QA identity: `qa_600`, actual GPT-6.1 Sol xhigh, independent of the author and Claude formal reviewer. Candidate source: `27f1e91d3588bf9f8d0cd3e738c7d5bee6250267`. Target and independent regression-control baseline: `920cf13e136ca3b4232500a7962a3b060a59f872`. Frozen acceptance-plan SHA-256: `88ea656e6becc45b23f8135fd3c92b271656e98ba09508819cde00a9d413d40a`. The plan was sealed before candidate access; no author tests or author reports were read. Candidate production diff was inspected only after the main frozen probe run completed.
+
+## Reproduced acceptance failure
+
+The physical built CLI was given disposable, Windows-legal paths containing U+0085 NEXT LINE, U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR. The real lock code acquired both writer leases and opened the native file-backed libsql client. The external client wrapper then rejected the first migration/store-guard read with the primary sentinel and threw before actually closing the client's native connection. Both intended faults were reached once, the command exited 1 without a token, and both leases were deliberately retained.
+
+The diagnostic printed the three characters literally in the retained resource paths. It did not print the required literal spellings `\u0085`, `\u2028` and `\u2029`. This allows retained-path output to break the bounded display line. The failure is in `apps/api/src/create-api-key.ts:202`, where `runCreateApiKeyCli` writes `error.message` directly. The #560 policy in ADR-0091 decision 1 requires escaped cleanup detail; the established `serve.ts` display rule escapes Unicode Cc/Zl/Zp characters. The frozen C15 case explicitly included control characters in paths where Windows permits them.
+
+Evidence: `runs/supplement/C15-supplement-unicode-path-controls/evidence.json`, `stderr.log`, `events.jsonl` and `case.json`. The evidence records actual output code points `[8233, 133, 8232]`, both fault hits, and the two failed assertions. Raw original evidence remains at `G:\ggq\qa600-native-supplement\C15-supplement-unicode-path-controls`. No source correction was made by QA. Root was notified immediately and received the verified source line number.
+
+## Results and sensitivity
+
+| Execution | Case results | Assertions | Interpretation |
+| --- | --- | --- | --- |
+| Candidate main frozen catalogue | 43 pass, 0 fail | 212 pass | All main C01-C16 variants passed. |
+| Candidate C15 completion cases | 2 pass, 1 fail | 12 pass, 2 fail | Close-only and release-only physical CLI failures print no token and preserve the committed row; legal retained-path controls fail escaping. |
+| Additional checks of recorded candidate evidence | 11 pass | 11 pass | Exact configured retained paths; a refused DB-lease acquisition releases only its acquired contender directory lease once. |
+| Initial harness-v1 smoke | 6 pass, 2 fail | 38 pass, 3 fail | Preserved harness qualification failure: global close/client counts included auxiliary in-memory schema-validation clients. |
+| Independently built baseline regression control | 4 pass, 10 expected fail | 14 pass, 26 expected fail | The same v2 behavior assertions expose baseline primary overwrite and premature lease release. Baseline no-fault control passes. |
+
+Candidate native outcomes establish normal CLI key creation with one printed token, matching stored SHA-256 and explicit scopes, no database plaintext token, immediate subsequent creation, argument/config refusals before side effects, ordinary held-store guidance, exact migration/open-primary identity, insert-failure causal provenance, and one command-handle close attempt.
+
+Paired migration/insert and close faults preserve the work primary, attach the exact close sentinel once with the `database-close` operation, and retain both physical lease records without an unlink attempt. Close-only failure is primary once, and the committed row remains. Database/directory release failures are each attempted once in DB-before-directory order, preserve the earliest primary, and retain only the ownership that actually failed. Open/acquisition, in-memory, nested tagged-primary flattening, ordinary AggregateError, vetted-code and secondary-message cases passed.
+
+Bounded producer children kept the uncertain native client open. Same-directory and distinct-directory/shared-database contenders were refused before a client open for migration, insert and close-only variants. After the producer's actual exit, ordinary product recovery created a key and removed its recovered leases without manual artifact deletion. The independently built baseline instead released both leases after a failed close, and the same contender CLI commands opened and wrote the shared database while the original producer remained alive. This is observed behavioral sensitivity, not a source-pattern assertion or an implementation mirror.
+
+## Build, runtime and instrumentation
+
+Both source commits were built independently in sparse detached QA worktrees, `G:\ggq\qa600-27f1\GraphGoblin` and `G:\ggq\qa600-baseline\GraphGoblin`. Each backend dependency build ran seven tasks with zero cache hits and passed. Offline frozen-lockfile installation passed for each. No blanket unit/coverage suite was repeated. Bindings enumerate 1,124 compiled files per build and record clean tracked state and exact source trees. Candidate binding SHA-256: `51864c4b4e9dbf6ee6c31adcd4ad759b4dbf3e729a6238d5ce23b8339f0cfaa3`; baseline binding SHA-256: `7a3d4c20f56457182317cecb00a18aef3931568c01b589fc2c29d87fdec1499f`.
+
+Every Node invocation used the project-scoped v22.23.4 binary with SHA-256 `dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f`. All stores/profiles were disposable and child environments explicitly selected them, omitted provider credentials/launcher admission, and dispatched only key creation. No HTTP server, provider, browser, owner profile/store/app, port4747/4748, Mac session or deployment was involved.
+
+The tests used existing production `createApiKey` exports and the physical built `main.js` CLI. Preloads intercepted the external `@libsql/client` factory/client and Node filesystem operations at exact owned paths. They retained the actual native client, database rows/migrations, Drizzle code and production lease protocol. No private product helper, test-only export, replacement cleanup algorithm or product source mutation was used. The revised hook tracks the first requested store client and passes later schema-validation clients through separately. The original v1 scripts and negative outcomes are retained rather than overwritten; `harness-preparation-v1.md.txt` explains the bounded correction.
+
+## Evidence, cleanup and limits
+
+The sealed packet contains the frozen plan/provenance, original harness revisions, first outcomes, per-case evidence, commands/logs, source/build bindings, original-source inventories and cleanup receipts. Disposable API tokens are redacted in packet copies with their SHA-256; byte-for-byte raw originals remain in the native run roots, whose original hashes and locations are recorded. The immutable original report contains no token.
+
+All four run cleanup receipts reported zero surviving child PIDs, and an independent final recorded-PID check is retained. Worktrees and disposable artifacts are retained for inspection, including intentional stale lease records from uncertain-close cases; they are not installed state. Tracked source remained clean. The native/heavy slot was released to root after execution, before report sealing.
+
+This is Windows touched-systems QA with real native file-backed libsql and real process/ownership observations. It is not macOS/Linux qualification, a cause/frequency claim about historical Windows failures, complete CI/package90%coverage, formal Claude review, final Astra audit, signed merge, installation or owner QA. The raw control-character diagnostic remains an unresolved acceptance failure for this exact source. A later correction requires a separately identified head and targeted validation while retaining this negative verdict.
