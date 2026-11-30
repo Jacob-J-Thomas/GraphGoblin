@@ -4,6 +4,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Store ownership publishes complete, closed records atomically for both directory and database
+  leases (#618). Windows can use a bounded exclusive native move when hard links are unavailable;
+  unsupported publication on other platforms refuses safely. Failed writes leave only ignored
+  staging debris, and unknown legacy owners remain protected without manual-deletion advice.
+  **Upgrade:** no stored format, migration, reset or owner-store change. See
+  [ADR-0093](docs/decisions/ADR-0093-atomic-store-owner-publication.md).
+
 - Claude launch policy accepts Claude-owned plugins and skills by native provenance markers,
   without fixed name lists (#619). Each turn records their identities. Readiness checks both
   supported launch policies through the same validator using nonpersistent, zero-query native

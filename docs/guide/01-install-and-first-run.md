@@ -292,6 +292,8 @@ pnpm start
 
 Run one API process per data directory and SQLite database file. The API takes `<data-directory>/graphgoblin.lock` and `<database-file>.graphgoblin.lock` before opening the database, applying migrations, or recovering runs. If its PID is still alive, a second start exits 1 with `another GraphGoblin process holds <path>`, even on a different port or with another `GG_DATA_DIR` pointing at the same external database. Directory junction/symlink aliases resolve to the same ownership path; a database with multiple hard links is refused. A dead PID's lock, or one naming this process's own PID without an in-process hold, is replaced automatically; a malformed lock or an owner whose death cannot be verified is refused. Stop the API before `--create-api-key` or a confirmed reset, which take the same writer locks. Read-only `--preflight` can run alongside a server. Keep the same `GG_DATA_DIR` with an external `GG_DB_URL` so the database and its master key/artifacts stay together.
 
+Both ownership records are written and closed before they become visible. Interrupted writes can leave ignored `<lock>.<UUID>.tmp` staging files, which do not block a later start. Windows uses an exclusive native move when hard-link publication is unavailable; unsupported publication on other platforms refuses safely. An unreadable older record remains protected when its owner cannot be proven dead; the refusal identifies the path and missing evidence, without requiring you to delete files. See [atomic ownership publication](../decisions/ADR-0093-atomic-store-owner-publication.md).
+
 `pnpm --filter @graphgoblin/api start` is equivalent. The start scripts run the built entry point. Its source and runtime paths are:
 
 ```text
