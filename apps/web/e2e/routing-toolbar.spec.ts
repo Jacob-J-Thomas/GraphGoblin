@@ -312,9 +312,9 @@ const centreOf = (box: Box): Point => ({
 
 /**
  * Remove connection is wholly inside the pane, at least 8 px from each side, and every probe of
- * it hits it; under a coarse pointer it is the full 44 px. No overflow or covered handle reported.
+ * it hits it; under a coarse pointer it is the full 44 px. No overflow reported.
  */
-function expectReachable(geometry: Geometry, coarse: boolean) {
+function expectInPaneAndHittable(geometry: Geometry, coarse: boolean) {
   const { stage, pane, row, remove } = geometry;
   expect(geometry.hits, `${stage}: probes of Remove connection that hit it`).toBe(63);
   for (const [name, room] of [
@@ -330,6 +330,12 @@ function expectReachable(geometry: Geometry, coarse: boolean) {
     coarse ? 44 - 0.01 : 32 - 0.01,
   );
   expect(geometry.overflow, `${stage}: overflow reported`).toBe(false);
+}
+
+/** Ordinary cases also leave all reported port/segment hit areas uncovered. */
+function expectReachable(geometry: Geometry, coarse: boolean) {
+  expectInPaneAndHittable(geometry, coarse);
+  const { stage } = geometry;
   expect(geometry.coversHandle, `${stage}: covered handle reported`).toBe(false);
 }
 
@@ -847,50 +853,98 @@ test.describe('narrow 390 x 844', () => {
 test.describe('narrow 320 x 800', () => {
   test.use({ viewport: { width: 320, height: 800 } });
 
-  test('dark: the opening puts Remove connection below the label inside the pane; Crosses a card, Reset route and Remove connection wrap with Remove connection last (#479)', async ({
-    page,
-    request,
-  }, info) => {
-    const name = uniqueLoopName('Toolbar 320');
-    const loopId = await createLoop(request, fitLoop(name));
-    await openEditor(page, loopId, name, 'dark');
-    const connection = connectionOf(page);
-    const log: Geometry[] = [];
-    await select(page);
-    let geometry = await measure(connection, 'narrow320-dark-opening');
-    await record(page, info, log, geometry);
-    expectBeside(geometry, 'below');
-    expectReachable(geometry, false);
-    const [right, , left] = await automaticRoute(page);
-    await removeAndUndo(page, request, loopId, geometry, false);
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: the opening follows available room; public pans establish Above and Below; the accepted F2 Clamp overlap keeps wrapped Remove connection last and hittable (#479, #604, #741)`, async ({
+      page,
+      request,
+    }, info) => {
+      const name = uniqueLoopName('Toolbar 320');
+      const loopId = await createLoop(request, fitLoop(name));
+      await openEditor(page, loopId, name, theme);
+      const writes = draftWrites(page, loopId);
+      const connection = connectionOf(page);
+      const log: Geometry[] = [];
+      await select(page);
+      let geometry = await measure(connection, `narrow320-${theme}-opening`);
+      await record(page, info, log, geometry);
+      // A settled opening can leave different room after native font/layout/initial Fit on each
+      // venue. Check the owner-settled Above priority against public boxes, not a fixed direction.
+      const aboveTop = geometry.label.y - GAP - geometry.row.height;
+      expectBeside(geometry, aboveTop >= geometry.pane.top + INSET ? 'above' : 'below');
+      expectReachable(geometry, false);
 
-    // A manual lane through the top card: the toolbar says Crosses a card beside its two buttons.
-    const crossingName = uniqueLoopName('Toolbar 320 crossing');
-    const crossing = await createLoop(request, fitLoop(crossingName, [right, 65, left]));
-    await openEditor(page, crossing, crossingName, 'dark');
-    await select(page);
-    const row = connection.locator('.gg-route-toolbar');
-    await expect(row.locator(':scope > *')).toHaveText([
-      'Crosses a card',
-      'Reset route',
-      'Remove connection',
-    ]);
-    geometry = await measure(connection, 'narrow320-dark-crossing');
-    await record(page, info, log, geometry);
-    expect(geometry.row.width, 'the row is no wider than the pane less its insets').toBeLessThan(
-      geometry.pane.width - 2 * INSET + SLACK,
-    );
-    expectReachable(geometry, false);
-    const lines = await row.evaluate((element) =>
-      [...element.children].map((child) => {
-        const r = child.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom };
-      }),
-    );
-    const last = lines.at(-1)!;
-    for (const other of lines.slice(0, -1))
-      expect(last.top, 'Remove connection on a line after the others').toBeGreaterThanOrEqual(
-        other.bottom,
+      // One trusted pan per fixture gives Above 16 px of spare room, then leaves only half a row
+      // above. These are explicit Above/Below cases on every venue, not alternative opening oracles.
+      await pan(
+        page,
+        geometry.pane.top + INSET + GAP + geometry.row.height + 16 - geometry.label.y,
       );
-  });
+      await select(page);
+      geometry = await measure(connection, `narrow320-${theme}-room-above`);
+      await record(page, info, log, geometry);
+      expectBeside(geometry, 'above');
+      expectReachable(geometry, false);
+      await pan(page, geometry.pane.top + INSET + GAP + geometry.row.height / 2 - geometry.label.y);
+      await select(page);
+      geometry = await measure(connection, `narrow320-${theme}-room-below`);
+      await record(page, info, log, geometry);
+      expect(
+        geometry.label.y - GAP - geometry.row.height,
+        'Above cannot fit this fixed fixture',
+      ).toBeLessThan(geometry.pane.top + INSET);
+      expectBeside(geometry, 'below');
+      expectReachable(geometry, false);
+      expect(writes, 'saves from camera moves').toHaveLength(0);
+      await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+      const [right, , left] = await automaticRoute(page);
+      await removeAndUndo(page, request, loopId, geometry, false);
+
+      // A manual lane through the top card: the toolbar says Crosses a card beside its two buttons.
+      const crossingName = uniqueLoopName('Toolbar 320 crossing');
+      const crossing = await createLoop(request, fitLoop(crossingName, [right, 65, left]));
+      await openEditor(page, crossing, crossingName, theme);
+      await select(page);
+      const row = connection.locator('.gg-route-toolbar');
+      await expect(row.locator(':scope > *')).toHaveText([
+        'Crosses a card',
+        'Reset route',
+        'Remove connection',
+      ]);
+      geometry = await measure(connection, `narrow320-${theme}-crossing-before-pan`);
+      // Owner decision #604 F2 keeps the current Clamp even when it coincides with Below and
+      // covers a port/segment target. Fix the camera's room, not the product's placement rule.
+      await pan(page, geometry.pane.top + INSET + GAP + geometry.row.height / 2 - geometry.label.y);
+      await select(page);
+      geometry = await measure(connection, `narrow320-${theme}-crossing`);
+      await record(page, info, log, geometry);
+      expect(geometry.row.width, 'the row is no wider than the pane less its insets').toBeLessThan(
+        geometry.pane.width - 2 * INSET + SLACK,
+      );
+      expectInPaneAndHittable(geometry, false);
+      expect(
+        geometry.label.y - GAP - geometry.row.height,
+        'Above cannot fit the F2 fixture',
+      ).toBeLessThan(geometry.pane.top + INSET);
+      expect(geometry.placement, 'the retained F2 fallback').toBe('clamp');
+      expect(
+        Math.abs(geometry.row.top - (geometry.label.y + GAP)),
+        'F2 Clamp coincides with Below',
+      ).toBeLessThan(SLACK);
+      expect(
+        geometry.coversHandle,
+        'the explicit owner-accepted F2 overlap, not an uncovered ordinary case',
+      ).toBe(true);
+      const lines = await row.evaluate((element) =>
+        [...element.children].map((child) => {
+          const r = child.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        }),
+      );
+      const last = lines.at(-1)!;
+      for (const other of lines.slice(0, -1))
+        expect(last.top, 'Remove connection on a line after the others').toBeGreaterThanOrEqual(
+          other.bottom,
+        );
+    });
+  }
 });

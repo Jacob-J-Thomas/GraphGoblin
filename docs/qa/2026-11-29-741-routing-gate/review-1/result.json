@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 269680,
+    "stop_reason": "end_turn",
+    "session_id": "b6c6a424-c16e-4e9e-82e9-b9117dbab5bf",
+    "total_cost_usd": 2.1271382,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 195716,
+      "cache_read_input_tokens": 1711,
+      "output_tokens": 28053,
+      "output_tokens_details": {
+        "thinking_tokens": 24979
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 195716,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 28053,
+          "cache_read_input_tokens": 1711,
+          "cache_creation_input_tokens": 195716,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 195716
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 28053,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 195716,
+        "webSearchRequests": 0,
+        "costUSD": 2.1271382,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 24979,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 195716,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "## Verdict: **READY FOR FINAL AUDIT**\n\n- **Head:** `4b637675c364d93696b3704dc07fce90e51a3814`\n- **Target:** `1e5d71515c6c1b5456276fcba897bd0df3defec3`\n- **Scan:** formal scan 1 of 3\n- **Scope of this verdict:** it is not merge authorization.\n\nI found no introduced in-contract blocker. There is one low-severity follow-up and one optional nit. Neither should consume a further scan on its own.\n\n## What I checked\n\n**Scope.** The diff touches only:\n- `apps/web/e2e/routing-toolbar.spec.ts`\n- `.gitattributes`\n- the delivery register\n- the `docs/qa/2026-11-29-741-routing-gate/` packet\n\nNothing changes in `apps/web/src`, CSS, `toolbarPlacement` or `playwright.config.ts`, so `retries: 0` and `forbidOnly` are unchanged. No coverage thresholds change, and F5 mobile Controls overlap is untouched.\n\n**Tested bytes equal reviewed bytes.** The spec's diff index `a9058cb22..096605f8c` matches the QA `final-receipt.json` `test_blob` `096605f8cbc07f2ba04aebb622b29f6ba2418098`. Independent QA therefore exercised the exact spec at this head.\n\n**Helper split (`routing-toolbar.spec.ts:317-340`)**\n- `expectInPaneAndHittable` keeps the 63-hit probes, the 8 px insets, the 32/44 px height and the no-overflow check.\n- `expectReachable` still adds `coversHandle === false`.\n- Every ordinary caller still uses `expectReachable`: desktop \u00d72, held Reset, shared id, coarse, 390, and the 320 opening, Above and Below stages.\n- Only the F2 stage uses the narrower helper, and it adds stricter positive assertions instead.\n- Unrelated cases are not weakened.\n\n**Oracle arithmetic against the product rule (`OrthogonalEdge.tsx:259-280`)**\n\n| Stage | Construction | Margin | Observed |\n|---|---|---|---|\n| Opening (`:870-874`) | Above when `label.y-18-row.h \u2265 pane.top+8`, else Below | Mirrors `aboveTop >= NOTE_MARGIN` | Windows 354.5 \u2192 Above; hosted/author 302.5 \u2192 Below |\n| Room Above (`:878-886`) | label \u2192 `pane.top+8+18+32+16` | Above fits with 16 px to spare | 351.5 \u2713 (author); 359.5 (observer, +24 variant) |\n| Room Below (`:887-896`) | label \u2192 `pane.top+8+18+16` | Above misses by 16 px; Below uncovered | 319.5 \u2713 |\n| F2 (`:916-936`) | label \u2192 `pane.top+8+18+36` with the 72 px wrapped row | Above misses by 36 px. Lower half, so Clamp nominal = belowTop, and Clamp equals Below exactly | 339.5, row top 357.5, covers=true \u2713 |\n\nThe second and third pans are computed from freshly measured geometry, so pan imprecision corrects itself.\n\n**Regressions the oracle would catch:**\n- A product that always chooses Below fails the room-Above stage.\n- A product that always chooses Above fails containment in the room-Below stage.\n- A product whose Below ignores handle coverage fails at F2 (`placement` would be `below`).\n- A product that adds a new fallback fails at F2, which is correct under the owner's \"no further fallback\" decision.\n\n**Retained checks:**\n- Child order (`Crosses a card`, `Reset route`, `Remove connection`).\n- Row width \u2264 pane less insets.\n- Remove on a later wrapped line.\n- Remove/Undo with a byte-identical restore and reload.\n- Keyboard selection.\n- New at 320: camera moves make no writes and Undo stays disabled.\n- Light theme coverage is added at 320.\n\n**Invariants:**\n- Data: test-only change, no migrations or stored-format change.\n- 90% coverage: e2e is outside `test:coverage` and no thresholds were touched.\n- Non-spending preflight, exact provider identity and no model fallback: untouched (e2e uses fake adapters, LIVE=0).\n- Security and permissions: nothing in scope.\n\n**Current CI.** Run `46337324684` succeeded at this head and target for all seven jobs, including Browser, which runs Linux with zero retries.\n\n## Findings\n\n### F1 \u2014 Low \u2014 DEFER-ISSUE\n**Location:** `apps/web/e2e/routing-toolbar.spec.ts:870-871` (comment) and the README \"transform difference was not isolated\".\n\n**Reachable case.** The same harness on Windows produced both initial 320\u00d7800 viewports:\n- The author's focused run got `translate(-52.25px, 23.5px)`: label 302.5, Below.\n- The diagnosis head/base spec controls and the QA observer got `75.5px`: label 354.5, Above.\n\nSo the opening varies between runs, not only between platforms. The comment's attribution to \"native font/layout/initial Fit on each venue\", and the issue's \"platform geometry\" framing, are not established by the evidence.\n\nA 52 px change in `ty` at a fixed zoom of 0.5 is consistent with the initial Fit running against a pane about 104 px taller or shorter than the final layout. That could be a product-side initial-Fit timing race. This is unproven.\n\n**Impact.** No gate impact. The new oracle accepts either settled state, and every later stage is pinned relative to the pane top. It is still an untracked nondeterminism in the opening camera.\n\n**Invariant.** The issue forbids product changes, so this cannot be fixed here.\n\n**Recommendation.** Track a follow-up to isolate the initial-Fit variance, for example by recording the pane size and `ty` at first Fit versus after the readiness banner hides. Optionally correct the comment wording if a later head is cut anyway.\n\n### F2 \u2014 Nit \u2014 optional, FIX-IN-PR only if another head is produced\n**Location:** `routing-toolbar.spec.ts:913`\n\n**Reachable case.** The `crossing-before-pan` geometry is measured but not passed to `record()`, so it reaches neither `geometry.json` nor a screenshot. It also has no assertion. This natural-camera state is exactly the stage that failed hosted run `46331382627`.\n\n**Impact.** Diagnostic evidence for future venue drift is lost. Contract coverage is unaffected, because the post-pan F2 stage carries every retained check.\n\n**Recommendation.** Call `record(...)` for this stage. Optionally also call `expectInPaneAndHittable(before, false)`, which would hold on both observed venues (Windows wrapped Above; hosted F2 Clamp, 63/63 hits each).\n\n## Acceptance coverage\n\n| Criterion | Status |\n|---|---|\n| Preserve hosted failure plus local head/base observations | Met within what I could see: `previous-diagnosis.md.txt/json`, `previous-disposition.json`, and `preserved-input-bindings.json` binding artifact SHA-256 `77ac6ba5\u2026`. The README states none are erased. |\n| Deterministic or public-geometry Above/Below/Clamp without assuming a direction | Met; see the arithmetic table. |\n| Keep hit, containment, wrap, order and keyboard checks; retain accepted limit explicitly | Met. F2 `coversHandle === true` is asserted positively and narrowly; ordinary cases stay strict. |\n| Edge venues, zero retries, full current CI, no skips, retries or threshold changes | Met: author 8/8 and QA 8/8 on Windows Edge 158.0.4370.45 with retry 0; hosted CI green at the exact head. |\n| Roles and three-scan cap | Recorded in `docs/delivery/2026-11-29-741-routing-gate.md`. This is scan 1. |\n\n## Evidence limitations\n- No tools were available. I ran no tests and verified no hashes.\n- I did not see the following, so I cannot confirm the exact hosted Edge build and Node runtime for the original failure from the `.md` text alone:\n  - `previous-diagnosis.json`\n  - `independent/manifest.json`\n  - the opaque originals\n  - the CI job logs\n- The CI receipt has no `run_attempt` field and no per-test listing. The final audit should confirm attempt 1 and that both new `narrow 320 x 800` titles passed on Linux.\n- The packet has no `pnpm check:qa --base 1e5d71515c\u2026` receipt, which docs/15 requires before publishing a packet. The packet includes sealed `.md` QA records: `independent/protocol.md` and `independent/observer-recovery-delta.md`. Under #524, these are acceptable only if they were Prettier-clean when sealed; otherwise they belong as `.md.txt`. The final audit should confirm `check:qa` passed at this head.",
+    "ttft_ms": 243298,
+    "type": "result",
+    "duration_ms": 270052,
+    "uuid": "da978b9f-a11f-4834-a3ca-7fd388cbf68d",
+    "ttft_stream_ms": 1358,
+    "time_to_request_ms": 370,
+    "first_content_frame_ms": 1358,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 28053,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 195716,
+        "webSearchRequests": 0,
+        "costUSD": 2.1271382,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 24979,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 195716,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796005630.3074152
+}
