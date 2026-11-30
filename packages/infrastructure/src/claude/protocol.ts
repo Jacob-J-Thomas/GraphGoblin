@@ -43,7 +43,32 @@ const REQUIRED_FLAGS = [
   '--no-session-persistence',
   '--resume',
 ];
-export const MINIMUM_CLAUDE_VERSION = '2.1.285';
+/** First source-qualified release for marker metadata and the non-inferencing shouldQuery probe. */
+export const MINIMUM_CLAUDE_VERSION = '2.1.326';
+export const CLAUDE_INITIALIZE_ID = 'graphgoblin-initialize';
+/** Both turns and probes ask the same native process for Claude-authored command provenance. */
+export function claudeInput(prompt: string, probe = false): string {
+  return (
+    [
+      {
+        type: 'control_request',
+        request_id: CLAUDE_INITIALIZE_ID,
+        request: { subtype: 'initialize' },
+      },
+      {
+        type: 'user',
+        session_id: '',
+        parent_tool_use_id: null,
+        ...(probe ? { shouldQuery: false } : {}),
+        // Ordinary noninteractive whitespace also refuses inference if shouldQuery is absent.
+        // Empty strings can mean continuation; synthetic/meta input bypasses that second guard.
+        message: { role: 'user', content: probe ? ' ' : prompt },
+      },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join('\n') + '\n'
+  );
+}
 /** Only retain the numeric identity, never arbitrary executable output in public diagnostics. */
 export function installedClaudeVersion(text: string): string | undefined {
   return /^(\d{1,6}\.\d{1,6}\.\d{1,6})(?:\s|$)/.exec(text.trim())?.[1];
@@ -122,26 +147,6 @@ export class JsonLines {
     }
   }
 }
-const BUILTIN_PLUGINS = new Set(['cc-plugin-agents-md', 'cc-plugin-plugin-authoring']);
-const BUILTIN_SKILLS = new Set([
-  'deep-research',
-  'dataviz',
-  'update-config',
-  'verify',
-  'debug',
-  'code-review',
-  'simplify',
-  'batch',
-  'fewer-permission-prompts',
-  'doctor',
-  'loop',
-  'schedule',
-  'claude-api',
-  'workflow-authoring',
-  'run',
-  'run-skill-generator',
-  'plugin-authoring',
-]);
 const policyError = (message: string): ClaudeHarnessError =>
   new ClaudeHarnessError('HARNESS_UNSUPPORTED_POLICY', `${message}. ${CLAUDE_RECOVERY_HINT}`);
 const bounded = (text: string, max = 200) => text.replace(/\s+/g, ' ').trim().slice(0, max);
@@ -200,6 +205,8 @@ function nativeFailure(category: unknown, status?: unknown): ClaudeHarnessError 
 export interface ClaudePolicyEvidence extends ClaudePolicy {
   advertisedPluginCount: number;
   advertisedSkillCount: number;
+  builtinPlugins: string[];
+  builtinSkills: string[];
 }
 export interface ClaudeAccumulatorOptions {
   policy: ClaudePolicy;
@@ -208,6 +215,8 @@ export interface ClaudeAccumulatorOptions {
   mode: 'fresh' | 'resumed';
   resumeId?: string;
   schema?: JsonSchema;
+  /** Native shouldQuery:false initialization: no assistant content or nonzero usage is allowed. */
+  probe?: true;
 }
 /** Init identifies the session; only assistant content or a successful result proves consumption. */
 export class ClaudeAccumulator {
@@ -219,6 +228,8 @@ export class ClaudeAccumulator {
   private readonly toolIds = new Map<string, string>();
   private serial = 0;
   private evidence: ClaudePolicyEvidence | undefined;
+  private builtinCommands = new Set<string>();
+  private initializedCommands = false;
   constructor(private readonly options: ClaudeAccumulatorOptions) {}
   get policyEvidence(): ClaudePolicyEvidence {
     if (!this.evidence) throw protocolError();
@@ -226,6 +237,7 @@ export class ClaudeAccumulator {
   }
   push(record: ObjectValue): HarnessEvent[] {
     if (this.completed) throw protocolError(record);
+    if (record.type === 'control_response') return this.initializeCommands(record);
     if (record.type === 'system' && record.subtype === 'init') return this.initialize(record);
     if (
       record.type === 'system' &&
@@ -243,6 +255,8 @@ export class ClaudeAccumulator {
     if (record.type === 'assistant' && record.error !== undefined)
       throw nativeFailure(record.error);
     if (record.type === 'assistant') {
+      if (this.options.probe)
+        throw policyError('Claude launch check unexpectedly started inference');
       const events = this.assistant(record);
       return events.length ? [...this.accepted('claude.assistant'), ...events] : events;
     }
@@ -275,13 +289,19 @@ export class ClaudeAccumulator {
     if (
       !validClaudeSessionId(record.session_id) ||
       !validClaudeSessionId(record.uuid) ||
-      !Array.isArray(record.commands) ||
-      record.commands.length > 1000
+      !Array.isArray(record.commands)
     )
       throw protocolError();
     const expected = this.id ?? this.bootstrapId;
     if (expected !== undefined && expected !== record.session_id) throw protocolError();
-    for (const command of record.commands) {
+    this.builtinCommands = this.commandNames(record.commands);
+    if (!this.id) this.bootstrapId = record.session_id;
+    return [];
+  }
+  private commandNames(commands: unknown[]): Set<string> {
+    if (commands.length > 1000) throw protocolError();
+    const names = new Set<string>();
+    for (const command of commands) {
       if (
         !object(command) ||
         typeof command.name !== 'string' ||
@@ -300,12 +320,30 @@ export class ClaudeAccumulator {
         throw policyError(
           `Claude command metadata includes an unverified customization: ${claudeDiagnosticName(command.name)}`,
         );
+      names.add(command.name);
     }
-    if (!this.id) this.bootstrapId = record.session_id;
+    return names;
+  }
+  private initializeCommands(record: ObjectValue): HarnessEvent[] {
+    const response = record.response;
+    if (
+      this.initializedCommands ||
+      this.id ||
+      !object(response) ||
+      response.subtype !== 'success' ||
+      response.request_id !== CLAUDE_INITIALIZE_ID ||
+      !object(response.response) ||
+      !Array.isArray(response.response.commands)
+    )
+      throw protocolError(record);
+    this.builtinCommands = this.commandNames(response.response.commands);
+    this.initializedCommands = true;
     return [];
   }
   private initialize(record: ObjectValue): HarnessEvent[] {
     if (this.id) throw protocolError(record);
+    if (!this.initializedCommands)
+      throw policyError('Claude built-in command provenance is missing');
     if (!validClaudeSessionId(record.session_id)) throw protocolError(record);
     if (this.bootstrapId !== undefined && this.bootstrapId !== record.session_id)
       throw protocolError(record);
@@ -339,30 +377,42 @@ export class ClaudeAccumulator {
         throw policyError(`Claude advertised an unexpected tool: ${claudeDiagnosticName(tool)}`);
     if (tools.length !== expectedTools.length || new Set(tools).size !== tools.length)
       throw policyError('Claude advertised tool set differs from the requested policy');
-    if (!Array.isArray(plugins)) throw policyError('Claude plugin policy metadata is invalid');
+    if (!Array.isArray(plugins) || plugins.length > 1000)
+      throw policyError('Claude plugin policy metadata is invalid');
+    const builtinPlugins: string[] = [];
     for (const plugin of plugins) {
-      if (!object(plugin) || typeof plugin.name !== 'string')
+      if (
+        !object(plugin) ||
+        typeof plugin.name !== 'string' ||
+        !plugin.name ||
+        plugin.name.length > 100 ||
+        /\s/.test(plugin.name)
+      )
         throw policyError('Claude plugin policy metadata is invalid');
-      if (!BUILTIN_PLUGINS.has(plugin.name))
-        throw policyError(
-          `Claude advertised an unexpected plugin: ${claudeDiagnosticName(plugin.name)}`,
-        );
       if (plugin.path !== 'builtin' || plugin.source !== plugin.name + '@builtin')
         throw policyError(
           `Claude advertised a plugin without built-in provenance: ${claudeDiagnosticName(plugin.name)}`,
         );
+      builtinPlugins.push(plugin.name);
     }
-    if (!Array.isArray(skills)) throw policyError('Claude skill policy metadata is invalid');
+    if (!Array.isArray(skills) || skills.length > 1000)
+      throw policyError('Claude skill policy metadata is invalid');
+    const builtinSkills: string[] = [];
     for (const skill of skills) {
       if (typeof skill !== 'string') throw policyError('Claude skill policy metadata is invalid');
-      if (!BUILTIN_SKILLS.has(skill))
-        throw policyError(`Claude advertised an unexpected skill: ${claudeDiagnosticName(skill)}`);
+      if (!this.builtinCommands.has(skill))
+        throw policyError(
+          `Claude advertised a skill without built-in provenance: ${claudeDiagnosticName(skill)}`,
+        );
+      builtinSkills.push(skill);
     }
     this.id = record.session_id;
     this.evidence = {
       ...this.options.policy,
       advertisedPluginCount: plugins.length,
       advertisedSkillCount: skills.length,
+      builtinPlugins,
+      builtinSkills,
     };
     const item: HarnessItem = {
       id: 'claude-policy',
@@ -379,7 +429,7 @@ export class ClaudeAccumulator {
         tools: [...this.evidence.tools],
         structuredOutputCarrier: this.options.schema === undefined ? null : 'StructuredOutput',
         authMethod: this.evidence.authMethod,
-        inputTransport: 'text',
+        inputTransport: 'stream-json',
         promptDeliveryProof: 'assistant-or-result',
         requestedModel: this.options.model,
         requestedEffort: this.options.effort ?? null,
@@ -388,6 +438,8 @@ export class ClaudeAccumulator {
         network: this.evidence.network,
         advertisedPluginCount: this.evidence.advertisedPluginCount,
         advertisedSkillCount: this.evidence.advertisedSkillCount,
+        builtinPlugins: [...this.evidence.builtinPlugins],
+        builtinSkills: [...this.evidence.builtinSkills],
       },
     };
     this.items.push(item);
@@ -553,6 +605,21 @@ export class ClaudeAccumulator {
       throw nativeFailure(undefined, record.api_error_status);
     }
     if (this.toolIds.size > 0) throw protocolError();
+    if (this.options.probe) {
+      const usage = usageFrom(record.usage);
+      if (
+        record.num_turns !== 0 ||
+        record.duration_api_ms !== 0 ||
+        record.total_cost_usd !== 0 ||
+        !object(record.modelUsage) ||
+        Object.keys(record.modelUsage).length !== 0 ||
+        usage.inputTokens !== 0 ||
+        usage.outputTokens !== 0
+      )
+        throw policyError('Claude launch check did not confirm zero inference usage');
+      this.completed = { finalText: '', usage, items: this.items };
+      return [];
+    }
     if (
       !object(record.modelUsage) ||
       Object.keys(record.modelUsage).length !== 1 ||

@@ -23,6 +23,7 @@ import {
   claudePolicy,
   policyArgs,
   resolvedClaudeSettings,
+  CLAUDE_MODEL,
   SUPPRESSION_ARGS,
   type ClaudePolicy,
 } from './policy.js';
@@ -33,6 +34,7 @@ import {
   validClaudeSessionId,
   installedClaudeVersion,
   verifyInstalledCapabilities,
+  claudeInput,
 } from './protocol.js';
 import {
   runClaudeProcess,
@@ -250,7 +252,10 @@ export class ClaudeHarness implements HarnessPort {
       claudePolicy({ sandbox, approval: 'never' }, undefined, this.platform),
     );
   }
-  private async inspect(signal: AbortSignal): Promise<{
+  private async inspect(
+    signal: AbortSignal,
+    launchPolicy = false,
+  ): Promise<{
     facts: ClaudeHarnessPreflight;
     failures: unknown[];
   }> {
@@ -369,6 +374,53 @@ export class ClaudeHarness implements HarnessPort {
       if (failureState(error) === 'auth') facts.authenticated = false;
       failures.push(error);
     }
+    if (launchPolicy && !failures.length) {
+      // The qualified native shouldQuery:false path emits init and a zero-turn result without
+      // inference. Use the turn's own accumulator, not a second interpretation of launch policy.
+      for (const policy of facts.supportedPolicies) {
+        try {
+          const accumulator = new ClaudeAccumulator({
+            policy,
+            model: CLAUDE_MODEL,
+            effort: 'low',
+            mode: 'fresh',
+            probe: true,
+          });
+          const parser = new JsonLines();
+          const result = await this.runner({
+            binary: this.binary,
+            args: [
+              ...policyArgs(policy),
+              '--model',
+              CLAUDE_MODEL,
+              '--effort',
+              'low',
+              '--output-format',
+              'stream-json',
+              '--verbose',
+              '--input-format',
+              'stream-json',
+              '--no-session-persistence',
+              '--print',
+            ],
+            cwd,
+            env: this.environment,
+            stdin: claudeInput('', true),
+            signal,
+            timeoutMs: this.options.preflightTimeoutMs ?? 15000,
+            maxOutputBytes: 1024 * 1024,
+            classifyDiagnostics: true,
+          });
+          checkOutcome(result, signal, cwd, true);
+          for (const record of parser.push(Buffer.from(result.stdout))) accumulator.push(record);
+          for (const record of parser.finish()) accumulator.push(record);
+          accumulator.finish();
+        } catch (error) {
+          failures.push(error);
+          break;
+        }
+      }
+    }
     try {
       await rm(cwd, { recursive: true, force: true });
     } catch {
@@ -400,7 +452,7 @@ export class ClaudeHarness implements HarnessPort {
   }
   async preflight(): Promise<ClaudeHarnessPreflight> {
     try {
-      return (await this.inspect(new AbortController().signal)).facts;
+      return (await this.inspect(new AbortController().signal, true)).facts;
     } catch (error) {
       return {
         ...readinessFailure('claude', failureState(error)),
@@ -503,7 +555,7 @@ export class ClaudeHarness implements HarnessPort {
             ? ['--json-schema', JSON.stringify(request.turn.outputSchema)]
             : []),
           '--input-format',
-          'text',
+          'stream-json',
           '--print',
         ];
         delivery = 'delivery-uncertain';
@@ -513,7 +565,7 @@ export class ClaudeHarness implements HarnessPort {
             args,
             cwd: request.workingDirectory,
             env: this.environment,
-            stdin: request.turn.prompt,
+            stdin: claudeInput(request.turn.prompt),
             signal: controller.signal,
             timeoutMs: null,
             maxOutputBytes: this.options.maxOutputBytes ?? 4 * 1024 * 1024,
