@@ -30,10 +30,33 @@ The observer's first ESM-loader startup failure and one authorized scratch-only
 recovery remain separate retained outcomes. All owned processes stopped and the
 candidate checkout stayed clean. Only four screenshots were visually inspected.
 
+Same-platform opening camera variance was observed: the author's Windows run
+opened Below, while the earlier local controls and QA observer opened Above.
+Causal attribution remains unproven. No product defect or initial-Fit race has
+been established. [#746](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/746)
+tracks bounded diagnosis outside the initial finite priority-0 pool.
+
 The independent subdirectory retains all original text, JSON, scripts and images.
 Its two original trace ZIPs remain sealed under `work/qa741` in the delivery
 workspace and are listed in the original and publication manifests; they are
 explicitly omitted from this repository packet, not claimed to be present here.
+
+## Review and publication
+
+[Actual Claude Opus 5.5 at xhigh](review-1/review.md.txt) returned **READY FOR FINAL
+AUDIT** at `4b637675c364d93696b3704dc07fce90e51a3814`, formal scan **1 of 3**.
+The original five raw files and their manifest are retained byte-for-byte in
+`review-1`; the review was tool-free and is not merge authorization.
+[Coordinator dispositions](review-1/dispositions.json) defer F1 to #746 and retain
+F2 as an optional diagnostic with no change. Product and specification bytes are
+unchanged by this review publication.
+
+The [prepublication check receipt](prepublication-check.log) preserves the earlier
+successful check of 100 selected packet paths, before review publication. The
+original source, author and independent QA counts above remain historical results;
+at that evidence publication the formal scan count was 0 of 3. The current count
+is 1 of 3, and a new publication head does not reset the cap.
+
 Current CI, opposite-family review, final exact-head sign-off and engineering
 delivery are recorded on the PR and issue. This packet grants no owner acceptance
 or deployment and changes no production placement rule or deferred mobile scope.
