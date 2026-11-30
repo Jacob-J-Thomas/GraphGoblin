@@ -546,7 +546,12 @@ async function compareWithBaseline(
       .soft(metrics.focusable, `${name}: the keyboard's order and names`)
       .toEqual(before.focusable);
     if (layout.intended === 'unchanged') expect.soft(differences, `${name}: boxes`).toEqual([]);
-    expect.soft(wrapping.filter((entry) => entry.held), `${name}: wrapping buttons`).toEqual([]);
+    expect
+      .soft(
+        wrapping.filter((entry) => entry.held),
+        `${name}: wrapping buttons`,
+      )
+      .toEqual([]);
   }
 }
 
@@ -1443,7 +1448,10 @@ test('Recover script and its review keep their labels inside their buttons at 14
     servers.push({ child, exited });
     const ready = async () => {
       if (child.exitCode !== null) throw new Error(`the API exited with code ${child.exitCode}`);
-      return fetch(`${origin}/loops`).then((response) => response.ok, () => false);
+      return fetch(`${origin}/loops`).then(
+        (response) => response.ok,
+        () => false,
+      );
     };
     await expect.poll(ready, { timeout: 60_000 }).toBe(true);
     return { child, exited };

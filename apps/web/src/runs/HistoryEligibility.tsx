@@ -312,12 +312,7 @@ export function HistoryEligibilityControls({
         }
         footer={
           <>
-            <Button
-              variant="outline"
-              wrap
-              disabled={confirmation.pending}
-              onClick={dismiss}
-            >
+            <Button variant="outline" wrap disabled={confirmation.pending} onClick={dismiss}>
               Cancel
             </Button>
             <Button
