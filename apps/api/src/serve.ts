@@ -9,7 +9,7 @@ import { ProcessDefaultsRefusedError } from './defaults-refusal.js';
 import { createGatewayLogger, managedClientErrorHandler } from './gateway-logger.js';
 import { StoreRefusedError } from './store-refusal.js';
 import { MacosKeySourceError } from './macos-local-key.js';
-import { StartupCleanupError } from './startup-cleanup.js';
+import { escapeDisplayControls, StartupCleanupError } from './startup-cleanup.js';
 import type { StartupCause, StartupStage } from './managed-log/guard.js';
 
 export interface ServeResult {
@@ -187,13 +187,6 @@ export function startupFailureCause(stage: StartupStage, failure: unknown): Star
       return 'bind-failed';
   }
 }
-
-/** One display line: control characters and line separators become `\uXXXX` escapes. */
-const escapeDisplayControls = (message: string): string =>
-  message.replace(
-    /[\p{Cc}\p{Zl}\p{Zp}]/gu,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
 
 /**
  * Store, ownership, hard-linked database and GG_DEFAULTS refusals carry complete operator

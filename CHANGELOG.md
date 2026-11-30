@@ -11,6 +11,14 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   libsql fork-crash investigation remains open. **Upgrade:** rebuild the API. No dependency,
   stored format, migration or reset change.
 
+- `--create-api-key` keeps the operation failure primary when SQLite close or lease cleanup also
+  fails. An unconfirmed close retains the acquired writer leases until process exit; after a
+  confirmed close, each lease is released once in database-then-directory order (#600).
+
+- Preflight catalog tests (#605) now reject fixture SQLite writer paths passed to either `cli()` or
+  `storeBytes()`, including decoded file URLs and paths retained after close. The genuine WAL
+  controls write on a private source and copy the database and sidecars to the inspected path.
+
 - Complete the ADR index with each record's title and recorded status, and add the read-only
   `pnpm check:decisions` completeness check to `pnpm check` and the Repository checks CI job (#606).
   The check discovers ADR files at run time and fails on omissions or broken index destinations;
