@@ -48,9 +48,14 @@ note is formatted before sealing. No old report or packet was overwritten.
 
 ## Gate limits
 
-CI run `46350306747` was intentionally cancelled by the coordinator before this
-index correction. It is neither a failed gate nor a completed passing gate for
-this candidate. Current CI, routed formal review, exact-head final sign-off,
+The coordinator's [finalized cancellation receipt](obsolete-ci-cancellation.json)
+binds CI run `46350306747`, attempt 1, to obsolete head
+`b97f33bb6053babea9c2147292f8b022d46aea76`. Its overall conclusion is **cancelled**.
+Template image succeeded; Windows launcher, Coverage, Repository checks, macOS
+launcher and Browser were cancelled. Aggregate Gates failed because required jobs
+were cancelled. These statuses establish no all-green or product-failure verdict;
+no new CI has run for the corrected candidate. Current CI, routed formal review,
+exact-head final sign-off,
 owner reviews, merge and deployment remain separate. This supplement adds no
 formal review or QA execution and grants no merge, owner acceptance or
 deployment approval.

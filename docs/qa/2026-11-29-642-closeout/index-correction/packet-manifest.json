@@ -75,10 +75,25 @@
     "manifest_sha256": "90faa7580dd37d634798e566d9c739215da99b3a43244f09bb37eaf179f2f6d6"
   },
   "obsolete_ci": {
-    "run": 46350306747,
-    "coordinator_cancelled": true,
-    "completed_pass": false,
-    "completed_failure": false
+    "source": "Coordinator live CI-status message; evidence assembler performed no new CI action or independent CI query.",
+    "run_id": 46350306747,
+    "head": "b97f33bb6053babea9c2147292f8b022d46aea76",
+    "run_attempt": 1,
+    "overall_conclusion": "cancelled",
+    "coordinator_intentionally_cancelled_before_index_correction": true,
+    "job_conclusions": {
+      "Template image": "success",
+      "Windows launcher": "cancelled",
+      "Coverage": "cancelled",
+      "Repository checks": "cancelled",
+      "macOS launcher": "cancelled",
+      "Browser": "cancelled",
+      "Gates": "failure"
+    },
+    "aggregate_gates_failure_reason": "Required jobs were cancelled.",
+    "all_green_established": false,
+    "product_failure_established": false,
+    "new_ci_for_corrected_candidate": false
   },
   "formal_review_or_qa_execution_performed_by_publication": false,
   "artifacts": [
@@ -228,6 +243,11 @@
       "sha256": "5e00344530bf376c8b752ce31698ae639cea6803c1392fe0d88b9a56f5e8ed1e"
     },
     {
+      "path": "obsolete-ci-cancellation.json",
+      "bytes": 790,
+      "sha256": "54373023202b33a4fd176c792e95dad52d9119488dde29c4586ef221d8bcbba4"
+    },
+    {
       "path": "predecessor-verification.json",
       "bytes": 39584,
       "sha256": "dbe1571aeb3a2d7200ef01932a8be38314c47e0d741fe7c66e4ccd0996d75441"
@@ -314,13 +334,18 @@
     },
     {
       "path": "README.md",
-      "bytes": 3127,
-      "sha256": "4ff0a9c506fc50f6c78f4361d8c4af49850d621e0b1bd3a85d67be292aac8407"
+      "bytes": 3465,
+      "sha256": "74b1d2025ba1e3b074610a851e4c742fca9f9813bf96d82285543cdbee28664b"
     },
     {
       "path": "source-binding.json",
       "bytes": 2572,
       "sha256": "674436fa1c1183e6b6023d7b95c73f707b60f12d201a2968b892e30dbab4c00d"
     }
-  ]
+  ],
+  "previous_supplement_publication": {
+    "head": "3fdf59c3f2f9006e3951a67199404d5a1b1aa5f5",
+    "manifest_sha256": "60c6528de951f9280c14a0ee860c34c1d6f2cd1facea49cbc9f29ca38e30ba16",
+    "reason_for_update": "Coordinator provided finalized cancellation job conclusions after the initial local evidence commit."
+  }
 }
