@@ -4,6 +4,17 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`
+  prop, breaking a value with no break of its own anywhere; without it a button keeps its
+  one-line label ending in an ellipsis (#668). The run controls and their reviews, the history
+  buttons, the Timeline's paging buttons, script recovery, **Start fresh session** and
+  `JsonSchemaForm`'s submit button use it in place of the removed `WRAPPING_LABEL` and
+  `WRAPPING_SUBMIT` class strings, so the submit button now also breaks a long unbroken label.
+  Labels that fit are unchanged. The inspector reflow check measures every wrapping button on its
+  own, including the six Timeline paging buttons, the Replay review's footer and **Recover
+  script** with its review, and holds each one whose label fits to the build before within
+  0.5 px. No upgrade action is needed.
+
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
   still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations

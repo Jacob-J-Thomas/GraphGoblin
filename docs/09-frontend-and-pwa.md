@@ -358,6 +358,8 @@ remains the named, focusable exact JSON view.
   its own in a label (a 64-character node ID) breaks anywhere; a label that fits is the same
   one-line button. A dialog's footer is the row of its actions, so the Replay, script recovery and
   delete-ready reviews wrap theirs onto further rows inside the dialog.
+  The shared `Button` offers this as its boolean `wrap` prop (#668), which these buttons and
+  `JsonSchemaForm`'s submit button use; a button without it keeps its one-line label and ellipsis.
 - **Selected event and execution context.** Their titles, disclosure labels and values wrap
   anywhere, so a 16-digit sequence ("Exact recorded event #123456789012345", "Thread at event
   123456789012345") or a narrow disclosure stays inside its column.
@@ -378,7 +380,10 @@ for input with and without an input schema (every box inside its card), the New 
 longest type, native copy of the ID, the menu, the Replay review, the mark and withdraw
 delete-ready reviews (both actions inside the dialog and reached by real clicks), a missing
 session's **Start fresh session** with a 64-character node ID, the Tab order and Timeline keys,
-and the
+every wrapping button on its own (#668: the Timeline's six paging buttons, the Replay review's
+footer, **Recover script** and its review on a real uncertain-script run, and a short **Start
+fresh session**, each present with a box that is not empty and, wherever its label fits on one
+line in either build, held to the build before within 0.5 px in every cell), and the
 shared header on Chat, Loops, the editor, Runs, Events, Settings and the inspector, comparing each
 layout intended to be unchanged with the build before the change within 0.5 px.
 
