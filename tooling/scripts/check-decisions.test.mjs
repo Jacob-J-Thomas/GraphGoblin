@@ -1,8 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 import { checkDecisionsIndex } from './check-decisions.mjs';
 
@@ -39,7 +48,12 @@ function fixture() {
 }
 
 function runCli(root, ...args) {
-  return spawnSync(process.execPath, [checker, '--root', root, ...args], {
+  return runCliAt(checker, root, repository, ...args);
+}
+
+function runCliAt(script, root, cwd, ...args) {
+  return spawnSync(process.execPath, [script, '--root', root, ...args], {
+    cwd,
     encoding: 'utf8',
     timeout: 30_000,
     windowsHide: true,
@@ -66,12 +80,11 @@ describe('ADR index completeness check', () => {
     writeFileSync(
       indexPath,
       original
-        .replace('| [0038](ADR-0038-fixture-decided.md) | Fixture decided | Decided |\n', '')
         .replace('| [0013](ADR-0013-fixture-draft.md)', '| [0001](ADR-0001-fixture-accepted.md)'),
     );
     const cli = runCli(root);
     expect(cli.status).toBe(1);
-    expect(cli.stderr).toContain('not indexed: ADR-0038-fixture-decided.md');
+    expect(cli.stderr).toContain('not indexed: ADR-0013-fixture-draft.md');
   });
 
   test('discovers and accepts a newly added ADR only after its index row is added', () => {
@@ -163,9 +176,68 @@ describe('ADR index completeness check', () => {
       timeout: 30_000,
       windowsHide: true,
     });
+    const adrCount = readdirSync(join(repository, 'docs', 'decisions'), { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /^ADR-.*\.md$/.test(entry.name))
+      .length;
+    expect(adrCount).toBeGreaterThan(0);
     expect(cli.status).toBe(0);
-    expect(cli.stdout).toContain('87 ADRs indexed');
+    expect(cli.stdout).toContain(`${adrCount} ADRs indexed`);
   });
+
+  test(
+    'runs valid and invalid CLI fixtures directly and through a checkout alias, while imports stay inert',
+    () => {
+      const complete = fixture();
+      const incomplete = fixture();
+      writeFileSync(
+        join(incomplete.directory, 'README.md'),
+        incomplete.index.replace(
+          '| [0038](ADR-0038-fixture-decided.md) | Fixture decided | Decided |\n',
+          '',
+        ),
+      );
+
+      const directComplete = runCliAt(checker, complete.root, repository);
+      const directIncomplete = runCliAt(checker, incomplete.root, repository);
+      expect(directComplete.status).toBe(0);
+      expect(directComplete.stdout).toContain('3 ADRs indexed');
+      expect(directIncomplete.status).toBe(1);
+      expect(directIncomplete.stderr).toContain('not indexed: ADR-0038-fixture-decided.md');
+
+      const scratch = mkdtempSync(join(tmpdir(), 'graphgoblin-decisions-alias-'));
+      const alias = join(scratch, 'checkout alias');
+      let linked = false;
+      try {
+        symlinkSync(repository, alias, process.platform === 'win32' ? 'junction' : 'dir');
+        linked = true;
+        const aliasedChecker = join(alias, 'tooling', 'scripts', 'check-decisions.mjs');
+        const aliasedComplete = runCliAt(aliasedChecker, complete.root, alias);
+        const aliasedIncomplete = runCliAt(aliasedChecker, incomplete.root, alias);
+        expect(aliasedComplete.status).toBe(0);
+        expect(aliasedComplete.stdout).toContain('3 ADRs indexed');
+        expect(aliasedIncomplete.status).toBe(1);
+        expect(aliasedIncomplete.stderr).toContain('not indexed: ADR-0038-fixture-decided.md');
+
+        const imported = spawnSync(
+          process.execPath,
+          [
+            '--input-type=module',
+            '--eval',
+            `await import(${JSON.stringify(pathToFileURL(aliasedChecker).href)});`,
+            '--',
+            '--unexpected',
+          ],
+          { cwd: alias, encoding: 'utf8', timeout: 30_000, windowsHide: true },
+        );
+        expect(imported.status).toBe(0);
+        expect(imported.stdout).toBe('');
+        expect(imported.stderr).toBe('');
+      } finally {
+        if (linked) unlinkSync(alias);
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+  );
 
   test('wires the public check into the local aggregate and required Repository checks job', () => {
     const packageJson = JSON.parse(readFileSync(join(repository, 'package.json'), 'utf8'));
