@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readinessFailure } from '@graphgoblin/domain';
-import { describe, expect, it, type TestContext } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createCodexAdapters } from './adapters.js';
 import { CodexHarness } from './harness.js';
 import { controlLiveAdapters, LIVE_FIXTURE_PREFIX } from './fixtures/live-collection-setup.js';
@@ -253,7 +253,13 @@ async function waitForOperationOrAbort<T>(operation: Promise<T>, signal: AbortSi
   signal.throwIfAborted();
   let onAbort!: () => void;
   const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason);
+    onAbort = () => {
+      try {
+        signal.throwIfAborted();
+      } catch (reason) {
+        reject(reason instanceof Error ? reason : new Error('Operation aborted'));
+      }
+    };
     signal.addEventListener('abort', onAbort, { once: true });
   });
   try {
@@ -269,7 +275,8 @@ async function cancelCollectionAt(
   operations: CollectionOperations = collectionOperations,
   harnessOperations: CollectionHarnessOperations = collectionHarnessOperations,
 ): Promise<void> {
-  type BodyOutcome = { status: 'fulfilled'; value: Collected } | { status: 'rejected'; reason: unknown };
+  type BodyOutcome =
+    { status: 'fulfilled'; value: Collected } | { status: 'rejected'; reason: unknown };
 
   const gate = deferred();
   const reached = deferred();
@@ -508,112 +515,107 @@ describe('Codex live collection cancellation ownership (#663)', () => {
     expect({ allocations, spawns, removals }).toEqual({ allocations: 0, spawns: 0, removals: 0 });
   });
 
-  it(
-    'joins the cancellation helper while its initial sentinel write is still pending',
-    async (testContext) => {
-      type HelperOutcome = { status: 'fulfilled' } | { status: 'rejected'; reason: unknown };
+  it('joins the cancellation helper while its initial sentinel write is still pending', async (testContext) => {
+    type HelperOutcome = { status: 'fulfilled' } | { status: 'rejected'; reason: unknown };
 
-      const lifecycle = controlledContext();
-      const writeEntered = deferred();
-      const releaseWrite = deferred();
-      let ownerDirectory: string | undefined;
-      let removeCount = 0;
-      let innerAllocations = 0;
-      let childStarts = 0;
-      let finishTask: Promise<void> | undefined;
-      let helperOutcome: Promise<HelperOutcome> | undefined;
-      let cleanup: Promise<void> | undefined;
+    const lifecycle = controlledContext();
+    const writeEntered = deferred();
+    const releaseWrite = deferred();
+    let ownerDirectory: string | undefined;
+    let removeCount = 0;
+    let innerAllocations = 0;
+    let childStarts = 0;
+    let finishTask: Promise<void> | undefined;
+    let cleanup: Promise<void> | undefined;
 
-      testContext.onTestFinished(() => {
-        cleanup ??= (async () => {
-          releaseWrite.resolve(undefined);
-          lifecycle.abort();
-          if (lifecycle.isRegistered()) finishTask ??= lifecycle.finish();
-          await Promise.allSettled([helperOutcome, finishTask]);
-          if (ownerDirectory !== undefined) {
-            await rm(ownerDirectory, { recursive: true, force: true, maxRetries: 10 });
-          }
-        })();
-        return cleanup;
-      });
+    testContext.onTestFinished(() => {
+      cleanup ??= (async () => {
+        releaseWrite.resolve(undefined);
+        lifecycle.abort();
+        if (lifecycle.isRegistered()) finishTask ??= lifecycle.finish();
+        await Promise.allSettled([finishTask]);
+        if (ownerDirectory !== undefined) {
+          await rm(ownerDirectory, { recursive: true, force: true, maxRetries: 10 });
+        }
+      })();
+      return cleanup;
+    });
 
-      const helperOperations: CollectionHarnessOperations = {
-        mkdtemp: async (prefix) => {
-          const root = await mkdtemp(prefix);
-          ownerDirectory = root;
-          return root;
-        },
-        writeSentinel: async (path, contents) => {
-          await writeFile(path, contents);
-          writeEntered.resolve(undefined);
-          await releaseWrite.promise;
-        },
-        removeRoot: async (path) => {
-          removeCount += 1;
-          await rm(path, { recursive: true, force: true, maxRetries: 10 });
-        },
-      };
-      const innerOperations: CollectionOperations = {
-        ...collectionOperations,
-        mkdtemp: (prefix) => {
-          innerAllocations += 1;
-          return collectionOperations.mkdtemp(prefix);
-        },
-        startChild: (launch) => {
-          childStarts += 1;
-          return collectionOperations.startChild(launch);
-        },
-      };
+    const helperOperations: CollectionHarnessOperations = {
+      mkdtemp: async (prefix) => {
+        const root = await mkdtemp(prefix);
+        ownerDirectory = root;
+        return root;
+      },
+      writeSentinel: async (path, contents) => {
+        await writeFile(path, contents);
+        writeEntered.resolve(undefined);
+        await releaseWrite.promise;
+      },
+      removeRoot: async (path) => {
+        removeCount += 1;
+        await rm(path, { recursive: true, force: true, maxRetries: 10 });
+      },
+    };
+    const innerOperations: CollectionOperations = {
+      ...collectionOperations,
+      mkdtemp: (prefix) => {
+        innerAllocations += 1;
+        return collectionOperations.mkdtemp(prefix);
+      },
+      startChild: (launch) => {
+        childStarts += 1;
+        return collectionOperations.startChild(launch);
+      },
+    };
 
-      const helper = cancelCollectionAt(
-        'mkdtemp',
-        lifecycle.context,
-        innerOperations,
-        helperOperations,
-      );
-      const helperResult = helper.then(
-        () => ({ status: 'fulfilled' }),
-        (reason: unknown) => ({ status: 'rejected', reason }),
-      );
-      helperOutcome = helperResult;
+    const helper = cancelCollectionAt(
+      'mkdtemp',
+      lifecycle.context,
+      innerOperations,
+      helperOperations,
+    );
+    const helperResult: Promise<HelperOutcome> = helper.then(
+      () => ({ status: 'fulfilled' as const }),
+      (reason: unknown) => ({ status: 'rejected' as const, reason }),
+    );
 
-      await Promise.race([
-        writeEntered.promise,
-        helperResult.then(() => {
-          throw new Error('cancellation helper settled before its sentinel write completed');
-        }),
-      ]);
-      expect(ownerDirectory).toBeDefined();
-      if (ownerDirectory === undefined) throw new Error('cancellation helper root was not created');
-      const ownerRoot = ownerDirectory;
-      lifecycle.abort();
-      let finishSettled = false;
-      const finish = lifecycle.finish().then(() => {
-        finishSettled = true;
-      });
-      finishTask = finish;
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(removeCount).toBe(0);
-      expect(finishSettled).toBe(false);
-      await expect(
-        readFile(join(ownerRoot, 'unrelated-sibling.txt'), 'utf8'),
-      ).resolves.toBe('preserve this sibling');
+    await Promise.race([
+      writeEntered.promise,
+      helperResult.then(() => {
+        throw new Error('cancellation helper settled before its sentinel write completed');
+      }),
+    ]);
+    expect(ownerDirectory).toBeDefined();
+    if (ownerDirectory === undefined) throw new Error('cancellation helper root was not created');
+    const ownerRoot = ownerDirectory;
+    lifecycle.abort();
+    let finishSettled = false;
+    const finish = lifecycle.finish().then(() => {
+      finishSettled = true;
+    });
+    finishTask = finish;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(removeCount).toBe(0);
+    expect(finishSettled).toBe(false);
+    await expect(readFile(join(ownerRoot, 'unrelated-sibling.txt'), 'utf8')).resolves.toBe(
+      'preserve this sibling',
+    );
 
-      releaseWrite.resolve(undefined);
-      const outcome = await helperResult;
-      expect(outcome.status).toBe('rejected');
-      if (outcome.status === 'rejected') {
-        expect(outcome.reason).toMatchObject({ name: 'AbortError' });
-      }
-      await finish;
-      expect({ removeCount, innerAllocations, childStarts }).toEqual({
-        removeCount: 1,
-        innerAllocations: 0,
-        childStarts: 0,
-      });
-      await expect(readdir(ownerRoot)).rejects.toMatchObject({ code: 'ENOENT' });
-    },
-  );
+    releaseWrite.resolve(undefined);
+    const outcome = await helperResult;
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status === 'rejected') {
+      expect(outcome.reason).toMatchObject({ name: 'AbortError' });
+    }
+    await finish;
+    expect({ removeCount, innerAllocations, childStarts }).toEqual({
+      removeCount: 1,
+      innerAllocations: 0,
+      childStarts: 0,
+    });
+    await expect(readdir(ownerRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 
   it.for(['mkdtemp', 'mkdir', 'close', 'report', 'record', 'readdir'] as const)(
     'joins the full fixture lifetime when cancellation lands during %s',
