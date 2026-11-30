@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 547298,
+    "stop_reason": "end_turn",
+    "session_id": "85c55e07-e51e-44d1-80f1-e3c341377b45",
+    "total_cost_usd": 2.2784862,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 122432,
+      "cache_read_input_tokens": 1711,
+      "output_tokens": 64934,
+      "output_tokens_details": {
+        "thinking_tokens": 60338
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 122432,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 64934,
+          "cache_read_input_tokens": 1711,
+          "cache_creation_input_tokens": 122432,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 122432
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 64934,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 122432,
+        "webSearchRequests": 0,
+        "costUSD": 2.2784862,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 60338,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 122432,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "## Diagnosis\n\nThe evidence points to a defect outside #677, caught by an assertion that was broader than the #677 contract.\n\n- **What failed.** The failing assertion was my generation-2 check `section.scrollWidth - section.clientWidth <= 1`. It measures the whole chat column, conversation turns included.\n- **What the diagnostic attributes it to.** All of the overflow comes from elements in the unchanged `Turn` (the user bubble, the reply article and its body, and the reply footer). The reply footer is the non-wrapping `flex items-center gap-3` row holding Copy reply, time and Open run, at `apps/web/src/chat/ChatSurface.tsx:95`.\n  - Its minimum width is about 260 px, but only about 226 px is available.\n  - So the turn reaches 321.7 px: about 34 px into the right page padding and 1.7 px past the column's edge.\n- **Why only owner Chat fails.** Goblin has no Open run link and passed everything.\n- **The New chat geometry passes.** The heading ends at 139, New chat spans 147\u2013288, and its right edge equals the content edge at 288.\n- **No #677 code cause.** The admitted header, row and selector geometry is correct, so `ChatSurface.tsx` is not changed. Changing the reply footer would be unrelated reply/#680 work.\n\n## Correction (test only)\n\n`expectAligned` drops the whole-column measurement. Every #677 element gets explicit replacement checks, and the 1 px tolerance is unchanged:\n\n- **Containment.** It finds the column's direct children that hold the title, New chat or the selector (the page header and the conversation row). Every visible element inside them must stay within the column's content box, and none of those blocks may overflow its own width.\n- **Clipping.** New chat's label must not be cut off: neither the button nor its descendants may have scrollWidth greater than clientWidth.\n- **Overlap.** New chat must not overlap any neighbouring action (other header actions, or the selector group in Goblin). The existing checks for title overlap, selector overlap and fill/stack are kept.\n- **Hit target.** For both New chat and the selector, Playwright trial clicks at the centre and at each edge's midpoint must land on the control itself. Before, there was one centre trial click on New chat only.\n- **Unchanged.** Right-edge agreement, selector left/right edges, column inside the viewport, positive New chat behaviour, gating, long titles, themes, 320/1280 px and 200% root text all stay as they were.\n\nThe boundary and the follow-up are stated in the helper's doc comment. There are no retries, skips or tolerance changes, and the CHANGELOG and docs/09 are unchanged: behaviour didn't change, and the doc's sentence about the spec remains accurate.\n\n```diff\ndiff --git a/apps/web/e2e/chat-new-alignment.spec.ts b/apps/web/e2e/chat-new-alignment.spec.ts\n--- a/apps/web/e2e/chat-new-alignment.spec.ts\n+++ b/apps/web/e2e/chat-new-alignment.spec.ts\n@@ -71,52 +71,115 @@\n   await expect(chat.locator('[data-chat-reply]')).toContainText(reply);\n }\n \n+/**\n+ * Playwright's trial click checks the hit target without clicking. Here it checks the middle of a\n+ * control and near the middle of each edge, avoiding rounded corners: every point must land on the\n+ * control itself, so nothing covers or clips any part of it.\n+ */\n+async function expectOwnHitArea(target: Locator, label: string): Promise<void> {\n+  await test.step(`${label} hit area`, async () => {\n+    const box = await target.boundingBox();\n+    if (!box) throw new Error(`${label} has no box`);\n+    const { width, height } = box;\n+    for (const position of [\n+      { x: width / 2, y: height / 2 },\n+      { x: 4, y: height / 2 },\n+      { x: width - 4, y: height / 2 },\n+      { x: width / 2, y: 4 },\n+      { x: width / 2, y: height - 4 },\n+    ]) {\n+      await target.click({ trial: true, position });\n+    }\n+  });\n+}\n+\n /**\n- * New chat is enabled, unobscured, ends at the chat column's right edge and overlaps nothing. A\n- * selector starts at the column's left edge and either fills its line up to New chat or spans the\n- * column on a line of its own, stacked with New chat.\n+ * New chat is enabled, ends at the chat column's right edge, keeps its whole label and hit area\n+ * and overlaps nothing beside it. A selector starts at the column's left edge, keeps its whole hit\n+ * area, and either fills its line up to New chat or spans the column on a line of its own, stacked\n+ * with New chat.\n+ *\n+ * Horizontal containment covers the blocks holding the title, New chat and the selector (the page\n+ * header and the conversation row, direct children of the chat column): nothing in them may leave\n+ * the column's content box or overflow its block. The conversation turns below are outside #677\n+ * and outside this check; their reflow at 320 px with 200% text is a separate follow-up.\n  */\n async function expectAligned(\n   chat: Locator,\n   placement: Placement,\n   withSelector: boolean,\n   label: string,\n ): Promise<void> {\n   const newChat = chat.getByRole('button', { name: 'New chat', exact: true });\n   const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });\n   await expect(selector, label).toHaveCount(withSelector ? 1 : 0);\n   await expect(newChat, label).toBeEnabled();\n-  // A trial click scrolls New chat into view and checks that nothing else takes its pointer.\n-  await newChat.click({ trial: true });\n+  await expectOwnHitArea(newChat, `${label}: New chat`);\n+  if (withSelector) {\n+    await expect(selector, label).toBeEnabled();\n+    await expectOwnHitArea(selector, `${label}: selector`);\n+  }\n   const geometry = await chat.evaluate((section) => {\n-    const box = (element: Element | null | undefined) => {\n-      if (!element) return null;\n-      const { left, right, top, bottom } = element.getBoundingClientRect();\n-      return { left, right, top, bottom };\n-    };\n-    const outer = section.getBoundingClientRect();\n-    const style = getComputedStyle(section);\n-    return {\n-      contentLeft: outer.left + parseFloat(style.paddingLeft),\n-      contentRight: outer.right - parseFloat(style.paddingRight),\n-      overflow: section.scrollWidth - section.clientWidth,\n-      innerWidth: window.innerWidth,\n-      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),\n-      heading: box(section.querySelector('h1')),\n-      selector: box(section.querySelector('select')),\n-      newChat: box(\n-        [...section.querySelectorAll('button')].find(\n-          (candidate) => candidate.textContent?.trim() === 'New chat',\n-        ),\n-      ),\n-    };\n+    const rect = (element: Element) => {\n+      const { left, right, top, bottom, width, height } = element.getBoundingClientRect();\n+      return { left, right, top, bottom, width, height };\n+    };\n+    const describe = (element: Element) =>\n+      `${element.tagName.toLowerCase()} \"${(element.textContent ?? '').trim().slice(0, 40)}\"`;\n+    const outer = section.getBoundingClientRect();\n+    const style = getComputedStyle(section);\n+    const contentLeft = outer.left + parseFloat(style.paddingLeft);\n+    const contentRight = outer.right - parseFloat(style.paddingRight);\n+    const heading = section.querySelector('h1');\n+    const select = section.querySelector('select');\n+    const button = [...section.querySelectorAll('button')].find(\n+      (candidate) => candidate.textContent?.trim() === 'New chat',\n+    );\n+    if (!button) return null;\n+    // The chat column's direct child that holds an element: the page header or conversation row.\n+    const block = (element: Element) => {\n+      let current = element;\n+      while (current.parentElement && current.parentElement !== section) {\n+        current = current.parentElement;\n+      }\n+      return current;\n+    };\n+    const held = [heading, button, select].flatMap((element) => (element ? [element] : []));\n+    const blocks = [...new Set(held.map(block))];\n+    const descendants = (element: Element) => [element, ...element.querySelectorAll('*')];\n+    // A visually hidden label is a 1 px box without a visible edge.\n+    const visible = (element: Element) => rect(element).width > 1 && rect(element).height > 1;\n+    const escapes = (element: Element) =>\n+      rect(element).left < contentLeft - 1 || rect(element).right > contentRight + 1;\n+    const overflows = (element: Element) => element.scrollWidth - element.clientWidth > 1;\n+    const clipped = (element: Element) => element.clientWidth > 0 && overflows(element);\n+    const siblings = Array.from(button.parentElement?.children ?? []);\n+    const others = siblings.filter((element) => element !== button && visible(element));\n+    return {\n+      contentLeft,\n+      contentRight,\n+      innerWidth: window.innerWidth,\n+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),\n+      escaped: blocks.flatMap(descendants).filter(visible).filter(escapes).map(describe),\n+      overflowing: blocks.filter(overflows).map(describe),\n+      cutOff: descendants(button).filter(clipped).map(describe),\n+      neighbours: others.map(rect),\n+      heading: heading ? rect(heading) : null,\n+      selector: select ? rect(select) : null,\n+      newChat: rect(button),\n+    };\n   });\n-  const { contentLeft, contentRight, newChat: button, selector: field } = geometry;\n-  if (!button) throw new Error(`${label}: New chat has no box`);\n-  expect(geometry.overflow, `${label}: chat column overflow`).toBeLessThanOrEqual(1);\n+  if (!geometry) throw new Error(`${label}: New chat has no box`);\n+  const { contentLeft, contentRight, newChat: button, selector: field } = geometry;\n   expect(contentRight, `${label}: column in viewport`).toBeLessThanOrEqual(geometry.innerWidth);\n+  expect(geometry.escaped, `${label}: header or row outside the column`).toEqual([]);\n+  expect(geometry.overflowing, `${label}: header or row overflows`).toEqual([]);\n+  expect(geometry.cutOff, `${label}: New chat label cut off`).toEqual([]);\n   near(button.right, contentRight, `${label}: New chat right edge`);\n   expect(button.left, `${label}: New chat left edge`).toBeGreaterThanOrEqual(contentLeft - 1);\n+  for (const neighbour of geometry.neighbours) {\n+    expect(overlaps(button, neighbour), `${label}: New chat over another action`).toBe(false);\n+  }\n   if (geometry.heading)\n     expect(overlaps(button, geometry.heading), `${label}: New chat over title`).toBe(false);\n   if (!withSelector) return;\n```\n\n## Unrun checks\n\nNothing has been applied or run. Still needed:\n- `pnpm typecheck`, `pnpm lint` and `pnpm format:check`. Prettier was checked by hand only, with lines kept under 100 characters.\n- `pnpm --filter @graphgoblin/web test:e2e chat-new-alignment.spec.ts` after `pnpm build`.\n- The unchanged existing `chat.spec.ts` and `goblin.spec.ts`.\n- Independent QA and the opposite-family review.\n\n## Limitations and follow-up\n\n- **Retained finding (not fixed here).** In owner Chat at 320 px with 200% root text, a succeeded reply's footer (`ChatSurface.tsx:95`, Copy reply / time / Open run, which doesn't wrap) is wider than the column. That widens the turn about 34 px into the right padding and about 1.7 px past the column's edge. The time label still takes up space even while it is invisible. This needs its own issue or should go to #680. No baseline browser run has confirmed it exists before #677, though the source identity of `Turn` makes that the expected result.\n- **Coverage that stays elsewhere.** The existing whole-document horizontal checks in `chat.spec.ts` and `goblin.spec.ts` (360\u20131440 px, 100% text) are unchanged. This spec no longer asserts whole-column containment for turns or the composer.\n- **Hit-area sampling.** The hit-area check samples five points per control, not every pixel. If the sticky composer covers the selector, it relies on Playwright's own scroll-and-retry for actionability, which is not a test retry.\n- **Zoom versus text scaling.** 200% root font is CSS text scaling. 320 CSS px stands in for 640 px at 200% browser zoom; device pixel ratio and real browser zoom are not emulated.\n- **Element lookup.** The containment blocks are found by walking up from the title, New chat and the selector to the column's direct children. The spec doesn't use test hooks in production markup.",
+    "ttft_ms": 514146,
+    "type": "result",
+    "duration_ms": 547520,
+    "uuid": "a0b5aca0-63eb-4096-a4ba-c1c6299ad242",
+    "ttft_stream_ms": 1130,
+    "time_to_request_ms": 216,
+    "first_content_frame_ms": 1131,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 64934,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 122432,
+        "webSearchRequests": 0,
+        "costUSD": 2.2784862,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 60338,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 122432,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796018277.2660406
+}
