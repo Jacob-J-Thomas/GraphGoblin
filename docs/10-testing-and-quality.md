@@ -12,6 +12,19 @@ before native installer and gateway acceptance. Hosted execution verifies the co
 inventory and enforces both native thresholds. The existing TypeScript/JavaScript V8 thresholds
 remain unchanged.
 
+## Codex live-suite fixture ownership (#663)
+
+`packages/adapter-codex/src/live-collection.test.ts` registers its finish hook before allocating
+the fixture root. The hook joins the complete asynchronous collection body before removing that
+root, including a late root or directory result, the controlled Vitest child's confirmed close,
+and report, record and temporary-directory reads. The body checks cancellation after each awaited
+phase and before starting the child. Deterministic tests hold each of those six boundaries, cancel
+the fixture and start teardown while work is pending, then release the operation and verify that
+no child or fixture root survives and an unrelated sibling remains intact. The child-close case
+uses a real test-owned Node process. The existing child-Vitest checks still cover disabled and
+enabled suites, both preflight outcomes, fixture reporting, and turn refusal through the controlled
+adapter setup; they make no provider request.
+
 The presentation tests use an injected clock, engine, opener and surface. Five offscreen
 window tests require an available Quartz session; report their actual skips separately.
 They do not establish Finder/Dock routing, real keyboard focus, VoiceOver or default-browser
