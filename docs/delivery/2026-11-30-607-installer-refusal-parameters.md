@@ -23,17 +23,20 @@ The implementation checkout is `G:\ggq\gg-607\GraphGoblin`, branch `codex/607-in
 
 The admitted target was main at the supplied baseline `6bcd978bfe39a28f8c4c089d694ea9e2c2985883`. The coordinator refreshed the target to signed main `55a5eea201fa51b26af2a17bdb136fbb7546000e`, fetched from `origin`; that commit has parents `6bcd978bfe39a28f8c4c089d694ea9e2c2985883` and `82d03e5e33c17c9c4050f678debfcbbca2967f87`. The coordinator's GitHub signature verification remains authoritative: local `git verify-commit` sees signature metadata but cannot check it because this host lacks the public key.
 
-Before integration, the local candidate was `4f67781312e3343cdbbf817604fe5bd8b48a07b1`. Compared with the original base, its two changed paths do not overlap the 41 paths changed by incoming main. No substantive overlap was found, so the exact incoming main commit can be mechanically merged. The ownership-critical blobs checked before merge are:
+Before integration, the local candidate was `4f67781312e3343cdbbf817604fe5bd8b48a07b1`. Compared with the original base, its two changed paths did not overlap the 41 paths changed by incoming main. The exact incoming main was mechanically merged without conflicts by the `ort` strategy in merge commit `249c701f109d1f03ab6a543a7d5bd407dffdddf6`. The incoming main commit is an ancestor of that merge. The tree delta from incoming main to the merge contains only the new #607 ledger and the maintained acceptance-suite change; no incoming main path was changed or dropped.
 
-| Role | Path | Original base blob | Local candidate blob | Incoming main blob |
-| --- | --- | --- | --- | --- |
-| Installer behavior source | `scripts/install-windows-launcher.ps1` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` |
-| Maintained acceptance suite | `tooling/scripts/windows-launcher.acceptance.mjs` | `adfc30537775dfe66f42db96b2431771022d3cfb` | `3e72e54dc1e4349fe48b7482eb2277457aa9ef9f` | `adfc30537775dfe66f42db96b2431771022d3cfb` |
-| Public command configuration | `package.json` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` |
-| Windows CI configuration | `.github/workflows/ci.yml` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` |
-| Tooling package configuration | `tooling/package.json` | `64016bae3f152aca20291c64eb2f8773cde0c739` | `64016bae3f152aca20291c64eb2f8773cde0c739` | `64016bae3f152aca20291c64eb2f8773cde0c739` |
+| Role | Path | Original base blob | Source commit blob | Incoming main blob | Integrated merge blob |
+| --- | --- | --- | --- | --- | --- |
+| Installer behavior source | `scripts/install-windows-launcher.ps1` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` | `872e615000e6d73d1bcdcfa4b67de5c7ff936184` |
+| Maintained acceptance suite | `tooling/scripts/windows-launcher.acceptance.mjs` | `adfc30537775dfe66f42db96b2431771022d3cfb` | `3e72e54dc1e4349fe48b7482eb2277457aa9ef9f` | `adfc30537775dfe66f42db96b2431771022d3cfb` | `3e72e54dc1e4349fe48b7482eb2277457aa9ef9f` |
+| Public command configuration | `package.json` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` | `79fa95be5cd6f8f626cf985293d51b2efbf29947` |
+| Windows CI configuration | `.github/workflows/ci.yml` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` | `439abc1370d99aa95ad2529b4cceed0f6b5738a5` |
+| Tooling package configuration | `tooling/package.json` | `64016bae3f152aca20291c64eb2f8773cde0c739` | `64016bae3f152aca20291c64eb2f8773cde0c739` | `64016bae3f152aca20291c64eb2f8773cde0c739` | `64016bae3f152aca20291c64eb2f8773cde0c739` |
+| Workspace configuration | `pnpm-workspace.yaml` | `a784037224ca4e00da67ae6e9163555dd1eb2d6a` | `a784037224ca4e00da67ae6e9163555dd1eb2d6a` | `a784037224ca4e00da67ae6e9163555dd1eb2d6a` | `a784037224ca4e00da67ae6e9163555dd1eb2d6a` |
+| Frozen dependency graph | `pnpm-lock.yaml` | `f25cd1e82968da69102ec9f809f493869302982e` | `f25cd1e82968da69102ec9f809f493869302982e` | `f25cd1e82968da69102ec9f809f493869302982e` | `f25cd1e82968da69102ec9f809f493869302982e` |
+| Package-manager configuration | `.npmrc` | `4c2f52b3be71c9fc6c2d21cb8e25c26d151b8678` | `4c2f52b3be71c9fc6c2d21cb8e25c26d151b8678` | `4c2f52b3be71c9fc6c2d21cb8e25c26d151b8678` | `4c2f52b3be71c9fc6c2d21cb8e25c26d151b8678` |
 
-The incoming changes remain untouched by author edits. After merge, verify the exact incoming commit is an ancestor and the acceptance-suite blob remains `3e72e54dc1e4349fe48b7482eb2277457aa9ef9f` before handing off.
+The incoming changes remain untouched by author edits. These post-merge blob IDs and the exact tree delta preserve the qualified #607 acceptance change and the complete incoming main tree.
 
 ## Bounded implementation
 
@@ -45,5 +48,16 @@ The two InstallDir cases use isolated fixture directories and `NoShortcuts` so t
 
 - Source implementation commit: `5e0d09fd2efaf1356ce88051bf49b2708479ce0d`. The ledger checkpoint is a later local commit; capture the branch's current HEAD before candidate-bound gates.
 - Source inspection and `git diff --check` completed. No tests, build, install, native probe, browser action, or owner-environment change was performed under the source-only admission.
-- Native Windows venue is now reported available by the coordinator. No validation will run until the coordinator confirms this exact bounded command plan: prepend the pre-existing project Node 22.23.4 runtime to `PATH` for the whole PowerShell session; run `node --version` to record the runtime; then, if the checkout's existing dependencies are present, run the CI-equivalent `pnpm.cmd build` followed by `pnpm.cmd test:windows-launcher`. Do not install dependencies or change global/runtime settings. If existing dependencies or required native fixtures are absent, stop and report the setup blocker rather than installing or changing permissions. Preserve child output, version data, fixture identities, stage observations and raw failure evidence. Keep independent QA execution separate and bind it to the exact candidate and target using the frozen plan.
+- The coordinator reports that the native Windows venue is available, but execution awaits approval of this exact plan. The pre-existing project Node 22.23.4 runtime directory and `node.exe` are present; this checkout has no `node_modules` or built `apps/windows-launcher/dist/GraphGoblin.exe`. `pnpm.cmd` resolves to `C:\nvm4w\nodejs\pnpm.cmd`, but it has not been run. After approval, select the project Node runtime only for the PowerShell session, use a branch-local pnpm store, install from the frozen lockfile, build, then run the repository's public Windows launcher test command:
+
+  ```powershell
+  Set-Location 'G:\ggq\gg-607\GraphGoblin'
+  $env:PATH = 'C:\Users\98jak\.claude\codex-runs\GraphGoblin\runtime\node-v22.23.4-win-x64;' + $env:PATH
+  node --version
+  pnpm.cmd install --frozen-lockfile --store-dir 'G:\ggq\gg-607\GraphGoblin\.tmp\pnpm-store'
+  pnpm.cmd build
+  pnpm.cmd test:windows-launcher
+  ```
+
+  This requires coordinator approval to populate only the isolated checkout's dependencies/build output. It makes no NVM or global runtime change. If the frozen install, symlink fixture setup, or any probe fails, retain the first evidence and stop; do not retry or alter permissions. Preserve child output, runtime version, fixture identities, stage observations and raw failure evidence. Independent QA remains separate and must bind to the exact candidate and target using the frozen plan.
 - Engineering delivery is pending author validation and required gates. Formal review, independent candidate QA, final Astra MAX audit, current-head/current-target CI, signed merge, owner acceptance, installation, and deployment remain pending. The three-scan PR cap remains in force; no scan or PR has been created by this author work.
