@@ -1,0 +1,37 @@
+# #619 unchanged browser failure — bounded diagnosis
+
+**The local opening discrepancy is pre-existing; a #619-introduced cause for the hosted crossing failure is not established.** The original CI remains failed. No assertion, product code, issue state or formal-review result was changed.
+
+| Observation | Result | Exact limit |
+|---|---|---|
+| CI 46331382627 / job 141561759593, attempt 1 | 540 passed, one declared skip, one failure, zero retries. The 320×800 dark crossing stage reports Clamp / coversHandle=true. | Opening passed Below; failure is the later line883 assertion. |
+| One unchanged focused case, head 4ebbc46f | Failed opening: expected Below, observed Above; 63/63 Remove probes, no overflow/covered handle. | Windows/Edge; crossing never reached. |
+| One unchanged focused case, base 1e5d7151 | Same opening failure and byte-identical public geometry. | Same 28 compiled web files reused because web source tree is identical; API uses each checkout's development source. No full fresh base build. |
+
+The whole `apps/web` tree is `8b89bb7717780436dfaf2fcee72e167b523f95ae` at base, QA head, original CI branch head 809b2e62 and published ba95de84. Lockfile, root package, CI workflow, original spec, e2e server and OrthogonalEdge blobs also match. The original CI trace embeds a spec byte-identical to base (SHA256 `befd63536a4a043f0a718fad3d3a09d7985123593e5462d488bc2566e6185b70`). CI checked merge 55e094df; the hosted venue is Linux/Edge/Playwright 1.63.0. Source identity is not a claim that a local Windows control is a Linux-hosted reproduction.
+
+## Exact existing overlap and preserved owner decision
+
+[#604 F2](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604) already documents the 320×800 manual lane through a card where Clamp coincides with Below and covers a Decision port/segment target. The owner settled that design; #604 is closed.
+
+Verbatim [owner comment 7233964909](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/604#issuecomment-7233964909):
+
+> Owner decision on 2026-11-27, during QA check E3: **keep the current rule**. The toolbar goes above the label when there's room, otherwise below it; no further fallback. That settles F2. F5 (the in-pane Controls panel overlap) stays a documented known limit; the refinement session decides whether anything else remains here.
+
+The CI crossing geometry puts the 216×72 row at (52,351.5), inside a pane (44,277.5)–(276,800), with label (130.25,333.5), no overflow, and all 63 Remove probes succeeding. Its above candidate cannot fit; Below has room but covers a target, so the unchanged implementation falls through to Clamp at that same location and reports covers=true. That is consistent with the previously accepted F2 limitation; the exact offending port/segment is not separately identified in retained geometry.
+
+The local head/base opening label is 52 px lower than the hosted opening, with viewport translateY 75.5 rather than 23.5. That makes Above fit under the preserved owner priority. Both local runs returned identical boxes, 63 hits and covers=false. The source or scheduling cause of that initial viewport difference is not isolated. [#479's retained historical push observation](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/479#issuecomment-7249065633) independently recorded the same earlier expected-Below/observed-Above failure before #619.
+
+## Tracking and next action
+
+Seven bounded all-state issue searches found no dedicated open assertion-discrepancy issue. #479 is closed but records the earlier CI observation; #604 is closed owner-settled design. #601 is Windows API WMI/history/libsql health, while #629 concerns disabled controls/focus and accidental clicks. Neither tracks this browser expectation. Searches and readbacks are retained; absence from these results is not an exhaustive repository-wide audit.
+
+Minimal disposition: root records a bounded **DEFER-ISSUE** for the unchanged browser-oracle/accepted-fallback discrepancy. Preserve owner comment and both kinds of failure; do not reopen product design, assign a UI repair, weaken an assertion or fold a test change into #619. Current-head/current-target green CI remains required; a later pass does not erase run46331382627. No further local repeat/full-suite run is supported by this packet.
+
+## Execution and cleanup
+
+Root explicitly released the browser window after #615 stopped. Exactly one head case and one clean detached-base control ran, one worker/zero retries, no timeout or oracle changes, no provider calls. Both exited 1; traces/logs/geometry remain in separate `head/` and `base/` folders. The first wrapper additionally hit a console Unicode-printing error after saving its full test log/receipt; that reporting error did not alter the underlying test exit1 or require another head execution.
+
+All observed owned child processes stopped. QA checkout is clean and restored to `4ebbc46fd859e8bb8cc892999d626c4a36280a50`. The browser window was released back to root. No owner browser/profile/store/ports, product files, test files or GitHub state were changed. Formal scans remain **0/3**.
+
+Inputs: original artifact SHA256 `77ac6ba580591ee841880bf07011ad650e884511d2e744db14ad7884d523c8f0`, extracted original screenshots/trace/geometry, issue479/604/601 readbacks, source blobs. `diagnosis.json` records exact facts, owner text, source binding, commands and gaps. `base-control-checkout-receipt.json`, head/base receipts, results.json and logs preserve actual execution. The manifest hashes retained evidence files without modifying them.

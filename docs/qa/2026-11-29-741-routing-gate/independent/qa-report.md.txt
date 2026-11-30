@@ -1,0 +1,48 @@
+# Independent behavior QA — GraphGoblin #741
+
+QA agent: `qa_741`, separate from implementer `implement_619`, opposite-family review, and final audit. This was bounded behavior QA, not a formal adversarial scan. No formal scan was consumed.
+
+Candidate behavior passed the bounded Windows/Edge checks at exact commit `94d18910804942932b5f1e97151818e3795b5226`, based on `1e5d71515c6c1b5456276fcba897bd0df3defec3`. All eight repository cases passed on their first attempt with one worker and zero retries. A separate observer had one preserved harness startup failure; after root explicitly authorized a scratch-only ESM loader correction, one distinct recovery execution completed its positive observations and artificial negative controls. The observer is not reported as a clean first-attempt run.
+
+## Authority and isolation
+
+The acceptance authority was live #741 and the exact #604 owner comments 7233964909 and 7234586821, preserved in `intake-snapshots.json`. Above remains preferred when it fits; otherwise Below/current Clamp. The accepted F2 overlap was tested separately; F5 mobile Controls overlap remains deferred. No product, visual, fallback or owner decision was reopened.
+
+The clean detached QA checkout was `G:\ggq\gg-741-qa\GraphGoblin`, cloned locally from the frozen candidate. The only candidate change from base is `apps/web/e2e/routing-toolbar.spec.ts`; the production `apps/web/src` tree matches base. Node `v22.23.4` was first on PATH for the entire execution shell. `pnpm.cmd install --frozen-lockfile` succeeded with 857 packages reused and zero downloads. `pnpm.cmd build --force` succeeded: 12/12 build tasks, zero cached. The 28-file built web inventory is SHA-256-bound in both execution receipts and remained identical through completion.
+
+The repository E2E harness served those built web assets using its disposable in-memory fake-harness API, loaded through the repository's standard source/development conditions. Edge was the installed `msedge` channel, version `158.0.4370.45`; Playwright was `1.63.0`. The observer used ephemeral loopback port 59320. No owner app, store, browser profile, port 4747/4748, provider inference, native microphone, Mac action, deployment or GitHub mutation was used.
+
+## Ordinary behavior evidence
+
+Command: `pnpm.cmd --filter @graphgoblin/web exec playwright test e2e/routing-toolbar.spec.ts --project=chromium --workers=1 --retries=0 --output=<packet>/focused/test-results --reporter=list,json`.
+
+Result: **8 passed, 0 failed, 0 skipped, 0 flaky**, one result per case, retry 0. The exact expanded argv, source/test/lock blobs, built inventory, logs and JSON are retained in `focused/`. Cases covered desktop light/dark Fit/pan/zoom/remove/Undo and keyboard Escape/focus, held Reset route presses, unavailable Remove with a shared id, coarse touch target/remove/Undo, 390 px light opening/Fit/remove/Undo, and both 320 px themes.
+
+The scratch observer independently used public loop-creation HTTP endpoints, DOM layout and hit testing, trusted mouse pans and keyboard selection. It imported no production placement function and no candidate test helper. It recorded 13 stages with screenshots and traces in `observer-module-loader-recovery-1/`:
+
+| Ordinary 320 px stage, both themes | Measured result |
+| --- | --- |
+| Natural opening | Above; label y354.5, row y304.5–336.5, 63/63 Remove hits; no reported or directly observed port/segment-centre overlap. |
+| Explicit room Above after a public pan | Above; label y359.5, row y309.5–341.5; 63/63 hits, pane containment and 18 px gap. |
+| Explicit insufficient room Above after a public pan | Below; label y314.5, row y332.5–364.5; 63/63 hits, pane containment and 18 px gap. |
+| Separate accepted F2 crossing fixture | Clamp coinciding with Below; label y339.5, row x52–268/y357.5–429.5 (216×72); 63/63 Remove hits, 8 px horizontal insets, no overflow, Above cannot fit. |
+
+For F2, child order was `Crosses a card`, `Reset route`, `Remove connection`, with Remove on the later wrapped line. Direct DOM hit tests identified the expected accepted overlap in both themes: `subject.accept` centre hit Reset route and `work.out` centre hit Crosses a card. These are observations of the explicit accepted F2 fixture, not new ordinary-case exceptions. Camera moves and the observer's probes sent zero draft writes. Four screenshots (Above, Below, light F2, dark F2) were visually inspected and agree with the measured boxes and wrapping.
+
+## Artificial controls and harness failure
+
+The following controls altered only the disposable page DOM and are not ordinary product behavior or product defects. The independent observer enforced the same strict 63-hit and 8 px inset requirements retained in the candidate tests; it did not invoke candidate assertion helpers.
+
+- A fixed magenta overlay over Remove reduced real hit probes from 63/63 to **0/63**. The strict hit assertion rejected it.
+- A temporary toolbar translation outside the pane produced left inset **-987.046875 px**. The strict containment assertion rejected it.
+- Removing the overlay and restoring the original inline style returned the same Below geometry and **63/63** hits. No draft was saved.
+
+The original observer command exited 1 before starting a server/browser: CommonJS `require` could not load the ESM-import-only contracts package (`ERR_PACKAGE_PATH_NOT_EXPORTED`). Its original script bytes, runner, log and receipt are preserved in `observer/`. Root explicitly authorized one scratch-loader correction and one distinct recovery execution. `observer-recovery-delta.md` records the exact change: dynamically import the same built public contracts entry by ESM file URL and use a distinct output label. There was no candidate, dependency, timeout, behavioral-oracle or scope change. The recovery completed with exit 0; this does not erase the first harness failure or convert it to a first-attempt pass.
+
+## Preserved failures, cleanup and limits
+
+`preserved-input-bindings.json` binds the original #619 hosted failure artifact (SHA-256 `77ac6ba580591ee841880bf07011ad650e884511d2e744db14ad7884d523c8f0`), diagnosis, original manifest and author packet without rewriting them. The original CI failure remains failed; both earlier local head/base opening failures remain failed. This Windows venue does not establish Linux-hosted geometry or explain the original viewport difference.
+
+At sealing, the detached QA checkout remained clean at the exact candidate hash, built asset hashes were unchanged, and no observed owned process identity remained alive. All browser contexts, Edge children and disposable server processes stopped; the shared browser window is released. `final-receipt.json` records process identity checks and source/build/platform bindings. `manifest.json` hashes this immutable report and every retained packet file with relative paths suitable for copying intact under `docs/qa`.
+
+Disposition: **bounded independent Windows/Edge behavior QA complete; no candidate defect found within this scope**. Current hosted CI, actual Claude review, fresh Astra final audit, owner acceptance and deployment remain separate gates. No full-suite, Mac/platform qualification, deferred F5/mobile behavior, published loop execution or live provider inference claim is made.
