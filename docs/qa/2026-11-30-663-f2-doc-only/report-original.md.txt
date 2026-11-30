@@ -1,0 +1,11 @@
+# Independent #663 F2 documentation QA
+
+PASS for the documentation correction at `7ff30de632997a52c08b538c010c51829f86dbe7`, compared with its direct parent `e46986f9db71e40772fecf28acf7b8b505e32734`. The historical admission target remains `0f8a1f97a3f43c4d96619b0862f9f80276e24f90`.
+
+The only changed path is `docs/10-testing-and-quality.md`. Independently removing the exact 1,272-byte Codex fixture-ownership block from parent line 32 and inserting it immediately before the V8 heading reproduces every byte of the new document. Its heading is now line 287 and the V8 heading line 303. The block SHA-256 is `f8180d239a511219f10d0c2de569264698e906a4796b2bf09724e8d640d8608f`. All 47,565 other tracked paths retain the same blob, mode and type, including source, tests, configuration and existing evidence.
+
+The full document context restores the macOS presentation paragraph to its macOS coverage discussion; the relocated Codex section follows the completed platform-test discussion. Heading contents, line count, fenced-block balance and moved-block whitespace remain valid. `git diff --check` passed. This was read-only source inspection: no formatter, Node, pnpm, build, test or native fixture ran, and no formal review scan was consumed.
+
+The original scan-2 report remains unchanged at SHA-256 `a27bdd0058413a2a524fda722011cc1c25ec53ab7286c24256d81c2db423b4a3`: F1 accepted, F2 documentation fix required, overall CHANGES REQUIRED at the old head. The source-guidance comment pointer came from root's assignment and was not independently fetched. This focused QA does not overwrite that report or qualify the whole issue: all seven current-head CI checks and the final formal audit remain outstanding.
+
+`receipt.json`, exact Git trees, full documents, exact diff, reconstructed document, moved bytes and original review report retain the verification inputs. `inventory.json` and `seal.json` bind this packet.

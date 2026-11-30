@@ -1,0 +1,13 @@
+# Local author-runner temp boundary observation
+
+Recorded by the coordinator on 2026-11-30 after inspecting the actual runners and reset source. This is an execution deviation record, not a new product verdict or independent QA result.
+
+The coordinator's recent author-check wrappers for #602, #610, #607 and #663 set the supported Node PATH and pnpm control, but did not give the command roots dedicated TEMP/TMP/TMPDIR paths. The active shell resolves TEMP and TMP to `C:/Users/98jak/AppData/Local/Temp`. Historical command receipts did not capture those effective variables, so exact per-child historical values are not retrospectively proven. There is no source in the wrappers that established a private temp root.
+
+For #602 and #610, the selected reset suites invoke `runResetCli`, which invokes `cleanupStaleStoreCopies`. At the tested source, that cleaner resolves `tmpdir()` and enumerates that root; it can remove only physical, marked private reset-copy directories whose recorded identity matches, whose owners are dead and whose contents match its closed file set. This constraint is not proof that no pre-existing qualifying directory was touched. No before/after inventory of the ordinary temp directory was retained, and no such non-change claim is made. The tests use their own disposable data-directory fixtures; no owner-store reset, installation change or deployment was requested by these runners. No retrospective cleanup or owner recovery action is being attempted.
+
+Retain the original #610 formatting failure, 166-pass/two-failure/four-skip test result, corrected 168-pass/four-skip result, and #602's 63-pass/three-skip result with all nine required Windows cases and 10.234-second command duration. These remain observed author-test outcomes. They do not establish private-temp isolation and cannot substitute for the independently frozen QA boundaries. #607's three EPERM leaf failures and #663's original formatting failure also remain unchanged.
+
+All subsequent local native/setup/test admissions require a newly owned physical temp root before launching Node or pnpm, canonical process-only TEMP/TMP/TMPDIR, sanitized inherited application/provider controls, exact source/context binding and owned-process closure. Independent #602/#610 QA retains this requirement. #663's focused independent grant explicitly adds it for setup as well as test variants; its prepared test variants already use their own run roots. The original successful author suites are not rerun merely to overwrite this limitation. Independent QA and current hosted CI must supply their own correctly bounded evidence.
+
+No formal review budget is consumed or reset by this record. Engineering delivery, owner acceptance and deployment remain separate.
