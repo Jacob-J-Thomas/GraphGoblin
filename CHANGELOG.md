@@ -19,6 +19,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   `storeBytes()`, including decoded file URLs and paths retained after close. The genuine WAL
   controls write on a private source and copy the database and sidecars to the inspected path.
 
+- Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector
+  now takes the remaining width of its row instead of leaving New chat beside it; when enlarged
+  text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat
+  keeps New chat in its page header, now right-aligned when the header actions wrap. No upgrade
+  action is needed.
+
 - Complete the ADR index with each record's title and recorded status, and add the read-only
   `pnpm check:decisions` completeness check to `pnpm check` and the Repository checks CI job (#606).
   The check discovers ADR files at run time and fails on omissions or broken index destinations;

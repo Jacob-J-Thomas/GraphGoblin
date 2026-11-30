@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 825893,
+    "stop_reason": "end_turn",
+    "session_id": "30a9b585-ff40-4e09-a98e-39291b2f6311",
+    "total_cost_usd": 2.7541222,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 90929,
+      "cache_read_input_tokens": 1711,
+      "output_tokens": 101317,
+      "output_tokens_details": {
+        "thinking_tokens": 93481
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 90929,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 101317,
+          "cache_read_input_tokens": 1711,
+          "cache_creation_input_tokens": 90929,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 90929
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 101317,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 90929,
+        "webSearchRequests": 0,
+        "costUSD": 2.7541222,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 93481,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 90929,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "## Implementation summary\n\n**Cause.** In the Goblin row, the `Select` wrapper was a plain flex child with no growth, so **New chat** sat directly after it. When there was no selector, nothing pushed the button right either. At this baseline, owner Chat already renders New chat in `PageHeader` actions, which are right-aligned (`ml-auto`). But when those actions wrap internally (narrow width with 200% text), New chat starts its own line at the left.\n\n**Change in `ChatSurface.tsx`:**\n- **Row layout.** The conversation row becomes `flex flex-wrap items-end gap-2`. This matches the `PageHeader` convention of a wrapping row with an `ml-auto` action.\n- **Selector.** The label and `Select` are grouped in the shared `FieldGroup` primitive, with `grow basis-40`, so the selector takes the remaining width.\n- **Button.** Both **New chat** buttons get `ml-auto`:\n  - In Goblin, it stays at the row's right edge, with or without a selector.\n  - In owner Chat, it stays right-aligned when the header actions wrap.\n- **Enlarged text.** When text is enlarged enough that the selector would have less than 10rem beside New chat, the button wraps under the selector, still right-aligned. This avoids squeezing the native select below its own padding and overlapping the button.\n- **Placement and behaviour.** Both current placements are kept. Gating, disabled reasons, upload/run safety and conversation selection are unchanged. Shared library source is not touched.\n\n**New browser spec `apps/web/e2e/chat-new-alignment.spec.ts`:**\n- **Surfaces.** It covers owner Chat and paired Goblin, using the disposable gateway and the fake harness (no real inference).\n- **States.** Each surface is checked with no selector, then beside a long-titled selector.\n- **Layouts.** Four representative cases cover 320 and 1280 px, dark and light themes, and 100% and 200% root font. The test labels 320 CSS px as the layout width of a 640 px window at 200% browser zoom, which is distinct from the root-font text scaling.\n- **Assertions.** Real geometry only:\n  - New chat's right edge matches the chat column's right edge.\n  - New chat does not overlap the title or the selector, and the chat column does not overflow sideways.\n  - The selector starts at the column's left edge and either fills its line up to New chat or spans the column on its own line.\n  - A trial click confirms nothing covers New chat.\n  - A final real click at the tightest case starts a new conversation.\n\nThe docs/09 Native Chat section and the CHANGELOG are updated.\n\n```diff\ndiff --git a/apps/web/src/chat/ChatSurface.tsx b/apps/web/src/chat/ChatSurface.tsx\n--- a/apps/web/src/chat/ChatSurface.tsx\n+++ b/apps/web/src/chat/ChatSurface.tsx\n@@ -12,7 +12,7 @@\n import { Icon } from '../components/icons/index.js';\n import { GoblinMark } from '../components/icons/Logo.js';\n import { PageHeader } from '../components/layout/index.js';\n-import { Alert, Button, ConfirmAction, Label, Select } from '../components/ui/index.js';\n+import { Alert, Button, ConfirmAction, FieldGroup, Label, Select } from '../components/ui/index.js';\n import { ChatApiError, type ChatClient } from './client.js';\n import { ChatController, isActiveTurn } from './controller.js';\n import { getChatUpdateLocked, setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';\n@@ -549,6 +549,7 @@\n               {state.turns.length || state.conversationId ? (\n                 <Button\n                   size=\"sm\"\n                   variant=\"ghost\"\n+                  className=\"ml-auto\"\n                   disabled={Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}\n                   onClick={newConversation}\n@@ -584,35 +585,37 @@\n           )}\n         </p>\n       ) : null}\n-      <div className=\"mt-4 flex items-end gap-2\">\n+      {/* The selector takes the remaining width and New chat keeps the right edge (#677). */}\n+      <div className=\"mt-4 flex flex-wrap items-end gap-2\">\n         {state.conversations.length > 1 ||\n         (state.conversations.length > 0 && !state.conversationId) ? (\n-          <>\n+          <FieldGroup className=\"grow basis-40\">\n             <Label htmlFor=\"chat-conversation\" className=\"sr-only\">\n               Conversation\n             </Label>\n             <Select\n               id=\"chat-conversation\"\n               value={state.conversationId ?? ''}\n               disabled={unresolved || Boolean(uploadState.saved)}\n               onChange={(event) => {\n                 selectConversation(event.target.value);\n               }}\n             >\n               {!state.conversationId ? <option value=\"\">New chat</option> : null}\n               {state.conversations.map((conversation) => (\n                 <option key={conversation.id} value={conversation.id}>\n                   {conversation.title ?? 'Conversation'} \u00b7{' '}\n                   {new Date(conversation.createdAt).toLocaleDateString()}\n                 </option>\n               ))}\n             </Select>\n-          </>\n+          </FieldGroup>\n         ) : null}\n         {!owner && state.turns.length ? (\n           <Button\n             size=\"sm\"\n             variant=\"ghost\"\n+            className=\"ml-auto\"\n             disabled={Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}\n             onClick={newConversation}\n           >\ndiff --git a/apps/web/e2e/chat-new-alignment.spec.ts b/apps/web/e2e/chat-new-alignment.spec.ts\nnew file mode 100644\n--- /dev/null\n+++ b/apps/web/e2e/chat-new-alignment.spec.ts\n@@ -0,0 +1,209 @@\n+import { resolve } from 'node:path';\n+import type { Locator, Page } from '@playwright/test';\n+import type { ChatConversation, ChatPairingCreated } from '@graphgoblin/contracts';\n+import { control, expect, test } from './fixtures.js';\n+\n+// page.route must see the conversation responses, and it skips requests a service worker\n+// handles; the layout under test does not depend on the worker.\n+test.use({ serviceWorkers: 'block' });\n+\n+const REPLIES = ['First layout reply', 'Second layout reply'] as const;\n+/** Wider than the selector at 320 px, and with 200% text at desktop widths too. */\n+const LONG_TITLE = 'A long conversation title about the goblin market field trip plan';\n+/**\n+ * Representative cases for #677; QA covers the wider matrix. 320 CSS px is also the layout\n+ * width of a 640 px window at 200% browser zoom. The 200% root font is text scaling instead: the\n+ * viewport keeps its CSS width while every rem-sized control doubles.\n+ */\n+const LAYOUTS = [\n+  { width: 320, theme: 'dark', rootFont: '100%' },\n+  { width: 320, theme: 'light', rootFont: '200%' },\n+  { width: 1280, theme: 'light', rootFont: '100%' },\n+  { width: 1280, theme: 'dark', rootFont: '200%' },\n+] as const;\n+type Layout = (typeof LAYOUTS)[number];\n+type Placement = 'header' | 'row';\n+interface Box {\n+  left: number;\n+  right: number;\n+  top: number;\n+  bottom: number;\n+}\n+\n+const layoutName = ({ width, theme, rootFont }: Layout) => `${width}px ${theme} ${rootFont}`;\n+const titled = (conversation: ChatConversation) => ({ ...conversation, title: LONG_TITLE });\n+const overlaps = (a: Box, b: Box) =>\n+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;\n+const near = (actual: number, expected: number, message: string) => {\n+  expect(Math.abs(actual - expected), message).toBeLessThanOrEqual(1);\n+};\n+\n+/** Give each listed or created conversation a long title; everything else stays the server's. */\n+async function useLongTitles(page: Page): Promise<void> {\n+  await page.route(\n+    (url) => url.pathname === '/chat/conversations',\n+    async (route) => {\n+      const response = await route.fetch();\n+      const body = (await response.json()) as ChatConversation | { items: ChatConversation[] };\n+      const json = 'items' in body ? { ...body, items: body.items.map(titled) } : titled(body);\n+      await route.fulfill({ response, json });\n+    },\n+  );\n+}\n+\n+async function applyLayout(page: Page, layout: Layout): Promise<void> {\n+  await page.setViewportSize({ width: layout.width, height: 800 });\n+  await page.evaluate(async ({ theme, rootFont }) => {\n+    document.documentElement.dataset['theme'] = theme;\n+    document.documentElement.style.fontSize = rootFont;\n+    await document.fonts.ready;\n+    await new Promise<void>((done) =>\n+      requestAnimationFrame(() => requestAnimationFrame(() => done())),\n+    );\n+  }, layout);\n+}\n+\n+async function send(chat: Locator, text: string, reply: string): Promise<void> {\n+  const sendMessage = chat.getByRole('button', { name: 'Send message', exact: true });\n+  await chat.getByRole('textbox', { name: 'Message', exact: true }).fill(text);\n+  await expect(sendMessage).toHaveAttribute('aria-disabled', 'false');\n+  await sendMessage.click();\n+  await expect(chat.locator('[data-chat-reply]')).toContainText(reply);\n+}\n+\n+/**\n+ * New chat is enabled, unobscured, ends at the chat column's right edge and overlaps nothing. A\n+ * selector starts at the column's left edge and either fills its line up to New chat or spans the\n+ * column on a line of its own, stacked with New chat.\n+ */\n+async function expectAligned(\n+  chat: Locator,\n+  placement: Placement,\n+  withSelector: boolean,\n+  label: string,\n+): Promise<void> {\n+  const newChat = chat.getByRole('button', { name: 'New chat', exact: true });\n+  const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });\n+  await expect(selector, label).toHaveCount(withSelector ? 1 : 0);\n+  await expect(newChat, label).toBeEnabled();\n+  // A trial click scrolls New chat into view and checks that nothing else takes its pointer.\n+  await newChat.click({ trial: true });\n+  const geometry = await chat.evaluate((section) => {\n+    const box = (element: Element | null | undefined) => {\n+      if (!element) return null;\n+      const { left, right, top, bottom } = element.getBoundingClientRect();\n+      return { left, right, top, bottom };\n+    };\n+    const outer = section.getBoundingClientRect();\n+    const style = getComputedStyle(section);\n+    return {\n+      contentLeft: outer.left + parseFloat(style.paddingLeft),\n+      contentRight: outer.right - parseFloat(style.paddingRight),\n+      overflow: section.scrollWidth - section.clientWidth,\n+      innerWidth: window.innerWidth,\n+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),\n+      heading: box(section.querySelector('h1')),\n+      selector: box(section.querySelector('select')),\n+      newChat: box(\n+        [...section.querySelectorAll('button')].find(\n+          (candidate) => candidate.textContent?.trim() === 'New chat',\n+        ),\n+      ),\n+    };\n+  });\n+  const { contentLeft, contentRight, newChat: button, selector: field } = geometry;\n+  if (!button) throw new Error(`${label}: New chat has no box`);\n+  expect(geometry.overflow, `${label}: chat column overflow`).toBeLessThanOrEqual(1);\n+  expect(contentRight, `${label}: column in viewport`).toBeLessThanOrEqual(geometry.innerWidth);\n+  near(button.right, contentRight, `${label}: New chat right edge`);\n+  expect(button.left, `${label}: New chat left edge`).toBeGreaterThanOrEqual(contentLeft - 1);\n+  if (geometry.heading)\n+    expect(overlaps(button, geometry.heading), `${label}: New chat over title`).toBe(false);\n+  if (!withSelector) return;\n+  if (!field) throw new Error(`${label}: selector has no box`);\n+  near(field.left, contentLeft, `${label}: selector left edge`);\n+  expect(overlaps(field, button), `${label}: selector over New chat`).toBe(false);\n+  const sameLine = placement === 'row' && button.top < field.bottom && field.top < button.bottom;\n+  if (sameLine) {\n+    const space = button.left - field.right;\n+    expect(space, `${label}: selector stops before New chat`).toBeGreaterThanOrEqual(0);\n+    expect(space, `${label}: selector fills the row`).toBeLessThanOrEqual(geometry.rem);\n+  } else {\n+    near(field.right, contentRight, `${label}: selector right edge`);\n+    if (placement === 'header') {\n+      expect(field.top, `${label}: below header`).toBeGreaterThanOrEqual(button.bottom);\n+    } else {\n+      expect(button.top, `${label}: wrapped below`).toBeGreaterThanOrEqual(field.bottom);\n+    }\n+  }\n+}\n+\n+/** One surface without a selector, then beside a long one, then New chat in the tightest case. */\n+async function checkSurface(page: Page, chat: Locator, placement: Placement): Promise<void> {\n+  const newChat = chat.getByRole('button', { name: 'New chat', exact: true });\n+  const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });\n+  const empty = chat.getByRole('heading', { name: 'What\u2019s the move?', exact: true });\n+  await send(chat, 'First layout message', REPLIES[0]);\n+  for (const layout of LAYOUTS) {\n+    await applyLayout(page, layout);\n+    await expectAligned(chat, placement, false, `${placement} ${layoutName(layout)}`);\n+  }\n+  await newChat.click();\n+  await expect(empty).toBeVisible();\n+  await send(chat, 'Second layout message', REPLIES[1]);\n+  await expect(selector.locator('option')).toHaveCount(2);\n+  await expect(selector.locator('option:checked')).toContainText(LONG_TITLE);\n+  for (const layout of LAYOUTS) {\n+    await applyLayout(page, layout);\n+    await expectAligned(chat, placement, true, `${placement} ${layoutName(layout)} selector`);\n+  }\n+  // The tightest case still starts a new conversation with both saved ones selectable.\n+  await applyLayout(page, LAYOUTS[1]);\n+  await newChat.click();\n+  await expect(empty).toBeVisible();\n+  await expect(selector.locator('option')).toHaveCount(3);\n+  await expect(selector.locator('option:checked')).toHaveText('New chat');\n+}\n+\n+test('owner Chat keeps New chat at the header right edge above a full-width selector', async ({\n+  page,\n+  request,\n+}) => {\n+  const instance = await control(request, '/apps', { requireApiKey: true });\n+  const token = String(instance['token']);\n+  await control(request, '/harness/script', {\n+    instanceId: String(instance['instanceId']),\n+    turns: REPLIES.map((finalText) => ({ finalText })),\n+  });\n+  await page.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);\n+  await useLongTitles(page);\n+  await page.goto(`${String(instance['url'])}/app/chat`);\n+  await checkSurface(page, page.getByRole('region', { name: 'Chat', exact: true }), 'header');\n+});\n+\n+test('Goblin keeps New chat at the row right edge beside a long conversation selector', async ({\n+  page,\n+  request,\n+}) => {\n+  const instance = await control(request, '/apps', {\n+    requireApiKey: true,\n+    env: { GG_GOBLIN_DIST: resolve('dist-goblin') },\n+  });\n+  const url = String(instance['url']);\n+  await control(request, '/harness/script', {\n+    instanceId: String(instance['instanceId']),\n+    turns: REPLIES.map((finalText) => ({ finalText })),\n+  });\n+  const created = await request.post(`${url}/chat/pairings`, {\n+    headers: { authorization: `Bearer ${String(instance['token'])}` },\n+    data: {},\n+  });\n+  expect(created.status()).toBe(201);\n+  const pairing = (await created.json()) as ChatPairingCreated;\n+  await useLongTitles(page);\n+  await page.goto(`${url}/goblin/`);\n+  await page.getByLabel('Pairing code', { exact: true }).fill(pairing.code);\n+  await page.getByLabel('Device name', { exact: true }).fill('Layout check device');\n+  await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();\n+  await checkSurface(page, page.getByRole('region', { name: 'Goblin chat', exact: true }), 'row');\n+});\ndiff --git a/docs/09-frontend-and-pwa.md b/docs/09-frontend-and-pwa.md\n--- a/docs/09-frontend-and-pwa.md\n+++ b/docs/09-frontend-and-pwa.md\n@@ -381,7 +381,15 @@\n exhausted or malformed run stays visible as its actual state or a bounded error. Waiting and paused\n turns remain visible; owners can open the native run inspector to intervene. Chat cancellation\n uses native run cancellation. The peripheral has no pause, resume, replay, signal or input API.\n+\n+The conversation row under the title holds the conversation selector, shown when there is another\n+conversation to return to, and in Goblin the **New chat** button; owner Chat keeps New chat with\n+its page header actions, right-aligned even when they wrap. The selector takes the row's remaining\n+width and New chat stays at the right edge of the chat column from 320 px, in both themes and with\n+200% text. When enlarged text leaves the selector less than 10rem beside it, New chat moves under\n+the selector, still at the right edge, rather than squeezing it. Browser geometry for both\n+surfaces is checked by `e2e/chat-new-alignment.spec.ts` (#677).\n \n The gateway owns one seeded **system chat loop**. Loops groups system loops separately and the\n editor identifies the gateway or device association. The workflow is editable: prompts, harness,\n model, effort, scripts, decisions and awaited subloops retain their ordinary meaning. The protected\ndiff --git a/CHANGELOG.md b/CHANGELOG.md\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -4,4 +4,10 @@\n \n ## Unreleased\n \n+- Keep **New chat** at the right edge of the chat column (#677). In Goblin the conversation selector\n+  now takes the remaining width of its row instead of leaving New chat beside it; when enlarged\n+  text leaves too little room, New chat moves under the selector, still right-aligned. Owner Chat\n+  keeps New chat in its page header, now right-aligned when the header actions wrap. No upgrade\n+  action is needed.\n+\n - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`\n (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and\n```\n\n## Verification and limits (nothing was run)\n\n**Not run.** Nothing in this patch has been applied, typechecked, linted, formatted, unit-tested or run in a browser. CI, the before/after observations and the model review are still to come.\n\n**Unit tests.** No component test changes. The existing jsdom tests already exercise the Goblin and owner New chat buttons and the `Conversation` combobox. A class-string assertion would not prove layout.\n\n**Assumptions in the new spec:**\n- **Long title.** It is injected by rewriting the `/chat/conversations` GET and POST responses, because how the server derives titles isn't shown. This assumes `ChatConversationSchema` accepts a 65-character title. If it has a smaller maximum, the client rejects the response and the test fails visibly.\n- **Service workers.** The spec blocks them (`serviceWorkers: 'block'`) so Playwright can intercept those responses. This assumes neither app needs its worker to pair or chat.\n- **Goblin pairing.** It uses the `/goblin/` form with the `Pairing code` and `Device name` fields and the **Pair this browser** button, as in the existing consumed-code test.\n- **Harness script.** It assumes both scripted turns are consumed in order by the device's chat loop.\n- **Sideways overflow.** It is checked on the chat section (its `scrollWidth`) plus the column staying inside the viewport, not the whole document. Overflow elsewhere in the app shell at 320 px with 200% text is outside this row and left to QA.\n\n**Zoom versus enlarged text.** The 200% cases change the root font size, which is CSS text scaling. Real browser zoom is approximated only by the 320 CSS px layout width; device pixel ratio is not emulated. QA's independent zoom check is separate.\n\n**Wrapping threshold.** `basis-40` (10rem) sets when New chat wraps under the selector instead of shrinking it. My width estimates put it on the selector's line at every width from 320 px with normal text, and under it at 320 px with 200% text. These estimates assume `--space-page` is roughly 1rem; its value isn't in the supplied source.\n\n**Formatting.** Prettier and ESLint conformance was checked by hand only. The `ChatSurface.tsx` import line is exactly 100 characters, which is assumed to be the repository's print width.\n\n**Scope.** There are no changes to shared `PageHeader`, `Select`, `Button` or their defaults, nor to runtime, provider, schema or dependencies. #680, #626, #668, the microphone work and #738 are untouched.",
+    "ttft_ms": 772468,
+    "type": "result",
+    "duration_ms": 826483,
+    "uuid": "ff0a98ea-8847-47bb-ab21-b4e50fcedea7",
+    "ttft_stream_ms": 1417,
+    "time_to_request_ms": 592,
+    "first_content_frame_ms": 1418,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 101317,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 90929,
+        "webSearchRequests": 0,
+        "costUSD": 2.7541222,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 93481,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 90929,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796016379.3632452
+}
