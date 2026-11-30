@@ -16,6 +16,9 @@ Branch: `codex/610-reserved-root-labels` in the isolated checkout
 Implementation checkpoint: commit `3aa976eb4777e22affc00f478195d89ab9b72a81`,
 tree `8fb97f8573349d5cedc6f827d2bac7569cda1b6c`. Target at admission was `main`
 at the base above; refresh the target before review and merge.
+Test-observation correction: commit `7b61f30b5b05189dbdd9ba7fd81ee1eb7cf1df3f`,
+tree `bb3ea30e43a50799d3c461fa5d9deef4d61b8ad8`. It changes only how the test
+records the order actually supplied by its filesystem mock; no product source changed.
 
 The bounded change corrects dry-run `Keeps` labels for regular files occupying
 `workspaces`, `artifacts` or `chat-audio` when a hard-link alias is listed first.
@@ -50,10 +53,32 @@ confirmed manifest output, unchanged tree bytes, and a case-equivalent reserved
 path whose stored spelling differs. The numbered security/distribution guide
 and Unreleased changelog describe the display-only behavior.
 
-Author review ran `git diff --check`; it passed. No dependency installation,
-formatting, build, test, public reset, helper/provider/browser invocation or
-native runtime setup was performed in this checkpoint. No owner app, store,
-installed configuration, ports 4747/4748 or Mac-owned work was changed.
+`git diff --check` passed. The coordinator's author-check receipts are retained
+under `work/author610-validation-4a1ca6b/coordinator-run-01` and
+`coordinator-run-02`:
+
+- Run 01 selected Node 22.23.4 and completed an explicit frozen offline install
+  in 50.609 seconds. It stopped at the first Prettier check because this ledger
+  needed formatting; the original stderr SHA-256 is
+  `32c6d96242f27ef43a0e3f5e974f2bc3b78fc58efb5d65e2c38fd5b516a7259b`.
+- Run 02 passed the corrected ledger format check, touched-file ESLint, API
+  typecheck and build. Its focused reset command reported 166 passed, 2 failed
+  and 4 skipped. Both failures were at the new tests' forced-order observation:
+  `controlOrder` recorded the host's original listing in `seen`, then supplied
+  the test-controlled alias-first listing. The assertion inspected the original
+  order, which happened to put the alias first for `workspaces` but not for
+  `artifacts` or `chat-audio`. The reserved-root label and unchanged-tree
+  assertions before that line passed; no post-correction test run has occurred,
+  so behavior is not claimed verified. The original focused stdout and stderr
+  SHA-256 values are `8ba9bc8f6ad6f3d29c9acc751a9973c1fad9bcd33e72c5a3eaa4839d06e7db6b`
+  and `ede7c7004024a2a7261f876371f2e983b7ad30cb277a9be977a142f51a8ade43`.
+- After correcting the test's observation, scoped Prettier write reported the
+  TypeScript file unchanged and its check passed. The focused tests were not
+  rerun; execution remains subject to a separate grant.
+
+No public reset, helper/provider/browser invocation or native runtime setup was
+performed. No owner app, store, installed configuration, ports 4747/4748 or
+Mac-owned work was changed.
 
 ## Author validation plan
 
