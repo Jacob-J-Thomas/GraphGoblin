@@ -166,6 +166,9 @@ async function lockFileState(path: string, token?: string): Promise<OwnerState> 
   if (processState.state === 'dead') return { state: 'stale' };
   if (validWindowsCreationTime(owner.windowsCreationTime)) {
     const current = await windowsProcessIdentity(owner.pid);
+    // WMI can outlive the holder. Only a fresh ESRCH proves it exited during the query;
+    // an empty, failed or timed-out identity query alone never proves a stale owner.
+    if (pidState(owner.pid).state === 'dead') return { state: 'stale' };
     if (current.identity === undefined) return unknown(current.reason);
     if (current.identity !== owner.windowsCreationTime) return { state: 'stale' };
     return live();

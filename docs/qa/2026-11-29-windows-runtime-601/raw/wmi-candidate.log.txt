@@ -1,0 +1,146 @@
+{
+  "node": "v22.23.4",
+  "platform": "win32",
+  "controlledSchedule": true,
+  "events": [
+    {
+      "event": "query-intercepted",
+      "pid": 64648,
+      "alive": true
+    },
+    {
+      "event": "owned-holder-exited",
+      "pid": 64648
+    },
+    {
+      "event": "native-query-completed",
+      "stdout": ""
+    },
+    {
+      "event": "query-intercepted",
+      "pid": 58960,
+      "alive": true
+    },
+    {
+      "event": "owned-holder-exited",
+      "pid": 58960
+    },
+    {
+      "event": "native-query-completed",
+      "stdout": ""
+    },
+    {
+      "event": "query-intercepted",
+      "pid": 65688,
+      "alive": true
+    },
+    {
+      "event": "owned-holder-exited",
+      "pid": 65688
+    },
+    {
+      "event": "native-query-completed",
+      "stdout": ""
+    },
+    {
+      "event": "native-query-timeout-control",
+      "pid": 57308,
+      "timeoutMs": 1
+    },
+    {
+      "event": "native-query-timeout-control",
+      "pid": 57308,
+      "timeoutMs": 1
+    },
+    {
+      "event": "native-query-timeout-control",
+      "pid": 69552,
+      "timeoutMs": 1
+    },
+    {
+      "event": "native-query-timeout-control",
+      "pid": 69552,
+      "timeoutMs": 1
+    }
+  ],
+  "results": [
+    {
+      "mode": "live",
+      "state": {
+        "state": "held",
+        "detail": "another GraphGoblin process holds this store; check its port/configuration or let startup/shutdown finish",
+        "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi-candidate\\live\\graphgoblin.lock"
+      },
+      "holderAfter": "alive",
+      "recordUnchanged": true,
+      "acquired": false,
+      "refusal": "another GraphGoblin process holds C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi-candidate\\live\\graphgoblin.lock; check its port/configuration; wait for the owning process to finish or stop it before retrying",
+      "recordUnchangedAfterRefusal": true
+    },
+    {
+      "mode": "main-exit",
+      "state": {
+        "state": "free"
+      },
+      "holderAfter": "ESRCH",
+      "recordUnchanged": true,
+      "acquired": true,
+      "reclaimed": {
+        "file": true,
+        "guard": false
+      }
+    },
+    {
+      "mode": "guard-exit",
+      "state": {
+        "state": "free"
+      },
+      "holderAfter": "ESRCH",
+      "recordUnchanged": true,
+      "acquired": true,
+      "reclaimed": {
+        "file": false,
+        "guard": true
+      }
+    },
+    {
+      "mode": "database-exit",
+      "state": {
+        "state": "free"
+      },
+      "holderAfter": "ESRCH",
+      "recordUnchanged": true,
+      "acquired": true,
+      "reclaimed": {
+        "file": true,
+        "guard": false
+      }
+    },
+    {
+      "mode": "main-timeout",
+      "state": {
+        "state": "held",
+        "detail": "Store ownership could not be verified (Windows process identity query timed out after 5000 ms)",
+        "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi-candidate\\main-timeout\\graphgoblin.lock"
+      },
+      "holderAfter": "alive",
+      "recordUnchanged": true,
+      "acquired": false,
+      "refusal": "Store ownership could not be verified (Windows process identity query timed out after 5000 ms): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi-candidate\\main-timeout\\graphgoblin.lock; inspect the owner record and running GraphGoblin processes; resolve the ownership uncertainty before retrying",
+      "recordUnchangedAfterRefusal": true
+    },
+    {
+      "mode": "guard-timeout",
+      "state": {
+        "state": "held",
+        "detail": "Store ownership could not be verified (Windows process identity query timed out after 5000 ms)",
+        "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi-candidate\\guard-timeout\\graphgoblin.lock.reclaim"
+      },
+      "holderAfter": "alive",
+      "recordUnchanged": true,
+      "acquired": false,
+      "refusal": "Store ownership could not be verified (Windows process identity query timed out after 5000 ms): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\601-diagnosis\\wmi-candidate\\guard-timeout\\graphgoblin.lock.reclaim; inspect the owner record and running GraphGoblin processes; resolve the ownership uncertainty before retrying",
+      "recordUnchangedAfterRefusal": true
+    }
+  ]
+}

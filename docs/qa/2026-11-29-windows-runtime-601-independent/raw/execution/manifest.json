@@ -1,0 +1,66 @@
+{
+  "sealedAtUtc": "2026-11-30T04:49:46.909670+00:00",
+  "candidate": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+  "qaTarget": "c910c30f1cc91b7c52915bc4c25d9e45d4853fa4",
+  "candidateTree": "1ea6e9a177d499d221506db20d5dd1af466ef41c",
+  "clone": "G:\\ggq\\gg-601-qa\\GraphGoblin",
+  "planSha256": "6cd5f7bb449c741e2dca2624cf46f2c453ae56739f4d119362e02ae2869d9526",
+  "formalReview": false,
+  "currentMainCI": false,
+  "trackedCheckoutChanges": "",
+  "independentResults": {
+    "primaryIdentityPassed": 35,
+    "shapeAndGuardPassed": 5,
+    "ownIdentityFailurePassed": 1,
+    "historyScenariosPassed": 3
+  },
+  "focusedVitest": {
+    "passed": 1,
+    "skippedByFilter": 24
+  },
+  "libsql": "INCONCLUSIVE; open under #601; no dependency or isolation change",
+  "sources": [
+    {
+      "commit": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+      "path": "apps/api/src/data-dir-lock.ts",
+      "blob": "6e873181edbbbb827683cca1ddef4ee5080fa3be",
+      "sha256": "a4dd3297384358d53e4870cb2c90ae517e462feaf2bce8e12db2ef51d51fd91b"
+    },
+    {
+      "commit": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+      "path": "apps/api/src/history-cleanup.test.ts",
+      "blob": "cc815bdd1a4fd2dfefebed9ac8b5a2fcef74deac",
+      "sha256": "eb1cc17a94dd5d88a5a9f6830480615e20ca4937325a7e45c165877a49a80f86"
+    },
+    {
+      "commit": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+      "path": "docs/10-testing-and-quality.md",
+      "blob": "cc9aa0af1c8aba2dd3f303daffb8092f35c1b478",
+      "sha256": "fcb8a84d3771effb2bbe0b05b13085cdb39465369c59bbf60230697ad4d4d134"
+    },
+    {
+      "commit": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+      "path": "docs/11-security-and-distribution.md",
+      "blob": "c15aa3a8b9c2a741872d44e53d9f610e2f3a12fd",
+      "sha256": "e8ad1739ceaa9a066eb0b315fc9e107bf35f6ec1de339db2223602fe7f9349eb"
+    },
+    {
+      "commit": "418e6f81373de4af7bf3b0aec25191279ee5b1b8",
+      "path": "CHANGELOG.md",
+      "blob": "79cf6988eb8927eb6e8c6d087c962e3795e9b833",
+      "sha256": "0429f1ab92220fda80163ed6003d74e4fc5ba38c4184fd53164f83742bd2980d"
+    }
+  ],
+  "harnessSequence": "Identity/history harnesses written from frozen baseline plan before candidate tests/source diffs were inspected; supplemental shape/self-failure controls completed before candidate source access. No author report opened.",
+  "nonProductAdaptations": [
+    "A status read ran before asynchronous checkout had finished; waited for completion, then verified clean exact HEAD before install/build or execution. Only file names were exposed.",
+    "Before execution, split shared-workspace negative approval from the unshared acceptance phase and enabled BigInt-safe JSON serialization in history harness; immutable v1 snapshots preserve executed scripts.",
+    "An installed libsql version lookup guessed a nested pnpm path and failed; resolved the actual .pnpm package paths. No runtime/test failure occurred."
+  ],
+  "limits": [
+    "Native exit controls gate the normal execFile boundary after successful native liveness, let only that registered child exit, then run actual PowerShell/CIM. This establishes the asynchronous observation race, not an uninstrumented probabilistic OS interleaving.",
+    "Denied/malformed/timeout and foreign-marker controls are scoped fault injection, distinct from native evidence.",
+    "History boundary counters establish bounded polls/reaps/refresh/inventory/removal; they do not claim an independent census of every internal SQLite statement.",
+    "No speed SLA, arbitrary-load-independent wall time, full regression, coverage, current-target CI, libsql safety, owner acceptance or deployment claim."
+  ]
+}
