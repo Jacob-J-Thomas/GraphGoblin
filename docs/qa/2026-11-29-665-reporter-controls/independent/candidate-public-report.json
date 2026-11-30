@@ -1,0 +1,90 @@
+{
+  "role": "independent behavior QA",
+  "boundary": "public Playwright reporter events",
+  "label": "frozen-candidate",
+  "sourceCommit": "ac2fc3cd573d92673cca551fcac2bdd781aae8d2",
+  "status": "passed",
+  "configuration": {
+    "rootDir": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e",
+    "workers": 1,
+    "retries": [
+      0
+    ],
+    "projects": [
+      "chromium"
+    ],
+    "totalTests": 5
+  },
+  "tests": [
+    {
+      "title": "guarded-update-error-precedence: a body error stays primary when cleanup fails after teardown",
+      "file": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts",
+      "line": 691,
+      "status": "passed",
+      "expectedStatus": "passed",
+      "retry": 0,
+      "errors": [],
+      "attachments": [
+        {
+          "name": "guarded-update cleanup error",
+          "contentType": "text/plain",
+          "path": null,
+          "bodyUtf8": "apiRequestContext.post: Target page, context or browser has been closed\n    at control (G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\fixtures.ts:112:29)\n    at cleanup (G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts:716:15)\n    at bodyThenCleanup (G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts:558:13)\n    at G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts:702:21",
+          "bodyBytes": 381
+        }
+      ]
+    },
+    {
+      "title": "guarded-update-error-precedence: reporter failures stay secondary and long diagnostics stay bounded",
+      "file": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts",
+      "line": 745,
+      "status": "passed",
+      "expectedStatus": "passed",
+      "retry": 0,
+      "errors": [],
+      "attachments": []
+    },
+    {
+      "title": "guarded-update-error-precedence: a body error is unchanged when cleanup succeeds",
+      "file": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts",
+      "line": 787,
+      "status": "passed",
+      "expectedStatus": "passed",
+      "retry": 0,
+      "errors": [],
+      "attachments": []
+    },
+    {
+      "title": "guarded-update-error-precedence: a cleanup error fails a passing body",
+      "file": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts",
+      "line": 808,
+      "status": "passed",
+      "expectedStatus": "passed",
+      "retry": 0,
+      "errors": [],
+      "attachments": []
+    },
+    {
+      "title": "guarded-update-error-precedence: a passing body and cleanup pass",
+      "file": "G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts",
+      "line": 839,
+      "status": "passed",
+      "expectedStatus": "passed",
+      "retry": 0,
+      "errors": [],
+      "attachments": []
+    }
+  ],
+  "events": [
+    {
+      "kind": "stderr",
+      "title": null,
+      "text": "(node:60688) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "kind": "stderr",
+      "title": "guarded-update-error-precedence: a body error stays primary when cleanup fails after teardown",
+      "text": "guarded-update cleanup error (secondary; the body error remains the test error):\napiRequestContext.post: Target page, context or browser has been closed\n    at control (G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\fixtures.ts:112:29)\n    at cleanup (G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts:716:15)\n    at bodyThenCleanup (G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts:558:13)\n    at G:\\ggq\\gg-665-qa\\GraphGoblin\\apps\\web\\e2e\\pwa.spec.ts:702:21\n"
+    }
+  ]
+}

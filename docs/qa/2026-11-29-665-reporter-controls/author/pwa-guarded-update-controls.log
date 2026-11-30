@@ -1,0 +1,18 @@
+
+Running 5 tests using 1 worker
+
+(node:59536) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+guarded-update cleanup error (secondary; the body error remains the test error):
+apiRequestContext.post: Target page, context or browser has been closed
+    at control (G:\gg-665\GraphGoblin\apps\web\e2e\fixtures.ts:112:29)
+    at cleanup (G:\gg-665\GraphGoblin\apps\web\e2e\pwa.spec.ts:716:15)
+    at bodyThenCleanup (G:\gg-665\GraphGoblin\apps\web\e2e\pwa.spec.ts:558:13)
+    at G:\gg-665\GraphGoblin\apps\web\e2e\pwa.spec.ts:702:21
+  ok 1 [chromium] › e2e\pwa.spec.ts:691:1 › guarded-update-error-precedence: a body error stays primary when cleanup fails after teardown (82ms)
+  ok 2 [chromium] › e2e\pwa.spec.ts:745:1 › guarded-update-error-precedence: reporter failures stay secondary and long diagnostics stay bounded (6ms)
+  ok 3 [chromium] › e2e\pwa.spec.ts:787:1 › guarded-update-error-precedence: a body error is unchanged when cleanup succeeds (3ms)
+  ok 4 [chromium] › e2e\pwa.spec.ts:808:1 › guarded-update-error-precedence: a cleanup error fails a passing body (31ms)
+  ok 5 [chromium] › e2e\pwa.spec.ts:839:1 › guarded-update-error-precedence: a passing body and cleanup pass (3ms)
+
+  5 passed (5.9s)

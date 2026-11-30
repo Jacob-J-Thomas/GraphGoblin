@@ -1,0 +1,52 @@
+# Independent touched-systems QA: #665
+
+Outcome: PASS at frozen source `ac2fc3cd573d92673cca551fcac2bdd781aae8d2`, base `1e5d71515c6c1b5456276fcba897bd0df3defec3`.
+
+This packet belongs only to #665. Role: independent behavior QA, separate from the actual GPT-6 Luna implementer and opposite-family reviewer; not a formal scan. The fresh GitHub issue is aidlc-ready with qa:touched-systems and requires controls for reporter failure and oversized cleanup diagnostics. AGENTS.md and docs/15-issue-workflow.md were reread. Only apps/web/e2e/pwa.spec.ts changes at this source; no product behavior changes.
+
+## Frozen candidate observations
+
+The separate checkout `G:\ggq\gg-665-qa\GraphGoblin` was cloned from the actual author checkout `G:\gg-665\GraphGoblin` and detached at the exact source. Node was v22.23.4, pnpm 12.8.1. Frozen dependency installation passed. A complete pnpm.cmd build passed all 12 tasks with zero cached tasks, with no recovery or source edits.
+
+The existing repository Playwright config/global setup and public reporter API were used. The bounded grep selects the five guarded-update-error-precedence tests. These are helper/reporting controls, so they need no browser page or native device. The repository's disposable E2E server uses fake AI ports. No provider inference occurred.
+
+| Touched test system | Positive/negative evidence | Observed result |
+| --- | --- | --- |
+| Body/cleanup error precedence | Failing body plus failing native disposed-request cleanup keeps the original error object/stack; failing body plus successful cleanup remains unchanged; passing body plus failing cleanup fails with cleanup; both passing resolves. | All four original controls passed. |
+| Secondary reporter containment | The added frozen control makes public TestInfo.attach reject while cleanup reports an oversized error. It checks exact primary object/stack, no added TestInfo error, and restores reporting methods in finally. | Added control passed; whole candidate run 5/5 passed, zero retries. |
+| Diagnostic outputs | The added control's executed assertions require an attempted text attachment of exactly 2,000 characters and stderr diagnostic payload no longer than 2,000. The real disposed-request control also exercises actual reporting. | Added assertions passed. The public external reporter directly observed a 381-byte natural attachment and equal 381-character stderr payload. |
+
+`candidate-public-report.json` retains public outcomes, stderr and attachments. `observations.json` contains independent observer assertions. The external reporter observes the natural attachment and test results; the added control intercepts its own reporter calls internally, so its exact attempted-attachment/captured-stderr limits are established by those frozen assertions passing, not falsely presented as externally captured payloads.
+
+## Independent sensitivity controls
+
+With explicit coordinator authorization, two disposable copies of the existing test spec were mutated only in its test-only reporter helper. No helper was reimplemented and no private product function or product monkey-patch was used. Original candidate tracked files and compiled product stayed unchanged. Exact source bytes, mutant bytes and diffs are retained.
+
+| Test-only mutation | Expected public failure | Observed public failure | Result |
+| --- | --- | --- | --- |
+| Remove output slice from reportCleanupError | The new oversized-diagnostic control detects an output above 2,000. | The one selected test failed at toBeLessThanOrEqual: expected <=2000, received 7315. | Sensitivity established. |
+| Remove reporter catch from reportCleanupError | The reporter rejection replaces the body error and the new identity control detects it. | The one selected test failed Object.is equality: expected body error, received reporter-unavailable error. | Sensitivity established. |
+
+Both mutant runs exited 1 as expected, with no retries. They are deliberate negative-control evidence, not frozen-candidate defects, flaky reruns, or failed product gates. Public reporter JSON, raw logs, error contexts and trace ZIPs preserve those failures.
+
+## Cleanup and source/build binding
+
+Temporary qa665-cap-removed.spec.ts and qa665-reporter-catch-removed.spec.ts bindings were removed after retaining exact copies under mutants/. git status and git diff then showed a clean frozen checkout. Each Playwright run completed its existing global teardown; a read-only process observation found zero matching E2E-server/mutation Node processes. The process observation is `cleanup-process-observation.json`.
+
+`source-build-binding.json` records source/runtime/config/build file hashes and the frozen paths; `mutation-binding.json` records exact original and mutant hashes. The original candidate spec SHA-256 is `4a1a52bb3c08c7376c5d67e671af58a53e0dcf4208e9453df57ea12670e33539`. Playwright transpiles the spec at execution; product build hashes are separately recorded. `manifest.json` seals the packet bytes.
+
+Reproduction uses the same frozen independent checkout, with the project Node directory first on PATH and LIVE=0/LIVE_CLAUDE=0:
+
+```powershell
+pnpm.cmd --filter @graphgoblin/web exec playwright test e2e/pwa.spec.ts --grep guarded-update-error-precedence --reporter <packet>/public-reporter.mjs --output <scratch>/candidate-results
+```
+
+Set QA665_RUN_LABEL and QA665_REPORT_FILE to the desired label and output JSON first. The two command JSON receipts name the exact mutant spec and grep. prepare-mutations.mjs reconstructs the authorized test-only copies in the same E2E directory; remove those temporary binding files after the runs. Tests and reporters use the repository harness; no production hook is added.
+
+## Earlier preparation evidence, kept separate
+
+The first QA lookup used the coordinator's initially supplied G:\ggq\gg-665\GraphGoblin path and failed before an executable could start (os error 267). The author checkout was actually G:\gg-665\GraphGoblin; no checkout was moved. This preparation discrepancy is transcribed in preparation-path-issue.json and is not a product failure.
+
+The implementer's earlier lint/typecheck/direct-build failures are author evidence under work/665, not independent QA failures or results. Their handoff records an initial require-await lint error, an optional attachment-options type error, and a direct web build before dependencies were built, followed by corrections and passing scoped checks. The initial typecheck raw capture was overwritten; their initial-failures.log explicitly labels its diagnostic as a transcription. This QA packet does not recast it as raw evidence.
+
+Limits: no full browser/application suite, native microphone, Mac, owner app/store/ports 4747/4748, deployment, provider call, external write, human QA, or formal review scan was performed or claimed.

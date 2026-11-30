@@ -1,0 +1,31 @@
+diff --git "a/work\\qa665\\candidate-pwa.spec.ts.txt" "b/work\\qa665\\mutants\\reporter-catch-removed.spec.ts"
+index 6c26d41..b400b35 100644
+--- "a/work\\qa665\\candidate-pwa.spec.ts.txt"
++++ "b/work\\qa665\\mutants\\reporter-catch-removed.spec.ts"
+@@ -569,18 +569,14 @@ async function bodyThenCleanup(
+  * a failure. Neither needs a test fixture. Reporting never throws in place of the body error.
+  */
+ async function reportCleanupError(info: TestInfo, error: unknown): Promise<void> {
+-  try {
+-    const text = (error instanceof Error ? (error.stack ?? error.message) : String(error)).slice(
+-      0,
+-      cleanupDiagnosticLimit,
+-    );
+-    console.error(
+-      `${cleanupDiagnostic} (secondary; the body error remains the test error):\n${text}`,
+-    );
+-    await info.attach(cleanupDiagnostic, { body: text, contentType: 'text/plain' });
+-  } catch {
+-    // The worker may already be detached from the runner; the body error still propagates.
+-  }
++  const text = (error instanceof Error ? (error.stack ?? error.message) : String(error)).slice(
++    0,
++    cleanupDiagnosticLimit,
++  );
++  console.error(
++    `${cleanupDiagnostic} (secondary; the body error remains the test error):\n${text}`,
++  );
++  await info.attach(cleanupDiagnostic, { body: text, contentType: 'text/plain' });
+ }
+ 
+ test('another tab’s unresolved voice upload vetoes update activation until that tab closes', async ({

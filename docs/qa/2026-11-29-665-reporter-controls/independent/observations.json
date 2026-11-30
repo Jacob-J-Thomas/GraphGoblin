@@ -1,0 +1,32 @@
+{
+  "role": "independent behavior QA",
+  "sourceCommit": "ac2fc3cd573d92673cca551fcac2bdd781aae8d2",
+  "outcome": "passed",
+  "candidate": {
+    "passed": 5,
+    "failed": 0,
+    "retries": 0,
+    "naturalSecondaryAttachmentBytes": 381,
+    "naturalSecondaryStderrPayloadCharacters": 381,
+    "naturalAttachmentEqualsStderrPayload": true,
+    "addedControlPassedWithIdentityStackAndBothCapAssertions": true
+  },
+  "sensitivity": [
+    {
+      "mutation": "cap-removed",
+      "expectedOutcome": "failed",
+      "actualOutcome": "failed",
+      "publicAssertion": "Error: expect(received).toBeLessThanOrEqual(expected)\n\nExpected: <= 2000\nReceived:    7315"
+    },
+    {
+      "mutation": "reporter-catch-removed",
+      "expectedOutcome": "failed",
+      "actualOutcome": "failed",
+      "publicAssertion": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: [Error: guarded-update-error-precedence body]\nReceived: [Error: guarded-update reporter unavailable]"
+    }
+  ],
+  "cleanup": {
+    "matchingE2ENodeProcesses": 0
+  },
+  "limits": "The added control captures its reporter boundary internally; identity/stack and 2000-character attempted attachment/stderr assertions are established by the frozen test passing. The external reporter directly observes test outcomes and the natural teardown diagnostic, not the internally intercepted attempted attachment."
+}
