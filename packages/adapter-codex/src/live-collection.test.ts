@@ -574,19 +574,14 @@ describe('Codex live collection cancellation ownership (#663)', () => {
         await rm(path, { recursive: true, force: true, maxRetries: 10 });
       },
     };
-    const helper = cancelCollectionAt(
-      'mkdtemp',
-      lifecycle.context,
-      helperOperations,
-      {
-        fixtureAllocated: () => {
-          innerAllocations += 1;
-        },
-        childStarted: () => {
-          childStarts += 1;
-        },
+    const helper = cancelCollectionAt('mkdtemp', lifecycle.context, helperOperations, {
+      fixtureAllocated: () => {
+        innerAllocations += 1;
       },
-    );
+      childStarted: () => {
+        childStarts += 1;
+      },
+    });
     const helperResult: Promise<HelperOutcome> = helper.then(
       () => ({ status: 'fulfilled' as const }),
       (reason: unknown) => ({ status: 'rejected' as const, reason }),
