@@ -28,13 +28,13 @@ refusals and physical alias handling are unchanged.
 
 ## Roles and gates
 
-| Role | Identity and status |
-| --- | --- |
-| Coordinator | Root delivery session |
-| Implementer | GPT-6 Luna, xhigh; source-only checkpoint prepared |
-| Opposite-family reviewer | Actual Claude Opus 5.5, xhigh; not dispatched |
-| Independent QA | Separately routed; root-frozen plan; execution not authorized |
-| Final auditor | Fresh GPT-6 Astra, max; not dispatched |
+| Role                     | Identity and status                                           |
+| ------------------------ | ------------------------------------------------------------- |
+| Coordinator              | Root delivery session                                         |
+| Implementer              | GPT-6 Luna, xhigh; source-only checkpoint prepared            |
+| Opposite-family reviewer | Actual Claude Opus 5.5, xhigh; not dispatched                 |
+| Independent QA           | Separately routed; root-frozen plan; execution not authorized |
+| Final auditor            | Fresh GPT-6 Astra, max; not dispatched                        |
 
 Formal adversarial scans used: **0 of 3**. Review, independent QA, all current
 CI gates, final audit and signed merge remain open. This ledger does not claim
