@@ -15,6 +15,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   fails. An unconfirmed close retains the acquired writer leases until process exit; after a
   confirmed close, each lease is released once in database-then-directory order (#600).
 
+- Preflight catalog tests (#605) now reject fixture SQLite writer paths passed to either `cli()` or
+  `storeBytes()`, including decoded file URLs and paths retained after close. The genuine WAL
+  controls write on a private source and copy the database and sidecars to the inspected path.
+
 - Codex live-suite collection now registers teardown before fixture allocation, joins the full
   setup body before removing its root, and rechecks cancellation before starting the child (#663).
   Deterministic cases hold each awaited boundary, cancel setup, and verify teardown waits for the
