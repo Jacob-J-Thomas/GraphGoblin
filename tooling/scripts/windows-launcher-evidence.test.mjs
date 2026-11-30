@@ -422,7 +422,11 @@ test('child commands map to closed tool and mode names without copying arguments
     ['C:\\W\\System32\\icacls.exe', 'system-tool', 'acl'],
     ['C:\\W\\System32\\whoami.exe', 'system-tool', 'user'],
     ...NATIVE_COMMAND_CASES.map(({ file, args, tool, mode }) => [[file, args], tool, mode]),
-    [['C:\\i\\fixture.exe', ['--ensure-gateway', '--stamp-shortcut']], 'launcher', 'stamp-shortcut'],
+    [
+      ['C:\\i\\fixture.exe', ['--ensure-gateway', '--stamp-shortcut']],
+      'launcher',
+      'stamp-shortcut',
+    ],
     [['C:\\i\\fixture.exe', [CANARY]], 'launcher', 'other'],
     [
       ['C:\\n\\node.exe', ['--input-type=module', '-e', 's', 'file:///instance-identity.js']],

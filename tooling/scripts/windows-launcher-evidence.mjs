@@ -486,8 +486,7 @@ export function publicCommandOutput(output, protocol = false) {
   if (!output) return '';
   if (protocol && (IDENTITY_LINE.test(output) || output === FREE_STORE_LINE)) return output;
   const firstLine = output.split(/\r?\n/, 1)[0];
-  if (firstLine === IDENTITY_REFUSAL || MEASURED_IDENTITY_REFUSAL.test(firstLine))
-    return firstLine;
+  if (firstLine === IDENTITY_REFUSAL || MEASURED_IDENTITY_REFUSAL.test(firstLine)) return firstLine;
   if (CONFIGURATION_REFUSAL.test(firstLine)) return 'unrelated or differently configured service';
   return `[${Buffer.byteLength(output)} bytes suppressed]`;
 }
