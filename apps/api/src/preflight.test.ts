@@ -441,18 +441,18 @@ describe('runPreflight', () => {
       effort: 'none',
       status: 'fail',
       message:
-        'GG_DEFAULTS.byHarness.codex.effort "none" is not supported by gpt-5.5 in the model catalog (EFFORT_UNSUPPORTED); start refuses it. Pick an effort the model lists',
+        'GG_DEFAULTS.byHarness.codex.effort "none" is not supported by gpt-6.2-sol in the model catalog (EFFORT_UNSUPPORTED); start refuses it. Pick an effort the model lists',
     },
     {
       effort: 'low',
       status: 'ok',
-      message: 'gpt-5.5 (codex) is in the model catalog and supports effort low',
+      message: 'gpt-6.2-sol (codex) is in the model catalog and supports effort low',
     },
     {
       effort: undefined,
       status: 'warn',
       message:
-        'gpt-5.5 (codex) is in the model catalog, but GG_DEFAULTS.byHarness.codex.effort is not set; runs need a supported effort from the loop or Settings defaults',
+        'gpt-6.2-sol (codex) is in the model catalog, but GG_DEFAULTS.byHarness.codex.effort is not set; runs need a supported effort from the loop or Settings defaults',
     },
   ] as const)(
     'checks the Codex default effort as start does (effort=$effort)',
@@ -460,7 +460,9 @@ describe('runPreflight', () => {
       const report = await runPreflight(
         sources({
           config: config({
-            defaults: { byHarness: { codex: { model: 'gpt-5.5', ...(effort ? { effort } : {}) } } },
+            defaults: {
+              byHarness: { codex: { model: 'gpt-6.2-sol', ...(effort ? { effort } : {}) } },
+            },
           }),
         }),
       );
@@ -480,22 +482,24 @@ describe('runPreflight', () => {
     const catalog = () =>
       Promise.resolve(
         DEFAULT_MODEL_CATALOG.map((entry) =>
-          entry.model === 'gpt-5.5' ? { ...entry, enabled: false } : entry,
+          entry.model === 'gpt-6.2-sol' ? { ...entry, enabled: false } : entry,
         ),
       );
     const omitted = await runPreflight(
       sources({
-        config: config({ defaults: { byHarness: { codex: { model: 'gpt-5.5' } } } }),
+        config: config({ defaults: { byHarness: { codex: { model: 'gpt-6.2-sol' } } } }),
         catalog,
       }),
     );
     expect(byId(omitted, 'default-model')).toMatchObject({
       status: 'warn',
-      message: 'gpt-5.5 is in the model catalog but disabled',
+      message: 'gpt-6.2-sol is in the model catalog but disabled',
     });
     const unsupported = await runPreflight(
       sources({
-        config: config({ defaults: { byHarness: { codex: { model: 'gpt-5.5', effort: 'max' } } } }),
+        config: config({
+          defaults: { byHarness: { codex: { model: 'gpt-6.2-sol', effort: 'none' } } },
+        }),
         catalog,
       }),
     );
