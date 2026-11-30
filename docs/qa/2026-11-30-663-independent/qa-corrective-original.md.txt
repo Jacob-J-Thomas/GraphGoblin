@@ -1,0 +1,67 @@
+# Independent #663 corrective QA
+
+Bounded independent behavior QA: PASS.
+Full adapter package coverage: NOT PASS / blocked by the declared no-provider venue.
+Overall engineering and merge gates: INCOMPLETE, not approved by this report.
+
+Executed candidate 1086af0de653820c01ea41a322f508867fb63f20 against target 6bcd978bfe39a28f8c4c089d694ea9e2c2985883. The executed tuple was not changed when main subsequently advanced. Root owns later integration, source/config/evidence preservation, and current hosted CI. Frozen original plan 97d78802874352191fd1d92f25f78be08372e176aa52c7119a26e9a33291f388, failed original execution manifest 9fba73bb561baf6707043f95f016c0c1b46ca60fb006bdf8dbd88586457f92a5, and corrective preparation manifest 780211216f788b55a591efb6f84d34fbb9fc94664c1d14614213d1a709cbb243 remain preserved. This is independent behavior QA, not author testing or formal review. Formal scans remain 0/3.
+
+## Original failure and actual corrected behavior
+
+The same independent driver calls the actual exported cancelCollectionAt function. The fs boundary control performs a real sentinel write and then withholds that write promise's completion. It aborts the outer context and invokes the actual helper finish callback while the helper body is still suspended. The observation appendix is export-only; the actual candidate implementation bytes are the original module prefix and its maintained callers are unchanged. The source-binding guard establishes that connection, not lifecycle correctness by itself.
+
+Against the archived actual a711b495 fixture, original-held-sentinel-red.vitest.json executes exactly one test and reproduces the meaningful original root-removal-before-release assertion failure. No compile/import/zero-selected result was accepted as red. Its trace and prior original failure remain intact; the old helper body staying unsettled is recorded without claiming it joined. Corrected source was restored afterward.
+
+Against the corrected candidate, corrected-independent.vitest.json records 36 passed, 0 failed, 12 maintained cases deliberately skipped by the independent filter. The real held-sentinel trace now records:
+
+1. sentinel side effect complete, promise held;
+2. outer finish invoked;
+3. while still held: removeEntered=false, bodySettled=false, done=false;
+4. sentinel promise released;
+5. helper body settles rejected with AbortError;
+6. outer finish settles;
+7. final disposition: bodySettled=true and ownerRemained=false before emergency cleanup.
+
+The correction therefore passes the exact causal failure boundary that rejected the original candidate. Explicit promise and event-loop barriers determine ordering; no sleep or timing threshold decides the race. The module was not replaced with a surrogate ownership helper.
+
+Passing independent controls retain all six collection awaits: mkdtemp, mkdir, child close, report read, optional record read, and directory read. They cover normal completion/sibling preservation, pre-aborted entry, cancellation at allocation entry, late side effects and no late spawn, repeated finish, ordinary and late-rejection semantics, malformed report/record, optional missing record, synchronous/async start failure, ordinary nonzero exit, held removal and explicit removal failure, a real Node ready/abort/close witness, and the actual close waiter on a native start error.
+
+Additional passing corrective controls withhold the real owner allocation and sentinel-write results; finish remains pending with no removal, then joins the rejected body and removes the exact root once. Allocation rejection before root acquisition and sentinel rejection after acquisition remain visible while cleanup handles only acquired resources. A separate actual-module case aborts the helper while real inner fixture allocation remains suspended before boundary acknowledgement; it joins that body and removes the owner only after the operation is released. These exercise the corrected helper's actual lifetime and abortable wait, independently of authored correction tests.
+
+## Mutation and maintained evidence
+
+Nine scoped guards were exercised one at a time on actual-source variants, with exact source hashes and restoration. Expected negatives were preserved and were never counted as candidate failures:
+
+- M01 late registration: 1 meaningful missing-hook failure.
+- M02 omitted collection-body join: 6 meaningful early-finish/removal failures, including the later report/record/directory reads.
+- M03 omitted pre-spawn checks: 2 late-spawn failures, 4 unaffected cases pass.
+- M04 omitted close wait: positive completion detects an active controlled child (1 failure).
+- M05 body rejection bypassing collection cleanup: 4 failures, optional-record behavior remains unaffected (1 pass).
+- M06 disconnected maintained callers: actual-call binding guard fails (1 failure). This is a binding assurance guard, not native behavior evidence.
+- M07 unsafe control setup: hard guard refuses changed-controlled-setup before loading Vitest or starting any child. Unsafe setup never executes.
+- M08 omitted helperLifetime join: the same actual held-sentinel ordering witness fails (1 failure).
+- M09 helper rejection bypassing owner cleanup: both independent early setup-error cases fail cleanup semantics (2 failures).
+
+No mutation was credited for syntax/import errors, generic source-hash mismatch, a watchdog, or zero selected tests. The original baseline red evidence is also preserved in original-red-control; it was not silently rewritten.
+
+The clean maintained fixture run records 12 passed, 0 failed, 0 skipped. It runs from the exact corrected module without observation exports. This preserves disabled collection, ready/unready no-turn preflight, direct control/refusal/restoration and maintained lifecycle behavior. New authored test bodies or author results were not inspected to define independent expectations; aggregate results from this worker's own maintained run are supplementary evidence only. Clean adapter typecheck and lint both exit 0. No production source was fixed by QA; the separate checkout is restored clean at the executed candidate.
+
+## Full package coverage is not a pass
+
+Exactly one full adapter coverage run was performed after the independent pass. Result: 718 passed, 1 failed, 4 skipped; exit 1. No coverage totals were emitted. The failure is the existing cli.test.ts case “probes the actual installed SDK CLI without a model turn.” It calls preflightCli(bundledCli(), runCli, 15000) and expects installed readiness or its existing explicit unavailable/auth skips. The guard refusal causes an unknown result, so the test fails. This negative is preserved verbatim in raw/full-adapter-coverage.vitest.json and its log. It is not a green gate and not a demonstrated #663 code regression.
+
+The observed guard record is exactly event=refused, pid=61468, kind=unapproved-spawn. The log did not capture executable or argv. An exact command cannot honestly be claimed as observed from that log. coverage-refusal-disposition.json separates this limitation from source-derived evidence: cli.ts first requests --version through the resolved bundled @openai/codex/bin/codex.js Node launcher, and the coverage guard rejects that launcher before startup. The intended first command is source-derived, not logged argv. No model turn, network call, login-status invocation, or native Codex process is inferred as having executed.
+
+Root explicitly directed: do not exclude the case, do not relax the provider guard, do not repeat package coverage; retain bounded PASS separately from coverage NOT PASS and require unchanged complete package coverage via current hosted CI before formal review. No case was excluded, no threshold was lowered, no source coverage exclusion changed, and no additional provider invocation or package coverage run was performed. Author historical full-suite evidence, if retained by root, is separate and was not used as this worker's independent result.
+
+cli.test.ts, cli.ts, client.ts, options.ts, adapter package metadata, pnpm-lock.yaml, pnpm-workspace.yaml, and both dependency patches are byte-identical Git blobs across the original a711b495 candidate, corrected 1086af0de candidate and frozen 6bcd target. Installed SDK package/index and bundled CLI package/launcher files also have identical SHA-256 between the original and corrective QA installations. Target was not separately installed: its matching lock/workspace/patch inputs are recorded, rather than claiming a third native qualification. See sdk-preflight-relevant-binding.json and installed-sdk-binding.json. The broader raw tracked-patch inventory includes historical evidence filenames but only compares object IDs; it does not inspect or use authored reports/test bodies.
+
+## Environment, guards, closure and remaining gates
+
+Before setup, the complete tracked checkout, lock/workspace/build inputs and tracked patch files were verified present. The only runtime was the pre-existing project Node v22.23.4, with pnpm 12.8.1. Dependency setup was explicit pnpm install --frozen-lockfile --offline in the isolated checkout; zero packages were downloaded. Process-only PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false was used. No nvm, machine Node or user-global setting changed.
+
+Independent/maintained fixtures retained the existing child/network hard guard and descendant reinjection. The full-package guard additionally permits the package's harmless Node fake-CLI fixtures and execFile-based schema fixture while retaining denial of the real bundled launcher and outbound network entry points; their fake import hooks are preserved. That coverage-specific containment policy is separately retained as source. The only full-package refusal is the installed SDK launcher limitation above. No outbound network/provider route was observed. Guard containment is not claimed as a kernel sandbox or real provider qualification.
+
+All command sessions exited. Final closure checks cover 288 exact tracked test process IDs and find no tracked Node process and no residual files in the private runtime venues. A prior check encountered tracked PID 71576 now named sppsvc, followed by no matching Win32 process; this was treated as PID reuse, never as an owned leak, and no signal was sent. Empty private venue directories remain as evidence locations. cleanup.json records closure and native venue RELEASED. No further native execution is planned.
+
+Original failed/preparation evidence is immutable and additive execution artifacts retain all expected negatives, the coverage refusal, drivers, source variants, command/version logs, traces, source bindings and closure. No owner checkout/store/app/profile, ports 4747/4748, Mac ownership, browser, provider credentials/probes, paid inference, GitHub write, commit, push, PR, merge, owner acceptance or deployment was touched. Remaining complete hosted coverage/CI and formal review gates belong to root; this packet approves none of them.

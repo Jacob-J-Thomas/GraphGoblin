@@ -1,0 +1,49 @@
+# Independent #663 F1 focused QA
+
+Scoped verdict: PASS for accepted formal-review F1 and its touched ownership behavior.
+
+Executed tuple: 049ac23a95057bb4f87a2799734f511fd1641b4a / target 4bc0e7aa8f042d3e2642653ab47328414e76f076. This is focused independent QA outside the formal scan budget, not a new formal review, full application regression, coverage pass, merge approval or owner acceptance. Formal scans remain 1/3. Root still owns current complete CI, Claude scan 2 and fresh Astra MAX scan 3.
+
+## Results and causal evidence
+
+The required offline frozen copy/store setup passed, then each declared variant ran once:
+
+| Variant | Result | Independent adjudication |
+| reviewed-F1 | 0 passed / 1 failed / 25 skipped, exit 1 | Intended causal negative on the actual reviewed helper with its exact two-statement mutation. |
+| clean | 14 passed / 0 failed / 12 skipped, exit 0 | Focused F1 behavior and ownership PASS. |
+| repaired-F1 | 0 passed / 1 failed / 25 skipped, exit 1 | Intended causal negative after applying the same two removals to the repaired helper. |
+| disconnected | 0 passed / 6 failed / 20 skipped, exit 1 | Intended observer reachability negatives while actual allocation/spawn remained reachable. |
+
+The 14 clean checks comprise the actual-source binding plus 13 owned behavior cases: six reachable helper boundary paths, held-sentinel abandonment, held owner-allocation joining, two early setup rejections, joining an inner allocation acknowledged before abandonment, and throwing allocation/child observer cleanup. Authored test bodies/results were not inspected to define independent criteria, and authored tests were not rerun. Their cases are skipped by the independent filter.
+
+The driver imports observation exports on the actual helper module. The exact original file prefix is hashed and retained. Transparent node:fs/promises and node:child_process wrappers forward to real operations and record a separate append-only ledger: allocation attempt/effect, existence before acknowledgement, child spawn attempt/returned identity/acknowledgement/close, and removal entry/completion. Consumer callbacks are a second ledger; root identity and child TEMP ancestry scope observations independently of those callbacks. No replacement ownership helper supplies acceptance evidence.
+
+On clean reachable paths, each actual inner allocation has a matching allocation callback with the same path after the real effect. The four child-producing boundary paths have matching actual returned PID/callback observations and confirmed close before inner removal. The mkdtemp/mkdir paths start no child. The held-sentinel case proves no early owner removal and no completed finish while the real write promise is withheld; after outer abort and release, there are zero actual late inner allocation attempts/effects or child attempts/starts, and the whole body/finish settles before the exact owner root disappears. Held allocation, rejection and observer-throw cases preserve ownership and surface the proper failures. No emergency child termination was needed.
+
+The exact F1 mutation removes only the post-sentinel outer abort check and the outer finish hook's pre-join lifecycle.abort. For both reviewed and repaired sources, the independent external wrapper observes one actual inner allocation attempt and one real effect after outer abandonment. It withholds the actual allocation acknowledgement, confirms that transient folder exists before cleanup, records transient-late-effect-confirmed, then allows joined cleanup. The owner is absent afterward, but the ledger retains the late event. The no-late assertion fails specifically with “late actual allocation must not be hidden by cleanup.” This is neither a final-directory oracle nor a syntax/import/hash/timeout negative.
+
+The reviewed helper's original injected operations bag remains ignored: consumer allocation observations are zero while the external actual effect is one. A source-bound legacy signature adapter calls that actual older helper; it changes no algorithm. The repaired exact mutant reports the same actual effect through its connected allocation callback. This demonstrates the repaired observation reaches the real operation that F1 described.
+
+The disconnected-observer variant removes only the repaired notifications. Across its six reachable paths, six real allocations and four real child starts/closes occur, while consumer allocation and child callback ledgers remain empty. All six positive reachability tests fail on the consumer/actual allocation comparison. Child callback agreement is separately asserted and passes in the clean child-producing paths. Thus the negatives challenge the observer, not a generic source string or fabricated operation.
+
+All owned behavior summaries have residualOwner=false and emergencyChildren=0. Live event rows are appended immediately, and complete case ledgers remain after cleanup. actual-operation-summary.json, raw Vitest JSON, raw command stdout/stderr and source variants preserve the original negatives and their activation.
+
+## Invocation supplement and closure
+
+The sealed 70-file preparation remained unchanged. Root's narrow invocation corrections were captured before execution in invocation-supplement/supplement-manifest.json, SHA-256 3b047e55f6a8842c326cfb8e868c3d7a7a531c8b5ecdb96d04fdbc48ff1dc0ab. It binds 147 pre-execution files, including the fixed scripts, immutable WindowsBackend copy, source/driver inputs and before-setup context. The Python coordinator passed py_compile. Runtime harness repairs used: 0 of the allowed 1. One pre-execution apply_patch request was rejected for duplicate file operations; it made no changes and was reissued sequentially before sealing. It produced no test verdict.
+
+Setup was exactly pnpm.cmd install --offline --frozen-lockfile --package-import-method copy --store-dir G:/.pnpm-store. Existing project Node v22.23.4 and pnpm 12.8.1 were recorded; no runtime manager/global configuration changed. PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false was process-local. There was no fallback or implicit installation. Complete committed/working bytes of both delivery docs, lock/workspace/config, two dependency patches and actual workspace manifests were captured before and after setup. All 25 inputs match committed bytes and remain unchanged after the focused commands. The actual source is restored byte-for-byte at the executed candidate and qa3 git status is clean.
+
+All five command roots used distinct newly owned physical TEMP/TMP/TMPDIR directories for both setup and tests, with no ordinary-temp fallback. GG/LIVE/Vitest/Node options/Codex home and credential-like environment variable names were sanitized before creation; LIVE=0 and private Codex/npm configuration paths were supplied. Removed values were never logged. Test helper effects are under the dedicated physical root; setup inherited the same explicitly supplied per-command environment through CreateProcessW. temp-closure.json finds only the intentionally retained ownership marker and empty npmrc per command, zero unexpected files and zero ambiguous entries. No outer recursive temp deletion occurred.
+
+The unchanged WindowsBackend creates each hidden CMD root CREATE_SUSPENDED, assigns it to a private verified kill-on-close Job, checks containment, then resumes. Setup had a 600-second budget and each variant 180 seconds. Completion was adjudicated from the exact created process handle signaling plus Job active count zero, not pipe drain. Every process/thread and Job handle closed. Final Job totals were 14 / 8 / 17 / 8 / 16 processes respectively; all active counts are zero. Every command has remaining_owned_jobs=0 and remaining_owned_handles=0. There was no timeout, forced Job termination, unexpected guard/import/setup failure, OpenProcess/PID attachment or broad kill. Expected mutation exit 1 was accepted only after exact independent selection, causal negative evidence, clean case cleanup and full owned closure, before continuing.
+
+Ordinary-file stdout/stderr and incremental trace files remain retained. The guard allowed only the known harmless test/Vitest children, verified control/private child hashes and denied provider/network routes. There were no guard refusals during the focused variants, provider/browser calls, owner-resource actions or full-package coverage runs. The reused child guard survives sanitized descendant environments. The native venue is RELEASED; no further native execution is planned in this task.
+
+## Preserved history and remaining limits
+
+The original formal review F1, original first QA failure, original red, prior 36 independent / 12 maintained / 9 mutation results and all earlier tuple/venue limitations remain immutable. The prior full-package result remains NOT PASS: 718 passed / 1 failed / 4 skipped, with no coverage totals, because its no-provider guard refused installed SDK readiness. It was neither excluded, repeated nor converted into a pass here. Current complete hosted CI remains a root gate.
+
+Preparation first read 83f4110 and rebound to the root's mechanical formatter correction 049ac23; only the helper/interface prefix was inspected, and it is byte-identical across that rebind. Root's post-605 integration receipt is preserved as provenance, not invented as independently executed integration QA. No new authored test body/result or author validation result was used as this worker's oracle. No current provider readiness, deployment, owner data/app/profile, ports 4747/4748 or Mac qualification is claimed or changed.
+
+This PASS resolves the focused F1 evidence gap on the executed tuple: actual transient work can no longer be hidden behind disconnected zero counters or final root deletion, and the connected observer is challenged by real-effect positives and causal negatives. It does not consume formal scan 2 or 3 or satisfy unrelated delivery gates.

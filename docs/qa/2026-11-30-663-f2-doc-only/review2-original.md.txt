@@ -1,0 +1,136 @@
+# #663 / PR 765: formal scan 2 of 3 (Claude Opus 5.5 xhigh, opposite family, targeted corrective)
+
+**Verdict: CHANGES REQUIRED.** There is one documentation-only FIX-IN-PR finding (F2). The F1 correction is accepted, and I found no regression in the test module.
+
+- Head: `e46986f9db71e40772fecf28acf7b8b505e32734`
+- Target: `0f8a1f97a3f43c4d96619b0862f9f80276e24f90`
+- Original reviewed head: `911c830b68bd0eec42004e4cc964610ecf8436c9` (scan 1, CHANGES REQUIRED on F1).
+- This uses scan 2 of 3. The fresh GPT-6 Astra MAX final audit remains scan 3. There is no reset and no fourth scan.
+
+All line references below are to `packages/adapter-codex/src/live-collection.test.ts` unless another file is named.
+
+## F1 disposition: RESOLVED
+
+**What changed**
+- The dead `operations` parameter is gone (`:278-283`).
+- `controlledOperations` (`:334-420`) now defines all seven operations itself, with no spread.
+- `CollectionRunObservers` (`:96-100`) adds two callbacks:
+  - `fixtureAllocated` fires at `:339`, after the real `mkdtemp` resolves and before the boundary hold.
+  - `childStarted` fires at `:372`, after the real `spawn` returns.
+- The held-sentinel test (`:577-584`) counts through these same callbacks and asserts 0 at `:620-625`.
+
+**Exact scoped mutation from scan 1** (remove `:332` and the hook's `lifecycle.abort()` at `:313`), traced in source:
+1. After the write is released, `run` reaches `:422`. The inner `collectLive` registers on the inner lifecycle, which is not aborted, and suspends in the real `mkdtemp` under the owner root (`:337`).
+2. `waitForFixtureBoundary` reaches `waitForOperationOrAbort`, which throws at entry (`:259`) because the outer signal is already aborted.
+3. The `finally` block (`:487-490`) aborts the inner lifecycle and joins the inner body and finish.
+4. The real `mkdtemp` still completes, because the owner root is not removed until `helperLifetime` settles, and that waits on this `finally`. The callback at `:339` therefore fires deterministically, and `innerAllocations` becomes 1.
+5. The assertions run in this order:
+   - the outcome is AbortError (passes);
+   - `removeCount` is 1 (passes);
+   - `:620` fails with its explicit "outer abandonment must prevent a real inner fixture allocation" message.
+6. The gates were released at `:312` and `:487`, so nothing hangs.
+
+Removing either statement alone produces no late allocation, because the other barrier still stops it. Detecting the pair is the right target.
+
+**Positive reachability.** The six-boundary wrappers (`:632-645`) require exactly one allocation callback, and 0 or 1 child callbacks depending on the boundary. Disconnecting the notifications therefore fails all six.
+
+**Observer exceptions**
+- `observe` (`:302-308`) records the first throw without interrupting the real operation, so the root or child is still returned to `collectLive` and stays owned.
+- The failure is surfaced at `:445`, only after the boundary is reached.
+- The `finally` block then aborts, joins and checks that the root is ENOENT.
+
+**Independent corroboration (focused QA at `049ac23`/`4bc0e7a`)**
+
+| Variant | Result |
+| --- | --- |
+| Reviewed-F1 | Consumer callbacks 0, actual effect 1 |
+| Repaired-F1 | Connected callback 1, actual effect 1; one intended failure |
+| Disconnected | Six intended failures |
+| Clean | 14 passed, 0 failed |
+
+QA ran its own driver, not the authored test, against the mutant. That the authored `:620` assertion now fails is my source derivation. It agrees with QA observing the connected callback firing under the exact mutant.
+
+**Trace-ordering note (not a defect).** In QA traces, `owner-remove-enter` is logged before `helper-body-settled`.
+- The driver logs `helper-body-settled` two `.then` hops after the exported helper's own promise settles.
+- `helperLifetime` reacts to `run()` directly.
+- Microtask ordering therefore places the settlement of `run()` before removal, and QA's "no removal while held" assertion passed.
+
+## Regression check on the F1 delta (no findings)
+
+- **Callers:** both callers use the new signature (`:577`, `:635`). No old argument order remains, and all seven operations are present. Typecheck and lint pass in current CI.
+- **`collectLive` (`:127-220`):** unchanged by the delta. Scan 1's conclusions stand:
+  - the hook is registered before the first await;
+  - teardown joins the whole body before removing the root;
+  - every await has a cancellation check;
+  - there is a check immediately before spawn;
+  - the signal is passed to the child.
+- **Six-boundary holds:** the oracles are unchanged; only the observer assertions were added.
+- **Removed `TestContext` import:** it is unused.
+- **Scope:** no product, provider, dependency, threshold or exclusion change.
+- **Abandonment path (no action):** an observer that throws there is not surfaced, because `run` rejects with AbortError first. The authored observers only count and never throw, so this cannot produce a false pass.
+
+## F2: the new `##` heading splits the macOS section of docs/10 (FIX-IN-PR, documentation only)
+
+**Where**
+- `docs/10-testing-and-quality.md:32`: the inserted `## Codex live-suite fixture ownership (#663)`.
+- `:48` onward: the existing paragraph "The presentation tests use an injected clock, engine, opener and surface. Five offscreen window tests require an available Quartz session…".
+
+**Trigger.** The diff context shows the insertion sits between two paragraphs of the same section, with no heading between them in the target:
+- the native-coverage paragraph ending "…V8 thresholds remain unchanged." (`:29-30`);
+- the macOS launcher presentation-test paragraph that continues that section.
+
+**Consequence**
+- The macOS caveats now render under the Codex #663 heading:
+  - Quartz-dependent offscreen-window skips;
+  - the limits on what those tests establish (Finder/Dock routing, keyboard focus, VoiceOver, default browser).
+- "The presentation tests" loses its antecedent.
+- Someone reporting macOS presentation skips is pointed to the wrong section.
+- Someone reading the #663 section takes in unrelated Quartz guidance.
+- There is no runtime or test effect.
+
+**Contract.** AGENTS.md:33 ("Keep docs in sync") requires accurate numbered docs.
+
+**Introducedness**
+- Introduced by this PR.
+- Already present at `911c830`: scan 1's citation `docs/10…:45-46` matches the current line positions.
+- Not caused by the F1 correction or the #677 integration. Scan 1 missed it.
+
+**Fix**
+- Move the unchanged #663 section (`:32-47`) to after the last paragraph of the macOS launcher section, immediately before that section's next heading.
+- Formatting is checked by `pnpm format:check` in CI.
+- No new Claude scan is needed. QA rechecks only that the change is documentation-only. All seven CI jobs must pass again on the new head before scan 3.
+
+## Evidence and process notes
+
+**CI (root appendix):**
+- Run 46408643347, attempt 1: 7/7 success.
+- Synthetic merge `99d2c853` has parents [target, head], which matches this tuple.
+- Coverage:
+  - adapter-codex: 99.31% lines, 96% branches;
+  - macOS: 96.40% lines, 91.36% regions.
+- Browser: 545 passed, 1 skipped.
+- This becomes historical once F2 changes the head.
+
+**Integration from the QA tuple to the current head**
+- The current head adds the root's QA-packet publication (`bc83bb5`) and the post-#677 CHANGELOG replay to the QA tuple.
+- Root receipts state the source is unchanged. I did not verify this independently.
+- The CHANGELOG entry remains accurate.
+
+**Retained, not converted**
+- The independent full-package NOT PASS (718 passed / 1 provider-guard refusal / 4 skipped, no totals) stays recorded. Hosted Coverage is the package coverage gate and passed.
+- The author's ordinary-TEMP and runtime deviations stay recorded. They are not isolation proof.
+- The #600/#601 macOS root-verifier harness negatives are unrelated to #663 behaviour.
+
+## Limits of this review
+
+This was a tool-free source review.
+- I ran no tests or mutations.
+- I verified no SHA-256 hashes or Git blobs.
+- I read no CI logs or artifacts. The CI facts come from the root receipts.
+- I treated the supplied file as the head content.
+- I did not read:
+  - the full `docs/10` (F2 rests on the diff hunk's context lines, and the exact destination needs the full section boundary);
+  - the full CHANGELOG;
+  - the committed `docs/qa` packet bytes;
+  - the opaque ZIPs.
+- QA evidence was read only as supplied.
