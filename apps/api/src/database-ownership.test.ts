@@ -34,7 +34,7 @@ afterEach(async () => {
 
 it.each([
   { model: 'not-in-catalog', effort: 'low' },
-  { model: 'gpt-5.5', effort: 'none' },
+  { model: 'gpt-6.2-sol', effort: 'none' },
 ])(
   'refuses fresh process defaults $model/$effort before creating an external database parent',
   async (defaults) => {

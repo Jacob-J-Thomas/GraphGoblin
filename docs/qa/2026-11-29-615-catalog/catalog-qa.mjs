@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const checkout = 'G:\\ggq\\gg-615\\GraphGoblin';
+const root = resolve(process.argv[2]);
+await mkdir(root, { recursive: true });
+const owned = await mkdtemp(join(root, 'store-'));
+const evidence = { role: 'independent behavior QA', classification: 'public SQLite repository methods and documented SQL; no provider', candidateCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8', windowsHide: true }).trim(), runtime: process.version, capturedAt: new Date().toISOString(), cases: [] };
+assert.equal(evidence.candidateCommit, '092edf8ba1d2aa35d8ee639ec2a3ac9b04888409');
+const { openDatabase, SqliteModelCatalog, DEFAULT_MODEL_CATALOG } = await import(pathToFileURL(join(checkout, 'packages/infrastructure/dist/sqlite/index.js')).href);
+let handle;
+const rowsAt = (rows, harness, model) => rows.find((row) => row.harness === harness && row.model === model);
+const expectedEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+const legacy = { harness: 'codex', source: 'harness', model: 'gpt-5.5', displayName: 'Owner retained GPT-5.5', efforts: ['low', 'high'], defaultEffort: 'high', enabled: false };
+const authored = { harness: 'codex', source: 'litellm', model: 'owner-authored-model', displayName: 'Owner authored', efforts: ['low'], defaultEffort: 'low', enabled: false };
+const dbFile = join(owned, 'catalog.db');
+try {
+  handle = await openDatabase({ url: pathToFileURL(dbFile).href });
+  await handle.migrate();
+  let catalog = new SqliteModelCatalog(handle.db);
+  const insertedFresh = await catalog.seed();
+  const fresh = await catalog.list();
+  for (const suffix of ['sol', 'astra']) {
+    assert.deepEqual(rowsAt(fresh, 'codex', `gpt-6.2-${suffix}`), { harness: 'codex', source: 'harness', model: `gpt-6.2-${suffix}`, displayName: `GPT-6.2 ${suffix === 'sol' ? 'Sol' : 'Astra'}`, efforts: expectedEfforts, defaultEffort: 'low', enabled: true });
+  }
+  assert.equal(rowsAt(fresh, 'codex', 'gpt-5.5'), undefined);
+  assert.ok(rowsAt(fresh, 'codex', 'gpt-5.6-sol'));
+  assert.ok(rowsAt(fresh, 'codex', 'gpt-5.6-terra'));
+  assert.equal(new Set(fresh.map((row) => `${row.harness}/${row.model}`)).size, fresh.length);
+  assert.equal(insertedFresh, DEFAULT_MODEL_CATALOG.length);
+  evidence.cases.push({ id: 'fresh-defaults', outcome: 'passed', insertedFresh, rows: fresh });
+  // Supported persistence methods author only disposable fixtures.
+  await catalog.upsert(legacy);
+  await catalog.upsert(authored);
+  await catalog.setEnabled('codex', 'gpt-6.2-sol', false);
+  const beforeClose = await catalog.list();
+  handle.close(); handle = undefined;
+  handle = await openDatabase({ url: pathToFileURL(dbFile).href });
+  await handle.migrate();
+  catalog = new SqliteModelCatalog(handle.db);
+  const secondInserts = await catalog.seed();
+  const reopened = await catalog.list();
+  assert.equal(secondInserts, 0);
+  assert.deepEqual(rowsAt(reopened, 'codex', 'gpt-5.5'), legacy);
+  assert.deepEqual(rowsAt(reopened, 'codex', 'owner-authored-model'), authored);
+  assert.equal(rowsAt(reopened, 'codex', 'gpt-6.2-sol').enabled, false);
+  assert.deepEqual(reopened, beforeClose);
+  evidence.cases.push({ id: 'reopened-retained-authored-enabled', outcome: 'passed', secondInserts, before: beforeClose, after: reopened });
+  // Existing-store simulation: both additions are missing while the removed old row exists.
+  await catalog.delete('codex', 'gpt-6.2-sol');
+  await catalog.delete('codex', 'gpt-6.2-astra');
+  const oldStoreBefore = await catalog.list();
+  handle.close(); handle = undefined;
+  handle = await openDatabase({ url: pathToFileURL(dbFile).href });
+  await handle.migrate();
+  catalog = new SqliteModelCatalog(handle.db);
+  const upgradeInserts = await catalog.seed();
+  const upgraded = await catalog.list();
+  assert.equal(upgradeInserts, 2);
+  assert.deepEqual(rowsAt(upgraded, 'codex', 'gpt-5.5'), legacy);
+  assert.deepEqual(rowsAt(upgraded, 'codex', 'owner-authored-model'), authored);
+  assert.equal(rowsAt(upgraded, 'codex', 'gpt-6.2-sol').defaultEffort, 'low');
+  assert.equal(rowsAt(upgraded, 'codex', 'gpt-6.2-astra').defaultEffort, 'low');
+  evidence.cases.push({ id: 'existing-store-additions', outcome: 'passed', upgradeInserts, before: oldStoreBefore, after: upgraded });
+  const changelog = await readFile(join(checkout, 'CHANGELOG.md'), 'utf8');
+  const sql = /```sql\s*([\s\S]*?)```/.exec(changelog)?.[1].trim();
+  assert.ok(sql?.startsWith('DELETE FROM model_catalog'));
+  assert.ok(sql.includes("harness = 'codex'") && sql.includes("model = 'gpt-5.5'") && sql.includes("source = 'harness'"));
+  await catalog.upsert({ ...legacy, harness: 'claude', displayName: 'Wrong harness control' });
+  await catalog.upsert({ ...legacy, model: 'gpt-5.5-preview', displayName: 'Different model control' });
+  const sqlBefore = await catalog.list();
+  const deletion = await handle.client.execute(sql);
+  const sqlAfter = await catalog.list();
+  assert.equal(deletion.rowsAffected, 1);
+  assert.equal(rowsAt(sqlAfter, 'codex', 'gpt-5.5'), undefined);
+  assert.deepEqual(sqlAfter, sqlBefore.filter((row) => !(row.harness === 'codex' && row.model === 'gpt-5.5' && row.source === 'harness')));
+  const sameModelDifferentSource = { ...legacy, source: 'litellm', displayName: 'Different source control' };
+  await catalog.upsert(sameModelDifferentSource);
+  const sourceBefore = await catalog.list();
+  const secondDeletion = await handle.client.execute(sql);
+  const sourceAfter = await catalog.list();
+  assert.equal(secondDeletion.rowsAffected, 0);
+  assert.deepEqual(sourceAfter, sourceBefore);
+  evidence.cases.push({ id: 'documented-sql-target', outcome: 'passed', sql, firstRowsAffected: deletion.rowsAffected, secondRowsAffected: secondDeletion.rowsAffected, before: sqlBefore, after: sqlAfter, differentSourceAfter: sourceAfter });
+  evidence.outcome = 'passed';
+} catch (error) {
+  evidence.outcome = 'failed'; evidence.error = { name: error?.name, message: error?.message, stack: error?.stack }; process.exitCode = 1;
+} finally {
+  handle?.close(); evidence.finishedAt = new Date().toISOString();
+  const output = join(root, 'catalog-qa-evidence.json');
+  await writeFile(output, JSON.stringify(evidence, null, 2) + '\n');
+  console.log(JSON.stringify({ outcome: evidence.outcome, cases: evidence.cases.map(({id,outcome}) => ({id,outcome})), evidence: output, owned }));
+}

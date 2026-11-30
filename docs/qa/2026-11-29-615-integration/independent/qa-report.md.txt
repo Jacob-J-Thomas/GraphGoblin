@@ -1,0 +1,36 @@
+# Independent integration QA replay: #615 with #619
+
+Outcome: PASS, 26/26 existing HTTP cases, at local integration commit `a84f0ae2b7b6e0ebad765408e3ff78ea45f01d08`.
+
+Role: independent behavior QA, separate from implementation and opposite-family review; not a formal scan. This is combined-code regression evidence. It does not replace or modify the original four-case SQLite packet or the earlier 26-case HTTP packet.
+
+The clean independent checkout `G:\ggq\gg-615-qa\GraphGoblin` fetched the exact local merge from the author's checkout and detached at that hash. `compiled-binding.json` records both merge parents and exact runtime/source/build fingerprints. The model-catalog source Git blob matches original production candidate `092edf8ba1d2aa35d8ee639ec2a3ac9b04888409`.
+
+The replay driver is byte-for-byte identical to the sealed earlier HTTP driver. `http-supplement.original.mjs` and `http-supplement.mjs` have the same hash. Only invocation bindings changed: the script/output directory is now work/qa615-integrated and the required expected-commit argument is the integration hash. `adaptation.json` records the zero code delta. No helper was reimplemented and no test scope was added.
+
+Node was v22.23.4 with LIVE=0 and LIVE_CLAUDE=0. `pnpm.cmd build --force` passed all 12 dependency-ordered tasks with zero cached tasks. No build or behavior failure/recovery occurred in this replay.
+
+| Existing case group | Cases | Integrated result |
+| --- | --- | --- |
+| Fresh public catalog: 6.2 Sol/Astra enabled, low default, exactly low..max, no none/ultra or shipped 5.5 | 1 | PASS |
+| Authored low/max inference and decision execution through fake AI ports | 8 | PASS |
+| None/ultra authored inference and decision refusal before fake calls | 8 | PASS |
+| Owner low/max defaults and inherited inference forwarding | 4 | PASS |
+| Invalid owner defaults preserve settings and fake call counts | 4 | PASS |
+| Disabled retained 5.5 row and explicitly authored draft survive API close/reopen; publication remains blocked | 1 | PASS |
+
+Raw public HTTP responses, persisted run events, fake call arguments/counters and before/after stored values are in `http-supplement-evidence.json`. Readiness is exercised through the HTTP validate/publish admission path using FakeCodex preflight, exactly as in the earlier driver. This replay adds no standalone/native Claude preflight and makes no claim that the integrated native adapter was executed. The separately recorded #619 native acceptance remains distinct evidence.
+
+All AI ports are public FakeHarness/FakeDecider/FakeStructured implementations. The 12 successful runs produce eight fake inference calls and four fake decision calls. No native CLI, real provider, fallback or paid usage is involved. No owner app/store/ports 4747/4748, Mac, browser, source files or external records were changed.
+
+The driver awaited application/container closure, including its finally block, and exited 0. A read-only process check found no matching QA Node process; the checkout remained clean. `cleanup.json` retains those observations. Disposable DB directories are scratch only and are excluded from publication.
+
+`original-packet-verification.json` verifies every file in the earlier work/qa615 and work/qa615-api manifests still matches its sealed SHA-256. Those earlier reports remain evidence only at their original recorded heads.
+
+Exact replay command, from the independent checkout with the project Node directory first on PATH:
+
+```powershell
+node 'C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa615-integrated\http-supplement.mjs' 'C:\Users\98jak\Documents\Codex\2026-11-29\begin-graphgoblin-implementation-using-this-handoff\work\qa615-integrated' a84f0ae2b7b6e0ebad765408e3ff78ea45f01d08 --execute-frozen
+```
+
+Limits: no full suite, provider model entitlement, human QA, deployment, publication or formal review scan is claimed. This packet records a successful local integrated-code replay at the exact merge hash; publication/merge gates remain coordinator-owned.

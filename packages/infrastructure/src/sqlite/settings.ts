@@ -350,15 +350,14 @@ export class SqliteApiKeys {
 export type { ModelCatalogEntry } from '@graphgoblin/contracts';
 
 /**
- * Each seeded Codex model offers the canonical efforts its family accepts. GPT-6 and GPT-5.6 models
- * offer `none` (no reasoning) to `max`: the provider accepted `none` for GPT-6 Luna in a real turn
- * (#205), and the Codex adapter sends `none` under the family's own name (`effort-names.ts` in
- * adapter-codex). GPT-5.5 offers `low` to `xhigh`, as the model catalog compiled into the pinned
- * Codex CLI (0.160.0) lists for it (docs/qa/2026-10-27-f2-fixes). Levels outside the canonical
+ * Seeded Codex efforts follow each model's supported catalog. GPT-6 and GPT-5.6 models offer
+ * `none` (no reasoning) to `max`; the provider accepted `none` for GPT-6 Luna in a real turn
+ * (#205), and the adapter sends `none` under the family's own name (`effort-names.ts` in
+ * adapter-codex). GPT-6.2 models offer `low` to `max`. Provider levels outside the canonical
  * scale (`ultra`) are not offered.
  */
 const CODEX_EFFORTS: Effort[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
-const CODEX_EFFORTS_TO_XHIGH: Effort[] = ['low', 'medium', 'high', 'xhigh'];
+const CODEX_EFFORTS_LOW_TO_MAX: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** Harness-owned metadata; Settings may only change enabled. */
 export const DEFAULT_MODEL_CATALOG: ModelCatalogEntry[] = [
@@ -368,6 +367,24 @@ export const DEFAULT_MODEL_CATALOG: ModelCatalogEntry[] = [
     model: 'gpt-6-luna',
     displayName: 'GPT-6 Luna',
     efforts: CODEX_EFFORTS,
+    defaultEffort: 'low',
+    enabled: true,
+  },
+  {
+    harness: 'codex',
+    source: 'harness',
+    model: 'gpt-6.2-sol',
+    displayName: 'GPT-6.2 Sol',
+    efforts: CODEX_EFFORTS_LOW_TO_MAX,
+    defaultEffort: 'low',
+    enabled: true,
+  },
+  {
+    harness: 'codex',
+    source: 'harness',
+    model: 'gpt-6.2-astra',
+    displayName: 'GPT-6.2 Astra',
+    efforts: CODEX_EFFORTS_LOW_TO_MAX,
     defaultEffort: 'low',
     enabled: true,
   },
@@ -431,15 +448,6 @@ export const DEFAULT_MODEL_CATALOG: ModelCatalogEntry[] = [
     model: 'gpt-5.6-terra',
     displayName: 'GPT-5.6 Terra',
     efforts: CODEX_EFFORTS,
-    defaultEffort: 'medium',
-    enabled: true,
-  },
-  {
-    harness: 'codex',
-    source: 'harness',
-    model: 'gpt-5.5',
-    displayName: 'GPT-5.5',
-    efforts: CODEX_EFFORTS_TO_XHIGH,
     defaultEffort: 'medium',
     enabled: true,
   },
