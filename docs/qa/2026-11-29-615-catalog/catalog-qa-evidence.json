@@ -1,0 +1,1984 @@
+{
+  "role": "independent behavior QA",
+  "classification": "public SQLite repository methods and documented SQL; no provider",
+  "candidateCommit": "092edf8ba1d2aa35d8ee639ec2a3ac9b04888409",
+  "runtime": "v22.23.4",
+  "capturedAt": "2026-11-30T00:41:19.229Z",
+  "cases": [
+    {
+      "id": "fresh-defaults",
+      "outcome": "passed",
+      "insertedFresh": 14,
+      "rows": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "reopened-retained-authored-enabled",
+      "outcome": "passed",
+      "secondInserts": 0,
+      "before": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Owner retained GPT-5.5",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ],
+      "after": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Owner retained GPT-5.5",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "id": "existing-store-additions",
+      "outcome": "passed",
+      "upgradeInserts": 2,
+      "before": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Owner retained GPT-5.5",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ],
+      "after": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Owner retained GPT-5.5",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "id": "documented-sql-target",
+      "outcome": "passed",
+      "sql": "DELETE FROM model_catalog\n  WHERE harness = 'codex'\n    AND model = 'gpt-5.5'\n    AND source = 'harness';",
+      "firstRowsAffected": 1,
+      "secondRowsAffected": 0,
+      "before": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Wrong harness control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Owner retained GPT-5.5",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5-preview",
+          "source": "harness",
+          "displayName": "Different model control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ],
+      "after": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Wrong harness control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5-preview",
+          "source": "harness",
+          "displayName": "Different model control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ],
+      "differentSourceAfter": [
+        {
+          "harness": "claude",
+          "model": "claude-fable-5-1",
+          "source": "harness",
+          "displayName": "Claude Fable 5.1",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "source": "harness",
+          "displayName": "Claude Haiku 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "source": "harness",
+          "displayName": "Claude Opus 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "source": "harness",
+          "displayName": "Claude Sonnet 5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "high",
+          "enabled": true
+        },
+        {
+          "harness": "claude",
+          "model": "gpt-5.5",
+          "source": "harness",
+          "displayName": "Wrong harness control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5",
+          "source": "litellm",
+          "displayName": "Different source control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.5-preview",
+          "source": "harness",
+          "displayName": "Different model control",
+          "efforts": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "high",
+          "enabled": false
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "source": "harness",
+          "displayName": "GPT-5.6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "source": "harness",
+          "displayName": "GPT-5.6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-5.6-terra",
+          "source": "harness",
+          "displayName": "GPT-5.6 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "source": "harness",
+          "displayName": "GPT-6 Astra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "source": "harness",
+          "displayName": "GPT-6 Luna",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6-sol",
+          "source": "harness",
+          "displayName": "GPT-6 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-sol",
+          "source": "harness",
+          "displayName": "GPT-6.1 Sol",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.1-terra",
+          "source": "harness",
+          "displayName": "GPT-6.1 Terra",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-astra",
+          "source": "harness",
+          "displayName": "GPT-6.2 Astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "source": "harness",
+          "displayName": "GPT-6.2 Sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "low",
+          "enabled": true
+        },
+        {
+          "harness": "codex",
+          "model": "owner-authored-model",
+          "source": "litellm",
+          "displayName": "Owner authored",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "enabled": false
+        }
+      ]
+    }
+  ],
+  "outcome": "passed",
+  "finishedAt": "2026-11-30T00:41:21.532Z"
+}
