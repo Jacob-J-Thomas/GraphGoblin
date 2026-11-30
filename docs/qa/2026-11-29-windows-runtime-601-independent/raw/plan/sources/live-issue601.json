@@ -1,0 +1,67 @@
+{
+  "issue": {
+    "id": 6628928109,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/601",
+    "title": "[I11/U30/B87] Windows API tests flake under load: WMI identity, history-cleanup timeout, libsql worker crash",
+    "issue_number": 601,
+    "body": "Part of #645\n\n## Current refined scope — reconciled 2026-11-28\n\nThe decisions below were already recorded in this issue's refinement comments. They govern any older proposal or unresolved wording retained below. No new owner decision is being inferred and this reconciliation does not dispatch implementation.\n\nOwner decisions on 2026-11-27:\n- **WMI identity.** Distinguish a guard holder that exited during the identity check from real contention, so startup doesn't refuse needlessly. This affects users, not just tests.\n- **history-cleanup test.** Give it a time bound that doesn't depend on machine load.\n- **libsql 0xC0000005 crash.** First establish whether it can happen in the running app or only in Vitest workers. If it's test-only, isolate those tests in their own process. If it can affect the app, bring it back to the owner as a dependency decision: upgrade or replace libsql. Record it in the decision register.\n\nDecision record: https://github.com/Jacob-J-Thomas/GraphGoblin/issues/601#issuecomment-7235014782\n\n## Original report and supporting detail\n\nObserved repeatedly on the shared Windows host during the #567 follow-up delivery (local runs only; hosted CI passed):\n\n- `src/subloop-restart.test.ts > a hard kill around child completion…`: the API child refused to start with \"Store ownership could not be verified (WMI returned no valid process creation identity)\". In a 5-way native startup race (PR #596 QA), 3 of 16 refusals had the same cause (the guard holder exited during the identity check) instead of ordinary contention.\n- `history-cleanup.test.ts > reclaims approved workspaces through the API with 1000 retained workspace users` timed out at 20 s twice under load (3.9 s alone; 2.1–2.6 s on hosted CI).\n- A Vitest fork crashed with 0xC0000005 while running `classifiers.test.ts` and, separately, `create-api-key.test.ts` (libsql on Windows).\n\nEvidence: PR #576 and PR #596 QA packets (author coverage logs) and PR #596 contention results.\n\n**Acceptance.** Decide per item: make the identity check distinguish a holder that exited, give the history test a load-independent bound, and contain or document the libsql crash. Part of #567's follow-up findings.",
+    "state": "open",
+    "user": {
+      "login": "Jacob-J-Thomas",
+      "name": "Jacob-J-Thomas",
+      "email": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+      "id": 92639671
+    },
+    "assignees": null,
+    "labels": [
+      {
+        "name": "aidlc-ready",
+        "color": "0E8A16",
+        "description": "Eligible for agent delivery under required review, QA, CI and merge authority."
+      },
+      {
+        "name": "qa:touched-systems",
+        "color": "FBCA04",
+        "description": "QA tests and catalogues every system the change touches, positive and negative"
+      },
+      {
+        "name": "impl:gpt-6.1-sol",
+        "color": "1D76DB",
+        "description": "Implementer: Codex gpt-6.1-sol (default implementation), reasoning xhigh"
+      },
+      {
+        "name": "review:claude-opus-5.5",
+        "color": "006B75",
+        "description": "Cross-vendor reviewer: Claude Opus 5.5"
+      },
+      {
+        "name": "type:bug",
+        "color": "D73A4A",
+        "description": "Something does not work as documented"
+      },
+      {
+        "name": "area:api",
+        "color": "BFDADC",
+        "description": "Fastify API"
+      },
+      {
+        "name": "kind:bolt",
+        "color": "1d76db",
+        "description": "Bounded deliverable with dependencies and acceptance"
+      }
+    ],
+    "milestone": null,
+    "state_reason": null,
+    "comments": 2,
+    "created_at": "2026-11-26T14:36:05Z",
+    "updated_at": "2026-11-30T04:25:12Z",
+    "closed_at": null,
+    "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/601",
+    "display_title": "[I11/U30/B87] Windows API tests flake under load: WMI identity, history-cleanup timeout, libsql worker crash"
+  },
+  "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/601",
+  "title": "[I11/U30/B87] Windows API tests flake under load: WMI identity, history-cleanup timeout, libsql worker crash",
+  "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/601",
+  "display_title": "[I11/U30/B87] Windows API tests flake under load: WMI identity, history-cleanup timeout, libsql worker crash"
+}

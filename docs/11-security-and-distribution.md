@@ -163,12 +163,16 @@ locations (ADR-0081).
 
 On Windows, ownership files also record the OS process creation identity (`windowsCreationTime`).
 A successfully observed different identity proves that a PID has been reused and permits the
-same guarded reclamation as a dead PID. Recovery guards are nonempty directories with immutable
+same guarded reclamation as a dead PID. After each foreign-PID identity query, the API checks
+liveness again: a confirmed `ESRCH` means the holder exited during the query and permits the
+same guarded reclamation, including when WMI returned no identity. A failed, empty or timed-out
+WMI query alone never proves exit, and denied or otherwise uncheckable liveness stays refused.
+Recovery guards are nonempty directories with immutable
 UUID owner markers, published by atomic rename; stale readers can remove only the observed marker
 and an empty directory, never a successor owner. Old regular-file guards are refused and need
 independent verification before manual cleanup. Stop old writers before updating both binaries. The API and desktop launcher share this read-only policy
 for both locks and their `.reclaim` guards. Unavailable, denied or malformed identities remain
-held. Windows PowerShell and WMI must be available to establish a new writer's identity; the
+held unless the process is independently confirmed dead. Windows PowerShell and WMI must be available to establish a new writer's identity; the
 query is hidden and profile-free; foreign-PID probes are bounded to five seconds, while
 the cached self probe retries once with a twenty-second limit per attempt. Refusals distinguish
 verified live ownership from unverifiable ownership and retain the probe failure cause. PID-only abandoned records cannot

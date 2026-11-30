@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeFile, lstat, mkdtemp, rm, readFile, symlink, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -626,8 +626,84 @@ it('serves HTTP requests while a startup cleanup pass is still reclaiming', asyn
   }
 });
 
-it('reclaims approved workspaces through the API with 1000 retained workspace users', async () => {
-  const { api, poll } = await controlled();
+// Finite deadlock protection for fixture I/O and acceptance, not host-speed requirements.
+const LARGE_HISTORY_SETUP_WATCHDOG_MS = 120_000;
+const LARGE_HISTORY_ACCEPTANCE_WATCHDOG_MS = 60_000;
+const RETAINED_WORKSPACE_USERS = 1000;
+
+describe('large retained-workspace integration', () => {
+  let fixture: Awaited<ReturnType<typeof retainedWorkspaceFixture>>;
+  beforeEach(async () => {
+    const started = performance.now();
+    try {
+      fixture = await retainedWorkspaceFixture();
+    } finally {
+      process.stdout.write(
+        JSON.stringify({
+          case: 'large-retained-workspaces',
+          phase: 'setup',
+          elapsedMs: performance.now() - started,
+        }) + '\n',
+      );
+    }
+  }, LARGE_HISTORY_SETUP_WATCHDOG_MS);
+
+  it(
+    'reclaims approved workspaces through the API with 1000 retained workspace users',
+    async () => {
+      const { api, poll, read, owner, owned, registeredUsers } = fixture;
+      expect(registeredUsers).toBe(RETAINED_WORKSPACE_USERS);
+      const polling = vi.spyOn(api.container.historyCleanup, 'poll');
+      read.mockClear();
+      const started = performance.now();
+      try {
+        await mark(api, [owner.id]);
+        await poll(0);
+        expect(polling).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledTimes(1);
+        const status = (await api.app.inject('/system/storage')).json<StorageStatus>();
+        expect(status.state).toBe('pressure');
+        expect(status.deletedRuns).toBe(1);
+        expect(status.removedFileBytes).toBeGreaterThanOrEqual(
+          Buffer.byteLength('owned workspace bytes'),
+        );
+        await expect(lstat(owned)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect((await api.app.inject(`/runs/${fakeUlid('api-large-999')}`)).statusCode).toBe(200);
+        // Bounded pagination checks every retained user, rather than relying on one surviving row.
+        const retained = new Set<string>();
+        let cursor: { createdAt: string; id: string } | undefined;
+        for (let page = 0; page < 3; page++) {
+          const result = await api.container.repos.runs.page({
+            ownerId: 'local',
+            limit: 500,
+            ...(cursor ? { cursor } : {}),
+          });
+          for (const run of result.items) retained.add(run.id);
+          cursor = result.next ?? undefined;
+          if (!cursor) break;
+        }
+        expect(cursor).toBeUndefined();
+        expect(retained).toEqual(
+          new Set(
+            Array.from({ length: RETAINED_WORKSPACE_USERS }, (_, i) => fakeUlid('api-large-' + i)),
+          ),
+        );
+      } finally {
+        process.stdout.write(
+          JSON.stringify({
+            case: 'large-retained-workspaces',
+            phase: 'acceptance',
+            elapsedMs: performance.now() - started,
+          }) + '\n',
+        );
+      }
+    },
+    LARGE_HISTORY_ACCEPTANCE_WATCHDOG_MS,
+  );
+});
+
+async function retainedWorkspaceFixture() {
+  const { api, poll, read } = await controlled();
   const root = join(api.container.config.dataDir, 'retained-input');
   await mkdir(root);
   const template = LoopDefinitionSchema.parse({
@@ -650,7 +726,8 @@ it('reclaims approved workspaces through the API with 1000 retained workspace us
   const owner = await complete(api, 'Large retained workspace owner', true);
   const owned = api.harness.started.at(-1)!.workingDirectory;
   await writeFile(join(owned, 'reclaim'), 'owned workspace bytes');
-  for (let i = 0; i < 1000; i++) {
+  let registeredUsers = 0;
+  for (let i = 0; i < RETAINED_WORKSPACE_USERS; i++) {
     const version = versions[i % 2]!;
     const id = fakeUlid('api-large-' + i);
     await api.container.repos.runs.create(
@@ -674,15 +751,7 @@ it('reclaims approved workspaces through the API with 1000 retained workspace us
       { kind: 'fixed', path: i % 2 === 0 ? root : paths[i % 75]! },
       id,
     );
+    registeredUsers++;
   }
-  await mark(api, [owner.id]);
-  await poll(0);
-  const status = (await api.app.inject('/system/storage')).json<StorageStatus>();
-  expect(status.state).toBe('pressure');
-  expect(status.deletedRuns).toBe(1);
-  expect(status.removedFileBytes).toBeGreaterThanOrEqual(
-    Buffer.byteLength('owned workspace bytes'),
-  );
-  await expect(lstat(owned)).rejects.toMatchObject({ code: 'ENOENT' });
-  expect((await api.app.inject(`/runs/${fakeUlid('api-large-999')}`)).statusCode).toBe(200);
-});
+  return { api, poll, read, owner, owned, registeredUsers };
+}
