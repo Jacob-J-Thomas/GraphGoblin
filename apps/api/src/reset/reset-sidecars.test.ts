@@ -343,6 +343,68 @@ describe('a sidecar is the entry its name opens, never another hard link of its 
   });
 });
 
+describe('reserved root labels follow their own paths', () => {
+  it.each(['workspaces', 'artifacts', 'chat-audio'])(
+    'labels a kept %s file by its own path when a hard-link alias is listed first',
+    async (name) => {
+      const { base, dataDir } = await newBase();
+      const alias = 'notes.txt';
+      await writeTree(dataDir, { [name]: `${name} bytes` });
+      await link(at(dataDir, name), at(dataDir, alias));
+      const identity = await identityOf(at(dataDir, name));
+      const before = await snapshotTree(base);
+      const seen = controlOrder(resolve(dataDir), alias, true);
+
+      for (const argv of [DRY, CONFIRM]) {
+        const result = await reset(dataDir, argv, { readStore: unread });
+        expect(result.code).toBe(0);
+        expect(result.err).toBe('');
+        expect(section(result.out, 'Keeps:')).toEqual([name]);
+        expect(result.out).toContain(keepRow(name, 'a file, not a directory'));
+        expect(result.out).not.toContain(keepRow(alias, 'a file, not a directory'));
+        expect(await snapshotTree(base)).toEqual(before);
+      }
+
+      expect(seen.some((names) => names[0] === alias)).toBe(true);
+      expect(await readFile(at(dataDir, alias), 'utf8')).toBe(`${name} bytes`);
+      expect(await identityOf(at(dataDir, alias))).toBe(identity);
+    },
+  );
+
+  it('keeps the listed case of a reserved path when a hard-link alias sorts first', async () => {
+    const { base, dataDir } = await newBase();
+    const stored = at(dataDir, 'Workspaces');
+    const requested = resolve(dataDir, 'workspaces');
+    const alias = at(dataDir, 'notes.txt');
+    await writeTree(dataDir, { Workspaces: 'reserved root bytes' });
+    await link(stored, alias);
+
+    // Model a case-insensitive lookup on a case-sensitive test volume while retaining the real
+    // directory listing and hard link. The native path query identifies the reserved entry.
+    aliasLstat(new Map([[requested, stored]]));
+    const query = nativeAnswer(requested, () => stored);
+    const seen = controlOrder(resolve(dataDir), 'notes.txt', true);
+    const before = await snapshotTree(base);
+
+    for (const argv of [DRY, CONFIRM]) {
+      const result = await reset(dataDir, argv, { readStore: unread });
+      expect(result.code).toBe(0);
+      expect(result.err).toBe('');
+      expect(section(result.out, 'Keeps:')).toEqual(['Workspaces']);
+      expect(result.out).toContain(keepRow('Workspaces', 'a file, not a directory'));
+      expect(await snapshotTree(base)).toEqual(before);
+    }
+
+    expect(seen.some((names) => names[0] === 'notes.txt')).toBe(true);
+    const canonicalQuery = query.mock.calls.findIndex(
+      ([path]) => resolve(String(path)) === requested,
+    );
+    expect(canonicalQuery).toBeGreaterThanOrEqual(0);
+    expect(query.mock.results[canonicalQuery]).toEqual({ type: 'return', value: stored });
+    expect(await readFile(alias, 'utf8')).toBe('reserved root bytes');
+  });
+});
+
 describe('a sidecar that is also a name the reset owns in another role', () => {
   // The shared file holds a valid stale lock record (its owner PID cannot be running), so the
   // read-only lock checks find the lock stale and only the planner can see the overlap.

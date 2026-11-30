@@ -4,6 +4,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Reset `Keeps` labels now name a non-directory reserved root by its own path even when a hard-link
+  alias appears first in the directory listing (#610). Removal eligibility and hard-link handling
+  are unchanged. **Upgrade:** rebuild the API; reset behavior changes only in the displayed label.
+
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
   still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations
