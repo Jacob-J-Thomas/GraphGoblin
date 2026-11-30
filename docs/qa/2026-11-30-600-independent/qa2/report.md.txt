@@ -1,0 +1,35 @@
+# #600 independent correction QA report
+
+Verdict: PASS for the bounded correction at source `bb447fcfd8153a06bd8b30489b2037a7a99b2eea`, target `920cf13e136ca3b4232500a7962a3b060a59f872`. All 14 targeted native cases and 64 assertions passed. The original source27f1 FAIL remains a separate immutable verdict; it is not retrospectively changed to PASS.
+
+QA identity: `qa_600`, actual GPT-6.1 Sol xhigh. Targeted criteria were frozen before candidate-detail or author-test/report access, SHA-256 `a855436bd26cbf9fd07d1c984841174a1ae510abe36a8547d60d1395a6458bb0`. No author tests or author reports were read. This is independent correction QA, not a formal adversarial scan, final audit, complete CI/coverage or merge approval.
+
+## Targeted observations
+
+The exact original driver-v3 supplement and unmodified assertions were run against the new independently built source. All three cases passed (14 assertions). The formerly failing legal Windows retained-path case reached its intended migration and native close faults, exited 1 without a token, and now prints literal `\u0085`, `\u2028` and `\u2029` spellings rather than those raw code points. The original close-only and release-only cases still return failure without printing the successfully inserted token and preserve the committed row.
+
+Eleven further native cases passed (50 assertions): ordinary migration, ordinary AggregateError, name-spoofed Error and non-Error zero primaries keep their exact former single-line CLI rendering; migration/insert plus close failures, invalid cleanup code, aggregate plus release failure and nested tagged acquisition plus release failure retain their usual primary rendering followed by a separate bounded detail line. Secondary free text remains absent from detail, invalid code becomes UNKNOWN, and close faults receive one close attempt with no lease unlink.
+
+The existing public `serve.shellFailureOutput` was exercised using real errors from production key creation. A real tagged migration/close error preserves its usual inspected primary and exact separately escaped detail. A second same-process acquisition of its retained ownership produces a real StoreOwnershipRefusedError whose useful guidance escapes a disposable path containing legal U+007F, U+0085, U+2028 and U+2029. A real file with two physical hard links produces HardLinkedDatabaseRefusedError and the exact stack-free escaped guidance, without opening a database client; its acquired directory lease releases once. Unknown Error, ordinary AggregateError, a name mimic, a non-Error object and a primitive retain the same public output identity/value. The private cleanup constructor and extracted sanitizer were not imported as test oracles.
+
+Per-case evidence is under `runs/original-c15` and `runs/targeted`. The original supplement also rereads eleven prior source27f1 observations by design; those reused checks are preserved but are not counted as new sourcebb44 assertions.
+
+## Source and build binding
+
+The candidate was built in isolated detached sparse worktree `G:\ggq\qa600-bb44\GraphGoblin` using exact project Node v22.23.4, binary SHA-256 `dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f`. Offline frozen-lockfile installation passed. The independent backend build passed seven tasks with zero cache hits. No blanket suite or package-coverage run was repeated.
+
+The production source delta contains only `create-api-key.ts`, `serve.ts` and `startup-cleanup.ts`. The entire `createApiKey` creation/close/release algorithm is byte-identical to the previously tested source27f1 function, SHA-256 `0d2dfb181185bb1bb7ef32781200ceaed2b3ceeb27065b75a810cefc89c1b768`. The extracted escape policy is byte-identical to the old serve policy after accounting for the export keyword, SHA-256 `9ef28a5bb306461127dcdaf35891cd985ec6c8ee9d679041f983830d4fa0f42e`. The shell public-function body, tagged causal class and flattening function are unchanged. Git object bindings for all packages, lockfile, package manifest, lock implementation, configuration, container and API index are unchanged.
+
+The new binding hashes 1,124 dist files including incremental compiler state. Compared with the original independently built source27f1, changes are confined to the three admitted modules and their declarations/maps, plus generated `apps/api/dist/.tsbuildinfo`. All other runtime/declaration/map files are byte-identical. `compiled-binding.json` SHA-256: `3d73179f3485b773f19cccb2624ff6b2bd161c2b9bd7c9d57f2cb214d79b2f79`. The strict initial comparison flagged the compiler-state file; its negative result is retained in `05-binding.log` and `unchanged-safety-proof.json`. `unchanged-safety-disposition.json` explicitly classifies that file using the repository's tsBuildInfoFile setting and accepts only the unchanged runtime/source boundary. The initial check was not overwritten or rerun to hide the mismatch.
+
+The supplied successor `4190a06d772066b72129e6c6a751375af994c5e8` differs from the tested source only under docs/qa. This proves its production equivalence; it does not claim a separate build or exact-head full CI at that successor. The prior 43-case native safety evidence is reused only for the proven unchanged ownership/cleanup paths. The baseline contender matrix was not replayed.
+
+## Preserved evidence and limits
+
+Original source27f1 report SHA-256 `cd81782242bf140f743696b4bbe20978641376fd32beb2fcca233fd0f9b200ba` and original 424-file manifest SHA-256 `6e597b527f760a5c584f9e85940835f668a525b26d809fb2b7e5d6121a9d4c9f` were verified unchanged before and after correction QA. The original FAIL packet and first Unicode failure remain retained. This new report and packet are additive.
+
+A first correction build-wrapper attempt resolved evidence paths from the checkout rather than the chat workspace, so no build ran; its shell zero was not accepted as success. `preparation-01.md.txt` retains that preparation failure. A separate absolute-path invocation performed the successful build. Native probe runs had no harness failures.
+
+Both native run cleanup receipts and the final recorded-PID check show no surviving children. The worktree remains clean, and all stores/profiles are disposable and retained for inspection. The native/heavy slot was released to root immediately after execution, before sealing. No production edits, commit/push, provider, browser, HTTP service, owner checkout/store/app/profile, port4747/4748, Mac session or deployment was involved. Disposable token values are redacted in portable copies with original hashes and raw-local pointers retained.
+
+The correction is qualified for the bounded Windows CLI/serve output delta described above. Complete current-head/current-target CI and package coverage, Claude review, final Astra disposition and signed merge remain separately owned gates. This report makes no macOS/Linux qualification, owner acceptance or deployment claim.
