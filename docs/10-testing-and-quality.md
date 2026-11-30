@@ -29,22 +29,6 @@ before native installer and gateway acceptance. Hosted execution verifies the co
 inventory and enforces both native thresholds. The existing TypeScript/JavaScript V8 thresholds
 remain unchanged.
 
-## Codex live-suite fixture ownership (#663)
-
-`packages/adapter-codex/src/live-collection.test.ts` registers its finish hook before allocating
-the fixture root. The hook joins the complete asynchronous collection body before removing that
-root, including a late root or directory result, the controlled Vitest child's confirmed close,
-and report, record and temporary-directory reads. The body checks cancellation after each awaited
-phase and before starting the child. Deterministic tests hold each of those six boundaries, cancel
-the fixture and start teardown while work is pending, then release the operation and verify that
-no child or fixture root survives and an unrelated sibling remains intact. The child-close case
-uses a real test-owned Node process. The existing child-Vitest checks still cover disabled and
-enabled suites, both preflight outcomes, fixture reporting, and turn refusal through the controlled
-adapter setup; they make no provider request. The cancellation driver also owns its initial root
-and sentinel-write setup: an outer finish hook joins its whole body before root removal. A real
-write whose side effect has completed but whose promise is withheld verifies outer abandonment
-cannot remove the root early or start a late inner collection.
-
 The presentation tests use an injected clock, engine, opener and surface. Five offscreen
 window tests require an available Quartz session; report their actual skips separately.
 They do not establish Finder/Dock routing, real keyboard focus, VoiceOver or default-browser
@@ -299,6 +283,22 @@ evidence, and an EPERM at link creation is not an installer regression.
 The separate-process recovery check runs with `pnpm build` followed by `pnpm test:recovery-process`. It starts the built API against disposable mixed healthy/damaged SQLite history and removes its temporary data directory on success.
 
 `apps/api/src/pinned-run-restart.test.ts` kills and restarts the built API on a disposable store. It verifies that an admitted child and Replay retain the original published definition while a new run selects the newer publish. API subprocess fixtures collect closed native SQLite objects before deleting their stores: on Windows, closed connections and statements can retain file handles until collection, including after read-only observers close.
+
+## Codex live-suite fixture ownership (#663)
+
+`packages/adapter-codex/src/live-collection.test.ts` registers its finish hook before allocating
+the fixture root. The hook joins the complete asynchronous collection body before removing that
+root, including a late root or directory result, the controlled Vitest child's confirmed close,
+and report, record and temporary-directory reads. The body checks cancellation after each awaited
+phase and before starting the child. Deterministic tests hold each of those six boundaries, cancel
+the fixture and start teardown while work is pending, then release the operation and verify that
+no child or fixture root survives and an unrelated sibling remains intact. The child-close case
+uses a real test-owned Node process. The existing child-Vitest checks still cover disabled and
+enabled suites, both preflight outcomes, fixture reporting, and turn refusal through the controlled
+adapter setup; they make no provider request. The cancellation driver also owns its initial root
+and sentinel-write setup: an outer finish hook joins its whole body before root removal. A real
+write whose side effect has completed but whose promise is withheld verifies outer abandonment
+cannot remove the root early or start a late inner collection.
 
 ## TypeScript/JavaScript V8 coverage policy (Decided)
 
