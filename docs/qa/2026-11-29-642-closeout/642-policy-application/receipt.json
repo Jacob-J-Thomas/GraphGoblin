@@ -1,0 +1,85 @@
+{
+  "source_head": "4ed25bca3b87305b04b294fb2ca4408eca6f1204",
+  "corrected_head": "b68c7a10bc066da72c26b53f718a3680dd12c079",
+  "target": "c910c30f1cc91b7c52915bc4c25d9e45d4853fa4",
+  "source_author": "actual Claude Opus5.5 xhigh",
+  "coordinator_role": "verbatim mechanical application only",
+  "native_patch_sha256": "18f96cc83f719a12d9ab64667ec851386d9eaf3bc3334f605e929c5b4af72afc",
+  "recount_used": false,
+  "format_changed": false,
+  "changed_paths": [
+    "docs/10-testing-and-quality.md"
+  ],
+  "prior_six_paths_unchanged": true,
+  "commands": [
+    {
+      "name": "apply-check",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "apply",
+        "--check",
+        "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\642-policy-application\\patch.native.diff"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "apply",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "apply",
+        "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\642-policy-application\\patch.native.diff"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "format-check",
+      "argv": [
+        "pnpm.cmd",
+        "exec",
+        "prettier",
+        "--check",
+        "docs/10-testing-and-quality.md"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "check-docs",
+      "argv": [
+        "pnpm.cmd",
+        "check:docs"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "diff-check",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "stage",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "add",
+        "docs/10-testing-and-quality.md"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "commit",
+      "argv": [
+        "C:/Program Files/Git/cmd/git.exe",
+        "commit",
+        "-m",
+        "docs: align the current Swift coverage guide with approved policy"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "formal_scans": 0,
+  "original_QA_FAIL_preserved": true,
+  "created_at": "2026-11-30T03:52:40.895966+00:00"
+}

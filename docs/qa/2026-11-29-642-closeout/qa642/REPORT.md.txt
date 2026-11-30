@@ -1,0 +1,58 @@
+# Independent behavior/documentation QA — GraphGoblin #642
+
+Verdict: FAIL for candidate 4ed25bca3b87305b04b294fb2ca4408eca6f1204 against target c910c30f1cc91b7c52915bc4c25d9e45d4853fa4.
+
+QA agent: /root/qa_642, assigned GPT-6.1 Sol xhigh, independent of implementer and formal reviewer. This is documentation/behavior QA, not a formal adversarial scan, signed merge approval, owner acceptance or deployment evidence. The frozen plan preceded all candidate inspection and retains SHA-256 11c420efbc550c16734bbe6d4af0187eb91725071fc534875b9c8048da326e30.
+
+## Candidate binding and independence
+
+- Detached QA clone: G:/ggq/gg-642-qa/GraphGoblin. The author checkout was not modified.
+- Candidate tree: c76dbcd1b2192e5dc466bd62f06eb9478dd354ff.
+- Candidate parents: source 9e5b88433c235f796ac181b2057350e3ec5d1835 and target c910c30f1cc91b7c52915bc4c25d9e45d4853fa4.
+- Frozen inputs: admitted issue642 JSON, owner handoff and baseline a69e094b65177c14817f9438fb38196a927c713c. Candidate inspection began only after the frozen plan and supplied immutable identity.
+- No author report, author verdict or supplied helper PNG was used to establish the result. Root supplied the installed draw.io renderer path only; QA created its own render and analyses.
+- source-binding.json retains exact object-content hashes for all six changed paths. candidate.diff.txt is the exact target-to-candidate diff. The QA clone was clean before and after checks; generated build/dependency artifacts remained ignored.
+
+## Finding Q642-1 — current Swift policy contradicts its approved amendment
+
+FAIL, frozen criterion 4. docs/10-testing-and-quality.md:277-282 remains a current section headed "Native Swift coverage policy (#456, accepted)". Lines 279-281 still require "explicit behavior tests of branch outcomes" and explain that the policy uses them instead of a numeric branch percentage. It links directly to ADR-0083. This is current normative prose, not an archived QA report or historical quotation.
+
+At this candidate, ADR-0083:5 explicitly removes that separate requirement, and AGENTS.md:27 follows the removal. The candidate therefore leaves two contradictory descriptions of the policy it changes. The contradiction was confirmed in both target and candidate: doc10 is unchanged, but becomes inconsistent with the amended authoritative decision.
+
+Bounded correction: synchronize the current doc10 policy paragraph with the owner-approved removal. Keep 90% line and 90% region coverage, complete production-source/entry accounting, no numeric Swift branch threshold, ordinary outcome/invariant acceptance, V8 gates and historical results/owner observations. No runtime/config/test changes are requested. Recheck the corrected immutable head; this verdict does not transfer automatically.
+
+Evidence: doc10-policy-observation.json contains exact source hashes and numbered excerpts; ADR amendment and changed AGENTS prose are retained in candidate.diff.txt. No other acceptance failure was established.
+
+## Frozen criterion results
+
+1. Owner traceability and scope — PASS for extent; Q642-1 shows a missing necessary current-policy sync. Exactly six changed paths: AGENTS.md, docs/09-frontend-and-pwa.md, docs/15-issue-workflow.md, ADR-0083, diagram06 and its README. No runtime, dependency, CI, threshold, coverage configuration or unrelated file change. The issue's framing/UI/review/register edits are represented, and the diagram change only synchronizes affected process wording plus factual snapshot metadata.
+
+2. Review route and gates — PASS. docs15:78 counts opposite-family reviews, applicable final audits and batch sign-off within three total scans; a head/reviewer change does not reset it. docs15:80 retains in-contract blocker correction/review by the orchestrator at the cap, independent behavior QA, required current-head CI, every finding/disposition, existing merge authority and all blocker/approval/sign-off/plan gates. docs15:82 separates targeted QA from review scans and protects original evidence. The existing batch-register sign-off clause remains at line 22. The separate addendum records that fresh Astra MAX exact-head/current-target routing belongs to this batch overlay rather than imposing new global routing.
+
+Positive scenario: an eligible PR still obtains opposite-family review, independent QA, CI and any applicable register sign-off before merge. Negative scenarios: needs-plan-approval plus aidlc-ready is still held by docs15:13/72; the cap cannot waive a known blocker or existing sign-off (line 80); a fourth general scan/reset is refused (78/80); targeted QA after a fix remains required (82); human-in-the-loop closure remains a separate human obligation (20/72). Existing process records remain valid rather than erased.
+
+3. Register purpose and history — PASS. docs15:86 restricts new decision-register entries to architecture/product trade-offs and gives test strategy, layer/communication, dependency and CI design examples only where there are real alternatives/consequences. It sends ordinary review routing/cap/sign-off/QA procedure to workflow/delivery records. Existing owner/process entries and the standing gates they authorize remain historical. Positive example: selecting test architecture among real alternatives belongs in the register. Negative example: a routine reviewer assignment or command does not become a new product decision or erase its existing authorized delivery record.
+
+4. Swift policy — FAIL only for Q642-1. Within amended ADR/AGENTS, both 90% thresholds, complete six-target/25-source and executable mapping, V8 gates and native acceptance remain. ADR:31 retains real outcomes/invariants and the prohibition on hiding uncovered production code. Historical partial CI03/failing CI12/passing CI13 and owner/native GUI acceptance text remain. No numeric Swift branch threshold, source exclusion or ordinary acceptance waiver is introduced. The unchanged current doc10 paragraph still retains the removed additional requirement, preventing consistent completion.
+
+5. Presumed UI and product framing — PASS. AGENTS:35 and doc09:62-70 label the five shared conventions as presumed design for new/changed UI, distinguish current behavior, retain pending layout/visual/mascot reviews and explicitly protect keyboard reach, focus, accessible names, announcements and touch targets. Hidden no-op controls retain actionable reasons; decision notices remain until answered and closing never changes text, so dismissal is not described as answering the decision. Modal confirmations and library standardization are explicit. The current-modal example was source-checked: confirm-action.tsx calls showModal(), uses an alertdialog with modal semantics and named/described content, safe initial focus, keyboard handling and cancellation; this is source corroboration, not newly executed browser acceptance. AGENTS:5 gives agent/MCP authoring, inexpensive repeatable processes and human inspection/modification, while explicitly preserving Goblin's full consumer/power-user app scope. No client runtime/capability selection is implied.
+
+6. Diagram semantics, geometry and visual quality — PASS. QA parsed the exact committed SVG and embedded editable model independently. Both target and candidate have 74 cells. Every cell's non-value attributes, child geometry, styles, edge sources/targets and waypoints are identical; model attributes are identical. Only b71 (standing cap/at-cap role), lt14 (rework-before-cap legend) and t2 (dated factual target snapshot) values changed. All 54 nonempty embedded labels agree with all 54 visible foreignObject labels in each SVG after normalizing HTML layout whitespace, with punctuation, characters and multiplicity retained. Both SVGs have identical structure/attributes excluding embedded text payload/version, all 36 path attributes match, and both retain 1414x1154 dimensions/viewBox. Thus geometry/layout/styles/arrow endpoints are preserved in editable and rendered representations.
+
+QA independently exported candidate.drawio.svg with installed draw.io desktop to candidate-independent.png, exit 0, then visually inspected the 1414x1154 image. The new cap line fits within the model-routing panel, the revised legend remains readable, and subtitle metadata is legible; no new clipping, overlaps or broken arrows were observed. Numbered steps and review/QA/merge paths remain followable. README:164 explains the at-cap orchestration and retained gates; README:183 still requires owner review/approval before #624 closure. This is agent visual QA, not that owner approval.
+
+## Scoped mechanical checks
+
+- Project Node v22.23.4; pnpm 12.8.1.
+- pnpm.cmd check:diagrams — PASS, 6 diagrams open and linked, 1,877 Markdown files checked. Its first invocation installed the QA clone's dependencies from the existing store (857 reused, zero downloaded) before running the check; no tracked source changed.
+- node G:/ggq/gg-642/GraphGoblin/node_modules/prettier/bin/prettier.cjs --check [the five touched Markdown files] — PASS, all matched files use repository Prettier style. The shared dependency executable was read only; it checked paths/config in the detached QA clone.
+- pnpm.cmd check:docs — PASS, contracts built locally and generated references are current.
+- git diff --check target candidate — PASS, exit 0.
+- inspect-candidate.py — PASS, independent source binding, geometry and editable/visible-label comparison. The initial diagnostic print encountered Windows cp1252's inability to print ≤; rerunning with PYTHONUTF8=1 succeeded. That QA-console encoding issue was not a candidate failure.
+- Native draw.io command used Start-Process with WindowStyle Hidden, its own scratch input/output and redirected stdout/stderr; process 71516 exited 0. No owner application was operated.
+
+## Limits and required next action
+
+The PNG exporter renders the editable embedded model, not a browser rendering of the committed SVG. Exact committed visible-label comparison plus identical SVG structure/path/geometry separately support model-versus-rendered consistency; no GitHub/browser rendering or owner visual acceptance was performed. No full unit/coverage/application suites were needed or run for this documentation-only candidate. No browser, microphone, owner store/application, native platform qualification, ports 4747/4748, deployment, publishing or paid inference was used.
+
+This report does not validate author-provider provenance, re-run an independent formal review, establish signed merge authority or claim current-target CI. Parent retains those gates. Fix Q642-1 through the authorized author and provide a new immutable candidate for a bounded independent QA recheck; preserve this original negative verdict and its evidence.

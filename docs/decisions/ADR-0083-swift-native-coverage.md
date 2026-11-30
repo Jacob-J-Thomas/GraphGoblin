@@ -2,6 +2,7 @@
 
 Date: 2026-11-16. Status: Accepted policy; complete hosted measurement and threshold enforcement verified.
 Approved by the owner in the [#456 coverage and shutdown decision](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/456#issuecomment-6935644999).
+Amended by the owner's rework of 2026-11-27 (#642): the separate requirement for explicit behavior tests of branch outcomes is removed; the 90% line and region thresholds, the complete production-source denominator and ordinary acceptance testing are unchanged.
 
 ## Context
 
@@ -20,9 +21,6 @@ without weakening or replacing those existing gates.
 
 - Require at least 90% line coverage and at least 90% region coverage over the verified union of
   production source across all six Swift targets.
-- Require explicit behavior tests of branch outcomes, including readiness, refusal, cancellation,
-  and shutdown decisions. The LLVM export provides no branch denominator, so the policy does not
-  set a numeric branch threshold.
 - Use the full roster of 25 production source files. Verify source paths against the compiled
   objects and each executable entry point before combining counters across targets. Stop on any
   missing or unmapped production source or entry point; do not exclude it from the denominator.
@@ -56,5 +54,5 @@ the complete object mapping. Its measured result does not waive either 90% thres
 ## Consequences
 
 The native coverage report will account for all six production targets and their entry points.
-Swift's line and region thresholds supplement explicit outcome tests; they do not replace the
-existing V8 gates or native installer, gateway, and presentation acceptance.
+Swift's line and region thresholds do not replace the existing V8 gates or native installer,
+gateway, and presentation acceptance.

@@ -72,3 +72,15 @@ Epics carry `type:epic` and area labels only; pipelines ignore them. Each child 
 An issue is picked up according to its gate label. The implementer named by its `impl:` label works in an isolated branch. The reviewer named by its `review:` label reviews the diff and comes from the opposite model family. A QA agent tests according to the `qa:` label and records results in the PR and the issue. `human-in-the-loop` issues additionally get human QA of the merged build, tracked as described above. `needs-plan-approval` issues get a human-approved plan before implementation. When a human QA step is required before an issue closes (by the label, or by the owner in a comment on the issue), its pull requests reference it as "Part of" rather than "Closes", the pipeline never closes it, and the human who exercised the merged build closes it with a comment saying what was checked.
 
 The label names and this process are specific to this repository and are not used by the product's template loops, which users run against their own repositories with their own configurable trigger label and role models (tracked in [the AIDLC template loops epic on GitHub](https://github.com/Jacob-J-Thomas/GraphGoblin/issues?q=is%3Aissue%20label%3Atype%3Aepic%20label%3Aarea%3Atemplates)).
+
+### Capped review route
+
+Owner-confirmed standing rule (T9): formal adversarial reviews by the opposite model family, together with any applicable final audits, total at most three per pull request. A new head commit or a different reviewer never resets the count. A batch sign-off review counts within the same cap; the batch's register under `docs/delivery/` records what its sign-off requires.
+
+At the cap there is no fourth scan. The delivery orchestrator fixes and reviews in-contract blockers itself, independent behaviour QA and the required CI on the current head must pass, and every finding and its disposition stays recorded; the pull request then merges under its existing authority. The cap waives no known blocker, approval, sign-off or plan gate and adds no new pre-merge human approval.
+
+QA is not a review scan and sits outside the cap: after a fix it rechecks what the fix could change. Being outside the cap never justifies blind retries, and original evidence is never changed.
+
+## Decision registers
+
+Decision registers record architecture and product trade-offs only, never process choices. Record architecture trade-offs there far more often: test architecture and strategy, layer boundaries and how layers communicate, dependencies, and CI design, wherever a choice has genuine alternatives and consequences. Process choices, such as review routing, the review cap, sign-off overlays and QA procedure, belong in this workflow guide or in delivery records under `docs/delivery/`. Owner decisions and process records already in a register stay as historical records, and the standing gates they authorize remain in force.
