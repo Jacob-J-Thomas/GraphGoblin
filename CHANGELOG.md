@@ -25,6 +25,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   keeps New chat in its page header, now right-aligned when the header actions wrap. No upgrade
   action is needed.
 
+- Codex live-suite collection now registers teardown before fixture allocation, joins the full
+  setup body before removing its root, and rechecks cancellation before starting the child (#663).
+  Deterministic cases hold each awaited boundary, cancel setup, and verify teardown waits for the
+  body and real child close before removing the fixture; an unrelated sibling remains intact.
+  The cancellation driver also joins its own initial root/sentinel setup after outer abandonment,
+  preventing early cleanup or a late inner collection. Existing controlled child-Vitest and
+  no-provider adapter checks remain in place. This is a test-fixture repair only; no product
+  runtime, provider behavior, dependency or stored data changes.
+
 - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
   (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
   `low`, `medium`, `high`, `xhigh`, and `max` as its available efforts. The provider's `ultra`
