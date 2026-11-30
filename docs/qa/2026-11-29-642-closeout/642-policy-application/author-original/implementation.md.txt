@@ -1,0 +1,41 @@
+Replaced lines 279–281 of the "Native Swift coverage policy" section in `docs/10-testing-and-quality.md`. They no longer state that the policy requires explicit branch-outcome tests in place of a numeric branch percentage. The new text records that the owner's 2026-11-27 rework (#642) removed that separate requirement from the original approval, which matches the ADR-0083 amendment line.
+
+The following are unchanged:
+- 90% line and region coverage, and the sentence keeping the V8 policy separate.
+- The absence of any numeric Swift branch threshold.
+- The ADR-0083 and CI #03 links.
+- The 25-file, six-target and entry-point inventory paragraph.
+- The CI #03, CI12 and CI13 history.
+
+Ordinary tests are kept in ADR-0083's own wording ("real outcomes and invariants"), and native acceptance is stated as unchanged. No other line or file is touched. The hunk uses lines 276–284, which I counted from the supplied file; they match the cited 279–281.
+
+```diff
+diff --git a/docs/10-testing-and-quality.md b/docs/10-testing-and-quality.md
+--- a/docs/10-testing-and-quality.md
++++ b/docs/10-testing-and-quality.md
+@@ -276,9 +276,11 @@
+ ## Native Swift coverage policy (#456, accepted)
+ 
+ The owner approved at least 90% line coverage and 90% region coverage for the macOS launcher's
+-complete production source, plus explicit behavior tests of branch outcomes. Swift's current LLVM
+-export has no branch denominator, so the policy uses tests for branch outcomes rather than a
+-numeric branch percentage. This native policy is separate from, and does not change, the V8 policy above.
++complete production source. The owner's 2026-11-27 rework (#642) removed the original approval's
++separate requirement for explicit behavior tests of branch outcomes. Swift's current LLVM export
++has no branch denominator, and the policy sets no numeric branch percentage; ordinary tests must
++still establish real outcomes and invariants, and native acceptance is unchanged. This native
++policy is separate from, and does not change, the V8 policy above.
+ See [ADR-0083](decisions/ADR-0083-swift-native-coverage.md) and the
+ [CI #03 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-03/README.md).
+ 
+```
+
+**Validation not run:** I had no tools in this invocation, so none of these were run:
+- `git apply --check` against `4ed25bca`
+- `pnpm format:check` (Prettier on the edited Markdown)
+- `pnpm check:diagrams`, or any link check
+- any tests
+
+The blank context lines (old 277 and 284) carry a single leading space. The diff has no `index` line because the blob hashes were not available.
+
+**Remaining scope concern:** none within this contract. The section heading still reads "(#456, accepted)". I left it alone because the policy is still accepted, and the amendment is now stated in the body and in ADR-0083. Tests, CI thresholds, the preserved failed QA result and any Mac owner acceptance are unaffected.
