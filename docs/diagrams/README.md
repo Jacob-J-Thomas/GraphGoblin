@@ -159,9 +159,9 @@ Read each column top to bottom: how the platform is installed, what starts the g
 
 <!-- diagram-06:start -->
 
-![AIDLC delivery: swimlanes for owner, orchestrator, implementer, reviewer, QA agent and CI with eleven numbered steps from approving the work and triage, through an optional written plan, implementation, CI, opposite-family review, QA and an optional batch sign-off, to merge and post-merge human QA; red dashed arrows return findings to the implementer; reference panels show the intent, unit-of-work and bolt hierarchy, the labels and the model routing tiers](06-aidlc-delivery.drawio.svg)
+![AIDLC delivery: swimlanes for owner, orchestrator, implementer, reviewer, QA agent and CI with eleven numbered steps from approving the work and triage, through an optional written plan, implementation, CI, opposite-family review, QA and an optional batch sign-off, to merge and post-merge human QA; red dashed arrows return findings to the implementer before the standing three-scan review cap, and at the cap the orchestrator fixes and reviews; reference panels show the intent, unit-of-work and bolt hierarchy, the labels and the model routing tiers](06-aidlc-delivery.drawio.svg)
 
-Follow the numbered steps: each lane is a role, and time runs left to right. An eligible bolt enters implementation after any required plan approval: with no pending plan it goes straight from triage, and with `needs-plan-approval` it waits for a written plan and the owner's `plan-approved`. A batch sign-off applies only when the batch's register sets one; otherwise QA leads straight to merge. Post-merge human QA applies when the `human-in-the-loop` label or the owner requires it. Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers.
+Follow the numbered steps: each lane is a role, and time runs left to right. An eligible bolt enters implementation after any required plan approval: with no pending plan it goes straight from triage, and with `needs-plan-approval` it waits for a written plan and the owner's `plan-approved`. A batch sign-off applies only when the batch's register sets one; otherwise QA leads straight to merge. Post-merge human QA applies when the `human-in-the-loop` label or the owner requires it. Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request before the review cap. The cap is a standing rule: opposite-family reviews, applicable final audits and any batch sign-off total at most three scans per pull request, and a new head or reviewer never resets the count. At the cap there is no fourth scan: the orchestrator fixes and reviews in-contract blockers itself, independent QA and the required CI on the current head must still pass, and every finding stays recorded; the cap waives no gate and adds no pre-merge human approval. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers with the review cap.
 
 **Sources**
 
@@ -169,7 +169,7 @@ Follow the numbered steps: each lane is a role, and time runs left to right. An 
 - `.github/ISSUE_TEMPLATE/`, `.github/workflows/ci.yml` and `.github/workflows/routing-perf.yml`
 - The live GitHub labels and issues [#278](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/278), [#640](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/640), [#653](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/653) and [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624)
 
-**Update it when** a gate, parking marker, QA or routing label, model tier, CI job or the batch sign-off rule changes, or a role takes on a different step.
+**Update it when** a gate, parking marker, QA or routing label, model tier, CI job, the review cap or the batch sign-off rule changes, or a role takes on a different step.
 
 <!-- diagram-06:end -->
 

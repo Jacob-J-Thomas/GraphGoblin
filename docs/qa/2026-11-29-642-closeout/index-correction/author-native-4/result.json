@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 33020,
+    "stop_reason": "end_turn",
+    "session_id": "e268d915-0941-49c0-befd-d0f864f1f2b2",
+    "total_cost_usd": 0.4447702,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 45340,
+      "cache_read_input_tokens": 1711,
+      "output_tokens": 4085,
+      "output_tokens_details": {
+        "thinking_tokens": 2832
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 45340,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 4085,
+          "cache_read_input_tokens": 1711,
+          "cache_creation_input_tokens": 45340,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 45340
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 4085,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 45340,
+        "webSearchRequests": 0,
+        "costUSD": 0.4447702,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 2832,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 45340,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "## Summary\n\nThis replaces only the ADR-0083 paragraph at `docs/decisions/README.md:105`, as one line in the same position.\n\n- **Preserved:**\n  - the link to `ADR-0083-swift-native-coverage.md`\n  - the 90% line and region thresholds\n  - \"preserves the V8 gates\"\n  - the historical CI13 hosted verification\n  - `(#456)`\n- **Removed:** \"with explicit branch-outcome tests\".\n- **Added:** one sentence stating that the owner's 2026-11-27 rework (#642) removed the separate requirement for explicit branch-outcome tests, and that ordinary tests must still establish real outcomes and invariants. The wording follows the amended ADR-0083 header and doc10.\n\nNothing else changes: no other index entry, document, code, test or CI file, nothing for ADR-0093 and nothing for #606. The replacement is ASCII with an LF ending, and the context lines are copied byte for byte from the supplied file.\n\n```diff\ndiff --git a/docs/decisions/README.md b/docs/decisions/README.md\n--- a/docs/decisions/README.md\n+++ b/docs/decisions/README.md\n@@ -102,7 +102,7 @@\n \n [ADR-0082 - Per-user macOS Finder and Dock launcher](ADR-0082-macos-finder-dock-launcher.md) records saved native runtime inputs, detached lifetime, conservative admission, AppKit presentation, receipt-bound atomic installation and the shared managed-log writer (#456).\n \n-[ADR-0083 - Native Swift coverage for the macOS launcher](ADR-0083-swift-native-coverage.md) sets the 90% line and region policy with explicit branch-outcome tests, preserves the V8 gates, and records the complete historical hosted verification on CI13 (#456).\n+[ADR-0083 - Native Swift coverage for the macOS launcher](ADR-0083-swift-native-coverage.md) sets the 90% line and region policy, preserves the V8 gates, and records the complete historical hosted verification on CI13 (#456). The owner's 2026-11-27 rework (#642) removed the original approval's separate requirement for explicit branch-outcome tests; ordinary tests must still establish real outcomes and invariants.\n \n [ADR-0084 - Independent CI lanes behind a fail-closed Gates check](ADR-0084-independent-ci-lanes-behind-gates.md) runs repository checks and serial coverage as independent jobs behind the always-evaluated `Gates` aggregate, which passes only when both succeed (#488).\n \n```\n\n## Validation not run\n\nI had no tools, so I edited nothing and ran nothing. For root and QA:\n\n- **Not computed:**\n  - the new file's SHA256\n  - the blob IDs (the patch has no `index` line)\n- **Blank context lines:** they carry a single leading space. If a copy step strips it, `git apply` normally still treats an empty line as blank context, but check that.\n- **Not run:**\n  - `git apply --check` against `5b18836\u2026e00e`\n  - `git diff --stat`, which should show 1 file, 1 insertion, 1 deletion\n  - a byte check that only line 105 differs and the line endings stay LF\n- **Prettier not run:** `prettier --check docs/decisions/README.md` / `pnpm format:check` (the edit is one prose line).\n- **Search not run:** a current-doc search for `branch-outcome` / `branch outcome`, excluding historical QA, delivery and research, to confirm no stale restatement is left.\n- **No other checks or CI run.**\n\nFormal scans remain 0/3. Nothing here implies approval or owner acceptance.",
+    "ttft_ms": 23443,
+    "type": "result",
+    "duration_ms": 33251,
+    "uuid": "8ae22202-f28d-4a7e-b65e-dcd542baf623",
+    "ttft_stream_ms": 1061,
+    "time_to_request_ms": 226,
+    "first_content_frame_ms": 1061,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 4085,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 45340,
+        "webSearchRequests": 0,
+        "costUSD": 0.4447702,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 2832,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 45340,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796011464.6483154
+}

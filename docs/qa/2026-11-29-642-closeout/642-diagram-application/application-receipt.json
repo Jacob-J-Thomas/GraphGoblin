@@ -1,0 +1,109 @@
+{
+  "requestedModel": "claude-opus-5-5",
+  "requestedEffort": "xhigh",
+  "observedInitModels": [
+    "claude-opus-5-5"
+  ],
+  "observedAssistantModels": [
+    "claude-opus-5-5"
+  ],
+  "resultModelUsageKeys": [
+    "claude-opus-5-5"
+  ],
+  "nativeTerminal": "success/completed",
+  "inputWorkingDiffSha256": "26d6e351315e053ee87a9e1d0e2ce06bf8ba373ac9f393e9d04e6972f1ef661e",
+  "nativeEditSpecSha256": "5720419c37d097d256909b964e0c85e78a6f5b05fc3e58e6ddc01e1e7bd349a5",
+  "authorOriginals": [
+    {
+      "path": "implementation.md.txt",
+      "bytes": 6417,
+      "sha256": "74955de23bbb3f8a7f83943dd568115a33da9daec8e6bc1d6a1d6adbcbcd64f1"
+    },
+    {
+      "path": "request.json",
+      "bytes": 1257,
+      "sha256": "3a0a87e15943e5d0ee5defe51793598d4d84f8fe238f7a224da3a4e1dfbe270d"
+    },
+    {
+      "path": "result.json",
+      "bytes": 10175,
+      "sha256": "e59911be1f148f94b08410b0799fa82be0f81f7bdff2ad019a74766fd5322048"
+    },
+    {
+      "path": "events.jsonl",
+      "bytes": 176114,
+      "sha256": "a702b70c741ab01e1fc25cf821b8b4bbe46ee75413b7f7dfdf851737553741b1"
+    },
+    {
+      "path": "stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "replacements": [
+    {
+      "path": "docs/diagrams/06-aidlc-delivery.drawio.svg",
+      "old": "Findings back to fix",
+      "new": "Rework before cap",
+      "expectedCount": 3,
+      "actualCount": 3,
+      "provenance": "actual Claude author native JSON edit specification"
+    },
+    {
+      "path": "docs/diagrams/06-aidlc-delivery.drawio.svg",
+      "old": "Batch rule in current docs/delivery/ registers: \u2264 3 scans per PR",
+      "new": "Every PR: \u2264 3 review scans; at cap the orchestrator fixes and reviews",
+      "expectedCount": 3,
+      "actualCount": 3,
+      "provenance": "actual Claude author native JSON edit specification"
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "old": "red dashed arrows return findings to the implementer;",
+      "new": "red dashed arrows return findings to the implementer before the standing three-scan review cap, and at the cap the orchestrator fixes and reviews;",
+      "expectedCount": 1,
+      "actualCount": 1,
+      "provenance": "actual Claude author native JSON edit specification"
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "old": "Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers.",
+      "new": "Red dashed arrows are review findings, QA defects and failed checks going back to the implementer on the same pull request before the review cap. The cap is a standing rule: opposite-family reviews, applicable final audits and any batch sign-off total at most three scans per pull request, and a new head or reviewer never resets the count. At the cap there is no fourth scan: the orchestrator fixes and reviews in-contract blockers itself, independent QA and the required CI on the current head must still pass, and every finding stays recorded; the cap waives no gate and adds no pre-merge human approval. The bottom panels show the issue hierarchy, the issue labels and the model routing tiers with the review cap.",
+      "expectedCount": 1,
+      "actualCount": 1,
+      "provenance": "actual Claude author native JSON edit specification"
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "old": "model tier, CI job or the batch sign-off rule changes, or a role takes on a different step.",
+      "new": "model tier, CI job, the review cap or the batch sign-off rule changes, or a role takes on a different step.",
+      "expectedCount": 1,
+      "actualCount": 1,
+      "provenance": "actual Claude author native JSON edit specification"
+    },
+    {
+      "path": "docs/diagrams/06-aidlc-delivery.drawio.svg",
+      "old": "As of 2026-11-28 \u00b7 main fed1af3",
+      "new": "As of 2026-11-29 \u00b7 #642 against main c910c30",
+      "expectedCount": 3,
+      "actualCount": 3,
+      "provenance": "Coordinator factual metadata update explicitly authorized by root; no model-authored wording changed."
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/diagrams/06-aidlc-delivery.drawio.svg",
+      "beforeSha256": "e19a1cd888f2f6c245bcbfe17795c233b172a0eb41561555159847821763445c",
+      "afterSha256": "680797fe64ee2e760c0f2b624cca20059bad6f8562a2fe1c17454d084afa23d8"
+    },
+    {
+      "path": "docs/diagrams/README.md",
+      "beforeSha256": "d90dbf5f122317376f9bcd4bcf1ad888bd7a1ff31441dfbac00248fa860f0518",
+      "afterSha256": "6e127aa1857bf29fc587d74eebcccbf485a8f3e38a48df907e12b3d5eae66fc2"
+    }
+  ],
+  "wordingRewrite": false,
+  "drawioLaunched": false,
+  "commitPerformed": false,
+  "pushPerformed": false
+}

@@ -1,0 +1,127 @@
+{
+  "exit_code": 0,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "result": {
+    "duration_api_ms": 104046,
+    "stop_reason": "end_turn",
+    "session_id": "52a98159-b462-4e09-b151-91259065e7fc",
+    "total_cost_usd": 0.6144622,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 42109,
+      "cache_read_input_tokens": 1711,
+      "output_tokens": 13862,
+      "output_tokens_details": {
+        "thinking_tokens": 12784
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 42109,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 13862,
+          "cache_read_input_tokens": 1711,
+          "cache_creation_input_tokens": 42109,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 42109
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 13862,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 42109,
+        "webSearchRequests": 0,
+        "costUSD": 0.6144622,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 12784,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 42109,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 1,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "Replaced lines 279\u2013281 of the \"Native Swift coverage policy\" section in `docs/10-testing-and-quality.md`. They no longer state that the policy requires explicit branch-outcome tests in place of a numeric branch percentage. The new text records that the owner's 2026-11-27 rework (#642) removed that separate requirement from the original approval, which matches the ADR-0083 amendment line.\n\nThe following are unchanged:\n- 90% line and region coverage, and the sentence keeping the V8 policy separate.\n- The absence of any numeric Swift branch threshold.\n- The ADR-0083 and CI #03 links.\n- The 25-file, six-target and entry-point inventory paragraph.\n- The CI #03, CI12 and CI13 history.\n\nOrdinary tests are kept in ADR-0083's own wording (\"real outcomes and invariants\"), and native acceptance is stated as unchanged. No other line or file is touched. The hunk uses lines 276\u2013284, which I counted from the supplied file; they match the cited 279\u2013281.\n\n```diff\ndiff --git a/docs/10-testing-and-quality.md b/docs/10-testing-and-quality.md\n--- a/docs/10-testing-and-quality.md\n+++ b/docs/10-testing-and-quality.md\n@@ -276,9 +276,11 @@\n ## Native Swift coverage policy (#456, accepted)\n \n The owner approved at least 90% line coverage and 90% region coverage for the macOS launcher's\n-complete production source, plus explicit behavior tests of branch outcomes. Swift's current LLVM\n-export has no branch denominator, so the policy uses tests for branch outcomes rather than a\n-numeric branch percentage. This native policy is separate from, and does not change, the V8 policy above.\n+complete production source. The owner's 2026-11-27 rework (#642) removed the original approval's\n+separate requirement for explicit behavior tests of branch outcomes. Swift's current LLVM export\n+has no branch denominator, and the policy sets no numeric branch percentage; ordinary tests must\n+still establish real outcomes and invariants, and native acceptance is unchanged. This native\n+policy is separate from, and does not change, the V8 policy above.\n See [ADR-0083](decisions/ADR-0083-swift-native-coverage.md) and the\n [CI #03 evidence](qa/2026-11-16-macos-launcher/raw/macos-pr501-ci-03/README.md).\n \n```\n\n**Validation not run:** I had no tools in this invocation, so none of these were run:\n- `git apply --check` against `4ed25bca`\n- `pnpm format:check` (Prettier on the edited Markdown)\n- `pnpm check:diagrams`, or any link check\n- any tests\n\nThe blank context lines (old 277 and 284) carry a single leading space. The diff has no `index` line because the blob hashes were not available.\n\n**Remaining scope concern:** none within this contract. The section heading still reads \"(#456, accepted)\". I left it alone because the policy is still accepted, and the amendment is now stated in the body and in ADR-0083. Tests, CI thresholds, the preserved failed QA result and any Mac owner acceptance are unaffected.",
+    "ttft_ms": 96462,
+    "type": "result",
+    "duration_ms": 104359,
+    "uuid": "d09b3be9-3a6c-49bf-96a5-efa2ea1a5347",
+    "ttft_stream_ms": 1046,
+    "time_to_request_ms": 313,
+    "first_content_frame_ms": 1046,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 13862,
+        "cacheReadInputTokens": 1711,
+        "cacheCreationInputTokens": 42109,
+        "webSearchRequests": 0,
+        "costUSD": 0.6144622,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 12784,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 42109,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "credential_expires_at": "2026-12-26T06:02:02.161Z"
+  },
+  "finished_at_unix": 1796010602.8606381
+}

@@ -1,0 +1,5 @@
+Evidence bookkeeping addendum to original QA packet work/qa642 (sealed FAIL at 4ed25bca3b87305b04b294fb2ca4408eca6f1204).
+
+The initial inspect-candidate.py diagnostic-print failure was returned in the tool transcript only. Its raw console output was not saved as a separate local artifact. The initial script had already written its analysis files before its final print encountered Windows cp1252's inability to encode the ≤ character. A later successful UTF-8 rerun overwrote those analysis files and wrote inspect-candidate.log.txt; that log is the successful run, not the failed run's raw console output.
+
+The original sealed report acknowledges the encoding failure, but the packet contains no raw failed-console log. No missing log has been reconstructed or invented. The original report, manifest and artifacts remain unchanged. This limitation concerns the QA harness's diagnostic output, not candidate behavior; a subsequent UTF-8 run established the recorded analysis result.
