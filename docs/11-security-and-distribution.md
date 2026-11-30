@@ -311,8 +311,11 @@ because the connection may still be open. The close failure is primary when key 
 when an earlier operation failed, that original error remains primary and the close failure is
 attached by its bounded operation label and code. Once close succeeds, the database lease and then
 the data-directory lease are each released once, even if the first release fails. A failed release
-is reported with the ownership retained; cleanup error messages are not printed. The command prints
-the token only after close and lease cleanup both settle successfully.
+is reported with the ownership retained. When key creation succeeded, the first cleanup failure is
+the primary error and prints its ordinary message; later cleanup failures appear only as operation
+labels and codes, without their messages. The command prints the token only after close and lease
+cleanup both settle successfully. If cleanup fails after the key row was committed, only its hash
+remains stored and the token is not returned.
 
 ## Trigger credential boundaries (#29)
 

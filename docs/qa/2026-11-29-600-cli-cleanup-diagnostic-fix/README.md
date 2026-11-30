@@ -1,4 +1,4 @@
-# `--create-api-key` cleanup diagnostic fix — November 29, 2026
+# `--create-api-key` cleanup diagnostic fix â€” November 29, 2026
 
 Follow-up for [#600](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/600), implementing
 the escaped cleanup-detail rendering already required by #560 and ADR-0091.
@@ -29,12 +29,16 @@ unchanged.
 
 The two focused test logs are retained here; [`author-validation.json`](author-validation.json)
 binds the source blobs and log hashes. The original independent QA failure remains sealed and
-unchanged at `work/qa600-execution/sealed-packet-01/report.md.txt` (SHA-256
+unchanged in the [published QA1 original](../2026-11-30-600-independent/qa1/report.md.txt) (SHA-256
 `cd81782242bf140f743696b4bbe20978641376fd32beb2fcca233fd0f9b200ba`), with the original QA
 archive SHA-256 `bbe183f97a1d80013bf84fc6af619f37ea4a8d57352f95d11763c0e67d4181c8`.
 
-## Pending gates
+## Gates at this historical author checkpoint
 
-Independent QA’s targeted rerun on this candidate and exact-head CI are pending. Actual Claude
+Independent QAâ€™s targeted rerun on this candidate and exact-head CI are pending. Actual Claude
 review and fresh Astra MAX audit are pending; formal scans remain **0 of 3**. No push, PR update,
 merge, deployment, or owner acceptance was performed by this worker.
+
+The later QA2 result, formal review and current delivery state are recorded in the
+[current delivery ledger](../../delivery/2026-11-29-600-create-api-key-cleanup.md).
+This reader-link correction does not change the original author validation or test logs.
