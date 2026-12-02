@@ -45,6 +45,8 @@ const notice = (kind: string, name: string, loopId: string, savedAt: string) =>
 const PAUSED =
   'Editing and autosave stay paused until this unsupported copy is explicitly discarded. Exporting keeps it and does not resume editing.';
 const RESTORED = 'Restored unsaved changes from this device.';
+/** The save notice of an edit kept on this device while the API cannot be reached. */
+const OFFLINE_SAVE = 'Offline: the draft is kept on this device and saved when the API is back.';
 /** Notice prose as its notice shows it, not as a shared announcer may repeat it (#626). */
 const SHOWN = { selector: '[data-notice] *' };
 
@@ -365,8 +367,9 @@ describe('restoring a set-aside copy', () => {
     expect(status).not.toHaveFocus();
 
     await user.click(within(restored).getByRole('button', { name: 'Dismiss notice' }));
-    // Its × held focus, so the close itself returns focus to the save status, as the rename
-    // report's does: at once, not to the control after the notices nor by later activity.
+    // Its × held focus, and no other notice in the editor has a × to take it (#626), so the close
+    // itself returns focus to the save status: at once, not to the control after the notices nor
+    // by later activity.
     expect(status).toHaveFocus();
     expect(status).toHaveAttribute('tabindex', '-1');
     // Closing removes it only (#626): no words take its place, and the restored draft, its
@@ -502,4 +505,92 @@ describe('restoring a set-aside copy', () => {
     await user.click(await screen.findByRole('link', { name: 'server copy' }));
     expect(await screen.findByRole('heading', { name: 'older local copy' })).toBeInTheDocument();
   });
+
+  /**
+   * Use the device's copy, hold its restore report with focus on the report's ×, then make an
+   * edit whose save cannot reach the API: the editor's notices then show a second ×, the offline
+   * save warning's, as in the Edge run where the restored draft's saves were refused (#626).
+   */
+  async function restoreBesideOfflineSave() {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const loop = api.addLoop(newLoopDefinition('server copy'));
+    await drafts.saveLocalDraft({
+      loopId: loop.id,
+      definition: newLoopDefinition('older local copy'),
+      savedAt: '2026-10-01T00:00:00.000Z',
+      synced: false,
+    });
+    renderApp(`/loops/${loop.id}/edit`, api);
+    const use = await screen.findByRole('button', { name: "Use this device's copy instead" });
+    await user.click(use);
+    const shown = await screen.findByText(RESTORED, SHOWN);
+    await waitFor(() => expect(screen.queryByText('The server has a newer draft')).toBeNull());
+    const restored = shown.closest<HTMLElement>('[data-notice]')!;
+    const restoredClose = within(restored).getByRole('button', { name: 'Dismiss notice' });
+    // Focus inside the report holds its time while the save fails.
+    act(() => {
+      restoredClose.focus();
+    });
+    api.offline = true;
+    act(() => useEditorStore.getState().updateMeta({ description: 'edited while offline' }));
+    const offline = await screen.findByText(OFFLINE_SAVE, SHOWN, { timeout: 3000 });
+    const saveNotice = offline.closest<HTMLElement>('[data-notice]')!;
+    expect(saveNotice).toHaveAttribute('data-notice', 'warning');
+    expect(restored).toBeInTheDocument();
+    expect(restoredClose).toHaveFocus();
+    const saveClose = within(saveNotice).getByRole('button', { name: 'Dismiss notice' });
+    return { user, api, loop, restored, restoredClose, saveNotice, saveClose };
+  }
+
+  it('hands focus from a closed restore report to the next editor notice’s ×, and from the last to the save status', async () => {
+    const { user, api, loop, restored, restoredClose, saveNotice, saveClose } =
+      await restoreBesideOfflineSave();
+    const { generation, revision } = useEditorStore.getState();
+    const status = screen.getByTestId('save-state');
+
+    await user.click(restoredClose);
+    // Another notice of the editor still has a ×, so focus goes to it, as before #626: neither
+    // to the save status, past that notice, nor to the closing report.
+    expect(restored).not.toBeInTheDocument();
+    expect(saveClose).toHaveFocus();
+    expect(status).not.toHaveFocus();
+    expect(status).not.toHaveAttribute('tabindex');
+
+    await user.click(saveClose);
+    // With no other notice's × left in the editor, focus goes to the save status.
+    expect(saveNotice).not.toBeInTheDocument();
+    expect(status).toHaveFocus();
+    expect(status).toHaveAttribute('tabindex', '-1');
+    // Closing moved focus only (#626): no words take either notice's place, the save status still
+    // says where the draft is, and the draft, its editor generation and revision stay as they
+    // were. Nothing publishes.
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    expect(screen.queryByText(OFFLINE_SAVE)).toBeNull();
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
+    expect(status).toHaveTextContent('Offline: saved on this device');
+    expect(useEditorStore.getState()).toMatchObject({
+      generation,
+      revision,
+      saveState: 'offline',
+      definition: { name: 'older local copy', description: 'edited while offline' },
+    });
+    expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(0);
+  });
+
+  it.each(['hidden', 'inert'])(
+    'hands focus past another notice’s × that is %s to the save status',
+    async (attribute) => {
+      const { user, restoredClose, saveNotice, saveClose } = await restoreBesideOfflineSave();
+      // That × stays among the editor's notices, out of reach.
+      act(() => {
+        saveNotice.setAttribute(attribute, '');
+      });
+      await user.click(restoredClose);
+      const status = screen.getByTestId('save-state');
+      expect(saveClose).not.toHaveFocus();
+      expect(status).toHaveFocus();
+      expect(status).toHaveAttribute('tabindex', '-1');
+    },
+  );
 });

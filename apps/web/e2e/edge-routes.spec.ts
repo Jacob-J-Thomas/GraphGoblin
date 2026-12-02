@@ -507,7 +507,7 @@ test('32 alternating first-stub splits preserve a saveable and publishable route
   await saved(page);
   expect(await storedRoute(request, loopId, 'start-work')).toEqual(valid);
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
 });
 
 test('routes survive export and import, publish pins them, and runs ignore them', async ({
@@ -550,7 +550,7 @@ test('routes survive export and import, publish pins them, and runs ignore them'
 
   // Publish from the editor: the version pins the routes.
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   const versions = (await (await request.get(`/loops/${copy}/versions`)).json()) as {
     items: { id: string; status: string }[];
   };

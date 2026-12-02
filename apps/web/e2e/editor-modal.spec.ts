@@ -330,7 +330,9 @@ test('runs start from Runs: the editor links there, disabled with a reason until
 
   // An unpublished loop's deep link explains itself.
   await page.goto(`/app/runs/new?loop=${draftId}`);
-  await expect(page.getByText('“qa runs draft” has no published version')).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: '“qa runs draft” has no published version' }),
+  ).toBeVisible();
 
   const loopId = await publishLoop(request, inputLoop('qa runs published'));
   await page.goto(`/app/loops/${loopId}/edit`);
@@ -384,7 +386,9 @@ test('a draft conflict is answered from inside an open node editor', async ({
   // Tab B edits in the dialog: refused, and asked inside the dialog, where it can answer.
   await b.bringToFront();
   await dialog.getByLabel('Label').fill('Approve in B');
-  await expect(dialog.getByText('The draft changed on the server')).toBeVisible();
+  await expect(
+    dialog.getByRole('group', { name: 'The draft changed on the server' }),
+  ).toBeVisible();
   await expect(b.getByTestId('save-state')).toHaveText('Draft changed elsewhere');
   await dialog.getByRole('button', { name: 'Reload server draft' }).click();
   await expect(b.getByRole('dialog')).toHaveCount(0);

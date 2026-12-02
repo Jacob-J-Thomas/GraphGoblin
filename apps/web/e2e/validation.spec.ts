@@ -226,10 +226,9 @@ test('an issue only the server finds (a bad cron expression) shows on the badge 
   await page.keyboard.press('Escape');
   // Publish refuses with the same message.
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Publish failed')).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: 'Publish failed' })).toContainText(
-    message,
-  );
+  const failed = page.getByRole('group', { name: 'Publish failed' });
+  await expect(failed).toBeVisible();
+  await expect(failed).toContainText(message);
 });
 
 test('a reloaded server draft is checked again, not answered from the draft loaded first (review F3)', async ({
@@ -262,9 +261,10 @@ test('a reloaded server draft is checked again, not answered from the draft load
   // An edit here meets the conflict; reloading loads the other draft at revision 0 again.
   await showLoopPanel(page);
   await page.getByLabel('Description').fill('mine');
-  await expect(page.getByText('The draft changed on the server')).toBeVisible();
+  const conflict = page.getByRole('group', { name: 'The draft changed on the server' });
+  await expect(conflict).toBeVisible();
   await page.getByRole('button', { name: 'Reload server draft' }).click();
-  await expect(page.getByText('The draft changed on the server')).toBeHidden();
+  await expect(conflict).toBeHidden();
   await expect(badge(page, 'nightly')).toHaveAccessibleName('1 issue on nightly');
   await expect(page.getByRole('button', { name: '1 error' })).toBeVisible();
   await expect(page.getByText('Ready to publish')).toBeHidden();
@@ -306,7 +306,7 @@ test('loop-level issues stay in sight beside Publish, which refuses with the sam
   await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Publish failed' })).toContainText(
+  await expect(page.getByRole('group', { name: 'Publish failed' })).toContainText(
     'a loop needs at least one exit node',
   );
 
@@ -381,7 +381,24 @@ test('dragging a node with its popover open moves the node and closes the popove
     (el: HTMLElement) => el.getBoundingClientRect().width / el.offsetWidth,
   );
   expect(scale).toBeCloseTo(1, 2);
-  await page.mouse.move(1000, 860);
+  // A wheel over the open popover scrolls it (`nowheel`) and never reaches the canvas, so a
+  // fixed point can miss: wheel at a point the browser hits as the bare canvas pane in the
+  // current layout, and check that the viewport moved.
+  const canvas = (await page.getByTestId('canvas').boundingBox())!;
+  const pane = await page.evaluate((box) => {
+    for (let y = box.y + box.height - 24; y > box.y + 24; y -= 16)
+      for (let x = box.x + box.width - 24; x > box.x + 24; x -= 16) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit?.classList.contains('react-flow__pane')) return { x, y };
+      }
+    return null;
+  }, canvas);
+  expect(pane, 'a point the browser hits as the bare canvas pane').not.toBeNull();
+  const viewport = page.locator('.react-flow__viewport');
+  const transform = () => viewport.evaluate((el) => getComputedStyle(el).transform);
+  const viewBefore = await transform();
+  await page.mouse.move(pane!.x, pane!.y);
   await page.mouse.wheel(0, 300);
+  await expect.poll(transform).not.toBe(viewBefore);
   await expect(list).toBeHidden();
 });

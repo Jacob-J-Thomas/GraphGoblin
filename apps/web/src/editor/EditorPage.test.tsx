@@ -922,8 +922,7 @@ describe('EditorPage', () => {
     await user.click(within(schemaNotice).getByRole('button', { name: 'Dismiss notice' }));
     expect(screen.queryByText(/Fix the schema errors/)).toBeNull();
     expect(screen.getByTestId('save-state').querySelector('svg[data-icon="alert"]')).not.toBeNull();
-    // Its × held focus: closing keeps the reader's place past the notice and announces nothing.
-    expectFocusPast(screen.getByTestId('save-state'));
+    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveFocus());
     expect(document.body).not.toHaveTextContent(/dismissed/i);
 
     act(() => useEditorStore.getState().updateMeta({ description: 'edited while still invalid' }));

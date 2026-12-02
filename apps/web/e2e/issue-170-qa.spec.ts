@@ -241,6 +241,14 @@ async function screenshot(dialog: Locator, name: string) {
   // Preserve the independent QA's committed evidence; reruns write only test artifacts.
   await dialog.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
+/** The Publish failed notice as shown, by its title (#626); the live channel repeats its words. */
+const publishFailed = (page: Page) => page.getByRole('group', { name: 'Publish failed' });
+/** A visible notice holding `text`, not the live channel's copy of its words (#626). */
+const shownNotice = (page: Page, text: string | RegExp) =>
+  page.locator('[data-notice]').filter({ hasText: text });
+/** The draft conflict decision as shown in `scope`, by its title (#626). */
+const conflictNotice = (scope: Page | Locator) =>
+  scope.getByRole('group', { name: 'The draft changed on the server' });
 function at(value: unknown, path: string): unknown {
   return path
     .split('.')
@@ -619,7 +627,9 @@ test('I4 held JSON survives collapse, tabs, close, global undo/redo, blocked swi
   await screenshot(dialog, 'json-error-dark');
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/not a valid value yet; complete or discard it first/)).toBeVisible();
+  await expect(
+    publishFailed(page).getByText(/not a valid value yet; complete or discard it first/),
+  ).toBeVisible();
   const server = (await (await request.get(`/loops/${id}`)).json()) as { current?: unknown };
   expect(server.current).toBeUndefined();
   expect((await config(request, id))['contextFiles']).toEqual([]);
@@ -644,7 +654,7 @@ test('I4 held JSON survives collapse, tabs, close, global undo/redo, blocked swi
   await expect(editor).toHaveText('[]');
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(shownNotice(page, 'Published version 1.')).toBeVisible();
 });
 
 for (const origin of ['canvas', 'title', 'publish'] as const) {
@@ -667,7 +677,7 @@ for (const origin of ['canvas', 'title', 'publish'] as const) {
       await closeNode(page);
       if (origin === 'publish') {
         await page.getByRole('button', { name: 'Publish', exact: true }).click();
-        await expect(page.getByText(/not a valid value yet/)).toBeVisible();
+        await expect(publishFailed(page).getByText(/not a valid value yet/)).toBeVisible();
         await page.getByRole('button', { name: '1 error', exact: true }).click();
         await page
           .getByRole('dialog', { name: 'Loop issues' })
@@ -1121,7 +1131,7 @@ test('conflict inside Context JSON retains pending text; overwrite saves applied
   await aDialog.getByLabel('Label', { exact: true }).fill('Tab A');
   await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
   await bDialog.getByLabel('Label', { exact: true }).fill('Tab B');
-  await expect(bDialog.getByText('The draft changed on the server')).toBeVisible();
+  await expect(conflictNotice(bDialog)).toBeVisible();
   await expect(editor).toHaveText('{held-conflict');
   await bDialog.getByRole('button', { name: 'Overwrite with this copy' }).click();
   await expect(b.getByTestId('draft-state')).toHaveText('Draft saved');
@@ -1132,7 +1142,7 @@ test('conflict inside Context JSON retains pending text; overwrite saves applied
   expect((await config(request, id))['contextFiles']).toEqual([]);
   await expect(editor).toHaveText('{held-conflict');
   await aDialog.getByLabel('Label', { exact: true }).fill('Tab A stale');
-  await expect(aDialog.getByText('The draft changed on the server')).toBeVisible();
+  await expect(conflictNotice(aDialog)).toBeVisible();
   await aDialog.getByRole('button', { name: 'Reload server draft' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await b.close();
@@ -1175,7 +1185,7 @@ test('I6 incomplete optional numeric text keeps the last applied number in every
   expect.soft(local?.['timeoutSeconds']).toBe(30);
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/Published version 1\.|Publish failed/)).toBeVisible();
+  await expect(shownNotice(page, /Published version 1\.|Publish failed/)).toBeVisible();
   const published = (await (await request.get(`/loops/${id}`)).json()) as { current?: unknown };
   await test.info().attach('D1-publish.json', {
     body: JSON.stringify(published.current ?? null, null, 2),
@@ -1263,7 +1273,7 @@ test('inference Claude and Codex: family selection, policy, visible model/effort
   ).toBeVisible();
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Publish failed')).toBeVisible();
+  await expect(publishFailed(page)).toBeVisible();
   const repaired = await openNode(page, 'approve');
   await expandAll(repaired);
   const json = repaired.getByRole('textbox', { name: 'Config overrides JSON', exact: true });
@@ -1397,7 +1407,7 @@ for (const [label, value] of [
     expect(await config(request, id, url)).toEqual(original);
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Publish failed')).toBeVisible();
+    await expect(publishFailed(page)).toBeVisible();
   });
 }
 
@@ -1417,8 +1427,10 @@ test('I4 valid unapplied JSON is pending, survives reopening, blocks Publish and
   await selectTab(dialog, 'Context');
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Publish failed')).toBeVisible();
-  await expect(page.getByText(/JSON not applied yet; apply or cancel it first/)).toBeVisible();
+  await expect(publishFailed(page)).toBeVisible();
+  await expect(
+    publishFailed(page).getByText(/JSON not applied yet; apply or cancel it first/),
+  ).toBeVisible();
   expect((await config(request, id))['capabilities']).toEqual({});
   dialog = await openNode(page, 'approve');
   await expandAll(dialog);
@@ -1426,7 +1438,7 @@ test('I4 valid unapplied JSON is pending, survives reopening, blocks Publish and
   await cancel(editor);
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(shownNotice(page, 'Published version 1.')).toBeVisible();
 });
 
 test('I5 Score: 200 unicode rubric anchors roundtrip; split, connect, rename and remove bands atomically', async ({

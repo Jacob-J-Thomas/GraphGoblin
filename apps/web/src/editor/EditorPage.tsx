@@ -69,12 +69,57 @@ import { SystemLoopNotice } from './SystemLoopNotice.js';
 import { ValidationIndicator } from './ValidationIndicator.js';
 import { VoiceCustomReviewNotice, VoicePreviewNotice } from './VoicePreviewNotice.js';
 
+/** Whether `element` is drawn: displayed, with every element around it, and visible. */
+function displayed(element: HTMLElement): boolean {
+  const { visibility } = getComputedStyle(element);
+  if (visibility === 'hidden' || visibility === 'collapse') return false;
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
 /**
- * Whether focus is inside the notice holding `content`, read as that notice closes: so when its ×
- * closed it with focus on it, never when a report's time ran out (focus inside holds that time).
+ * The × to take focus from the editor notice `closing` as it goes: among the notices still shown
+ * in the editor's notice `region`, the first × after `closing`, else the nearest before it. Never
+ * one inside `closing`, nor one that is disabled, hidden, inert or not drawn.
  */
-function holdsFocus(content: HTMLElement | null): boolean {
-  return content?.closest('[data-notice]')?.contains(document.activeElement) ?? false;
+function nextNoticeClose(
+  region: HTMLElement | null,
+  closing: HTMLElement,
+): HTMLElement | undefined {
+  if (!region) return undefined;
+  const closes = region.querySelectorAll<HTMLElement>('[data-notice] [data-notice-close]');
+  const remaining = Array.from(closes).filter(
+    (close) =>
+      !closing.contains(close) &&
+      !close.matches(':disabled, [aria-disabled="true"]') &&
+      !close.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      displayed(close),
+  );
+  const after = remaining.find(
+    (close) => (closing.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  );
+  return after ?? remaining[remaining.length - 1];
+}
+
+/**
+ * Hand focus on from the editor notice holding `content` as its × closes it with focus inside, as
+ * the editor's notices did before #626: to the × of the next notice still shown in the notice
+ * `region`, else to the save status. It runs as the notice closes, before its box leaves. A close
+ * that finds focus elsewhere moves nothing: a report whose time ran out (focus inside would have
+ * held that time) leaves focus where the user has it.
+ */
+function handOffNoticeFocus(
+  content: HTMLElement | null,
+  region: HTMLElement | null,
+  saveStatus: HTMLElement | null,
+): void {
+  const closing = content?.closest<HTMLElement>('[data-notice]');
+  if (!closing?.contains(document.activeElement)) return;
+  const next = nextNoticeClose(region, closing);
+  next?.focus();
+  if (!next || document.activeElement !== next) focusFallback(saveStatus);
 }
 
 /**
@@ -324,8 +369,11 @@ export function EditorPage() {
   const device = deviceCopyOf(revision, deviceRevision, storageProblem);
   const notice = saveNotice(saveState, saveMessage, device);
   const saveStatusRef = useRef<HTMLSpanElement>(null);
-  // Inside the restore report: as it closes, holdsFocus reads from it whether it held focus.
+  // The editor's notice region, where a closed notice's × hands focus on (handOffNoticeFocus).
+  const noticeRegionRef = useRef<HTMLDivElement>(null);
+  // Inside the restore report and the save notice: as either closes, whether it held focus.
   const restoredRef = useRef<HTMLSpanElement>(null);
+  const saveNoticeRef = useRef<HTMLSpanElement>(null);
   const deviceCopyNotices = [
     ...preservationFailures.map((copy, index) => (
       <UnpreservedDeviceCopy
@@ -607,11 +655,11 @@ export function EditorPage() {
         kind="report"
         tone="info"
         onClose={() => {
-          // Closed by its × while that holds focus, it hands focus to the save status, as the
-          // rename report does. When its time runs out (focus inside would have held it), focus
-          // stays where it is. Either way only the report goes; the restored draft stays as is.
-          const held = holdsFocus(restoredRef.current);
-          if (held) focusFallback(saveStatusRef.current);
+          // Closed by its × while that holds focus, it hands focus to the next editor notice's ×,
+          // else to the save status, as the editor's notices did before #626. When its time runs
+          // out (focus inside would have held it), focus stays where it is. Either way only the
+          // report goes; the restored draft stays as is.
+          handOffNoticeFocus(restoredRef.current, noticeRegionRef.current, saveStatusRef.current);
         }}
       >
         <span ref={restoredRef}>Restored unsaved changes from this device.</span>
@@ -642,9 +690,18 @@ export function EditorPage() {
     ) : null,
     editing ? null : conflictNotice,
     editing ? null : nameConflictNotice(false),
+    // Closed by its × while that holds focus, the save notice hands focus on as the restore
+    // report does; the save status goes on saying where the draft is.
     notice ? (
-      <Notice key="save" {...(saveOccurrence ? { occurrence: saveOccurrence } : {})} {...saveKind}>
-        {notice}
+      <Notice
+        key="save"
+        {...(saveOccurrence ? { occurrence: saveOccurrence } : {})}
+        {...saveKind}
+        onClose={() =>
+          handOffNoticeFocus(saveNoticeRef.current, noticeRegionRef.current, saveStatusRef.current)
+        }
+      >
+        <span ref={saveNoticeRef}>{notice}</span>
       </Notice>
     ) : null,
     // Device storage's own notice, apart from the save state: a server save still counts as one.
@@ -799,7 +856,10 @@ export function EditorPage() {
           with only held parts that show nothing. Apply's operation keeps its place among them,
           outside the freeze: its review and progress stay exposed while it stages (#626). */}
       {voiceReviewNotice !== null || voiceApply !== null || notices.length > 0 ? (
-        <div className="grid shrink-0 gap-2 border-b border-default bg-surface-raised px-4 py-3 [&:not(:has(>:not([data-voice-frozen]:empty)))]:hidden">
+        <div
+          ref={noticeRegionRef}
+          className="grid shrink-0 gap-2 border-b border-default bg-surface-raised px-4 py-3 [&:not(:has(>:not([data-voice-frozen]:empty)))]:hidden"
+        >
           <FrozenWhileStaging staging={voiceStaging}>{voiceReviewNotice}</FrozenWhileStaging>
           {voiceApply}
           <FrozenWhileStaging staging={voiceStaging}>{notices}</FrozenWhileStaging>

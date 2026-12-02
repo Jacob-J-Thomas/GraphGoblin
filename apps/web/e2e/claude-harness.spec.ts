@@ -110,7 +110,7 @@ test('Claude inference selection stays family-specific through publish and run',
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   const saved = await request.get(instance.url + '/loops/' + loop.id);
   const current = (await saved.json()) as { current: { definition: unknown } };
   const authored = LoopDefinitionSchema.parse(current.current.definition).nodes.find(
@@ -201,7 +201,7 @@ for (const [model, displayName, effort] of [
     await expect(effortField).toHaveValue(effort);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
 
     const saved = await request.get(instance.url + '/loops/' + loop.id);
     const current = (await saved.json()) as { current: { definition: unknown } };
