@@ -29,6 +29,7 @@ import {
   RequiredMarker,
   Select,
 } from '../../components/ui/index.js';
+import { buttonStyles } from '../../components/ui/button.js';
 import { cn } from '../../lib/utils.js';
 import { useFormChange } from '../changes.js';
 import { useCollectionIdentities, useDisclosureState, useDisclosureStore } from '../disclosures.js';
@@ -305,6 +306,47 @@ function RemoveButton(props: { 'aria-label': string; onClick: () => void }) {
   );
 }
 
+/**
+ * One direction of a reorderable row (#629): its button where the row can move that way. At the
+ * list's boundary it is a spacer of the button's own size that no pointer, key or screen reader
+ * reaches, so a direction that disappears after a move leaves its place empty: Remove and the
+ * row's other controls stay where they were and never slide under the pointer.
+ */
+function MoveSlot({
+  direction,
+  item,
+  available,
+  onMove,
+}: {
+  direction: 'up' | 'down';
+  /** The row as its name reads: "routes 2". */
+  item: string;
+  /** Whether the row can move this way: not the first row up, nor the last row down. */
+  available: boolean;
+  onMove: () => void;
+}) {
+  const glyph = direction === 'up' ? '↑' : '↓';
+  return available ? (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-label={`Move ${item} ${direction}`}
+      data-move-slot={direction}
+      onClick={onMove}
+    >
+      {glyph}
+    </Button>
+  ) : (
+    <span
+      aria-hidden="true"
+      data-move-slot={direction}
+      className={buttonStyles({ variant: 'ghost', size: 'sm', className: 'invisible' })}
+    >
+      {glyph}
+    </span>
+  );
+}
+
 /** One row of a collection, on a left rail: the row's fields, then its Remove button. */
 const COLLECTION_ROW =
   'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 border-l-2 border-default pl-3';
@@ -481,24 +523,18 @@ function ArrayField({
             <div className={compound ? 'self-end grid gap-1' : 'mt-6'}>
               {reorderable ? (
                 <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Move ${label.toLowerCase()} ${index + 1} up`}
-                    disabled={index === 0}
-                    onClick={() => move(index, index - 1)}
-                  >
-                    ↑
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Move ${label.toLowerCase()} ${index + 1} down`}
-                    disabled={index === items.length - 1}
-                    onClick={() => move(index, index + 1)}
-                  >
-                    ↓
-                  </Button>
+                  <MoveSlot
+                    direction="up"
+                    item={`${label.toLowerCase()} ${index + 1}`}
+                    available={index > 0}
+                    onMove={() => move(index, index - 1)}
+                  />
+                  <MoveSlot
+                    direction="down"
+                    item={`${label.toLowerCase()} ${index + 1}`}
+                    available={index < items.length - 1}
+                    onMove={() => move(index, index + 1)}
+                  />
                 </>
               ) : null}
               {removeButton}
