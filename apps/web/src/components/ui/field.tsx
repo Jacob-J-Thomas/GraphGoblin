@@ -11,7 +11,7 @@ import { Icon } from '../icons/index.js';
 /**
  * The frame every text-entry control shares (inputs, selects, text areas, and the code editors in
  * forms/CodeEditor.tsx): a 3:1 border with 8 px corners and a lighter edge on hover. Each control
- * adds its surface, its focus ring (2 px, outside a green edge), and the bad-tone edge when invalid.
+ * adds its surface, its focus ring (2 px, outside a magenta edge), and the bad-tone edge when invalid.
  */
 export const FIELD_FRAME =
   'rounded-md border border-strong transition-[border-color,box-shadow] hover:border-field-hover';
@@ -21,8 +21,8 @@ const FIELD = [
   FIELD_FRAME,
   'bg-surface-field aria-invalid:border-status-bad-border',
   'w-full min-w-0 px-3 text-md text-default placeholder:text-subtle',
-  'focus-visible:border-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2',
-  'focus-visible:outline-focus',
+  'focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-2',
+  'focus-visible:outline-focus focus-visible:aria-invalid:border-status-bad-border',
   'disabled:cursor-not-allowed disabled:border-default disabled:bg-surface-sunken disabled:text-subtle',
 ];
 
@@ -71,8 +71,8 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 }
 
 /**
- * A native checkbox drawn as an 18 px box: a 3:1 edge, and when checked the accent fill with an ink
- * tick. The input itself is the box, so labels, keyboard, and form behaviour stay native; forced
+ * A native checkbox drawn as an 18 px box: a 3:1 edge, and when checked the magenta selection fill
+ * with a contrasting tick. The input itself is the box, so labels, keyboard, and form behaviour stay native; forced
  * colours mode shows the system checkbox. `className` sizes and places the box's wrapper.
  */
 export function Checkbox({
@@ -86,7 +86,7 @@ export function Checkbox({
         className={cn(
           'peer col-start-1 row-start-1 m-0 size-[18px] cursor-pointer appearance-none rounded-[5px]',
           'border border-strong bg-surface-raised transition-colors hover:border-field-hover',
-          'checked:border-accent-strong checked:bg-accent checked:hover:bg-accent-hover',
+          'checked:border-selection-border checked:bg-selection-border checked:hover:bg-selection-hover',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
           'disabled:cursor-not-allowed disabled:opacity-45',
           'forced-colors:appearance-auto',
@@ -96,7 +96,7 @@ export function Checkbox({
       <Icon
         name="check"
         strokeWidth={3}
-        className="pointer-events-none col-start-1 row-start-1 size-[13px] text-on-accent opacity-0 peer-checked:opacity-100 forced-colors:hidden"
+        className="pointer-events-none col-start-1 row-start-1 size-[13px] text-selection-on-solid opacity-0 peer-checked:opacity-100 forced-colors:hidden"
       />
     </span>
   );

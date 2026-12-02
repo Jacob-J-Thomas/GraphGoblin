@@ -31,8 +31,13 @@
 }
 
 /* The current page's underline in the main navigation. */
-@utility glow-accent {
-  box-shadow: 0 0 8px 0 color-mix(in oklab, var(--accent) 45%, transparent);
+@utility glow-selection {
+  box-shadow: 0 0 8px 0 color-mix(in oklab, var(--selection-inverse) 45%, transparent);
+  @media (forced-colors: active) {
+    background-color: Highlight;
+    forced-color-adjust: none;
+    box-shadow: none;
+  }
 }
 
 /* Notification dots and edges (the waiting-for-input dot, the update toast). */

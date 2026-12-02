@@ -126,11 +126,11 @@ describe('fields', () => {
 });
 
 describe('Checkbox', () => {
-  it('is a native checkbox drawn as a box with an accent fill and a tick', async () => {
+  it('is a native checkbox drawn as a box with a magenta selection fill and a tick', async () => {
     const onChange = vi.fn();
     render(<Checkbox aria-label="Enable" className="extra" onChange={onChange} />);
     const box = screen.getByRole('checkbox', { name: 'Enable' });
-    expect(box).toHaveClass('appearance-none', 'border-strong', 'checked:bg-accent');
+    expect(box).toHaveClass('appearance-none', 'border-strong', 'checked:bg-selection-border');
     expect(box.parentElement).toHaveClass('extra');
     expect(box.parentElement?.querySelector('svg[data-icon="check"]')).not.toBeNull();
     await userEvent.setup().click(box);

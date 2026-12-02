@@ -21,11 +21,15 @@
     ["--text-link", "--surface-raised", "Links in cards and tables"],
     ["--text-link", "--surface-sunken", "Links in sunken panels"],
     ["--text-link", "--surface-hover", "Open Secrets link in a hovered classifier row"],
-    ["--text-default", "--accent-subtle", "Selected timeline row"],
-    ["--text-muted", "--accent-subtle", "Event description in a selected row"],
-    ["--text-subtle", "--accent-subtle", "Sequence number in a selected row"],
-    ["--accent-on-subtle", "--accent-subtle", "Selected segment, checked toggle chip"],
-    ["--text-on-accent", "--accent", "Primary button, active nav item"],
+    ["--text-default", "--accent-subtle", "Body text on green accent fill (retained palette pair)"],
+    ["--text-muted", "--accent-subtle", "Muted text on green accent fill (retained palette pair)"],
+    [
+      "--text-subtle",
+      "--accent-subtle",
+      "Subtle text on green accent fill (retained palette pair)"
+    ],
+    ["--accent-on-subtle", "--accent-subtle", "Green accent text on its subtle fill"],
+    ["--text-on-accent", "--accent", "Primary button and operational switch"],
     ["--text-on-accent", "--accent-hover", "Primary button, hover"],
     ["--text-on-accent", "--accent-active", "Primary button, pressed"],
     ["--text-on-danger", "--danger", "Destructive button"],
@@ -122,7 +126,17 @@
     ],
     ["--text-table-head", "--surface-hover", "Column names in a hovered stacked row"],
     ["--status-bad-fg", "--surface-app", "Chat error notices"],
-    ["--status-warn-fg", "--surface-app", "Chat warning notices"]
+    ["--status-warn-fg", "--surface-app", "Chat warning notices"],
+    ["--text-default", "--selection-bg", "Selected timeline row, magenta selection"],
+    ["--text-muted", "--selection-bg", "Selected timeline row, magenta selection"],
+    ["--text-subtle", "--selection-bg", "Selected timeline row, magenta selection"],
+    ["--selection-fg", "--selection-bg", "Selected radio, segment, text and autocomplete"],
+    ["--code-fg", "--selection-bg", "Code field, selected text with syntax colour"],
+    ["--code-keyword", "--selection-bg", "Code field, selected text with syntax colour"],
+    ["--code-string", "--selection-bg", "Code field, selected text with syntax colour"],
+    ["--code-number", "--selection-bg", "Code field, selected text with syntax colour"],
+    ["--code-comment", "--selection-bg", "Code field, selected text with syntax colour"],
+    ["--code-operator", "--selection-bg", "Code field, selected text with syntax colour"]
   ],
   "nonText": [
     ["--focus-ring", "--surface-app", "Focus ring (2px, offset 2px)"],
@@ -147,18 +161,14 @@
     ["--border-strong", "--surface-sunken", "Segmented control track, controls in sunken panels"],
     ["--border-strong", "--surface-overlay", "Controls in the bottom sheet, sheet grip"],
     ["--border-strong", "--surface-field", "Field border against the field fill"],
-    [
-      "--accent-strong",
-      "--surface-raised",
-      "Primary button edge, switch-on and checkbox edge, tab underline, focused input border"
-    ],
+    ["--accent-strong", "--surface-raised", "Primary button and switch-on edge"],
     ["--accent-strong", "--surface-app", "Primary button edge on the page background"],
-    ["--accent-strong", "--surface-overlay", "Tab underline in the bottom sheet"],
-    ["--accent-strong", "--surface-sunken", "Selected segment outline on its track"],
-    ["--accent-strong", "--accent-subtle", "Selected timeline row bar"],
-    ["--text-on-accent", "--accent", "Switch thumb (on) and checkbox tick"],
+    ["--accent-strong", "--surface-overlay", "Green action edge on overlay"],
+    ["--accent-strong", "--surface-sunken", "Green action edge on sunken surface"],
+    ["--accent-strong", "--accent-subtle", "Green accent edge on its subtle fill"],
+    ["--text-on-accent", "--accent", "Switch thumb (on)"],
     ["--text-muted", "--surface-sunken", "Switch thumb (off) on its track"],
-    ["--accent", "--surface-inverse", "Active nav pill against the header"],
+    ["--accent", "--surface-inverse", "Green action against the header"],
     ["--accent", "--surface-inverse-raised", "Active item bar in the narrow menu"],
     ["--danger", "--surface-raised", "Soft destructive button edge, destructive button fill"],
     ["--danger", "--surface-overlay", "Soft destructive button edge in the sheet"],
@@ -219,7 +229,11 @@
     ["--kind-exit", "--surface-sunken", "exit chip on the palette rail"],
     ["--kind-exit", "--kind-exit-subtle", "exit chip on its node band"],
     ["--kind-on", "--kind-exit", "exit icon inside its chip"],
-    ["--kind-decision", "--accent-subtle", "Kind chip in the selected timeline row"],
+    [
+      "--kind-decision",
+      "--accent-subtle",
+      "Kind chip on green accent fill (retained palette pair)"
+    ],
     ["--canvas-edge", "--canvas-bg", "Edge"],
     ["--canvas-edge-selected", "--canvas-bg", "Selected edge"],
     ["--canvas-edge-loop", "--canvas-bg", "Loop-back edge (dashed)"],
@@ -364,7 +378,38 @@
       "--status-warn-border",
       "--surface-head",
       "Warning issue badge edge beside the node dialog's title"
-    ]
+    ],
+    [
+      "--selection-border",
+      "--surface-app",
+      "Selected control edge, tab underline and timeline bar"
+    ],
+    [
+      "--selection-border",
+      "--surface-raised",
+      "Selected control edge, tab underline and timeline bar"
+    ],
+    [
+      "--selection-border",
+      "--surface-sunken",
+      "Selected control edge, tab underline and timeline bar"
+    ],
+    [
+      "--selection-border",
+      "--surface-overlay",
+      "Selected control edge, tab underline and timeline bar"
+    ],
+    [
+      "--selection-border",
+      "--selection-bg",
+      "Selected control edge, tab underline and timeline bar"
+    ],
+    ["--selection-border", "--canvas-bg", "Canvas lasso boundary"],
+    ["--selection-inverse", "--surface-inverse", "Current page underline"],
+    ["--focus-ring", "--selection-bg", "Focused selected control"],
+    ["--kind-decision", "--selection-bg", "Kind chip in selected timeline row"],
+    ["--selection-on-solid", "--selection-border", "Selected checkbox tick"],
+    ["--selection-on-solid", "--selection-hover", "Selected checkbox tick on hover"]
   ],
   "decorative": [
     [
