@@ -30,6 +30,21 @@ export interface StartupCleanupFailure {
   readonly operation: StartupCleanupOperation;
   readonly code: string;
   readonly error: unknown;
+  /** Safe operation/code pairs from a read-only probe that failed during this cleanup step. */
+  readonly probes?: readonly StartupCleanupProbeFailure[];
+}
+
+/** Closed read-only recovery checks that can accompany a failed cleanup step. */
+export type StartupCleanupProbeOperation =
+  | 'recovery-directory-lookup'
+  | 'successor-inspection'
+  | 'successor-liveness'
+  | 'successor-identity';
+
+/** Safe probe evidence for display; its underlying cause remains on the original error. */
+export interface StartupCleanupProbeFailure {
+  readonly operation: StartupCleanupProbeOperation;
+  readonly code: string;
 }
 
 /** A Node, libsql or system error code, or `UNKNOWN`; never free text. */
@@ -41,8 +56,14 @@ export function vettedCode(error: unknown): string {
 export function cleanupStep(
   operation: StartupCleanupOperation,
   error: unknown,
+  probes?: readonly StartupCleanupProbeFailure[],
 ): StartupCleanupFailure {
-  return { operation, code: vettedCode(error), error };
+  return {
+    operation,
+    code: vettedCode(error),
+    error,
+    ...(probes?.length ? { probes } : {}),
+  };
 }
 
 const RESOURCE: Record<RetainedOwnership['resource'], string> = {
@@ -66,7 +87,14 @@ export function describeStartupCleanup(
   const parts: string[] = [];
   if (cleanup.length)
     parts.push(
-      `cleanup also failed: ${cleanup.map(({ operation, code }) => `${operation} (${code})`).join(', ')}`,
+      `cleanup also failed: ${cleanup
+        .map(({ operation, code, probes }) => {
+          const probeDetail = probes?.length
+            ? `; probes: ${probes.map(({ operation: probe, code: probeCode }) => `${probe} (${probeCode})`).join(', ')}`
+            : '';
+          return `${operation} (${code}${probeDetail})`;
+        })
+        .join(', ')}`,
     );
   if (retained.length)
     parts.push(

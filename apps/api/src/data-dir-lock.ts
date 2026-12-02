@@ -21,6 +21,8 @@ import {
   withStartupCleanup,
   type RetainedOwnership,
   type StartupCleanupFailure,
+  type StartupCleanupProbeFailure,
+  type StartupCleanupProbeOperation,
 } from './startup-cleanup.js';
 import { ownWindowsProcessIdentity, windowsProcessIdentity } from './windows-process-identity.js';
 
@@ -202,19 +204,17 @@ type OwnershipOperation =
   | 'staging-directory-remove';
 
 /** Read-only checks that can fail while a Windows guard-directory removal failure is classified. */
-type RecoveryProbe =
-  | 'recovery-directory-lookup'
-  | 'successor-inspection'
-  | 'successor-liveness'
-  | 'successor-identity';
+type RecoveryProbe = StartupCleanupProbeOperation;
 
 /** A failed probe, not a decision: a credible mismatch or an unverifiable shape adds no entry. */
-interface RecoveryProbeFailure {
-  readonly operation: RecoveryProbe;
-  readonly code: string;
+interface RecoveryProbeFailure extends StartupCleanupProbeFailure {
   /** Not enumerable: inspectable in code, but its text stays out of printed output. */
   readonly cause: unknown;
 }
+const startupCleanupProbeEvidence = Symbol('startupCleanupProbeEvidence');
+type StartupCleanupProbeEvidenceCarrier = Error & {
+  readonly [startupCleanupProbeEvidence]?: readonly StartupCleanupProbeFailure[];
+};
 type ProbeReport = (failure: RecoveryProbeFailure) => void;
 
 const probeFailure = (
@@ -236,6 +236,13 @@ function printableEvidence(probes: readonly RecoveryProbeFailure[]): RecoveryPro
   });
 }
 
+/** Read the typed, source-owned projection attached by `filesystemFailure`. */
+function cleanupProbeEvidence(error: unknown): readonly StartupCleanupProbeFailure[] {
+  return error instanceof Error
+    ? ((error as StartupCleanupProbeEvidenceCarrier)[startupCleanupProbeEvidence] ?? [])
+    : [];
+}
+
 /**
  * A labelled filesystem failure: the original error is its cause, `code` is vetted, and the marker
  * token comes from the operated path's own name (its original provenance). Probe failures that
@@ -248,7 +255,7 @@ function filesystemFailure(
   probes: readonly RecoveryProbeFailure[] = [],
 ): Error {
   const code = vettedCode(error);
-  return Object.assign(
+  const failure = Object.assign(
     new Error(`Store ownership ${operation} failed (${code}): ${path}`, { cause: error }),
     {
       code,
@@ -257,6 +264,11 @@ function filesystemFailure(
       ...(probes.length ? { probeFailures: printableEvidence(probes) } : {}),
     },
   );
+  if (probes.length)
+    Object.defineProperty(failure, startupCleanupProbeEvidence, {
+      value: probes.map(({ operation, code }) => ({ operation, code })),
+    });
+  return failure;
 }
 
 function cleanupFailure(primary: unknown, cleanup: unknown[], detail: string): AggregateError {
@@ -873,7 +885,7 @@ export async function acquireDataDirLock(
       const { primary, cleanup, retained } = created.failure;
       // Release the guard once; a failure follows the record's own cleanup, behind the primary.
       await recovery.release().catch((error: unknown) => {
-        cleanup.push(cleanupStep('recovery-release', error));
+        cleanup.push(cleanupStep('recovery-release', error, cleanupProbeEvidence(error)));
       });
       throw withStartupCleanup(primary, cleanup, retained);
     }
