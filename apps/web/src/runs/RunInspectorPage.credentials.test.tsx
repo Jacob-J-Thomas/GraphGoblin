@@ -97,6 +97,8 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const header = (runId: string) =>
   screen.getByRole('heading', { name: 'Run ' + runId }).closest('header')!;
 const posts = (api: FakeApi) => api.calls.filter((call) => call.method === 'POST');
+/** Every request that is not a read (POST, PUT, PATCH or DELETE), in the order it was made. */
+const writes = (api: FakeApi) => api.calls.filter((call) => call.method !== 'GET');
 const sentAs = (api: FakeApi) =>
   posts(api).map((call) => call.headers.get('authorization')?.replace('Bearer ', ''));
 const location = () => screen.getByTestId('location').textContent;
@@ -152,13 +154,20 @@ describe('inspector writes belong to the accepted API key they were chosen under
       await waitFor(() => expect(noticeChannel()).toHaveTextContent(closed));
       expect(noticeChannel().children).toHaveLength(1);
       await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
-      const calls = api.calls.length;
+      // replayableRun's succeeded record has no finalizedAt, so useRun reads it again every
+      // second; an idle query client is only a snapshot, and reads may land during the click.
+      // Dismissal is judged by what only a choice makes: a write request or a mutation.
+      const writesBeforeClose = writes(api);
+      const mutationsBeforeClose = view.queryClient.getMutationCache().getAll().length;
       await user.click(
         within(screen.getByRole('group', { name: 'Run command notice' })).getByRole('button', {
           name: 'Dismiss notice',
         }),
       );
-      expect(api.calls).toHaveLength(calls);
+      expect(writes(api)).toEqual(writesBeforeClose);
+      expect(posts(api)).toHaveLength(0);
+      expect(view.queryClient.getMutationCache().getAll().length).toBe(mutationsBeforeClose);
+      expect(view.queryClient.isMutating()).toBe(0);
       expect(screen.queryByRole('group', { name: 'Run command notice' })).toBeNull();
       expect(noticeChannel()).not.toHaveTextContent(closed);
       expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
@@ -336,9 +345,19 @@ describe('inspector writes belong to the accepted API key they were chosen under
         expect(alert).toHaveTextContent(notSentByKey('Replay'));
         await waitFor(() => expect(noticeChannel()).toHaveTextContent(notSentByKey('Replay')));
         await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
-        const calls = api.calls.length;
+        // replayableRun's succeeded record has no finalizedAt, so it is still read every second.
+        // The Replay refused before dispatch is the latest mutation, settled as an error.
+        // Dismissal starts no write or mutation and leaves that outcome as it is.
+        const writesBeforeClose = writes(api);
+        const mutationsBeforeClose = view.queryClient.getMutationCache().getAll().length;
+        const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+        expect(outcome?.status).toBe('error');
         await user.click(within(alert).getByRole('button', { name: 'Dismiss notice' }));
-        expect(api.calls).toHaveLength(calls);
+        expect(writes(api)).toEqual(writesBeforeClose);
+        expect(posts(api)).toHaveLength(0);
+        expect(view.queryClient.getMutationCache().getAll().length).toBe(mutationsBeforeClose);
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+        expect(view.queryClient.isMutating()).toBe(0);
         expect(screen.queryByRole('group', { name: 'Run command failure' })).toBeNull();
         expect(noticeChannel()).not.toHaveTextContent(notSentByKey('Replay'));
         expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
@@ -453,13 +472,22 @@ describe('inspector writes belong to the accepted API key they were chosen under
           `Bearer ${KEY_B}`,
         );
         await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
-        const calls = api.calls.length;
+        // replayableRun's succeeded record has no finalizedAt, so it is still read every second.
+        // The Replay sent as KEY_A is the latest mutation, settled with its answer. Dismissal
+        // adds no write or mutation, resends nothing and leaves that outcome as it is.
+        const writesBeforeClose = writes(api);
+        const mutationsBeforeClose = view.queryClient.getMutationCache().getAll().length;
+        const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+        expect(outcome?.status).toBe(settled === 'is accepted' ? 'success' : 'error');
         await user.click(
           within(screen.getByRole('group', { name: 'Run command notice' })).getByRole('button', {
             name: 'Dismiss notice',
           }),
         );
-        expect(api.calls).toHaveLength(calls);
+        expect(writes(api)).toEqual(writesBeforeClose);
+        expect(view.queryClient.getMutationCache().getAll().length).toBe(mutationsBeforeClose);
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+        expect(view.queryClient.isMutating()).toBe(0);
         expect(sentAs(api)).toEqual([KEY_A]);
         expect(location()).toBe('/runs/' + run.id);
         expect(noticeChannel()).not.toHaveTextContent(requestedBeforeKey('Replay'));
@@ -673,15 +701,27 @@ describe('script, session, input and history writes follow the same credential (
       );
       const reviewNotice = screen.getByRole('group', { name: 'Script recovery notice' });
       await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
-      const beforeClose = api.calls.length;
+      const feedback = () =>
+        header(run.id).querySelector<HTMLElement>('[data-script-recovery-feedback]');
+      const reviewGuidance =
+        'The Recover script review closed because the API key changed. Nothing was sent. Open Recover script again with the current key.';
+      // What the user needs in order to act stays outside the closable notice.
+      expect(feedback()).toHaveTextContent(reviewGuidance);
+      expect(reviewNotice).not.toContainElement(feedback());
+      expect(reviewNotice).not.toContainElement(button('Recover script'));
+      // useRun keeps reading a failed record that has no finalizedAt every second; an idle query
+      // client is only a snapshot, so reads may still land during the click. Dismissal is judged
+      // by what only a choice makes: a write request or a mutation.
+      const writesBeforeClose = writes(api);
+      const mutationsBeforeClose = view.queryClient.getMutationCache().getAll().length;
       await user.click(within(reviewNotice).getByRole('button', { name: 'Dismiss notice' }));
-      expect(api.calls).toHaveLength(beforeClose);
+      expect(writes(api)).toEqual(writesBeforeClose);
       expect(posts(api)).toHaveLength(0);
+      expect(view.queryClient.getMutationCache().getAll().length).toBe(mutationsBeforeClose);
+      expect(view.queryClient.isMutating()).toBe(0);
       expect(screen.queryByRole('group', { name: 'Script recovery notice' })).toBeNull();
       expect(noticeChannel()).not.toHaveTextContent(reviewClosedByKey('Recover script'));
-      expect(header(run.id).querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
-        'The Recover script review closed because the API key changed. Nothing was sent. Open Recover script again with the current key.',
-      );
+      expect(feedback()).toHaveTextContent(reviewGuidance);
       await waitFor(() => expect(button('Recover script')).toHaveFocus());
 
       const mutations = heldMutations(view);
