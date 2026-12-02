@@ -1,10 +1,10 @@
 import { VoicePreviewSchema } from '@graphgoblin/contracts';
 import { stableHash } from '@graphgoblin/domain';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useApi } from '../api/context.js';
 import { keys } from '../api/queries.js';
-import { Alert, Button } from '../components/ui/index.js';
+import { Button, Notice } from '../components/ui/index.js';
 import { voiceErrorMessage, voiceSetup } from '../settings/voice-client.js';
 import { useEditorStore, type EditorState } from './store.js';
 import { serializeSave } from './useAutosave.js';
@@ -30,7 +30,15 @@ function cleanSnapshot(state: EditorState): boolean {
   );
 }
 
-/** A route preview is read-only until the owner requests the backend's atomic stage operation. */
+/**
+ * A route preview is read-only until the owner requests the backend's atomic stage operation.
+ *
+ * It shows the standard notice (#626): the review is a warning that stays until its × closes it,
+ * an applied draft is a report that clears itself, and a failed Apply is an error notice of its
+ * own beside the review. Closing only hides a notice. It never stages, cancels, saves or
+ * publishes, and no other words take its place; a review closed during an Apply leaves that Apply
+ * to settle, and its outcome still appears. A new preview after a close needs a new element (key).
+ */
 export function VoicePreviewNotice({
   value,
   loopId,
@@ -55,11 +63,13 @@ export function VoicePreviewNotice({
   const parsed = useMemo(() => VoicePreviewSchema.safeParse(value), [value]);
   const state = useEditorStore();
   const [dismissed, setDismissed] = useState(false);
+  const [appliedDismissed, setAppliedDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState('');
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
+  const reasonId = useId();
   useEffect(() => {
     aliveRef.current = true;
     return () => {
@@ -67,15 +77,15 @@ export function VoicePreviewNotice({
       if (busyRef.current) onStagingChange(false);
     };
   }, [onStagingChange]);
-  if (dismissed) return null;
   if (!parsed.success)
-    return (
-      <Alert tone="warn" title="Voice preview could not be opened">
+    return dismissed ? null : (
+      <Notice
+        kind="warning"
+        title="Voice preview could not be opened"
+        onClose={() => setDismissed(true)}
+      >
         Return to Voice settings and create a new preview for this loop.
-        <Button size="sm" variant="ghost" onClick={() => setDismissed(true)}>
-          Dismiss preview
-        </Button>
-      </Alert>
+      </Notice>
     );
   const preview = parsed.data;
   const blocked =
@@ -150,19 +160,23 @@ export function VoicePreviewNotice({
     }
   };
   const normalizer = preview.definition.nodes.find((node) => node.id === 'chat-normalize');
+  if (applied)
+    return appliedDismissed ? null : (
+      <Notice
+        kind="report"
+        tone="good"
+        title="Voice draft applied"
+        onClose={() => setAppliedDismissed(true)}
+      >
+        Saved as a draft. Undo restores the previous draft. Publish when you are ready to use it.
+      </Notice>
+    );
   return (
-    <Alert
-      tone={applied ? 'good' : 'info'}
-      title={applied ? 'Voice draft applied' : 'Review the voice draft'}
-    >
-      <div className="grid gap-3">
-        <p>
-          {applied
-            ? 'Saved as a draft. Undo restores the previous draft. Publish when you are ready to use it.'
-            : preview.message}
-        </p>
-        {!applied ? (
-          <>
+    <>
+      {dismissed ? null : (
+        <Notice kind="warning" title="Review the voice draft" onClose={() => setDismissed(true)}>
+          <div className="grid gap-3">
+            <p>{preview.message}</p>
             <p className="text-sm">
               This preview changes only this loop. Applying saves a draft; publishing remains a
               separate action.
@@ -180,7 +194,7 @@ export function VoicePreviewNotice({
               </pre>
             </details>
             {blocked ? (
-              <p role="status" className="text-sm">
+              <p id={reasonId} className="text-sm">
                 {blocked}
               </p>
             ) : null}
@@ -193,22 +207,27 @@ export function VoicePreviewNotice({
               size="sm"
               disabled={Boolean(blocked) || busy}
               aria-busy={busy}
+              aria-describedby={blocked ? reasonId : undefined}
               onClick={() => void apply()}
             >
               {busy ? 'Applying voice draft…' : 'Apply reviewed voice draft'}
             </Button>
-          </>
-        ) : null}
-        {error ? <p role="alert">{error}</p> : null}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDismissed(true)}>
-          Dismiss preview
-        </Button>
-      </div>
-    </Alert>
+          </div>
+        </Notice>
+      )}
+      {error ? (
+        <Notice kind="error" onClose={() => setError('')}>
+          {error}
+        </Notice>
+      ) : null}
+    </>
   );
 }
 
-/** A custom normalizer is reviewed in place; the managed preset never replaces it. */
+/**
+ * A custom normalizer is reviewed in place; the managed preset never replaces it. It is a warning
+ * notice: it stays until its × closes it, and closing only hides it.
+ */
 export function VoiceCustomReviewNotice({ loopId }: { loopId: string }) {
   const state = useEditorStore();
   const [dismissed, setDismissed] = useState(false);
@@ -216,7 +235,11 @@ export function VoiceCustomReviewNotice({ loopId }: { loopId: string }) {
   const normalizer =
     state.loopId === loopId && state.definition?.nodes.find((node) => node.id === 'chat-normalize');
   return (
-    <Alert tone="info" title="Review this loop’s custom voice step">
+    <Notice
+      kind="warning"
+      title="Review this loop’s custom voice step"
+      onClose={() => setDismissed(true)}
+    >
       <div className="grid gap-3">
         <p>
           This loop has a custom normalizer. Review its existing step and how it handles typed text
@@ -234,10 +257,7 @@ export function VoiceCustomReviewNotice({ loopId }: { loopId: string }) {
           </p>
         )}
         <p className="text-sm">Changes follow the editor’s normal save and Publish actions.</p>
-        <Button size="sm" variant="ghost" onClick={() => setDismissed(true)}>
-          Dismiss review
-        </Button>
       </div>
-    </Alert>
+    </Notice>
   );
 }

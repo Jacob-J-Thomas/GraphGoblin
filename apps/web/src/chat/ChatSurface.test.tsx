@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordingState, VoiceSegment } from './recorder.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
+import { setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
 import { ChatSurface } from './ChatSurface.js';
 import { ChatApiError } from './client.js';
 import { conversation, mockChatClient, session, turn } from './__fixtures__/chat.js';
@@ -647,7 +649,9 @@ describe('thread recovery and reading intent', () => {
       new Error('Final words could not be saved. Record again.'),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Final words could not be saved.');
+    expect(await screen.findByRole('group', { name: 'Voice needs attention' })).toHaveTextContent(
+      'Final words could not be saved.',
+    );
     const retry = screen.getByRole('button', { name: 'Try again' });
     await waitFor(() => expect(retry).toHaveFocus());
     expect(client.upload).not.toHaveBeenCalled();
@@ -798,7 +802,7 @@ describe('Fable review regressions', () => {
     });
     media.updateLocked = true;
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByRole('group', { name: 'Voice needs attention' })).toHaveTextContent(
       'The app is updating. Try sending again in a moment.',
     );
     expect(client.send).not.toHaveBeenCalled();
@@ -1111,7 +1115,7 @@ describe('final Fable source follow-ups', () => {
     expect(
       screen.getByText('The local recording is unavailable after this app reloaded.'),
     ).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(screen.getByRole('group', { name: 'Voice upload needs attention' })).toHaveTextContent(
       'The gateway did not accept this upload. Discard this voice draft, then record again.',
     );
     expect(screen.queryByText(/Send again while your recording/)).not.toBeInTheDocument();
@@ -1133,7 +1137,7 @@ describe('final Fable source follow-ups', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(
+      expect(screen.getByRole('group', { name: 'Voice upload needs attention' })).toHaveTextContent(
         'The gateway did not accept this upload. Send again while your recording is still in this open app.',
       ),
     );
@@ -1189,4 +1193,383 @@ describe('custom-loop voice caption guidance', () => {
       expect(screen.getByText(/Configured built-in voice route/)).toBeVisible();
     },
   );
+});
+
+describe('shared notice ownership in Chat', () => {
+  function channel(politeness: 'polite' | 'assertive') {
+    const element = document.querySelector<HTMLElement>(
+      `[data-notice-announcer] [data-notice-channel="${politeness}"]`,
+    );
+    if (!element) throw new Error('No shared notice announcer.');
+    return element;
+  }
+
+  it('closes only rejected-send prose, retains recovery and the draft, and shows a fresh same-text result', async () => {
+    const client = mockChatClient();
+    client.send.mockRejectedValue(new ChatApiError(413, 'REFUSED', 'Shorten this message.'));
+    const view = await load(client);
+    render(
+      <>
+        <NoticeAnnouncer />
+        <NoticeAnnouncer />
+      </>,
+    );
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    fireEvent.change(textarea, { target: { value: 'Private command caption' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    const notice = await screen.findByRole('group', { name: 'Chat needs attention' });
+    await waitFor(() => expect(channel('assertive')).toHaveTextContent('Shorten this message.'));
+    expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+    expect(channel('assertive').children).toHaveLength(1);
+    expect(channel('assertive')).not.toHaveTextContent('Private command caption');
+    expect(notice).not.toHaveAttribute('aria-live');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const firstAnnouncement = channel('assertive').firstElementChild;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled());
+    const saved = sessionStorage.getItem(key);
+    const guardCalls = vi.mocked(setChatSubmissionUnresolved).mock.calls.length;
+    const reads = client.session.mock.calls.length;
+    textarea.focus();
+    textarea.setSelectionRange(2, 8);
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
+    expect(channel('assertive')).toBeEmptyDOMElement();
+    expect(channel('polite')).toBeEmptyDOMElement();
+    expect(textarea).toHaveFocus();
+    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([2, 8]);
+    expect(textarea).toHaveValue('Private command caption');
+    expect(sessionStorage.getItem(key)).toBe(saved);
+    expect(vi.mocked(setChatSubmissionUnresolved).mock.calls).toHaveLength(guardCalls);
+    expect(client.session).toHaveBeenCalledTimes(reads);
+    expect(client.send).toHaveBeenCalledOnce();
+    expect(client.request).not.toHaveBeenCalled();
+    expect(client.cancel).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.discardAudio).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(
+      screen.getByText('Your draft is kept. You can edit it and try again when Chat is ready.'),
+    ).toBeVisible();
+    view.rerender(
+      <ChatSurface client={client} storageKey={key} headerActions={<span>Same chat</span>} />,
+    );
+    expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('group', { name: 'Chat needs attention' })).toBeVisible();
+    await waitFor(() => expect(channel('assertive').firstElementChild).not.toBe(firstAnnouncement));
+    expect(channel('assertive').children).toHaveLength(1);
+    expect(client.send).toHaveBeenCalledTimes(2);
+    expect(client.send.mock.calls[1]![1].requestId).toBe(client.send.mock.calls[0]![1].requestId);
+    expect(screen.queryByText(/notice dismissed|suggestion dismissed/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps pending command recovery after dismissal and background checking, without replay or new identity', async () => {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        draft: 'Next private draft',
+        pending: {
+          conversationId: conversation.id,
+          request: { requestId: turn.requestId, input: turn.input },
+        },
+      }),
+    );
+    const client = mockChatClient();
+    client.request.mockRejectedValue(new ChatApiError(404, 'NOT_FOUND', 'Not admitted.'));
+    const view = await load(client);
+    const notice = screen.getByRole('group', { name: 'Chat needs attention' });
+    const persisted = sessionStorage.getItem(key);
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.getByRole('button', { name: 'Check status' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Retry same message' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send message' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByText(/This message has not been confirmed/)).toBeVisible();
+    expect(sessionStorage.getItem(key)).toBe(persisted);
+    const reads = client.request.mock.calls.length;
+    view.rerender(
+      <ChatSurface client={client} storageKey={key} headerActions={<span>Same recovery</span>} />,
+    );
+    fireEvent.focus(window);
+    await waitFor(() => expect(client.request).toHaveBeenCalledTimes(reads + 1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check status' })).toBeEnabled());
+    expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
+    expect(client.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    const checked = await screen.findByRole('group', { name: 'Chat needs attention' });
+    fireEvent.click(within(checked).getByRole('button', { name: 'Dismiss notice' }));
+    expect(client.send).not.toHaveBeenCalled();
+    // The composition root increments this key for an explicit Check connection action.
+    view.rerender(<ChatSurface client={client} storageKey={key} sessionRefreshKey={1} />);
+    const ownerChecked = await screen.findByRole('group', { name: 'Chat needs attention' });
+    fireEvent.click(within(ownerChecked).getByRole('button', { name: 'Dismiss notice' }));
+    expect(client.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry same message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    expect(client.send.mock.calls[0]).toEqual([
+      conversation.id,
+      { requestId: turn.requestId, input: turn.input },
+    ]);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Next private draft');
+  });
+
+  it('retains a dismissed outage through failed passive reads and admits a new episode only after recovery', async () => {
+    const client = mockChatClient();
+    const failure = new ChatApiError(503, 'BUSY', 'Gateway unavailable.');
+    client.session.mockRejectedValue(failure);
+    await load(client);
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Chat needs attention' })).getByRole('button', {
+        name: 'Dismiss notice',
+      }),
+    );
+    fireEvent.focus(window);
+    await waitFor(() => expect(client.session).toHaveBeenCalledTimes(2));
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
+    client.session.mockResolvedValue(session);
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument(),
+    );
+    client.session.mockRejectedValue(failure);
+    fireEvent.focus(window);
+    expect(await screen.findByRole('group', { name: 'Chat needs attention' })).toHaveTextContent(
+      'Gateway unavailable.',
+    );
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('keeps a recorder episode dismissed across fresh snapshots and conversation redisplay, then shows a new explicit failure', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    const other = { ...conversation, id: turn.id, lastTurn: 1, title: 'Other' };
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First' },
+      other,
+    ]);
+    await load(client);
+    const recorder = media.drafts.get(`${key}/${conversation.id}`)!;
+    const textarea = screen.getByRole('textbox', { name: 'Message' });
+    textarea.focus();
+    act(() => recorder.set({ error: 'No microphone found.', errorRecovery: 'retry' }));
+    const notice = screen.getByRole('group', { name: 'Voice needs attention' });
+    const retry = screen.getByRole('button', { name: 'Record again' });
+    expect(retry).toHaveFocus();
+    const close = within(notice).getByRole('button', { name: 'Dismiss notice' });
+    close.focus();
+    fireEvent.click(close);
+    expect(retry).toHaveFocus();
+    expect(screen.getByRole('group', { name: 'Voice recovery' })).toBeVisible();
+    act(() => recorder.set({ totalDurationMs: 1000 }));
+    expect(screen.queryByRole('group', { name: 'Voice needs attention' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
+      target: { value: other.id },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Record again' })).not.toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
+      target: { value: conversation.id },
+    });
+    expect(await screen.findByRole('button', { name: 'Record again' })).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Voice needs attention' })).not.toBeInTheDocument();
+    recorder.start.mockImplementationOnce(() => {
+      recorder.set({ error: 'No microphone found.', errorRecovery: 'retry' });
+      return Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Record again' }));
+    expect(await screen.findByRole('group', { name: 'Voice needs attention' })).toHaveTextContent(
+      'No microphone found.',
+    );
+    expect(recorder.start).toHaveBeenCalledOnce();
+    expect(recorder.discard).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+
+  it('closes the one upload warning without replacing, discarding or thawing its kept command', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    client.upload.mockRejectedValue(new Error('Acknowledgement lost'));
+    client.audioStatus.mockResolvedValue({ state: 'retired' });
+    await load(client);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
+      target: { value: 'Secret caption stays local' },
+    });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    const recorder = media.drafts.get(`${key}/new`)!;
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    const notice = await screen.findByRole('group', { name: 'Voice upload needs attention' });
+    expect(screen.getAllByText('This uploaded recording expired. Record again.')).toHaveLength(1);
+    render(<NoticeAnnouncer />);
+    await waitFor(() => expect(channel('assertive').children).toHaveLength(1));
+    expect(channel('assertive')).not.toHaveTextContent('Secret caption stays local');
+    expect(channel('assertive')).not.toHaveTextContent('blob:preview');
+    expect(channel('assertive')).not.toHaveTextContent(client.upload.mock.calls[0]![1].sha256);
+    expect(channel('assertive')).not.toHaveTextContent(client.upload.mock.calls[0]![1].uploadId);
+    const saved = sessionStorage.getItem(`${key}.voice-upload`);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Use kept recording' })).toBeEnabled(),
+    );
+    const thawCalls = recorder.thaw.mock.calls.length;
+    const stopCalls = recorder.stop.mock.calls.length;
+    const guardCalls = vi.mocked(setChatSubmissionUnresolved).mock.calls.length;
+    const close = within(notice).getByRole('button', { name: 'Dismiss notice' });
+    close.focus();
+    fireEvent.click(close);
+    expect(
+      screen.queryByRole('group', { name: 'Voice upload needs attention' }),
+    ).not.toBeInTheDocument();
+    expect(channel('assertive')).toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Use kept recording' })).toHaveFocus();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Voice recordings' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
+      'Secret caption stays local',
+    );
+    expect(sessionStorage.getItem(`${key}.voice-upload`)).toBe(saved);
+    expect(recorder.thaw).toHaveBeenCalledTimes(thawCalls);
+    expect(recorder.stop).toHaveBeenCalledTimes(stopCalls);
+    expect(recorder.start).toHaveBeenCalledOnce();
+    expect(recorder.discard).not.toHaveBeenCalled();
+    expect(vi.mocked(setChatSubmissionUnresolved).mock.calls).toHaveLength(guardCalls);
+    expect(client.upload).toHaveBeenCalledOnce();
+    expect(client.audioStatus).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.discardAudio).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use kept recording' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Your next Send is a new message with a new upload. Nothing is submitted now.',
+    );
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Keep' }));
+    expect(sessionStorage.getItem(`${key}.voice-upload`)).toBe(saved);
+    expect(client.upload).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('preserves independent Chat and recording warnings and keeps deliberately external focus', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    client.send.mockRejectedValue(new ChatApiError(413, 'REFUSED', 'Shorten the text.'));
+    await load(client, { headerActions: <button type="button">External control</button> });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
+      target: { value: 'Kept draft' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    const chat = await screen.findByRole('group', { name: 'Chat needs attention' });
+    const recorder = media.drafts.get(`${key}/${conversation.id}`)!;
+    const external = screen.getByRole('button', { name: 'External control' });
+    external.focus();
+    act(() => recorder.set({ error: 'No microphone found.', errorRecovery: 'retry' }));
+    const audio = screen.getByRole('group', { name: 'Voice needs attention' });
+    expect(external).toHaveFocus();
+    fireEvent.click(within(audio).getByRole('button', { name: 'Dismiss notice' }));
+    expect(external).toHaveFocus();
+    expect(chat).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Record again' })).toBeVisible();
+    expect(recorder.start).not.toHaveBeenCalled();
+    expect(recorder.discard).not.toHaveBeenCalled();
+    expect(client.send).toHaveBeenCalledOnce();
+    fireEvent.click(within(chat).getByRole('button', { name: 'Dismiss notice' }));
+    expect(external).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Kept draft');
+  });
+
+  it('keeps terminal outcomes, Open run and omitted-history context outside optional notices', async () => {
+    const client = mockChatClient();
+    client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
+    client.turns.mockResolvedValue([
+      {
+        ...turn,
+        runStatus: 'failed',
+        response: undefined,
+        error: { code: 'FAILED', message: 'Command failed.' },
+        context: { retainedHistoryPairs: 1, omittedHistoryPairs: 2, contextTokens: 100 },
+      },
+    ]);
+    await load(client, { owner: true });
+    client.session.mockRejectedValue(new ChatApiError(503, 'BUSY', 'Gateway unavailable.'));
+    fireEvent.focus(window);
+    const notice = await screen.findByRole('group', { name: 'Chat needs attention' });
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    const outcome = screen.getByText(/The chat loop failed: Command failed/);
+    expect(outcome).toBeVisible();
+    expect(outcome.closest('[data-notice], [aria-live], [role="alert"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open run' })).toHaveAttribute(
+      'href',
+      `/app/runs/${turn.runId}`,
+    );
+    expect(screen.getByText(/2 earlier pairs omitted/)).toBeVisible();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.cancel).not.toHaveBeenCalled();
+  });
+
+  it('keeps errors beyond report time and preserves update-lock refusal after closing', async () => {
+    const { client } = await load();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
+      target: { value: 'Keep me' },
+    });
+    media.updateLocked = true;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+      const notice = screen.getByRole('group', { name: 'Voice needs attention' });
+      act(() => {
+        vi.advanceTimersByTime(12_000);
+      });
+      expect(notice).toBeVisible();
+      fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      expect(notice).not.toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep me');
+      expect(media.updateLocked).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+      expect(screen.getByRole('group', { name: 'Voice needs attention' })).toHaveTextContent(
+        'The app is updating. Try sending again in a moment.',
+      );
+      expect(client.send).not.toHaveBeenCalled();
+      expect(client.upload).not.toHaveBeenCalled();
+      expect(
+        [...media.drafts.values()].every((recorder) => recorder.start.mock.calls.length === 0),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves a cancellation failure with its confirmation owner and keeps the choice after notice close', async () => {
+    const client = mockChatClient();
+    client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
+    client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
+    client.cancel.mockRejectedValue(new ChatApiError(503, 'BUSY', 'Try later.'));
+    await load(client);
+    render(<NoticeAnnouncer />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    const failure = await within(dialog).findByRole('group', {
+      name: 'Could not cancel-request “this request”.',
+    });
+    expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-notice="error"]')).toHaveLength(1);
+    expect(channel('assertive').children).toHaveLength(1);
+    const close = within(failure).getByRole('button', { name: 'Dismiss notice' });
+    close.focus();
+    fireEvent.click(close);
+    expect(dialog).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Keep running' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Cancel request' })).toBeEnabled();
+    expect(channel('assertive')).toBeEmptyDOMElement();
+    expect(client.cancel).toHaveBeenCalledOnce();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep running' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel request' })).toBeVisible();
+    expect(client.cancel).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+  });
 });

@@ -1,26 +1,53 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Buffer } from 'node:buffer';
 import { runInNewContext } from 'node:vm';
 import { TriggerConfigSchema, type NodeInput } from '@graphgoblin/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { manualTriggerConfig, triggerConfig } from '../__fixtures__/triggers.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { TriggerPresets as PresetPanel } from './TriggerPresets.js';
 import { newLoopDefinition } from './model.js';
-import { previewGitHubPreset } from './github-fragment.js';
+import { previewGitHubPreset, type GitHubPresetPreview } from './github-fragment.js';
 import { useMemo, type ComponentProps } from 'react';
+import { useEditorStore } from './store.js';
 import { canApplyGitHubPreset, validGitHubRepository } from './trigger-presets.js';
 
-function TriggerPresets(
-  props: Omit<ComponentProps<typeof PresetPanel>, 'definition' | 'triggerId'>,
-) {
+function TriggerPresets({
+  extraNodes,
+  ...props
+}: Omit<ComponentProps<typeof PresetPanel>, 'definition' | 'triggerId'> & {
+  /** More nodes for the generated loop, after its trigger and exit; pass a stable array. */
+  extraNodes?: readonly NodeInput[];
+}) {
   const definition = useMemo(() => {
     const def = newLoopDefinition('preset');
     def.nodes[0] = { ...def.nodes[0]!, config: props.config } as NodeInput;
+    if (extraNodes) def.nodes.push(...extraNodes);
     return def;
-  }, [props.config]);
+  }, [props.config, extraNodes]);
   return <PresetPanel {...props} definition={definition} triggerId="start" />;
 }
+
+/** The shared announcer's channel, read as notice.test.tsx reads it. */
+function spoken(politeness: 'polite' | 'assertive'): HTMLElement {
+  const region = document.querySelector<HTMLElement>(
+    `[data-notice-announcer] [data-notice-channel="${politeness}"]`,
+  );
+  if (!region) throw new Error('No notice announcer is mounted.');
+  return region;
+}
+
+/** A saved webhook trigger whose signing scheme the editor does not support. */
+const unsupportedSigning = (secretRef = 'saved') => ({
+  type: 'webhook',
+  authentication: { type: 'custom-hmac', secretRef },
+});
+
+/** A node that fails validation, so every preset preview of the loop reviews an error. */
+const UNLABELED_EXIT: readonly NodeInput[] = [
+  { id: 'unlabeled', kind: 'exit', label: '', config: {} },
+];
 
 interface GhSpawnOptions {
   encoding: string;
@@ -204,6 +231,7 @@ describe('TriggerPresets', () => {
     ).definition;
     definition.nodes.find((node) => node.id === 'event-check')!.label = 'Owner edited check';
     const onApply = vi.fn(() => 'The draft changed. Preview again.');
+    render(<NoticeAnnouncer />);
     render(
       <PresetPanel
         config={definition.nodes[0]!.config}
@@ -228,10 +256,121 @@ describe('TriggerPresets', () => {
     expect(preview).toHaveTextContent('Owner edited check');
     expect(preview).toHaveTextContent('unfinished-owner-expression');
     await user.click(screen.getByRole('button', { name: 'Apply GitHub preset' }));
-    expect(screen.getByText('The draft changed. Preview again.')).toHaveAttribute('role', 'alert');
+    const refusal = screen.getByRole('group', { name: 'Preset not applied' });
+    expect(refusal).toHaveAttribute('data-notice', 'error');
+    expect(refusal).toHaveTextContent('The draft changed. Preview again.');
+    expect(spoken('assertive')).toHaveTextContent('The draft changed. Preview again.');
+    // Closing the refusal leaves the review it refused: its consequences and the held text.
+    await user.click(within(refusal).getByRole('button', { name: 'Dismiss notice' }));
+    const [consequence] = within(preview).getAllByRole('alert');
+    expect(consequence).toHaveTextContent('including all owner edits');
+    expect(preview).toHaveTextContent('unfinished-owner-expression');
     expect(definition.nodes).toHaveLength(5);
     await user.click(screen.getByRole('button', { name: 'Cancel preview' }));
     expect(onApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('presents every refused Apply as an error notice of its own, even in the same words', async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn(() => 'The draft changed. Preview again.');
+    render(
+      <>
+        <TriggerPresets config={manualTriggerConfig()} onApply={onApply} />
+        <NoticeAnnouncer />
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Start from a preset' }));
+    await user.selectOptions(screen.getByLabelText('Preset'), 'issues-poll');
+    await user.type(screen.getByLabelText('Repository owner'), 'octo');
+    await user.type(screen.getByLabelText('Repository'), 'service');
+    await user.type(screen.getByLabelText('Issue label'), 'ready');
+    await user.click(screen.getByRole('button', { name: 'Preview GitHub preset' }));
+    const refusals = () => screen.queryAllByRole('group', { name: 'Preset not applied' });
+    const apply = screen.getByRole('button', { name: 'Apply GitHub preset' });
+
+    await user.click(apply);
+    expect(refusals()).toHaveLength(1);
+    expect(spoken('assertive').children).toHaveLength(1);
+    const first = spoken('assertive').firstElementChild;
+    expect(first).toHaveTextContent('The draft changed. Preview again.');
+
+    // The same words refused again are another refusal: announced afresh, never stacked.
+    await user.click(apply);
+    expect(refusals()).toHaveLength(1);
+    expect(spoken('assertive').children).toHaveLength(1);
+    expect(spoken('assertive').firstElementChild).not.toBe(first);
+    expect(spoken('assertive')).toHaveTextContent('The draft changed. Preview again.');
+
+    // Closing removes that notice only; the review stays and the next refusal presents again.
+    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    expect(refusals()).toHaveLength(0);
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(screen.getByRole('region', { name: 'Preset preview' })).toBeVisible();
+    await user.click(apply);
+    expect(refusals()).toHaveLength(1);
+    expect(refusals()[0]).toHaveTextContent('The draft changed. Preview again.');
+    expect(spoken('assertive')).toHaveTextContent('The draft changed. Preview again.');
+    expect(onApply).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes a refusal without applying, changing the draft or its history, or ending the review', async () => {
+    const user = userEvent.setup();
+    const loaded = newLoopDefinition('refused');
+    useEditorStore.getState().load('refused-loop', loaded);
+    const { fieldErrors, generation, historyEpoch } = useEditorStore.getState();
+    // Wired as the node editor wires it, with the values this panel rendered with.
+    const expected = { fieldErrors, historyEpoch, generation };
+    const onApply = vi.fn((preview: GitHubPresetPreview) =>
+      useEditorStore.getState().applyGitHubPreset(preview, expected),
+    );
+    render(
+      <>
+        <PresetPanel
+          config={loaded.nodes[0]!.config}
+          definition={loaded}
+          triggerId="start"
+          draftInputs={fieldErrors}
+          generation={generation}
+          historyEpoch={historyEpoch}
+          onApply={onApply}
+        />
+        <NoticeAnnouncer />
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Start from a preset' }));
+    await user.selectOptions(screen.getByLabelText('Preset'), 'issues-poll');
+    await user.type(screen.getByLabelText('Repository owner'), 'octo');
+    await user.type(screen.getByLabelText('Repository'), 'service');
+    await user.type(screen.getByLabelText('Issue label'), 'ready');
+    await user.click(screen.getByRole('button', { name: 'Preview GitHub preset' }));
+    const preview = screen.getByRole('region', { name: 'Preset preview' });
+
+    // An edit lands after this preview rendered, so the store's own fence refuses it.
+    useEditorStore.getState().moveNode('done', { x: 400, y: 80 });
+    const refused = useEditorStore.getState();
+    await user.click(within(preview).getByRole('button', { name: 'Apply GitHub preset' }));
+    expect(onApply).toHaveBeenCalledOnce();
+    const notice = screen.getByRole('group', { name: 'Preset not applied' });
+    expect(notice).toHaveTextContent('The draft changed. Preview the preset again.');
+    expect(spoken('assertive')).toHaveTextContent('The draft changed. Preview the preset again.');
+
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: 'Preset not applied' })).toBeNull();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(onApply).toHaveBeenCalledOnce();
+    const closed = useEditorStore.getState();
+    expect(closed.definition).toBe(refused.definition);
+    expect(closed.fieldErrors).toBe(refused.fieldErrors);
+    expect(closed.past).toBe(refused.past);
+    expect(closed.future).toBe(refused.future);
+    expect(closed.revision).toBe(refused.revision);
+    expect(closed.historyEpoch).toBe(refused.historyEpoch);
+    expect(closed.past.map((entry) => entry.label)).toEqual(['move done']);
+    // The refused review stays, with its facts and both of its decisions.
+    expect(preview).toBeVisible();
+    expect(preview).toHaveTextContent('Changed fields');
+    expect(within(preview).getByRole('button', { name: 'Apply GitHub preset' })).toBeEnabled();
+    expect(within(preview).getByRole('button', { name: 'Cancel preview' })).toBeEnabled();
   });
 
   it('shows editor captions and row numbers for held Poll fields', async () => {
@@ -455,8 +594,96 @@ describe('TriggerPresets', () => {
         onApply={onApply}
       />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('custom-hmac');
-    expect(screen.getByRole('alert')).toHaveTextContent('value is preserved');
+    const warning = screen.getByRole('group', { name: 'Unsupported signing scheme' });
+    expect(warning).toHaveAttribute('data-notice', 'warning');
+    expect(warning).toHaveTextContent('custom-hmac');
+    expect(warning).toHaveTextContent('value is preserved');
+    expect(within(warning).getByRole('button', { name: 'Dismiss notice' })).toBeVisible();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('keeps a closed signing warning closed while the scheme stays unsupported, then presents a new one', async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const named = { name: 'Unsupported signing scheme' };
+    const words = 'Saved signing scheme custom-hmac is not supported.';
+    const view = (config: unknown, historyEpoch: number, generation = 1) => (
+      <>
+        <TriggerPresets
+          config={config}
+          generation={generation}
+          historyEpoch={historyEpoch}
+          onApply={onApply}
+        />
+        <NoticeAnnouncer />
+      </>
+    );
+    const { rerender } = render(view(unsupportedSigning(), 0));
+    const toggle = screen.getByRole('button', { name: 'Start from a preset' });
+    expect(screen.getByRole('group', named)).toBeVisible();
+    expect(spoken('polite')).toHaveTextContent(words);
+    expect(toggle).toHaveAccessibleDescription(/custom-hmac/);
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', named)).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    // The value, still called unsupported, and its deliberate replacement stay with the control.
+    expect(screen.getByText('custom-hmac')).toBeVisible();
+    expect(toggle).toHaveAccessibleDescription(/custom-hmac.*unsupported.*apply a preset/);
+
+    // The same condition rendered again: a fresh equal config, another secret name, an undo.
+    rerender(view(unsupportedSigning(), 1));
+    rerender(view(unsupportedSigning('renamed-secret'), 2));
+    expect(screen.queryByRole('group', named)).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(toggle).toHaveAccessibleDescription(/custom-hmac/);
+
+    // Recovery ends it; an unsupported scheme afterwards is a new condition, in the same words.
+    rerender(view(manualTriggerConfig(), 3));
+    expect(screen.queryByRole('group', named)).toBeNull();
+    expect(toggle).not.toHaveAccessibleDescription();
+    rerender(view(unsupportedSigning(), 4));
+    expect(screen.getByRole('group', named)).toBeVisible();
+    expect(spoken('polite')).toHaveTextContent(words);
+
+    // So is the same saved scheme in another editor load.
+    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', named)).toBeNull();
+    rerender(view(unsupportedSigning(), 4, 2));
+    expect(screen.getByRole('group', named)).toBeVisible();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('keeps the saved value, validation and the preview decision after the signing warning closes', async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const config = unsupportedSigning();
+    render(
+      <>
+        <TriggerPresets config={config} extraNodes={UNLABELED_EXIT} onApply={onApply} />
+        <NoticeAnnouncer />
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: 'Unsupported signing scheme' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Start from a preset' });
+    await user.click(toggle);
+    await user.selectOptions(screen.getByLabelText('Preset'), 'issues-poll');
+    await user.type(screen.getByLabelText('Repository owner'), 'octo');
+    await user.type(screen.getByLabelText('Repository'), 'service');
+    await user.type(screen.getByLabelText('Issue label'), 'ready');
+    await user.click(screen.getByRole('button', { name: 'Preview GitHub preset' }));
+    const preview = screen.getByRole('region', { name: 'Preset preview' });
+    expect(preview).toHaveFocus();
+    // The review shows the saved value as it is; the draft's validation error keeps Apply off.
+    const current = within(preview).getByRole('region', { name: 'Current configuration' });
+    expect(current).toHaveTextContent('custom-hmac');
+    expect(within(preview).getAllByRole('alert').length).toBeGreaterThan(0);
+    expect(within(preview).getByRole('button', { name: 'Apply GitHub preset' })).toBeDisabled();
+    expect(within(preview).getByRole('button', { name: 'Cancel preview' })).toBeEnabled();
+    expect(toggle).toHaveAccessibleDescription(/custom-hmac/);
+    expect(screen.queryByRole('group', { name: 'Unsupported signing scheme' })).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
     expect(onApply).not.toHaveBeenCalled();
   });
 

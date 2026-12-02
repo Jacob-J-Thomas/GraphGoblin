@@ -1,11 +1,12 @@
 import { DeletionConfirmationSchema, DeletionSelectionSchema } from '@graphgoblin/contracts';
 import type { RunRecord, RunRecovery } from '@graphgoblin/contracts';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { event, FakeApi, problem, queuedFields } from '../__fixtures__/fake-api.js';
 import { renderApp, type Rendered } from '../__fixtures__/render.js';
 import { API_KEY_STORAGE, useApiKeyStore } from '../api/api-key.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { notSentByKey, requestedBeforeKey, reviewClosedByKey } from './inspector/RunControls.js';
 
 /**
@@ -101,6 +102,12 @@ const sentAs = (api: FakeApi) =>
 const location = () => screen.getByTestId('location').textContent;
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
+function noticeChannel(): HTMLElement {
+  const channel = document.querySelector<HTMLElement>('[data-notice-channel="polite"]');
+  if (!channel) throw new Error('The real shared NoticeAnnouncer must be mounted.');
+  return channel;
+}
+
 async function openReplay(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(button('Replay...')).toBeEnabled());
   await user.click(button('Replay...'));
@@ -116,17 +123,23 @@ describe('inspector writes belong to the accepted API key they were chosen under
     const view = renderApp('/runs/' + run.id, api);
     const user = userEvent.setup();
     const closed = reviewClosedByKey('Replay...');
+    render(<NoticeAnnouncer />);
     try {
       await openRun(run.id);
       await openReplay(user);
 
       otherTab(KEY_B);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      // Said in the status line under the Resume reason; focus returns to the enabled trigger.
+      // Shared notice plus durable guidance under the Resume reason; focus returns to the trigger.
       const status = within(header(run.id)).getByText(closed);
-      expect(status).toHaveAttribute('role', 'status');
-      expect(status.previousElementSibling).toHaveAttribute('id', `resume-reason-${run.id}`);
+      expect(status.closest('[data-notice]')).toHaveAttribute('data-notice', 'warning');
+      expect(
+        header(run.id).querySelector('[data-run-command-feedback]')?.previousElementSibling,
+      ).toHaveAttribute('id', `resume-reason-${run.id}`);
       await waitFor(() => expect(button('Replay...')).toHaveFocus());
+      expect(
+        within(header(run.id)).queryByRole('group', { name: 'Run command failure' }),
+      ).toBeNull();
       expect(within(header(run.id)).queryByRole('alert')).toBeNull();
       // The run is read again under the new key; nothing was written.
       await waitFor(() =>
@@ -135,6 +148,23 @@ describe('inspector writes belong to the accepted API key they were chosen under
         ),
       );
       expect(posts(api)).toHaveLength(0);
+
+      await waitFor(() => expect(noticeChannel()).toHaveTextContent(closed));
+      expect(noticeChannel().children).toHaveLength(1);
+      await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+      const calls = api.calls.length;
+      await user.click(
+        within(screen.getByRole('group', { name: 'Run command notice' })).getByRole('button', {
+          name: 'Dismiss notice',
+        }),
+      );
+      expect(api.calls).toHaveLength(calls);
+      expect(screen.queryByRole('group', { name: 'Run command notice' })).toBeNull();
+      expect(noticeChannel()).not.toHaveTextContent(closed);
+      expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
+        'The Replay review closed because the API key changed. Nothing was sent. Open Replay... again with the current key.',
+      );
+      expect(button('Replay...')).toHaveFocus();
 
       // Opening it again is a new review under the current key, and the report goes.
       const again = await openReplay(user);
@@ -258,6 +288,9 @@ describe('inspector writes belong to the accepted API key they were chosen under
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await settle();
       expect(posts(api)).toHaveLength(0);
+      expect(
+        within(header(run.id)).queryByRole('group', { name: 'Run command failure' }),
+      ).toBeNull();
       expect(within(header(run.id)).queryByRole('alert')).toBeNull();
     } finally {
       view.unmount();
@@ -273,6 +306,7 @@ describe('inspector writes belong to the accepted API key they were chosen under
       forks(api);
       const view = renderApp('/runs/' + run.id, api);
       const user = userEvent.setup();
+      render(<NoticeAnnouncer />);
       const mutations = heldMutations(view);
       try {
         await openRun(run.id);
@@ -293,11 +327,23 @@ describe('inspector writes belong to the accepted API key they were chosen under
         // waits for it, and focus goes to the status line that will report it.
         expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
         expect(button('Replay...')).toBeDisabled();
-        expect(document.activeElement).toHaveAttribute('role', 'status');
+        expect(document.activeElement).toHaveAttribute('data-run-command-feedback', '');
 
         mutations.release();
-        const alert = await within(header(run.id)).findByRole('alert');
+        const alert = await within(header(run.id)).findByRole('group', {
+          name: 'Run command failure',
+        });
         expect(alert).toHaveTextContent(notSentByKey('Replay'));
+        await waitFor(() => expect(noticeChannel()).toHaveTextContent(notSentByKey('Replay')));
+        await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+        const calls = api.calls.length;
+        await user.click(within(alert).getByRole('button', { name: 'Dismiss notice' }));
+        expect(api.calls).toHaveLength(calls);
+        expect(screen.queryByRole('group', { name: 'Run command failure' })).toBeNull();
+        expect(noticeChannel()).not.toHaveTextContent(notSentByKey('Replay'));
+        expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
+          'Nothing was sent. Choose Replay again with the current API key.',
+        );
         await settle();
         // Nothing is sent, retried or reopened.
         expect(posts(api)).toHaveLength(0);
@@ -326,15 +372,20 @@ describe('inspector writes belong to the accepted API key they were chosen under
         await waitFor(() => expect(mutations.state.queued).toBe(true));
         otherTab(KEY_B);
         mutations.release();
-        expect(await within(header(run.id)).findByRole('alert')).toHaveTextContent(
-          notSentByKey(name),
-        );
+        expect(
+          await within(header(run.id)).findByRole('group', { name: 'Run command failure' }),
+        ).toHaveTextContent(notSentByKey(name));
         await settle();
         expect(posts(api)).toHaveLength(0);
         // A new choice under the current key is sent once, as that key.
         await waitFor(() => expect(button(new RegExp(name))).toBeEnabled());
         await user.click(button(new RegExp(name)));
         await waitFor(() => expect(sentAs(api)).toEqual([KEY_B]));
+        await waitFor(() =>
+          expect(
+            within(header(run.id)).queryByRole('group', { name: 'Run command failure' }),
+          ).toBeNull(),
+        );
         await waitFor(() => expect(within(header(run.id)).queryByRole('alert')).toBeNull());
       } finally {
         mutations.release();
@@ -354,6 +405,7 @@ describe('inspector writes belong to the accepted API key they were chosen under
       const detail = `A replay from this node already exists: run ${other.id}.`;
       const view = renderApp('/runs/' + run.id, api);
       const user = userEvent.setup();
+      render(<NoticeAnnouncer />);
       try {
         await openRun(run.id);
         const dialog = await openReplay(user);
@@ -366,7 +418,7 @@ describe('inspector writes belong to the accepted API key they were chosen under
         // Still the one pending request: nothing else can be chosen, and nothing is resent.
         expect(button('Replay...')).toBeDisabled();
         expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
-        expect(document.activeElement).toHaveAttribute('role', 'status');
+        expect(document.activeElement).toHaveAttribute('data-run-command-feedback', '');
 
         await act(async () => {
           held[0]!.answer(
@@ -377,9 +429,19 @@ describe('inspector writes belong to the accepted API key they were chosen under
           await Promise.resolve();
         });
         const requested = await within(header(run.id)).findByText(requestedBeforeKey('Replay'));
-        expect(requested).toHaveAttribute('role', 'status');
+        expect(requested.closest('[data-notice]')).toHaveAttribute('data-notice', 'warning');
+        await waitFor(() =>
+          expect(noticeChannel()).toHaveTextContent(requestedBeforeKey('Replay')),
+        );
+        expect(noticeChannel().children).toHaveLength(1);
+        expect(noticeChannel()).not.toHaveTextContent(fork.id);
+        expect(noticeChannel()).not.toHaveTextContent(detail);
+        expect(noticeChannel()).not.toHaveTextContent(other.id);
         await waitFor(() => expect(button('Replay...')).toBeEnabled());
         expect(location()).toBe('/runs/' + run.id);
+        expect(
+          within(header(run.id)).queryByRole('group', { name: 'Run command failure' }),
+        ).toBeNull();
         expect(within(header(run.id)).queryByRole('alert')).toBeNull();
         expect(document.body.textContent).not.toContain(fork.id);
         expect(document.body.textContent).not.toContain(detail);
@@ -390,6 +452,21 @@ describe('inspector writes belong to the accepted API key they were chosen under
         expect(api.callsTo('GET', `/runs/${run.id}`).at(-1)?.headers.get('authorization')).toBe(
           `Bearer ${KEY_B}`,
         );
+        await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+        const calls = api.calls.length;
+        await user.click(
+          within(screen.getByRole('group', { name: 'Run command notice' })).getByRole('button', {
+            name: 'Dismiss notice',
+          }),
+        );
+        expect(api.calls).toHaveLength(calls);
+        expect(sentAs(api)).toEqual([KEY_A]);
+        expect(location()).toBe('/runs/' + run.id);
+        expect(noticeChannel()).not.toHaveTextContent(requestedBeforeKey('Replay'));
+        expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
+          'Replay was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.',
+        );
+        expect(button('Replay...')).toHaveFocus();
       } finally {
         held.forEach(({ answer }) => answer(Response.json({ run: fork }, { status: 202 })));
         view.unmount();
@@ -408,10 +485,15 @@ describe('inspector writes belong to the accepted API key they were chosen under
       await openRun(run.id);
       await waitFor(() => expect(button(/Pause/)).toBeEnabled());
       await user.click(button(/Pause/));
-      expect(await within(header(run.id)).findByRole('alert')).toHaveTextContent(
-        'Busy with run-x. (RUN_BUSY)',
-      );
+      expect(
+        await within(header(run.id)).findByRole('group', { name: 'Run command failure' }),
+      ).toHaveTextContent('Busy with run-x. (RUN_BUSY)');
       otherTab(KEY_B);
+      await waitFor(() =>
+        expect(
+          within(header(run.id)).queryByRole('group', { name: 'Run command failure' }),
+        ).toBeNull(),
+      );
       await waitFor(() => expect(within(header(run.id)).queryByRole('alert')).toBeNull());
       expect(document.body.textContent).not.toContain('run-x');
       expect(screen.queryByText(requestedBeforeKey('Pause'))).toBeNull();
@@ -577,6 +659,7 @@ describe('script, session, input and history writes follow the same credential (
     const run = uncertainScriptRun(api);
     const view = renderApp('/runs/' + run.id, api);
     const user = userEvent.setup();
+    render(<NoticeAnnouncer />);
     try {
       await openRun(run.id);
       await user.click(button('Recover script'));
@@ -584,7 +667,21 @@ describe('script, session, input and history writes follow the same credential (
       otherTab(KEY_B);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       const closed = within(header(run.id)).getByText(reviewClosedByKey('Recover script'));
-      expect(closed).toHaveAttribute('role', 'status');
+      expect(closed.closest('[data-notice]')).toHaveAttribute('data-notice', 'warning');
+      await waitFor(() =>
+        expect(noticeChannel()).toHaveTextContent(reviewClosedByKey('Recover script')),
+      );
+      const reviewNotice = screen.getByRole('group', { name: 'Script recovery notice' });
+      await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+      const beforeClose = api.calls.length;
+      await user.click(within(reviewNotice).getByRole('button', { name: 'Dismiss notice' }));
+      expect(api.calls).toHaveLength(beforeClose);
+      expect(posts(api)).toHaveLength(0);
+      expect(screen.queryByRole('group', { name: 'Script recovery notice' })).toBeNull();
+      expect(noticeChannel()).not.toHaveTextContent(reviewClosedByKey('Recover script'));
+      expect(header(run.id).querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
+        'The Recover script review closed because the API key changed. Nothing was sent. Open Recover script again with the current key.',
+      );
       await waitFor(() => expect(button('Recover script')).toHaveFocus());
 
       const mutations = heldMutations(view);
@@ -596,9 +693,19 @@ describe('script, session, input and history writes follow the same credential (
         await waitFor(() => expect(mutations.state.queued).toBe(true));
         otherTab(KEY_A);
         mutations.release();
-        expect(await within(header(run.id)).findByRole('alert')).toHaveTextContent(
-          notSentByKey('Resume'),
+        const failure = await within(header(run.id)).findByRole('group', {
+          name: 'Script recovery failure',
+        });
+        expect(failure).toHaveTextContent(notSentByKey('Resume'));
+        expect(within(header(run.id)).queryByRole('alert')).toBeNull();
+        await waitFor(() => expect(noticeChannel()).toHaveTextContent(notSentByKey('Resume')));
+        const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+        await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+        expect(header(run.id).querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
+          'Nothing was sent. Open Recover script again with the current API key to choose Resume.',
         );
+        expect(noticeChannel()).not.toHaveTextContent(notSentByKey('Resume'));
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
         await settle();
         expect(posts(api)).toHaveLength(0);
       } finally {
@@ -624,6 +731,7 @@ describe('script, session, input and history writes follow the same credential (
     const fork = api.addRun({ status: 'running' });
     const view = renderApp('/runs/' + run.id, api);
     const user = userEvent.setup();
+    render(<NoticeAnnouncer />);
     try {
       await openRun(run.id);
       await user.click(button('Recover script'));
@@ -636,8 +744,35 @@ describe('script, session, input and history writes follow the same credential (
         answer(Response.json({ run: fork }, { status: 202 }));
         await Promise.resolve();
       });
-      expect(await screen.findByText(requestedBeforeKey('Replay'))).toBeVisible();
+      const notice = await within(header(run.id)).findByRole('group', {
+        name: 'Script recovery notice',
+      });
+      expect(within(notice).getByText(requestedBeforeKey('Replay'))).toBeVisible();
+      await waitFor(() => expect(noticeChannel()).toHaveTextContent(requestedBeforeKey('Replay')));
+      expect(noticeChannel()).not.toHaveTextContent(fork.id);
+      expect(noticeChannel().children).toHaveLength(1);
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      expect(header(run.id).querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
+        'Replay was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.',
+      );
+      expect(noticeChannel()).not.toHaveTextContent(requestedBeforeKey('Replay'));
+      expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
       expect(location()).toBe('/runs/' + run.id);
+      expect(document.body.textContent).not.toContain(fork.id);
+      expect(sentAs(api)).toEqual([KEY_A]);
+      const current = { ...api.runs.get(run.id)!, status: 'running' as const };
+      delete current.failure;
+      api.runs.set(run.id, current);
+      await act(() =>
+        view.queryClient.refetchQueries({ queryKey: ['runs', 'one', run.id], exact: true }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Recover script' })).toBeNull(),
+      );
+      expect(header(run.id).querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
+        'Check Runs before trying again.',
+      );
+      expect(screen.queryByRole('group', { name: 'Script recovery notice' })).toBeNull();
       expect(document.body.textContent).not.toContain(fork.id);
       expect(sentAs(api)).toEqual([KEY_A]);
     } finally {
@@ -651,6 +786,7 @@ describe('script, session, input and history writes follow the same credential (
     const run = missingSessionRun(api);
     const view = renderApp('/runs/' + run.id, api);
     const user = userEvent.setup();
+    render(<NoticeAnnouncer />);
     const start = () => button('Start fresh session for worker');
     const mutations = heldMutations(view);
     try {
@@ -660,7 +796,16 @@ describe('script, session, input and history writes follow the same credential (
       await waitFor(() => expect(mutations.state.queued).toBe(true));
       otherTab(KEY_B);
       mutations.release();
-      expect(await screen.findByText(notSentByKey('Start fresh session'))).toBeVisible();
+      const notSent = await screen.findByRole('group', { name: 'Session recovery failure' });
+      expect(within(notSent).getByText(notSentByKey('Start fresh session'))).toBeVisible();
+      await waitFor(() =>
+        expect(noticeChannel()).toHaveTextContent(notSentByKey('Start fresh session')),
+      );
+      await user.click(within(notSent).getByRole('button', { name: 'Dismiss notice' }));
+      expect(document.querySelector('[data-session-recovery-feedback]')).toHaveTextContent(
+        'Nothing was sent. Choose Start fresh session again with the current API key.',
+      );
+      expect(noticeChannel()).not.toHaveTextContent(notSentByKey('Start fresh session'));
       await settle();
       expect(posts(api)).toHaveLength(0);
 
@@ -682,7 +827,32 @@ describe('script, session, input and history writes follow the same credential (
         answer(problem(409, 'RECOVERY_REFUSED', 'Refused for run-secret.'));
         await Promise.resolve();
       });
-      expect(await screen.findByText(requestedBeforeKey('Start fresh session'))).toBeVisible();
+      const requested = await screen.findByRole('group', { name: 'Session recovery notice' });
+      expect(within(requested).getByText(requestedBeforeKey('Start fresh session'))).toBeVisible();
+      await waitFor(() =>
+        expect(noticeChannel()).toHaveTextContent(requestedBeforeKey('Start fresh session')),
+      );
+      expect(noticeChannel()).not.toHaveTextContent('run-secret');
+      await user.click(within(requested).getByRole('button', { name: 'Dismiss notice' }));
+      expect(document.querySelector('[data-session-recovery-feedback]')).toHaveTextContent(
+        'Start fresh session was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.',
+      );
+      expect(noticeChannel()).not.toHaveTextContent(requestedBeforeKey('Start fresh session'));
+      expect(noticeChannel()).not.toHaveTextContent('run-secret');
+      expect(screen.queryByRole('group', { name: 'Session recovery failure' })).toBeNull();
+      expect(document.body.textContent).not.toContain('run-secret');
+      expect(sentAs(api)).toEqual([KEY_B]);
+      api.runs.set(run.id, { ...api.runs.get(run.id)!, status: 'succeeded' });
+      await act(() =>
+        view.queryClient.refetchQueries({ queryKey: ['runs', 'one', run.id], exact: true }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Start fresh session for worker' })).toBeNull(),
+      );
+      expect(document.querySelector('[data-session-recovery-feedback]')).toHaveTextContent(
+        'Check Runs before trying again.',
+      );
+      expect(screen.queryByRole('group', { name: 'Session recovery notice' })).toBeNull();
       expect(document.body.textContent).not.toContain('run-secret');
       expect(sentAs(api)).toEqual([KEY_B]);
     } finally {
@@ -763,6 +933,7 @@ describe('script, session, input and history writes follow the same credential (
         confirm = resolve;
       });
     });
+    render(<NoticeAnnouncer />);
     const view = renderApp('/runs/' + run.id, api);
     const user = userEvent.setup();
     const previews = () => api.callsTo('POST', '/runs/deletion-eligibility/preview');
@@ -777,8 +948,17 @@ describe('script, session, input and history writes follow the same credential (
       // The preview read under the first key answers only after the second is stored.
       otherTab(KEY_B);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      const closed = screen.getByText(reviewClosedByKey('Review delete-ready history'));
-      expect(closed).toHaveAttribute('aria-live', 'polite');
+      const historyNotice = screen.getByRole('group', { name: 'History result' });
+      const closed = within(historyNotice).getByText(
+        reviewClosedByKey('Review delete-ready history'),
+      );
+      expect(closed).toBeVisible();
+      expect(historyNotice).not.toHaveAttribute('aria-live');
+      await waitFor(() => {
+        expect(noticeChannel()).toHaveAttribute('aria-live', 'polite');
+        expect(noticeChannel()).toHaveTextContent(reviewClosedByKey('Review delete-ready history'));
+      });
+      expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
       await waitFor(() => expect(button('Review delete-ready history')).toHaveFocus());
       await act(async () => {
         previewsHeld[0]!();
@@ -810,7 +990,9 @@ describe('script, session, input and history writes follow the same credential (
         await Promise.resolve();
       });
       expect(
-        await screen.findByText(requestedBeforeKey('Confirm delete-ready selection')),
+        await within(await screen.findByRole('group', { name: 'History result' })).findByText(
+          requestedBeforeKey('Confirm delete-ready selection'),
+        ),
       ).toBeVisible();
       expect(screen.queryByText('1 run marked delete-ready.')).toBeNull();
       expect(confirms()).toHaveLength(1);

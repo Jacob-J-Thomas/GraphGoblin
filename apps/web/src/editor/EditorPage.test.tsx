@@ -25,7 +25,10 @@ import {
 import { LOOP_PANEL_STORAGE_KEY } from './LoopPanel.js';
 import { KIND_MIME, newLoopDefinition } from './model.js';
 import { getCode, setCode } from '../__fixtures__/codemirror.js';
-import { useEditorStore } from './store.js';
+import { sharedEdgeIdRefusal, useEditorStore } from './store.js';
+import { NoticeAnnouncer } from '../components/ui/notice-announcer.js';
+import { REPORT_NOTICE_MS } from '../components/ui/notice.js';
+import { CONFLICT_MESSAGE } from './useAutosave.js';
 
 const SAVE_WAIT = { timeout: 4000 };
 
@@ -51,10 +54,500 @@ const popoverButtons = (trigger: HTMLElement, name: RegExp | string) =>
     return typeof name === 'string' ? label === name : name.test(label);
   });
 
+/**
+ * The notices (`[data-notice]`) whose title or body holds `text`. The shared announcer's copy of
+ * their words is no notice, so it is never one of them.
+ */
+const noticesWith = (text: RegExp | string) => [
+  ...new Set(
+    screen
+      .queryAllByText(text)
+      .map((element) => element.closest<HTMLElement>('[data-notice]'))
+      .filter((notice): notice is HTMLElement => notice !== null),
+  ),
+];
+
+/** The first notice holding `text`, or null. */
+const noticeWith = (text: RegExp | string) => noticesWith(text)[0] ?? null;
+
+/** Wait for a notice holding `text`. */
+const findNotice = (text: RegExp | string, options?: { timeout: number }) =>
+  waitFor(() => {
+    const [notice] = noticesWith(text);
+    if (!notice) throw new Error(`No notice holds ${String(text)}`);
+    return notice;
+  }, options);
+
+/** The live region of the one shared announcer that says notices of this politeness. */
+const announced = (politeness: 'polite' | 'assertive') =>
+  document.querySelector<HTMLElement>(`[data-notice-announcer] [aria-live="${politeness}"]`)!;
+
+/** The editor of `loopId`, with the shared announcer each app entry mounts after the app. */
+const renderEditor = (loopId: string, api: FakeApi) =>
+  renderWith(
+    <>
+      <App />
+      <NoticeAnnouncer />
+    </>,
+    `/loops/${loopId}/edit`,
+    api,
+  );
+
+/**
+ * After a × that held focus closes its notice, focus keeps the reader's place: on the page past
+ * `before` (the toolbar's save status, ahead of every notice), never on the body.
+ */
+const expectFocusPast = (before: Element) => {
+  const active = document.activeElement;
+  expect(active).not.toBeNull();
+  expect(active).not.toBe(document.body);
+  expect(before.compareDocumentPosition(active!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+};
+
+/** Advance fake time, settling inside act what it sets off. */
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
 describe('EditorPage', () => {
   // jsdom's window is 1024 px wide, where the loop panel starts collapsed; most tests read the
   // loop settings in it, so they start with it expanded (the setup clears storage after each).
   beforeEach(() => localStorage.setItem(LOOP_PANEL_STORAGE_KEY, 'expanded'));
+
+  it('closes Publish failed silently, keeping the refused draft, and shows the next failure afresh (#627)', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const loop = api.addLoop(minimalLoop());
+    renderEditor(loop.id, api);
+    await screen.findByRole('heading', { name: 'minimal' });
+    await user.click(screen.getByRole('button', { name: 'Add Mutate node' }));
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    // The server's 422 is an error: it stays until its ×, and is announced assertively.
+    const failed = await findNotice('Publish failed');
+    expect(failed).toHaveAttribute('data-notice', 'error');
+    await waitFor(() => expect(announced('assertive')).toHaveTextContent(/^Publish failed\./));
+
+    // Its × removes it and nothing else: no words in its place, focus past it on the page, the
+    // refused draft as it was, and no further request.
+    await user.click(within(failed).getByRole('button', { name: 'Dismiss notice' }));
+    expect(failed).not.toBeInTheDocument();
+    expect(noticeWith('Publish failed')).toBeNull();
+    expect(announced('assertive')).toBeEmptyDOMElement();
+    expect(document.body).not.toHaveTextContent(/dismissed/i);
+    expectFocusPast(screen.getByTestId('save-state'));
+    expect(useEditorStore.getState().definition!.nodes.map((node) => node.id)).toContain('mutate');
+    expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(1);
+
+    // The next refusal is a failure of its own, shown and announced afresh.
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const again = await findNotice('Publish failed');
+    expect(again).not.toBe(failed);
+    expect(again).toHaveAttribute('data-notice', 'error');
+    await waitFor(() => expect(announced('assertive')).toHaveTextContent(/^Publish failed\./));
+    expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(2);
+  });
+
+  it('shows a repeated Publish refusal afresh after its × closed, with the held field still held', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const loop = api.addLoop(minimalLoop());
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    act(() =>
+      useEditorStore.getState().setFieldError('node:start', 'inputSchema', {
+        text: '{}',
+        message: 'Choose Apply JSON or Cancel JSON to finish this edit.',
+        input: 'unapplied JSON',
+      }),
+    );
+    const refusal = /Some fields hold JSON not applied yet; apply or cancel it first/;
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const first = await findNotice(refusal);
+    expect(first).toHaveAttribute('data-notice', 'error');
+    await user.click(within(first).getByRole('button', { name: 'Dismiss notice' }));
+    expect(noticeWith(refusal)).toBeNull();
+    // Closing cleared nothing: the field still holds its input, and its badge still says so.
+    expect(useEditorStore.getState().fieldErrors['node:start']).toHaveProperty('inputSchema');
+    expect(nodeBadge('start')).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const second = await findNotice(refusal);
+    expect(second).not.toBe(first);
+    expect(second).toHaveAttribute('data-notice', 'error');
+    expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(0);
+  });
+
+  it('clears a report after its unheld time, while a warning and an error stay until their ×', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const loop = api.addLoop(newLoopDefinition('timing'));
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    // A draft that cannot be saved: the save notice is a warning, and Publish's refusal an error.
+    await user.click(screen.getByRole('button', { name: 'Add Subloop node' }));
+    await findNotice(/Fix the schema errors/, SAVE_WAIT);
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const error = await findNotice(/could not be saved/, SAVE_WAIT);
+    const warning = await findNotice(/Fix the schema errors/, SAVE_WAIT);
+    expect(warning).toHaveAttribute('data-notice', 'warning');
+    expect(error).toHaveAttribute('data-notice', 'error');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      act(() => {
+        useEditorStore
+          .getState()
+          .connect({ source: 'done', sourceHandle: 'loopBack', target: 'start' });
+      });
+      const report = noticeWith(/Connection refused: triggers have no input/)!;
+      expect(report).toHaveAttribute('data-notice', 'report');
+      expect(announced('polite')).toHaveTextContent('Connection refused: triggers have no input');
+      const close = within(report).getByRole('button', { name: 'Dismiss notice' });
+      await advance(REPORT_NOTICE_MS / 2);
+      // Hovered, and then holding focus, it keeps the time it has left.
+      fireEvent.mouseOver(report);
+      await advance(REPORT_NOTICE_MS * 2);
+      expect(report).toBeInTheDocument();
+      fireEvent.mouseOut(report);
+      act(() => close.focus());
+      await advance(REPORT_NOTICE_MS * 2);
+      expect(report).toBeInTheDocument();
+      act(() => close.blur());
+      await advance(REPORT_NOTICE_MS / 2 - 1);
+      expect(report).toBeInTheDocument();
+      await advance(1);
+      // Its time is up: it goes silently, while the warning and the error stay (the error said once).
+      expect(report).not.toBeInTheDocument();
+      expect(announced('polite')).not.toHaveTextContent(/Connection refused/);
+      expect(warning).toBeInTheDocument();
+      expect(error).toBeInTheDocument();
+      expect(announced('assertive').childElementCount).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(document.body).not.toHaveTextContent(/dismissed/i);
+  });
+
+  it('shows a connection refusal made again in the same words afresh after its ×, keeping the refusal and the draft (#626)', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const loop = api.addLoop(newLoopDefinition('refused again'));
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    const words = 'triggers have no input';
+    const refused = `Connection refused: ${words}`;
+    // The canvas's own operation, as a drag between handles performs it (jsdom cannot drag).
+    const refuse = () => {
+      act(() => {
+        useEditorStore
+          .getState()
+          .connect({ source: 'done', sourceHandle: 'loopBack', target: 'start' });
+      });
+    };
+    const before = useEditorStore.getState();
+    refuse();
+    const first = noticeWith(refused)!;
+    expect(first).toHaveAttribute('data-notice', 'report');
+    expect(announced('polite')).toHaveTextContent(refused);
+
+    // Its × removes it and nothing else: no words in its place, focus past it on the page, and
+    // the refusal, the draft, its history and its save state as they were.
+    await user.click(within(first).getByRole('button', { name: 'Dismiss notice' }));
+    expect(first).not.toBeInTheDocument();
+    expect(noticeWith(refused)).toBeNull();
+    expect(announced('polite')).not.toHaveTextContent(/Connection refused/);
+    expect(document.body).not.toHaveTextContent(/dismissed/i);
+    expectFocusPast(screen.getByTestId('save-state'));
+    expect(useEditorStore.getState()).toMatchObject({
+      connectionError: words,
+      revision: before.revision,
+      saveState: before.saveState,
+    });
+    expect(useEditorStore.getState().definition).toBe(before.definition);
+    expect(useEditorStore.getState().past).toBe(before.past);
+
+    // Unrelated updates leave it closed: an edit that autosaves, and a selection.
+    act(() => useEditorStore.getState().updateMeta({ description: 'an unrelated edit' }));
+    await waitFor(
+      () => expect(api.callsTo('PUT', `/loops/${loop.id}/draft`)).toHaveLength(1),
+      SAVE_WAIT,
+    );
+    await waitFor(
+      () => expect(screen.getByTestId('save-state')).toHaveTextContent('All changes saved'),
+      SAVE_WAIT,
+    );
+    act(() => useEditorStore.getState().select('start'));
+    expect(noticeWith(refused)).toBeNull();
+    expect(useEditorStore.getState().connectionError).toBe(words);
+
+    // The same refusal again is a report of its own, shown and announced afresh; the draft, its
+    // history and its save state stay as they were.
+    const settled = useEditorStore.getState();
+    refuse();
+    const again = noticeWith(refused);
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(first);
+    expect(again).toHaveAttribute('data-notice', 'report');
+    expect(announced('polite')).toHaveTextContent(refused);
+    expect(useEditorStore.getState()).toMatchObject({
+      connectionError: words,
+      revision: settled.revision,
+      saveState: settled.saveState,
+    });
+    expect(useEditorStore.getState().definition).toBe(settled.definition);
+    expect(useEditorStore.getState().past).toBe(settled.past);
+
+    // A refusal in other words takes its place, as another report.
+    act(() => {
+      useEditorStore.getState().connect({ source: 'start', sourceHandle: 'out', target: 'gone' });
+    });
+    const otherWords = useEditorStore.getState().connectionError;
+    expect(otherWords).toBeDefined();
+    expect(otherWords).not.toBe(words);
+    const other = noticeWith(`Connection refused: ${otherWords!}`);
+    expect(other).toHaveAttribute('data-notice', 'report');
+    expect(again).not.toBeInTheDocument();
+    expect(noticesWith(/^Connection refused: /)).toHaveLength(1);
+    expect(useEditorStore.getState().definition).toBe(settled.definition);
+  });
+
+  it('shows a connection refusal made again afresh after its time ran out, with a full time of its own (#626)', async () => {
+    const api = new FakeApi();
+    const loop = api.addLoop(newLoopDefinition('refusal expiry'));
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    const words = 'triggers have no input';
+    const refused = `Connection refused: ${words}`;
+    const refuse = () => {
+      act(() => {
+        useEditorStore
+          .getState()
+          .connect({ source: 'done', sourceHandle: 'loopBack', target: 'start' });
+      });
+    };
+    const before = useEditorStore.getState();
+    let first: HTMLElement | null;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      refuse();
+      first = noticeWith(refused);
+      expect(first).toHaveAttribute('data-notice', 'report');
+      expect(announced('polite')).toHaveTextContent(refused);
+      await advance(REPORT_NOTICE_MS - 1);
+      expect(first).toBeInTheDocument();
+      await advance(1);
+      // Its time is up: it goes silently.
+      expect(first).not.toBeInTheDocument();
+      expect(noticeWith(refused)).toBeNull();
+      expect(announced('polite')).not.toHaveTextContent(/Connection refused/);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Its going cleared nothing: the refusal, the draft, its history and its save state stay.
+    expect(useEditorStore.getState()).toMatchObject({
+      connectionError: words,
+      revision: before.revision,
+      saveState: before.saveState,
+    });
+    expect(useEditorStore.getState().definition).toBe(before.definition);
+    expect(useEditorStore.getState().past).toBe(before.past);
+
+    // Unrelated updates leave it gone.
+    act(() => useEditorStore.getState().updateMeta({ description: 'an unrelated edit' }));
+    await waitFor(
+      () => expect(api.callsTo('PUT', `/loops/${loop.id}/draft`)).toHaveLength(1),
+      SAVE_WAIT,
+    );
+    await waitFor(
+      () => expect(screen.getByTestId('save-state')).toHaveTextContent('All changes saved'),
+      SAVE_WAIT,
+    );
+    expect(noticeWith(refused)).toBeNull();
+    expect(useEditorStore.getState().connectionError).toBe(words);
+
+    // The same refusal again shows and is announced afresh, with a full time of its own.
+    const settled = useEditorStore.getState();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      refuse();
+      const again = noticeWith(refused);
+      expect(again).not.toBeNull();
+      expect(again).not.toBe(first);
+      expect(again).toHaveAttribute('data-notice', 'report');
+      expect(announced('polite')).toHaveTextContent(refused);
+      await advance(REPORT_NOTICE_MS - 1);
+      expect(again).toBeInTheDocument();
+      await advance(1);
+      expect(again).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useEditorStore.getState()).toMatchObject({
+      connectionError: words,
+      revision: settled.revision,
+    });
+    expect(useEditorStore.getState().definition).toBe(settled.definition);
+  });
+
+  it('reports each refusal of a connection ID two connections share afresh, from Remove and Reset route alike, changing nothing (#626)', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    // An API-written draft in which two connections hold one ID (DUPLICATE_EDGE_ID, #481).
+    const definition = minimalLoop();
+    const [edge] = definition.edges;
+    expect(edge).toBeDefined();
+    definition.edges.push({ ...edge! });
+    const loop = api.addLoop(definition);
+    renderEditor(loop.id, api);
+    await screen.findByRole('heading', { name: 'minimal' });
+    // The API's checks run once the server and this device agree, so no later load clears it.
+    await waitFor(
+      () => expect(api.callsTo('POST', `/loops/${loop.id}/validate`).length).toBeGreaterThan(0),
+      SAVE_WAIT,
+    );
+    const shared = edge!.id;
+    const refused = `Connection refused: ${sharedEdgeIdRefusal(shared)}`;
+    const before = useEditorStore.getState();
+    expect(before.definition!.edges.filter((e) => e.id === shared)).toHaveLength(2);
+    /** A refusal leaves the draft, its history, revision and save state as they were. */
+    const expectUnchanged = () => {
+      const state = useEditorStore.getState();
+      expect(state.definition).toBe(before.definition);
+      expect(state.past).toBe(before.past);
+      expect(state.revision).toBe(before.revision);
+      expect(state.saveState).toBe(before.saveState);
+      expect(state.connectionError).toBe(sharedEdgeIdRefusal(shared));
+    };
+
+    act(() => useEditorStore.getState().removeEdge(shared));
+    const removal = noticeWith(refused);
+    expect(removal).toHaveAttribute('data-notice', 'report');
+    expect(announced('polite')).toHaveTextContent(refused);
+    expectUnchanged();
+
+    // Its × closes it alone; selecting cards and clearing the selection keep it closed.
+    await user.click(within(removal!).getByRole('button', { name: 'Dismiss notice' }));
+    expect(removal).not.toBeInTheDocument();
+    expect(noticeWith(refused)).toBeNull();
+    expect(announced('polite')).not.toHaveTextContent(/Connection refused/);
+    act(() => useEditorStore.getState().select(edge!.from.node));
+    act(() => useEditorStore.getState().select(edge!.to.node));
+    act(() => useEditorStore.getState().select(undefined));
+    expect(noticeWith(refused)).toBeNull();
+    expectUnchanged();
+
+    // Reset route is refused in the same words: a report of its own, shown and said afresh.
+    act(() => useEditorStore.getState().setEdgeRoute(shared, undefined));
+    const reset = noticeWith(refused);
+    expect(reset).not.toBeNull();
+    expect(reset).toHaveAttribute('data-notice', 'report');
+    expect(announced('polite')).toHaveTextContent(refused);
+    expectUnchanged();
+
+    // Remove again, while that report still shows, is another report in its place.
+    act(() => useEditorStore.getState().removeEdge(shared));
+    const again = noticeWith(refused);
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(reset);
+    expect(reset).not.toBeInTheDocument();
+    expect(noticesWith(refused)).toHaveLength(1);
+    expectUnchanged();
+  });
+
+  it('shows each Publish outcome as a report of its own, whose × closes only that report', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const loop = api.addLoop(minimalLoop());
+    // FakeApi.addLoop seeds this unpublished loop's draft as version 2. With no edit there is no
+    // draft save, so Publish publishes that seeded draft, as version 2.
+    const seeded = api.loops.get(loop.id)?.draft;
+    expect(seeded?.version).toBe(2);
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const published = await findNotice('Published version 2.');
+    expect(published).toHaveAttribute('data-notice', 'report');
+    await waitFor(() => expect(announced('polite')).toHaveTextContent('Published version 2.'));
+    await user.click(within(published).getByRole('button', { name: 'Dismiss notice' }));
+    expect(published).not.toBeInTheDocument();
+    expect(announced('polite')).not.toHaveTextContent('Published version 2.');
+    expect(document.body).not.toHaveTextContent(/dismissed/i);
+    expectFocusPast(screen.getByTestId('save-state'));
+    // What was published stays published: the seeded draft itself. Closing sent no request.
+    expect(api.loops.get(loop.id)?.current?.version).toBe(2);
+    expect(api.loops.get(loop.id)?.current?.id).toBe(seeded?.id);
+    expect(api.callsTo('PUT', `/loops/${loop.id}/draft`)).toHaveLength(0);
+    expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(1);
+
+    // Publish again with nothing changed: another outcome, reported afresh.
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const unchanged = await findNotice('Nothing to publish: version 2 already holds this draft.');
+    expect(unchanged).toHaveAttribute('data-notice', 'report');
+    expect(api.loops.get(loop.id)?.history).toHaveLength(1);
+  });
+
+  it('shows the draft conflict as one decision without ×, in the open node dialog or else on the page', async () => {
+    const api = new FakeApi();
+    const loop = api.addLoop(minimalLoop());
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    // The draft conflict, set as Publish sets it when the server's draft has moved on.
+    act(() => {
+      const state = useEditorStore.getState();
+      state.setConflict({ serverToken: undefined });
+      state.setSaveState('conflict', CONFLICT_MESSAGE);
+    });
+    const decisions = () => [...document.querySelectorAll<HTMLElement>('[data-notice="decision"]')];
+    expect(decisions()).toHaveLength(1);
+    expect(within(decisions()[0]!).queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
+
+    act(() => useEditorStore.getState().openNode('start'));
+    const dialog = screen.getByRole('dialog', { name: 'Edit trigger start' });
+    expect(decisions()).toHaveLength(1);
+    expect(dialog).toContainElement(decisions()[0]!);
+
+    act(() => useEditorStore.getState().closeNodeDialog());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(decisions()).toHaveLength(1);
+    expect(useEditorStore.getState().conflict).toBeDefined();
+  });
+
+  it('keeps a closed name refusal closed as it moves into the node dialog and back, and shows the next one afresh', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.addLoop(newLoopDefinition('taken'));
+    api.addLoop(newLoopDefinition('also taken'));
+    const loop = api.addLoop(newLoopDefinition('mine'));
+    renderEditor(loop.id, api);
+    await screen.findByText('Ready to publish');
+    const title = 'Another loop already has this name';
+    act(() => useEditorStore.getState().updateMeta({ name: 'taken' }));
+    expect(await findNotice(title, SAVE_WAIT)).toHaveAttribute('data-notice', 'warning');
+
+    // In the open node dialog it shows there only, and its × closes it there.
+    act(() => useEditorStore.getState().openNode('start'));
+    const dialog = screen.getByRole('dialog', { name: 'Edit trigger start' });
+    expect(noticesWith(title)).toHaveLength(1);
+    expect(dialog).toContainElement(noticeWith(title));
+    await user.click(within(noticeWith(title)!).getByRole('button', { name: 'Dismiss notice' }));
+    expect(noticesWith(title)).toHaveLength(0);
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    // Back on the page it stays closed, and what stood behind it is unchanged.
+    act(() => useEditorStore.getState().closeNodeDialog());
+    expect(noticesWith(title)).toHaveLength(0);
+    expect(useEditorStore.getState()).toMatchObject({
+      nameConflict: { name: 'taken' },
+      definition: { name: 'taken' },
+    });
+
+    // A refusal of another name is a notice of its own.
+    act(() => useEditorStore.getState().updateMeta({ name: 'also taken' }));
+    await findNotice(title, SAVE_WAIT);
+    expect(noticesWith(title)).toHaveLength(1);
+    expect(useEditorStore.getState().nameConflict?.name).toBe('also taken');
+  });
 
   it('describes valid pending JSON accurately and refuses Publish until applied or cancelled', async () => {
     const api = new FakeApi();
@@ -424,10 +917,14 @@ describe('EditorPage', () => {
     await waitFor(() =>
       expect(screen.getByTestId('save-state')).toHaveTextContent('Saved on this device only'),
     );
-    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    const schemaNotice = noticeWith(/Fix the schema errors/)!;
+    expect(schemaNotice).toHaveAttribute('data-notice', 'warning');
+    await user.click(within(schemaNotice).getByRole('button', { name: 'Dismiss notice' }));
     expect(screen.queryByText(/Fix the schema errors/)).toBeNull();
     expect(screen.getByTestId('save-state').querySelector('svg[data-icon="alert"]')).not.toBeNull();
-    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveFocus());
+    // Its × held focus: closing keeps the reader's place past the notice and announces nothing.
+    expectFocusPast(screen.getByTestId('save-state'));
+    expect(document.body).not.toHaveTextContent(/dismissed/i);
 
     act(() => useEditorStore.getState().updateMeta({ description: 'edited while still invalid' }));
     await waitFor(
@@ -455,7 +952,9 @@ describe('EditorPage', () => {
     act(() => useEditorStore.getState().updateMeta({ description: 'first offline edit' }));
 
     const offlineNotice = await screen.findByText(/Offline: the draft is kept on this device/);
-    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    const offline = noticeWith(/Offline: the draft is kept on this device/)!;
+    expect(offline).toHaveAttribute('data-notice', 'warning');
+    await user.click(within(offline).getByRole('button', { name: 'Dismiss notice' }));
     expect(offlineNotice).not.toBeInTheDocument();
 
     act(() => useEditorStore.getState().updateMeta({ description: 'second offline edit' }));
@@ -480,10 +979,18 @@ describe('EditorPage', () => {
     renderApp(`/loops/${loop.id}/edit`, api);
     expect(await screen.findByRole('heading', { name: 'server copy' })).toBeInTheDocument();
     expect(screen.getByText('The server has a newer draft')).toBeInTheDocument();
+    // A decision: its two answers are the only way it goes, so it has no ×.
+    const choice = noticeWith('The server has a newer draft')!;
+    expect(choice).toHaveAttribute('data-notice', 'decision');
+    expect(within(choice).queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
     await user.click(screen.getByRole('button', { name: "Use this device's copy instead" }));
     expect(await screen.findByRole('heading', { name: 'older local copy' })).toBeInTheDocument();
     expect(screen.queryByText('The server has a newer draft')).toBeNull();
     expect(screen.getByText('Restored unsaved changes from this device.')).toBeInTheDocument();
+    expect(noticeWith('Restored unsaved changes from this device.')).toHaveAttribute(
+      'data-notice',
+      'report',
+    );
   });
 
   it('restores an unsynced local draft and reports offline saves', async () => {
@@ -511,6 +1018,8 @@ describe('EditorPage', () => {
       SAVE_WAIT,
     );
     expect(screen.getByText(/disk full/)).toBeInTheDocument();
+    // A failed save is an error notice, not a warning.
+    expect(noticeWith(/disk full/)).toHaveAttribute('data-notice', 'error');
   });
 
   it('opens offline from the local draft, and shows offline or missing states without one', async () => {

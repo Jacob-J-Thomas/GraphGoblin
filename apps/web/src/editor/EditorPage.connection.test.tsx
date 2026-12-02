@@ -35,7 +35,7 @@ const UNREACHABLE = 'Cannot reach the GraphGoblin API';
 
 const connectionStatuses = () =>
   screen
-    .queryAllByRole('status')
+    .queryAllByRole('group')
     .filter(
       (element) =>
         element.textContent?.includes(OFFLINE) || element.textContent?.includes(UNREACHABLE),
@@ -95,7 +95,11 @@ describe('a loaded editor and the connection banner', () => {
     const toolbar = toolbarOf();
     const frame = toolbar.parentElement!;
     const shell = shellRoot();
-    expect(frame.parentElement).toBe(shell);
+    expect(frame).toHaveAttribute('data-voice-frozen');
+    expect(frame).toHaveClass('contents');
+    expect(frame.parentElement).toHaveClass('flex', 'flex-col');
+    expect(frame.parentElement!.parentElement).toBe(shell);
+    expect(toolbar.parentElement).toBe(frame);
     expect(isConnectionBannerClaimed()).toBe(true);
     expect(connectionStatuses()).toHaveLength(0);
     const shellChildren = [...shell.children];
@@ -110,7 +114,10 @@ describe('a loaded editor and the connection banner', () => {
     );
     // Directly under the toolbar, inside the editor's frame; not a child of the shell.
     expect(banner!.parentElement).toBe(frame);
-    expect(toolbar.nextElementSibling).toBe(banner);
+    expect(toolbar.nextElementSibling).toHaveAttribute('data-notice-anchor');
+    expect(toolbar.nextElementSibling).toHaveAttribute('hidden');
+    expect(toolbar.nextElementSibling!.nextElementSibling).toBe(banner);
+    expect(banner!.nextElementSibling).toHaveAccessibleName('Connection details');
     expect(banner!.parentElement).not.toBe(shell);
     // Nothing was added above the editor: the shell's children and everything before the toolbar
     // are the very same elements, so the toolbar has not moved in the document.
@@ -175,7 +182,10 @@ describe('a loaded editor and the connection banner', () => {
     expect(banner).toHaveTextContent(UNREACHABLE);
     expect(banner).toHaveTextContent('resume when the API is reachable again.');
     expect(screen.queryByText(OFFLINE)).not.toBeInTheDocument();
-    expect(toolbar.nextElementSibling).toBe(banner);
+    expect(toolbar.nextElementSibling).toHaveAttribute('data-notice-anchor');
+    expect(toolbar.nextElementSibling).toHaveAttribute('hidden');
+    expect(toolbar.nextElementSibling!.nextElementSibling).toBe(banner);
+    expect(banner!.nextElementSibling).toHaveAccessibleName('Connection details');
     expectSameNodes(elementsBefore(toolbar), before);
 
     api.offline = false;
@@ -424,7 +434,7 @@ describe('unrelated shell notices and strict mode', () => {
       }),
     );
     await openEditor(api);
-    const storage = await screen.findByRole('status', { name: 'Storage pressure' });
+    const storage = await screen.findByRole('group', { name: 'Storage pressure' });
     const shutdown = await screen.findByRole('region', { name: 'Gateway shutdown' });
     const toolbar = toolbarOf();
     const shell = shellRoot();

@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ChatPairClaimRequestSchema } from '@graphgoblin/contracts';
 import { GoblinMark, Icon } from '../components/icons/index.js';
 import {
-  Alert,
   Button,
+  createNoticeOccurrence,
   FieldGroup,
   HelpText,
   Input,
   Label,
+  Notice,
   Textarea,
+  type NoticeOccurrence,
 } from '../components/ui/index.js';
 import {
   beginPairing,
@@ -25,14 +27,31 @@ import {
 import { useStandalone } from './standalone.js';
 import { installationGuidance } from './useInstall.js';
 
+/** A domain result owned above any screen or modal that can present it. */
+export type GoblinNoticeEvent = {
+  text: string;
+  occurrence: NoticeOccurrence;
+  /** Required recovery instructions remain available after optional feedback closes. */
+  help?: string;
+} & ({ kind: 'report'; tone: 'info' | 'good' } | { kind: 'warning' | 'error' });
+
 export interface PairScreenProps {
   initialCode: string;
   pending?: PendingPairing;
   online: boolean;
-  notice?: string;
+  notice?: GoblinNoticeEvent | undefined;
+  /** The caller retains this for the actual offline period, including keyed screen remounts. */
+  offlineOccurrence: NoticeOccurrence | undefined;
   onPaired: (device: DeviceCredential) => void;
   navigate?: (url: string) => void;
   install?: (() => Promise<void>) | undefined;
+}
+
+/** Close only the presentation, keeping focus off controls that could pair, install or navigate. */
+function focusAfterNoticeClose(content: HTMLElement | null, targetId: string): void {
+  if (content?.closest('[data-notice]')?.contains(document.activeElement)) {
+    document.getElementById(targetId)?.focus();
+  }
 }
 
 export function PairScreen({
@@ -40,6 +59,7 @@ export function PairScreen({
   pending,
   online,
   notice,
+  offlineOccurrence,
   onPaired,
   install,
   navigate = (url) => window.location.assign(url),
@@ -57,13 +77,26 @@ export function PairScreen({
     matchingPending ? 'unconfirmed' : 'idle',
   );
   const [error, setError] = useState('');
+  const [errorOccurrence, setErrorOccurrence] = useState(createNoticeOccurrence);
   const [errorKind, setErrorKind] = useState<'request' | 'specific'>('specific');
   const [errorStatus, setErrorStatus] = useState<number>();
   const [errorFocus, setErrorFocus] = useState(0);
   const [replacementNotice, setReplacementNotice] = useState('');
+  const [replacementOccurrence, setReplacementOccurrence] = useState(createNoticeOccurrence);
   const [gateway, setGateway] = useState('');
   const [gatewayError, setGatewayError] = useState('');
-  const [installNotice, setInstallNotice] = useState('');
+  const [gatewayOccurrence, setGatewayOccurrence] = useState(createNoticeOccurrence);
+  const [installNotice, setInstallNotice] = useState<{
+    text: string;
+    kind: 'report' | 'warning';
+    occurrence: NoticeOccurrence;
+  }>();
+  const suppliedContentRef = useRef<HTMLSpanElement>(null);
+  const offlineContentRef = useRef<HTMLSpanElement>(null);
+  const errorContentRef = useRef<HTMLDivElement>(null);
+  const replacementContentRef = useRef<HTMLSpanElement>(null);
+  const installContentRef = useRef<HTMLSpanElement>(null);
+  const gatewayContentRef = useRef<HTMLSpanElement>(null);
   const [manualCopy, setManualCopy] = useState(false);
   const standalone = useStandalone();
   const [browserPairing, setBrowserPairing] = useState(
@@ -90,6 +123,7 @@ export function PairScreen({
   async function pair() {
     if (inFlightRef.current || busy || !online) return;
     setErrorKind('specific');
+    setErrorOccurrence(createNoticeOccurrence());
     if (!label.trim()) {
       setError('Enter a name for this device.');
       document.getElementById('goblin-device-label')?.focus();
@@ -142,6 +176,7 @@ export function PairScreen({
   function newCode() {
     if (inFlightRef.current || busy) return;
     setReplacementNotice('');
+    setErrorOccurrence(createNoticeOccurrence());
     try {
       forgetDevice();
       setSaved(undefined);
@@ -151,6 +186,7 @@ export function PairScreen({
       setError('');
       setErrorStatus(undefined);
       setOutcome('idle');
+      setReplacementOccurrence(createNoticeOccurrence());
       setReplacementNotice(
         saved ? 'Saved attempt forgotten. Paste a new code.' : 'Paste a new code.',
       );
@@ -161,6 +197,35 @@ export function PairScreen({
       setErrorFocus((count) => count + 1);
     }
   }
+
+  const errorTitle =
+    errorKind === 'request'
+      ? outcome === 'rejected'
+        ? 'Pairing was refused'
+        : 'Not sure pairing finished'
+      : 'Pairing needs attention';
+  // Keep the original privacy boundary: unknown responses and credential refusals do not expose
+  // their raw details. The non-live field help and the shared notice use the same safe prose.
+  const errorLines =
+    errorKind !== 'request'
+      ? [error]
+      : outcome === 'rejected'
+        ? [
+            'The gateway currently refuses this code and the saved credential. Use a new code to replace the saved attempt.',
+          ]
+        : [
+            ...(errorStatus === 429
+              ? ['Too many pairing attempts. Wait about a minute, then retry.']
+              : []),
+            'The gateway didn’t confirm this pairing. Retry pairing reuses the saved request and device credential.',
+            ...(errorStatus !== undefined &&
+            errorStatus >= 400 &&
+            errorStatus < 500 &&
+            errorStatus !== 401 &&
+            errorStatus !== 429
+              ? [error]
+              : []),
+          ];
 
   return (
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-[29rem] flex-col justify-center gap-6 px-page py-8">
@@ -187,24 +252,64 @@ export function PairScreen({
         </p>
       </div>
       {notice ? (
-        <p role="status" className="text-sm text-muted">
-          {notice}
-        </p>
+        <Notice
+          {...notice}
+          aria-label="Device notice"
+          onClose={() => focusAfterNoticeClose(suppliedContentRef.current, 'goblin-pair-heading')}
+        >
+          <span ref={suppliedContentRef}>{notice.text}</span>
+        </Notice>
+      ) : null}
+      {notice?.help ? <HelpText>{notice.help}</HelpText> : null}
+      {!online ? (
+        <>
+          {offlineOccurrence ? (
+            <Notice
+              kind="warning"
+              occurrence={offlineOccurrence}
+              aria-label="Pairing connection"
+              onClose={() =>
+                focusAfterNoticeClose(offlineContentRef.current, 'goblin-pair-heading')
+              }
+            >
+              <span ref={offlineContentRef}>You’re offline.</span>
+            </Notice>
+          ) : null}
+          <HelpText>
+            {outcome === 'idle' ? 'Reconnect to pair.' : 'Reconnect to retry pairing.'}
+          </HelpText>
+        </>
       ) : null}
       {installFirst ? (
         <section className="grid gap-5 text-sm" aria-label="Install before pairing">
           <div className="grid gap-2">
-            <p className="font-medium text-heading">1 · Copy the pairing code</p>
+            <p
+              id="goblin-copy-heading"
+              tabIndex={-1}
+              className="font-medium text-heading focus:outline-none"
+            >
+              1 · Copy the pairing code
+            </p>
             <Button
               className="h-11 max-sm:w-full"
               onClick={() => {
                 const fallback = () => {
                   setManualCopy(true);
-                  setInstallNotice('Couldn’t copy. Select the code and copy it yourself.');
+                  setInstallNotice({
+                    text: 'Couldn’t copy. Select the code and copy it yourself.',
+                    kind: 'warning',
+                    occurrence: createNoticeOccurrence(),
+                  });
                 };
-                void navigator.clipboard
-                  ?.writeText(code)
-                  .then(() => setInstallNotice('Code copied.'), fallback);
+                void navigator.clipboard?.writeText(code).then(
+                  () =>
+                    setInstallNotice({
+                      text: 'Code copied.',
+                      kind: 'report',
+                      occurrence: createNoticeOccurrence(),
+                    }),
+                  fallback,
+                );
                 if (!navigator.clipboard) fallback();
               }}
             >
@@ -212,9 +317,18 @@ export function PairScreen({
               Copy code
             </Button>
             {installNotice ? (
-              <p role="status" className="text-xs text-muted">
-                {installNotice}
-              </p>
+              <Notice
+                {...(installNotice.kind === 'report'
+                  ? ({ kind: 'report', tone: 'good' } as const)
+                  : ({ kind: 'warning' } as const))}
+                occurrence={installNotice.occurrence}
+                aria-label="Copy or install feedback"
+                onClose={() =>
+                  focusAfterNoticeClose(installContentRef.current, 'goblin-copy-heading')
+                }
+              >
+                <span ref={installContentRef}>{installNotice.text}</span>
+              </Notice>
             ) : null}
             {manualCopy ? (
               <div className="grid gap-1">
@@ -235,7 +349,13 @@ export function PairScreen({
                 variant="outline"
                 className="h-11 max-sm:w-full"
                 onClick={() => {
-                  void install().catch(() => setInstallNotice(installationGuidance()));
+                  void install().catch(() =>
+                    setInstallNotice({
+                      text: installationGuidance(),
+                      kind: 'warning',
+                      occurrence: createNoticeOccurrence(),
+                    }),
+                  );
                 }}
               >
                 Install Goblin
@@ -283,7 +403,7 @@ export function PairScreen({
               autoComplete="off"
               readOnly={busy || Boolean(saved)}
               aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'goblin-pairing-error' : undefined}
+              aria-describedby={error ? 'goblin-pairing-error-help' : undefined}
             />
             <HelpText>Shown on the gateway’s Devices page.</HelpText>
           </FieldGroup>
@@ -319,7 +439,9 @@ export function PairScreen({
                 maxLength={512}
                 readOnly={busy || Boolean(saved)}
                 aria-invalid={Boolean(error)}
-                aria-describedby="goblin-pairing-help goblin-pairing-error"
+                aria-describedby={
+                  error ? 'goblin-pairing-help goblin-pairing-error-help' : 'goblin-pairing-help'
+                }
                 className="font-mono text-lg wrap-anywhere"
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -338,56 +460,40 @@ export function PairScreen({
                 : 'A pairing attempt is saved on this device. Retry pairing reuses the saved request and device credential.'}
             </p>
           ) : null}
-          {!online ? (
-            <p role="status" className="text-sm text-status-warn-fg">
-              {outcome === 'idle'
-                ? 'You’re offline. Reconnect to pair.'
-                : 'You’re offline. Reconnect to retry pairing.'}
-            </p>
-          ) : null}
           {error ? (
             <div id="goblin-pairing-error" tabIndex={-1} className="focus:outline-none">
-              <Alert
-                tone="bad"
-                title={
-                  errorKind === 'request'
-                    ? outcome === 'rejected'
-                      ? 'Pairing was refused'
-                      : 'Not sure pairing finished'
-                    : 'Pairing needs attention'
+              <Notice
+                kind="error"
+                occurrence={errorOccurrence}
+                title={errorTitle}
+                onClose={() =>
+                  focusAfterNoticeClose(errorContentRef.current, 'goblin-pairing-error')
                 }
               >
-                {errorKind === 'request' ? (
-                  outcome === 'rejected' ? (
-                    'The gateway currently refuses this code and the saved credential. Use a new code to replace the saved attempt.'
-                  ) : (
-                    <div className="grid gap-2">
-                      {errorStatus === 429 ? (
-                        <p>Too many pairing attempts. Wait about a minute, then retry.</p>
-                      ) : null}
-                      <p>
-                        The gateway didn’t confirm this pairing. Retry pairing reuses the saved
-                        request and device credential.
-                      </p>
-                      {errorStatus !== undefined &&
-                      errorStatus >= 400 &&
-                      errorStatus < 500 &&
-                      errorStatus !== 401 &&
-                      errorStatus !== 429 ? (
-                        <p>{error}</p>
-                      ) : null}
-                    </div>
-                  )
-                ) : (
-                  error
-                )}
-              </Alert>
+                <div ref={errorContentRef} className="grid gap-2">
+                  {errorLines.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
+              </Notice>
+              {/* Field-linked help survives dismissal; it is not another live announcement. */}
+              <HelpText id="goblin-pairing-error-help" tone="bad" className="sr-only">
+                {errorLines.join(' ')}
+              </HelpText>
             </div>
           ) : null}
           {replacementNotice ? (
-            <p role="status" className="text-sm text-muted">
-              {replacementNotice}
-            </p>
+            <Notice
+              kind="report"
+              tone="info"
+              occurrence={replacementOccurrence}
+              aria-label="Pairing attempt replaced"
+              onClose={() =>
+                focusAfterNoticeClose(replacementContentRef.current, 'goblin-pair-heading')
+              }
+            >
+              <span ref={replacementContentRef}>{replacementNotice}</span>
+            </Notice>
           ) : null}
           {outcome === 'rejected' ? (
             <>
@@ -446,6 +552,7 @@ export function PairScreen({
             try {
               navigate(gatewayDestination(gateway));
             } catch (cause) {
+              setGatewayOccurrence(createNoticeOccurrence());
               setGatewayError((cause as Error).message);
             }
           }}
@@ -459,15 +566,33 @@ export function PairScreen({
               value={gateway}
               onChange={(event) => setGateway(event.target.value)}
               placeholder="https://goblin.example"
+              aria-invalid={Boolean(gatewayError)}
+              aria-describedby={
+                gatewayError
+                  ? 'goblin-gateway-help goblin-gateway-error-help'
+                  : 'goblin-gateway-help'
+              }
             />
-            <HelpText>
+            <HelpText id="goblin-gateway-help">
               Goblin opens from that address. Use https://, or http:// only for localhost.
             </HelpText>
           </FieldGroup>
           {gatewayError ? (
-            <p role="alert" className="text-sm text-status-bad-fg">
-              {gatewayError}
-            </p>
+            <div id="goblin-gateway-error" tabIndex={-1} className="focus:outline-none">
+              <Notice
+                kind="error"
+                occurrence={gatewayOccurrence}
+                aria-label="Gateway address error"
+                onClose={() =>
+                  focusAfterNoticeClose(gatewayContentRef.current, 'goblin-gateway-error')
+                }
+              >
+                <span ref={gatewayContentRef}>{gatewayError}</span>
+              </Notice>
+              <HelpText id="goblin-gateway-error-help" tone="bad" className="sr-only">
+                {gatewayError}
+              </HelpText>
+            </div>
           ) : null}
           <Button variant="outline" type="submit">
             Open

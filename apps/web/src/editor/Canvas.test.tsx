@@ -9,6 +9,7 @@ import { Position, type ReactFlowProps } from '@xyflow/react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closePopovers, Popover } from '../components/ui/index.js';
+import type { NoticeOccurrence } from '../components/ui/notice.js';
 import { buildCardData, Canvas, canvasFocusTarget, createLoopBackCache } from './Canvas.js';
 import type { EditorIssue } from './model.js';
 import type { FlowNode } from './NodeCard.js';
@@ -396,6 +397,16 @@ describe('Canvas handlers', () => {
       );
     const occupied = /^port "out" of "prep" is already connected\. To connect it elsewhere/;
     const notice = () => store().connectionError;
+    /** The store but for the connection notice, which a refusal alone may change (#626). */
+    const domain = () => {
+      const {
+        connectionError: _error,
+        connectionErrorId: _occurrence,
+        connectionOccurrence: _presentation,
+        ...rest
+      } = store();
+      return rest;
+    };
     beforeEach(() => useEditorStore.setState({ connectionError: undefined }));
 
     it('names the reason for a drop on a port, whichever end the drag started from', () => {
@@ -524,6 +535,138 @@ describe('Canvas handlers', () => {
       click(handle('infer', 'in', 'target'));
       expect(notice()).toBeUndefined();
       expect(store().definition!.edges.filter((e) => e.from.node === 'prep')).toHaveLength(1);
+    });
+
+    it('records each refused drop as a refusal of its own, even in the same words, changing nothing else (#626)', () => {
+      renderCanvas();
+      const before = domain();
+      const occurrences = new Set<number>();
+      const presentations = new Set<NoticeOccurrence>();
+      /** A drop the canvas refuses: in the occupied port's words, and a refusal of its own. */
+      const refused = (...ends: Parameters<typeof drop>) => {
+        const previous = store().connectionErrorId;
+        const previousPresentation = store().connectionOccurrence;
+        drop(...ends);
+        expect(notice()).toMatch(occupied);
+        expect(store().connectionErrorId).not.toBe(previous);
+        occurrences.add(store().connectionErrorId);
+        const presentation = store().connectionOccurrence;
+        expect(presentation).toEqual(expect.any(Object));
+        expect(presentation).not.toBe(previousPresentation);
+        presentations.add(presentation!);
+      };
+      // The same drop again while the notice still holds its words, from the other end, and
+      // outside the port's radius: each is another refusal.
+      refused(end('prep', 'out', 'source'), end('done', 'in', 'target'), false);
+      refused(end('prep', 'out', 'source'), end('done', 'in', 'target'), false);
+      refused(end('done', 'in', 'target'), end('prep', 'out', 'source'), false);
+      refused(end('prep', 'out', 'source'), end('done', 'in', 'target'), null);
+      expect(occurrences.size).toBe(4);
+      expect(presentations.size).toBe(4);
+      // The pane, a port of the same type and a drop xyflow found valid (it connected through
+      // onConnect) are no refusals: the last one stays, the same occurrence.
+      const last = store().connectionErrorId;
+      const lastPresentation = store().connectionOccurrence;
+      drop(end('prep', 'out', 'source'), null, null);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      drop(end('prep', 'out', 'source'), end('infer', 'out', 'source'), false);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      drop(end('infer', 'in', 'target'), end('done', 'in', 'target'), false);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      drop(end('prep', 'out', 'source'), end('done', 'in', 'target'), true);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      expect(store().connectionErrorId).toBe(last);
+      expect(notice()).toMatch(occupied);
+      // A refusal connects nothing: the draft, its history, revision, save state and selection
+      // are as they were.
+      expect(domain()).toEqual(before);
+      expect(store().definition).toBe(before.definition);
+      expect(store().past).toBe(before.past);
+    });
+
+    it('records each refused click-connect as a refusal of its own, and none for one that connected (#626)', () => {
+      renderCanvas();
+      const start = (nodeId: string, handleId: string, handleType: 'source' | 'target') =>
+        act(() =>
+          flow().onClickConnectStart!(new MouseEvent('click'), { nodeId, handleId, handleType }),
+        );
+      /** The end of a click-connect on the handle `handleId` of `nodeId`, as xyflow reports it. */
+      const click = (nodeId: string, handleId: string, type: 'source' | 'target') => {
+        const element = document.createElement('div');
+        element.className = `react-flow__handle ${type}`;
+        element.dataset['nodeid'] = nodeId;
+        element.dataset['handleid'] = handleId;
+        const target = element.appendChild(document.createElement('span'));
+        act(() =>
+          flow().onClickConnectEnd!(
+            { target } as unknown as MouseEvent,
+            { isValid: null, fromHandle: null, toHandle: null } as unknown as EndState,
+          ),
+        );
+      };
+      const occurrences = new Set<number>();
+      const presentations = new Set<NoticeOccurrence>();
+      const refused = (from: Parameters<typeof start>, to: Parameters<typeof click>) => {
+        const previous = store().connectionErrorId;
+        const previousPresentation = store().connectionOccurrence;
+        start(...from);
+        expect(store().connectionOccurrence).toBe(previousPresentation);
+        click(...to);
+        expect(notice()).toMatch(occupied);
+        expect(store().connectionErrorId).not.toBe(previous);
+        occurrences.add(store().connectionErrorId);
+        const presentation = store().connectionOccurrence;
+        expect(presentation).toEqual(expect.any(Object));
+        expect(presentation).not.toBe(previousPresentation);
+        presentations.add(presentation!);
+      };
+      const before = domain();
+      // The same click-connect again while the notice still holds its words, and reversed.
+      refused(['prep', 'out', 'source'], ['done', 'in', 'target']);
+      refused(['prep', 'out', 'source'], ['done', 'in', 'target']);
+      refused(['done', 'in', 'target'], ['prep', 'out', 'source']);
+      expect(occurrences.size).toBe(3);
+      expect(presentations.size).toBe(3);
+      // An end with no start, or on a port of the same type, is no refusal: the last one stays.
+      const last = store().connectionErrorId;
+      const lastPresentation = store().connectionOccurrence;
+      click('prep', 'out', 'source');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      start('prep', 'out', 'source');
+      click('infer', 'out', 'source');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      expect(store().connectionErrorId).toBe(last);
+      expect(domain()).toEqual(before);
+
+      // One that connected (xyflow calls onConnect before its end) clears the words, as a
+      // connection always has, in one step; its end, and the same end reported again, record no
+      // refusal.
+      act(() => store().removeEdge('e3'));
+      const steps = store().past.length;
+      start('prep', 'out', 'source');
+      act(() =>
+        flow().onConnect!({
+          source: 'prep',
+          sourceHandle: 'out',
+          target: 'infer',
+          targetHandle: 'in',
+        }),
+      );
+      click('infer', 'in', 'target');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      click('infer', 'in', 'target');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      expect(notice()).toBeUndefined();
+      expect(store().connectionErrorId).toBe(last);
+      expect(store().past).toHaveLength(steps + 1);
+      expect(
+        store().definition!.edges.filter((e) => e.from.node === 'prep' && e.to.node === 'infer'),
+      ).toHaveLength(1);
+      // A refusal after it is again one of its own, and connects nothing.
+      refused(['prep', 'out', 'source'], ['done', 'in', 'target']);
+      expect(occurrences.size).toBe(4);
+      expect(presentations.size).toBe(4);
+      expect(store().past).toHaveLength(steps + 1);
     });
   });
 
@@ -1721,6 +1864,67 @@ describe('the selected connection is the one the user selected (#207)', () => {
     act(() => store().moveNode('start', { x: 5, y: 5 }));
     expect(store().definition!.edges).toBe(definition.edges);
     expect(selected()).toEqual(['return', 'return']);
+  });
+
+  it('records each refused segment drag and nudge of an id two connections hold as a refusal of its own (#626)', () => {
+    const definition = routed();
+    // `work → check` takes the routed loop-back's id, with a manual route of its own.
+    const shared = definition.edges.find((e) => e.id === 'work-check')!;
+    shared.id = 'return';
+    shared.ui = { route: [450] };
+    load(definition);
+    render(<Live />);
+    select('return');
+    const handles = () => screen.getAllByRole('button', { name: /^Route segment/ });
+    const occurrences = new Set<number>();
+    /** Refused in the shared id's words, as a refusal of its own, and nothing changes. */
+    const refused = (attempt: () => void) => {
+      const previous = store().connectionErrorId;
+      attempt();
+      expect(store().connectionError).toBe(SHARED_RETURN);
+      expect(store().connectionErrorId).not.toBe(previous);
+      occurrences.add(store().connectionErrorId);
+      untouched(definition);
+    };
+    const drag = (index: number) => () => {
+      fireEvent.pointerDown(handles()[index]!, { button: 0, clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(window, { clientX: 40, clientY: 60 });
+      fireEvent.pointerUp(window);
+    };
+    const nudge = () => {
+      const vertical = handles().find((handle) =>
+        handle.getAttribute('aria-label')!.endsWith('vertical'),
+      )!;
+      fireEvent.keyDown(vertical, { key: 'ArrowRight' });
+    };
+    // The canvas refuses a drag at its press: the same drag again, while the notice still holds
+    // its words, and another segment's are each a refusal of its own.
+    refused(drag(0));
+    refused(drag(0));
+    refused(drag(handles().length - 1));
+    // The store refuses a nudge through the same operation.
+    refused(nudge);
+    refused(nudge);
+    expect(occurrences.size).toBe(5);
+    // No preview, nothing announced as changed, and the selection stays.
+    expect(edge('return').ariaLabel).not.toContain('set aside');
+    expect(said()).toBe('');
+    expect(selected()).toEqual(['return', 'return']);
+
+    // A drag of a connection with an id of its own is stored as before, and records no refusal:
+    // the last one stays as it was.
+    const last = store().connectionErrorId;
+    select('start-work');
+    const own = within(
+      canvas().querySelector<HTMLElement>('.react-flow__edge[data-id="start-work"]')!,
+    );
+    const trunk = own.getByRole('button', { name: 'Route segment 2 of 3, vertical' });
+    fireEvent.pointerDown(trunk, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 0 });
+    fireEvent.pointerUp(window);
+    expect(labels()).toEqual(['reroute start to work']);
+    expect(said()).toMatch(/^Route changed\./);
+    expect(store()).toMatchObject({ connectionError: SHARED_RETURN, connectionErrorId: last });
   });
 
   it.each<[string, (definition: LoopDefinitionInput) => LoopDefinitionInput, string]>([

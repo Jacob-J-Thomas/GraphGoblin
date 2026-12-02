@@ -69,6 +69,7 @@ export function LoopNameRetryForm({
   pendingLabel,
   initialName,
   conflict,
+  liveConflict = true,
   pending,
   describedBy,
   onSubmit,
@@ -81,6 +82,8 @@ export function LoopNameRetryForm({
   initialName: string;
   /** The latest refusal; its guidance shows while the field holds the refused name. */
   conflict: LoopNameConflict;
+  /** False when the same refusal is already announced by the review's shared notice. */
+  liveConflict?: boolean;
   pending: boolean;
   /** The id of the explanation above the form, which also describes the field. */
   describedBy?: string;
@@ -138,6 +141,7 @@ export function LoopNameRetryForm({
           id={helpId}
           className="basis-full"
           conflict={conflict}
+          live={liveConflict}
           onUseSuggestion={(name) => {
             setValue(name);
             focusById(inputId);

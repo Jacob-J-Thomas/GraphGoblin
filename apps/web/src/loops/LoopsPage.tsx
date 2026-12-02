@@ -17,22 +17,24 @@ import {
 import { QueryState, RunStatusBadge } from '../components/status.js';
 import { TemplateGallery } from './TemplateGallery.js';
 import {
-  Alert,
   Badge,
   Button,
   Card,
   ConfirmAction,
   buttonStyles,
+  createNoticeOccurrence,
   FIELD_ROW,
   FieldGroup,
   FilePicker,
   HelpText,
   Input,
   Label,
+  Notice,
   RequiredNote,
   Table,
   Td,
   Th,
+  type NoticeOccurrence,
 } from '../components/ui/index.js';
 import { clearLocalDraft } from '../drafts/local-drafts.js';
 import { newLoopDefinition } from '../editor/model.js';
@@ -66,6 +68,7 @@ function CreateLoop() {
   const [name, setName] = useState('');
   // The API's name refusal, kept while the field still holds the refused name (#209).
   const [conflict, setConflict] = useState<LoopNameConflict>();
+  const [failureOccurrence, setFailureOccurrence] = useState<NoticeOccurrence>();
   const create = useMutation({
     mutationFn: (loopName: string) => loops.create(client, newLoopDefinition(loopName) as never),
     onMutate: () => setConflict(undefined),
@@ -73,7 +76,10 @@ function CreateLoop() {
       void queryClient.invalidateQueries({ queryKey: keys.loops });
       void navigate(`/loops/${created.loop.id}/edit`);
     },
-    onError: (error, loopName) => setConflict(loopNameConflict(error, loopName)),
+    onError: (error, loopName) => {
+      setConflict(loopNameConflict(error, loopName));
+      setFailureOccurrence(createNoticeOccurrence());
+    },
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -106,22 +112,47 @@ function CreateLoop() {
       <Button type="submit" disabled={!name.trim() || create.isPending}>
         Create
       </Button>
-      {failed ? (
-        <HelpText id="new-loop-error" role="alert" tone="bad" className="basis-full">
-          {errorMessage(create.error)}
-        </HelpText>
+      {failed && failureOccurrence ? (
+        <>
+          <Notice
+            occurrence={failureOccurrence}
+            kind="error"
+            title="Could not create loop"
+            className="basis-full"
+          >
+            <span className="sr-only">{errorMessage(create.error)}</span>
+          </Notice>
+          {/* Closing the summary never clears invalidity or the field's non-live reason. */}
+          <HelpText id="new-loop-error" tone="bad" className="basis-full">
+            {errorMessage(create.error)}
+          </HelpText>
+        </>
       ) : null}
-      {taken ? (
-        <LoopNameTakenHelp
-          id="new-loop-taken"
-          className="basis-full"
-          conflict={conflict}
-          onUseSuggestion={(suggested) => {
-            // Replace the text only; Create stays the user's deliberate next attempt.
-            setName(suggested);
-            focusById('new-loop-name');
-          }}
-        />
+      {taken && failureOccurrence ? (
+        <>
+          <Notice
+            occurrence={failureOccurrence}
+            kind="warning"
+            title="Loop name is already in use"
+            className="basis-full"
+          >
+            {/* The field keeps the visible explanation and suggestion; only the notice speaks. */}
+            <span className="sr-only">
+              {`Another loop already has the name “${conflict.name?.trim()}”.`} {LOOP_NAME_RULE}
+            </span>
+          </Notice>
+          <LoopNameTakenHelp
+            id="new-loop-taken"
+            className="basis-full"
+            conflict={conflict}
+            live={false}
+            onUseSuggestion={(suggested) => {
+              // Replace the text only; Create stays the user's deliberate next attempt.
+              setName(suggested);
+              focusById('new-loop-name');
+            }}
+          />
+        </>
       ) : null}
     </form>
   );
@@ -138,6 +169,16 @@ interface ImportSelection {
   readonly key: number;
 }
 
+interface ImportMessage {
+  occurrence: NoticeOccurrence;
+  kind: 'report' | 'warning' | 'error';
+  text: string;
+  issues?: string[];
+  /** A successful import remains reachable after its report or validation summary closes. */
+  created?: { id: string; name: string };
+  uncertain?: boolean;
+}
+
 /** An import the API refused for its name, kept until the user retries under another or cancels. */
 interface HeldImport {
   selection: ImportSelection;
@@ -148,8 +189,12 @@ interface HeldImport {
   original: LoopNameConflict;
   /** The latest refusal, which may be of a retried name. */
   latest: LoopNameConflict;
-  /** Any other failure of the last retry; `uncertain` when the request may have committed. */
-  error?: { text: string; uncertain: boolean } | undefined;
+  /** The initial name review owns its warning across field edits, retries and list polls. */
+  occurrence: NoticeOccurrence;
+  /** An uncertain attempt remains relevant even during a retry or a later name refusal. */
+  uncertain?: boolean;
+  /** Any other failure of the last retry; closing its notice leaves this evidence intact. */
+  error?: { text: string; uncertain: boolean; occurrence: NoticeOccurrence } | undefined;
 }
 
 /** A failure after which the request may still have reached the API (no answer, or a 5xx). */
@@ -157,12 +202,13 @@ function mayHaveCommitted(error: unknown): boolean {
   return !(error instanceof GraphGoblinApiError) || isOfflineError(error) || error.status >= 500;
 }
 
+const IMPORT_UNCERTAIN =
+  'The request may have created the import; check the loop list before trying again.';
+
 function ImportLoop() {
   const client = useApi();
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState<
-    { tone: 'good' | 'bad'; text: string; issues?: string[] } | undefined
-  >();
+  const [message, setMessage] = useState<ImportMessage>();
   const [held, setHeld] = useState<HeldImport>();
   // The current choice (`ImportSelection`), and the one whose retry is being sent, read at once
   // rather than at the next render so neither a late answer nor a second activation slips by.
@@ -184,9 +230,15 @@ function ImportLoop() {
       if (currentRef.current !== selection) return;
       setHeld(undefined);
       setMessage({
-        tone: 'good',
+        occurrence: createNoticeOccurrence(),
+        kind: created.issues.some((issue) => issue.severity === 'error')
+          ? 'error'
+          : created.issues.length > 0
+            ? 'warning'
+            : 'report',
         text: `Imported "${created.loop.name}".`,
         issues: created.issues.map((i) => `${i.code}: ${i.message}`),
+        created: { id: created.loop.id, name: created.loop.name },
       });
     },
     onError: (error, { selection, fileName, document, name }) => {
@@ -198,6 +250,8 @@ function ImportLoop() {
       if (currentRef.current !== selection) return;
       if (name !== undefined) {
         // A retry: keep the held document and say why this attempt failed too.
+        const occurrence = createNoticeOccurrence();
+        const uncertain = mayHaveCommitted(error);
         setHeld((now) =>
           now?.selection !== selection
             ? now
@@ -205,16 +259,30 @@ function ImportLoop() {
               ? { ...now, latest: refused, error: undefined }
               : {
                   ...now,
-                  error: { text: errorMessage(error), uncertain: mayHaveCommitted(error) },
+                  uncertain: now.uncertain || uncertain,
+                  error: { text: errorMessage(error), uncertain, occurrence },
                 },
         );
         return;
       }
       if (refused) {
-        setHeld({ selection, fileName, document, original: refused, latest: refused });
+        setHeld({
+          selection,
+          fileName,
+          document,
+          original: refused,
+          latest: refused,
+          occurrence: createNoticeOccurrence(),
+        });
         return;
       }
-      setMessage({ tone: 'bad', text: errorMessage(error), issues: problemIssues(error) });
+      setMessage({
+        occurrence: createNoticeOccurrence(),
+        kind: 'error',
+        text: errorMessage(error),
+        issues: problemIssues(error),
+        uncertain: mayHaveCommitted(error),
+      });
     },
     onSettled: (_created, _error, { selection, name }) => {
       if (name !== undefined && retryingRef.current === selection) retryingRef.current = undefined;
@@ -234,14 +302,22 @@ function ImportLoop() {
       text = await file.text();
     } catch {
       if (currentRef.current === selection)
-        setMessage({ tone: 'bad', text: `${file.name} could not be read.` });
+        setMessage({
+          occurrence: createNoticeOccurrence(),
+          kind: 'error',
+          text: `${file.name} could not be read.`,
+        });
       return;
     }
     // Another file was chosen while this one was read: only that one is sent.
     if (currentRef.current !== selection) return;
     const parsed = parseJson(text);
     if (!parsed.ok || typeof parsed.value !== 'object' || parsed.value === null) {
-      setMessage({ tone: 'bad', text: `${file.name} is not a JSON document.` });
+      setMessage({
+        occurrence: createNoticeOccurrence(),
+        kind: 'error',
+        text: `${file.name} is not a JSON document.`,
+      });
       return;
     }
     importLoop.mutate({
@@ -250,6 +326,18 @@ function ImportLoop() {
       document: parsed.value as Record<string, unknown>,
     });
   };
+  const failed = message !== undefined && message.created === undefined;
+  const retryPending =
+    held !== undefined && importLoop.isPending && importLoop.variables.selection === held.selection;
+  const heldDescription = held
+    ? [
+        'import-name-conflict-text',
+        held.error ? 'import-retry-error' : undefined,
+        held.uncertain ? 'import-retry-uncertain' : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : undefined;
   return (
     <>
       <FieldGroup>
@@ -258,42 +346,82 @@ function ImportLoop() {
         <FilePicker
           id="import-loop"
           accept="application/json,.json"
-          aria-invalid={message?.tone === 'bad' || undefined}
+          aria-invalid={failed || undefined}
           aria-describedby={
-            message?.tone === 'bad'
-              ? 'import-loop-result'
-              : held
-                ? 'import-name-conflict-text'
-                : undefined
+            failed
+              ? cn('import-loop-result', message.uncertain && 'import-loop-uncertain')
+              : heldDescription
           }
           onChange={(e) => void onFile(e)}
         />
         {message ? (
-          <div id="import-loop-result">
-            <Alert tone={message.tone} title={message.text}>
-              {message.issues && message.issues.length > 0 ? (
+          <>
+            <Notice
+              {...(message.kind === 'report'
+                ? ({ kind: 'report', tone: 'good' } as const)
+                : { kind: message.kind })}
+              occurrence={message.occurrence}
+              title={failed ? 'Could not import loop' : message.text}
+            >
+              {failed ? (
+                <span className="sr-only">
+                  {message.text} {message.issues?.join(' ')}
+                </span>
+              ) : message.issues && message.issues.length > 0 ? (
                 <ul className="list-disc pl-4 text-xs">
                   {message.issues.map((issue, i) => (
                     <li key={i}>{issue}</li>
                   ))}
                 </ul>
               ) : null}
-            </Alert>
-          </div>
+            </Notice>
+            {failed ? (
+              // Non-live field detail, still linked and available when the summary goes.
+              <div id="import-loop-result">
+                <HelpText tone="bad">{message.text}</HelpText>
+                {message.issues && message.issues.length > 0 ? (
+                  <ul className="list-disc pl-4 text-xs">
+                    {message.issues.map((issue, i) => (
+                      <li key={i}>{issue}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+            {message.uncertain ? (
+              <p id="import-loop-uncertain" className="text-sm text-muted">
+                {IMPORT_UNCERTAIN}
+              </p>
+            ) : null}
+            {message.created ? (
+              <Link
+                className="justify-self-start text-sm underline"
+                to={`/loops/${encodeURIComponent(message.created.id)}/edit`}
+              >
+                Open imported loop “{message.created.name}”
+              </Link>
+            ) : null}
+          </>
         ) : null}
       </FieldGroup>
       {held ? (
         // Its own full-width line, so the taller panel never pushes the Create form down.
         <section aria-label="Import under another name" className="grid min-w-0 basis-full gap-3">
-          <div id="import-name-conflict-text">
-            <Alert tone="warn" title={`${held.fileName} was not imported`}>
-              {held.original.name === undefined
-                ? 'Another loop already has the name this file uses.'
-                : `Another loop already has the name “${held.original.name.trim()}”.`}{' '}
-              {LOOP_NAME_RULE} Import it as a separate loop under another name, or cancel. Neither
-              the file nor the existing loop is changed.
-            </Alert>
-          </div>
+          <Notice
+            occurrence={held.occurrence}
+            kind="warning"
+            title={`${held.fileName} was not imported`}
+          >
+            {held.original.name === undefined
+              ? 'Another loop already has the name this file uses.'
+              : `Another loop already has the name “${held.original.name.trim()}”.`}
+          </Notice>
+          {/* The review and its guidance outlive the optional warning of the original refusal. */}
+          <p id="import-name-conflict-text" className="text-sm text-muted">
+            {held.fileName} was not imported under its original name. {LOOP_NAME_RULE} Import it as
+            a separate loop under another name, or cancel. Neither the file nor the existing loop is
+            changed.
+          </p>
           <LoopNameRetryForm
             // One form per choice: the typed name stays across this upload's retries only.
             key={held.selection.key}
@@ -302,13 +430,14 @@ function ImportLoop() {
             pendingLabel="Importing…"
             initialName={held.original.suggestedName ?? held.original.name ?? ''}
             conflict={held.latest}
-            pending={importLoop.isPending && importLoop.variables.selection === held.selection}
-            describedBy="import-name-conflict-text"
+            liveConflict={held.latest !== held.original}
+            pending={retryPending}
+            describedBy={heldDescription ?? 'import-name-conflict-text'}
             onSubmit={(name) => {
               // One retry at a time, even when activated twice before the next render.
               if (retryingRef.current === held.selection) return;
               retryingRef.current = held.selection;
-              setHeld({ ...held, error: undefined });
+              // Starting another request is not evidence that the last uncertain one recovered.
               importLoop.mutate({
                 selection: held.selection,
                 fileName: held.fileName,
@@ -324,14 +453,29 @@ function ImportLoop() {
             }}
           />
           {held.error ? (
-            <Alert title="The import was not completed">
-              <p>{held.error.text}</p>
-              {held.error.uncertain ? (
-                <p className="mt-2">
-                  If the request timed out, check the loop list for the import before trying again.
-                </p>
+            <>
+              {!retryPending ? (
+                <Notice
+                  occurrence={held.error.occurrence}
+                  kind="error"
+                  title={
+                    held.error.uncertain
+                      ? 'The import result is uncertain'
+                      : 'The import was not completed'
+                  }
+                >
+                  <span className="sr-only">{held.error.text}</span>
+                </Notice>
               ) : null}
-            </Alert>
+              <HelpText id="import-retry-error" tone="bad">
+                {held.error.text}
+              </HelpText>
+            </>
+          ) : null}
+          {held.uncertain ? (
+            <p id="import-retry-uncertain" className="text-sm text-muted">
+              {IMPORT_UNCERTAIN}
+            </p>
           ) : null}
         </section>
       ) : null}
@@ -339,17 +483,70 @@ function ImportLoop() {
   );
 }
 
-function LoopActions({ loop, runCount }: { loop: ListedLoop; runCount: number }) {
+interface LoopExportState {
+  pending: boolean;
+  failure?: { occurrence: NoticeOccurrence; text: string; name: string };
+}
+
+/**
+ * The page owns each export attempt, outside the table a failed list poll may temporarily remove.
+ * A closed failure, an in-flight guard and an explicit retry therefore survive that absence.
+ */
+function useLoopExports() {
   const client = useApi();
-  const queryClient = useQueryClient();
-  const exportingRef = useRef(false);
+  const exportingRef = useRef(new Set<string>());
+  const [states, setStates] = useState<Record<string, LoopExportState>>({});
   const exportLoop = useMutation({
-    mutationFn: () => loops.export(client, loop.id, { draft: !loop.currentVersionId }),
-    onSuccess: (document) => downloadJson(`${fileSlug(loop.name)}.graphgoblin.json`, document),
-    onSettled: () => {
-      exportingRef.current = false;
+    mutationFn: (loop: ListedLoop) =>
+      loops.export(client, loop.id, { draft: !loop.currentVersionId }),
+    onSuccess: (document, loop) => {
+      downloadJson(`${fileSlug(loop.name)}.graphgoblin.json`, document);
+      setStates((current) => ({ ...current, [loop.id]: { pending: true } }));
+    },
+    onError: (error, loop) => {
+      const failure = {
+        occurrence: createNoticeOccurrence(),
+        text: errorMessage(error),
+        name: loop.name,
+      };
+      setStates((current) => ({ ...current, [loop.id]: { pending: true, failure } }));
+    },
+    onSettled: (_document, _error, loop) => {
+      exportingRef.current.delete(loop.id);
+      setStates((current) => ({
+        ...current,
+        [loop.id]: { ...current[loop.id], pending: false },
+      }));
     },
   });
+  return {
+    states,
+    start: (loop: ListedLoop) => {
+      if (exportingRef.current.has(loop.id)) return;
+      exportingRef.current.add(loop.id);
+      setStates((current) => ({
+        ...current,
+        [loop.id]: { ...current[loop.id], pending: true },
+      }));
+      exportLoop.mutate(loop);
+    },
+  };
+}
+
+function LoopActions({
+  loop,
+  runCount,
+  exportState,
+  onExport,
+}: {
+  loop: ListedLoop;
+  runCount: number;
+  exportState: LoopExportState | undefined;
+  onExport: (loop: ListedLoop) => void;
+}) {
+  const client = useApi();
+  const queryClient = useQueryClient();
+  const exporting = exportState?.pending ?? false;
   return (
     <div className="relative flex flex-col items-end gap-2 max-lg:items-start max-lg:pt-2">
       <div className="flex items-center justify-end gap-2 max-lg:flex-wrap max-lg:justify-start">
@@ -364,20 +561,17 @@ function LoopActions({ loop, runCount }: { loop: ListedLoop; runCount: number })
         <Button
           size="sm"
           variant="outline"
-          aria-disabled={exportLoop.isPending}
-          aria-busy={exportLoop.isPending}
-          onClick={() => {
-            if (exportingRef.current) return;
-            exportingRef.current = true;
-            exportLoop.mutate();
-          }}
+          aria-disabled={exporting}
+          aria-busy={exporting}
+          onClick={() => onExport(loop)}
           aria-label={`Export ${loop.name}`}
         >
           <Icon name="export" />
-          {exportLoop.isPending ? 'Exporting…' : 'Export'}
+          {exporting ? 'Exporting…' : 'Export'}
         </Button>
+        {/* The action's actual in-flight progress, not a notice (#626). */}
         <span role="status" className="sr-only">
-          {exportLoop.isPending ? `Exporting ${loop.name}…` : ''}
+          {exporting ? `Exporting ${loop.name}…` : ''}
         </span>
         {!loop.system ? (
           <ConfirmAction
@@ -400,8 +594,14 @@ function LoopActions({ loop, runCount }: { loop: ListedLoop; runCount: number })
           />
         ) : null}
       </div>
-      {exportLoop.isError ? (
-        <Alert title={`Could not export “${loop.name}”.`}>{errorMessage(exportLoop.error)}</Alert>
+      {!exporting && exportState?.failure ? (
+        <Notice
+          occurrence={exportState.failure.occurrence}
+          kind="error"
+          title={`Could not export “${exportState.failure.name}”.`}
+        >
+          {exportState.failure.text}
+        </Notice>
       ) : null}
     </div>
   );
@@ -411,10 +611,12 @@ type ListedLoop = NonNullable<ReturnType<typeof useLoops>['data']>[number];
 function LoopTable({
   items,
   devices,
+  exports,
   system = false,
 }: {
   items: ListedLoop[];
   devices: ChatDevice[] | undefined;
+  exports: ReturnType<typeof useLoopExports>;
   system?: boolean;
 }) {
   return (
@@ -500,7 +702,12 @@ function LoopTable({
                   )}
                 </Td>
                 <Td>
-                  <LoopActions loop={loop} runCount={loop.runCount} />
+                  <LoopActions
+                    loop={loop}
+                    runCount={loop.runCount}
+                    exportState={exports.states[loop.id]}
+                    onExport={exports.start}
+                  />
                 </Td>
               </tr>
             );
@@ -512,6 +719,7 @@ function LoopTable({
 }
 
 export function LoopsPage() {
+  const exports = useLoopExports();
   const loopsQuery = useLoops(5000);
   const chatClient = useOwnerChatClient();
   const devices = useQuery({
@@ -566,7 +774,11 @@ export function LoopsPage() {
           ) : (
             <div className="grid gap-section">
               {items.some((loop) => !loop.system) ? (
-                <LoopTable items={items.filter((loop) => !loop.system)} devices={devices.data} />
+                <LoopTable
+                  items={items.filter((loop) => !loop.system)}
+                  devices={devices.data}
+                  exports={exports}
+                />
               ) : (
                 <p className="text-sm text-muted">
                   No loops of your own yet. Create one above or import an export.
@@ -576,6 +788,7 @@ export function LoopsPage() {
                 <LoopTable
                   system
                   devices={devices.data}
+                  exports={exports}
                   items={items
                     .filter((loop) => loop.system)
                     .toSorted((a, b) => {

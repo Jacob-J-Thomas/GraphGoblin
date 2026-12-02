@@ -45,6 +45,17 @@ test('owner Chat recovers a lost native-turn acknowledgement by read only, and s
   await expect(page).toHaveURL(`${url}/app/chat`);
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link')).toHaveText(['Chat', 'Loops', 'Runs', 'Events', 'Settings']);
+  // Send is gated until this document's PWA update guard holds its shared Web Lock lease
+  // (registerPwa starts startChatUpdateGuard). Wait for that native lease, then send once.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const name = `graphgoblin-chat-update-v1:${new URL('/app/', window.location.origin).href}`;
+        const { held = [] } = await navigator.locks.query();
+        return held.some((lock) => lock.name === name && lock.mode === 'shared');
+      }),
+    )
+    .toBe(true);
   await page
     .getByRole('textbox', { name: 'Message', exact: true })
     .fill('Remember one native request.');
@@ -141,8 +152,11 @@ test('owner Chat recovers a lost native-turn acknowledgement by read only, and s
     const pairing = page.getByRole('dialog', { name: 'Pair a device' });
     await expect(pairing.getByRole('heading', { name: 'This computer only' })).toBeVisible();
     await pairing.getByRole('button', { name: 'Generate pairing link', exact: true }).click();
+    // The loopback warning is a shared notice; the shared announcer holds a hidden copy.
     await expect(
-      pairing.getByText(/For a phone, set up a reachable HTTPS gateway address first\./),
+      pairing
+        .getByRole('group', { name: 'This computer only', exact: true })
+        .getByText(/For a phone, set up a reachable HTTPS gateway address first\./),
     ).toBeVisible();
     await expect(pairing.getByLabel('Pairing code', { exact: true })).toHaveText(/^[\w-]{43}$/);
     const pairingLink = await pairing
@@ -196,9 +210,13 @@ test('empty owner Chat fits its real offline banner and keeps the composer in vi
         const { top, bottom, height } = element.getBoundingClientRect();
         return { top, bottom, height };
       };
-      const banner = [...document.querySelectorAll('[role="status"]')].find((element) =>
-        element.textContent?.includes('You are offline'),
-      );
+      // The shell's connection notice is the shared Notice group named by its title. The
+      // shared announcer's hidden copy is not the banner and is never measured.
+      const notices = [...document.querySelectorAll('[role="group"][data-notice]')];
+      const banner = notices.find((element) => {
+        const title = document.getElementById(element.getAttribute('aria-labelledby') ?? '');
+        return title?.textContent === 'You are offline';
+      });
       return {
         scrollTop: document.scrollingElement!.scrollTop,
         excess: document.scrollingElement!.scrollHeight - window.innerHeight,

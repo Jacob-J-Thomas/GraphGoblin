@@ -1,14 +1,17 @@
 import type { LoopDefinitionInput, NodeInput } from '@graphgoblin/contracts';
 import { evaluateExpression, renderTemplate } from '@graphgoblin/domain';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi } from '../__fixtures__/fake-api.js';
+import { getCode } from '../__fixtures__/codemirror.js';
 import { renderApp } from '../__fixtures__/render.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { useEditorStore } from '../editor/store.js';
 import { CodeField } from './CodeField.js';
 import {
   earlierNodes,
+  EarlierNodeOutputs,
   NodeOutputsContext,
   outputNote,
   outputReference,
@@ -21,6 +24,51 @@ const script = (
   config: Extract<NodeInput, { kind: 'script' }>['config'] = { command: 'node' },
 ): NodeInput => ({ id, label: `Script ${id}`, kind: 'script', config });
 const current = script('current');
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function spoken(politeness: 'polite' | 'assertive'): HTMLElement {
+  const channel = document.querySelector<HTMLElement>(`[data-notice-channel="${politeness}"]`);
+  if (!channel) throw new Error('The shared notice announcer is not mounted.');
+  return channel;
+}
+
+function advance(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+/** RTL's default async wrapper waits on a timer that only its Jest bridge advances. */
+function timedUser() {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const interact = async (action: () => Promise<void>) => {
+    const config = getConfig();
+    configure({
+      ...config,
+      asyncWrapper: async (callback: () => Promise<unknown>) => {
+        let result: unknown;
+        await act(async () => {
+          result = await callback();
+        });
+        return result;
+      },
+    });
+    try {
+      await action();
+    } finally {
+      configure(config);
+    }
+  };
+  return {
+    click: (target: Element) => interact(() => user.click(target)),
+    keyboard: (input: string) => interact(() => user.keyboard(input)),
+  };
+}
+
 function graph(
   pairs: [string, string][],
   nodes: NodeInput[] = [script('a'), script('b'), script('c'), current],
@@ -304,6 +352,7 @@ describe('field rendering and clipboard', () => {
     'starts collapsed, supports keyboard expansion and copies exact %s reference',
     async (kind) => {
       const user = userEvent.setup();
+      render(<NoticeAnnouncer />);
       render(
         field(
           current,
@@ -329,34 +378,201 @@ describe('field rendering and clipboard', () => {
         screen.getByRole('button', { name: 'Copy reference for Script old-id (old-id)' }),
       );
       expect(await navigator.clipboard.readText()).toBe(outputReference('old-id', kind));
-      expect(screen.getByRole('status')).toHaveTextContent(
-        `Copied ${outputReference('old-id', kind)}`,
-      );
-      expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
+      const notice = screen.getByRole('group', { name: 'Reference copy result' });
+      expect(notice).toHaveTextContent(`Copied ${outputReference('old-id', kind)}`);
+      expect(notice).toHaveAttribute('data-notice', 'report');
+      expect(notice).not.toHaveAttribute('aria-live');
+      expect(spoken('polite')).toHaveAttribute('aria-live', 'polite');
+      expect(spoken('polite').textContent).toBe(`Copied ${outputReference('old-id', kind)}`);
+      expect(spoken('polite').children).toHaveLength(1);
+      expect(spoken('assertive')).toBeEmptyDOMElement();
+      expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+      const first = spoken('polite').firstElementChild;
       // A second row re-announces with its own reference.
       await user.click(screen.getByRole('button', { name: /^Copy reference for .*\(current\)$/ }));
       expect(await navigator.clipboard.readText()).toBe(outputReference('current', kind));
-      expect(screen.getByRole('status')).toHaveTextContent(
+      expect(screen.getByRole('group', { name: 'Reference copy result' })).toHaveTextContent(
         `Copied ${outputReference('current', kind)}`,
       );
+      expect(spoken('polite').textContent).toBe(`Copied ${outputReference('current', kind)}`);
+      expect(spoken('polite').firstElementChild).not.toBe(first);
+      expect(spoken('polite').children).toHaveLength(1);
     },
   );
   it('announces clipboard failure and leaves the full reference selectable', async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    render(<NoticeAnnouncer />);
     render(field());
     await user.click(screen.getByRole('button', { name: 'Earlier node outputs (1)' }));
     await user.click(screen.getByRole('button', { name: /Copy reference/ }));
-    expect(screen.getByRole('status')).toHaveTextContent(
+    const notice = screen.getByRole('group', { name: 'Reference copy result' });
+    expect(notice).toHaveTextContent('Copy failed. Select the reference and copy it manually.');
+    expect(notice).toHaveAttribute('data-notice', 'error');
+    expect(notice).not.toHaveAttribute('aria-live');
+    expect(spoken('assertive')).toHaveAttribute('aria-live', 'assertive');
+    expect(spoken('assertive').textContent).toBe(
       'Copy failed. Select the reference and copy it manually.',
     );
+    expect(spoken('assertive').children).toHaveLength(1);
+    expect(spoken('polite')).toBeEmptyDOMElement();
     expect(screen.getByText('{{ outputs.a.value }}')).toHaveClass('select-text');
+  });
+  it('counts only exposed report time and keeps a dismissed result closed across disclosure toggles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const user = timedUser();
+    const write = vi.spyOn(navigator.clipboard, 'writeText');
+    const definition = graph([['a', 'current']]);
+    const original = structuredClone(definition);
+    render(<NoticeAnnouncer />);
+    const view = render(field(current, 'args.0', 'template', definition));
+    const toggle = screen.getByRole('button', { name: 'Earlier node outputs (1)' });
+    await user.click(toggle);
+    const copy = screen.getByRole('button', { name: /Copy reference/ });
+    await user.click(copy);
+    const first = spoken('polite').firstElementChild;
+    expect(first).toHaveTextContent('Copied {{ outputs.a.value }}');
+    advance(2_000);
+    await user.click(toggle);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    advance(20_000);
+    await user.click(toggle);
+    await act(() => Promise.resolve());
+    expect(screen.getByRole('group', { name: 'Reference copy result' })).toBeVisible();
+    expect(spoken('polite').firstElementChild).toBe(first);
+    advance(3_999);
+    expect(screen.getByRole('group', { name: 'Reference copy result' })).toBeVisible();
+    advance(1);
+    expect(screen.queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('{{ outputs.a.value }}')).toHaveClass('select-text');
+    expect(screen.getByText(/You can also select a reference and copy it manually/)).toBeVisible();
+    expect(getCode('Source')).toBe('');
+    expect(definition).toEqual(original);
+    expect(write).toHaveBeenCalledExactlyOnceWith('{{ outputs.a.value }}');
+
+    await user.click(copy);
+    const second = spoken('polite').firstElementChild;
+    expect(second).not.toBe(first);
+    expect(spoken('polite').textContent).toBe('Copied {{ outputs.a.value }}');
+    const notice = screen.getByRole('group', { name: 'Reference copy result' });
+    const close = within(notice).getByRole('button', { name: 'Dismiss notice' });
+    expect(notice.lastElementChild).toBe(close);
+    close.focus();
+    await user.keyboard('{Enter}');
+    expect(copy).toHaveFocus();
+    expect(screen.queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('{{ outputs.a.value }}')).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/dismissed/i);
+    await user.click(toggle);
+    await user.click(toggle);
+    view.rerender(field(current, 'args.0', 'template', structuredClone(definition)));
+    expect(screen.queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(getCode('Source')).toBe('');
+    expect(definition).toEqual(original);
+    await user.click(copy);
+    expect(screen.getByRole('group', { name: 'Reference copy result' })).toBeVisible();
+    expect(spoken('polite').firstElementChild).not.toBe(second);
+    expect(spoken('polite').children).toHaveLength(1);
+    expect(write.mock.calls).toEqual([
+      ['{{ outputs.a.value }}'],
+      ['{{ outputs.a.value }}'],
+      ['{{ outputs.a.value }}'],
+    ]);
+  });
+  it('keeps required-field and manual-copy guidance after persistent failures are dismissed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const user = timedUser();
+    const write = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValueOnce(new Error('private clipboard detail'))
+      .mockRejectedValueOnce(new Error('private clipboard detail'))
+      .mockResolvedValue(undefined);
+    const changed = vi.fn();
+    const definition = graph([['a', 'current']]);
+    const original = structuredClone(definition);
+    render(
+      <>
+        <NodeOutputsContext value={{ node: current, definition }}>
+          <CodeField
+            id="required-source"
+            label="Source"
+            kind="expression"
+            path="args.0"
+            value=""
+            onChange={changed}
+          />
+        </NodeOutputsContext>
+        <NoticeAnnouncer />
+      </>,
+    );
+    const source = screen.getByRole('textbox', { name: 'Source' });
+    const toggle = screen.getByRole('button', { name: 'Earlier node outputs (1)' });
+    await user.click(toggle);
+    const copy = screen.getByRole('button', { name: /Copy reference/ });
+    await user.click(copy);
+    const first = spoken('assertive').firstElementChild;
+    advance(60_000);
+    const notice = screen.getByRole('group', { name: 'Reference copy result' });
+    expect(notice).toHaveAttribute('data-notice', 'error');
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(copy).toHaveFocus();
+    expect(source).toHaveAttribute('aria-invalid', 'true');
+    expect(source).toHaveAttribute('aria-required', 'true');
+    expect(source).toHaveAccessibleDescription('Required');
+    expect(screen.getByText('Required')).toBeVisible();
+    expect(screen.getByText('outputs.a.value')).toHaveClass('select-text');
+    expect(screen.getByText(/You can also select a reference and copy it manually/)).toBeVisible();
+    expect(screen.getByText(/Standard output itself/)).toBeVisible();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(getCode('Source')).toBe('');
+    expect(changed).not.toHaveBeenCalled();
+    expect(definition).toEqual(original);
+    expect(write).toHaveBeenCalledExactlyOnceWith('outputs.a.value');
+    expect(document.body.textContent).not.toContain('private clipboard detail');
+
+    await user.click(copy);
+    expect(spoken('assertive').firstElementChild).not.toBe(first);
+    expect(spoken('assertive').children).toHaveLength(1);
+    expect(screen.getByRole('group', { name: 'Reference copy result' })).toHaveAttribute(
+      'data-notice',
+      'error',
+    );
+    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    await user.click(copy);
+    expect(screen.getByRole('group', { name: 'Reference copy result' })).toHaveAttribute(
+      'data-notice',
+      'report',
+    );
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(spoken('polite').textContent).toBe('Copied outputs.a.value');
+    expect(write.mock.calls).toEqual([
+      ['outputs.a.value'],
+      ['outputs.a.value'],
+      ['outputs.a.value'],
+    ]);
+    expect(source).toHaveAccessibleDescription('Required');
+    expect(getCode('Source')).toBe('');
+    expect(changed).not.toHaveBeenCalled();
+    expect(definition).toEqual(original);
   });
   it('uses the live store definition in the node dialog when edges and ids change', async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
     const definition = graph([['a', 'current']], [script('a'), current]);
     const loop = api.addLoop(definition);
+    render(<NoticeAnnouncer />);
     renderApp(`/loops/${loop.id}/edit`, api);
     await screen.findByRole('heading', { name: 'references' });
     act(() => useEditorStore.getState().openNode('current'));
@@ -367,6 +583,22 @@ describe('field rendering and clipboard', () => {
     );
     await user.click(within(dialog).getByRole('button', { name: 'Earlier node outputs (1)' }));
     expect(within(dialog).getByText('{{ outputs.a.value }}')).toBeVisible();
+    const beforeCopy = useEditorStore.getState();
+    await user.click(within(dialog).getByRole('button', { name: /Copy reference/ }));
+    expect(await navigator.clipboard.readText()).toBe('{{ outputs.a.value }}');
+    const copyNotice = within(dialog).getByRole('group', { name: 'Reference copy result' });
+    await user.click(within(copyNotice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(within(dialog).queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(within(dialog).getByText('{{ outputs.a.value }}')).toBeVisible();
+    expect(useEditorStore.getState().definition).toBe(beforeCopy.definition);
+    expect(useEditorStore.getState().past).toBe(beforeCopy.past);
+    expect(useEditorStore.getState().future).toBe(beforeCopy.future);
+    expect(useEditorStore.getState().historyEpoch).toBe(beforeCopy.historyEpoch);
+    expect(useEditorStore.getState().revision).toBe(beforeCopy.revision);
+    expect(useEditorStore.getState().fieldErrors).toBe(beforeCopy.fieldErrors);
+    expect(useEditorStore.getState().nodeDialogOpen).toBe(true);
+    expect(getCode('Args 1')).toBe('');
+    expect(screen.getByTestId('location')).toHaveTextContent(`/loops/${loop.id}/edit`);
     act(() => {
       useEditorStore.getState().renameNode('a', 'renamed-id');
     });
@@ -381,5 +613,47 @@ describe('field rendering and clipboard', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Earlier node outputs (1)' }),
     ).toBeInTheDocument();
+  });
+
+  it('owns identical reference results separately in different fields', async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, 'writeText');
+    render(
+      <>
+        <NodeOutputsContext value={{ node: current, definition: graph([['a', 'current']]) }}>
+          <section aria-label="First field">
+            <EarlierNodeOutputs kind="template" path="args.0" />
+          </section>
+          <section aria-label="Second field">
+            <EarlierNodeOutputs kind="template" path="args.1" />
+          </section>
+        </NodeOutputsContext>
+        <NoticeAnnouncer />
+      </>,
+    );
+    const first = screen.getByRole('region', { name: 'First field' });
+    const second = screen.getByRole('region', { name: 'Second field' });
+    for (const field of [first, second]) {
+      await user.click(within(field).getByRole('button', { name: 'Earlier node outputs (1)' }));
+      await user.click(within(field).getByRole('button', { name: /Copy reference/ }));
+    }
+    expect(screen.getAllByRole('group', { name: 'Reference copy result' })).toHaveLength(2);
+    expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+    expect(spoken('polite').children).toHaveLength(2);
+    const secondWords = spoken('polite').lastElementChild;
+    const firstNotice = within(first).getByRole('group', { name: 'Reference copy result' });
+    await user.click(within(firstNotice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(within(first).queryByRole('group', { name: 'Reference copy result' })).toBeNull();
+    expect(within(second).getByRole('group', { name: 'Reference copy result' })).toBeVisible();
+    expect(spoken('polite').children).toHaveLength(1);
+    expect(spoken('polite').firstElementChild).toBe(secondWords);
+    expect(within(first).getByText('{{ outputs.a.value }}')).toBeVisible();
+    expect(within(second).getByText('{{ outputs.a.value }}')).toBeVisible();
+    expect(write.mock.calls).toEqual([['{{ outputs.a.value }}'], ['{{ outputs.a.value }}']]);
+    await user.click(within(first).getByRole('button', { name: /Copy reference/ }));
+    expect(screen.getAllByRole('group', { name: 'Reference copy result' })).toHaveLength(2);
+    expect(spoken('polite').children).toHaveLength(2);
+    expect(spoken('polite').firstElementChild).toBe(secondWords);
+    expect(write).toHaveBeenCalledTimes(3);
   });
 });

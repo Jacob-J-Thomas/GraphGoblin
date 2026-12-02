@@ -1,8 +1,10 @@
 import userEvent from '@testing-library/user-event';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../app/App.js';
 import { FakeApi, TS } from '../__fixtures__/fake-api.js';
-import { renderApp } from '../__fixtures__/render.js';
+import { renderApp, renderWith, type Rendered } from '../__fixtures__/render.js';
+import { NoticeAnnouncer, REPORT_NOTICE_MS } from '../components/ui/index.js';
 
 function event(id: string, type = 'chosen') {
   return {
@@ -28,6 +30,48 @@ async function refreshEvents(user: ReturnType<typeof userEvent.setup>) {
 async function checkForNewEvents() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2_000);
+  });
+}
+
+/**
+ * renderApp mounts no NoticeAnnouncer, which the app's entry provides: mount the one shared
+ * announcer after the app, as that entry does.
+ */
+function renderAnnounced(path: string, api: FakeApi): Rendered {
+  return renderWith(
+    <>
+      <App />
+      <NoticeAnnouncer />
+    </>,
+    path,
+    api,
+  );
+}
+
+/** The words in one of the shared announcer's channels that begin with `start`. */
+function said(channel: 'polite' | 'assertive', start: string): Element[] {
+  const region = document.querySelector(
+    `[data-notice-announcer] [data-notice-channel="${channel}"]`,
+  );
+  if (!region) throw new Error('No notice announcer is mounted.');
+  return Array.from(region.children).filter((node) => (node.textContent ?? '').startsWith(start));
+}
+
+function rowIds() {
+  return screen.getAllByTestId(/^payload-/).map((node) => node.getAttribute('data-testid'));
+}
+
+/** Wait on real time until every query and mutation has settled, as the cache itself reports. */
+async function settled(view: Rendered) {
+  do {
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+  } while (view.queryClient.isFetching() > 0 || view.queryClient.isMutating() > 0);
+}
+
+/** Let time pass on the faked clock that a report's time reads. */
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
   });
 }
 
@@ -150,5 +194,92 @@ describe('Events manual refresh (#240)', () => {
     expect(await screen.findByTestId('payload-new-arrival')).toBeInTheDocument();
     view.unmount();
     view.queryClient.clear();
+  });
+
+  it('clears a successful Refresh report after six active seconds held by focus, changing nothing else', async () => {
+    // A report counts its time by Date: frozen from here, its clock keeps all six seconds.
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const api = new FakeApi();
+    const user = userEvent.setup();
+    api.inbound = [event('loaded')];
+    const view = renderAnnounced('/events', api);
+    try {
+      await screen.findByTestId('payload-loaded');
+      const refresh = screen.getByRole('button', { name: 'Refresh' });
+      await refreshEvents(user);
+      const report = await screen.findByRole('group', { name: 'Showing the newest events.' });
+      expect(report).toHaveAttribute('data-notice', 'report');
+      await waitFor(() => expect(said('polite', 'Showing the newest events.')).toHaveLength(1));
+      await settled(view);
+      const rows = rowIds();
+      const reads = api.callsTo('GET', '/events').length;
+      // Focus on its × holds the report's time while its clock moves onto faked timers.
+      const close = within(report).getByRole('button', { name: 'Dismiss notice' });
+      act(() => close.focus());
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      advance(10 * REPORT_NOTICE_MS);
+      expect(report).toBeInTheDocument();
+      // Focus placed deliberately outside releases it, and stays where it was placed.
+      const elsewhere = screen.getByRole('link', { name: 'Runs' });
+      act(() => elsewhere.focus());
+      advance(REPORT_NOTICE_MS - 1);
+      expect(report).toBeInTheDocument();
+      advance(1);
+      expect(report).not.toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Showing the newest events.' })).toBeNull();
+      expect(said('polite', 'Showing the newest events.')).toHaveLength(0);
+      expect(screen.queryByText(/dismissed/i)).toBeNull();
+      expect(elsewhere).toHaveFocus();
+      // Expiry is presentation only: no request, and the same snapshot, location and Refresh.
+      await act(() => Promise.resolve());
+      expect(api.callsTo('GET', '/events')).toHaveLength(reads);
+      expect(rowIds()).toEqual(rows);
+      expect(screen.getByTestId('location')).toHaveTextContent('/events');
+      expect(refresh).toHaveAttribute('aria-busy', 'false');
+    } finally {
+      view.unmount();
+      view.queryClient.clear();
+    }
+  });
+
+  it('gives each explicit Refresh its own report, said again with the same words after its × closed one', async () => {
+    const api = new FakeApi();
+    const user = userEvent.setup();
+    api.inbound = [event('loaded')];
+    const view = renderAnnounced('/events', api);
+    try {
+      await screen.findByTestId('payload-loaded');
+      const refresh = screen.getByRole('button', { name: 'Refresh' });
+      await refreshEvents(user);
+      const first = await screen.findByRole('group', { name: 'Showing the newest events.' });
+      await waitFor(() => expect(said('polite', 'Showing the newest events.')).toHaveLength(1));
+      const firstWords = said('polite', 'Showing the newest events.')[0];
+      expect(said('assertive', 'Showing the newest events.')).toHaveLength(0);
+      await settled(view);
+      const rows = rowIds();
+      const reads = api.callsTo('GET', '/events').length;
+      // Its × removes only it: nothing replaces its words, nothing more is said or read, and
+      // the keyboard is given back to Refresh rather than moved on past the notice.
+      await user.click(within(first).getByRole('button', { name: 'Dismiss notice' }));
+      expect(first).not.toBeInTheDocument();
+      expect(screen.queryByText(/dismissed/i)).toBeNull();
+      expect(said('polite', 'Showing the newest events.')).toHaveLength(0);
+      expect(refresh).toHaveFocus();
+      await settled(view);
+      expect(api.callsTo('GET', '/events')).toHaveLength(reads);
+      expect(rowIds()).toEqual(rows);
+      // The same words from a later explicit Refresh are a new notice, shown and said again.
+      await refreshEvents(user);
+      const second = await screen.findByRole('group', { name: 'Showing the newest events.' });
+      expect(second).not.toBe(first);
+      expect(second).toBeVisible();
+      await waitFor(() => expect(said('polite', 'Showing the newest events.')).toHaveLength(1));
+      expect(said('polite', 'Showing the newest events.')[0]).not.toBe(firstWords);
+    } finally {
+      view.unmount();
+      view.queryClient.clear();
+    }
   });
 });

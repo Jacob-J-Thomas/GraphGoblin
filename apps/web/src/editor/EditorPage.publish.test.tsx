@@ -1,10 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { getCode, setCode } from '../__fixtures__/codemirror.js';
 import { FakeApi, problem } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { loadLocalDraft, saveLocalDraft } from '../drafts/local-drafts.js';
 import { newLoopDefinition } from './model.js';
 import { useEditorStore } from './store.js';
@@ -41,9 +42,30 @@ const PUBLISH_FEEDBACK =
 /** A failed check before a retry, as the notice states it in full (#237 review F2). */
 const CHECK_FAILED =
   'Checking the server before publishing again failed: The GraphGoblin API cannot be reached. This Publish sent no request, and the outcome of the earlier Publish request is still not known. Publish again checks the server first.';
+/** A request with no answer whose check failed too: its outcome is still unknown. */
+const CHECK_FAILED_TOO =
+  /Checking the server failed too: .* Publish again checks the server first\./;
+/** A request lost before admission, as the check after it found: a retry is offered. */
+const RETRY_OFFERED = /is not its current published version\. Publish again to retry\./;
+/** The title of each Publish outcome the server has not confirmed. */
+const NOT_CONFIRMED = 'Publish not confirmed';
+/** The durable guidance while an earlier request's outcome is unknown, version 1 read last. */
+const UNRESOLVED_V1 =
+  'An earlier Publish request still has no confirmed outcome. Publishing again checks the server before sending another request. The latest loop read shows version 1; it does not establish the earlier request’s outcome.';
 const RECOVER = 'Choose Reload server draft or Overwrite with this copy before publishing again.';
 const posts = (api: FakeApi, loopId: string) => api.callsTo('POST', `/loops/${loopId}/publish`);
 const puts = (api: FakeApi, loopId: string) => api.callsTo('PUT', `/loops/${loopId}/draft`);
+/** The loop's detail reads, draft saves and Publish requests from call `from` on, in order. */
+const loopTraffic = (api: FakeApi, loopId: string, from: number) =>
+  api.calls
+    .slice(from)
+    .filter(
+      (call) =>
+        (call.method === 'GET' && call.path === `/loops/${loopId}`) ||
+        (call.method === 'PUT' && call.path === `/loops/${loopId}/draft`) ||
+        (call.method === 'POST' && call.path === `/loops/${loopId}/publish`),
+    )
+    .map((call) => call.method);
 type Version = { id: string; version: number; definition: { description?: string } };
 async function read(api: FakeApi, path: string) {
   const response = await api.builtIn({
@@ -61,6 +83,39 @@ async function detail(api: FakeApi, loopId: string) {
 /** An immutable version, read by its ID. */
 async function version(api: FakeApi, loopId: string, versionId: string) {
   return (await read(api, `/loops/${loopId}/versions/${versionId}`)) as Version;
+}
+
+/** The durable Publish status (#627): a disclosure apart from the notice that may repeat it. */
+const publishStatus = () => screen.getByText('Publish status and recovery').closest('details')!;
+
+/**
+ * A Publish outcome still to check (#237, #626): the shared warning its title names, saying
+ * `text`, and the durable status disclosure saying the same, which closing the warning leaves.
+ */
+async function outcomeToCheck(title: string, text: string | RegExp): Promise<HTMLElement> {
+  const notice = await waitFor(() => {
+    const group = screen.getByRole('group', { name: title });
+    expect(within(group).getByText(text)).toBeInTheDocument();
+    return group;
+  });
+  // A warning stays until its × closes it; unlike a report, it never clears itself.
+  expect(notice).toHaveAttribute('data-notice', 'warning');
+  expect(within(publishStatus()).getByText(text)).toBeInTheDocument();
+  return notice;
+}
+
+/** An untitled shared notice, such as a plain report, found by exactly what it says. */
+function noticeSaying(text: string): HTMLElement {
+  const notice = screen.getByText(text).closest('[data-notice]');
+  if (!(notice instanceof HTMLElement)) throw new Error(`No shared notice says: ${text}`);
+  return notice;
+}
+
+/** Close a shared notice with its ×: it goes, and no other words take its place. */
+async function closeNotice(user: ReturnType<typeof userEvent.setup>, notice: HTMLElement) {
+  await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+  expect(notice).not.toBeInTheDocument();
+  expect(screen.queryByText(/dismissed/i)).toBeNull();
 }
 
 describe('Publish (#237)', () => {
@@ -83,19 +138,22 @@ describe('Publish (#237)', () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(puts(api, loop.id)).toHaveLength(1);
     reply.release();
-    expect(
-      await screen.findByText(
-        'Published version 1. It holds the draft saved for this publish, without the changes made after that.',
-      ),
-    ).toBeInTheDocument();
+    const released =
+      'Published version 1. It holds the draft saved for this publish, without the changes made after that.';
+    expect(await screen.findByText(released)).toBeInTheDocument();
     await waitFor(() => expect(puts(api, loop.id)).toHaveLength(2), SAVE_WAIT);
     const after = await detail(api, loop.id);
     expect(after.current).toMatchObject({ id: v1.id, definition: { description: 'A1' } });
     expect(after.draft?.definition.description).toBe('A2');
     await waitFor(() => expect(screen.getByText('published v1')).toBeInTheDocument());
-    // The notice stays until dismissed: the reply never relabels A2.
-    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    // The notice keeps its words once A2 is saved: the reply never relabels A2. Its × removes
+    // that notice alone; the release and the queued save stand.
+    const report = noticeSaying(released);
+    await closeNotice(user, report);
     expect(screen.queryByText(/Published version 1/)).toBeNull();
+    expect(screen.getByText('published v1')).toBeInTheDocument();
+    expect(posts(api, loop.id)).toHaveLength(1);
+    expect(puts(api, loop.id)).toHaveLength(2);
   });
 
   it('shows nothing in a newer load of the editor, though its caches refresh', async () => {
@@ -155,12 +213,9 @@ describe('Publish (#237)', () => {
     await waitFor(() => expect(posts(api, loop.id)).toHaveLength(1));
     api.saveDraftElsewhere(loop.id, { ...newLoopDefinition('mine'), description: 'B' });
     admission.release();
-    expect(await screen.findByText('A different draft was published')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Version 1 holds a different stored draft from the draft saved for this publish. It does not hold the editor’s current draft.',
-      ),
-    ).toBeInTheDocument();
+    const different =
+      'Version 1 holds a different stored draft from the draft saved for this publish. It does not hold the editor’s current draft.';
+    const notice = await outcomeToCheck('A different draft was published', different);
     // The same draft row and number as this editor's save, holding different content.
     expect((await detail(api, loop.id)).current).toMatchObject({
       id: saved.id,
@@ -178,6 +233,19 @@ describe('Publish (#237)', () => {
       }),
     );
     expect(useEditorStore.getState().definition?.description).toBe('A1');
+
+    // Closing the warning removes that presentation only: the status keeps the outcome, and the
+    // decision keeps both of its choices. Closing sends, saves and resets nothing.
+    const sent = { posts: posts(api, loop.id).length, puts: puts(api, loop.id).length };
+    await closeNotice(user, notice);
+    expect(within(publishStatus()).getByText(different)).toBeInTheDocument();
+    const decision = screen.getByRole('group', { name: 'The draft changed on the server' });
+    for (const choice of ['Reload server draft', 'Overwrite with this copy'])
+      expect(within(decision).getByRole('button', { name: choice })).toBeEnabled();
+    expect(within(decision).queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
+    expect(posts(api, loop.id)).toHaveLength(sent.posts);
+    expect(puts(api, loop.id)).toHaveLength(sent.puts);
+    expect(screen.getByTestId('save-state')).toHaveTextContent('Draft changed elsewhere');
   });
 
   it('separates nothing to publish from a competing publication of another draft', async () => {
@@ -194,12 +262,10 @@ describe('Publish (#237)', () => {
     api.saveDraftElsewhere(loop.id, { ...newLoopDefinition('mine'), description: 'B' });
     api.publishElsewhere(loop.id);
     admission.release();
-    expect(await screen.findByText('Nothing was published')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'The server had no draft to publish. Its current version, version 1, holds a different stored draft from the draft saved for this publish.',
-      ),
-    ).toBeInTheDocument();
+    await outcomeToCheck(
+      'Nothing was published',
+      'The server had no draft to publish. Its current version, version 1, holds a different stored draft from the draft saved for this publish.',
+    );
     expect(screen.getByText('The draft changed on the server')).toBeInTheDocument();
   });
 
@@ -229,16 +295,19 @@ describe('Publish (#237)', () => {
     });
     const { loop } = await savedEditor(api);
     await user.click(publishButton());
-    expect(await screen.findByText('Publish not confirmed')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'The GraphGoblin API cannot be reached. A check of the server found that version 1, its current published version, holds the draft saved for this publish.',
-      ),
-    ).toBeInTheDocument();
+    const found =
+      'The GraphGoblin API cannot be reached. A check of the server found that version 1, its current published version, holds the draft saved for this publish.';
+    const notice = await outcomeToCheck(NOT_CONFIRMED, found);
     expect(screen.queryByText('Publish failed')).toBeNull();
     expect(useEditorStore.getState().conflict).toBeUndefined();
     // Nothing is resubmitted on its own.
     expect(posts(api, loop.id)).toHaveLength(1);
+    // Closing the warning claims and sends nothing more: the status keeps the version it found.
+    await closeNotice(user, notice);
+    expect(within(publishStatus()).getByText(found)).toBeInTheDocument();
+    expect(screen.queryByText(/^Published version/)).toBeNull();
+    expect(posts(api, loop.id)).toHaveLength(1);
+    expect(useEditorStore.getState().conflict).toBeUndefined();
   });
 
   it('offers a retry when the check finds the draft unpublished (a request lost before admission)', async () => {
@@ -251,9 +320,7 @@ describe('Publish (#237)', () => {
     });
     const { loop } = await savedEditor(api);
     await user.click(publishButton());
-    expect(
-      await screen.findByText(/is not its current published version\. Publish again to retry\./),
-    ).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, RETRY_OFFERED);
     expect(useEditorStore.getState().conflict).toBeUndefined();
     lose = false;
     await user.click(publishButton());
@@ -270,11 +337,10 @@ describe('Publish (#237)', () => {
     });
     await savedEditor(api);
     await user.click(publishButton());
-    expect(
-      await screen.findByText(
-        /^the gateway is restarting \(UNAVAILABLE\) A check of the server found that version 1/,
-      ),
-    ).toBeInTheDocument();
+    await outcomeToCheck(
+      NOT_CONFIRMED,
+      /^the gateway is restarting \(UNAVAILABLE\) A check of the server found that version 1/,
+    );
   });
 
   it('never sends another request blind after an unknown outcome whose check failed', async () => {
@@ -292,13 +358,9 @@ describe('Publish (#237)', () => {
     const { loop } = await savedEditor(api);
     reachable = false;
     await user.click(publishButton());
-    expect(
-      await screen.findByText(
-        /Checking the server failed too: .* Publish again checks the server first\./,
-      ),
-    ).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED_TOO);
     await user.click(publishButton());
-    expect(await screen.findByText(CHECK_FAILED)).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED);
     expect(posts(api, loop.id)).toHaveLength(1);
     reachable = true;
     await user.click(publishButton());
@@ -404,13 +466,13 @@ describe('Publish (#237)', () => {
     api.saveDraftElsewhere(loop.id, { ...newLoopDefinition('mine'), description: 'B' });
     api.publishElsewhere(loop.id);
     reply.release();
-    expect(
-      await screen.findByText('Published version 1. Version 2 has been published since.'),
-    ).toBeInTheDocument();
+    const since = 'Published version 1. Version 2 has been published since.';
+    expect(await screen.findByText(since)).toBeInTheDocument();
     expect(screen.getByText('published v2')).toBeInTheDocument();
-    // The notice carries no run link: the toolbar's opens the loop's current Runs flow.
-    const notice = screen.getByText(/Published version 1/).closest('[role=status]')!;
-    expect(within(notice as HTMLElement).queryByRole('link')).toBeNull();
+    // The report carries no run link: the toolbar's opens the loop's current Runs flow.
+    const notice = noticeSaying(since);
+    expect(notice).toHaveAttribute('data-notice', 'report');
+    expect(within(notice).queryByRole('link')).toBeNull();
   });
 
   /**
@@ -480,12 +542,10 @@ describe('Publish (#237)', () => {
     await waitFor(async () => expect((await detail(api, loop.id)).current?.version).toBe(1));
     const v1 = (await detail(api, loop.id)).current!;
     await laterVersionHoldsTheEdit(api, loop.id, reply.release);
-    expect(await screen.findByText('A different draft was published')).toBeInTheDocument();
-    expect(
-      await screen.findByText(
-        'Version 1 holds a different stored draft from the draft saved for this publish. It does not hold the editor’s current draft. Version 2 has been published since.',
-      ),
-    ).toBeInTheDocument();
+    await outcomeToCheck(
+      'A different draft was published',
+      'Version 1 holds a different stored draft from the draft saved for this publish. It does not hold the editor’s current draft. Version 2 has been published since.',
+    );
     expect(await version(api, loop.id, v1.id)).toMatchObject({
       version: 1,
       definition: { description: 'B' },
@@ -547,11 +607,7 @@ async function unconfirmedPublish(api: FakeApi) {
   );
   const user = userEvent.setup();
   await user.click(publishButton());
-  expect(
-    await screen.findByText(
-      /Checking the server failed too: .* Publish again checks the server first\./,
-    ),
-  ).toBeInTheDocument();
+  await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED_TOO);
   const before = await detail(api, loop.id);
   expect(before.current?.version).toBe(1);
   expect(before.draft?.definition.description).toBe('A1');
@@ -688,15 +744,25 @@ describe('Publish after an unknown outcome, when the server holds another draft 
 
   it('sends nothing when the check before a retry finds another draft, and keeps both copies', async () => {
     const api = new FakeApi();
-    const { user, loop, v1 } = await unconfirmedPublish(api);
+    const { user, loop, v1, queryClient } = await unconfirmedPublish(api);
     const copies = await otherDraft(api, loop.id);
     await user.click(publishButton());
-    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
-    expect(screen.getByText('Nothing was published')).toBeInTheDocument();
+    const notice = await outcomeToCheck('Nothing was published', CHANGED);
     expect(posts(api, loop.id)).toHaveLength(1);
     // The existing explicit recovery: nothing is resubmitted on its own.
     expect(screen.getByText('The draft changed on the server')).toBeInTheDocument();
     expect(screen.getByTestId('save-state')).toHaveTextContent('Draft changed elsewhere');
+    await bothKept(api, loop.id, v1, copies);
+    // Closing that warning removes it alone: the status keeps the recovery it names, the decision
+    // keeps both choices, and nothing is read, saved or sent.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const before = api.calls.length;
+    await closeNotice(user, notice);
+    expect(within(publishStatus()).getByText(CHANGED)).toBeInTheDocument();
+    const decision = screen.getByRole('group', { name: 'The draft changed on the server' });
+    for (const choice of ['Reload server draft', 'Overwrite with this copy'])
+      expect(within(decision).getByRole('button', { name: choice })).toBeEnabled();
+    expect(loopTraffic(api, loop.id, before)).toEqual([]);
     await bothKept(api, loop.id, v1, copies);
     await user.click(publishButton());
     expect(await screen.findByText(CONFLICT_REFUSAL)).toBeInTheDocument();
@@ -717,7 +783,7 @@ describe('Publish after an unknown outcome, when the server holds another draft 
       }),
     );
     hold.release();
-    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    await outcomeToCheck('Nothing was published', CHANGED);
     expect(screen.getByText('The draft changed on the server')).toBeInTheDocument();
     expect(posts(api, loop.id)).toHaveLength(1);
     expect(useEditorStore.getState().fieldErrors['variables']?.['variables']?.text).toBe('{');
@@ -758,12 +824,10 @@ describe('Publish after an unknown outcome, when the server holds another draft 
       throw new TypeError('Failed to fetch');
     });
     await user.click(publishButton());
-    expect(await screen.findByText('Publish not confirmed')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        `The GraphGoblin API cannot be reached. A check of the server found that the draft saved for this publish is not its current published version, and that the server holds a different draft from it. ${RECOVER}`,
-      ),
-    ).toBeInTheDocument();
+    await outcomeToCheck(
+      NOT_CONFIRMED,
+      `The GraphGoblin API cannot be reached. A check of the server found that the draft saved for this publish is not its current published version, and that the server holds a different draft from it. ${RECOVER}`,
+    );
     expect(screen.getByText('The draft changed on the server')).toBeInTheDocument();
     const after = await detail(api, loop.id);
     expect(after.current).toBeUndefined();
@@ -829,11 +893,7 @@ async function committedButUnconfirmed(api: FakeApi) {
     throw new TypeError('Failed to fetch');
   });
   await editor.user.click(publishButton());
-  expect(
-    await screen.findByText(
-      /Checking the server failed too: .* Publish again checks the server first\./,
-    ),
-  ).toBeInTheDocument();
+  await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED_TOO);
   const committed = await detail(api, editor.loop.id);
   expect(committed.current).toMatchObject({ version: 1, definition: { description: 'A1' } });
   expect(committed.draft).toBeUndefined();
@@ -856,18 +916,6 @@ async function holdVariables(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('button', { name: 'Discard the unparsed text' });
   return valid;
 }
-
-/** The loop's detail reads, draft saves and Publish requests from call `from` on, in order. */
-const loopTraffic = (api: FakeApi, loopId: string, from: number) =>
-  api.calls
-    .slice(from)
-    .filter(
-      (call) =>
-        (call.method === 'GET' && call.path === `/loops/${loopId}`) ||
-        (call.method === 'PUT' && call.path === `/loops/${loopId}/draft`) ||
-        (call.method === 'POST' && call.path === `/loops/${loopId}/publish`),
-    )
-    .map((call) => call.method);
 
 /** Publish with that text held: refused in this editor, with nothing sent for the loop. */
 async function refusedPublish(
@@ -898,6 +946,15 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
     await refusedPublish(user, api, loop.id, queryClient);
     // The refusal is the latest attempt's feedback; the earlier notice is replaced.
     expect(screen.queryByText('Publish not confirmed')).toBeNull();
+    // An error stays until its × closes it (#627). Closing removes that notice alone: the
+    // unresolved request's guidance, with the version last read, stays, and nothing is sent.
+    const refusal = screen.getByRole('group', { name: 'Publish failed' });
+    expect(refusal).toHaveAttribute('data-notice', 'error');
+    const closing = api.calls.length;
+    await closeNotice(user, refusal);
+    expect(screen.queryByText(HELD_REFUSAL)).toBeNull();
+    expect(screen.getByText(UNRESOLVED_V1)).toBeInTheDocument();
+    expect(loopTraffic(api, loop.id, closing)).toEqual([]);
     await discardVariables(user, valid);
     expect(puts(api, loop.id)).toHaveLength(1);
 
@@ -913,6 +970,9 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
     expect(after.current).toEqual(v1);
     expect(after.draft).toBeUndefined();
     expect(screen.queryByText('Publish failed')).toBeNull();
+    expect(
+      screen.queryByText(/An earlier Publish request still has no confirmed outcome/),
+    ).toBeNull();
     expect(useEditorStore.getState().conflict).toBeUndefined();
   });
 
@@ -927,7 +987,7 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     reads.fail = 1;
     await user.click(publishButton());
-    expect(await screen.findByText(CHECK_FAILED)).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED);
     expect(posts(api, loop.id)).toHaveLength(1);
 
     valid = await holdVariables(user);
@@ -967,7 +1027,7 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
     await user.click(publishButton());
     // The whole notice: it is about the earlier request (for A1), whose outcome is still unknown,
     // and says this click sent nothing; it does not present this click's saved A3 as that request's.
-    expect(await screen.findByText(CHECK_FAILED)).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED);
     expect(screen.queryByText(/the draft saved for this publish/)).toBeNull();
     expect(posts(api, loop.id)).toHaveLength(1);
     const pending = await detail(api, loop.id);
@@ -1017,7 +1077,7 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     reads.fail = 1;
     await user.click(publishButton());
-    expect(await screen.findByText(CHECK_FAILED)).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED);
     expect(posts(api, loop.id)).toHaveLength(1);
     expect((await detail(api, loop.id)).draft?.definition.description).toBe('A2');
   });
@@ -1056,9 +1116,7 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
       throw new TypeError('Failed to fetch');
     });
     await user.click(publishButton());
-    expect(
-      await screen.findByText(/is not its current published version\. Publish again to retry\./),
-    ).toBeInTheDocument();
+    await outcomeToCheck(NOT_CONFIRMED, RETRY_OFFERED);
     const valid = await holdVariables(user);
     await refusedPublish(user, api, loop.id, queryClient);
     await discardVariables(user, valid);
@@ -1102,6 +1160,48 @@ describe('Publish after an unknown outcome and a refusal that sent nothing (#237
       version: 2,
       definition: { description: 'B' },
     });
+  });
+});
+
+describe('Publish notices (#626)', () => {
+  it('announces each attempt once, closes its warning alone, and shows a new attempt afresh', async () => {
+    // The app's one shared announcer, as its entry mounts it: renderApp alone mounts none.
+    const { container: announcer } = render(<NoticeAnnouncer />);
+    const api = new FakeApi();
+    const { user, loop, reads, queryClient } = await committedButUnconfirmed(api);
+    const spoken = `${NOT_CONFIRMED}. ${CHECK_FAILED}`;
+
+    reads.fail = 1;
+    await user.click(publishButton());
+    const notice = await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED);
+    // Its title and words are announced once, through the shared announcer, and not again when
+    // the same outcome renders again.
+    const announced = await within(announcer).findByText(spoken);
+    expect(screen.getByText(spoken)).toBe(announced);
+    await act(() => Promise.resolve(useEditorStore.getState().select('start')));
+    expect(screen.getByText(spoken)).toBe(announced);
+
+    // Closing the warning withdraws it silently and changes nothing else: the status keeps the
+    // outcome and its guidance, it stays closed, and nothing is read, saved or sent.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const before = api.calls.length;
+    await closeNotice(user, notice);
+    expect(screen.queryByText(spoken)).toBeNull();
+    expect(within(publishStatus()).getByText(CHECK_FAILED)).toBeInTheDocument();
+    await act(() => Promise.resolve(useEditorStore.getState().select('done')));
+    expect(screen.queryByRole('group', { name: NOT_CONFIRMED })).toBeNull();
+    expect(publishButton()).toHaveTextContent(/^Publish$/);
+    expect(loopTraffic(api, loop.id, before)).toEqual([]);
+
+    // A new deliberate Publish in the same words is a new outcome, shown and announced afresh;
+    // it still reads the server first and sends nothing.
+    reads.fail = 1;
+    await user.click(publishButton());
+    await outcomeToCheck(NOT_CONFIRMED, CHECK_FAILED);
+    const again = await within(announcer).findByText(spoken);
+    expect(again).not.toBe(announced);
+    expect(screen.getByText(spoken)).toBe(again);
+    expect(posts(api, loop.id)).toHaveLength(1);
   });
 });
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useApi } from '../api/context.js';
@@ -48,6 +48,27 @@ describe('bootstrap', () => {
     const second = bootstrap(container, { registerServiceWorker: false, basename: '/app' });
     expect(registerPwa).toHaveBeenCalledTimes(1);
     act(() => second.unmount());
+    container.remove();
+    fetchSpy.mockRestore();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('mounts the one shared notice announcer beside the app (#626)', async () => {
+    window.history.pushState({}, '', '/app/nowhere');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root!: Root;
+    act(() => {
+      root = bootstrap(container, { registerServiceWorker: false });
+    });
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    const announcers = container.querySelectorAll('[data-notice-announcer]');
+    expect(announcers).toHaveLength(1);
+    expect(announcers[0]?.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+    expect(announcers[0]?.querySelectorAll('[aria-live="assertive"]')).toHaveLength(1);
+    act(() => root.unmount());
+    expect(container.querySelector('[data-notice-announcer]')).toBeNull();
     container.remove();
     fetchSpy.mockRestore();
     window.history.pushState({}, '', '/');
@@ -168,10 +189,29 @@ describe('bootstrap', () => {
         });
         fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
         if (controlled) {
-          expect(
-            await screen.findByText('The app is updating. Try sending again in a moment.'),
-          ).toBeVisible();
+          const updating = 'The app is updating. Try sending again in a moment.';
+          // The send is refused in the composer's own named error notice, in exactly these words.
+          // The shared announcer holds the same words for assistive technology (below), so the
+          // notice is found by its name rather than by its text alone (#626).
+          const notice = await screen.findByRole('group', { name: 'Voice needs attention' });
+          expect(notice).toHaveAttribute('data-notice', 'error');
+          expect(notice).toBeVisible();
+          expect(within(notice).getByText(updating)).toBeVisible();
           expect(chat.client.send).not.toHaveBeenCalled();
+          // Its words reach assistive technology once, through the one announcer bootstrap
+          // mounts, on the assertive channel that carries an error notice's words.
+          const announcers = container.querySelectorAll<HTMLElement>('[data-notice-announcer]');
+          expect(announcers).toHaveLength(1);
+          const channel = (politeness: 'polite' | 'assertive') =>
+            announcers[0]?.querySelector<HTMLElement>(`[data-notice-channel="${politeness}"]`);
+          const assertive = channel('assertive');
+          const polite = channel('polite');
+          if (!assertive || !polite) throw new Error('The shared announcer has no channels.');
+          await waitFor(() => {
+            expect(assertive).toHaveAttribute('aria-live', 'assertive');
+            expect(within(assertive).getByText(updating)).toBeInTheDocument();
+          });
+          expect(within(polite).queryByText(updating)).toBeNull();
         } else {
           expect(await screen.findByText(turn.response!.reply)).toBeVisible();
           expect(chat.client.send).toHaveBeenCalledExactlyOnceWith(

@@ -3,15 +3,14 @@ import { ApiKeyPanel } from '../api/ApiKeyPanel.js';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
 import {
   AppShell,
+  ConnectionNoticeProvider,
   Page,
   PageHeader,
-  useConnectionBannerClaimed,
   type NavItem,
 } from '../components/layout/index.js';
 import { buttonStyles, Card } from '../components/ui/index.js';
 import { EditorPage } from '../editor/EditorPage.js';
 import { EventsPage } from '../events/EventsPage.js';
-import { useConnectionStatus } from '../lib/online.js';
 import { LoopsPage } from '../loops/LoopsPage.js';
 import { UpdateToast } from '../pwa/UpdateToast.js';
 import { NewRunPage } from '../runs/new/NewRunPage.js';
@@ -32,17 +31,9 @@ const NAV: readonly NavItem[] = [
 ];
 
 function Layout() {
-  const connection = useConnectionStatus();
-  // A loaded editor shows the one connection banner under its own toolbar, so Undo and Redo do
-  // not move when it appears; every other screen and state keeps the shell's (#208).
-  const bannerClaimed = useConnectionBannerClaimed();
   const location = useLocation();
   return (
-    <AppShell
-      nav={NAV}
-      offline={!bannerClaimed && connection === 'offline'}
-      apiUnreachable={!bannerClaimed && connection === 'api-unreachable'}
-    >
+    <AppShell nav={NAV}>
       <ApiKeyPanel />
       <ShutdownNotice />
       <StorageNotice />
@@ -82,20 +73,22 @@ function EditorRoute() {
 
 export function App() {
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<Navigate to="/chat" replace />} />
-        <Route path="chat" element={<ChatPage />} />
-        <Route path="chat/devices" element={<ChatDevicesPage />} />
-        <Route path="loops" element={<LoopsPage />} />
-        <Route path="loops/:loopId/edit" element={<EditorRoute />} />
-        <Route path="runs" element={<RunsPage />} />
-        <Route path="runs/new" element={<NewRunPage />} />
-        <Route path="runs/:runId" element={<RunInspectorPage />} />
-        <Route path="events" element={<EventsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+    <ConnectionNoticeProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Navigate to="/chat" replace />} />
+          <Route path="chat" element={<ChatPage />} />
+          <Route path="chat/devices" element={<ChatDevicesPage />} />
+          <Route path="loops" element={<LoopsPage />} />
+          <Route path="loops/:loopId/edit" element={<EditorRoute />} />
+          <Route path="runs" element={<RunsPage />} />
+          <Route path="runs/new" element={<NewRunPage />} />
+          <Route path="runs/:runId" element={<RunInspectorPage />} />
+          <Route path="events" element={<EventsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </ConnectionNoticeProvider>
   );
 }

@@ -28,7 +28,12 @@ import {
   type ClassifierFormField,
   type ClassifierFormValues,
 } from '../classifier-form.js';
-import { MutationError, SecretsLink, type MutationMessages } from '../shared.js';
+import {
+  MutationError,
+  SecretsLink,
+  useMutationOccurrence,
+  type MutationMessages,
+} from '../shared.js';
 
 /** Refusals of the classifier routes, as plain sentences (PUT, PATCH, and DELETE). */
 export function classifierMessages(error: unknown): MutationMessages {
@@ -83,7 +88,9 @@ export function ClassifierModelForm({
   const errors: ClassifierFormErrors = submitted
     ? validateClassifier(values, { existingIds, isNew })
     : {};
+  const saveOccurrence = useMutationOccurrence();
   const save = useMutation({
+    onMutate: saveOccurrence.begin,
     // Adding never replaces: `create` sends If-None-Match: *, refused when the id exists. An edit
     // replaces the entry it was opened for, whatever the id field holds.
     mutationFn: () =>
@@ -332,7 +339,11 @@ export function ClassifierModelForm({
         <Button size="sm" variant="ghost" onClick={() => onDone()}>
           Cancel
         </Button>
-        <MutationError error={save.error} messages={classifierMessages(save.error)} announce />
+        <MutationError
+          error={save.error}
+          occurrence={saveOccurrence.occurrence}
+          messages={classifierMessages(save.error)}
+        />
         {waiting ? (
           <HelpText tone="bad" role="alert">
             The classifier list has not loaded yet, so a new id cannot be checked. Save once it has

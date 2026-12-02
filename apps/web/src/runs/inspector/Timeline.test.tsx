@@ -5,7 +5,9 @@ import { expect, it, vi } from 'vitest';
 import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import { event } from '../../__fixtures__/fake-api.js';
+import { NoticeAnnouncer } from '../../components/ui/index.js';
 import { timelineEvents, useRunEventStore } from '../event-store.js';
+import type { StreamStatus } from '../useRunEvents.js';
 import { Timeline, TIMELINE_ROWS } from './Timeline.js';
 const events = Array.from({ length: 512 }, (_, i) =>
   event('run', i + 1, 'run.started', { attempt: 1 }),
@@ -424,4 +426,193 @@ it('ignores controls that cannot act, keeping them focusable (#186 QA)', async (
   await user.click(screen.getByRole('button', { name: 'Go to event' }));
   await user.type(screen.getByRole('spinbutton', { name: 'Event sequence' }), '{Enter}');
   expect(select).not.toHaveBeenCalled();
+});
+
+/** One channel of the shared notice announcer: what a screen reader is told about notices. */
+function spoken(politeness: 'polite' | 'assertive'): HTMLElement {
+  const channel = document.querySelector<HTMLElement>(
+    `[data-notice-announcer] [data-notice-channel="${politeness}"]`,
+  );
+  if (!channel) throw new Error('No notice announcer is mounted.');
+  return channel;
+}
+
+it('shows a stream error as an optional notice that closes silently and keeps the stream state (#626)', async () => {
+  const user = userEvent.setup();
+  const callbacks = {
+    onSelect: vi.fn(),
+    onOlder: vi.fn(),
+    onNewer: vi.fn(),
+    onLive: vi.fn(),
+    onPause: vi.fn(),
+  };
+  const view = (status: StreamStatus, error: string | undefined, count = 100) => (
+    <>
+      <Timeline
+        {...callbacks}
+        events={events.slice(0, count)}
+        status={status}
+        error={error}
+        selected={50}
+        following={false}
+        hasOlder
+        hasNewer
+      />
+      <NoticeAnnouncer />
+    </>
+  );
+  const behind = 'The reader fell behind; reconnecting from the last received event.';
+  const paused = 'Following paused. Showing events 21–100 of the retained window.';
+  const { rerender } = render(view('error', behind));
+  const notice = screen.getByRole('group', { name: 'Event stream error' });
+  expect(notice).toHaveAttribute('data-notice', 'error');
+  expect(notice).toHaveTextContent(behind);
+  // The visible group is no live region: its words go through the one shared announcer.
+  expect(notice.closest('[aria-live], [role="alert"], [role="status"]')).toBeNull();
+  expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+  expect(spoken('assertive')).toHaveTextContent(behind);
+  expect(screen.getByText(paused)).toBeInTheDocument();
+
+  await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+  expect(screen.queryByRole('group', { name: 'Event stream error' })).toBeNull();
+  expect(screen.queryByText(behind)).toBeNull();
+  expect(spoken('assertive')).toBeEmptyDOMElement();
+  expect(spoken('polite')).toBeEmptyDOMElement();
+  // Closing retries, follows, pages, pauses and selects nothing. The status, the selection and the
+  // reader's place stay, and focus moves on to the paging controls.
+  for (const callback of Object.values(callbacks)) expect(callback).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Load older' })).toHaveFocus();
+  expect(
+    screen.getByRole('heading', { name: 'Timeline (100 events, stream error)' }),
+  ).toBeInTheDocument();
+  const list = screen.getByRole('list', { name: 'Timeline' });
+  expect(within(list).getByRole('button', { name: /#\s*50\s*run\.started/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  expect(screen.getByText(paused)).toBeInTheDocument();
+
+  // connect() clears error before the stream opens: that gap is not recovery. Neither are
+  // absent/empty prose while still in error, or appended retained events.
+  rerender(view('connecting', behind, 110));
+  rerender(view('connecting', undefined, 110));
+  expect(screen.queryByRole('group', { name: 'Event stream error' })).toBeNull();
+  expect(spoken('assertive')).toBeEmptyDOMElement();
+  rerender(view('error', undefined, 110));
+  rerender(view('connecting', '', 110));
+  rerender(view('connecting', '   ', 110));
+  rerender(view('error', behind, 110));
+  expect(screen.queryByRole('group', { name: 'Event stream error' })).toBeNull();
+  expect(spoken('assertive')).toBeEmptyDOMElement();
+  // A successful open ends the episode. The SAME error after it is new and is announced again.
+  rerender(view('live', undefined, 110));
+  rerender(view('error', behind, 110));
+  const recovered = screen.getByRole('group', { name: 'Event stream error' });
+  expect(recovered).toHaveTextContent(behind);
+  expect(spoken('assertive')).toHaveTextContent(behind);
+  await user.click(within(recovered).getByRole('button', { name: 'Dismiss notice' }));
+  expect(spoken('assertive')).toBeEmptyDOMElement();
+  // A different error is also a new one. A later recovery permits words heard before.
+  const closed = 'The event stream closed unexpectedly.';
+  rerender(view('error', closed, 110));
+  expect(screen.getByRole('group', { name: 'Event stream error' })).toHaveTextContent(closed);
+  expect(spoken('assertive')).toHaveTextContent(closed);
+  rerender(view('live', undefined, 110));
+  expect(screen.queryByRole('group', { name: 'Event stream error' })).toBeNull();
+  expect(spoken('assertive')).toBeEmptyDOMElement();
+  rerender(view('error', behind, 110));
+  expect(screen.getByRole('group', { name: 'Event stream error' })).toHaveTextContent(behind);
+  expect(spoken('assertive')).toHaveTextContent(behind);
+  expect(screen.getByRole('button', { name: 'Load older' })).toHaveFocus();
+  for (const callback of Object.values(callbacks)) expect(callback).not.toHaveBeenCalled();
+});
+
+it.each(['live', 'finished'] as const)(
+  'keeps dismissal through history loading while %s, then permits a new error after recovery (#626)',
+  async (status) => {
+    const user = userEvent.setup();
+    const select = vi.fn();
+    const words = 'Run history could not be read.';
+    const view = (error: string | undefined, busy = false) => (
+      <>
+        <Timeline
+          events={events.slice(0, 3)}
+          status={status}
+          error={error}
+          busy={busy}
+          selected={undefined}
+          onSelect={select}
+        />
+        <NoticeAnnouncer />
+      </>
+    );
+    const { rerender } = render(view(words));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Event stream error' })).getByRole('button', {
+        name: 'Dismiss notice',
+      }),
+    );
+    // useRunHistory drops its error while a new page is loading; the stream never recovered.
+    rerender(view(undefined, true));
+    rerender(view(words));
+    expect(screen.queryByRole('group', { name: 'Event stream error' })).toBeNull();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    // A settled error-free read ends that episode. A subsequent failure is visible again.
+    rerender(view(undefined));
+    rerender(view(words));
+    expect(screen.getByRole('group', { name: 'Event stream error' })).toHaveTextContent(words);
+    expect(spoken('assertive')).toHaveTextContent(words);
+    expect(select).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['live', 'finished'] as const)(
+  'ends a stream episode on a new %s status even while history is loading (#626)',
+  async (recovery) => {
+    const user = userEvent.setup();
+    const words = 'The event stream closed unexpectedly.';
+    const view = (status: StreamStatus, error: string | undefined) => (
+      <>
+        <Timeline
+          events={[]}
+          status={status}
+          error={error}
+          busy
+          selected={undefined}
+          onSelect={vi.fn()}
+        />
+        <NoticeAnnouncer />
+      </>
+    );
+    const { rerender } = render(view('error', words));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Event stream error' })).getByRole('button', {
+        name: 'Dismiss notice',
+      }),
+    );
+    rerender(view('connecting', undefined));
+    rerender(view(recovery, undefined));
+    rerender(view('error', words));
+    expect(screen.getByRole('group', { name: 'Event stream error' })).toHaveTextContent(words);
+    expect(spoken('assertive')).toHaveTextContent(words);
+  },
+);
+
+it('does not create a blank stream notice, and still shows the first real error (#626)', () => {
+  const view = (error: string | undefined) => (
+    <>
+      <Timeline events={[]} status="error" error={error} selected={undefined} onSelect={vi.fn()} />
+      <NoticeAnnouncer />
+    </>
+  );
+  const { rerender } = render(view(undefined));
+  for (const error of ['', '   ', undefined]) {
+    rerender(view(error));
+    expect(screen.queryByRole('group', { name: 'Event stream error' })).toBeNull();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+  }
+  rerender(view('The event stream closed unexpectedly.'));
+  expect(screen.getByRole('group', { name: 'Event stream error' })).toHaveTextContent(
+    'The event stream closed unexpectedly.',
+  );
 });

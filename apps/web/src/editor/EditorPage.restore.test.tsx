@@ -9,6 +9,7 @@ import {
   formatThreeDraft,
   storeRawDeviceRecord,
 } from '../__fixtures__/device-drafts.js';
+import { REPORT_NOTICE_MS } from '../components/ui/notice.js';
 import * as drafts from '../drafts/local-drafts.js';
 import { newLoopDefinition } from './model.js';
 import { useEditorStore } from './store.js';
@@ -40,6 +41,23 @@ vi.mock('../drafts/local-drafts.js', async (importOriginal) => {
 const BLOCKED = 'This browser holds a device draft this build cannot open';
 const notice = (kind: string, name: string, loopId: string, savedAt: string) =>
   `This browser holds ${kind} of “${name}” (loop ${loopId}), saved ${savedAt}, in format 3. This build opens only format 4 drafts and does not convert older ones. Discarding removes only this copy from this browser; the loop on the server and drafts in other browsers stay as they are.`;
+/** Added for an unsaved or set-aside copy: editing waits for its discard, not its export. */
+const PAUSED =
+  'Editing and autosave stay paused until this unsupported copy is explicitly discarded. Exporting keeps it and does not resume editing.';
+const RESTORED = 'Restored unsaved changes from this device.';
+/** Notice prose as its notice shows it, not as a shared announcer may repeat it (#626). */
+const SHOWN = { selector: '[data-notice] *' };
+
+/** The shared notice (#626) whose title or prose is `text`. */
+function noticeWith(text: string) {
+  return screen.getByText(text).closest<HTMLElement>('[data-notice]')!;
+}
+
+/** A required choice (#626): a decision notice, with no × to close it. */
+function expectDecision(element: HTMLElement) {
+  expect(element).toHaveAttribute('data-notice', 'decision');
+  expect(within(element).queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
+}
 
 describe('unsupported device drafts', () => {
   it('pauses editing for an older unsaved draft, never converts or saves it, and opens the editor only after an explicit discard', async () => {
@@ -51,13 +69,16 @@ describe('unsupported device drafts', () => {
     renderApp(`/loops/${loop.id}/edit`, api);
 
     expect(await screen.findByText(BLOCKED)).toBeVisible();
-    const alert = screen.getByText('Unsupported device draft (format 3)').closest('[role]')!;
-    expect(alert).toHaveTextContent(
+    const unsupported = noticeWith('Unsupported device draft (format 3)');
+    expect(unsupported).toHaveTextContent(
       notice('an unsaved draft', 'legacy device copy', loop.id, 'yesterday'),
     );
+    // Export and Discard are the only way it goes: no × can hide that path.
+    expectDecision(unsupported);
     const discard = screen.getByRole('button', { name: 'Discard this device draft' });
+    // Discard is described by all of the prose, including that editing waits for the discard.
     expect(discard).toHaveAccessibleDescription(
-      notice('an unsaved draft', 'legacy device copy', loop.id, 'yesterday'),
+      `${notice('an unsaved draft', 'legacy device copy', loop.id, 'yesterday')} ${PAUSED}`,
     );
     expect(screen.queryByRole('heading', { name: 'server copy' })).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -77,6 +98,8 @@ describe('unsupported device drafts', () => {
     expect(click).toHaveBeenCalled();
     createObjectURL.mockRestore();
     click.mockRestore();
+    // Exporting keeps the copy, and the decision about it.
+    expect(unsupported).toBeInTheDocument();
 
     await user.click(discard);
     expect(await screen.findByRole('heading', { name: 'server copy' })).toBeInTheDocument();
@@ -101,9 +124,9 @@ describe('unsupported device drafts', () => {
     await storeRawDeviceRecord(deviceKeys(loop.id).setAside, old);
     renderApp(`/loops/${loop.id}/edit`, api);
     expect(await screen.findByText(BLOCKED)).toBeVisible();
-    expect(
-      screen.getByText('Unsupported device draft (format 3)').closest('[role]'),
-    ).toHaveTextContent(notice('a set-aside draft', 'set aside long ago', loop.id, 'last year'));
+    expect(noticeWith('Unsupported device draft (format 3)')).toHaveTextContent(
+      notice('a set-aside draft', 'set aside long ago', loop.id, 'last year'),
+    );
     expect(await drafts.loadSetAsideDraft(loop.id)).toEqual(old);
     await user.click(screen.getByRole('button', { name: 'Discard this device draft' }));
     expect(await screen.findByRole('heading', { name: 'current device work' })).toBeInTheDocument();
@@ -125,11 +148,16 @@ describe('unsupported device drafts', () => {
     await storeRawDeviceRecord(deviceKeys(loop.id).archive, [old, backup]);
     renderApp(`/loops/${loop.id}/edit`, api);
     expect(await screen.findByRole('heading', { name: 'server copy' })).toBeInTheDocument();
+    // The server can open the editor before the separate durable archive read completes.
+    // Wait for that inventory's actual presentation before checking its copies and choices.
+    await screen.findByRole('group', { name: 'Unsupported device draft (format 3)' });
     expect(screen.queryByText(BLOCKED)).toBeNull();
-    expect(
-      screen.getByText('Unsupported device draft (format 3)').closest('[role]'),
-    ).toHaveTextContent(notice('an archived copy', 'archived original', loop.id, 'long ago'));
+    expect(noticeWith('Unsupported device draft (format 3)')).toHaveTextContent(
+      notice('an archived copy', 'archived original', loop.id, 'long ago'),
+    );
     expect(screen.getByText('Saved device backup')).toBeVisible();
+    // A backup goes only by its own Discard: it has no ×.
+    expectDecision(noticeWith('Saved device backup'));
     await user.click(screen.getByRole('button', { name: 'Discard this device draft' }));
     await waitFor(() =>
       expect(screen.queryByText('Unsupported device draft (format 3)')).toBeNull(),
@@ -142,6 +170,7 @@ describe('unsupported device drafts', () => {
   });
 
   it('names an unnamed draft of an unknown format and pauses editing while offline too', async () => {
+    const user = userEvent.setup();
     const api = new FakeApi();
     api.offline = true;
     const loop = api.addLoop(newLoopDefinition('offline loop'));
@@ -149,11 +178,18 @@ describe('unsupported device drafts', () => {
     await storeRawDeviceRecord(deviceKeys(loop.id).active, odd);
     renderApp(`/loops/${loop.id}/edit`, api);
     expect(await screen.findByText(BLOCKED)).toBeVisible();
-    expect(
-      screen.getByText('Unsupported device draft (an unknown format)').closest('[role]'),
-    ).toHaveTextContent(
+    expect(noticeWith('Unsupported device draft (an unknown format)')).toHaveTextContent(
       `This browser holds an unsaved draft of this loop (loop ${loop.id}), saved then, in an unknown format.`,
     );
+    expect(await drafts.loadLocalDraft(loop.id)).toEqual(odd);
+    // Closing the paused page's explanation removes its words only: editing stays paused, and
+    // the copy and its choices stay.
+    const blocked = noticeWith(BLOCKED);
+    expect(blocked).toHaveAttribute('data-notice', 'warning');
+    await user.click(within(blocked).getByRole('button', { name: 'Dismiss notice' }));
+    expect(blocked).not.toBeInTheDocument();
+    expect(screen.queryByTestId('save-state')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Discard this device draft' })).toBeVisible();
     expect(await drafts.loadLocalDraft(loop.id)).toEqual(odd);
   });
 
@@ -171,9 +207,7 @@ describe('unsupported device drafts', () => {
       await storeRawDeviceRecord(deviceKeys(loop.id).active, record);
       renderApp(`/loops/${loop.id}/edit`, api);
       expect(await screen.findByText(BLOCKED)).toBeVisible();
-      expect(
-        screen.getByText('Unsupported device draft (an unknown format)').closest('[role]'),
-      ).toHaveTextContent(
+      expect(noticeWith('Unsupported device draft (an unknown format)')).toHaveTextContent(
         `This browser holds an unsaved draft of this loop (loop ${loop.id}), saved then, in an unknown format.`,
       );
       const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:record');
@@ -205,12 +239,17 @@ describe('unsupported device drafts', () => {
       .mockRejectedValueOnce(new Error('storage refused'));
     try {
       await user.click(screen.getByRole('button', { name: 'Discard this device draft' }));
-      expect(
-        await screen.findByText(
-          'The device copy could not be discarded. It is retained; retry when device storage is available.',
-        ),
-      ).toBeVisible();
+      const message = await screen.findByText(
+        'The device copy could not be discarded. It is retained; retry when device storage is available.',
+        SHOWN,
+      );
+      expect(message).toBeVisible();
+      // A storage failure is a warning, kept until its ×, beside the copy's own choices.
+      const failure = message.closest<HTMLElement>('[data-notice]')!;
+      expect(failure).toHaveAttribute('data-notice', 'warning');
+      expect(within(failure).getByRole('button', { name: 'Dismiss notice' })).toBeVisible();
       expect(screen.getByText(BLOCKED)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Discard this device draft' })).toBeVisible();
       expect(await drafts.loadLocalDraft(loop.id)).toEqual(old);
     } finally {
       clearing.mockRestore();
@@ -244,9 +283,7 @@ describe('restoring a set-aside copy', () => {
     expect(
       await screen.findByRole('heading', { name: 'unfinished local expression' }),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText('Restored unsaved changes from this device.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(RESTORED, SHOWN)).toBeInTheDocument();
     expect(useEditorStore.getState().definition).toEqual(definition);
     expect(screen.queryByText(/Unsupported device draft/)).toBeNull();
     expect(await drafts.loadArchivedDrafts(loop.id)).toEqual([]);
@@ -277,6 +314,16 @@ describe('restoring a set-aside copy', () => {
       renderApp(`/loops/${loop.id}/edit`, api);
       expect(await screen.findByText('Device copy preservation failed')).toBeInTheDocument();
       expect(screen.getByText('This device copy could not be preserved')).toBeVisible();
+      const unpreserved = noticeWith('This device copy could not be preserved');
+      expectDecision(unpreserved);
+      // The explanation is an error, kept until its ×. Closing it removes its words only: the
+      // editor stays paused, and the copy and its choices stay.
+      const failed = noticeWith('Device copy preservation failed');
+      expect(failed).toHaveAttribute('data-notice', 'error');
+      await user.click(within(failed).getByRole('button', { name: 'Dismiss notice' }));
+      expect(failed).not.toBeInTheDocument();
+      expect(screen.queryByTestId('save-state')).toBeNull();
+      expect(unpreserved).toBeInTheDocument();
       // The stale copy is unsaved work, yet nothing autosaves while the page is paused.
       await new Promise((resolve) => setTimeout(resolve, 700));
       expect(api.callsTo('PUT', `/loops/${loop.id}/draft`)).toHaveLength(0);
@@ -292,7 +339,7 @@ describe('restoring a set-aside copy', () => {
     }
   });
 
-  it('keeps a dismissed restore notice hidden while the restored editor generation is edited', async () => {
+  it('closes the restore report silently and keeps it closed while the restored editor generation is edited', async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
     const loop = api.addLoop(newLoopDefinition('server copy'));
@@ -303,19 +350,107 @@ describe('restoring a set-aside copy', () => {
       synced: false,
     });
     renderApp(`/loops/${loop.id}/edit`, api);
-    await user.click(await screen.findByRole('button', { name: "Use this device's copy instead" }));
-    expect(
-      await screen.findByText('Restored unsaved changes from this device.'),
-    ).toBeInTheDocument();
+    const use = await screen.findByRole('button', { name: "Use this device's copy instead" });
+    // The set-aside copy is a required choice, which goes once it is answered.
+    expectDecision(use.closest<HTMLElement>('[data-notice]')!);
+    await user.click(use);
+    const shown = await screen.findByText(RESTORED, SHOWN);
+    await waitFor(() => expect(screen.queryByText('The server has a newer draft')).toBeNull());
+    // The restore is a report: it asks nothing, and its × closes it.
+    const restored = shown.closest<HTMLElement>('[data-notice]')!;
+    expect(restored).toHaveAttribute('data-notice', 'report');
+    const { generation, revision } = useEditorStore.getState();
+    expect(useEditorStore.getState().definition).toMatchObject({ name: 'older local copy' });
+    const status = screen.getByTestId('save-state');
+    expect(status).not.toHaveFocus();
 
-    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
-    expect(screen.queryByText('Restored unsaved changes from this device.')).toBeNull();
-    expect(screen.getByText('Notice dismissed')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveFocus());
-    expect(screen.getByTestId('save-state')).toHaveAttribute('tabindex', '-1');
+    await user.click(within(restored).getByRole('button', { name: 'Dismiss notice' }));
+    // Its × held focus, so the close itself returns focus to the save status, as the rename
+    // report's does: at once, not to the control after the notices nor by later activity.
+    expect(status).toHaveFocus();
+    expect(status).toHaveAttribute('tabindex', '-1');
+    // Closing removes it only (#626): no words take its place, and the restored draft, its
+    // editor generation and revision, and its device copy stay as they were. Nothing publishes.
+    expect(restored).not.toBeInTheDocument();
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
+    expect(useEditorStore.getState()).toMatchObject({
+      generation,
+      revision,
+      definition: { name: 'older local copy' },
+    });
+    expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'older local copy' })).toBeInTheDocument();
+    expect(await drafts.loadLocalDraft(loop.id)).toMatchObject({
+      definition: { name: 'older local copy' },
+    });
 
+    // An edit of the same editor generation does not bring it back.
     act(() => useEditorStore.getState().updateMeta({ description: 'edited after dismissal' }));
-    expect(screen.queryByText('Restored unsaved changes from this device.')).toBeNull();
+    expect(useEditorStore.getState().generation).toBe(generation);
+    expect(screen.queryByText(RESTORED)).toBeNull();
+  });
+
+  it('lets the restore report clear itself on time without taking focus from another control', async () => {
+    // Only what a report's time reads is faked, as in the shared notice's own tests, and it
+    // moves on with real time: loading, storage and user events run as usual until the jump.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({
+        advanceTimers: (ms) => {
+          vi.advanceTimersByTime(ms);
+        },
+      });
+      const api = new FakeApi();
+      const loop = api.addLoop(newLoopDefinition('server copy'));
+      await drafts.saveLocalDraft({
+        loopId: loop.id,
+        definition: newLoopDefinition('older local copy'),
+        savedAt: '2026-10-01T00:00:00.000Z',
+        synced: false,
+      });
+      renderApp(`/loops/${loop.id}/edit`, api);
+      const use = await screen.findByRole('button', { name: "Use this device's copy instead" });
+      await user.click(use);
+      const shown = await screen.findByText(RESTORED, SHOWN);
+      await waitFor(() => expect(screen.queryByText('The server has a newer draft')).toBeNull());
+      const restored = shown.closest<HTMLElement>('[data-notice]')!;
+      expect(restored).toHaveAttribute('data-notice', 'report');
+      const { generation, revision } = useEditorStore.getState();
+
+      // The user is at another control, not in the report, when its time runs out.
+      const publish = screen.getByRole('button', { name: 'Publish' });
+      act(() => {
+        publish.focus();
+      });
+      expect(publish).toHaveFocus();
+      expect(restored).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(REPORT_NOTICE_MS);
+      });
+
+      // It went silently, and focus stayed where the user had it: the save status was neither
+      // focused nor made focusable. Only the report went: the restored draft, its editor
+      // generation and revision, and its device copy stay as they were, and nothing published.
+      expect(restored).not.toBeInTheDocument();
+      expect(screen.queryByText(RESTORED)).toBeNull();
+      expect(screen.queryByText(/dismissed/i)).toBeNull();
+      expect(publish).toHaveFocus();
+      const status = screen.getByTestId('save-state');
+      expect(status).not.toHaveFocus();
+      expect(status).not.toHaveAttribute('tabindex');
+      expect(useEditorStore.getState()).toMatchObject({
+        generation,
+        revision,
+        definition: { name: 'older local copy' },
+      });
+      expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(0);
+      expect(await drafts.loadLocalDraft(loop.id)).toMatchObject({
+        definition: { name: 'older local copy' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not load into another loop opened while the restore was being persisted', async () => {
