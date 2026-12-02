@@ -424,13 +424,21 @@ exhausted or malformed run stays visible as its actual state or a bounded error.
 turns remain visible; owners can open the native run inspector to intervene. Chat cancellation
 uses native run cancellation. The peripheral has no pause, resume, replay, signal or input API.
 
-The conversation row under the title holds the conversation selector, shown when there is another
-conversation to return to, and in Goblin the **New chat** button; owner Chat keeps New chat with
-its page header actions, right-aligned even when they wrap. The selector takes the row's remaining
-width and New chat stays at the right edge of the chat column from 320 px, in both themes and with
-200% text. When enlarged text leaves the selector less than 10rem beside it, New chat moves under
-the selector, still at the right edge, rather than squeezing it. Browser geometry for both
-surfaces is checked by `e2e/chat-new-alignment.spec.ts` (#677).
+Owner Chat keeps **New chat** with its page header actions, right-aligned even when they wrap.
+Its conversation selector spans the row below the title and is shown when there is another
+conversation to return to (#677).
+
+Goblin uses one persistent, collapsible sidebar at desktop widths (1024 px and wider), with
+**New chat** right-aligned above the real recent conversation list (#680). The selected conversation
+is identified in the list and its title appears above the main chat. Long titles wrap. Below that
+breakpoint, **Open chats** opens an accessible modal drawer: keyboard focus stays inside it, Escape
+closes it, and closing or selecting a conversation returns focus to the opener. The transcript and
+composer remain in the main pane, retaining their input and reading behavior through collapse and
+responsive changes. New chat keeps its existing visibility and availability rules; unresolved
+submissions, saved uploads and blocked recovery prevent conversation changes. Ordinary active turns
+still allow selection of another conversation while New chat remains unavailable. Browser geometry
+and interaction for both surfaces are checked from 320 px, in both themes and with 200% text by
+`e2e/chat-new-alignment.spec.ts`.
 
 The gateway owns one seeded **system chat loop**. Loops groups system loops separately and the
 editor identifies the gateway or device association. The workflow is editable: prompts, harness,

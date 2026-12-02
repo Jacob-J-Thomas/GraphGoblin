@@ -363,11 +363,11 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         </a>
         <span
           data-testid="goblin-status"
-          className="ml-1 flex min-w-0 flex-1 items-center gap-2 font-mono text-xs text-inverse-muted"
+          className="ml-1 flex min-w-0 flex-auto flex-wrap items-center gap-2 font-mono text-xs text-inverse-muted"
         >
           <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />
-          <span>{status}</span>
-          <span className="hidden min-[400px]:inline">
+          <span className="min-w-0 wrap-anywhere">{status}</span>
+          <span className="hidden min-w-0 min-[400px]:inline">
             / <span className="break-all">{window.location.host}</span>
           </span>
         </span>

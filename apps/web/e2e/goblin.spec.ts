@@ -352,7 +352,9 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
   await page.getByRole('button', { name: 'Pair this browser' }).click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
-  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Conversations', exact: true })).toBeVisible();
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Actual native turn');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -586,7 +588,11 @@ test('same-Mac loopback pairing without PUBLIC_URL generates, claims, chats, and
     await goblin.getByRole('button', { name: 'Pair this browser', exact: true }).click();
     await expect(goblin.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
-    await expect(goblin.getByRole('navigation')).toHaveCount(0);
+    await expect(goblin.getByRole('navigation')).toHaveCount(1);
+    await expect(
+      goblin.getByRole('navigation', { name: 'Conversations', exact: true }),
+    ).toBeVisible();
+    await expect(goblin.locator('a[href^="/app/"]')).toHaveCount(0);
     await goblin
       .getByRole('textbox', { name: 'Message', exact: true })
       .fill('Same-Mac loopback request');
