@@ -600,6 +600,21 @@ invalid output produces `CHAT_AUDIO_NORMALIZATION_INVALID`, suppressing the repl
 history even if the underlying run succeeded. Browser playback uses the locally captured audio;
 the chat API has no audio download endpoint.
 
+A sent voice message's bubble shows its recorded transcript directly, as plain text with its line
+breaks and spacing, with no title or disclosure (#679). A typed caption is shown once: a transcript
+equal to it, or starting with it and a blank line as the preset composes them, adds only the rest.
+The route recorded with the transcript (this gateway or the named cloud provider) stays below it.
+Without a transcript the bubble shows one short status from the turn's own fields:
+**No transcript yet.** while the admitted turn is active, **Transcription failed.** when it
+reports `CHAT_AUDIO_NORMALIZATION_INVALID`, and **No transcript available.** after any other
+outcome, including a successful custom loop. A send whose acknowledgement is unknown says
+**Recording not confirmed yet.**, claiming no transcription. The status is conversation context,
+not progress or a notice (see "Notices (Decided, #626)"): it has no ×, is not announced, and a
+later read that brings the transcript replaces it; the loop's outcome keeps its own line below the
+bubble. Sent bubbles have no player; playback covers only unsent draft segments. Owner Chat and
+Goblin share this through `ChatSurface`; regression is in `chat/ChatSurface.test.tsx`, Edge
+`e2e/chat-transcripts.spec.ts` (route-faked reads) and `e2e/chat-voice.spec.ts`.
+
 ## Ollama connection and model discovery (#443)
 
 In Settings' Model catalog, the **Ollama** section below the static catalog has a **Connection**

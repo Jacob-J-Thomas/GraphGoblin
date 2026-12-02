@@ -121,6 +121,34 @@ function createChatNoticeEpisode<State>(
 }
 
 const caption = (input: ChatSendInput) => (input.kind === 'text' ? input.text : input.caption);
+/** How the preset normalizer joins a typed caption to its transcript. */
+const CAPTION_SEPARATOR = '\n\n';
+/** The documented code for missing or invalid normalizer output (09, Audio). */
+const TRANSCRIPTION_FAILED = 'CHAT_AUDIO_NORMALIZATION_INVALID';
+const BUBBLE_TEXT = 'text-[15px] leading-normal whitespace-pre-wrap wrap-anywhere';
+const VOICE_STATUS = 'text-sm text-muted';
+/**
+ * The recorded transcript a voice bubble shows after its caption (#679), exactly as captured. A
+ * transcript equal to the caption, or starting with the preset's composition of it, already holds
+ * that caption: only the rest is shown, and a blank rest adds nothing.
+ */
+function spokenText(typed: string | undefined, transcript: string | undefined) {
+  if (transcript === undefined || typed === undefined) return transcript;
+  if (transcript === typed) return undefined;
+  const composed = `${typed}${CAPTION_SEPARATOR}`;
+  if (!transcript.startsWith(composed)) return transcript;
+  const rest = transcript.slice(composed.length);
+  return rest.trim() ? rest : undefined;
+}
+/**
+ * One short state for a voice bubble without a transcript, from contract fields only (#679). An
+ * admitted, active turn has none yet; the documented normalizer code is a transcription failure;
+ * any other outcome, a successful custom loop included, has none, never endless progress.
+ */
+function voiceStatus(turn: ChatTurn, retired: boolean): string {
+  if (turn.error?.code === TRANSCRIPTION_FAILED) return 'Transcription failed.';
+  return isActiveTurn(turn) && !retired ? 'No transcript yet.' : 'No transcript available.';
+}
 const terminalNotice = (turn: ChatTurn): string => {
   if (turn.error) return `The chat loop failed: ${turn.error.message}`;
   if (turn.runStatus === 'cancelled')
@@ -129,36 +157,37 @@ const terminalNotice = (turn: ChatTurn): string => {
   return 'The chat loop finished without a usable reply.';
 };
 function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retired: boolean }) {
+  const input = turn.input;
+  const typed = caption(input);
+  const spoken =
+    input.kind === 'audio' ? spokenText(input.caption, turn.inputTranscript) : undefined;
   return (
     <li className="grid gap-5">
       <article className="ml-auto max-w-[min(85%,35rem)] rounded-xl rounded-br-sm border border-default bg-surface-raised px-3.5 py-2.5">
-        <p className="text-[15px] leading-normal whitespace-pre-wrap wrap-anywhere">
-          <span className="sr-only">You: </span>
-          {caption(turn.input) ?? 'Voice message'}
-        </p>
-        {turn.input.kind === 'audio' ? (
-          <>
-            {turn.input.caption ? <p className="mt-1 text-xs text-subtle">Voice message</p> : null}
-            {turn.inputTranscript ? (
-              <details className="mt-2 text-sm">
-                <summary>Transcript</summary>
-                <p className="mt-2 whitespace-pre-wrap">
-                  {turn.input.kind === 'audio' &&
-                  turn.input.caption &&
-                  turn.inputTranscript.startsWith(`${turn.input.caption}\n\n`)
-                    ? turn.inputTranscript.slice(turn.input.caption.length + 2)
-                    : turn.inputTranscript}
-                </p>
-                {turn.voice?.route ? (
-                  <p className="mt-2 font-mono text-xs text-subtle">
-                    {turn.voice.route === 'local'
-                      ? 'Transcribed on this gateway'
-                      : `Transcribed by ${turn.voice.cloudProvider ?? 'the configured cloud provider'}`}
-                  </p>
-                ) : null}
-              </details>
-            ) : null}
-          </>
+        {typed === undefined ? null : (
+          <p className={BUBBLE_TEXT}>
+            <span className="sr-only">You: </span>
+            {typed}
+          </p>
+        )}
+        {spoken === undefined ? null : (
+          <p className={typed === undefined ? BUBBLE_TEXT : `mt-2 ${BUBBLE_TEXT}`}>
+            {typed === undefined ? <span className="sr-only">You: </span> : null}
+            {spoken}
+          </p>
+        )}
+        {input.kind === 'text' ? null : turn.inputTranscript === undefined ? (
+          // Conversation context, not progress or an optional notice: never announced or closed.
+          <p className={typed === undefined ? VOICE_STATUS : `mt-1 ${VOICE_STATUS}`}>
+            <span className="sr-only">Your recording: </span>
+            {voiceStatus(turn, retired)}
+          </p>
+        ) : turn.voice?.route ? (
+          <p className="mt-2 font-mono text-xs text-subtle">
+            {turn.voice.route === 'local'
+              ? 'Transcribed on this gateway'
+              : `Transcribed by ${turn.voice.cloudProvider ?? 'the configured cloud provider'}`}
+          </p>
         ) : null}
         <p className="mt-1 text-right font-mono text-xs text-subtle">
           <time dateTime={turn.createdAt}>{time(turn.createdAt)}</time>
@@ -718,6 +747,7 @@ export function ChatSurface({
     const recovery = audioProblemRef.current;
     (recovery?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? recovery)?.focus();
   };
+  const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
     <section
       aria-label={owner ? 'Chat' : 'Goblin chat'}
@@ -838,9 +868,15 @@ export function ChatSurface({
       {state.pending ? (
         <div className="mb-5 grid gap-3">
           <article className="ml-auto max-w-[85%] rounded-xl rounded-br-sm border border-default bg-surface-raised px-3.5 py-2.5">
-            <p className="whitespace-pre-wrap wrap-anywhere">
-              {caption(state.pending.request.input) ?? 'Voice message'}
-            </p>
+            {pendingText === undefined ? null : (
+              <p className="whitespace-pre-wrap wrap-anywhere">{pendingText}</p>
+            )}
+            {state.pending.request.input.kind === 'audio' ? (
+              // Unconfirmed: no proof the gateway received or transcribed the recording.
+              <p className={pendingText === undefined ? VOICE_STATUS : `mt-1 ${VOICE_STATUS}`}>
+                Recording not confirmed yet.
+              </p>
+            ) : null}
           </article>
           <p className="text-sm text-muted">
             This message has not been confirmed. Check its status before explicitly retrying the
