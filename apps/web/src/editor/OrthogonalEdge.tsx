@@ -11,6 +11,7 @@ import {
 import {
   memo,
   use,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -21,6 +22,8 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Button } from '../components/ui/index.js';
+import { buttonStyles } from '../components/ui/button.js';
+import { focusFallback } from '../lib/focus.js';
 import {
   coordinatesOf,
   forwardPoints,
@@ -386,15 +389,13 @@ const coarsePointer = () => coarseQuery()?.matches ?? false;
 const fineOnServer = () => false;
 /** Keys a toolbar button keeps from the edge and the canvas: they act on the button alone. */
 const TOOLBAR_KEYS = ['Enter', ' ', 'Delete', 'Backspace'];
-/** What a held Reset route says: it is unavailable because the route is automatic. */
-const ROUTES_AUTOMATICALLY = 'The connection already routes automatically.';
 
 /**
  * The toolbar as it was when Reset route was clicked (#207). The second press of a double click
  * lands where the first did; recentred on the automatic label, with Reset route gone, the toolbar
- * would put Remove connection under it. So the toolbar stays at `at` and Reset route stays in its
- * slot, unavailable, until the connection is drawn by hand again or deselected (the toolbar
- * unmounts). Meanwhile it may sit apart from the automatic label, or from a card moved since.
+ * would put Remove connection under it. So the toolbar stays at `at` and an empty, noninteractive
+ * slot catches presses where Reset route was, until the route is drawn by hand again or the
+ * connection is deselected. Meanwhile it may sit apart from the automatic label or a moved card.
  */
 interface ToolbarHold {
   /** The label the toolbar was centred on. */
@@ -429,8 +430,8 @@ const ARROWS: Record<string, ['x' | 'y', -1 | 1]> = {
  * route (#44), or, for a forward edge without one, xyflow's own smoothstep. Selected, it shows a
  * handle on each segment and a toolbar: Remove connection (#207), which ignores a later click of a
  * double or triple click (a browser click count above one) and keeps focus on the connection, and,
- * for a manual route, Reset route, which stays where it was clicked, unavailable, until the route is
- * drawn by hand again or the connection is deselected. The toolbar sits above the label, below it,
+ * for a manual route, Reset route, which leaves an empty pointer shield where it was clicked until
+ * the route is drawn by hand again or the connection is deselected. The toolbar sits above the label, below it,
  * or clamped inside the pane (#479, `toolbarPlacement`). When more than one stored connection holds
  * its id (#481), a note beside them says why both are unavailable and how to repair the draft.
  * xyflow's wrapper keeps the hit target, keyboard selection, and edge change and delete events.
@@ -629,6 +630,14 @@ function RouteHandles({
   // again whenever it changes size: Reset route or Crosses a card shown, a wrap, or a pointer that
   // turns coarse or fine. Its place moves it without resizing it, so measuring settles.
   const rowRef = useRef<HTMLDivElement>(null);
+  // The route can also become automatic through Undo or another edit. A stable ref cleanup
+  // moves only focus still on the disappearing button, never a later deliberate focus choice.
+  const resetFocusRef = useCallback((element: HTMLButtonElement | null) => {
+    if (!element) return;
+    return () => {
+      if (document.activeElement === element) focusFallback(rowRef.current);
+    };
+  }, []);
   const [rowSize] = useState(createSizeStore);
   const row = useSyncExternalStore(rowSize.subscribe, rowSize.get, rowSize.get);
   useLayoutEffect(() => {
@@ -750,12 +759,16 @@ function RouteHandles({
     ? Math.max(LABEL_GAP, rowTop + frameHeight + NOTE_MARGIN)
     : Math.max(LABEL_GAP, NOTE_MARGIN - rowTop);
   // Escape returns to the connection; the keys that act on a button stay with it.
-  const toolbarKeys = (event: KeyboardEvent<HTMLButtonElement>) => {
+  const toolbarKeys = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       edgeElement()?.focus();
-    } else if (TOOLBAR_KEYS.includes(event.key)) event.stopPropagation();
+    } else if (TOOLBAR_KEYS.includes(event.key)) {
+      event.stopPropagation();
+      // The group is a safe landing place after Reset disappears. Its keys activate nothing.
+      if (event.target === rowRef.current) event.preventDefault();
+    }
   };
   return (
     <g ref={groupRef} className="gg-route-handles">
@@ -809,7 +822,11 @@ function RouteHandles({
             {noteFar && !toolbar.below ? note : null}
             <div
               ref={rowRef}
-              className="gg-route-toolbar flex items-end justify-center gap-2"
+              className="gg-route-toolbar nokey flex items-end justify-center gap-2 focus-visible:outline-2 focus-visible:outline-focus"
+              role="group"
+              aria-label="Connection actions"
+              tabIndex={-1}
+              onKeyDown={toolbarKeys}
               // Stable for tests and QA: the step that placed the row, and any gap it reports.
               data-placement={toolbar.step}
               data-overflow={toolbar.fits ? undefined : 'true'}
@@ -833,18 +850,16 @@ function RouteHandles({
                   Crosses a card
                 </span>
               ) : null}
-              {manual || hold ? (
+              {manual ? (
                 <Button
+                  ref={resetFocusRef}
                   size="sm"
                   variant="outline"
                   className="nodrag nopan nokey pointer-coarse:h-11"
-                  // Unavailable for a shared id, described by the note above (#481); held on an
-                  // automatic route, because there is nothing to reset. Either way still a hit
-                  // target that keeps focus and `nopan`, so a second press lands here.
-                  aria-disabled={routeRefusal || settling || !manual ? true : undefined}
+                  // A meaningful refusal stays reachable and described by its repair note.
+                  aria-disabled={routeRefusal || settling ? true : undefined}
                   aria-describedby={described}
                   data-gesture={routeRefusal ? undefined : settling}
-                  title={routeRefusal || manual ? undefined : ROUTES_AUTOMATICALLY}
                   onClick={(event) => {
                     // As Remove connection's: the edge wrapper would select this edge again, which
                     // with Control or Meta held toggles it off and takes the hold with it.
@@ -859,14 +874,41 @@ function RouteHandles({
                       placed: toolbar,
                       view: { transform: view.transform, width: view.width, height: view.height },
                     });
-                    // Focus first: a reset refused for a stale selection moves focus on to Undo.
-                    edgeElement()?.focus();
+                    // Focus before the edit removes this button. Keyboard repeats land on a
+                    // noninteractive group. Pointer presses keep the existing connection focus.
+                    // A stale-selection refusal can still move focus on to Undo.
+                    if (event.detail > 0) edgeElement()?.focus();
+                    else if (document.activeElement === event.currentTarget)
+                      focusFallback(rowRef.current);
                     editing.reset(edgeId);
                   }}
                   onKeyDown={toolbarKeys}
                 >
                   Reset route
                 </Button>
+              ) : hold ? (
+                <span
+                  className="nodrag nopan nokey inline-flex max-w-full min-w-0 shrink-0"
+                  data-reset-route-slot=""
+                  aria-hidden="true"
+                  style={{ pointerEvents: 'all' }}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => event.stopPropagation()}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
+                  {/* Shared button geometry preserves wrapping and coarse-pointer size. The
+                      invisible text is neither a control nor an accessible label. */}
+                  <span
+                    className={buttonStyles({
+                      size: 'sm',
+                      variant: 'outline',
+                      className: 'invisible',
+                    })}
+                  >
+                    Reset route
+                  </span>
+                </span>
               ) : null}
               <Button
                 size="sm"
