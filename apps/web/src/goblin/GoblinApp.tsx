@@ -23,6 +23,7 @@ import {
 import { PairScreen, type GoblinNoticeEvent } from './PairScreen.js';
 import { installationGuidance, useInstall } from './useInstall.js';
 import { capturePairingCode } from './connection.js';
+import { MicrophoneSetup } from './MicrophoneSetup.js';
 
 type Connection = 'checking' | 'connected' | 'unreachable';
 
@@ -63,7 +64,7 @@ function GoblinResult({
         onClose={() => {
           const content = contentRef.current;
           if (!content?.closest('[data-notice]')?.contains(document.activeElement)) return;
-          // A notice inside Gateway stays inside that modal; neither target performs an action.
+          // A notice inside Settings stays inside that modal; neither target performs an action.
           const heading = content.closest('dialog')?.querySelector<HTMLElement>('h2');
           (heading ?? document.getElementById(focusId))?.focus();
         }}
@@ -92,6 +93,8 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
   const [notice, setNotice] = useState<GoblinNoticeEvent | undefined>(initial.notice);
   const [lostAccess, setLostAccess] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [microphoneOffer, setMicrophoneOffer] = useState(false);
+  const dialogOpen = sheet || microphoneOffer;
   const [sheetNotice, setSheetNotice] = useState<GoblinNoticeEvent>();
   const explicitCheckRef = useRef(false);
   const [connection, setConnection] = useState<Connection>('checking');
@@ -112,12 +115,17 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
       createChatClient({
         getToken: () => device?.deviceToken,
         fetch: (url, init) =>
-          globalThis.fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer' }),
+          globalThis.fetch(url, {
+            ...init,
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+          }),
       }),
     [device?.deviceToken],
   );
   useEffect(() => {
-    if (device && !pairLink) document.getElementById('goblin-heading')?.focus();
+    if (device && !pairLink && !document.querySelector('dialog[open]'))
+      document.getElementById('goblin-heading')?.focus();
   }, [device, pairLink]);
 
   useEffect(() => {
@@ -132,6 +140,8 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     const changed = (event: StorageEvent) => {
       if (event.key !== null && event.key !== DEVICE_CREDENTIAL_KEY) return;
       setNotice(undefined);
+      setSheet(false);
+      setMicrophoneOffer(false);
       setSheetNotice(undefined);
       setSessionLabel('');
       // Each tab owns its sessionStorage. Sign-out in a different tab also clears this draft.
@@ -151,6 +161,8 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
       const code = capturePairingCode();
       if (!code) return;
       setLinkCode(code);
+      setSheet(false);
+      setMicrophoneOffer(false);
       setPairLink(true);
       setLostAccess(false);
     };
@@ -170,6 +182,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     }
     setRecord(undefined);
     setSheet(false);
+    setMicrophoneOffer(false);
     setLostAccess(true);
   }, []);
 
@@ -229,6 +242,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     forgetDevice();
     setRecord(undefined);
     setSheet(false);
+    setMicrophoneOffer(false);
     setSheetNotice(undefined);
     setSessionLabel('');
     setNotice(resultNotice('report', 'Signed out on this device.'));
@@ -329,6 +343,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         install={install}
         onPaired={(paired) => {
           setRecord(paired);
+          setMicrophoneOffer(true);
           setNotice(resultNotice('report', `Paired as ${paired.label}.`));
           setPairLink(false);
         }}
@@ -387,7 +402,8 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
           variant="ghost"
           size="icon"
           className="size-11 text-inverse"
-          aria-label="Gateway"
+          id="goblin-settings"
+          aria-label="Settings"
           aria-haspopup="dialog"
           onClick={() => setSheet(true)}
         >
@@ -399,7 +415,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         aria-label="Goblin notices"
         className="mx-auto grid w-full max-w-[47.5rem] gap-3 px-page pt-3 empty:hidden"
       >
-        {!sheet ? (
+        {!dialogOpen ? (
           <>
             {notice ? <GoblinResult event={notice} focusId="goblin-heading" /> : null}
             {sheetNotice ? (
@@ -418,12 +434,30 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         sessionRefreshKey={checkCount}
       />
       <Dialog
-        open={sheet}
-        onClose={() => setSheet(false)}
-        title="Gateway"
-        description="What this device chats with."
+        open={dialogOpen}
+        onClose={() => {
+          setSheet(false);
+          setMicrophoneOffer(false);
+        }}
+        returnFocus={() => document.getElementById('goblin-settings')}
+        title={microphoneOffer ? 'Set up your microphone' : 'Settings'}
+        description={
+          microphoneOffer
+            ? 'Optional local setup. You can return to it in Settings.'
+            : 'This device and its gateway.'
+        }
+        footer={
+          microphoneOffer ? (
+            <>
+              <Button variant="outline" onClick={() => setMicrophoneOffer(false)}>
+                Not now
+              </Button>
+              <Button onClick={() => setMicrophoneOffer(false)}>Done</Button>
+            </>
+          ) : undefined
+        }
       >
-        {sheet ? (
+        {dialogOpen ? (
           <div className="mb-4 grid gap-3 empty:hidden">
             {notice ? <GoblinResult event={notice} focusId="goblin-heading" /> : null}
             {sheetNotice ? (
@@ -434,94 +468,105 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
             ) : null}
           </div>
         ) : null}
-        <dl className="grid gap-4 text-sm">
-          <div>
-            <dt className="font-medium text-muted">Status</dt>
-            <dd className="mt-1 flex flex-wrap items-center gap-3">
-              {status}
-              {checked && online && connection === 'connected'
-                ? ` · checked ${checked.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : ''}
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!online}
-                onClick={() => {
-                  explicitCheckRef.current = true;
-                  setConnection('checking');
-                  setCheckCount((count) => count + 1);
-                }}
-              >
-                Check connection
-              </Button>
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-muted">Address</dt>
-            <dd className="mt-1 flex flex-wrap items-center gap-3 font-mono wrap-anywhere">
-              <span className="select-all">{window.location.origin}</span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(window.location.origin).then(
-                    () => setSheetNotice(resultNotice('report', 'Address copied.')),
-                    () =>
-                      setSheetNotice(
-                        resultNotice(
-                          'warning',
-                          'Couldn’t copy the address. Select it and copy it yourself.',
-                        ),
-                      ),
-                  );
-                  if (!navigator.clipboard)
-                    setSheetNotice(
-                      resultNotice(
-                        'warning',
-                        'Couldn’t copy the address. Select it and copy it yourself.',
-                      ),
-                    );
-                }}
-              >
-                Copy address
-              </Button>
-              <HelpText className="basis-full font-sans">
-                Select the address to copy it manually if needed.
-              </HelpText>
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-muted">This device</dt>
-            <dd className="mt-1">
-              {sessionLabel || device.label}
-              <p className="mt-1 text-xs text-muted">Rename it on the gateway.</p>
-            </dd>
-          </div>
-        </dl>
-        <div className="mt-5 grid gap-4 border-t border-default pt-5">
-          {install ? (
-            <Button
-              variant="outline"
-              onClick={() => {
-                void install().catch(() => setNotice(resultNotice('warning', installHelp)));
-              }}
-            >
-              Install Goblin
-            </Button>
-          ) : (
-            <p className="text-xs text-muted">{installationGuidance()}</p>
-          )}
-          <p className="text-xs text-muted">
-            Loops, models and keys stay on the gateway. This device can only chat.
-          </p>
-          <ConfirmAction
-            action="sign-out"
-            name={device.label}
-            accessibleName="Sign out on this device"
-            consequences={signOutConsequences}
-            onConfirm={signOut}
-          />
-        </div>
+        {dialogOpen ? <MicrophoneSetup /> : null}
+        {!microphoneOffer ? (
+          <section
+            aria-labelledby="goblin-gateway-heading"
+            className="mt-5 border-t border-default pt-5"
+          >
+            <h3 id="goblin-gateway-heading" className="mb-3 font-semibold text-heading">
+              Gateway
+            </h3>
+            <dl className="grid gap-4 text-sm">
+              <div>
+                <dt className="font-medium text-muted">Status</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-3">
+                  {status}
+                  {checked && online && connection === 'connected'
+                    ? ` · checked ${checked.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : ''}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!online}
+                    onClick={() => {
+                      explicitCheckRef.current = true;
+                      setConnection('checking');
+                      setCheckCount((count) => count + 1);
+                    }}
+                  >
+                    Check connection
+                  </Button>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-muted">Address</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-3 font-mono wrap-anywhere">
+                  <span className="select-all">{window.location.origin}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(window.location.origin).then(
+                        () => setSheetNotice(resultNotice('report', 'Address copied.')),
+                        () =>
+                          setSheetNotice(
+                            resultNotice(
+                              'warning',
+                              'Couldn’t copy the address. Select it and copy it yourself.',
+                            ),
+                          ),
+                      );
+                      if (!navigator.clipboard)
+                        setSheetNotice(
+                          resultNotice(
+                            'warning',
+                            'Couldn’t copy the address. Select it and copy it yourself.',
+                          ),
+                        );
+                    }}
+                  >
+                    Copy address
+                  </Button>
+                  <HelpText className="basis-full font-sans">
+                    Select the address to copy it manually if needed.
+                  </HelpText>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-muted">This device</dt>
+                <dd className="mt-1">
+                  {sessionLabel || device.label}
+                  <p className="mt-1 text-xs text-muted">Rename it on the gateway.</p>
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-5 grid gap-4 border-t border-default pt-5">
+              {install ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    void install().catch(() => setNotice(resultNotice('warning', installHelp)));
+                  }}
+                >
+                  Install Goblin
+                </Button>
+              ) : (
+                <p className="text-xs text-muted">{installationGuidance()}</p>
+              )}
+              <p className="text-xs text-muted">
+                Loops, models and keys stay on the gateway. This device can only chat.
+              </p>
+              <ConfirmAction
+                action="sign-out"
+                name={device.label}
+                accessibleName="Sign out on this device"
+                consequences={signOutConsequences}
+                onConfirm={signOut}
+              />
+            </div>
+          </section>
+        ) : null}
       </Dialog>
     </div>
   );
