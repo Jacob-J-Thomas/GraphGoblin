@@ -275,7 +275,8 @@ describe('chat update guard', () => {
       accepted: false,
       reason: CHAT_UPDATE_DIRTY_REASON,
     });
-    // The local owner tag is 128 strong random bits, drawn once at startup.
+    // The local owner tag is one v4 identifier from 16 bytes of getRandomValues, drawn once at
+    // startup. There is no weaker fallback.
     expect(getRandomValues).toHaveBeenCalledTimes(1);
     expect(getRandomValues.mock.calls[0]?.[0]).toHaveLength(16);
   });
