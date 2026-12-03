@@ -29,6 +29,13 @@ const colours = {
   },
 };
 
+/** #172: the shared confirmation keeps the editor dialogs' surface and heading colours. */
+const overlay = {
+  dark: { surface: 'rgb(38, 35, 31)', heading: 'rgb(237, 235, 230)' },
+  light: { surface: 'rgb(248, 243, 236)', heading: 'rgb(53, 39, 24)' },
+};
+const dangerFill = 'rgb(207, 52, 45)';
+
 async function useTheme(page: Page, theme: Theme) {
   await page.addInitScript((value) => localStorage.setItem('graphgoblin-theme', value), theme);
 }
@@ -221,6 +228,34 @@ for (const theme of themes) {
       });
     });
   }
+
+  test(`confirmation takes the warm dialog surface in ${theme}`, async ({ page, request }) => {
+    // #172: in light the confirmation was flat white, with a default-text title.
+    await useTheme(page, theme);
+    const name = uniqueLoopName('warm confirmation');
+    await publishLoop(request, approvalLoop(name));
+    await page.goto('/app/loops');
+    // The trigger is named 'Delete <loop>'; `and` avoids escaping the name into a pattern.
+    await page
+      .getByRole('button', { name: /^Delete / })
+      .and(page.getByRole('button', { name }))
+      .click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(dialog).toHaveCSS('background-color', overlay[theme].surface);
+    const title = dialog.getByRole('heading', { level: 2 });
+    await expect(title).toHaveCSS('color', overlay[theme].heading);
+    await expect(dialog.getByRole('button', { name: /^Confirm delete / })).toHaveCSS(
+      'background-color',
+      dangerFill,
+    );
+    const keep = dialog.getByRole('button', { name: 'Keep', exact: true });
+    await keyboardFocus(page, keep);
+    await expectFocus(keep, theme);
+    await keep.press('Enter');
+    await expect(dialog).toBeHidden();
+  });
 
   test(`editor and timeline share selection in ${theme}`, async ({ page, request }) => {
     await useTheme(page, theme);
