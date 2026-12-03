@@ -364,8 +364,14 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         ? 'bg-status-warn-border'
         : 'bg-accent';
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-inverse bg-surface-inverse px-[max(1rem,env(safe-area-inset-left))] py-2 text-inverse">
+    <div className="@container flex min-h-dvh w-full flex-col">
+      {/* The header sticks wherever it stays a slim bar: at every supported width with ordinary
+          text (320 CSS px is 20rem; 18rem leaves room for a classic scrollbar) and at every
+          desktop width, where the chat sidebar measures its offset below it. Narrower in rem (a
+          container query, so rem follows the root text size), enlarged text stacks the mark,
+          status and Settings; stuck above the shared sticky composer, that stack would cover the
+          transcript, so there it scrolls with the page instead. */}
+      <header className="top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-inverse bg-surface-inverse px-[max(1rem,env(safe-area-inset-left))] py-2 text-inverse min-[64rem]:sticky @min-[18rem]:sticky">
         <h1 id="goblin-heading" tabIndex={-1} className="sr-only">
           Goblin
         </h1>

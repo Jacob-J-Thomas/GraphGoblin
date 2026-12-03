@@ -58,6 +58,95 @@ async function settleLayout(page: Page): Promise<void> {
   });
 }
 
+const LONG_REPLY_PARAGRAPHS = 40;
+/** Several screens long at every checked size, so the view can rest in the reply's middle. */
+const LONG_REPLY = Array.from(
+  { length: LONG_REPLY_PARAGRAPHS },
+  (_, index) =>
+    `Long reply paragraph ${index + 1}: these lines stay readable beside a short draft.`,
+).join('\n\n');
+
+/** As in chat-new-alignment.spec (#775): a first send waits for the update guard's shared lease. */
+async function waitForGoblinChatReadiness(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const scope = new URL('/goblin/', window.location.origin).href;
+        const name = `graphgoblin-chat-update-v1:${scope}`;
+        const { held = [] } = await navigator.locks.query();
+        return held.some((lock) => lock.name === name && lock.mode === 'shared');
+      }),
+    )
+    .toBe(true);
+}
+
+/**
+ * Rest the middle of the long reply in the middle of the view, then measure the band between
+ * whatever still covers the top (a stuck header) and the sticky composer. The band is judged by
+ * the reply's own line height and by hit-testing the reply itself, never by a pixel size taken
+ * from one machine.
+ */
+async function expectReadingSpace(page: Page, label: string) {
+  const chat = page.getByRole('region', { name: 'Goblin chat', exact: true });
+  await chat.evaluate((section) => {
+    const reply = section.querySelector('[data-chat-reply]')!.getBoundingClientRect();
+    const top = window.scrollY + reply.top + reply.height / 2 - window.innerHeight / 2;
+    window.scrollTo({ top, behavior: 'instant' });
+  });
+  await settleLayout(page);
+  const reading = await chat.evaluate((section) => {
+    const box = (element: Element | null) => {
+      if (!element) return null;
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const reply = section.querySelector('[data-chat-reply]')!;
+    const replyBox = box(reply)!;
+    const header = box(document.querySelector('header'))!;
+    const composer = box(section.querySelector('form'))!;
+    const text = getComputedStyle(reply.querySelector('p') ?? reply);
+    const line = Number.parseFloat(text.lineHeight) || Number.parseFloat(text.fontSize) * 1.2;
+    // A header that scrolled away covers nothing; a stuck one covers down to its bottom edge.
+    const top = Math.max(0, header.bottom);
+    const bottom = Math.min(window.innerHeight, composer.top);
+    const x = (Math.max(0, replyBox.left) + Math.min(window.innerWidth, replyBox.right)) / 2;
+    return {
+      scrollTop: document.scrollingElement!.scrollTop,
+      viewportHeight: window.innerHeight,
+      line,
+      top,
+      bottom,
+      // Half a line inside each edge of the band, and its middle, must land on the reply.
+      hits: [top + line / 2, (top + bottom) / 2, bottom - line / 2].map((y) =>
+        reply.contains(document.elementFromPoint(x, y)),
+      ),
+      header,
+      composer,
+      reply: replyBox,
+      sidebar: box(document.querySelector('aside[aria-label="Chats"]')),
+    };
+  });
+  expect(reading.scrollTop, `${label}: inside the conversation`).toBeGreaterThan(0);
+  expect(
+    reading.reply.top <= reading.top && reading.reply.bottom >= reading.bottom,
+    `${label}: the reply spans the band`,
+  ).toBe(true);
+  // Reading needs context rather than a sliver: at least three of the reply's own lines.
+  expect(
+    reading.bottom - reading.top,
+    `${label}: unobscured transcript between header and composer`,
+  ).toBeGreaterThanOrEqual(3 * reading.line);
+  expect(reading.hits, `${label}: nothing covers the reply in that band`).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  expect(reading.composer.bottom, `${label}: whole composer in view`).toBeLessThanOrEqual(
+    reading.viewportHeight + 1,
+  );
+  return { label, ...reading };
+}
+
 async function emptyGoblinGeometry(page: Page, noticeText?: string) {
   const chat = page.getByRole('region', { name: 'Goblin chat', exact: true });
   await expect(chat.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
@@ -785,6 +874,10 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   request,
 }, testInfo) => {
   const gatewayApp = await gateway(request);
+  await control(request, '/harness/script', {
+    instanceId: gatewayApp.instanceId,
+    turns: [{ finalText: LONG_REPLY }],
+  });
   const mutations: string[] = [];
   context.on('request', (sent) => {
     const path = new URL(sent.url()).pathname;
@@ -819,6 +912,15 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   const entryName = 'Find this device’s chat loop on the gateway';
   const draft = 'Unsent draft kept beside the owner handoff';
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  // A real long conversation first; the reading checks below rest in the middle of its reply.
+  await waitForGoblinChatReadiness(page);
+  await message.fill('Send the long layout reply');
+  const sendMessage = page.getByRole('button', { name: 'Send message', exact: true });
+  await expect(sendMessage).toHaveAttribute('aria-disabled', 'false');
+  await sendMessage.click();
+  await expect(page.locator('[data-chat-reply]')).toContainText(
+    `Long reply paragraph ${LONG_REPLY_PARAGRAPHS}:`,
+  );
   await message.fill(draft);
   await expect
     .poll(
@@ -830,6 +932,7 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   await expect(header.getByRole('button')).toHaveCount(1);
   await expect(header).not.toContainText(new URL(gatewayApp.url).host);
   await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  const readings: object[] = [];
   for (const text of [100, 200]) {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.evaluate((percent) => {
@@ -857,6 +960,18 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
     expect(geometry.settings.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByTestId('goblin-status')).toContainText('Connected');
     await page.screenshot({ path: testInfo.outputPath(`owner-handoff-header-320-${text}.png`) });
+    // The long conversation with its short draft keeps readable transcript lines mid-reply.
+    readings.push(await expectReadingSpace(page, `320x640 ${text}% text`));
+    await page.screenshot({ path: testInfo.outputPath(`owner-handoff-reading-320-${text}.png`) });
+    // From the draft, Settings stays a few Shift+Tab presses back and comes fully into view.
+    const settingsControl = page.getByRole('button', { name: 'Settings', exact: true });
+    await message.focus();
+    for (let presses = 0; presses < 10; presses++) {
+      if (await settingsControl.evaluate((element) => element === document.activeElement)) break;
+      await page.keyboard.press('Shift+Tab');
+    }
+    await expect(settingsControl).toBeFocused();
+    await expect(settingsControl).toBeInViewport({ ratio: 1 });
     if (text === 200) {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       const narrow = page
@@ -872,6 +987,29 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
       await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeHidden();
     }
   }
+  // Desktop keeps its sticky header, and the sidebar's measured offset keeps it just below.
+  for (const text of [100, 200]) {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await settleLayout(page);
+    const reading = await expectReadingSpace(page, `1280x860 ${text}% text`);
+    expect(
+      Math.abs(reading.header.top),
+      `${reading.label}: header stays at the top`,
+    ).toBeLessThanOrEqual(1);
+    expect(reading.sidebar, `${reading.label}: sidebar`).not.toBeNull();
+    expect(
+      Math.abs(reading.sidebar!.top - reading.header.bottom),
+      `${reading.label}: sidebar sticks right below the header`,
+    ).toBeLessThanOrEqual(1);
+    readings.push(reading);
+  }
+  await testInfo.attach('reading-space-geometry', {
+    contentType: 'application/json',
+    body: JSON.stringify(readings, null, 2),
+  });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '';
   });
