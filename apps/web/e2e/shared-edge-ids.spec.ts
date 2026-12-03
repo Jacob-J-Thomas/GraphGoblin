@@ -482,10 +482,11 @@ test('removing the Decision route repairs a shared id: its review names only its
 
   let dialog = await openNode(page, 'pick');
   await dialog.getByRole('button', { name: 'Remove routes 1', exact: true }).click();
-  const review = dialog.getByRole('region', { name: 'Remove connected route?' });
+  const review = page.getByRole('alertdialog', { name: 'Remove connected route?' });
   await expect(review).toContainText('Connection ship → done (e1)');
   await expect(review).not.toContainText('Connection out → pick (e1)');
-  await dialog.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  await review.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  await expect(review).toHaveCount(0);
   await closeNode(page);
   const removed = await savedDraft(page, request, loopId);
   // `start → pick` keeps its record exactly, manual route included.
@@ -589,10 +590,12 @@ test('a route ID typed to collide with another route’s keeps naming its own co
   ]);
   // Its removal review names its own connection, never the other route's.
   await dialog.getByRole('button', { name: 'Remove routes 2', exact: true }).click();
-  const removal = dialog.getByRole('region', { name: 'Remove connected route?' });
+  const removal = page.getByRole('alertdialog', { name: 'Remove connected route?' });
   await expect(removal).toContainText('Connection review → later (e1)');
   await expect(removal).not.toContainText('Connection ship → done (e1)');
-  await dialog.getByRole('button', { name: 'Cancel change', exact: true }).click();
+  await removal.getByRole('button', { name: 'Cancel change', exact: true }).click();
+  await expect(removal).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Remove routes 2', exact: true })).toBeFocused();
   await closeNode(page);
 
   // After a reload of the device copy, typing on renames only the second route's own connection.
@@ -612,7 +615,8 @@ test('a route ID typed to collide with another route’s keeps naming its own co
   await dialog.getByRole('button', { name: 'Remove routes 2', exact: true }).click();
   await expect(removal).toContainText('Connection affirm → later (e1)');
   await expect(removal).not.toContainText('Connection ship → done (e1)');
-  await dialog.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  await removal.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  await expect(removal).toHaveCount(0);
   await closeNode(page);
   const removed = await savedDraft(page, request, loopId);
   expect(topology(removed.edges)).toEqual(topology([start, ship, stop]));

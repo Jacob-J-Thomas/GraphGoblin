@@ -743,7 +743,7 @@ test('Score bands expose fractional boundaries, validate malformed coverage, and
   await expect(handle(page, 'pick', 'high')).toBeVisible();
 });
 
-test('removing a connected option removes its edge in the same undo step', async ({
+test('removing a connected option asks in a modal over the editor, then removes its edge in one undo step', async ({
   page,
   request,
 }) => {
@@ -759,12 +759,42 @@ test('removing a connected option removes its edge in the same undo step', async
   });
   const loopId = await openLoop(page, request, definition);
   const dialog = await openNode(page, 'pick');
-  await dialog.getByRole('button', { name: 'Remove routes 1', exact: true }).click();
-  await expect(dialog.getByRole('region', { name: 'Remove connected route?' })).toContainText(
-    'yes-edge',
-  );
+  const remove = dialog.getByRole('button', { name: 'Remove routes 1', exact: true });
+  const confirmation = page.getByRole('alertdialog', { name: 'Remove connected route?' });
+  const cancel = confirmation.getByRole('button', { name: 'Cancel change', exact: true });
+  const confirm = confirmation.getByRole('button', { name: 'Confirm change', exact: true });
+  await remove.click();
+  await expect(confirmation).toContainText('yes-edge');
+  await expect(confirmation).toContainText('in one undoable edit');
+  // The safe choice has focus, and Tab and Shift+Tab stay among the modal's choices.
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(cancel).toBeFocused();
+  // The card editor behind it takes no pointer action until a choice is made.
+  const done = (await dialog.getByRole('button', { name: 'Done', exact: true }).boundingBox())!;
+  await page.mouse.click(done.x + done.width / 2, done.y + done.height / 2);
+  await expect(confirmation).toBeVisible();
+  await expect(dialog).toBeVisible();
+  // Escape cancels only the modal: the editor stays open and the route's × has focus again.
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(remove).toBeFocused();
   await expect(edge(page, 'yes-edge')).toHaveCount(1);
-  await dialog.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  // The keyboard alone: Enter on the × asks again; Tab and Enter confirm once.
+  await page.keyboard.press('Enter');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.activeElement?.closest('[data-field="routes"]') != null),
+    )
+    .toBe(true);
   await closeNode(page);
   await expect(edge(page, 'yes-edge')).toHaveCount(0);
   expect(

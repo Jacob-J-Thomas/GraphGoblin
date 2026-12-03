@@ -18,6 +18,7 @@ import {
   RequiredNote,
   type DialogCloseReason,
 } from '../components/ui/index.js';
+import { ConfirmModal } from '../components/ui/confirm-action.js';
 import {
   carryCollectionIdentities,
   createDisclosureIdentities,
@@ -130,6 +131,18 @@ function dialogHeading(from: Element | null): HTMLElement | null {
 }
 
 /**
+ * The × of row `index` of the list at `path` in the node editor's body: the row's last Remove
+ * button, after its fields.
+ */
+function rowRemoveButton(root: HTMLElement | null, path: string, index: number) {
+  const row = root?.querySelector(`[data-row-path="${path}.${index}"]`);
+  const buttons = row
+    ? [...row.querySelectorAll<HTMLElement>('button[aria-label^="Remove "]')]
+    : [];
+  return buttons.at(-1) ?? null;
+}
+
+/**
  * Focus the field at an issue's path inside the node editor's body (`root`): a config field, the
  * id, or the label. Without a path, or when no field matches, focus goes to the dialog's heading.
  */
@@ -210,13 +223,18 @@ export function NodeEditorDialog({
     historyEpoch: number;
     focusPath: string;
     routing?: string | undefined;
+    /** Asked in the shared confirmation modal rather than inline (#628). */
+    modal?: boolean | undefined;
   }>();
-  const activeReview =
+  const currentReview =
     review?.config === node.config &&
     review?.edges === definition.edges &&
     review?.historyEpoch === historyEpoch
       ? review
       : undefined;
+  // Remove connected route? asks in the shared confirmation modal (#628); other reviews stay inline.
+  const activeReview = currentReview?.modal ? undefined : currentReview;
+  const modalReview = currentReview?.modal ? currentReview : undefined;
   const reviewRef = useRef<HTMLDivElement>(null);
   const reviewReturnRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -461,12 +479,16 @@ export function NodeEditorDialog({
           (removedRepeat && edge.from.node === node.id && edge.from.port === 'limit-reached'),
       );
       if (edges.length || removedRepeat) {
+        // Asked in the shared modal (#628); Cancel change returns focus to this row's ×.
+        reviewReturnRef.current =
+          rowRemoveButton(bodyRef.current, request.path, request.index!) ?? reviewReturnRef.current;
         setReview({
           config: node.config,
           edges: definition.edges,
           historyEpoch,
           focusPath: request.path,
           title: 'Remove connected route?',
+          modal: true,
           lost: [
             ...(removedRepeat ? lostGateLimits() : []),
             ...edges.map((edge) => `Connection ${edge.from.port} → ${edge.to.node} (${edge.id})`),
@@ -630,6 +652,45 @@ export function NodeEditorDialog({
               Exhausted exit. Evaluation happens first: a non-repeat choice wins on the last pass.
             </HelpText>
           ) : null}
+          {modalReview ? (
+            <ConfirmModal
+              title={modalReview.title}
+              confirm="Confirm change"
+              keep="Cancel change"
+              onConfirm={() => {
+                modalReview.apply();
+                setReview(undefined);
+                requestAnimationFrame(() =>
+                  focusIssue(bodyRef.current, `config.${modalReview.focusPath}`),
+                );
+              }}
+              onKeep={() => {
+                const target = reviewReturnRef.current;
+                setReview(undefined);
+                // Back to the route's ×, only while this editor still holds it: no focus theft.
+                requestAnimationFrame(() => {
+                  if (target?.isConnected && bodyRef.current?.contains(target)) target.focus();
+                });
+              }}
+            >
+              <p>
+                The repeat settings and listed connections will be removed together in one undoable
+                edit.
+              </p>
+              {modalReview.lost.length ? (
+                <>
+                  <p>These fields or connections will be removed:</p>
+                  <ul className="list-disc pl-4">
+                    {modalReview.lost.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p>No authored fields will be lost.</p>
+              )}
+            </ConfirmModal>
+          ) : null}
           {activeReview ? (
             <div
               ref={reviewRef}
@@ -720,8 +781,8 @@ export function NodeEditorDialog({
                       <JsonApplyReviewContext value={reviewJsonApply}>
                         <JsonCandidateContext value={normalizeJsonCandidate}>
                           <fieldset
-                            disabled={activeReview !== undefined || protectedCheck}
-                            inert={activeReview !== undefined || protectedCheck}
+                            disabled={currentReview !== undefined || protectedCheck}
+                            inert={currentReview !== undefined || protectedCheck}
                             className="grid min-w-0 gap-0 border-0 p-0"
                           >
                             <NodeOutputsContext value={nodeOutputs}>
