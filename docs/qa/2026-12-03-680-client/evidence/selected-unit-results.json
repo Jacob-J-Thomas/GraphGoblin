@@ -1,0 +1,790 @@
+{
+  "subject": "2e411510f92395ec116a1a7356b914fc65f96a32",
+  "suites": [
+    {
+      "file": "apps/web/src/chat/ChatSurface.test.tsx",
+      "cases": [
+        {
+          "name": "configured dictation keeps Voice message as the default when no choice is stored",
+          "status": "passed",
+          "durationMs": 313.55819999999994
+        },
+        {
+          "name": "configured dictation Done transcribes once into the editable draft and only an explicit Send submits text",
+          "status": "passed",
+          "durationMs": 237.39630000000034
+        },
+        {
+          "name": "configured dictation reports a refused transcription once, keeps the draft and never retries or sends",
+          "status": "passed",
+          "durationMs": 182.48729999999978
+        },
+        {
+          "name": "configured dictation aborts on a conversation change and never puts the late transcript in either draft",
+          "status": "passed",
+          "durationMs": 217.8703000000005
+        },
+        {
+          "name": "configured dictation switching modes keeps the voice draft and text; × discards only the dictation",
+          "status": "passed",
+          "durationMs": 316.7490000000007
+        },
+        {
+          "name": "configured dictation × while transcribing aborts the request and drops the late text",
+          "status": "passed",
+          "durationMs": 184.03750000000036
+        },
+        {
+          "name": "configured dictation refuses dictation where the chat loop has no guided voice, with no voice-message fallback",
+          "status": "passed",
+          "durationMs": 25.575399999999718
+        },
+        {
+          "name": "shared composer removes attachments, sends text on coarse-pointer Enter, preserves Shift Enter and IME",
+          "status": "passed",
+          "durationMs": 57.10449999999946
+        },
+        {
+          "name": "shared composer owner unconfigured Mic opens the guided setup while device shows quiet audience copy",
+          "status": "passed",
+          "durationMs": 44.79700000000048
+        },
+        {
+          "name": "shared composer retains Done, appends another segment, and sends a caption typed afterwards plus all finalized recording once",
+          "status": "passed",
+          "durationMs": 403.9508000000005
+        },
+        {
+          "name": "shared composer removal and whole draft discard require explicit confirmation and preserve typed caption",
+          "status": "passed",
+          "durationMs": 380.3292000000001
+        },
+        {
+          "name": "shared composer uses calm active state with cancellation consequences and accessible blocked explanation",
+          "status": "passed",
+          "durationMs": 44.15380000000005
+        },
+        {
+          "name": "shared composer lost upload acknowledgement checks status and never admits automatically",
+          "status": "passed",
+          "durationMs": 208.58179999999993
+        },
+        {
+          "name": "shared composer keeps a rejected caption and voice draft, but clears an admitted failed workflow",
+          "status": "passed",
+          "durationMs": 348.96360000000004
+        },
+        {
+          "name": "shared composer refreshes readiness from Check connection props and retains per-conversation voice drafts",
+          "status": "passed",
+          "durationMs": 201.95889999999963
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal leaves empty false-owner chat at the top through layout, initial measure, observer and viewport changes",
+          "status": "passed",
+          "durationMs": 31.893600000000333
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal leaves empty true-owner chat at the top through layout, initial measure, observer and viewport changes",
+          "status": "passed",
+          "durationMs": 26.79689999999937
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal uses current pending state in callbacks installed while the conversation was empty",
+          "status": "passed",
+          "durationMs": 27.231399999999667
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal reveals the first reply and follows later composer measurements using current turns",
+          "status": "passed",
+          "durationMs": 81.51469999999972
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal reveals restored history and follows its composer only while the reader stays at the bottom",
+          "status": "passed",
+          "durationMs": 26.10020000000077
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal reveals restored pending recovery without replaying its request",
+          "status": "passed",
+          "durationMs": 12.553100000000086
+        },
+        {
+          "name": "thread recovery and reading intent shows truthful cancelled terminal status",
+          "status": "passed",
+          "durationMs": 55.60159999999996
+        },
+        {
+          "name": "thread recovery and reading intent shows truthful exhausted terminal status",
+          "status": "passed",
+          "durationMs": 47.899999999999636
+        },
+        {
+          "name": "thread recovery and reading intent shows truthful succeeded terminal status",
+          "status": "passed",
+          "durationMs": 46.39460000000054
+        },
+        {
+          "name": "thread recovery and reading intent shows queued without owner diagnostics to a device",
+          "status": "passed",
+          "durationMs": 35.155399999999645
+        },
+        {
+          "name": "thread recovery and reading intent shows waiting without owner diagnostics to a device",
+          "status": "passed",
+          "durationMs": 37.51589999999942
+        },
+        {
+          "name": "thread recovery and reading intent shows paused without owner diagnostics to a device",
+          "status": "passed",
+          "durationMs": 37.167999999999665
+        },
+        {
+          "name": "thread recovery and reading intent shows a caption and voice-only transcript without duplicating the canonical caption",
+          "status": "passed",
+          "durationMs": 25.613099999999577
+        },
+        {
+          "name": "thread recovery and reading intent does GET-only recovery before an explicit retry and keeps newer text intact",
+          "status": "passed",
+          "durationMs": 76.14559999999983
+        },
+        {
+          "name": "thread recovery and reading intent clears unavailable pending recovery without repeating a command",
+          "status": "passed",
+          "durationMs": 20.722999999999956
+        },
+        {
+          "name": "thread recovery and reading intent keeps older reading position on an incoming reply, then reveals the relevant tail on request",
+          "status": "passed",
+          "durationMs": 70.1265000000003
+        },
+        {
+          "name": "thread recovery and reading intent cancellation failure retains its dialog and an asynchronous accepted cancellation shows Cancelling",
+          "status": "passed",
+          "durationMs": 106.79410000000007
+        },
+        {
+          "name": "thread recovery and reading intent pauses capture on Escape and backgrounding, and surfaces finalization failures without upload",
+          "status": "passed",
+          "durationMs": 246.61579999999958
+        },
+        {
+          "name": "thread recovery and reading intent unavailable owner credentials and offline readiness use audience-specific actionable copy",
+          "status": "passed",
+          "durationMs": 55.65970000000016
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (undefined pairs)",
+          "status": "passed",
+          "durationMs": 25.02139999999963
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (0 pairs)",
+          "status": "passed",
+          "durationMs": 21.381400000000212
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (1 pairs)",
+          "status": "passed",
+          "durationMs": 24.226000000000568
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (3 pairs)",
+          "status": "passed",
+          "durationMs": 23.519500000000335
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure labels the local route pinned to the transcript rather than today’s setting",
+          "status": "passed",
+          "durationMs": 28.595500000000357
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure labels the cloud route pinned to the transcript rather than today’s setting",
+          "status": "passed",
+          "durationMs": 26.515300000000025
+        },
+        {
+          "name": "Fable review regressions F1 sends once when a keyboard submit and Send arrive after Done entered finalizing",
+          "status": "passed",
+          "durationMs": 166.73639999999978
+        },
+        {
+          "name": "Fable review regressions F2 preserves a route back to the only saved conversation after New chat",
+          "status": "passed",
+          "durationMs": 68.91840000000047
+        },
+        {
+          "name": "Fable review regressions F3 removes a retained frozen segment after an out-of-band retry is definitively refused",
+          "status": "passed",
+          "durationMs": 399.57830000000104
+        },
+        {
+          "name": "Fable review regressions F5 explains an explicit Send held by an app update without upload or admission",
+          "status": "passed",
+          "durationMs": 53.25119999999879
+        },
+        {
+          "name": "Fable review regressions F6 keeps reload-recovered server audio until explicit Send or confirmed discard",
+          "status": "passed",
+          "durationMs": 74.77370000000155
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for send-or-remove",
+          "status": "passed",
+          "durationMs": 237.78759999999966
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for other-draft",
+          "status": "passed",
+          "durationMs": 30.041299999998955
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for wait",
+          "status": "passed",
+          "durationMs": 30.339200000000346
+        },
+        {
+          "name": "H3 leaves WebKit IME keyCode229 confirmation in the composer",
+          "status": "passed",
+          "durationMs": 19.54189999999835
+        },
+        {
+          "name": "H6 replaces a known retired upload only after confirmation and a later explicit Send",
+          "status": "passed",
+          "durationMs": 364.16489999999976
+        },
+        {
+          "name": "sends a reload-recovered ready recording explicitly without recapturing or uploading it again",
+          "status": "passed",
+          "durationMs": 72.23700000000099
+        },
+        {
+          "name": "root browser review regressions R1 never invokes owner model observation in a peripheral Chat surface",
+          "status": "passed",
+          "durationMs": 15.178600000001097
+        },
+        {
+          "name": "root browser review regressions R2 clears the previous reply live announcement on intentional New chat and conversation selection",
+          "status": "passed",
+          "durationMs": 94.69870000000083
+        },
+        {
+          "name": "root browser review regressions R2 keeps uncertain admission recovery intact when New chat is blocked",
+          "status": "passed",
+          "durationMs": 38.49129999999968
+        },
+        {
+          "name": "root browser review regressions R3 shows one Sending status during a normal held POST and no uncertain-ack wording",
+          "status": "passed",
+          "durationMs": 57.162499999998545
+        },
+        {
+          "name": "root browser review regressions R3 reserves one Checking status for a lost acknowledgement",
+          "status": "passed",
+          "durationMs": 59.847100000000864
+        },
+        {
+          "name": "final Fable source follow-ups N2 keeps Stop available when a focus refresh brings in an active turn during capture",
+          "status": "passed",
+          "durationMs": 166.96869999999944
+        },
+        {
+          "name": "final Fable source follow-ups N2 keeps finalizing Stop idempotent after an incoming active turn",
+          "status": "passed",
+          "durationMs": 165.5669999999991
+        },
+        {
+          "name": "final Fable source follow-ups N4 gives discard-and-record guidance after reload when a missing upload has no local audio",
+          "status": "passed",
+          "durationMs": 37.97940000000017
+        },
+        {
+          "name": "final Fable source follow-ups N4 keeps explicit Send-again guidance when the missing upload still has retained local audio",
+          "status": "passed",
+          "durationMs": 188.7603999999992
+        },
+        {
+          "name": "#623 default voice-message composer keeps the microphone left of the message box, hidden for any text including whitespace and restored when empty",
+          "status": "passed",
+          "durationMs": 162.8045000000002
+        },
+        {
+          "name": "#623 default voice-message composer replaces the microphone and message box with the × opener, the existing level and Done",
+          "status": "passed",
+          "durationMs": 134.8160000000007
+        },
+        {
+          "name": "#623 default voice-message composer names 0 earlier clips in the × confirmation, and Keep loses none of them",
+          "status": "passed",
+          "durationMs": 227.16289999999935
+        },
+        {
+          "name": "#623 default voice-message composer names 1 earlier clips in the × confirmation, and Keep loses none of them",
+          "status": "passed",
+          "durationMs": 392.78600000000006
+        },
+        {
+          "name": "#623 default voice-message composer names 3 earlier clips in the × confirmation, and Keep loses none of them",
+          "status": "passed",
+          "durationMs": 659.5393000000004
+        },
+        {
+          "name": "#623 default voice-message composer closes the × confirmation on Escape without finishing capture, and discards the whole draft only once confirmed",
+          "status": "passed",
+          "durationMs": 609.2689000000009
+        },
+        {
+          "name": "#623 default voice-message composer drops a clip still finalizing when × is confirmed and never sends the discarded capture",
+          "status": "passed",
+          "durationMs": 359.0779000000002
+        },
+        {
+          "name": "#623 default voice-message composer finishes capture on Escape inside the active composer only",
+          "status": "passed",
+          "durationMs": 104.5520000000015
+        },
+        {
+          "name": "#623 default voice-message composer moves focus only away from controls the swap removed",
+          "status": "passed",
+          "durationMs": 202.95800000000054
+        },
+        {
+          "name": "#623 default voice-message composer locks × while Send finalizes the active clip, then sends every clip once",
+          "status": "passed",
+          "durationMs": 327.4320000000007
+        },
+        {
+          "name": "#623 default voice-message composer keeps earlier clips and focus in the composer when Done cannot finalize, then records again",
+          "status": "passed",
+          "durationMs": 515.6903999999995
+        },
+        {
+          "name": "custom-loop voice caption guidance shows audience-safe configured-by-loop responsibility only beside a voice draft (owner=true)",
+          "status": "passed",
+          "durationMs": 146.5025000000005
+        },
+        {
+          "name": "custom-loop voice caption guidance shows audience-safe configured-by-loop responsibility only beside a voice draft (owner=false)",
+          "status": "passed",
+          "durationMs": 142.4444999999996
+        },
+        {
+          "name": "custom-loop voice caption guidance does not add custom-normalizer guidance to a built-in local route",
+          "status": "passed",
+          "durationMs": 107.66170000000056
+        },
+        {
+          "name": "custom-loop voice caption guidance does not add custom-normalizer guidance to a built-in cloud route",
+          "status": "passed",
+          "durationMs": 108.71420000000035
+        },
+        {
+          "name": "shared notice ownership in Chat closes only rejected-send prose, retains recovery and the draft, and shows a fresh same-text result",
+          "status": "passed",
+          "durationMs": 154.51640000000043
+        },
+        {
+          "name": "shared notice ownership in Chat keeps pending command recovery after dismissal and background checking, without replay or new identity",
+          "status": "passed",
+          "durationMs": 163.4282000000003
+        },
+        {
+          "name": "shared notice ownership in Chat retains a dismissed outage through failed passive reads and admits a new episode only after recovery",
+          "status": "passed",
+          "durationMs": 99.29110000000037
+        },
+        {
+          "name": "shared notice ownership in Chat keeps a recorder episode dismissed across fresh snapshots and conversation redisplay, then shows a new explicit failure",
+          "status": "passed",
+          "durationMs": 128.08430000000044
+        },
+        {
+          "name": "shared notice ownership in Chat closes the one upload warning without replacing, discarding or thawing its kept command",
+          "status": "passed",
+          "durationMs": 326.0047000000013
+        },
+        {
+          "name": "shared notice ownership in Chat preserves independent Chat and recording warnings and keeps deliberately external focus",
+          "status": "passed",
+          "durationMs": 96.15920000000006
+        },
+        {
+          "name": "shared notice ownership in Chat keeps terminal outcomes, Open run and omitted-history context outside optional notices",
+          "status": "passed",
+          "durationMs": 56.84430000000066
+        },
+        {
+          "name": "shared notice ownership in Chat keeps errors beyond report time and preserves update-lock refusal after closing",
+          "status": "passed",
+          "durationMs": 55.994300000000294
+        },
+        {
+          "name": "shared notice ownership in Chat leaves a cancellation failure with its confirmation owner and keeps the choice after notice close",
+          "status": "passed",
+          "durationMs": 115.85490000000027
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a voice-only transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 25.138999999999214
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a preset-composed transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 30.7554999999993
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a separately captioned transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 29.92870000000039
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a caption-only transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 33.91519999999946
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a caption plus a blank rest transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 27.128899999999703
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles keeps a multiline transcript as literal plain text with its exact whitespace",
+          "status": "passed",
+          "durationMs": 23.60360000000037
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted queued voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 28.58469999999943
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted running voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 29.627200000000812
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted waiting voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 27.188099999999395
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted paused voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 26.898400000000038
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states a successful custom loop truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 28.833599999999933
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states a cancelled turn truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 26.026899999998932
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states an exhausted turn truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 24.424000000000888
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states an unrelated loop failure truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 28.1257999999998
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states a known transcription failure truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 26.08300000000054
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles says an unconfirmed voice send is unconfirmed, never transcribing (caption undefined)",
+          "status": "passed",
+          "durationMs": 33.59029999999984
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles says an unconfirmed voice send is unconfirmed, never transcribing (caption Kept caption)",
+          "status": "passed",
+          "durationMs": 35.66580000000067
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a transcript that a later read brings, then the reply",
+          "status": "passed",
+          "durationMs": 90.92790000000059
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles keeps draft playback and invents no player for a sent voice bubble",
+          "status": "passed",
+          "durationMs": 147.72859999999855
+        },
+        {
+          "name": "Goblin navigation through the shared controller returns to the only saved chat after New chat without creating a conversation or losing its draft",
+          "status": "passed",
+          "durationMs": 82.11030000000028
+        },
+        {
+          "name": "Goblin navigation through the shared controller selects the actual conversation, restores each draft and sends using the selected ID",
+          "status": "passed",
+          "durationMs": 166.23619999999937
+        },
+        {
+          "name": "Goblin navigation through the shared controller allows selection during an active turn while keeping New chat unavailable",
+          "status": "passed",
+          "durationMs": 55.028699999998935
+        },
+        {
+          "name": "Goblin navigation through the shared controller keeps pending identity, input and recovery controls when navigation is blocked (404)",
+          "status": "passed",
+          "durationMs": 52.119800000000396
+        },
+        {
+          "name": "Goblin navigation through the shared controller keeps pending identity, input and recovery controls when navigation is blocked (410)",
+          "status": "passed",
+          "durationMs": 48.528300000001764
+        },
+        {
+          "name": "Goblin navigation through the shared controller keeps a recovered upload attached to its current conversation until explicit resolution",
+          "status": "passed",
+          "durationMs": 58.97819999999774
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinApp.test.tsx",
+      "cases": [
+        {
+          "name": "standalone Goblin shell offers microphone setup only after fresh pairing, keeps Not now usable, and provides later Settings access",
+          "status": "passed",
+          "durationMs": 441.6105000000025
+        },
+        {
+          "name": "standalone Goblin shell lets empty paired chat fill the remaining column under the actual header without a notice",
+          "status": "passed",
+          "durationMs": 47.36319999999978
+        },
+        {
+          "name": "standalone Goblin shell keeps the fresh pairing notice in the same remaining-space column before chat",
+          "status": "passed",
+          "durationMs": 140.10199999999895
+        },
+        {
+          "name": "standalone Goblin shell captures and immediately scrubs same-tab pairing links without replacing an existing identity",
+          "status": "passed",
+          "durationMs": 58.6974999999984
+        },
+        {
+          "name": "standalone Goblin shell captures a same-tab code on the unpaired screen and claims only after a user tap",
+          "status": "passed",
+          "durationMs": 19.788399999997637
+        },
+        {
+          "name": "standalone Goblin shell accepts and scrubs a new same-tab link after access was revoked without claiming it",
+          "status": "passed",
+          "durationMs": 43.02440000000206
+        },
+        {
+          "name": "standalone Goblin shell shows pairing without making an unauthenticated session request",
+          "status": "passed",
+          "durationMs": 9.041199999999662
+        },
+        {
+          "name": "standalone Goblin shell embeds the shared surface using only the separate device token and exact draft key",
+          "status": "passed",
+          "durationMs": 117.7381000000023
+        },
+        {
+          "name": "standalone Goblin shell keeps the header to status and Settings and hands off to this device’s owner Devices row",
+          "status": "passed",
+          "durationMs": 151.55539999999746
+        },
+        {
+          "name": "standalone Goblin shell signs out locally after confirmation, clears its own unsent state, and makes no revoke request",
+          "status": "passed",
+          "durationMs": 119.64530000000013
+        },
+        {
+          "name": "standalone Goblin shell clears local access and recovery state after a generic 401",
+          "status": "passed",
+          "durationMs": 39.42920000000231
+        },
+        {
+          "name": "standalone Goblin shell rejects a gateway audience and receives shared surface authentication errors",
+          "status": "passed",
+          "durationMs": 37.0724999999984
+        },
+        {
+          "name": "standalone Goblin shell handles shared surface authentication failure independently of shell status",
+          "status": "passed",
+          "durationMs": 47.20919999999751
+        },
+        {
+          "name": "standalone Goblin shell preserves credentials through network failure and rechecks only GET on visibility recovery",
+          "status": "passed",
+          "durationMs": 31.42540000000008
+        },
+        {
+          "name": "standalone Goblin shell does not probe while offline and resumes reads after reconnect",
+          "status": "passed",
+          "durationMs": 43.57730000000083
+        },
+        {
+          "name": "standalone Goblin shell follows device credential changes and clears this tab’s draft on another tab’s sign-out",
+          "status": "passed",
+          "durationMs": 43.56500000000233
+        },
+        {
+          "name": "standalone Goblin shell stops using a credential removed in another tab even if this tab cannot clear its draft",
+          "status": "passed",
+          "durationMs": 31.466800000001967
+        },
+        {
+          "name": "standalone Goblin shell permits a new pairing link to replace an existing connection only after a tap",
+          "status": "passed",
+          "durationMs": 105.27939999999944
+        },
+        {
+          "name": "standalone Goblin shell restores an uncertain enrollment without automatically claiming it",
+          "status": "passed",
+          "durationMs": 12.615499999999884
+        },
+        {
+          "name": "standalone Goblin shell offers only real browser installation prompts and explains a failed prompt",
+          "status": "passed",
+          "durationMs": 199.05329999999958
+        },
+        {
+          "name": "standalone Goblin shell shows an actionable storage error without using owner credentials",
+          "status": "passed",
+          "durationMs": 12.11200000000099
+        },
+        {
+          "name": "standalone Goblin shell retains the connection if sign-out cannot remove browser storage",
+          "status": "passed",
+          "durationMs": 78.3731000000007
+        },
+        {
+          "name": "standalone Goblin shell removes the surface on lost access even if local credential removal fails",
+          "status": "passed",
+          "durationMs": 39.65989999999874
+        },
+        {
+          "name": "standalone Goblin shell stops pending session updates when unmounted and schedules bounded read retries",
+          "status": "passed",
+          "durationMs": 16.525300000001153
+        },
+        {
+          "name": "standalone Goblin shell copies the gateway address with an accessible result and a manual fallback",
+          "status": "passed",
+          "durationMs": 130.4200000000019
+        },
+        {
+          "name": "standalone Goblin shell keeps the current pairing when a new link is declined",
+          "status": "passed",
+          "durationMs": 24.346299999997427
+        },
+        {
+          "name": "standalone Goblin shell an already paired installed app requires an explicit choice for a new pairing fragment",
+          "status": "passed",
+          "durationMs": 22.500299999999697
+        },
+        {
+          "name": "standalone Goblin shell ignores a session acknowledgement after the shell is unmounted",
+          "status": "passed",
+          "durationMs": 7.136500000000524
+        },
+        {
+          "name": "Goblin caller-owned notice events keeps a dismissed sign-out result closed through real keyed pairing-link and form transitions",
+          "status": "passed",
+          "durationMs": 207.98639999999796
+        },
+        {
+          "name": "Goblin caller-owned notice events retains report time and speech identity through Gateway and the existing-pairing screen",
+          "status": "passed",
+          "durationMs": 194.075499999999
+        },
+        {
+          "name": "Goblin caller-owned notice events retains storage recovery help after close and treats an explicit later same-text failure as new",
+          "status": "passed",
+          "durationMs": 58.89849999999933
+        },
+        {
+          "name": "Goblin caller-owned notice events keeps one outage dismissed across chat, Gateway, replacement and keyed PairScreen until recovery",
+          "status": "passed",
+          "durationMs": 194.0763999999981
+        },
+        {
+          "name": "Goblin caller-owned notice events moves one install failure into and out of Gateway, preserves dismissal, and reports a new explicit failure",
+          "status": "passed",
+          "durationMs": 416.82910000000265
+        },
+        {
+          "name": "Goblin caller-owned notice events gives each explicit copy a fresh report and expires only its presentation after six active seconds",
+          "status": "passed",
+          "durationMs": 160.19830000000002
+        },
+        {
+          "name": "Goblin caller-owned notice events announces explicit checks, keeps failed guidance dismissible, and does not revive it on GET polling",
+          "status": "passed",
+          "durationMs": 207.21350000000166
+        },
+        {
+          "name": "Goblin caller-owned notice events withdraws inaccessible credential results on lost access even when storage removal fails",
+          "status": "passed",
+          "durationMs": 158.55089999999836
+        },
+        {
+          "name": "Goblin caller-owned notice events stops using a credential if the relevant storage refresh cannot be read",
+          "status": "passed",
+          "durationMs": 58.73820000000342
+        },
+        {
+          "name": "Goblin caller-owned notice events ignores an explicit-check acknowledgement after unmount and releases its announcement host",
+          "status": "passed",
+          "durationMs": 91.89660000000003
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinChatNavigation.test.tsx",
+      "cases": [
+        {
+          "name": "Goblin conversation navigation renders real titles, selected identity and a persistent desktop collapse/reopen control",
+          "status": "passed",
+          "durationMs": 380.322699999997
+        },
+        {
+          "name": "Goblin conversation navigation opens a narrow drawer by keyboard, traps Tab, closes with Escape and returns focus",
+          "status": "passed",
+          "durationMs": 239.53839999999764
+        },
+        {
+          "name": "Goblin conversation navigation closes after selecting by ID or starting a new chat and keeps the composer mounted",
+          "status": "passed",
+          "durationMs": 206.84679999999935
+        },
+        {
+          "name": "Goblin conversation navigation preserves hidden New chat and unavailable actions (desktop=false)",
+          "status": "passed",
+          "durationMs": 77.58589999999822
+        },
+        {
+          "name": "Goblin conversation navigation preserves hidden New chat and unavailable actions (desktop=true)",
+          "status": "passed",
+          "durationMs": 18.521600000000035
+        },
+        {
+          "name": "Goblin conversation navigation moves focus to a surviving navigation control on breakpoint changes, preserving collapse preference",
+          "status": "passed",
+          "durationMs": 116.44350000000122
+        },
+        {
+          "name": "Goblin conversation navigation uses identity when titles are identical and has a truthful title for an unlisted selection",
+          "status": "passed",
+          "durationMs": 26.21150000000489
+        }
+      ]
+    }
+  ]
+}
