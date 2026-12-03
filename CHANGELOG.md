@@ -73,6 +73,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   no-provider adapter checks remain in place. This is a test-fixture repair only; no product
   runtime, provider behavior, dependency or stored data changes.
 
+- Complete the ADR index with each record's title and recorded status, and add the read-only
+  `pnpm check:decisions` completeness check to `pnpm check` and the Repository checks CI job (#606).
+  The check discovers ADR files at run time and fails on omissions or broken index destinations;
+  status truthfulness remains a documentation review, with recorded qualifications preserved.
+
 - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
   (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
   `low`, `medium`, `high`, `xhigh`, and `max` as its available efforts. The provider's `ultra`

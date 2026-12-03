@@ -1,0 +1,85 @@
+COMMAND: pnpm.cmd exec turbo run test --filter=@graphgoblin/tooling -- --run scripts/check-decisions.test.mjs
+
+   • turbo 2.11.6
+   • Packages in scope: @graphgoblin/tooling
+   • Running test in 1 package
+   • Remote caching disabled
+
+@graphgoblin/contracts:build: cache miss, executing a378e4e7e5d22cbc
+@graphgoblin/contracts:build: $ tsc -b tsconfig.build.json
+@graphgoblin/domain:build: cache miss, executing dc5f45ab3f0a618b
+@graphgoblin/domain:build: $ tsc -b tsconfig.build.json
+@graphgoblin/engine:build: cache miss, executing 1d5f37fe2234f07b
+@graphgoblin/engine:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-jev:build: cache miss, executing f623fb340cf3b2de
+@graphgoblin/adapter-codex:build: cache miss, executing 2502663af173bb39
+@graphgoblin/infrastructure:build: cache miss, executing 1f54882f4b1250ca
+@graphgoblin/adapter-jev:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-codex:build: $ tsc -b tsconfig.build.json
+@graphgoblin/infrastructure:build: $ tsc -b tsconfig.build.json
+@graphgoblin/api:build: cache miss, executing 7dafc68834fe4fec
+@graphgoblin/api:build: $ tsc -b tsconfig.build.json && node dist/templates/copy-catalog.js
+@graphgoblin/api-client:build: cache miss, executing 50e9fadf548eec29
+@graphgoblin/api-client:build: $ tsc -b tsconfig.build.json
+@graphgoblin/web:build: cache miss, executing f8040f8407b668de
+@graphgoblin/web:build: $ vite build && vite build --config vite.goblin.config.ts
+@graphgoblin/web:build: vite v8.3.4 building client environment for production...
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✓ 787 modules transformed.
+@graphgoblin/web:build: rendering chunks...
+@graphgoblin/web:build: computing gzip size...
+@graphgoblin/web:build: dist/manifest.webmanifest           0.47 kB
+@graphgoblin/web:build: dist/index.html                     2.40 kB │ gzip:   1.09 kB
+@graphgoblin/web:build: dist/assets/index-D1HjBu0R.css     93.81 kB │ gzip:  17.94 kB
+@graphgoblin/web:build: dist/assets/index-Be7J7QGA.js   2,168.59 kB │ gzip: 678.37 kB │ map: 9,714.68 kB
+@graphgoblin/web:build: 
+@graphgoblin/web:build: ✓ built in 2.82s
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  21 entries (2687.24 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   dist/sw.js.map
+@graphgoblin/web:build:   dist/sw.js
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js.map
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js
+@graphgoblin/web:build: vite v8.3.4 building client environment for production...
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✓ 286 modules transformed.
+@graphgoblin/web:build: rendering chunks...
+@graphgoblin/web:build: computing gzip size...
+@graphgoblin/web:build: dist-goblin/manifest.webmanifest         0.46 kB
+@graphgoblin/web:build: dist-goblin/index.html                   2.16 kB │ gzip:   0.96 kB
+@graphgoblin/web:build: dist-goblin/assets/index-CwEy26sb.css   78.43 kB │ gzip:  15.71 kB
+@graphgoblin/web:build: dist-goblin/assets/index-CPpMk8L2.js   446.36 kB │ gzip: 134.40 kB │ map: 2,066.94 kB
+@graphgoblin/web:build: 
+@graphgoblin/web:build: ✓ built in 512ms
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  21 entries (990.13 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   ../dist-goblin/sw.js.map
+@graphgoblin/web:build:   ../dist-goblin/sw.js
+@graphgoblin/web:build:   ../dist-goblin/workbox-5f44db27.js.map
+@graphgoblin/web:build:   ../dist-goblin/workbox-5f44db27.js
+@graphgoblin/tooling:test: cache bypass, force executing f6c3fc6639eb57bd
+@graphgoblin/tooling:test: $ vitest run --run scripts/check-decisions.test.mjs
+@graphgoblin/tooling:test: 
+@graphgoblin/tooling:test:  RUN  v5.0.3 G:/ggq/gg-606/GraphGoblin/tooling
+@graphgoblin/tooling:test: 
+@graphgoblin/tooling:test:  ✓ scripts/check-decisions.test.mjs (7 tests) 1016ms
+@graphgoblin/tooling:test:    ✓ ADR index completeness check (7)
+@graphgoblin/tooling:test:      ✓ rejects missing inputs and invalid command arguments with exit code 2 331ms
+@graphgoblin/tooling:test: 
+@graphgoblin/tooling:test:  Test Files  1 passed (1)
+@graphgoblin/tooling:test:       Tests  7 passed (7)
+@graphgoblin/tooling:test:    Start at  01:17:13
+@graphgoblin/tooling:test:    Duration  1.27s (tests 94%, import 3%, transform 2%, worker 1%)
+@graphgoblin/tooling:test: 
+
+ Tasks:    10 successful, 10 total
+Cached:    0 cached, 10 total
+  Time:    48.756s 
+
+EXIT_CODE: 0
