@@ -1,0 +1,61 @@
+# #607 final independent QA — PASS for the bound historical source
+
+**QA PASS** for product `4a4138722baf9200833f8174c42f4452f7adb7b5` against historical target `4bc0e7aa8f042d3e2642653ab47328414e76f076`, executed through QA commit `6edeea781d4bcb74b9bb3d7e11a2e691135f10f9`. No frozen acceptance criterion remains unqualified for that tuple. Integration onto later main, all seven current-source/current-target CI jobs, actual Claude review, fresh Astra MAX audit and signed merge remain root's gates.
+
+This is independent agent `/root/qa607_plan`'s read-only adjudication of [run 46410359009, attempt 1](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/46410359009). It adds no execution, repair, retry, source change, external write or formal scan. Cumulative targeted fixture corrections remain **2**, without reset. The three-scan formal cap is unchanged; QA sits outside it.
+
+## Evidence integrity and exact source
+
+Artifact `15375276670` ZIP SHA-256 is `b55b5c5cc1ea5e6c3288eaca08b32b0cd08475011d1594ac8fab936f2ec14a57`. Inner manifest SHA-256 is `81145d0a14da0503d5ca6f136db1881e2037e1a2b7daf85f23130c33ac7901b5`. I independently compared **all 3,054 listed files**, including their sizes/hashes, with the original ZIP and extracted bytes. The only additional archive member is the inner manifest itself. `complete-evidence-index.json` indexes every file; `artifacts/` retains unchanged copies of all three hosted-run ZIPs.
+
+The executed source payload matches all 17 committed members: 16 manifest-listed files plus the manifest. QA commit 6edeea7 is a direct child of the product commit. Payload digest is `90dc46396368cd13303ce6b2a403c27f2d91adf3f45d5b4054d1311167f1383f`; independent harness digest is `d69699983263a03070762742621f9751f4b491dcc4b663a7bbbc796fe0095488`. The frozen pre-author plan remains `7f431be96e19d28ef44b0585c073f0ad62eb5ef325e1125e5b9e9830f46c4a7e`.
+
+The shipped installer is unchanged from baseline: blob `872e615000e6d73d1bcdcfa4b67de5c7ff936184`, SHA-256 `22cb48aca98ba7c88ce2f7ecd18cfb7c79cac48bd039e0533a94b406b2ac0225`. The executed original acceptance bytes match baseline blob `adfc30537775dfe66f42db96b2431771022d3cfb`, SHA-256 `121ed546a34461083d8767c8bbfd0b3e84746a9ad7ea4e70b07feccf3266a516`; candidate bytes match blob `3e72e54dc1e4349fe48b7482eb2277457aa9ef9f`, SHA-256 `f91fd13c35fbb16d78bd75223f9321392004f83d59f58288b3e5ec44d5372e33`.
+
+## Five executed phases and public-interface acceptance
+
+All five fixed phases passed: native capability, explicit frozen dependency setup, project build, independent matrix/mutations and source-assertion sensitivity. Total coordinator time was 713.235 seconds, within the unchanged 2,400-second aggregate. The same **32 committed dependency/context file hashes** match the bound commit before and after every phase; complete tracked context remained clean. The pnpm verification override was recorded only after successful frozen setup. The temporary mutant overlay restored the installer's exact original digest.
+
+The recorded Windows runner was X64 `win25-vs2026`, image `20261123.321.1`, Node v22.23.4 and Python 3.12.10. Native readbacks establish **29 genuine file-symbolic-link observations** with reparse=true and directory=false. All **22 no-sharing holders** exited zero, printed `held`, retained empty raw stderr and closed normally. No junction/mock substitution or Windows permission-policy change supplied this capability.
+
+| Frozen control group | Adjudicated outcome |
+| --- | --- |
+| P1 install and same-path reinstall | PASS: real stage observation, persisted settings/enrollment, Desktop/Programs/Pinned target/config/icon/AppUserModelID readback, source preservation, empty store and no remaining stage. |
+| P2 NoShortcuts | PASS: only executable/config published; unused linked shortcut inputs/targets unchanged. |
+| Five output slots on original and candidate installer | All 10 PASS: executable and config both name `-InstallDir`; remaining slots name `-DesktopShortcut`, `-StartMenuShortcut`, `-PinnedShortcut`, in both diagnostic positions. |
+| NoShortcuts refusal variants and case-variant binding | All 3 PASS; both InstallDir artifacts remain selected and Start-menu guidance uses the canonical name. |
+| Confined default Desktop/Programs outputs | Both PASS with canonical names and guarded process-local folder resolution. |
+| Collision, directory, wrong extension, missing pin, linked source with/without NoShortcuts | All 6 PASS with existing diagnostics and ordering preserved. |
+
+These are **23 completed ordinary controls**. The independent driver made 31 public-installer invocations: three successful installs and 28 expected refusals. It retained source/output/link/target identity and digest observations, demonstrated no stage on relevant early refusals after real positive calibration, and preserved the disposable store. The raw frames and before/after snapshots corroborate the machine's PASS records; this verdict does not rely on workflow success alone.
+
+## Seven name-only mutations and ten causal suite experiments
+
+All seven independent mutation files were compared byte-for-byte with freshly derived variants of the frozen installer. Five change exactly one parallel-array cell; two change only the first or second diagnostic-name position. Each produces exactly the intended wrong-name message, violates the frozen full-message equality oracle, and preserves refusal exit, file identities/digests and no-stage behavior. They are recorded as intended oracle rejections, not ordinary passing product behavior.
+
+The separate source-sensitivity runner executed ten finite variants, without retries or skipped/cancelled tests:
+
+| Experiment | Raw result |
+| --- | --- |
+| Original clean and candidate clean | Both selected installer-parent suites pass 10/10. |
+| Original suite, wrong InstallDir executable/config or Start-menu mapping | All three incorrectly survive, 10/10: the historical assertion gap is reproduced. |
+| Candidate suite, the exact same three mutant bytes | All three fail at `assertRefusal` in the reparse-output subtest with the intended wrong-name diagnostic. |
+| Original Desktop/Pinned mapping faults | Both existing assertions fail at that same intended diagnostic gate. The revised array retains those regression checks. |
+
+Each of the five kills reports 8 passing results and two failures: the intended reparse subtest and its propagated parent failure. The raw TAP has `ERR_ASSERTION`/`assertRefusal`, the complete wrong-name message, and no other failing subtest, timeout or fixture failure. Thus an incorrect name alone is discriminated. This strengthens acceptance coverage; the unchanged original runtime already returns the correct names.
+
+`independent-public-interface-adjudication.json` contains the 30-record catalogue and exact mutation proofs. `suite-sensitivity-adjudication.json` binds all ten TAP outcomes, test/installer hashes and expected causal failures. Selected originals are retained in `inputs/raw/`; the complete archives/index preserve the rest.
+
+## Closure, earlier failures and publication negative
+
+All **511 owned-command receipts** confirm retained-root signaling, observed Job active=0, zero remaining owned handles/jobs, no timeout/cancellation/errors and no forced cleanup. The 33 nonzero command exits are exactly the 28 expected public refusals and five intended suite assertion kills. There is no unexpected nonzero outcome. These are exact owned-process claims, not a machine-wide inventory.
+
+Both prior hosted failures remain negative evidence: run `46400145546` stopped at my ACL-path JavaScript escaping defect; run `46404085544` passed P1/P2 but stopped on first-use holder progress before N1's post-finally assertions. Corrections 1 and 2 remain counted, with no allowance reset or erased failure.
+
+My unrestricted preparation copy also carried three unlisted runtime-generated `.pyc` files into the proposed payload. Root's closed-set publication guard rejected unpublished commit `cd70d5f5d3affc2da7111e462c64e83437baf2ca` before push/dispatch. That negative branch/packet is preserved. Root then constructed 6edeea7 directly from the product with only the 17 declared source members, byte-identical to the listed correction payload. This packaging rejection was not another QA execution or semantic correction. The three `.pyc` files in the final end-of-run artifact are newly generated runtime outputs, indexed separately from committed/bootstrap source. `initial-unpublished-negative-index.json` retains the rejected member identities and opaque bytecode copies.
+
+## Limits and remaining root gates
+
+This PASS applies only to the exact product/historical-target tuple above. Later main `0f8a1f97a3f43c4d96619b0862f9f80276e24f90` is a separate integration target. This route exercised the selected installer parent, not the entire `test:windows-launcher` entry or all seven CI jobs. Private synthetic Windows fixtures and confined default-folder lookup do not establish owner Desktop redirection, real Chrome/taskbar/PWA behavior, macOS qualification, owner acceptance or deployment.
+
+Root still owns final integration/source binding, all seven current CI jobs, actual opposite-family Claude review, fresh exact-head/target Astra MAX audit within the existing cap, and signed merge. No further execution or correction is requested by this QA report.

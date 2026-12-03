@@ -1,0 +1,33 @@
+# #788 / PR #789 independent touched-systems QA
+
+**PASS for the dependency-update scope.** No behavioral blocker found. Product review, current complete CI, final Astra MAX audit and signed merge remain separate gates. No deployment or owner acceptance is implied.
+
+## Immutable subject and graph
+
+PR head `ae9047a20f3cd705ffa9231f63d0cdcb17e84880`, tree `8907124b3cfa29c03d11deb62c8bb4c60dc7ba39`, target `fb649233953263cc9894b21752debba63fbf40dc`. Live issue/PR and publication metadata agree. The alternate-index commit contains only `pnpm-lock.yaml`; installed source remains based on the target with precisely that candidate lockfile. Lock SHA-256: `e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f`.
+
+Independent graph checks establish only three package-version replacements: cross-spawn 7.0.6→7.1.2, react-router 8.4.0→8.5.1, ws 8.22.0→8.23.1. Only the web importer changes; its declared range is unchanged. Five affected parent dependency links remain within their actual installed manifests' declared ranges. The package-manager graph and unrelated package metadata remain unchanged. React Router adds links to two already-existing optional type-peer versions. Installed package/snapshot records match the candidate workspace lock. The consumed package manifests report the expected versions and MIT licenses; npm registry metadata integrity agrees with the lock. This checks recorded integrity and installed identity, not a new tarball signature attestation.
+
+Evidence: [graph and installed versions](qa788-evidence-20261203/graph-and-versions.json), [parent graph/ranges](qa788-evidence-20261203/graph-supplement.json).
+
+## Independent behavior
+
+One successful functional invocation on supported Node 22.23.4 passed eight check groups with 24 behavior observations:
+
+- Routing: actual declared application paths, static route ranking, decoded parameters, fallback/no-match, memory navigation and back.
+- SQLite: actual local libsql insert/read, rollback, duplicate-key refusal and missing-table failure.
+- Subprocess: cross-spawn resolved through the actual MCP SDK; ordinary arguments containing spaces survive, and a missing program returns ENOENT.
+- MCP: actual built GraphGoblin server and SDK handshake, tool listing, matching/nonmatching filters and stable missing-loop tool error. Transport is in memory; gateway fetch is explicitly injected and controlled.
+- WebSocket: ws resolved through libsql; loopback echo and automatic pong, followed by closed client/server.
+
+All disposable data stayed outside the checkout. No build, heavy suite, provider, installed gateway or owner store was started by QA. These component/library checks do not claim a served-browser walkthrough, real provider execution, remote libsql service or native Mac qualification. [Results](qa788-evidence-20261203/controls-result.json), [executed controls](qa788-evidence-20261203/controls.mjs).
+
+## Required supporting gates
+
+Nine completed author receipts/logs were independently hash-checked against the same lock bytes: clean frozen installation (14 workspaces/857 packages), unfiltered `pnpm audit --audit-level=high` (zero high/critical; seven low and sixteen moderate retained), permissive license gate (226 packages), build (12/12, zero cached), ordinary native SDK/subprocess and WebSocket checks, infrastructure (119 passed), MCP (34 passed/two declared Linux-signal skips), routing (46 passed). These are supporting author executions, clearly distinct from the independent controls above. [Sanitized supporting receipts and original hashes](qa788-evidence-20261203/author-support.json).
+
+## Evidence limits and publication
+
+The first two controls invocations refused during analyst lockfile parsing/workspace-document selection before any behavioral case. A separate metadata reader refused an SDK directory-prefix assumption. Original sources/refusals are retained; corrections select pnpm's workspace document and inspect actual manifest identity. No product expectation was relaxed, source changed, functional failure replayed or security probe performed.
+
+Publish this report and the top-level files listed in [manifest](qa788-evidence-20261203/manifest.json) together, preserving bytes and opaque-original conventions. Links and manifest paths are relative; retained evidence contains no account or machine paths. The synthetic runtime database under `temp/` is excluded. Formal adversarial scans used by this QA: zero. Rebind final CI/review/audit to the submitted head and current target.

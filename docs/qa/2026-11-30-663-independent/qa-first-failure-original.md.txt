@@ -1,0 +1,66 @@
+# Independent GraphGoblin #663 QA
+
+Verdict: FAIL — one acceptance blocker in the newly added cancellation-test harness.
+
+Candidate a711b495f048304e81852060c67bb7ff59420532; target 5a92e0f165694ecc08462331b7d1ee5b1e63446f. Frozen plan SHA-256 97d78802874352191fd1d92f25f78be08372e176aa52c7119a26e9a33291f388; sealed preparation manifest ea771a370cf6335a2501bfb5b6d47f369f422cbee96a9afa211437fda1d25efb. First access and source binding are recorded. This is independent behavior QA, not author testing or a formal review. Formal scans remain 0/3.
+
+## Blocking observation
+
+The actual candidate cancelCollectionAt helper's outer finish callback (candidate lines 262–273) joins harnessRoot.promise, optional work.bodyOutcome and optional finishTask. Its own setup awaits the owner root at line 286 and sentinel write at line 288; work.bodyOutcome is assigned only after this setup at lines 377–384. Its callback therefore does not join its complete body lifetime.
+
+The independent driver imports an observation-only export appended to the actual candidate module and calls qaCancelCollectionAt('mkdtemp', outerContext). A reversible node:fs/promises boundary control performs the real sentinel write, then withholds only that write promise's completion. It aborts the outer test context and invokes its real finish callback. The callback enters removal of its actual owner directory while the sentinel write promise and helper body are still suspended.
+
+Raw trace order in raw/outer-witness-matched.trace.ndjson:
+
+1. outer-sentinel-side-effect-complete-promise-held
+2. outer-finish-invoked
+3. outer-root-removal-entered-before-sentinel-release
+4. outer-write-still-held-after-turn: removeEntered=true, bodySettled=false, done=false
+5. outer-sentinel-promise-released
+6. outer-finish-settled
+7. outer-harness-disposition: bodySettled=false
+
+The assertion fails: “outer root removal overtook its own suspended body: expected true to be false.” The body is still unsettled after finish; its late pre-aborted inner collection never reaches the gate that this helper is awaiting. This is an actual async boundary ordering witness, not an elapsed-time race, invented surrogate helper, provider request, or source-only concern. The diagnostic uses a complete event-loop turn to drain the already-fulfilled root observer and nested promise continuations without releasing the held write. There is no sleep-based race oracle.
+
+This blocks acceptance of the added regression harness under the frozen whole-lifetime/fault-restoration criteria. It does not negate the narrower evidence that the repaired collectLive body itself joins all six tested boundaries. No source fix was made. The author should own the complete cancellation-helper body before its first await, then regression-test abandonment during its initial setup; implementation choice remains with the author.
+
+## Clean candidate evidence
+
+raw/guarded-v3.vitest.json: 30 independent tests passed, 1 failed, 11 maintained cases intentionally skipped by the independent-test filter. The one failure is the harness defect above.
+
+Passing independent controls cover normal completion and sibling preservation; pre-aborted entry; cancellation introduced at allocation entry; separate deterministic suspension/cancellation at mkdtemp, mkdir, close, report read, optional record read and directory read; late side effects; body/finish joining; repeated finish; reachable ordinary and post-cancellation failures; malformed report/record; optional absent record; synchronous spawn failure; controlled asynchronous error followed by close; ordinary nonzero exit; withheld removal completion; explicit removal failure with retained-root evidence and separate emergency cleanup; a real marked Node child ready handshake followed by abort and confirmed close before root removal; and a real asynchronous Node start failure through the actual default close waiter. No rejected close promise was fabricated for an implementation whose native close waiter only resolves.
+
+raw/maintained-clean.vitest.json: 11/11 maintained cases passed from the exact byte-for-byte candidate fixture, with observation appendix and independent files absent from the run. This preserves all six authored cancellation cases, pre-aborted entry, disabled collection (all four live tests skipped and no fixture), ready and unready preflight (one fixture while running, none afterward, correct pass/fail exit/status), and direct preflight/turn-refusal/prototype-restoration checks. The three live-suite child Vitest runs retained the controlled setup and private CODEX_HOME. This evidence is controlled-runtime fixture qualification, not live provider acceptance.
+
+raw/typecheck.log.txt and raw/lint.log.txt: clean candidate adapter-codex typecheck and lint both exit 0 under Node v22.23.4 / pnpm 12.8.1. The isolated clone was restored to exact candidate source and git status is clean. Full package coverage and repository-wide/CI gates were not run after the known blocker; thresholds/exclusions are unchanged. They remain delivery gates after correction, not implied passes.
+
+## Baseline and mutation sensitivity
+
+The exact baseline collectLive module received only an observation export. An fs boundary control held its real allocation result, aborted the context and invoked existing finish callbacks. raw/baseline-red.vitest.json fails meaningfully: 0 hooks were registered where 1 was required. The raw trace observes a real root still present at finish. To prevent the known baseline from spawning late work, a separately labeled mkdir fault stopped the continued baseline before child startup after release. Its registered cleanup then removed the root; final trace remains=false. The baseline implementation was not rewritten into a replacement helper.
+
+Each mutation used the actual candidate module in the isolated QA clone, with exact source hashes and export appendix retained. The expected source-binding hash was set to the actual mutant, so a generic hash mismatch did not kill these mutants.
+
+| Mutation | Result and causal oracle |
+| M01 late registration | 1 meaningful failure: no hook at withheld mkdtemp. |
+| M02 omit body join | 6 meaningful failures: finish overtakes held work or removal begins before release. Includes report/record/readdir, not just pre-spawn setup. |
+| M03 omit post-allocation/post-mkdir cancellation checks | 2 failures, 4 passes: late canceled allocation/directory setup starts a child where zero was required. |
+| M04 omit child-close wait | 1 failure: positive collection returns with an owned controlled child still active. |
+| M05 propagate body rejection through cleanup join | 4 failures, optional-record case passes: failed body rejects teardown instead of reaching root cleanup. |
+| M06 disconnect maintained callers | 1 source-binding failure: real maintained collection callers no longer invoke the qualified function. This is an assurance/binding guard, not native behavior evidence. |
+| M07 remove controlled setup's turn refusal | Guard refuses changed-controlled-setup before loading Vitest or starting any child; unsafe mutant never executes. |
+
+The mutations are not clean-candidate failures. None was credited merely for a syntax error, missing import, generic hash mismatch, or watchdog timeout. All mutant files and negative reports remain preserved. The candidate fixture/control setup were restored afterward.
+
+## Safety, failures, amendments, and limits
+
+Dependency preparation used pnpm install --frozen-lockfile --offline in the isolated QA clone: 857 packages reused, zero downloaded, expected esbuild postinstalls completed. No application was built/launched. The project-scoped runtime was selected for every command; machine Node was unchanged.
+
+Every executed fixture/Vitest child was contained by a preload that denies other executable routes and outbound network entry points, verifies the controlled setup/private child hashes, and reinjects itself into sanitized descendant environments. Known Node fixture sources, Vitest's exact fork worker, and esbuild service are the limited subprocess allowances. No uncontrolled provider/CLI route or outbound network attempt was observed. The guard is containment for these tests, not a claim of kernel sandboxing or real provider compatibility.
+
+Initial startup errors are retained: initial.log.txt is a guard refusal of Vite's exec('net use') resolution probe before tests; guarded-v2 reports zero tests because Vitest 5 uses its own workers/forks.js rather than the initially assumed tinypool entry. The guard amendment suppresses the exact drive-inventory probe with an empty mapping result without running a shell command, and allows only the verified Vitest worker entry. guarded-v3 then executes the independent tests. These are QA harness failures, not product failures.
+
+Two focused commands, outer-witness and outer-witness-turn, used a testNamePattern without Vitest 5's “ > ” separator and selected zero tests (42 skips). Their exit 0 is NOT RUN, never a pass. The corrected unanchored pattern in outer-witness-matched executes exactly the failing helper case and retains its explicit trace. The driver amendment adds trace events and a promise/event-loop barrier; the frozen criterion and original failure remain unchanged. raw/independent-v3.test.ts, raw/independent-outer-first.test.ts and guard snapshots preserve preceding harness versions. A preparation git-archive PowerShell option error is retained in preparation notes.
+
+cleanup.json observes all 36 exact tracked guard process IDs absent and zero residual files in test-owned runtime venues. The real private Node child has a recorded close event (PID 73344); all pnpm/Vitest command sessions exited. Expected removal-failure and mutant residue were labeled and removed by the independent outer owner after their assertions. The failing helper body remaining unsettled is recorded, not falsely described as joined; it has no remaining owned native child or runtime file at packet closure. Empty venue directories remain as evidence locations.
+
+No owner checkout/store/installed app/profile/ports 4747/4748, Mac ownership, provider credentials, paid inference, GitHub write, commit, push, PR, merge, acceptance or deployment was touched. The native/heavy venue is released at this handoff. A clean original source checkout is left for future exact-head QA. This failed candidate needs the bounded author correction and targeted independent requalification; no fourth-review permission or formal-review count is consumed by this QA.

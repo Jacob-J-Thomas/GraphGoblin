@@ -1928,12 +1928,41 @@ test(
         const outputTargetBefore = await outputState([outputTarget]);
         for (const [parameter, overrides] of [
           ['-DesktopShortcut', { DesktopShortcut: outputLink }],
+          ['-StartMenuShortcut', { StartMenuShortcut: outputLink }],
           ['-PinnedShortcut', { PinnedShortcut: outputLink }],
         ]) {
-          assertRefusal(
-            await refusedWhileUnshared(outputTarget, overrides, 'A linked output must be refused.'),
-            unsupportedOutput(parameter),
+          const refusal = await refusedWhileUnshared(
+            outputTarget,
+            overrides,
+            `A linked ${parameter} output must be refused.`,
           );
+          assertRefusal(refusal, unsupportedOutput(parameter));
+          assert.doesNotMatch(refusal.stdout, /Launcher configured\./);
+        }
+        const installOutputDirectories = [];
+        for (const [leaf, label] of [
+          ['GraphGoblin.exe', 'executable'],
+          ['GraphGoblin.exe.json', 'configuration'],
+        ]) {
+          const installForCase = join(links, `install ${label}`);
+          const target = join(links, `${label} output target.bin`);
+          await mkdir(installForCase);
+          await copyFile(pinnedSeed, target);
+          const outputPath = join(installForCase, leaf);
+          const outputLinkState = await visibleFileLink(target, outputPath);
+          const targetBefore = await outputState([target]);
+          const refusal = await refusedWhileUnshared(
+            target,
+            { InstallDir: installForCase, NoShortcuts: true },
+            `A linked InstallDir ${label} output must be refused.`,
+          );
+          assertRefusal(refusal, unsupportedOutput('-InstallDir'));
+          assert.doesNotMatch(refusal.stdout, /Launcher configured\./);
+          assert.deepEqual(await outputState([target]), targetBefore);
+          assert.ok(sameFile(await lstat(outputPath, { bigint: true }), outputLinkState));
+          assert.deepEqual(await readdir(installForCase), [leaf]);
+          await assertNoStages([installForCase]);
+          installOutputDirectories.push(installForCase);
         }
         assert.deepEqual(await outputState([outputTarget]), outputTargetBefore);
         assert.ok(sameFile(await lstat(outputLink, { bigint: true }), outputLinkState));
@@ -1941,7 +1970,13 @@ test(
         assert.deepEqual(await snapshot(), before);
         assert.deepEqual(await sourceState(), sourceStateBefore);
         assert.deepEqual(await readdir(store), []);
-        await assertNoStages([install, dirname(desktop), dirname(programs), links]);
+        await assertNoStages([
+          install,
+          dirname(desktop),
+          dirname(programs),
+          links,
+          ...installOutputDirectories,
+        ]);
       },
     );
 
