@@ -583,6 +583,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/audio/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe one dictation recording without starting a chat turn
+         * @description Raw audio/wav body: one canonical 16 kHz mono PCM16 WAV of at most 120 seconds and 10 MiB. Admitted only while session.voice.ready is true; the credential and that readiness are checked again after the body arrives, before dispatch. The recording goes to the configured route that voice messages use, pinned once and never retried. Stores no conversation, turn, run, upload or transcript.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoiceTranscription"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/audio/requests/{uploadId}": {
         parameters: {
             query?: never;
@@ -4552,6 +4591,17 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        VoiceTranscriptionInput: {
+            text: string;
+            /** @constant */
+            route: "local";
+        } | {
+            text: string;
+            /** @constant */
+            route: "cloud";
+            /** @constant */
+            cloudProvider: "OpenAI";
+        };
         ChatDeviceInput: {
             id: string;
             label: string;
@@ -7112,6 +7162,17 @@ export interface components {
             bytes: number;
             /** Format: date-time */
             expiresAt: string;
+        };
+        VoiceTranscription: {
+            text: string;
+            /** @constant */
+            route: "local";
+        } | {
+            text: string;
+            /** @constant */
+            route: "cloud";
+            /** @constant */
+            cloudProvider: "OpenAI";
         };
         ChatDevice: {
             id: string;

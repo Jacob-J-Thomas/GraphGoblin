@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ChatNormalizedInputSchema } from './chat.js';
 import { TimestampSchema, UlidSchema } from './common.js';
 import { LoopDefinitionSchema } from './loop.js';
 import { VoiceRouteInfoSchema, VoiceRouteSchema } from './voice-route.js';
@@ -121,3 +122,19 @@ export const VoiceInstallRequestSchema = z.strictObject({
   expectedConfigRevision: z.number().int().nonnegative(),
   modelId: z.enum(['tiny.en', 'base.en']),
 });
+
+/**
+ * Off-turn configured transcription for dictation (#623): one transcript from the owner's pinned
+ * local or cloud route, bounded like Chat text. It never carries audio, paths, provider output or
+ * secrets, and it is not a Chat turn.
+ */
+const TranscriptTextSchema = ChatNormalizedInputSchema.shape.text;
+export const VoiceTranscriptionSchema = z.discriminatedUnion('route', [
+  z.strictObject({ text: TranscriptTextSchema, route: z.literal('local') }),
+  z.strictObject({
+    text: TranscriptTextSchema,
+    route: z.literal('cloud'),
+    cloudProvider: z.literal('OpenAI'),
+  }),
+]);
+export type VoiceTranscription = z.infer<typeof VoiceTranscriptionSchema>;

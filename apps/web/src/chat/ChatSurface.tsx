@@ -37,6 +37,8 @@ import {
   moveConversationRecorder,
   type VoiceSegment,
 } from './recorder.js';
+import { currentCompositionMode, useCompositionMode } from '../lib/composition-mode.js';
+import { useDictation } from './useDictation.js';
 
 export interface ChatSurfaceProps {
   client: ChatClient;
@@ -441,6 +443,7 @@ export function ChatSurface({
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
   const audioProblemRef = useRef<HTMLDivElement>(null);
+  const dictationProblemRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
   const capturingRef = useRef(false);
   const restoredRef = useRef(false);
@@ -449,6 +452,43 @@ export function ChatSurface({
   const submittedRef = useRef<{ recorder: typeof recorder; requestId?: string } | undefined>(
     undefined,
   );
+  // The Settings choice decides only what the microphone starts (lib/composition-mode.ts).
+  const [compositionMode] = useCompositionMode();
+  const dictating = compositionMode === 'dictation';
+  const dictation = useDictation({
+    client,
+    storageKey,
+    maxAudioBytes: state.session?.limits.maxAudioBytes ?? 10 * 1024 * 1024,
+    // Another conversation, chat or credential state ends an attempt and drops a later result.
+    context: `${storageKey}/${state.conversationId ?? 'new'}/${state.authenticationFailed ? 'locked' : 'open'}`,
+    insert: (transcription) => {
+      const current = controller.getSnapshot();
+      const words = transcription.text.trim();
+      if (!words) return 'No speech was recognized. Nothing was added to your message.';
+      const next =
+        !current.draft || /\s$/.test(current.draft)
+          ? `${current.draft}${words}`
+          : `${current.draft} ${words}`;
+      // Refuse rather than cut words off: the draft must stay within what Chat accepts and saves.
+      const limit = Math.min(current.session?.limits.maxTextCharacters ?? 16_000, 16_000);
+      if (next.length > limit)
+        return `The dictated text would make your message longer than ${limit} characters. Nothing was added to it.`;
+      // Editable text only. Nothing is sent: only the user's own Send admits it as a text turn.
+      controller.setDraft(next);
+      setAnnouncement(
+        `Dictated text added to your message. ${
+          transcription.route === 'local'
+            ? 'Transcribed on this gateway.'
+            : `Transcribed by ${transcription.cloudProvider}.`
+        }`,
+      );
+      return undefined;
+    },
+    // The controller's own session read decides whether access was lost; dictation never does.
+    onAccessRefused: () => void controller.refresh(),
+    onInterrupted: () => setAnnouncement('Dictation stopped. Nothing was added to your message.'),
+  });
+  const dictationActive = dictation.phase !== 'idle';
   const revealTail = useCallback(
     () => endRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' }),
     [],
@@ -525,7 +565,7 @@ export function ChatSurface({
       element.style.height = 'auto';
       element.style.height = `${element.scrollHeight}px`;
     }
-  }, [state.draft, recording.status]);
+  }, [state.draft, recording.status, dictation.phase]);
   const activeTurn = state.turns.find(
     (turn) => isActiveTurn(turn) && !state.retiredRequestIds.includes(turn.requestId),
   );
@@ -613,8 +653,29 @@ export function ChatSurface({
         : 'Voice messages are off for this device. The gateway owner can set them up.'
       : (state.session?.readiness.audio.message ?? 'Checking voice availability…')
     : undefined;
+  /**
+   * Dictation uses the guided voice route (ADR-0094). A chat loop with a custom voice step has no
+   * off-turn equivalent, so dictation is refused there with a reason, never replaced by recording.
+   */
+  const guidedVoice = state.session?.voice;
+  const dictationReason =
+    unavailableVoice || !state.session
+      ? undefined
+      : !guidedVoice
+        ? owner
+          ? 'Dictation uses Chat’s guided voice setup, and this chat loop has a custom voice step. Choose Voice message in Settings to send recordings instead.'
+          : 'Dictation isn’t available for this device’s chat loop. Choose Voice message in Settings to send recordings instead.'
+        : guidedVoice.ready
+          ? undefined
+          : (guidedVoice.message ?? 'Dictation is available once voice is ready.');
+  const dictationBlocked =
+    dictationReason ??
+    (!state.session || state.session.readiness.text.ready
+      ? undefined
+      : (state.session.readiness.text.message ?? 'Chat isn’t ready yet.'));
   const canSend =
     !blocked &&
+    !dictationActive &&
     uploadState.phase !== 'retired' &&
     recording.status !== 'requesting' &&
     !preparing &&
@@ -631,6 +692,7 @@ export function ChatSurface({
     forceFollowRef.current = true;
     followingRef.current = true;
     setAudioError(undefined);
+    dictation.clearError();
     let finalizingRecording = false;
     try {
       if (hasVoice) {
@@ -723,7 +785,7 @@ export function ChatSurface({
       showAudioError('The app is updating. Try recording again in a moment.');
       return;
     }
-    if (activeTurn || unresolved) return;
+    if (activeTurn || unresolved || dictationActive) return;
     if (uploadController.getSnapshot().saved?.audio && !recorder.getSnapshot().segments.length) {
       setAnnouncement(serverOnlyReason);
       return;
@@ -734,6 +796,7 @@ export function ChatSurface({
       return;
     }
     setAudioError(undefined);
+    dictation.clearError();
     invalidateUploadedDraft();
     recorder.thaw();
     await recordingErrors.run(() => recorder.start());
@@ -743,33 +806,68 @@ export function ChatSurface({
     showAudioError(
       error instanceof Error ? error.message : 'Recording failed. Your draft is kept.',
     );
+  /** Dictation's microphone: recording's guards, plus its own guided-voice and readiness reason. */
+  const startDictation = async () => {
+    if (captureBusy || dictationActive || activeTurn || unresolved) return;
+    if (unavailableVoice) {
+      if (owner && voiceOff && onSetupVoice) onSetupVoice();
+      else setAnnouncement(audioReason ?? 'Voice is unavailable.');
+      return;
+    }
+    if (dictationBlocked) {
+      setAnnouncement(dictationBlocked);
+      return;
+    }
+    setAudioError(undefined);
+    await dictation.start();
+  };
+  // The choice in force as the microphone starts decides what it does; nothing falls back.
+  const startMicrophone = () =>
+    void (currentCompositionMode() === 'dictation' ? startDictation() : toggleRecording()).catch(
+      recordingFailed,
+    );
   // Recording replaces the microphone and the message box with its own controls. Focus left on a
   // control that this swap removed moves to the control that replaced it: Done while recording,
   // the message box after it. Focus anywhere else (Send, an error action) stays where it is.
+  const composerSwapped = captureBusy || dictationActive;
   useEffect(() => {
-    if (capturingRef.current === captureBusy) return;
-    capturingRef.current = captureBusy;
+    if (capturingRef.current === composerSwapped) return;
+    capturingRef.current = composerSwapped;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    if (captureBusy) doneRef.current?.focus();
-    else textareaRef.current?.focus();
-  }, [captureBusy]);
+    if (composerSwapped) doneRef.current?.focus();
+    else {
+      const element = textareaRef.current;
+      if (element) {
+        element.focus();
+        // Dictated words end the message: typing continues after them.
+        element.setSelectionRange(element.value.length, element.value.length);
+      }
+    }
+  }, [composerSwapped]);
   // Escape in the composer finishes the recording, as Done does. Escape inside the × discard
   // confirmation only closes that confirmation: it never finishes or discards the recording.
+  const dictationRecording = dictation.phase === 'recording';
+  const finishDictation = dictation.finish;
   useEffect(() => {
-    if (!captureBusy) return;
+    if (!captureBusy && !dictationRecording) return;
     const finish = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       const target = event.target;
       if (!(target instanceof Element) || !composerRef.current?.contains(target)) return;
       if (target.closest('dialog')) return;
       event.preventDefault();
+      if (!captureBusy) {
+        // Escape is Done for dictation too: it transcribes into the message box, never sends.
+        void finishDictation();
+        return;
+      }
       setAudioError(undefined);
       void recorder.stop().catch(() => undefined);
     };
     document.addEventListener('keydown', finish);
     return () => document.removeEventListener('keydown', finish);
-  }, [captureBusy, recorder]);
+  }, [captureBusy, recorder, dictationRecording, finishDictation]);
   // The recorder's level is a linear peak; its square root lets ordinary speech move the bars a
   // little, with no new timer, stream or audio node.
   const voiceLevel = Math.round(Math.sqrt(recording.level) * 100) / 100;
@@ -793,6 +891,14 @@ export function ChatSurface({
       (element?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? element)?.focus();
     }
   }, [audioError, recording.error, recording.errorRecovery, uploadState.error]);
+  // A dictation problem takes focus as a recording problem does, never from outside the composer.
+  useEffect(() => {
+    if (!dictation.error) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !composerRef.current?.contains(active)) return;
+    if (active?.closest('dialog[open]')) return;
+    dictationProblemRef.current?.focus();
+  }, [dictation.error]);
   const uploadFailure =
     uploadState.error === 'Checking what happened…' ? undefined : uploadState.error;
   const audioRecovery =
@@ -816,6 +922,23 @@ export function ChatSurface({
     const recovery = audioProblemRef.current;
     (recovery?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? recovery)?.focus();
   };
+  const dictationNoticeClosed = () => {
+    const active = document.activeElement;
+    if (!active?.closest('[data-notice]') || !composerRef.current?.contains(active)) return;
+    dictationProblemRef.current?.focus();
+  };
+  // The voice message's level indicator, fed by the dictation recorder.
+  const dictationLevel = Math.round(Math.sqrt(dictation.recording.level) * 100) / 100;
+  const dictationStatus =
+    dictation.phase === 'transcribing'
+      ? 'Transcribing your dictation…'
+      : dictation.phase === 'finishing' || dictation.recording.status === 'finalizing'
+        ? 'Finishing your dictation…'
+        : dictation.recording.status === 'requesting'
+          ? 'Opening microphone…'
+          : dictation.recording.status === 'recording'
+            ? `Dictating ${duration(dictation.recording.totalDurationMs)} / 2:00`
+            : `Dictation paused at ${duration(dictation.recording.totalDurationMs)}. Press Done to transcribe it, or discard it.`;
   const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
     <ChatSurfaceFrame
@@ -1225,6 +1348,64 @@ export function ChatSurface({
                 Done
               </Button>
             </div>
+          ) : dictationActive ? (
+            <div
+              role="group"
+              aria-label="Dictation"
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
+            >
+              {/* × keeps nothing from this dictation. The message and any voice draft stay. */}
+              <ConfirmAction
+                name="dictation"
+                accessibleName="Discard dictation"
+                iconTrigger="close"
+                disabled={false}
+                consequences={
+                  <p>
+                    {dictation.phase === 'transcribing'
+                      ? 'This stops transcribing and keeps nothing from this dictation.'
+                      : 'This stops dictating and keeps nothing from it.'}{' '}
+                    Your message and any voice recordings stay. Nothing is sent.
+                  </p>
+                }
+                onConfirm={() => {
+                  dictation.cancel();
+                  return Promise.resolve();
+                }}
+                returnFocusTo="chat-message"
+              />
+              <span className="flex min-w-0 flex-1 justify-center">
+                {dictation.phase === 'transcribing' ? (
+                  <span aria-hidden="true" className="text-sm text-muted">
+                    Transcribing…
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="voice-level text-danger-on-subtle"
+                    style={{ '--voice-level': dictationLevel } as CSSProperties}
+                  >
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                )}
+              </span>
+              <Button
+                ref={doneRef}
+                size="sm"
+                variant="outline"
+                aria-label="Done dictating"
+                aria-describedby="chat-dictation-status"
+                aria-disabled={dictation.phase !== 'recording'}
+                onClick={() => void dictation.finish()}
+              >
+                <Icon name="check" />
+                Done
+              </Button>
+            </div>
           ) : (
             <>
               {state.draft ? null : (
@@ -1234,20 +1415,30 @@ export function ChatSurface({
                   aria-disabled={
                     Boolean(activeTurn) ||
                     unresolved ||
-                    serverOnlyVoice ||
+                    (dictating ? Boolean(dictationBlocked) : serverOnlyVoice) ||
                     (unavailableVoice && !(owner && voiceOff))
                   }
-                  aria-label={recording.segments.length ? 'Add more voice' : 'Record voice message'}
+                  aria-label={
+                    dictating
+                      ? 'Dictate message'
+                      : recording.segments.length
+                        ? 'Add more voice'
+                        : 'Record voice message'
+                  }
                   aria-describedby={
                     activeTurn
                       ? 'chat-send-reason'
-                      : serverOnlyVoice
+                      : !dictating && serverOnlyVoice
                         ? 'chat-voice-draft-reason'
                         : audioReason
                           ? 'chat-audio-reason'
-                          : undefined
+                          : dictating && dictationReason
+                            ? 'chat-dictation-reason'
+                            : dictating && dictationBlocked && blocked
+                              ? 'chat-send-reason'
+                              : undefined
                   }
-                  onClick={() => void toggleRecording().catch(recordingFailed)}
+                  onClick={startMicrophone}
                 >
                   <Icon name="mic" />
                 </button>
@@ -1284,7 +1475,9 @@ export function ChatSurface({
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-accent-strong bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
             aria-label="Send message"
             aria-disabled={!canSend}
-            aria-describedby={blocked ? 'chat-send-reason' : undefined}
+            aria-describedby={
+              blocked ? 'chat-send-reason' : dictationActive ? 'chat-dictation-status' : undefined
+            }
           >
             <Icon name="send" />
           </button>
@@ -1302,6 +1495,11 @@ export function ChatSurface({
                 : `Recording ${duration(recording.totalDurationMs)} / 2:00`)}
           </p>
         ) : null}
+        {dictationActive ? (
+          <p id="chat-dictation-status" className="mt-2 text-sm text-muted" role="status">
+            {dictationStatus}
+          </p>
+        ) : null}
         {audioReason ? (
           <p id="chat-audio-reason" className="mt-2 text-xs text-muted">
             {audioReason}
@@ -1315,7 +1513,12 @@ export function ChatSurface({
             ) : null}
           </p>
         ) : null}
-        {hasVoice && state.session?.voice ? (
+        {dictating && dictationReason ? (
+          <p id="chat-dictation-reason" className="mt-2 text-xs text-muted">
+            {dictationReason}
+          </p>
+        ) : null}
+        {(hasVoice || dictationActive) && state.session?.voice ? (
           <p className="mt-2 text-xs text-muted">
             {state.session.voice.message}
             {state.session.voice.route === 'cloud'
@@ -1417,6 +1620,31 @@ export function ChatSurface({
                   Try again
                 </Button>
               ) : null}
+            </div>
+          </div>
+        ) : null}
+        {dictation.error ? (
+          <div className="mt-2 grid gap-2">
+            <Notice
+              kind="error"
+              aria-label="Dictation needs attention"
+              occurrence={dictation.error.occurrence}
+              onClose={dictationNoticeClosed}
+            >
+              {dictation.error.message}
+            </Notice>
+            {/* Recovery stays after the notice closes. No Try again: nothing is resent or sent. */}
+            <div
+              ref={dictationProblemRef}
+              role="group"
+              aria-label="Dictation recovery"
+              tabIndex={-1}
+              className="text-sm text-muted"
+            >
+              <p>
+                Nothing was sent. Your message and any voice recordings are kept. Dictate again when
+                you’re ready.
+              </p>
             </div>
           </div>
         ) : null}

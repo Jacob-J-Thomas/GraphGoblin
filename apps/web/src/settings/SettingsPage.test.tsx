@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultScheduler, notifyManager } from '@tanstack/react-query';
 import { CODEX_PLUGIN_OBSERVABILITY_NOTICE } from '@graphgoblin/domain';
 import { FakeApi, problem, TS } from '../__fixtures__/fake-api.js';
@@ -8,6 +8,12 @@ import { renderApp, renderWith } from '../__fixtures__/render.js';
 import { App } from '../app/App.js';
 import { NoticeAnnouncer } from '../components/ui/index.js';
 import { useApiKeyStore } from '../api/api-key.js';
+import {
+  COMPOSITION_MODE_STORAGE_KEY,
+  currentCompositionMode,
+  DEFAULT_COMPOSITION_MODE,
+  setCompositionMode,
+} from '../lib/composition-mode.js';
 
 /** Every element whose whole text is the shared Codex notice (its commands are inner code). */
 const codexNotices = (scope: HTMLElement) =>
@@ -90,6 +96,122 @@ function seeded(source: 'harness' | 'litellm' = 'harness'): FakeApi {
   ];
   return api;
 }
+
+describe('Chat input composition mode (#623)', () => {
+  afterEach(() => {
+    // A choice storage refused outlives its test otherwise: remember the default, then forget it.
+    act(() => {
+      setCompositionMode(DEFAULT_COMPOSITION_MODE);
+    });
+    localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+  });
+
+  it('offers Voice message and Dictation in a card of its own, Voice message by default', async () => {
+    renderApp('/settings', seeded());
+    const section = await screen.findByRole('region', { name: 'Chat input' });
+    const group = within(section).getByRole('radiogroup', { name: 'Microphone' });
+    expect(group).toHaveAccessibleDescription(
+      /Voice message is the default.*Voice setup below.*remembered in this browser/,
+    );
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toHaveAccessibleName('Voice message');
+    expect(radios[1]).toHaveAccessibleName('Dictation');
+    expect(radios[0]).toBeChecked();
+    expect(radios[1]).not.toBeChecked();
+    for (const radio of radios) expect(radio).toHaveAttribute('name', 'composition-mode');
+    // A browser preference, apart from the gateway owner's voice setup and provider routing.
+    expect(section).not.toContainElement(
+      screen.getByRole('button', { name: /^(Set up|Manage) voice$/ }),
+    );
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('switches at once from a click or the arrow keys, and remembers it only in this browser', async () => {
+    const api = seeded();
+    const { queryClient } = renderApp('/settings', api);
+    const user = userEvent.setup();
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    const dictation = screen.getByRole('radio', { name: 'Dictation' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const before = api.calls.length;
+
+    await user.click(dictation);
+    expect(dictation).toBeChecked();
+    expect(voice).not.toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('dictation');
+    expect(currentCompositionMode()).toBe('dictation');
+
+    dictation.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(voice).toBeChecked();
+    expect(voice).toHaveFocus();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('voice-message');
+    expect(currentCompositionMode()).toBe('voice-message');
+
+    // Nothing is written to the gateway: no settings or voice setup change.
+    expect(api.calls.slice(before).filter((call) => call.method !== 'GET')).toEqual([]);
+    expect(api.callsTo('PUT', '/settings')).toHaveLength(0);
+  });
+
+  it('shows the mode remembered in this browser, and Voice message for a value it does not know', async () => {
+    localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'dictation');
+    const first = renderApp('/settings', seeded());
+    expect(await screen.findByRole('radio', { name: 'Dictation' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Voice message' })).not.toBeChecked();
+    first.unmount();
+
+    localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'browser-speech');
+    renderApp('/settings', seeded());
+    expect(await screen.findByRole('radio', { name: 'Voice message' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Dictation' })).not.toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('browser-speech');
+  });
+
+  it('keeps the chosen mode for this page when storage refuses to remember it', async () => {
+    const first = renderApp('/settings', seeded());
+    const user = userEvent.setup();
+    const dictation = await screen.findByRole('radio', { name: 'Dictation' });
+    await waitFor(() => expect(first.queryClient.isFetching()).toBe(0));
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    try {
+      await user.click(dictation);
+      expect(dictation).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Voice message' })).not.toBeChecked();
+      expect(currentCompositionMode()).toBe('dictation');
+    } finally {
+      refused.mockRestore();
+    }
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBeNull();
+
+    // The live choice outlives this render; once storage works again, the next one is remembered.
+    first.unmount();
+    renderApp('/settings', seeded());
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    expect(screen.getByRole('radio', { name: 'Dictation' })).toBeChecked();
+    await user.click(voice);
+    expect(voice).toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('voice-message');
+  });
+
+  it('follows a mode chosen in another tab of this browser', async () => {
+    renderApp('/settings', seeded());
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    const dictation = screen.getByRole('radio', { name: 'Dictation' });
+    act(() => {
+      localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'dictation');
+      window.dispatchEvent(new StorageEvent('storage', { key: COMPOSITION_MODE_STORAGE_KEY }));
+    });
+    expect(dictation).toBeChecked();
+    act(() => {
+      localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+      window.dispatchEvent(new StorageEvent('storage', { key: COMPOSITION_MODE_STORAGE_KEY }));
+    });
+    expect(voice).toBeChecked();
+  });
+});
 
 describe('SettingsPage', () => {
   it.each([

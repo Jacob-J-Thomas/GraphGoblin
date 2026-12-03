@@ -706,6 +706,21 @@ bubble. Sent bubbles have no player; playback covers only unsent draft segments.
 Goblin share this through `ChatSurface`; regression is in `chat/ChatSurface.test.tsx`, Edge
 `e2e/chat-transcripts.spec.ts` (route-faked reads) and `e2e/chat-voice.spec.ts`.
 
+### Microphone choice (#623)
+
+In gateway Settings or paired Goblin Settings, open **Chat input** and choose **Voice message** or **Dictation**.
+Voice message is the default. The shared control saves the choice in this browser and follows changes from other tabs.
+When storage is unavailable, the choice still works on the current page.
+
+In Dictation mode, activate the microphone, speak and choose **Done**. The gateway uses the guided Chat transcription route.
+The result goes into the editable draft. Review it before choosing **Send**. Dictating alone creates no conversation, turn or run.
+A cancelled or failed transcription leaves the existing draft available. Changing conversations discards any late response.
+
+Custom loop normalizers run inside a turn, so they cannot transcribe an unsent draft. A cloud route can incur a charge even
+when the response is lost. The client requires an explicit new attempt after failure.
+
+[Gateway transcription](06-harness-integration.md#off-turn-dictation-623) · [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)
+
 ## Ollama connection and model discovery (#443)
 
 In Settings' Model catalog, the **Ollama** section below the static catalog has a **Connection**

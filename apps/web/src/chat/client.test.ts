@@ -147,3 +147,60 @@ it('reads audience-safe pairing readiness and upload operation status with GET',
   expect(fetch.mock.calls[1]![0]).toBe(`/chat/audio/requests/${turn.requestId}`);
   expect(fetch.mock.calls.every((call) => call[1]?.method === 'GET')).toBe(true);
 });
+
+it('transcribes dictation audio with one typed off-turn POST and no upload identity', async () => {
+  const { client, fetch } = make();
+  const blob = new Blob(['synthetic'], { type: 'audio/wav' });
+  const signal = new AbortController().signal;
+  fetch.mockResolvedValueOnce(json({ text: 'Synthetic words', route: 'local' }));
+  expect(await client.transcribe(blob, signal)).toEqual({
+    text: 'Synthetic words',
+    route: 'local',
+  });
+  const [path, init] = fetch.mock.calls[0]!;
+  expect(path).toBe('/chat/audio/transcribe');
+  expect(init).toMatchObject({
+    method: 'POST',
+    signal,
+    cache: 'no-store',
+    credentials: 'same-origin',
+    redirect: 'error',
+  });
+  expect(init!.body).toBe(blob);
+  const headers = new Headers(init!.headers);
+  expect(headers.get('content-type')).toBe('audio/wav');
+  expect(headers.get('authorization')).toBe('Bearer ggd_device-only');
+  expect(headers.has('Idempotency-Key')).toBe(false);
+  expect(headers.has('X-Content-SHA256')).toBe(false);
+  fetch.mockResolvedValueOnce(
+    json({ text: 'Synthetic words', route: 'cloud', cloudProvider: 'OpenAI' }),
+  );
+  expect(await client.transcribe(blob)).toEqual({
+    text: 'Synthetic words',
+    route: 'cloud',
+    cloudProvider: 'OpenAI',
+  });
+  for (const invalid of [
+    { text: 'Synthetic words', route: 'cloud' },
+    { text: 'Synthetic words', route: 'local', audio: 'synthetic-bytes' },
+    { text: 'Synthetic words', route: 'browser' },
+    { route: 'local' },
+  ]) {
+    fetch.mockResolvedValueOnce(json(invalid));
+    await expect(client.transcribe(blob)).rejects.toMatchObject({
+      status: 502,
+      code: 'CHAT_RESPONSE_INVALID',
+    });
+  }
+  fetch.mockResolvedValueOnce(
+    json(
+      { code: 'CHAT_DICTATION_UNAVAILABLE', detail: 'Synthetic: dictation is unavailable.' },
+      409,
+    ),
+  );
+  await expect(client.transcribe(blob)).rejects.toEqual(
+    new ChatApiError(409, 'CHAT_DICTATION_UNAVAILABLE', 'Synthetic: dictation is unavailable.'),
+  );
+  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch.mock.calls.every((call) => call[0] === '/chat/audio/transcribe')).toBe(true);
+});

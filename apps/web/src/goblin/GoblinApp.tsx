@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChatInputControl } from '../chat/ChatInputSection.js';
 import { ChatSurface } from '../chat/ChatSurface.js';
 import { ChatApiError, createChatClient } from '../chat/client.js';
 import { GoblinMark, Icon } from '../components/icons/index.js';
@@ -491,6 +492,17 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
           </section>
         ) : null}
         {dialogOpen ? <MicrophoneSetup /> : null}
+        {dialogOpen && !microphoneOffer ? (
+          <section
+            aria-labelledby="goblin-chat-input-heading"
+            className="mt-5 border-t border-default pt-5"
+          >
+            <h3 id="goblin-chat-input-heading" className="mb-3 font-semibold text-heading">
+              Chat input
+            </h3>
+            <ChatInputControl audience="device" />
+          </section>
+        ) : null}
         {!microphoneOffer ? (
           <section
             aria-labelledby="goblin-gateway-heading"

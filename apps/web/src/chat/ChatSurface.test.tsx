@@ -1,5 +1,5 @@
 import { webcrypto } from 'node:crypto';
-import type { ChatTurn } from '@graphgoblin/contracts';
+import type { ChatSession, ChatTurn, VoiceTranscription } from '@graphgoblin/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { NoticeAnnouncer } from '../components/ui/index.js';
 import { setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
 import { ChatSurface } from './ChatSurface.js';
 import { ChatApiError } from './client.js';
+import { COMPOSITION_MODE_STORAGE_KEY, setCompositionMode } from '../lib/composition-mode.js';
 import { conversation, mockChatClient, session, turn } from './__fixtures__/chat.js';
 const media = vi.hoisted(() => {
   const busy = (status: RecordingState['status']) =>
@@ -233,6 +234,217 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+describe('configured dictation', () => {
+  const guided = {
+    ready: true,
+    route: 'local',
+    cloudFallbackAllowed: false,
+    message: 'Synthetic: voice transcribes on this gateway.',
+  } as NonNullable<ChatSession['voice']>;
+  const dictationReady = { ...audioReady, voice: guided } as ChatSession;
+  const dictationClient = () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(dictationReady);
+    return client;
+  };
+  const pendingTranscript = (client: ReturnType<typeof dictationClient>) => {
+    let resolve: (value: VoiceTranscription) => void = () => undefined;
+    client.transcribe.mockImplementation(
+      () =>
+        new Promise<VoiceTranscription>((done) => {
+          resolve = done;
+        }),
+    );
+    return (value: VoiceTranscription) => resolve(value);
+  };
+  const dictateButton = () => screen.getByRole('button', { name: 'Dictate message' });
+  const doneDictating = () => screen.getByRole('button', { name: 'Done dictating' });
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    setCompositionMode('dictation');
+  });
+  afterEach(() => {
+    window.localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+    window.sessionStorage.clear();
+  });
+  it('keeps Voice message as the default when no choice is stored', async () => {
+    window.localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+    const client = dictationClient();
+    await load(client);
+    expect(screen.queryByRole('button', { name: 'Dictate message' })).not.toBeInTheDocument();
+    await recordClip(userEvent.setup());
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(client.transcribe).not.toHaveBeenCalled();
+  });
+  it('Done transcribes once into the editable draft and only an explicit Send submits text', async () => {
+    const client = dictationClient();
+    client.transcribe.mockResolvedValue({ text: ' Synthetic dictated words ', route: 'local' });
+    await load(client);
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await waitFor(() => expect(doneDictating()).toHaveFocus());
+    expect(media.drafts.get(`${key}/dictation`)!.start).toHaveBeenCalledOnce();
+    await user.click(doneDictating());
+    await waitFor(() => expect(messageBox()).toHaveValue('Synthetic dictated words'));
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.transcribe.mock.calls[0]![0]).toBeInstanceOf(Blob);
+    expect(client.transcribe.mock.calls[0]![1]?.aborted).toBe(false);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.createConversation).not.toHaveBeenCalled();
+    expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Dictated text added to your message. Transcribed on this gateway.'),
+    ).toBeInTheDocument();
+    fireEvent.change(messageBox(), { target: { value: 'Synthetic dictated words, edited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    expect(client.send.mock.calls[0]![1].input).toEqual({
+      kind: 'text',
+      text: 'Synthetic dictated words, edited',
+    });
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('reports a refused transcription once, keeps the draft and never retries or sends', async () => {
+    const client = dictationClient();
+    client.transcribe.mockRejectedValue(
+      new ChatApiError(429, 'CHAT_AUDIO_BUSY', 'Synthetic busy: another transcription is running.'),
+    );
+    await load(client);
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await user.click(doneDictating());
+    expect(
+      await screen.findByText('Synthetic busy: another transcription is running.'),
+    ).toBeVisible();
+    const recovery = screen.getByRole('group', { name: 'Dictation recovery' });
+    await waitFor(() => expect(recovery).toHaveFocus());
+    expect(recovery).toHaveTextContent('Nothing was sent.');
+    expect(within(recovery).queryByRole('button')).not.toBeInTheDocument();
+    expect(messageBox()).toHaveValue('');
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(media.drafts.get(`${key}/dictation`)!.state.segments).toHaveLength(0);
+  });
+  it('aborts on a conversation change and never puts the late transcript in either draft', async () => {
+    const client = dictationClient();
+    const other = { ...conversation, id: turn.id, lastTurn: 1, title: 'Other conversation' };
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First conversation' },
+      other,
+    ]);
+    const deliver = pendingTranscript(client);
+    await load(client, { owner: true });
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await user.click(doneDictating());
+    await waitFor(() => expect(client.transcribe).toHaveBeenCalledOnce());
+    expect(await screen.findByText('Transcribing your dictation…')).toBeVisible();
+    const signal = client.transcribe.mock.calls[0]![1]!;
+    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
+      target: { value: other.id },
+    });
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      deliver({ text: 'Too late', route: 'local' });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(messageBox()).toHaveValue(''));
+    expect(screen.queryByDisplayValue('Too late')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Dictation stopped. Nothing was added to your message.'),
+    ).toBeInTheDocument();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('switching modes keeps the voice draft and text; × discards only the dictation', async () => {
+    setCompositionMode('voice-message');
+    const client = dictationClient();
+    await load(client);
+    const user = userEvent.setup();
+    await recordClip(user);
+    fireEvent.change(messageBox(), { target: { value: 'Caption' } });
+    act(() => {
+      setCompositionMode('dictation');
+    });
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(messageBox()).toHaveValue('Caption');
+    fireEvent.change(messageBox(), { target: { value: '' } });
+    await user.click(dictateButton());
+    expect(doneDictating()).toBeVisible();
+    // A kept voice clip would otherwise be sendable: no Send while dictating.
+    const sendButton = screen.getByRole('button', { name: 'Send message' });
+    expect(sendButton).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(sendButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard dictation' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Confirm delete dictation',
+      }),
+    );
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(client.transcribe).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    act(() => {
+      setCompositionMode('voice-message');
+    });
+    expect(screen.getByRole('button', { name: 'Add more voice' })).toBeVisible();
+  });
+  it('× while transcribing aborts the request and drops the late text', async () => {
+    const client = dictationClient();
+    const deliver = pendingTranscript(client);
+    await load(client);
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await user.click(doneDictating());
+    await waitFor(() => expect(client.transcribe).toHaveBeenCalledOnce());
+    expect(await screen.findByText('Transcribing your dictation…')).toBeVisible();
+    expect(doneDictating()).toHaveAttribute('aria-disabled', 'true');
+    const signal = client.transcribe.mock.calls[0]![1]!;
+    fireEvent.click(screen.getByRole('button', { name: 'Discard dictation' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Confirm delete dictation',
+      }),
+    );
+    await waitFor(() => expect(signal.aborted).toBe(true));
+    await act(async () => {
+      deliver({ text: 'Too late', route: 'cloud', cloudProvider: 'OpenAI' });
+      await Promise.resolve();
+    });
+    expect(messageBox()).toHaveValue('');
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Dictation recovery' })).not.toBeInTheDocument();
+  });
+  it('refuses dictation where the chat loop has no guided voice, with no voice-message fallback', async () => {
+    const client = dictationClient();
+    const custom: Partial<ChatSession> = { ...dictationReady };
+    delete custom.voice;
+    client.session.mockResolvedValue(custom as ChatSession);
+    await load(client);
+    const mic = dictateButton();
+    expect(mic).toHaveAttribute('aria-disabled', 'true');
+    expect(mic).toHaveAttribute('aria-describedby', 'chat-dictation-reason');
+    expect(document.getElementById('chat-dictation-reason')).toHaveTextContent(
+      'Choose Voice message in Settings',
+    );
+    fireEvent.click(mic);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dictation isn’t available for this device’s chat loop.',
+    );
+    for (const recorder of media.drafts.values()) expect(recorder.start).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Dictation' })).not.toBeInTheDocument();
+    expect(client.transcribe).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
 });
 describe('shared composer', () => {
   it('removes attachments, sends text on coarse-pointer Enter, preserves Shift Enter and IME', async () => {
