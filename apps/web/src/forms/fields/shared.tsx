@@ -3,7 +3,16 @@
  * the label row, help and error text linked to the control, and the required marker.
  */
 import { fieldMeta as schemaMeta, type FieldMeta } from '@graphgoblin/contracts';
-import { createContext, use, useId, type ComponentType, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { get, useController, useFormContext } from 'react-hook-form';
 import { FieldGroup, HelpText, Label } from '../../components/ui/index.js';
 import { useFormChange, type ChangeKind } from '../changes.js';
@@ -88,6 +97,55 @@ export const FieldLabelsContext = createContext<Readonly<Record<string, string>>
 export const FormScopeContext = createContext<
   { schema: Schema; rootSchema: Schema; id: string } | undefined
 >(undefined);
+
+/**
+ * Where a field reports input it shows but its form has not taken, which its own state alone
+ * keeps: a record Key's refused rename (#666). The editor provides it (`useHeldInputRegistry`), so
+ * its save status counts that input as held, as it counts the unparsed text in `fieldErrors`
+ * (#526). Other forms provide nothing, and their fields report nothing. A field reports under an
+ * identity of its own while its input lasts, and withdraws it as the input ends or it unmounts.
+ */
+export interface HeldInputReport {
+  hold: (id: string) => void;
+  release: (id: string) => void;
+}
+
+export const HeldInputContext = createContext<HeldInputReport | undefined>(undefined);
+
+/**
+ * Report, while `held`, that this field shows input its form has not taken (`HeldInputContext`).
+ * The report follows the effect, so a change of `held`, the field's unmount and StrictMode's
+ * repeated effects each withdraw what was reported before.
+ */
+export function useReportHeldInput(held: boolean): void {
+  const report = use(HeldInputContext);
+  const id = useId();
+  useEffect(() => {
+    if (!held || report === undefined) return undefined;
+    report.hold(id);
+    return () => report.release(id);
+  }, [held, report, id]);
+}
+
+/**
+ * The provider's side of `HeldInputContext`: the report to provide, and how many mounted fields
+ * hold input under it now. Its identities live in the calling component's state, so they are
+ * scoped to that one mounted editor; nothing is stored, saved or shared beyond it.
+ */
+export function useHeldInputRegistry(): { held: number; report: HeldInputReport } {
+  const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
+  const report = useMemo<HeldInputReport>(
+    () => ({
+      hold: (id) => setIds((current) => (current.has(id) ? current : new Set([...current, id]))),
+      release: (id) =>
+        setIds((current) =>
+          current.has(id) ? new Set([...current].filter((other) => other !== id)) : current,
+        ),
+    }),
+    [],
+  );
+  return { held: ids.size, report };
+}
 
 /**
  * `useController` with an explicit "unset" state. react-hook-form shows a field's initial value
