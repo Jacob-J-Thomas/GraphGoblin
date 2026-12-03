@@ -224,9 +224,10 @@ function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retire
           className="group max-w-[40rem] border-l-2 border-default pl-3.5"
         >
           <span className="sr-only">Reply: </span>
-          <ChatMarkdown text={turn.response.reply} />
+          <CopyReply text={turn.response.reply}>
+            <ChatMarkdown text={turn.response.reply} />
+          </CopyReply>
           <div className="mt-1 flex items-center gap-3">
-            <CopyReply text={turn.response.reply} />
             <time
               dateTime={turn.createdAt}
               className="font-mono text-xs text-subtle opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"

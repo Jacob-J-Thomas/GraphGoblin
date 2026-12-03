@@ -15,15 +15,6 @@
  */
 export const NOTICE_EXCEPTIONS = Object.freeze([
   {
-    name: 'chat-copy-reply-button',
-    file: 'apps/web/src/chat/ChatMarkdown.tsx',
-    owner: 'CopyReply',
-    identity: 'v1:2c7849367582defab89046a8d24cca641b9950668bd91990e343175c875750e6',
-    category: 'domain-control',
-    purpose:
-      'Copy reply action that writes this reply text to the clipboard; its Copied label belongs to the control, and copy feedback is tracked by #678.',
-  },
-  {
     name: 'chat-send-reason-progress',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',

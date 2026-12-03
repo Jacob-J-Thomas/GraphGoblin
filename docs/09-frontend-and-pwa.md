@@ -509,6 +509,14 @@ is in Settings and opens this device's row on the gateway's Devices page (#680).
 can navigate to another gateway, requiring HTTPS except on loopback. It then pairs at that
 gateway's origin; it does not forward credentials across origins. Both entry points share chat
 components in `apps/web/src/chat/` and render safe Markdown without raw HTML or unsafe link schemes.
+Each reply has the shared copy icon in line beside its text (#678). It is a button named
+**Copy reply**, visible without hovering and reachable by keyboard. It copies the reply's original
+text (its Markdown source, not the rendering) without reading the clipboard or moving the reader's
+selection or focus. The icon becomes a check while a short **Reply copied** report is on screen and
+announced (#626). Browsers allow copying only in a secure context. On plain HTTP at a LAN address,
+or when the browser refuses, a **Couldn't copy this reply** warning says so instead, and the reply
+text stays selectable so it can be copied by hand. A result that arrives after the reply's text has
+changed is ignored.
 
 ### Local microphone setup in Goblin (#672)
 

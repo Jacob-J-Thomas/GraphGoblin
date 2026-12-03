@@ -1,4 +1,11 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '../components/icons/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 
 /** Deliberately small Markdown surface: React escapes HTML; no images or embeds are loaded. */
 function inline(value: string): ReactNode[] {
@@ -123,20 +130,99 @@ export function ChatMarkdown({ text }: { text: string }) {
     </div>
   );
 }
-export function CopyReply({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+type CopyResult = 'copied' | 'insecure' | 'refused';
+
+/** What one press of Copy reply did. It is shown only while its notice is on screen (#678). */
+interface CopyOutcome {
+  /** The press it answers. A later press, or a change to the reply, makes any other result stale. */
+  attempt: number;
+  /** The reply text it is about, so it never describes text the reply no longer has. */
+  text: string;
+  result: CopyResult;
+  /** Each press is its own event, so a repeated outcome is shown and announced again. */
+  occurrence: NoticeOccurrence;
+}
+
+const CANNOT_COPY = {
+  insecure:
+    "This page isn't on a secure (HTTPS) address, so the browser doesn't let it copy. Select the reply's text to copy it yourself.",
+  refused: "The browser didn't let this page copy. Select the reply's text to copy it yourself.",
+} as const;
+
+/**
+ * Write with the asynchronous Clipboard API. It never reads the clipboard, and it leaves the
+ * reader's selection and focus where they are. Browsers withhold it outside a secure context
+ * (plain HTTP on a LAN address, for example) and may refuse a write. Neither case is reported as
+ * copied.
+ */
+async function writeReply(text: string): Promise<CopyResult> {
+  const clipboard: Clipboard | undefined = navigator.clipboard;
+  try {
+    if (!clipboard?.writeText) throw new Error('This page has no Clipboard API.');
+    await clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    return window.isSecureContext === false ? 'insecure' : 'refused';
+  }
+}
+
+/**
+ * A reply's content with its copy control in line beside it (#678). The control is the shared copy
+ * icon on a real button named Copy reply. It copies the reply's original text (its Markdown
+ * source), never its rendering. The icon becomes a check for exactly as long as the shared report
+ * says so (#626). Where the browser cannot copy, a warning says why, and the text stays selectable
+ * so it can be copied by hand. Only the latest press counts, and only for the text the reply still
+ * has.
+ */
+export function CopyReply({ text, children }: { text: string; children: ReactNode }) {
+  const [outcome, setOutcome] = useState<CopyOutcome>();
+  const latest = useRef({ text, attempt: 0 });
+  useLayoutEffect(() => {
+    if (latest.current.text === text) return;
+    // An earlier press answered for other text. Drop its outcome and any result still to arrive.
+    latest.current = { text, attempt: latest.current.attempt + 1 };
+    setOutcome(undefined);
+  }, [text]);
+  // Never present an outcome about other text, not even in the render before that reset.
+  const shown = outcome?.text === text ? outcome : undefined;
+  const copy = () => {
+    const attempt = ++latest.current.attempt;
+    void writeReply(text).then((result) => {
+      if (latest.current.attempt !== attempt || latest.current.text !== text) return;
+      setOutcome({ attempt, text, result, occurrence: createNoticeOccurrence() });
+    });
+  };
+  // This only changes what is shown. Whatever was written stays on the clipboard.
+  const closed = (attempt: number) => () =>
+    setOutcome((current) => (current?.attempt === attempt ? undefined : current));
   return (
-    <button
-      type="button"
-      className="rounded px-1.5 py-1 text-xs text-subtle opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100"
-      onClick={() => {
-        void navigator.clipboard
-          ?.writeText(text)
-          .then(() => setCopied(true))
-          .catch(() => setCopied(false));
-      }}
-    >
-      {copied ? 'Copied' : 'Copy reply'}
-    </button>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
+      <div className="min-w-0">{children}</div>
+      <Button variant="ghost" size="icon" aria-label="Copy reply" className="-mt-1" onClick={copy}>
+        <Icon name={shown?.result === 'copied' ? 'check' : 'copy'} />
+      </Button>
+      {shown === undefined ? null : shown.result === 'copied' ? (
+        <Notice
+          key={shown.attempt}
+          kind="report"
+          tone="good"
+          title="Reply copied"
+          occurrence={shown.occurrence}
+          onClose={closed(shown.attempt)}
+          className="col-span-2 mt-2"
+        />
+      ) : (
+        <Notice
+          key={shown.attempt}
+          kind="warning"
+          title="Couldn't copy this reply"
+          occurrence={shown.occurrence}
+          onClose={closed(shown.attempt)}
+          className="col-span-2 mt-2"
+        >
+          {CANNOT_COPY[shown.result]}
+        </Notice>
+      )}
+    </div>
   );
 }
