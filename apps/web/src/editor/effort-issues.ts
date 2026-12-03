@@ -6,7 +6,8 @@ import {
 } from '@graphgoblin/contracts';
 import { inheritedHarnessDefaults } from '@graphgoblin/domain';
 import { unsupportedEffortMessage } from '../forms/fields/model.js';
-import type { EditorIssue } from './model.js';
+import { issueKey, type EditorIssue } from './model.js';
+import type { SaveRefusal } from './store.js';
 
 /**
  * Each inference node and LLM decision whose explicit effort its model does not offer, as an
@@ -57,4 +58,33 @@ export function unsupportedEffortIssues(
       },
     ];
   });
+}
+
+/**
+ * The editor's own issues (`own`, from `unsupportedEffortIssues`) for the kept efforts a refused
+ * draft save names (#621), so the save notice can name each step and open its Effort field. Only
+ * while the refused revision is still the editor's `revision`, and only when every other error in
+ * the refusal is one the editor already shows (`shown`). A refusal of an earlier revision, an
+ * unsupported effort the editor does not find itself, or any other problem gives none: the notice
+ * then keeps the server's words.
+ */
+export function refusedEffortIssues(
+  refusal: SaveRefusal | undefined,
+  revision: number,
+  shown: readonly EditorIssue[],
+  own: readonly EditorIssue[],
+): EditorIssue[] {
+  if (!refusal || refusal.revision !== revision) return [];
+  const known = new Set(shown.map(issueKey));
+  const named: EditorIssue[] = [];
+  for (const issue of refusal.issues) {
+    const match =
+      issue.code === 'EFFORT_UNSUPPORTED' && issue.nodeId !== undefined
+        ? own.find((candidate) => candidate.nodeId === issue.nodeId)
+        : undefined;
+    if (match) {
+      if (!named.includes(match)) named.push(match);
+    } else if (!known.has(issueKey(issue))) return [];
+  }
+  return named;
 }
