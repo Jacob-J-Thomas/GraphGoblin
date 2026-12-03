@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { Locator, Page, Route } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Route } from '@playwright/test';
 import type { ChatPairingCreated } from '@graphgoblin/contracts';
 import { control, expect, test } from './fixtures.js';
 
@@ -20,6 +20,13 @@ const GOBLIN_REPLIES = [
 /** How each client displays its first reply. */
 const OWNER_FIRST_SHOWN = 'Owner reply one keeps raw Markdown in the copy.';
 const GOBLIN_FIRST_SHOWN = 'Goblin reply one keeps inline code in the copy.';
+
+/**
+ * The only state carried to the LAN origin: each client's restored conversation of the scripted
+ * replies above, by name. These are the keys chat-update-guard reads. Credentials and device
+ * pairings are never read out of the browser.
+ */
+const CHAT_TRANSCRIPTS = ['graphgoblin.owner.chat.v1', 'graphgoblin.goblin.chat.v1'] as const;
 
 /** Where the stand-in clipboard on the secure origin records what the page wrote. */
 interface RecordedWrites {
@@ -154,35 +161,97 @@ async function expectCopies(page: Page, [firstRaw, lastRaw]: readonly [string, s
   await expect(copyButton(first)).toBeFocused();
 }
 
-/** On a non-secure origin the browser offers no Clipboard API, and each press says so truthfully. */
-async function expectCopyRefused(page: Page, shown: string): Promise<void> {
+/**
+ * A plain-HTTP LAN address is a real non-secure context. The browser itself withholds the
+ * Clipboard API, randomUUID, Web Locks and service workers there but keeps getRandomValues, and
+ * nothing in this test stands in for any of them.
+ */
+async function expectNonSecureOrigin(page: Page): Promise<void> {
   expect(
     await page.evaluate(() => ({
       secure: window.isSecureContext,
       clipboard: typeof navigator.clipboard,
+      randomUUID: typeof crypto.randomUUID,
+      getRandomValues: typeof crypto.getRandomValues,
+      locks: typeof navigator.locks,
+      serviceWorker: typeof navigator.serviceWorker,
       standIn: 'copyReplyWrites' in window,
     })),
-  ).toEqual({ secure: false, clipboard: 'undefined', standIn: false });
+  ).toEqual({
+    secure: false,
+    clipboard: 'undefined',
+    randomUUID: 'undefined',
+    getRandomValues: 'function',
+    locks: 'undefined',
+    serviceWorker: 'undefined',
+    standIn: false,
+  });
+}
+
+/**
+ * Pair Goblin in this browser as goblin.spec pairs it, with a fresh code from the disposable
+ * gateway. Each origin gets its own pairing, so no device data is read back out of the browser.
+ */
+async function pairGoblin(
+  page: Page,
+  request: APIRequestContext,
+  gateway: { url: string; token: string },
+  origin: string,
+  deviceName: string,
+): Promise<void> {
+  const created = await request.post(`${gateway.url}/chat/pairings`, {
+    headers: { authorization: `Bearer ${gateway.token}` },
+    data: {},
+  });
+  expect(created.status()).toBe(201);
+  const { code } = (await created.json()) as ChatPairingCreated;
+  await page.goto(`${origin}/goblin/#pair=${encodeURIComponent(code)}`);
+  await page.getByRole('button', { name: 'Pair this browser instead' }).click();
+  await page.getByLabel('Device name', { exact: true }).fill(deviceName);
+  await page.getByRole('button', { name: 'Pair this browser' }).click();
+  await page
+    .getByRole('dialog', { name: 'Set up your microphone' })
+    .getByRole('button', { name: 'Not now' })
+    .click();
+}
+
+/**
+ * On a non-secure origin each press, by pointer or by keyboard, says truthfully that this page
+ * cannot copy. The control keeps its name, its copy icon and focus, and the text stays selectable.
+ */
+async function expectCopyRefused(page: Page, shown: string): Promise<void> {
   const replies = page.locator('[data-chat-reply]');
   await expect(replies).toHaveCount(2);
-  for (const reply of [replies.last(), replies.first()]) {
-    await expectInlineIcon(reply);
-    await copyButton(reply).click();
-    await expect(cannotCopy(reply)).toContainText("This page isn't on a secure (HTTPS) address");
-    await expect(copiedReport(reply)).toHaveCount(0);
-    await expect(copyButton(reply).locator('svg[data-icon="copy"]')).toHaveCount(1);
-  }
+  const first = replies.first();
+  const last = replies.last();
+  await expectInlineIcon(first);
+  await expectInlineIcon(last);
+
+  await copyButton(last).click();
+  await expect(cannotCopy(last)).toContainText("This page isn't on a secure (HTTPS) address");
+  await expect(copiedReport(last)).toHaveCount(0);
+  await expect(copyButton(last).locator('svg[data-icon="copy"]')).toHaveCount(1);
+
+  // By keyboard as well. The warning is announced without taking focus from the control.
+  await first.focus();
+  await page.keyboard.press('Tab');
+  await expect(copyButton(first)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(cannotCopy(first)).toContainText("This page isn't on a secure (HTTPS) address");
+  await expect(copyButton(first)).toBeFocused();
+  await expect(copyButton(first)).toHaveAccessibleName('Copy reply');
+  await expect(copyButton(first).locator('svg[data-icon="copy"]')).toHaveCount(1);
+  await expect(copiedReport(first)).toHaveCount(0);
   await expect(page.locator('[data-notice-channel="polite"]')).toContainText(
     "Couldn't copy this reply",
   );
+
   await expectSelectable(page, shown);
   // A warning stays until it is closed. Closing it leaves the reply and its control in place.
-  await cannotCopy(replies.first())
-    .getByRole('button', { name: 'Dismiss notice', exact: true })
-    .click();
-  await expect(cannotCopy(replies.first())).toHaveCount(0);
-  await expect(cannotCopy(replies.last())).toBeVisible();
-  await expect(copyButton(replies.first())).toBeVisible();
+  await cannotCopy(first).getByRole('button', { name: 'Dismiss notice', exact: true }).click();
+  await expect(cannotCopy(first)).toHaveCount(0);
+  await expect(cannotCopy(last)).toBeVisible();
+  await expect(copyButton(first)).toBeVisible();
 }
 
 test('Copy reply sits beside each reply in owner Chat and Goblin, copies its raw text, and says so on a non-secure origin', async ({
@@ -219,7 +288,14 @@ test('Copy reply sits beside each reply in owner Chat and Goblin, copies its raw
     instanceId: String(instance['instanceId']),
     turns: [...OWNER_REPLIES, ...GOBLIN_REPLIES].map((finalText) => ({ finalText })),
   });
-  await page.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);
+  // Only the disposable gateway's test key, and only on the two test origins.
+  await page.addInitScript(
+    ({ key, origins }) => {
+      if (origins.includes(window.location.origin))
+        localStorage.setItem('graphgoblin-api-key', key);
+    },
+    { key: token, origins: [gatewayOrigin, lanOrigin] },
+  );
   // On the secure loopback origin, writes are recorded instead of touching the real clipboard, and
   // the stand-in offers no way to read. The LAN origin keeps the browser's own Clipboard API, which
   // is absent there.
@@ -251,44 +327,41 @@ test('Copy reply sits beside each reply in owner Chat and Goblin, copies its raw
 
   // Goblin, paired in this browser as goblin.spec pairs it: two replies.
   await page.setViewportSize({ width: 1024, height: 900 });
-  const pairingResponse = await request.post(`${url}/chat/pairings`, {
-    headers: { authorization: `Bearer ${token}` },
-    data: {},
-  });
-  expect(pairingResponse.status()).toBe(201);
-  const pairing = (await pairingResponse.json()) as ChatPairingCreated;
-  await page.goto(`${url}/goblin/#pair=${encodeURIComponent(pairing.code)}`);
-  await page.getByRole('button', { name: 'Pair this browser instead' }).click();
-  await page.getByLabel('Device name', { exact: true }).fill('Copy reply browser');
-  await page.getByRole('button', { name: 'Pair this browser' }).click();
-  await page
-    .getByRole('dialog', { name: 'Set up your microphone' })
-    .getByRole('button', { name: 'Not now' })
-    .click();
+  await pairGoblin(page, request, { url, token }, url, 'Copy reply browser');
   await waitForChatReadiness(page, '/goblin/');
   await sendEach(page, 'Goblin', GOBLIN_REPLIES.length);
   await expectCopies(page, GOBLIN_REPLIES);
   await expectSelectable(page, GOBLIN_FIRST_SHOWN);
 
   // The same gateway and replies at a plain-HTTP LAN address, which is a real non-secure context.
-  const stored = await page.evaluate(() => ({
-    local: Object.entries(localStorage),
-    session: Object.entries(sessionStorage),
-  }));
+  // Only the two scripted conversations are carried there, by name. The LAN origin gets the test
+  // key from the init script above and a Goblin pairing of its own; no credential or device data
+  // is read back out of the browser.
+  const transcripts: [string, string][] = [];
+  for (const key of CHAT_TRANSCRIPTS) {
+    const value = await page.evaluate((name) => sessionStorage.getItem(name), key);
+    if (value === null) throw new Error(`No ${key} was saved on the loopback origin.`);
+    expect(value).not.toContain(token);
+    transcripts.push([key, value]);
+  }
   await page.addInitScript(
-    ({ origin, local, session }) => {
+    ({ origin, entries }) => {
       if (window.location.origin !== origin) return;
-      for (const [key, value] of local)
-        if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
-      for (const [key, value] of session)
+      for (const [key, value] of entries)
         if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, value);
     },
-    { origin: lanOrigin, ...stored },
+    { origin: lanOrigin, entries: transcripts },
   );
+  const lanErrors: string[] = [];
+  page.on('pageerror', (error) => lanErrors.push(`${error.name}: ${error.message}`));
   await page.goto(`${lanOrigin}/app/chat`);
+  await expectNonSecureOrigin(page);
   await expectCopyRefused(page, OWNER_FIRST_SHOWN);
-  await page.goto(`${lanOrigin}/goblin/`);
+  await pairGoblin(page, request, { url, token }, lanOrigin, 'Copy reply LAN browser');
+  await expectNonSecureOrigin(page);
   await expectCopyRefused(page, GOBLIN_FIRST_SHOWN);
+  // The chat update guard and the rest of each client started there without an uncaught error.
+  expect(lanErrors).toEqual([]);
   expect(new URL(page.url()).origin).toBe(lanOrigin);
   expect(outside).toEqual([]);
 });

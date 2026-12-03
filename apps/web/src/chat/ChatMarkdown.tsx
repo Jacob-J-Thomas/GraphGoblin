@@ -176,19 +176,19 @@ async function writeReply(text: string): Promise<CopyResult> {
  */
 export function CopyReply({ text, children }: { text: string; children: ReactNode }) {
   const [outcome, setOutcome] = useState<CopyOutcome>();
-  const latest = useRef({ text, attempt: 0 });
+  const latestRef = useRef({ text, attempt: 0 });
   useLayoutEffect(() => {
-    if (latest.current.text === text) return;
+    if (latestRef.current.text === text) return;
     // An earlier press answered for other text. Drop its outcome and any result still to arrive.
-    latest.current = { text, attempt: latest.current.attempt + 1 };
+    latestRef.current = { text, attempt: latestRef.current.attempt + 1 };
     setOutcome(undefined);
   }, [text]);
   // Never present an outcome about other text, not even in the render before that reset.
   const shown = outcome?.text === text ? outcome : undefined;
   const copy = () => {
-    const attempt = ++latest.current.attempt;
+    const attempt = ++latestRef.current.attempt;
     void writeReply(text).then((result) => {
-      if (latest.current.attempt !== attempt || latest.current.text !== text) return;
+      if (latestRef.current.attempt !== attempt || latestRef.current.text !== text) return;
       setOutcome({ attempt, text, result, occurrence: createNoticeOccurrence() });
     });
   };

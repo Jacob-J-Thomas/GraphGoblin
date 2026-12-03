@@ -32,6 +32,17 @@ export function chatUpdateLockName(scope: string): string {
   return `${CHAT_UPDATE_PROTOCOL}:${scope}`;
 }
 
+/**
+ * An opaque tag for this document's own lock keys. It is never sent anywhere. Browsers withhold
+ * crypto.randomUUID outside a secure context (plain HTTP on a LAN address, for example) but still
+ * offer getRandomValues, so the tag is 128 strong random bits drawn directly (#678).
+ */
+function localOwnerTag(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+}
+
 function changed(): void {
   for (const listener of listeners) listener();
 }
@@ -94,7 +105,7 @@ export function startChatUpdateGuard(
   startChatUpdateRuntime();
   const scope = new URL(scopePath, window.location.origin).href;
   const name = chatUpdateLockName(scope);
-  const owner = crypto.randomUUID();
+  const owner = localOwnerTag();
   const leaseKey = `${owner}:lease`;
   const prepared = new Set<string>();
   const removeUnload = watchChatUnload();
