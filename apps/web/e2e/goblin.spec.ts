@@ -806,15 +806,16 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
     await request.get(`${gatewayApp.url}/chat/devices`, { headers: gatewayApp.headers })
   ).json()) as { items: ChatDevice[] };
   expect(devices.items).toHaveLength(1);
-  const stored = await page.evaluate(
-    () =>
-      JSON.parse(localStorage.getItem('graphgoblin.goblin.device.v1')!) as {
-        deviceId: string;
-        deviceToken: string;
-      },
-  );
-  expect(stored.deviceId).toBe(devices.items[0]!.id);
-  const destination = `/app/chat/devices#device-${encodeURIComponent(stored.deviceId)}`;
+  // Read only the device ID from the saved record, for the two identity comparisons.
+  const readDeviceId = () =>
+    page.evaluate(() => {
+      const saved = localStorage.getItem('graphgoblin.goblin.device.v1');
+      if (saved === null) return null;
+      return (JSON.parse(saved) as { deviceId?: string }).deviceId ?? null;
+    });
+  const deviceId = await readDeviceId();
+  expect(deviceId).toBe(devices.items[0]!.id);
+  const destination = `/app/chat/devices#device-${encodeURIComponent(deviceId!)}`;
   const entryName = 'Find this device’s chat loop on the gateway';
   const draft = 'Unsent draft kept beside the owner handoff';
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -904,14 +905,38 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   await expect(entry).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('owner-handoff-settings-1280.png') });
   const sent = mutations.length;
-  const opened = context.waitForEvent('page');
-  await page.keyboard.press('Enter');
-  const owner = await opened;
-  const ownerAuthorization: (string | undefined)[] = [];
-  owner.on('request', (ownerRequest) => {
-    ownerAuthorization.push(ownerRequest.headers()['authorization']);
-  });
+  const gatewayOrigin = new URL(gatewayApp.url).origin;
+  // Both waits are registered on the context before Enter, so the new tab's document navigation
+  // is observed from its first request.
+  const [owner, navigation] = await Promise.all([
+    context.waitForEvent('page'),
+    context.waitForEvent('request', {
+      predicate: (candidate) => {
+        const url = new URL(candidate.url());
+        return (
+          url.origin === gatewayOrigin &&
+          url.pathname === '/app/chat/devices' &&
+          candidate.isNavigationRequest() &&
+          candidate.resourceType() === 'document'
+        );
+      },
+    }),
+    page.keyboard.press('Enter'),
+  ]);
   try {
+    // The observed request is the top-level document of the tab the link opened.
+    expect(navigation.frame() === owner.mainFrame()).toBe(true);
+    const requested = new URL(navigation.url());
+    expect({ pathname: requested.pathname, search: requested.search }).toEqual({
+      pathname: '/app/chat/devices',
+      search: '',
+    });
+    // Presence only, so a failure never prints the header's value.
+    const sentAuthorization = (await navigation.headerValue('authorization')) !== null;
+    expect(sentAuthorization).toBe(false);
+    const navigationResponse = await navigation.response();
+    expect(navigationResponse).not.toBeNull();
+    expect(navigationResponse!.ok()).toBe(true);
     await expect(owner).toHaveURL(`${gatewayApp.url}${destination}`);
     expect(
       await owner.evaluate(() => ({
@@ -920,10 +945,13 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
         draft: sessionStorage.getItem('graphgoblin.goblin.chat.v1'),
       })),
     ).toEqual({ opener: true, referrer: '', draft: null });
+    // Shared origin storage holds the device credential, and the owner app still asks for a key.
+    await expect(
+      owner.getByRole('heading', { name: 'API key required', exact: true }),
+    ).toBeVisible();
   } finally {
     await owner.close();
   }
-  expect(ownerAuthorization.filter((value) => value?.includes(stored.deviceToken))).toEqual([]);
   await page.bringToFront();
   expect(new URL(page.url()).pathname).toBe('/goblin/');
   await expect(settings).toBeVisible();
@@ -935,9 +963,7 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   expect(await page.evaluate(() => sessionStorage.getItem('graphgoblin.goblin.chat.v1'))).toContain(
     draft,
   );
-  expect(await page.evaluate(() => localStorage.getItem('graphgoblin.goblin.device.v1'))).toContain(
-    stored.deviceId,
-  );
+  expect(await readDeviceId()).toBe(deviceId);
   await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
   expect(mutations).toHaveLength(sent);
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);

@@ -504,8 +504,8 @@ unsent data; it does not revoke the server device.
 once per minute; every request still authenticates and checks revocation.
 
 Goblin has its own manifest, installation identity and service-worker scope at `/goblin/`, with
-the name **Goblin**. Its shell has no management navigation or owner-key panel; its one way to the
-management app is the Settings link to this device's row on the gateway's Devices page (#680). A connection screen
+the name **Goblin**. Its shell has no management navigation or owner-key panel. Its only link to the management app
+is in Settings and opens this device's row on the gateway's Devices page (#680). A connection screen
 can navigate to another gateway, requiring HTTPS except on loopback. It then pairs at that
 gateway's origin; it does not forward credentials across origins. Both entry points share chat
 components in `apps/web/src/chat/` and render safe Markdown without raw HTML or unsafe link schemes.
@@ -549,53 +549,25 @@ platform checks under #720 and the existing Mac owner boundary.
 
 ### Goblin Settings and the device's chat loop (#680)
 
-The Goblin header stays compact: the Goblin mark, the concise connection status (a decorative dot
-beside **Connecting…**, **Connected**, **Can’t reach gateway** or **Offline**) and the 44 px
-**Settings** button, the sliders control with `aria-haspopup="dialog"`. The gateway address, this
-device's details and installation are in Settings only: the header shows neither the address nor an
-**Install** button of its own, and there is no other device menu. The header wraps at 320 px with
-100% and 200% text.
+The Goblin header holds the Goblin mark, the connection status and the 44 px **Settings** button
+with `aria-haspopup="dialog"`, and no gateway address or **Install** button. It wraps at 320 px with
+100% and 200% text. **Settings** opens in the shared `Dialog` and returns focus to that button when
+it closes. It starts with **This device**: the gateway's label for this device, a short explanation
+and the link **Find this device’s chat loop on the gateway**. Optional microphone setup (#672)
+follows, then **Gateway** with status, address, installation and **Sign out on this device** and
+its confirmation. The link is shown only while Settings is open and the browser is online. Offline,
+"Reconnect to open the gateway’s Devices page." replaces it. The first-pairing microphone offer
+shows only microphone setup. A revoked or signed-out device has its own screen and no Settings.
 
-**Settings** opens directly from that button in the shared `Dialog`, and closing it returns focus
-to the button. It starts with **This device**: the gateway's current label for this device (the
-label saved at pairing until the session read answers), a short explanation and the link
-**Find this device’s chat loop on the gateway** to `/app/chat/devices#device-<deviceId>`, where
-`<deviceId>` is the `deviceId` persisted at pairing, URL-encoded. That entry comes before the
-optional microphone setup (#672) and the **Gateway** section, which keeps status with
-**Check connection**, the address with **Copy address**, **Install Goblin** or the installation
-guidance, the note that loops, models and keys stay on the gateway, and
-**Sign out on this device** with its real confirmation. The first-pairing microphone offer shows
-only microphone setup, and the entry is rendered only while Settings is open, so the closed shell
-holds no `/app/` link.
-
-The link is an ordinary same-origin link with `target="_blank"` and `rel="noopener noreferrer"`:
-the gateway page opens in a separate tab with no opener and no referrer, and that tab does not hold
-Goblin's session draft. Goblin's tab keeps its `/goblin/` URL, chat, unsent draft, credential and
-open Settings, with focus on the link. The link passes no device token, owner key or other state,
-and grants nothing: the device token still opens no management API. The explanation the link
-references says it opens this device's row on the gateway's Devices page in a new tab, so the chat
-stays open, and that the gateway asks for an owner key if it needs one. While the browser is
-offline the link is not shown and "Reconnect to open the gateway’s Devices page." stays in its
-place. A revoked or signed-out device shows its own screen and no Settings.
-
-On the gateway, the Devices page treats the address like any visit: it asks for an owner key itself
-when it has none and, once this device's row arrives, reveals that row and focuses its existing
-**Open chat loop** link. Opening, editing and publishing the loop stay ordinary owner actions.
-Goblin gains no loop, schedule or device-management control and no new authority.
-
-Regression: `goblin/GoblinApp.test.tsx` (the header's only control is Settings, with no address or
-Install while a prompt is offered; the entry's identity, exact destination, attributes,
-description and order before the microphone and Gateway sections; keyboard focus and focus return;
-the microphone offer without it; offline hiding; install failures reported through Settings; the
-credential, draft and owner key unchanged and only session reads sent) and Edge
-`e2e/goblin.spec.ts` (a real pairing whose persisted `deviceId` equals the gateway's device ID;
-header geometry at 320 px with 100% and 200% text and the entry inside a 320 px Settings at 200%;
-Tab from the Settings dialog to the entry and Enter opening exactly that address in a new tab with
-no opener, referrer, Goblin draft or device token; the Goblin tab keeping its URL, Settings, focus,
-draft and credential, Escape returning focus to Settings, and no further `/chat/` mutation).
-Integrated Edge cases outside these specs, at desktop size and at 320 px with five disposable
-devices, reached the matching device's chat loop through this address after actual owner
-authentication; these specs do not repeat their owner setup.
+The link targets `/app/chat/devices#device-<deviceId>` with the URL-encoded `deviceId` saved at
+pairing and has `target="_blank"` and `rel="noopener noreferrer"`. Enter or a click opens the
+Devices page in a new tab with no opener and no referrer. The Goblin tab keeps its URL, chat,
+unsent draft, credential and open Settings, with focus on the link. The new tab does not receive
+that draft, which is per-tab session storage, though both tabs share the origin's local storage.
+The navigation sends no `Authorization` header. The Devices page authenticates only with an owner
+key and shows **API key required** without one. With one, it reveals this device's row and focuses
+its existing **Open chat loop** link. Goblin gains no new authority. Regression:
+`goblin/GoblinApp.test.tsx` and Edge `e2e/goblin.spec.ts`.
 
 ### Turn history, uncertain sends and offline use
 
