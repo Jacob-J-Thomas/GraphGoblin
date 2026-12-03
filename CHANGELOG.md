@@ -4,6 +4,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Reset `Keeps` labels now name a non-directory reserved root by its own path even when a hard-link
+  alias appears first in the directory listing (#610). Removal eligibility and hard-link handling
+  are unchanged. **Upgrade:** rebuild the API; reset behavior changes only in the displayed label.
+
 - The Windows CI job now runs the reset sidecar test file, including all nine required native
   final-path, hard-link, case-alias and refusal cases (#602). It records Vitest JSON, the original
   verbose log and a command/source/runner/timing receipt in an exact-file artifact. The serial
