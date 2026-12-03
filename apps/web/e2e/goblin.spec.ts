@@ -778,3 +778,167 @@ test('emulated Home Screen context pairs in separate browser storage and revocat
     await installed.close();
   }
 });
+
+test('Goblin Settings opens this device’s owner Devices row in a separate tab and keeps the chat and draft', async ({
+  page,
+  context,
+  request,
+}, testInfo) => {
+  const gatewayApp = await gateway(request);
+  const mutations: string[] = [];
+  context.on('request', (sent) => {
+    const path = new URL(sent.url()).pathname;
+    if (path.startsWith('/chat/') && sent.method() !== 'GET')
+      mutations.push(`${sent.method()} ${path}`);
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(gatewayApp.pairing.url!);
+  await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+  await page.getByLabel('Device name', { exact: true }).fill('Owner handoff device');
+  await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  const offer = page.getByRole('dialog', { name: 'Set up your microphone' });
+  await expect(offer.getByRole('button', { name: 'Not now', exact: true })).toBeVisible();
+  // The first-pairing offer keeps its own content; the handoff belongs to open Settings only.
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  await offer.getByRole('button', { name: 'Not now', exact: true }).click();
+  await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+  const devices = (await (
+    await request.get(`${gatewayApp.url}/chat/devices`, { headers: gatewayApp.headers })
+  ).json()) as { items: ChatDevice[] };
+  expect(devices.items).toHaveLength(1);
+  const stored = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('graphgoblin.goblin.device.v1')!) as {
+        deviceId: string;
+        deviceToken: string;
+      },
+  );
+  expect(stored.deviceId).toBe(devices.items[0]!.id);
+  const destination = `/app/chat/devices#device-${encodeURIComponent(stored.deviceId)}`;
+  const entryName = 'Find this device’s chat loop on the gateway';
+  const draft = 'Unsent draft kept beside the owner handoff';
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  await message.fill(draft);
+  await expect
+    .poll(
+      async () =>
+        (await page.evaluate(() => sessionStorage.getItem('graphgoblin.goblin.chat.v1'))) ?? '',
+    )
+    .toContain(draft);
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('button')).toHaveCount(1);
+  await expect(header).not.toContainText(new URL(gatewayApp.url).host);
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  for (const text of [100, 200]) {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await settleLayout(page);
+    const geometry = await page.evaluate(() => {
+      const banner = document.querySelector('header')!;
+      const box = (element: Element) => {
+        const { left, right, width, height } = element.getBoundingClientRect();
+        return { left, right, width, height };
+      };
+      return {
+        overflow: banner.scrollWidth - banner.clientWidth,
+        children: [...banner.children].filter((child) => child.id !== 'goblin-heading').map(box),
+        settings: box(document.getElementById('goblin-settings')!),
+      };
+    });
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    for (const child of geometry.children) {
+      expect(child.left).toBeGreaterThanOrEqual(-0.5);
+      expect(child.right).toBeLessThanOrEqual(320.5);
+    }
+    expect(geometry.settings.width).toBeGreaterThanOrEqual(44);
+    expect(geometry.settings.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+    await page.screenshot({ path: testInfo.outputPath(`owner-handoff-header-320-${text}.png`) });
+    if (text === 200) {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      const narrow = page
+        .getByRole('dialog', { name: 'Settings', exact: true })
+        .getByRole('link', { name: entryName, exact: true });
+      await narrow.scrollIntoViewIfNeeded();
+      const box = (await narrow.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(-0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(320.5);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: testInfo.outputPath('owner-handoff-settings-320-200.png') });
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeHidden();
+    }
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const settingsButton = page.getByRole('button', { name: 'Settings', exact: true });
+  await settingsButton.focus();
+  await page.keyboard.press('Enter');
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(settings).toBeVisible();
+  const identity = settings.getByRole('region', { name: 'This device', exact: true });
+  await expect(identity.getByText('Owner handoff device', { exact: true })).toBeVisible();
+  const entry = identity.getByRole('link', { name: entryName, exact: true });
+  await expect(entry).toHaveAttribute('href', destination);
+  await expect(entry).toHaveAttribute('target', '_blank');
+  await expect(entry).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(entry).toHaveAccessibleDescription(/in a new tab, so this chat stays open/);
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(1);
+  const entryBox = (await entry.boundingBox())!;
+  const microphoneBox = (await settings
+    .getByRole('heading', { name: 'Microphone on this device', exact: true })
+    .boundingBox())!;
+  const gatewayBox = (await settings
+    .getByRole('heading', { name: 'Gateway', exact: true })
+    .boundingBox())!;
+  expect(entryBox.y).toBeLessThan(microphoneBox.y);
+  expect(microphoneBox.y).toBeLessThan(gatewayBox.y);
+  for (let presses = 0; presses < 10; presses++) {
+    if (await entry.evaluate((element) => element === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(entry).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('owner-handoff-settings-1280.png') });
+  const sent = mutations.length;
+  const opened = context.waitForEvent('page');
+  await page.keyboard.press('Enter');
+  const owner = await opened;
+  const ownerAuthorization: (string | undefined)[] = [];
+  owner.on('request', (ownerRequest) => {
+    ownerAuthorization.push(ownerRequest.headers()['authorization']);
+  });
+  try {
+    await expect(owner).toHaveURL(`${gatewayApp.url}${destination}`);
+    expect(
+      await owner.evaluate(() => ({
+        opener: window.opener === null,
+        referrer: document.referrer,
+        draft: sessionStorage.getItem('graphgoblin.goblin.chat.v1'),
+      })),
+    ).toEqual({ opener: true, referrer: '', draft: null });
+  } finally {
+    await owner.close();
+  }
+  expect(ownerAuthorization.filter((value) => value?.includes(stored.deviceToken))).toEqual([]);
+  await page.bringToFront();
+  expect(new URL(page.url()).pathname).toBe('/goblin/');
+  await expect(settings).toBeVisible();
+  await expect(entry).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(settingsButton).toBeFocused();
+  await expect(message).toHaveValue(draft);
+  expect(await page.evaluate(() => sessionStorage.getItem('graphgoblin.goblin.chat.v1'))).toContain(
+    draft,
+  );
+  expect(await page.evaluate(() => localStorage.getItem('graphgoblin.goblin.device.v1'))).toContain(
+    stored.deviceId,
+  );
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  expect(mutations).toHaveLength(sent);
+  expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
+});

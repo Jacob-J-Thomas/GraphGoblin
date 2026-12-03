@@ -382,22 +382,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         >
           <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />
           <span className="min-w-0 wrap-anywhere">{status}</span>
-          <span className="hidden min-w-0 min-[400px]:inline">
-            / <span className="break-all">{window.location.host}</span>
-          </span>
         </span>
-        {install ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-inverse"
-            onClick={() => {
-              void install().catch(() => setNotice(resultNotice('warning', installHelp)));
-            }}
-          >
-            Install
-          </Button>
-        ) : null}
         <Button
           variant="ghost"
           size="icon"
@@ -468,6 +453,37 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
             ) : null}
           </div>
         ) : null}
+        {dialogOpen && !microphoneOffer ? (
+          <section
+            aria-labelledby="goblin-device-heading"
+            className="mb-5 grid justify-items-start gap-2 border-b border-default pb-5 text-sm"
+          >
+            <h3 id="goblin-device-heading" className="font-semibold text-heading">
+              This device
+            </h3>
+            <p className="font-medium wrap-anywhere">{sessionLabel || device.label}</p>
+            <p id="goblin-loop-help" className="text-xs text-muted">
+              Its chats run through its own chat loop on the gateway. The link opens this device’s
+              row on the gateway’s Devices page in a new tab, so this chat stays open. The gateway
+              asks for an owner key if it needs one. Rename the device there.
+            </p>
+            {/* Same origin and a separate browsing context with no opener, referrer or state:
+                the owner page asks for its own key, and this tab keeps its chat and draft. */}
+            {online ? (
+              <a
+                href={`/app/chat/devices#device-${encodeURIComponent(device.deviceId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-describedby="goblin-loop-help"
+                className="inline-flex min-h-11 max-w-full items-center font-semibold wrap-anywhere text-link underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                Find this device’s chat loop on the gateway
+              </a>
+            ) : (
+              <p className="text-xs text-muted">Reconnect to open the gateway’s Devices page.</p>
+            )}
+          </section>
+        ) : null}
         {dialogOpen ? <MicrophoneSetup /> : null}
         {!microphoneOffer ? (
           <section
@@ -531,13 +547,6 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
                   <HelpText className="basis-full font-sans">
                     Select the address to copy it manually if needed.
                   </HelpText>
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-muted">This device</dt>
-                <dd className="mt-1">
-                  {sessionLabel || device.label}
-                  <p className="mt-1 text-xs text-muted">Rename it on the gateway.</p>
                 </dd>
               </div>
             </dl>
