@@ -1,0 +1,50 @@
+# #618 CI workflow correction — independent QA supplement: PASS
+
+Independent QA agent: qa_618, GPT-6.1 Sol xhigh. Bounded behavioral QA only; zero formal scans consumed.
+
+Exact head: fb287b1501a3ea06b5ab4fd1194939ac5ed5b041.
+Exact target: 920cf13e136ca3b4232500a7962a3b060a59f872.
+Immediate parent: 41be587ef637893ecd24014ce002f1cc880cb9cc.
+Original ownership execution head: 88dce25a64b2339e85aeab4b6e0f6f41582b2106.
+
+## Verdict and scope
+
+PASS for this workflow/test correction. The correctly rooted candidate run passed all 44 tests in tooling/scripts/windows-launcher-evidence.test.mjs. A separate independent matrix passed 17 cases over the actual parsed Windows/Ubuntu workflow YAML. The matrix does not import the author's parser, expression evaluator or schedule simulator. It uses closed, explicit condition contracts and records full simulated outcomes/environments.
+
+The only executable source changes from parent are two stable owner_publication IDs in .github/workflows/ci.yml and the existing schedule simulation test. Removing those two exact ID lines reproduces the parent's workflow bytes. Both jobs retain the exact pnpm test:owner-publication command, implicit success() and no continue-on-error. No native publication command, ownership source or evidence recorder changed.
+
+## Exercised contract
+
+- Both jobs contain one owner_publication ID, after a successful build. Windows placement is after database configuration and before evidence preparation. Ubuntu placement is after recovery-process acceptance and before chat restart.
+- Normal success executes owner publication and subsequent scheduled checks.
+- Windows owner failure preserves the failed job while explicit evidence preparation, native launcher acceptance, finalization, upload and API built-entry checks still run. Finalizer environment mapping is identical to the successful baseline when those later steps succeed.
+- Windows SQLite/configuration prerequisite failure skips owner publication while preserving the independently conditioned launcher/evidence/API checks. Build failure skips owner/native/API, but records prepared evidence with native=skipped. Build cancellation skips all those later steps.
+- Owner cancellation before evidence preparation skips subsequent evidence/native/API work. A cancelled native step after evidence preparation still finalizes/uploads the prepared files, while API entry is skipped. Native failure preserves finalization/upload and API execution. Evidence preparation failure leaves native/API running with an empty evidence folder and keeps the job failed.
+- Ubuntu owner failure/cancellation remains the job outcome and skips all later ordinary checks. Build failure/cancellation and recovery failure skip owner publication and downstream ordinary checks.
+- Exact existing Windows commands remain pnpm test:windows-launcher and pnpm --filter @graphgoblin/api test src/main.test.ts; their successful-build prerequisites and explicit cancellation guards remain. The 44-test run also exercises the actual unchanged evidence helper's preparation, refusal, recording, CLI revision binding, finalization, upload outputs and evidence-schema requirements using disposable fixtures.
+
+Evidence: raw/independent-matrix-first.json; raw/independent-candidate-bounded-driver.log; raw/independent-candidate-command.json. These are scheduling and evidence-helper checks; they do not execute the native launcher/owner commands represented in the workflow.
+
+## Original failures and QA driver corrections retained
+
+The original hosted Coverage run 46355001491/job141637055106 failed. Its immutable raw log is copied from the correction packet with SHA-256 c1360b0a0df1599622fea306eb6950dd66ef9eb3bf1d4d10d145fd7f9ab094d2. The original local author run was 43 passed/1 failed; its negative bytes are retained. The owner-publication step was anonymous #7 and absent from the previous exact schedule oracle. That is an introduced workflow/test mismatch, not a flake. Neither old full gate is reclassified as passing.
+
+All independent setup negatives are also preserved:
+
+1. raw/independent-parent-first.log: invoking pnpm from the sparse clone tried to prepare its missing patch tree; ERR_PNPM_PATCH_NOT_FOUND stopped before tests ran.
+2. raw/independent-parent-corrected-driver.log: running the installed Vitest from the old QA process working directory against the new parent snapshot produced 41 passed/3 failed. One is the expected anonymous #7 schedule failure. The other two are genuine evidence-binding refusals induced by QA setup: tests obtained HEAD88dce from process cwd, while the helper bound its own parent41be root. The unchanged helper uses runGit(repoRoot); those test cases use execFileSync('git', ['rev-parse','HEAD']) from cwd. Their conflicting revision inputs explain the extra binding-contradiction outcomes. This parent run is preserved as failed, not represented as 43/1.
+3. raw/independent-candidate-first.log: pnpm refused a junction used for its task run state (ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH); no candidate tests ran.
+
+The final bounded driver runs through the installed, engine-checked pnpm environment, then starts the unchanged Vitest CLI with cwd explicitly set to the candidate's tooling directory. Both the tests and helper therefore observe headfb287b. That is the candidate's first completed correctly rooted 44-test execution, and it passed without a product/source change or another candidate run. Setup errors were repaired only in QA invocation/context; none of their negative originals was overwritten. No retry of a native process race or product failure was used to seek green.
+
+## Exact preservation and source binding
+
+source-binding.json independently verifies the correction manifest hash d450cfd0944346d378aa47af3b9a92e8fc16031570943b985ca0ee7a76c0c51f and every listed correction artifact hash. Actual Git bytes and blob IDs establish that all six ownership files match both parent41be and original QA execution88dce. Independently enumerating the two prior packet trees finds exactly 184 existing files; every old/new blob and SHA-256 is unchanged, and the independently enumerated set equals the correction manifest's declared set.
+
+The old standalone QA manifest c86ae55037065121e00faf960f5671c494d920aa0916ef0c3e5ddfdeacb0d8c9, its sealed file bytes, report and source/build bindings remain unchanged. The original ownership QA PASS is retained rather than re-executed. Its conditions also remain: unknown unreadable legacy ownership has no independent no-holder proof and is refused safely; physical FAT/exFAT/network and native Mac/positive Unix attestation were not qualified. No supplement assertion promotes those limits to a pass.
+
+The dependency lock, tooling package and production evidence helper are unchanged from the original installed QA snapshot. Node v22.23.4 and installed Vitest5.0.3/yaml2.9.1 were used. Actual candidate workflow/test/helper bytes, parent workflow/test bytes, correction manifest and original negative logs are sealed as sources. The separate sparse QA clone is clean. The original ownership QA checkout and author checkout were not edited by this task.
+
+## Limits and remaining gates
+
+This is local scheduling/evidence-helper QA on Windows, not execution of a new hosted Actions run or a native Ubuntu qualification. No whole-repository coverage/full suite, WMI/native launcher venue, owner contention replay, owner app/store/checkout, ports4747/4748, provider, Mac session, deployment, delivery commit, push or formal review was performed. Fresh hosted CI, opposite-family review, exact-target final gates and merge disposition remain the coordinator's responsibility. The original hosted failure is still part of the delivery history even though this bounded corrected contract passes.

@@ -17,6 +17,24 @@ identity controls. A passing bounded built-app workload does not establish that 
 libsql fork access violation is test-only; #601 remains open for that investigation. Its original
 coverage-run failures and current non-reproduction are retained separately.
 
+The Windows launcher CI job also runs `apps/api/src/reset/reset-sidecars.test.ts` after the build,
+serially and with verbose test names, under a three-minute step timeout (#602). Its Windows block
+uses real hard links and the native `realpathSync.native` final-path lookup to prove which listed
+SQLite sidecar is removed and which other name is kept. Refusal cases use controlled lookup
+answers and changed locked plans to verify the store stays intact. The full file runs without a test-name filter, and its JSON result is
+checked for one passing instance of each of the nine required Windows cases. This catches an empty
+selection, a skipped mandatory case, or a misrouted file. PowerShell starts with `TEMP`, `TMP` and
+`TMPDIR` on runner-owned `RUNNER_TEMP`; the requested private test-temp path is passed separately,
+checked to be an absent child of `RUNNER_TEMP`, and created before those process-local variables are
+switched to it. Node and pnpm probes and the test command run only after that preparation succeeds.
+CI retains the JSON result, original verbose log, and a receipt binding the command, exit, timing,
+tested source, runtime, runner and case summary in a separate exact-file artifact on success or
+failure when the workflow can finish writing evidence. A timeout or an existing evidence
+directory can prevent a complete receipt. A failed temp preflight records a preflight-not-run result with zero cases and a refusal
+log, and makes no Node or pnpm calls; other evidence preflight failures also never invoke Vitest.
+No fixture or temp tree is uploaded. Linux reset acceptance and the package coverage policy remain
+separate and unchanged.
+
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
 the application, runs the affected API tests, runs the Swift engine/installer/presentation
@@ -122,15 +140,22 @@ checkouts, helpers, stores and ports; its configurations carry an enrollment com
 exact inputs, so no helper runs before the click. In #458's reproduction the enrollment and
 ownership checks each answer after 16 seconds under a 25-second startup timeout; the click starts
 the matching stub gateway and leaves one closed slow-check note per check in `launcher.log`.
-About 256 KiB of stderr before each valid answer still reaches the spawn. A valid answer padded
-past the 256 KiB stdout cap, a malformed enrollment and an ownership helper exiting 7 refuse at
-once. An ownership helper that answers and then hangs, and a descendant holding the helper's
-inherited stdout and stderr after its root exits, refuse at the 15-second floor with neither left
-running. Each refusal's text and launcher record name the stage, outcome, measured time,
-allowance and exact byte counts, and a canary written to both streams appears in neither. A
+About 256 KiB of stderr before each valid answer still reaches the spawn. A valid enrollment JSON
+line followed only by legal whitespace beyond the 256 KiB stdout cap is refused; its second,
+ownership-mode response remains valid and its canary is sent on stderr, so removing the size guard
+lets the click reach gateway startup. A malformed enrollment and an ownership helper exiting 7
+also refuse at once. An ownership helper that answers and then hangs, and a descendant holding the
+helper's inherited stdout and stderr after its root exits, refuse at the 15-second floor with
+neither left running. Each refusal's text and launcher record name the stage, outcome, measured
+time, allowance and exact byte counts, and a canary written to both streams appears in neither. A
 failed held-store retry keeps the held reason and lock location and appends its own observation.
 Strict ownership JSON, held-retry budgets, retained guidance after a stalled or malformed retry
-and real WMI stay with the native suite and are not repeated there.
+and real WMI stay with the native suite and are not repeated there. The maintained evidence
+classifier covers enrollment timeouts, and its command inventory assigns explicit closed modes to
+the launcher and `NativeChecks` dispatch flags, including install enrollment and native enrollment
+and handoff checks. Positional and default launch routes keep their existing closed fallback modes.
+The public acceptance summary retains only the legacy or launcher-measured closed `helper-refused`
+message; other command output remains suppressed.
 
 Warm discovery (#566, ADR-0090) has API unit tests that pin the launch projection and digest with
 a golden vector and its exhaustive `ApiConfig` decisions. They check equality across Node and
@@ -415,6 +440,8 @@ Exit evidence after the decision-gate redesign (#129) has a [capability inventor
 
 Reset removal checks (`apps/api/src/reset/tree.test.ts` and `reset-identity.test.ts`) use real disposable temp directories, junctions on Windows and symbolic links elsewhere. They replace a planned file, the data-directory root, kept ancestors and a planned directory, with untouched replacement/outside-byte controls and an unchanged-plan control. The public `runResetCli.write` boundary changes the tree at `Removing:` or after an earlier target; exit 1 names the changed path and reports completed, partial and remaining targets, and a fresh plan on rerun finishes. Each entry carries the bigint `lstat` identities of the root, all physical ancestors (even kept database folders), and itself, captured while planning under the lock and checked root first immediately before removal. Node has no handle-relative removal: the checks narrow but cannot eliminate an external-process race between the check and `unlink`/`rmdir`. GraphGoblin itself cannot change the tree concurrently because reset holds the data-directory lock. `pnpm test:reset` remains the built CLI process control. `reset-sockets.test.ts` creates real Windows AF_UNIX reparse points with the native fixture (Node's pipe listener cannot create them on this runtime), and checks actionable refusals at the root, in a run workspace and as the database, in both modes, with all bytes and the socket preserved. Inspectable special files retain the existing `other` policy; uninspectable entries are never followed or blindly removed. `reset-copy-lifecycle.test.ts` kills real built CLI processes with Node's `child.kill()` while the dry-run or locked plan has a complete store copy. The copy owner independently supervises a SQLite worker, checks CLI liveness every 250 ms, waits for worker exit and removes its copy. The next reset reaps only exact-prefix, marked physical directories with matching identities and provably dead owner/worker PIDs, rejecting links and unexpected contents and removing the marker last. Live, malformed, unmarked and similarly named controls remain untouched. Temp housekeeping can change only proven reset copies during a dry run; no data-directory byte changes. The tests do not replace real termination with callbacks or taskkill.
 
+Issue #611's versioned native verifier is kept in `docs/qa/2026-11-30-reset-tooling-611/`. It assigns separate physical temp directories to the real fixture seeder and the six existing built reset CLI calls, inventories all residue without filtering, and refuses incomplete candidate/source/build bindings. Its committed contract and admission examples do not authorize a run. The [independent QA record](qa/2026-11-30-611-independent/README.md) reports the single admitted native qualification as `verified:true` for candidate `79afe7d163821c563c3334d588dd3bfd028f62a2` against `0f8a1f97a3f43c4d96619b0862f9f80276e24f90` on one Windows/NTFS host: six positive reset CLI calls and one refused mismatch. The verifier changes test tooling only; no product reset change was made. The historical sidecar failure's cause remains UNKNOWN, and no other platform or filesystem is qualified.
+
 Locked-plan safety is tested through the public `runResetCli.readStore` dependency in `reset-locked-plan.test.ts`. A readable preview followed by an unreadable locked read refuses before removal (even with no matched workspace), naming the cause and requesting a rerun. The command also refuses if the locked plan would keep a preview-selected run workspace path or its parent, including when two successful reads yield different run IDs. The acquired lock is released and a full tree snapshot proves that the database, all sidecars, artifacts, all workspaces and unrelated bytes remain unchanged. Both reads unreadable still allow the damaged-store reset, keeping unmatched workspaces; an unreadable preview followed by a readable locked read uses the locked IDs. A real built copy owner is killed using Node's `child.kill()` while its full copy exists during the locked read. A native Windows file-sharing lock exercises actionable stale-copy cleanup refusal, subsequent successful cleanup and the precise unchanged-data-directory message. UTF-8 baseline failures and gate evidence are in the [D3 record](qa/2026-10-19-wp-b3-reset/d3/README.md).
 
 The [WP-B3 QA record](qa/2026-10-19-wp-b3-reset/README.md) holds the owner's manual check of the current-format refusals and the explicit reset (#266, #188) on port 5650 with disposable directories, its seed helper `seed-format3-store.mjs` (QA tooling that writes a format-3 store; nothing in the build or the gates imports it), and a summary of the automated evidence: the real-filesystem reset tests, the device-draft Edge spec and `pnpm test:reset`.
@@ -429,7 +456,7 @@ The `repository-checks` job (**Repository checks**, 30-minute job budget) runs:
 
 1. Install with a frozen lockfile.
 2. Build every package and app (`pnpm build`).
-3. Reset, recovery, Chat restart, wait restart, prompt restart, webhook retry and current-format migration acceptance (`pnpm test:reset`, `pnpm test:recovery-process`, `pnpm test:chat-restart`, `pnpm test:wait-restart`, `pnpm test:prompt-restart`, `pnpm test:webhook-retry`, `pnpm test:upgrade`).
+3. Reset, recovery, atomic owner publication, Chat restart, wait restart, prompt restart, webhook retry and current-format migration acceptance (`pnpm test:reset`, `pnpm test:recovery-process`, `pnpm test:owner-publication`, `pnpm test:chat-restart`, `pnpm test:wait-restart`, `pnpm test:prompt-restart`, `pnpm test:webhook-retry`, `pnpm test:upgrade`).
 4. Typecheck every TypeScript package, test files included (`pnpm typecheck`; `tooling` is JavaScript and is covered by lint and its coverage gate).
 5. Lint and formatting (`pnpm lint`, `pnpm format:check`).
 6. Declared workspace layer rules (`pnpm check:layers`).
