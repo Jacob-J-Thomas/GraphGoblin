@@ -1,0 +1,95 @@
+# #663 / PR 765: formal scan 1 of 3 (Claude Opus 5.5, xhigh, opposite family)
+
+**Verdict: CHANGES REQUIRED**
+
+- Head: `911c830b68bd0eec42004e4cc964610ecf8436c9`
+- Target: `55a5eea201fa51b26af2a17bdb136fbb7546000e`
+- This uses scan 1 of the 3 allowed. The fresh GPT-6 Astra MAX final audit is still required.
+
+There is one FIX-IN-PR finding, and it is in the new regression test's oracle. The fixture and helper lifetime corrections themselves are sound on source review.
+
+## F1: the "no late inner collection" assertion cannot fail (FIX-IN-PR)
+
+**Where**
+- `packages/adapter-codex/src/live-collection.test.ts:275`: `cancelCollectionAt` takes an `operations` parameter.
+- `:320-405`: `controlledOperations` spreads `...operations` but then overrides all seven `CollectionOperations` keys. The overrides call the imported `mkdtemp`, `mkdir`, `spawn`, `readFile`, `readdir` and `rm` directly. Nothing ever reads `operations`, so the parameter is dead.
+- `:560-570` and `:612-616`: the held-sentinel test counts `innerAllocations` and `childStarts` on `innerOperations`. That bag is passed as the dead parameter, so both counters are always 0.
+- `docs/10-testing-and-quality.md:45-46` says this case "verifies outer abandonment cannot … start a late inner collection."
+
+**Reachable trigger.** Apply one scoped mutation: remove both the post-sentinel check (`:318`) and the outer hook's pre-join `lifecycle.abort()` (`:299`). Then:
+1. After the held write is released, `run` continues.
+2. The inner `collectLive` performs a real `fixture-*` `mkdtemp` under the owner root through `controlledOperations.mkdtemp`.
+3. `waitForOperationOrAbort` throws at entry because the outer signal is already aborted.
+4. The `finally` block aborts the inner lifecycle and joins it, and teardown removes the fixture.
+
+The test still passes:
+- the outcome is an AbortError;
+- `removeCount` is 1;
+- both counters are 0;
+- the owner root is ENOENT.
+
+**Consequence**
+- The late-inner-start half of the regression claim is not established. The early-removal half (`removeCount`, `finishSettled`) is correctly proven.
+- Independent QA does not fill the gap:
+  - Its helper-setup controls check `readdir(parent)` only after the owner root is removed, and that removal deletes any inner fixture nested under it.
+  - Its held-sentinel trace does not observe inner allocation.
+- End-state cleanup is unaffected. A late inner fixture would still be joined and removed.
+
+**Contract.** The helper's whole-body lifetime is satisfied. The deterministic proof of "no late folder/child" for the helper's own abandonment path is not.
+
+**Introducedness.** Introduced by this PR (new helper and new test).
+
+**Fix direction (implementation is the author's choice)**
+- Preferred: make the helper's real fixture allocation and child start observable to the caller. For example, route the owner-scoped allocation through the injected `operations`, or expose an allocation/spawn observer. Then show that the scoped mutation above now fails the test.
+- If the author chooses not to prove it: remove the dead parameter and counters, and narrow the `docs/10` sentence.
+- The CHANGELOG sentence describes code behaviour, which is accurate, and can stay either way.
+
+## What source review confirms (no findings)
+
+**Fixture teardown and lifetime (`collectLive`)**
+- The hook is registered at `:133`, before `setup()` begins at `:207`. A pre-aborted entry rejects inside `setup` after registration and allocates nothing.
+- `setupLifetime` (`:209-212`) is assigned in the same synchronous turn. It absorbs rejection, so a failed body still reaches `removeRoot` (`:134-137`), and `teardown ??=` makes it idempotent.
+
+**Cancellation checks**
+- `throwIfAborted` runs after `mkdtemp`, after `mkdir`, and immediately before `startChild` with no await in between (`:151` to `:153`).
+- It also runs after close, after the report read, after the record read and after `readdir`.
+- The child still receives `signal: context.signal`.
+- The close listener is attached in the same synchronous turn as the spawn, so the close event cannot be missed.
+
+**Helper lifetime (`cancelCollectionAt`)**
+- The hook is registered at `:296` before `run()` at `:480`.
+- `helperLifetime` joins the whole body, including the original held-sentinel window.
+- The hook releases the gate and aborts or finishes the inner lifecycle before joining.
+- `run`'s `finally` joins the inner body and inner finish before asserting the fixture root is ENOENT.
+
+**Six fixture boundaries**
+- Each boundary holds after its real side effect, then aborts and starts finish.
+- The tests assert `removeCount` 0 and that the root still exists, release, then assert:
+  - `spawnCount` (0 or 1);
+  - a single removal;
+  - sibling preservation;
+  - confirmed child exit for the close case.
+
+**Scope**
+- The diff touches only `CHANGELOG.md`, `docs/10-testing-and-quality.md` and the test module.
+- I found no runtime, provider, dependency, coverage-config or exclusion change.
+- The maintained #511 callers pass the real `TestContext` through the structural `CollectionContext`.
+
+## Evidence and process notes
+
+- **CI:** the root reports 7/7 jobs passing on synthetic merge `f30dbb18` (parents are the target and the head). Adapter-codex coverage is 99.31% lines and 96% branches.
+- **Independent QA:**
+  - The bounded PASS applies to the pre-integration candidate `1086af0d` against `6bcd978b`.
+  - The current head depends on the root's integration proof that only `CHANGELOG.md` intersected.
+  - QA's full-package coverage NOT PASS (the guard refused the installed SDK launcher) stays recorded. Hosted CI is the coverage gate.
+- **Runtime deviation:** the author's duplicate NVM Node install is a process deviation, disclosed and cleaned up by the root. The author's 719-pass coverage run is historical only and not counted as acceptance evidence.
+- **After the F1 fix:** QA should recheck the changed test (outside the scan cap) and the full CI must be rerun on the new head.
+
+## Limits of this review
+
+This was a tool-free source review:
+- I ran no tests or mutations.
+- I verified no SHA-256 hashes or Git blobs.
+- I read no CI logs or artifacts. The CI and coverage facts come from the supplied root receipts.
+
+I treated the supplied "complete current file" as the head's content and did not confirm it is byte-identical to `6b641ccd…`. I did not review the committed `docs/qa` packet bytes, the full `CHANGELOG.md`, or any omitted logs, archives or inventories.

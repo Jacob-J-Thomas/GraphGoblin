@@ -1,0 +1,55 @@
+{
+  "observed": {
+    "pid": 61468,
+    "log": "raw/full-adapter-coverage.guard.ndjson",
+    "executable_and_argv_captured": false,
+    "event": "refused",
+    "kind": "unapproved-spawn"
+  },
+  "source_derived": {
+    "evidence": "cli.test.ts invokes preflightCli(bundledCli(),runCli); cli.ts executes --version first; coverage guard rejects Node argv containing the bundled @openai/codex/bin/codex.js launcher; installed module and dependency inputs are bound below",
+    "bundled_launcher": "G:\\ggq\\gg-663-qa2\\GraphGoblin\\node_modules\\.pnpm\\@openai+codex@0.160.0\\node_modules\\@openai\\codex\\bin\\codex.js",
+    "runtime_node": "C:\\Users\\98jak\\.claude\\codex-runs\\GraphGoblin\\runtime\\node-v22.23.4-win-x64\\node.exe",
+    "first_preflight_arguments": [
+      "--version"
+    ],
+    "classification": "Source-derived intended first command, not executable/argv observed in the refusal log"
+  },
+  "limit": "Exact command was not logged. No model turn, network call, login-status invocation or native Codex process is inferred as having executed; the launcher was blocked before startup.",
+  "installed_sdk_files": [
+    {
+      "file": "codex-sdk-package.json",
+      "current_path": "G:\\ggq\\gg-663-qa2\\GraphGoblin\\packages\\adapter-codex\\node_modules\\@openai\\codex-sdk\\package.json",
+      "current_sha256": "e8c2fd59b5499439b33c8fa6f1b6e5d3a51d9a38ca6cca8d8d95f5aa69576338",
+      "original_path": "G:\\ggq\\gg-663-qa\\GraphGoblin\\packages\\adapter-codex\\node_modules\\@openai\\codex-sdk\\package.json",
+      "original_sha256": "e8c2fd59b5499439b33c8fa6f1b6e5d3a51d9a38ca6cca8d8d95f5aa69576338",
+      "identical": true
+    },
+    {
+      "file": "codex-sdk-index.js",
+      "current_path": "G:\\ggq\\gg-663-qa2\\GraphGoblin\\packages\\adapter-codex\\node_modules\\@openai\\codex-sdk\\dist\\index.js",
+      "current_sha256": "ec7471535be310cabbb8f256faa80a1101e46b84b41d42cae40a3e36a9a5feb7",
+      "original_path": "G:\\ggq\\gg-663-qa\\GraphGoblin\\packages\\adapter-codex\\node_modules\\@openai\\codex-sdk\\dist\\index.js",
+      "original_sha256": "ec7471535be310cabbb8f256faa80a1101e46b84b41d42cae40a3e36a9a5feb7",
+      "identical": true
+    },
+    {
+      "file": "codex-launcher.js",
+      "current_path": "G:\\ggq\\gg-663-qa2\\GraphGoblin\\node_modules\\.pnpm\\@openai+codex@0.160.0\\node_modules\\@openai\\codex\\bin\\codex.js",
+      "current_sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70",
+      "original_path": "G:\\ggq\\gg-663-qa\\GraphGoblin\\node_modules\\.pnpm\\@openai+codex@0.160.0\\node_modules\\@openai\\codex\\bin\\codex.js",
+      "original_sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70",
+      "identical": true
+    },
+    {
+      "file": "codex-package.json",
+      "current_path": "G:\\ggq\\gg-663-qa2\\GraphGoblin\\node_modules\\.pnpm\\@openai+codex@0.160.0\\node_modules\\@openai\\codex\\package.json",
+      "current_sha256": "29c350dfcd8d33749852c16e2f5dcde528409d7e1d3f5d916fe3c576f3914820",
+      "original_path": "G:\\ggq\\gg-663-qa\\GraphGoblin\\node_modules\\.pnpm\\@openai+codex@0.160.0\\node_modules\\@openai\\codex\\package.json",
+      "original_sha256": "29c350dfcd8d33749852c16e2f5dcde528409d7e1d3f5d916fe3c576f3914820",
+      "identical": true
+    }
+  ],
+  "tracked_inputs_unchanged": true,
+  "target_install_note": "Target was not separately installed: relevant tracked source/lock/workspace/patch inputs match all three refs; original and corrective installed SDK file bytes match."
+}
