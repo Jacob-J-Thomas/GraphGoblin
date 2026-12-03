@@ -1,0 +1,15 @@
+# Independent atomic ownership QA (#618)
+
+Independent `qa_618`, actual GPT-6.1 Sol xhigh, passed the frozen bounded plan at execution head `88dce25a64b2339e85aeab4b6e0f6f41582b2106`, target `c910c30f1cc91b7c52915bc4c25d9e45d4853fa4`. Its unchanged runtime blobs were independently rebound to metadata successor `7e6710b9da1e1723812dfafdb9ce147c6df87ad5`; no runtime rerun at that successor is claimed.
+
+Read the [immutable original report](independent/qa-original.md.txt), [frozen plan](independent/sources/acceptance-plan.frozen.md.txt), [original QA manifest](independent/manifest.json), [source/build binding](independent/source-build-binding.json), [successor binding](independent/successor-rebind.json) and [results](independent/qa-results.json).
+
+Seventeen independent frozen case groups plus five distinct supplemental branches passed on first execution; 197 supporting focused tests passed. Five native contention trials, each with five processes, admitted exactly one owner held alive until every contender reported. Seven deliberately terminated processes were QA-owned. Ten actual Windows exclusive moves and one native destination collision were observed. Unsupported-hardlink errors were injected on NTFS to reach the real helper; physical FAT/exFAT/network qualification is not claimed.
+
+The legacy unreadable-record safety refusal passed. Automatic reclamation remains inconclusive where no independent no-holder proof exists. Known live ownership is described as another GraphGoblin process at the canonical refused path, not a PID-specific inventory. Positive Unix/Mac attestation and physical filesystem qualification were not run. The report details guarded-successor coverage and power-loss/concurrent-mutation limits. All QA-owned workers were closed; the QA clone was clean.
+
+Original failed author controls, fault-test adaptations and lint failures remain in the earlier [author packet](../2026-11-29-atomic-store-ownership/README.md). That packet and its manifest were not rewritten. Its root-attributes pin describes original execution head 88dce25a; the metadata successor restores root attributes and adds equivalent packet-local protection, plus the ADR index entry. This packet retains that exact correction receipt under metadata-followup.
+
+`packet-manifest.json` maps every copied original path to its retained path and SHA-256. All original Markdown is preserved as `.md.txt`; the old manifests retain their original path spelling and are interpreted through this explicit mapping. Live fixtures and junctions were not copied. The sealed final inventories retain their observed contents/identities. Source blob bindings and all previous author packet bytes are independently checked again at publication.
+
+This packet reports independent behavior QA only. Required current-head CI/coverage, actual Claude review, fresh Astra MAX audit and signed merge remain outstanding; formal scans are 0/3. No owner acceptance or deployment, owner app/store/checkout change, provider inference or native Mac acceptance is claimed.
