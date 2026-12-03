@@ -139,15 +139,22 @@ checkouts, helpers, stores and ports; its configurations carry an enrollment com
 exact inputs, so no helper runs before the click. In #458's reproduction the enrollment and
 ownership checks each answer after 16 seconds under a 25-second startup timeout; the click starts
 the matching stub gateway and leaves one closed slow-check note per check in `launcher.log`.
-About 256 KiB of stderr before each valid answer still reaches the spawn. A valid answer padded
-past the 256 KiB stdout cap, a malformed enrollment and an ownership helper exiting 7 refuse at
-once. An ownership helper that answers and then hangs, and a descendant holding the helper's
-inherited stdout and stderr after its root exits, refuse at the 15-second floor with neither left
-running. Each refusal's text and launcher record name the stage, outcome, measured time,
-allowance and exact byte counts, and a canary written to both streams appears in neither. A
+About 256 KiB of stderr before each valid answer still reaches the spawn. A valid enrollment JSON
+line followed only by legal whitespace beyond the 256 KiB stdout cap is refused; its second,
+ownership-mode response remains valid and its canary is sent on stderr, so removing the size guard
+lets the click reach gateway startup. A malformed enrollment and an ownership helper exiting 7
+also refuse at once. An ownership helper that answers and then hangs, and a descendant holding the
+helper's inherited stdout and stderr after its root exits, refuse at the 15-second floor with
+neither left running. Each refusal's text and launcher record name the stage, outcome, measured
+time, allowance and exact byte counts, and a canary written to both streams appears in neither. A
 failed held-store retry keeps the held reason and lock location and appends its own observation.
 Strict ownership JSON, held-retry budgets, retained guidance after a stalled or malformed retry
-and real WMI stay with the native suite and are not repeated there.
+and real WMI stay with the native suite and are not repeated there. The maintained evidence
+classifier covers enrollment timeouts, and its command inventory assigns explicit closed modes to
+the launcher and `NativeChecks` dispatch flags, including install enrollment and native enrollment
+and handoff checks. Positional and default launch routes keep their existing closed fallback modes.
+The public acceptance summary retains only the legacy or launcher-measured closed `helper-refused`
+message; other command output remains suppressed.
 
 Warm discovery (#566, ADR-0090) has API unit tests that pin the launch projection and digest with
 a golden vector and its exhaustive `ApiConfig` decisions. They check equality across Node and
