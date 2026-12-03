@@ -17,6 +17,24 @@ identity controls. A passing bounded built-app workload does not establish that 
 libsql fork access violation is test-only; #601 remains open for that investigation. Its original
 coverage-run failures and current non-reproduction are retained separately.
 
+The Windows launcher CI job also runs `apps/api/src/reset/reset-sidecars.test.ts` after the build,
+serially and with verbose test names, under a three-minute step timeout (#602). Its Windows block
+uses real hard links and the native `realpathSync.native` final-path lookup to prove which listed
+SQLite sidecar is removed and which other name is kept. Refusal cases use controlled lookup
+answers and changed locked plans to verify the store stays intact. The full file runs without a test-name filter, and its JSON result is
+checked for one passing instance of each of the nine required Windows cases. This catches an empty
+selection, a skipped mandatory case, or a misrouted file. PowerShell starts with `TEMP`, `TMP` and
+`TMPDIR` on runner-owned `RUNNER_TEMP`; the requested private test-temp path is passed separately,
+checked to be an absent child of `RUNNER_TEMP`, and created before those process-local variables are
+switched to it. Node and pnpm probes and the test command run only after that preparation succeeds.
+CI retains the JSON result, original verbose log, and a receipt binding the command, exit, timing,
+tested source, runtime, runner and case summary in a separate exact-file artifact on success or
+failure when the workflow can finish writing evidence. A timeout or an existing evidence
+directory can prevent a complete receipt. A failed temp preflight records a preflight-not-run result with zero cases and a refusal
+log, and makes no Node or pnpm calls; other evidence preflight failures also never invoke Vitest.
+No fixture or temp tree is uploaded. Linux reset acceptance and the package coverage policy remain
+separate and unchanged.
+
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
 the application, runs the affected API tests, runs the Swift engine/installer/presentation
@@ -122,15 +140,22 @@ checkouts, helpers, stores and ports; its configurations carry an enrollment com
 exact inputs, so no helper runs before the click. In #458's reproduction the enrollment and
 ownership checks each answer after 16 seconds under a 25-second startup timeout; the click starts
 the matching stub gateway and leaves one closed slow-check note per check in `launcher.log`.
-About 256 KiB of stderr before each valid answer still reaches the spawn. A valid answer padded
-past the 256 KiB stdout cap, a malformed enrollment and an ownership helper exiting 7 refuse at
-once. An ownership helper that answers and then hangs, and a descendant holding the helper's
-inherited stdout and stderr after its root exits, refuse at the 15-second floor with neither left
-running. Each refusal's text and launcher record name the stage, outcome, measured time,
-allowance and exact byte counts, and a canary written to both streams appears in neither. A
+About 256 KiB of stderr before each valid answer still reaches the spawn. A valid enrollment JSON
+line followed only by legal whitespace beyond the 256 KiB stdout cap is refused; its second,
+ownership-mode response remains valid and its canary is sent on stderr, so removing the size guard
+lets the click reach gateway startup. A malformed enrollment and an ownership helper exiting 7
+also refuse at once. An ownership helper that answers and then hangs, and a descendant holding the
+helper's inherited stdout and stderr after its root exits, refuse at the 15-second floor with
+neither left running. Each refusal's text and launcher record name the stage, outcome, measured
+time, allowance and exact byte counts, and a canary written to both streams appears in neither. A
 failed held-store retry keeps the held reason and lock location and appends its own observation.
 Strict ownership JSON, held-retry budgets, retained guidance after a stalled or malformed retry
-and real WMI stay with the native suite and are not repeated there.
+and real WMI stay with the native suite and are not repeated there. The maintained evidence
+classifier covers enrollment timeouts, and its command inventory assigns explicit closed modes to
+the launcher and `NativeChecks` dispatch flags, including install enrollment and native enrollment
+and handoff checks. Positional and default launch routes keep their existing closed fallback modes.
+The public acceptance summary retains only the legacy or launcher-measured closed `helper-refused`
+message; other command output remains suppressed.
 
 Warm discovery (#566, ADR-0090) has API unit tests that pin the launch projection and digest with
 a golden vector and its exhaustive `ApiConfig` decisions. They check equality across Node and

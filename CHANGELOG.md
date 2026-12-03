@@ -13,6 +13,36 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   change was made; the historical sidecar failure's cause remains UNKNOWN, and no other
   platform or filesystem is qualified.
 
+- Windows launcher evidence and tests (#669) now classify enrollment timeouts, preserve the closed
+  measured helper-refusal line in the acceptance summary, and assign explicit evidence modes to
+  dispatched launcher and `NativeChecks` flags while preserving fallback modes for default routes.
+  The oversized-output fixture now sends valid enrollment JSON with legal whitespace beyond the
+  byte limit, returns a valid ownership response, and writes its canary to stderr before the stdout
+  flood so only the size guard causes refusal. No production launcher or runtime behavior changes.
+
+- Reset `Keeps` labels now name a non-directory reserved root by its own path even when a hard-link
+  alias appears first in the directory listing (#610). Removal eligibility and hard-link handling
+  are unchanged. **Upgrade:** rebuild the API; reset behavior changes only in the displayed label.
+
+- The Windows CI job now runs the reset sidecar test file, including nine mandatory cases for native
+  final paths, hard links, case aliases and controlled refusals (#602). It records Vitest JSON, the original
+  verbose log and a command/source/runner/timing receipt in an exact-file artifact. The serial
+  step remains capped at three minutes. PowerShell starts on runner-owned `RUNNER_TEMP`; CI
+  validates and creates the separate private test-temp directory before setting process-local
+  `TEMP`, `TMP` and `TMPDIR` for Node and pnpm. A failed temp preflight retains a zero-case refusal
+  receipt and skips both runtime probes. Linux reset acceptance and coverage thresholds are
+  unchanged.
+
+- Store ownership publishes complete, closed records atomically for both directory and database
+  leases (#618). Windows can use a bounded exclusive native move when hard links are unavailable;
+  unsupported publication on other platforms refuses safely. Failed writes leave only ignored
+  staging debris, and unknown legacy owners remain protected without manual-deletion advice.
+  **Upgrade:** no stored format, migration or reset change. On non-Windows platforms, both
+  the data directory and the database's directory now require storage that permits hard links;
+  a store that previously started without that support now refuses. Use hard-link-capable
+  storage, or move the stopped store there and update its configured paths, keeping its database,
+  master key and artifacts together. Filesystem and mount configuration determine support. See
+  [ADR-0093](docs/decisions/ADR-0093-atomic-store-owner-publication.md).
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
   still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations

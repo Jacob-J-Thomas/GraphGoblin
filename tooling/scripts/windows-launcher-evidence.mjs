@@ -94,27 +94,41 @@ const TOOLS = [
   'node',
   'other',
 ];
-/** Launcher and NativeChecks flags, most specific first; `--ensure-gateway` accompanies others. */
-const COMMAND_FLAGS = [
+/** Launcher dispatch modes, most specific first; `--ensure-gateway` can accompany other modes. */
+const LAUNCHER_FLAGS = [
+  'enroll-install',
   'validate-install',
   'stage-shortcut',
-  'stamp-shortcut',
-  'inspect-shortcut',
   'read-shortcut-id',
+  'inspect-shortcut',
   'expected-app-id',
+  'stamp-shortcut',
   'create-shortcut',
+  'ensure-gateway',
+];
+/** NativeChecks dispatch modes; the profile proxy uses a pair of `--key=value` arguments. */
+const NATIVE_CHECKS_FLAGS = [
   'stamp-window',
   'relaunch-window',
   'close-window',
   'window-fixture',
   'bounded-log-checks',
+  'enrollment-checks',
+  'handoff-checks',
+  'hold-launch-mutexes',
+  'job-launch',
+  'job-owner',
+  'await-exits',
+  'sibling',
+  'probe-child',
   'helper-checks',
+  'helper-member',
   'cleanup-deadline-checks',
   'work-deadline-checks',
-  'ensure-gateway',
 ];
 const MODES = [
-  ...COMMAND_FLAGS,
+  ...LAUNCHER_FLAGS,
+  ...NATIVE_CHECKS_FLAGS,
   'relaunch-checks',
   'compile',
   'acl',
@@ -152,7 +166,7 @@ const DIAGNOSTICS = [
   ['startup-failed-logged', /failed during startup\. A startup diagnostic/],
   ['startup-failed-unlogged', /failed during startup, and no startup diagnostic/],
   ['unknown-exit', /exited during startup with an unrecognized status/],
-  ['helper-timeout', /read-only (?:identity|ownership) check exceeded its work budget/],
+  ['helper-timeout', /read-only (?:enrollment|identity|ownership) check exceeded its work budget/],
   ['helper-refused', /or store ownership could not be checked/],
   ['helper-unavailable', /configured Node runtime could not be started/],
   [
@@ -417,7 +431,6 @@ function property(value, key) {
 export function describeCommand(file, args = []) {
   const name = String(file).split(/[\\/]/).at(-1).toLowerCase();
   const values = new Set(Array.isArray(args) ? args.filter((arg) => typeof arg === 'string') : []);
-  const flag = COMMAND_FLAGS.find((candidate) => values.has(`--${candidate}`));
   if (name === 'csc.exe') return { tool: 'compiler', mode: 'compile' };
   if (name === 'powershell.exe')
     return {
@@ -426,8 +439,13 @@ export function describeCommand(file, args = []) {
     };
   if (name === 'icacls.exe') return { tool: 'system-tool', mode: 'acl' };
   if (name === 'whoami.exe') return { tool: 'system-tool', mode: 'user' };
-  if (name === 'nativechecks.exe')
-    return { tool: 'native-checks', mode: flag ?? 'relaunch-checks' };
+  if (name === 'nativechecks.exe') {
+    const flag = NATIVE_CHECKS_FLAGS.find((candidate) => values.has(`--${candidate}`));
+    return {
+      tool: 'native-checks',
+      mode: flag ?? 'relaunch-checks',
+    };
+  }
   if (name === 'node.exe' || name === 'node') {
     const entries = [...values];
     const mode = values.has('--input-type=module')
@@ -443,8 +461,34 @@ export function describeCommand(file, args = []) {
             : 'other';
     return { tool: 'node', mode };
   }
-  if (name.endsWith('.exe')) return { tool: 'launcher', mode: flag ?? 'other' };
+  if (name.endsWith('.exe'))
+    return {
+      tool: 'launcher',
+      mode: LAUNCHER_FLAGS.find((candidate) => values.has(`--${candidate}`)) ?? 'other',
+    };
   return { tool: 'other', mode: 'other' };
+}
+
+const IDENTITY_REFUSAL =
+  "The Node 22 runtime, launcher configuration or store ownership could not be checked. Check the configured runtime, GG_* overrides and read permissions on the store's lock files.";
+const MEASURED_IDENTITY_REFUSAL = new RegExp(
+  '^The Node 22 runtime, launcher configuration or store ownership could not be checked ' +
+    String.raw`\((?:enrollment|ownership) check exited with code -?\d+ after \d+ ms of its ` +
+    String.raw`\d+ ms allowance; stdout \d+ bytes, stderr \d+ bytes\)\. Check the configured runtime, ` +
+    String.raw`GG_\* overrides and read permissions on the store's lock files\.$`,
+);
+export const CONFIGURATION_REFUSAL = /belongs to an unrelated or differently configured service/;
+export const IDENTITY_LINE = /^[a-f0-9]{64}\n$/;
+export const FREE_STORE_LINE = '{"state":"free"}\n';
+
+/** Public evidence text for the launcher acceptance report; arbitrary output stays suppressed. */
+export function publicCommandOutput(output, protocol = false) {
+  if (!output) return '';
+  if (protocol && (IDENTITY_LINE.test(output) || output === FREE_STORE_LINE)) return output;
+  const firstLine = output.split(/\r?\n/, 1)[0];
+  if (firstLine === IDENTITY_REFUSAL || MEASURED_IDENTITY_REFUSAL.test(firstLine)) return firstLine;
+  if (CONFIGURATION_REFUSAL.test(firstLine)) return 'unrelated or differently configured service';
+  return `[${Buffer.byteLength(output)} bytes suppressed]`;
 }
 
 /** A closed diagnostic class for child stderr; the text itself never leaves this function. */
