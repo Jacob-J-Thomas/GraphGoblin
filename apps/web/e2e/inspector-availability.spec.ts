@@ -3,6 +3,15 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { approvalLoop, control, expect, publishLoop, test, uniqueLoopName } from './fixtures.js';
 
 const STALE = 'Last observed, may be out of date';
+/** The header's run commands, which it offers only while the run is current (#620). */
+const RUN_COMMANDS = [/Pause/, /Resume/, /Cancel run/, 'Replay...'];
+
+/** The run header's command buttons, found by name as a reader would. */
+function runCommands(page: Page, runId: string) {
+  const heading = page.getByRole('heading', { name: `Run ${runId}` });
+  const header = page.locator('header').filter({ has: heading });
+  return RUN_COMMANDS.map((name) => header.getByRole('button', { name }));
+}
 
 async function runStatus(request: APIRequestContext, runId: string, base = ''): Promise<string> {
   const response = await request.get(`${base}/runs/${runId}`);
@@ -35,6 +44,8 @@ test('a waiting run stays last observed through a refused API listener, sends no
   await expect(heading).toBeVisible();
   await answer.fill('{"approved":true}');
   await expect(submit).toBeEnabled();
+  const commands = runCommands(page, run.id);
+  for (const command of commands) await expect(command).toBeVisible();
 
   await control(request, '/api/listener', { listening: false });
   try {
@@ -45,13 +56,12 @@ test('a waiting run stays last observed through a refused API listener, sends no
     await expect(answer).toHaveValue('{"approved":true}');
     for (const locked of [
       submit,
-      page.getByRole('button', { name: /Pause/ }),
-      page.getByRole('button', { name: /Cancel run/ }),
-      page.getByRole('button', { name: 'Replay...' }),
       page.getByRole('button', { name: 'Review delete-ready history' }),
     ]) {
       await expect(locked).toBeDisabled();
     }
+    // Run commands that cannot be sent are not offered (#620).
+    for (const command of commands) await expect(command).toHaveCount(0);
     // Implicit (keyboard-equivalent) submission of the answer form also sends nothing.
     await page
       .getByRole('form', { name: 'Submit input' })
@@ -71,6 +81,7 @@ test('a waiting run stays last observed through a refused API listener, sends no
   await expect(page.getByText(STALE, { exact: true })).toBeHidden({ timeout: 45_000 });
   await expect(submit).toBeEnabled();
   await expect(answer).toHaveValue('{"approved":true}');
+  for (const command of commands) await expect(command).toBeVisible();
   expect(writes).toEqual([]);
   await submit.click();
   await expect.poll(() => writes).toEqual([`POST /runs/${run.id}/input`]);
@@ -129,13 +140,8 @@ test('a run read begun before the stream loses the listener cannot make the run 
     const submit = page.getByRole('button', { name: 'Submit input' });
     const timeline = (status: string) =>
       page.getByRole('heading', { name: new RegExp(`^Timeline \\(\\d+ events, ${status}\\)`) });
-    const locked = [
-      submit,
-      page.getByRole('button', { name: /Pause/ }),
-      page.getByRole('button', { name: /Cancel run/ }),
-      page.getByRole('button', { name: 'Replay...' }),
-      page.getByRole('button', { name: 'Review delete-ready history' }),
-    ];
+    const locked = [submit, page.getByRole('button', { name: 'Review delete-ready history' })];
+    const commands = runCommands(page, run.id);
     // Implicit (keyboard-equivalent) submission of the answer form, then two frames.
     const submitImplicitly = async () => {
       await page
@@ -152,6 +158,7 @@ test('a run read begun before the stream loses the listener cannot make the run 
     await expect(timeline('live')).toBeVisible();
     await answer.fill('{"approved":true}');
     await expect(submit).toBeEnabled();
+    for (const command of commands) await expect(command).toBeVisible();
 
     // The tab becoming visible again reads the run once it is stale, as returning to it does.
     barrier.armed = true;
@@ -177,6 +184,7 @@ test('a run read begun before the stream loses the listener cannot make the run 
       await expect(page.getByText('Input requested')).toBeVisible();
       await expect(answer).toHaveValue('{"approved":true}');
       for (const writer of locked) await expect(writer).toBeDisabled();
+      for (const command of commands) await expect(command).toHaveCount(0);
       await submitImplicitly();
       expect(writes).toEqual([]);
       // The read in flight was joined rather than replaced.
@@ -188,6 +196,7 @@ test('a run read begun before the stream loses the listener cannot make the run 
       await expect.poll(() => barrier.reads, { timeout: 20_000 }).toBeGreaterThan(held);
       await expect(page.getByText(STALE, { exact: true })).toBeVisible();
       for (const writer of locked) await expect(writer).toBeDisabled();
+      for (const command of commands) await expect(command).toHaveCount(0);
       await expect(answer).toHaveValue('{"approved":true}');
       await submitImplicitly();
       expect(writes).toEqual([]);
@@ -200,6 +209,7 @@ test('a run read begun before the stream loses the listener cannot make the run 
     await expect(page.getByText(STALE, { exact: true })).toBeHidden({ timeout: 45_000 });
     await expect(submit).toBeEnabled();
     await expect(answer).toHaveValue('{"approved":true}');
+    for (const command of commands) await expect(command).toBeVisible();
     expect(writes).toEqual([]);
     await submit.click();
     await expect.poll(() => writes).toEqual([`POST /runs/${run.id}/input`]);

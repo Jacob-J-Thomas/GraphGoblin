@@ -216,9 +216,11 @@ work. The inspector adds at most one deduplicated reread per
 outage boundary that nothing else serves, joining a read already in flight: of the run, and of
 the observation only when **Start fresh session** needs it. There is no polling for receipts.
 
-While the run is last observed, every control that writes is unavailable: pause, cancel, resume,
-replay, script recovery, **Start fresh session**, input and signal answers, and the delete-ready
-review with its preview and confirmation. Each view issues a write gate, replaced whenever the
+While the run is last observed, the header hides pause, cancel, resume and replay, and the resume
+explanation, which can contradict a newer event's status (#620). Once the run is read again, the
+header shows the commands valid for it. Every other control that writes stays unavailable:
+script recovery, **Start fresh session**, input and signal answers, and the delete-ready review
+with its preview and confirmation. Each view issues a write gate, replaced whenever the
 visit, the run or the outage boundary changes. A control checks it before opening a review,
 before queueing a mutation and again immediately before each API write; the mutation carries the
 gate with its frozen run, wait, consent, failure or selection identity. An open replay, script

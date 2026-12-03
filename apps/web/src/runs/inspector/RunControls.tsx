@@ -1,7 +1,7 @@
 import { runs, type GraphGoblinClient, type RunSnapshot } from '@graphgoblin/api-client';
 import { isTerminal } from '@graphgoblin/domain';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { isCurrentCredential } from '../../api/api-key.js';
 import { useApi } from '../../api/context.js';
@@ -209,6 +209,28 @@ export function RunControls({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  // A run command removed while it has focus, because the run is last observed (#620) or its
+  // status no longer offers it, hands that focus to the command feedback, so the keyboard position
+  // stays in these controls. Only focus the command itself held moves: focus in a dialog, a
+  // prompt, another control or another page stays where it is. Each ref is stable, so a re-render
+  // never runs its cleanup.
+  const keepFocus = useCallback(
+    (command: HTMLButtonElement | null) => () => {
+      if (command !== null && command === document.activeElement) statusRef.current?.focus();
+    },
+    [],
+  );
+  const replayTrigger = useCallback(
+    (trigger: HTMLButtonElement | null) => {
+      triggerRef.current = trigger;
+      const release = keepFocus(trigger);
+      return () => {
+        triggerRef.current = null;
+        release();
+      };
+    },
+    [keepFocus],
+  );
   const refresh = (runId: string) =>
     void queryClient.invalidateQueries({ queryKey: keys.run(runId) });
   const action = useMutation({
@@ -297,84 +319,100 @@ export function RunControls({
     commandOccurrences.set(command, createNoticeOccurrence());
     action.mutate(command);
   };
+  // A parent run that the server's resume decision names, linked read-only. The link stays while
+  // the run is last observed (#620).
+  const parentLink =
+    !resume.allowed && resume.parentRunId ? (
+      <Link to={`/runs/${resume.parentRunId}`} className="text-link underline">
+        Open parent {resume.parentRunId}
+      </Link>
+    ) : null;
   return (
     <div className="grid min-w-0 max-w-xl gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {!isTerminal(run.status) && run.status !== 'paused' ? (
+      {/* While the run is last observed (#620), commands that cannot be sent are not offered, and
+          the record's resume explanation, which can contradict a newer event's status, is not
+          shown; only its parent link stays, in the same place, so focus on it stays too. This
+          component stays mounted, so a command in flight, its feedback and the review's choices
+          are kept. */}
+      {!unavailable ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {!isTerminal(run.status) && run.status !== 'paused' ? (
+            <Button
+              ref={keepFocus}
+              variant="outline"
+              className={WRAPPING_LABEL.md}
+              onClick={() => send({ kind: 'pause', runId: run.id, gate: availability })}
+              disabled={action.isPending}
+            >
+              <Icon name="paused" /> Pause
+            </Button>
+          ) : null}
           <Button
+            ref={keepFocus}
             variant="outline"
             className={WRAPPING_LABEL.md}
-            onClick={() => send({ kind: 'pause', runId: run.id, gate: availability })}
-            disabled={action.isPending || unavailable}
+            onClick={(event) =>
+              send(
+                {
+                  kind: 'resume',
+                  runId: run.id,
+                  gate: availability,
+                  observedSeq: run.recovery.observedSeq,
+                },
+                event.detail,
+              )
+            }
+            disabled={action.isPending || !resume.allowed}
+            aria-describedby={`resume-reason-${run.id}`}
           >
-            <Icon name="paused" /> Pause
+            <Icon name="running" /> Resume
           </Button>
-        ) : null}
-        <Button
-          variant="outline"
-          className={WRAPPING_LABEL.md}
-          onClick={(event) =>
-            send(
-              {
-                kind: 'resume',
-                runId: run.id,
-                gate: availability,
-                observedSeq: run.recovery.observedSeq,
-              },
-              event.detail,
-            )
-          }
-          disabled={action.isPending || !resume.allowed || unavailable}
-          aria-describedby={`resume-reason-${run.id}`}
-        >
-          <Icon name="running" /> Resume
-        </Button>
-        {!isTerminal(run.status) ? (
+          {!isTerminal(run.status) ? (
+            <Button
+              ref={keepFocus}
+              variant="destructive"
+              className={WRAPPING_LABEL.md}
+              onClick={() => send({ kind: 'cancel', runId: run.id, gate: availability })}
+              disabled={action.isPending}
+            >
+              <Icon name="cancelled" /> Cancel run
+            </Button>
+          ) : null}
           <Button
-            variant="destructive"
+            ref={replayTrigger}
+            variant="outline"
             className={WRAPPING_LABEL.md}
-            onClick={() => send({ kind: 'cancel', runId: run.id, gate: availability })}
-            disabled={action.isPending || unavailable}
+            onClick={() => {
+              if (!availability.open()) return;
+              action.reset();
+              setRequested(undefined);
+              expiry.clear();
+              setReviewOccurrence(createNoticeOccurrence());
+              setReplaySeq(run.recovery.observedSeq);
+              setConsent(false);
+              setNodeId(
+                replay.find((node) => node.action.allowed)?.nodeId ?? replay[0]?.nodeId ?? '',
+              );
+              setReview(availability);
+            }}
+            disabled={action.isPending}
           >
-            <Icon name="cancelled" /> Cancel run
+            Replay...
           </Button>
-        ) : null}
-        <Button
-          ref={triggerRef}
-          variant="outline"
-          className={WRAPPING_LABEL.md}
-          onClick={() => {
-            if (!availability.open()) return;
-            action.reset();
-            setRequested(undefined);
-            expiry.clear();
-            setReviewOccurrence(createNoticeOccurrence());
-            setReplaySeq(run.recovery.observedSeq);
-            setConsent(false);
-            setNodeId(
-              replay.find((node) => node.action.allowed)?.nodeId ?? replay[0]?.nodeId ?? '',
-            );
-            setReview(availability);
-          }}
-          disabled={action.isPending || unavailable}
-        >
-          Replay...
-        </Button>
-      </div>
-      <p id={`resume-reason-${run.id}`} className="text-sm wrap-anywhere text-muted">
-        {resume.allowed
-          ? `Resume continues run ${run.id}.`
-          : `Resume unavailable: ${resume.message}`}
-        {!resume.allowed && resume.parentRunId ? (
-          <>
-            {' '}
-            <Link to={`/runs/${resume.parentRunId}`} className="text-link underline">
-              Open parent {resume.parentRunId}
-            </Link>
-          </>
-        ) : null}
-      </p>
-      {/* A stable, non-live return target survives optional prose and an unsettled command. */}
+        </div>
+      ) : null}
+      {!unavailable || parentLink ? (
+        <p id={`resume-reason-${run.id}`} className="text-sm wrap-anywhere text-muted">
+          {unavailable
+            ? null
+            : resume.allowed
+              ? `Resume continues run ${run.id}.`
+              : `Resume unavailable: ${resume.message}`}
+          {parentLink ? <> {parentLink}</> : null}
+        </p>
+      ) : null}
+      {/* A stable, non-live return target survives optional prose, an unsettled command and
+          the commands hidden while the run is last observed. */}
       <p
         ref={statusRef}
         data-run-command-feedback=""
@@ -391,7 +429,9 @@ export function RunControls({
           onClose={() =>
             focusAfterCommandNotice(
               controlNoticeRef.current,
-              triggerRef.current?.disabled ? statusRef.current : triggerRef.current,
+              triggerRef.current && !triggerRef.current.disabled
+                ? triggerRef.current
+                : statusRef.current,
             )
           }
         >
@@ -406,18 +446,25 @@ export function RunControls({
           onClose={() =>
             focusAfterCommandNotice(
               pageFailureRef.current,
-              triggerRef.current?.disabled ? statusRef.current : triggerRef.current,
+              triggerRef.current && !triggerRef.current.disabled
+                ? triggerRef.current
+                : statusRef.current,
             )
           }
         >
           <span ref={pageFailureRef}>{failure}</span>
         </Notice>
       ) : null}
+      {/* A review the loss closes returns focus to the command feedback, since its opener,
+          Replay..., is hidden then. A review closed by an API-key change, or closed in any
+          other way, keeps its existing return. */}
       <Dialog
         open={open}
         title="Replay as a new run"
         returnFocus={() =>
-          expiredReviewFocus(expiry.expired, triggerRef.current, statusRef.current)
+          unavailable
+            ? statusRef.current
+            : expiredReviewFocus(expiry.expired, triggerRef.current, statusRef.current)
         }
         onClose={() => {
           if (!action.isPending) setReview(undefined);
