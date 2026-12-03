@@ -45,6 +45,7 @@ import {
   parseManifest,
   parseObservations,
   pathState,
+  publicCommandOutput,
   readBounded,
   summarize,
   validateRecord,
@@ -364,6 +365,55 @@ test('records validate only known types with exactly their typed fields', () => 
   for (const value of [null, [], 'child', 4]) assert.equal(validateRecord(value), false);
 });
 
+const LAUNCHER_EXE = 'C:\\i\\GraphGoblin.exe';
+const NATIVE_CHECKS_EXE = 'C:\\i\\NativeChecks.exe';
+const launcherCommand = (mode, ...args) => ({ file: LAUNCHER_EXE, args, tool: 'launcher', mode });
+const nativeChecksCommand = (mode, ...args) => ({
+  file: NATIVE_CHECKS_EXE,
+  args,
+  tool: 'native-checks',
+  mode,
+});
+const NATIVE_COMMAND_CASES = [
+  launcherCommand('enroll-install', '--enroll-install', '--config', CANARY),
+  launcherCommand('validate-install', '--validate-install', '--config', CANARY),
+  launcherCommand('stage-shortcut', '--stage-shortcut', CANARY, CANARY, CANARY),
+  launcherCommand('read-shortcut-id', '--read-shortcut-id', CANARY),
+  launcherCommand('inspect-shortcut', '--inspect-shortcut', CANARY),
+  launcherCommand('expected-app-id', '--expected-app-id', '4747'),
+  launcherCommand('stamp-shortcut', '--config', CANARY, '--stamp-shortcut', CANARY),
+  launcherCommand(
+    'create-shortcut',
+    '--config',
+    CANARY,
+    '--ensure-gateway',
+    '--create-shortcut',
+    CANARY,
+  ),
+  launcherCommand('ensure-gateway', '--config', CANARY, '--ensure-gateway'),
+  launcherCommand('other', '--config', CANARY),
+  launcherCommand('other'),
+  nativeChecksCommand('bounded-log-checks', '--bounded-log-checks', CANARY, process.execPath),
+  nativeChecksCommand('enrollment-checks', '--enrollment-checks', CANARY),
+  nativeChecksCommand('handoff-checks', '--handoff-checks', CANARY),
+  nativeChecksCommand('hold-launch-mutexes', '--hold-launch-mutexes', CANARY, '4747'),
+  nativeChecksCommand('job-launch', '--job-launch', '3', CANARY),
+  nativeChecksCommand('job-owner', '--job-owner', CANARY),
+  nativeChecksCommand('await-exits', '--await-exits', '500', '123'),
+  nativeChecksCommand('sibling', '--sibling', '500', '10'),
+  nativeChecksCommand('probe-child', '--probe-child'),
+  nativeChecksCommand('helper-checks', '--helper-checks', CANARY, process.execPath),
+  nativeChecksCommand('helper-member', '--helper-member', CANARY, CANARY),
+  nativeChecksCommand('cleanup-deadline-checks', '--cleanup-deadline-checks', CANARY),
+  nativeChecksCommand('work-deadline-checks', '--work-deadline-checks', CANARY),
+  nativeChecksCommand('window-fixture', '--window-fixture', CANARY),
+  nativeChecksCommand('close-window', '--close-window', '123'),
+  nativeChecksCommand('stamp-window', '--stamp-window', '123', CANARY, CANARY),
+  nativeChecksCommand('relaunch-window', '--relaunch-window', '123'),
+  nativeChecksCommand('relaunch-checks', '--profile-directory=fixture', '--app-id=abc'),
+  nativeChecksCommand('relaunch-checks', 'C:\\x.exe', 'y.json'),
+];
+
 test('child commands map to closed tool and mode names without copying arguments', () => {
   const cases = [
     [['C:\\W\\Microsoft.NET\\csc.exe', ['/out:x']], 'compiler', 'compile'],
@@ -371,23 +421,7 @@ test('child commands map to closed tool and mode names without copying arguments
     ['powershell.exe', 'powershell', 'script'],
     ['C:\\W\\System32\\icacls.exe', 'system-tool', 'acl'],
     ['C:\\W\\System32\\whoami.exe', 'system-tool', 'user'],
-    [['C:\\i\\NativeChecks.exe', ['--bounded-log-checks']], 'native-checks', 'bounded-log-checks'],
-    [
-      ['C:\\i\\NativeChecks.exe', ['--cleanup-deadline-checks', CANARY]],
-      'native-checks',
-      'cleanup-deadline-checks',
-    ],
-    [
-      ['C:\\i\\NativeChecks.exe', ['--work-deadline-checks', CANARY]],
-      'native-checks',
-      'work-deadline-checks',
-    ],
-    [['C:\\i\\NativeChecks.exe', ['C:\\x.exe', 'y.json']], 'native-checks', 'relaunch-checks'],
-    [
-      ['C:\\i\\GraphGoblin.exe', ['--config', CANARY, '--ensure-gateway']],
-      'launcher',
-      'ensure-gateway',
-    ],
+    ...NATIVE_COMMAND_CASES.map(({ file, args, tool, mode }) => [[file, args], tool, mode]),
     [
       ['C:\\i\\fixture.exe', ['--ensure-gateway', '--stamp-shortcut']],
       'launcher',
@@ -414,6 +448,43 @@ test('child commands map to closed tool and mode names without copying arguments
   }
 });
 
+test('native command modes survive the recorder schema without retaining arguments', async () => {
+  const setup = initialized();
+  const { recorder, close } = recorderFor(setup);
+  const run = recorder.observeExecFile(() => Promise.resolve({ stdout: '', stderr: '' }));
+  await recorder.observeTest('launcher', async () => {
+    for (const { file, args } of NATIVE_COMMAND_CASES) await run(file, args);
+  })(context());
+  close();
+  const children = lines(join(setup.directory, FILES.observations)).filter(
+    (record) => record.type === 'child',
+  );
+  assert.equal(children.length, NATIVE_COMMAND_CASES.length);
+  assert.ok(children.every(validateRecord));
+  assert.deepEqual(
+    children.map(({ tool, mode }) => [tool, mode]),
+    NATIVE_COMMAND_CASES.map(({ tool, mode }) => [tool, mode]),
+  );
+  assert.doesNotMatch(JSON.stringify(children), /CANARY/);
+});
+
+test('public command output retains only closed launcher refusals and protocols', () => {
+  const oldRefusal =
+    "The Node 22 runtime, launcher configuration or store ownership could not be checked. Check the configured runtime, GG_* overrides and read permissions on the store's lock files.";
+  const measuredRefusal =
+    "The Node 22 runtime, launcher configuration or store ownership could not be checked (ownership check exited with code 7 after 3 ms of its 15000 ms allowance; stdout 21 bytes, stderr 21 bytes). Check the configured runtime, GG_* overrides and read permissions on the store's lock files.";
+  assert.equal(publicCommandOutput(oldRefusal), oldRefusal);
+  assert.equal(publicCommandOutput(measuredRefusal), measuredRefusal);
+  assert.equal(publicCommandOutput(`${measuredRefusal}\n${CANARY}`), measuredRefusal);
+  assert.equal(
+    publicCommandOutput(`${measuredRefusal.slice(0, -1)} ${CANARY}.`),
+    `[${Buffer.byteLength(`${measuredRefusal.slice(0, -1)} ${CANARY}.`)} bytes suppressed]`,
+  );
+  assert.equal(publicCommandOutput(CANARY), `[${Buffer.byteLength(CANARY)} bytes suppressed]`);
+  assert.equal(publicCommandOutput(`${'a'.repeat(64)}\n`, true), `${'a'.repeat(64)}\n`);
+  assert.equal(publicCommandOutput('{"state":"free"}\n', true), '{"state":"free"}\n');
+});
+
 test('stderr becomes a closed diagnostic class and its text never leaves the classifier', () => {
   const known = {
     'GraphGoblin did not become ready within 15 seconds. Inspect gateway.log': 'startup-timeout',
@@ -435,6 +506,7 @@ test('stderr becomes a closed diagnostic class and its text never leaves the cla
     'GraphGoblin failed during startup. A startup diagnostic naming': 'startup-failed-logged',
     'GraphGoblin failed during startup, and no startup diagnostic': 'startup-failed-unlogged',
     'GraphGoblin exited during startup with an unrecognized status (exit code 9).': 'unknown-exit',
+    'The read-only enrollment check exceeded its work budget.': 'helper-timeout',
     'The read-only identity check exceeded its work budget.': 'helper-timeout',
     'Windows could not start an isolated launcher check.': 'helper-containment',
     'Windows could not confirm that all processes for this launcher check stopped. another GraphGoblin process holds this store':
@@ -1978,7 +2050,12 @@ function schedule(steps, { end = {}, outputs = {} } = {}) {
   const ran = {};
   steps.forEach((step, index) => {
     const id =
-      step.id ?? (step.uses?.startsWith('actions/upload-artifact') ? 'upload' : `#${index}`);
+      step.id ??
+      (step.uses?.startsWith('actions/upload-artifact')
+        ? step.name === 'Upload Windows reset test evidence'
+          ? 'reset-upload'
+          : 'upload'
+        : `#${index}`);
     const earlier = Object.values(context.outcomes);
     const cancelled = earlier.includes('cancelled');
     const failed = earlier.includes('failure');
@@ -2017,12 +2094,17 @@ test('the Windows job runs the exact native command after a successful build wha
     steps.filter((step) => step.id).map((step) => [step.id, step.run]),
   );
   const apiEntry = 'pnpm --filter @graphgoblin/api test src/main.test.ts';
+  const ownerPublication = 'pnpm test:owner-publication';
+  const ownerSteps = steps.filter((step) => step.id === 'owner_publication');
+  assert.equal(ownerSteps.length, 1, 'the owner check has exactly one stable step ID');
+  assert.equal(ownerSteps[0].if, undefined, 'the owner check uses implicit success()');
   assert.deepEqual(
     [
       commands.install,
       commands.build,
       commands.sqlite_paths,
       commands.database_config,
+      commands.owner_publication,
       commands.native,
       commands['api-entry'],
     ],
@@ -2031,6 +2113,7 @@ test('the Windows job runs the exact native command after a successful build wha
       'pnpm build',
       'pnpm --filter @graphgoblin/infrastructure exec vitest run src/sqlite/db.test.ts --maxWorkers=1',
       'pnpm --filter @graphgoblin/api exec vitest run src/config.test.ts --maxWorkers=1',
+      ownerPublication,
       'pnpm test:windows-launcher',
       apiEntry,
     ],
@@ -2063,18 +2146,21 @@ test('the Windows job runs the exact native command after a successful build wha
     'build',
     'sqlite_paths',
     'database_config',
+    'owner_publication',
     'evidence',
     'native',
     'finalize',
     'upload',
+    'windows-reset',
+    'reset-upload',
     'api-entry',
   ]);
   assert.equal(passing.ran.native.env[DIRECTORY_VARIABLE], nominal.setup.directory);
   assert.equal(passing.conclusion, 'success');
 
   // A failed preparation, even one that left outputs, still runs the native command and the API
-  // entry after a successful build, keeps its outcome, hands the suite no folder, uploads nothing
-  // and fails.
+  // entry after a successful build. It hands the suite no folder, skips the launcher evidence
+  // upload, and still retains reset evidence from its independent step.
   for (const native of ['success', 'failure']) {
     const failedPrepare = prepared();
     const result = schedule(steps, { ...failedPrepare, end: { evidence: 'failure', native } });
@@ -2083,14 +2169,19 @@ test('the Windows job runs the exact native command after a successful build wha
       'build',
       'sqlite_paths',
       'database_config',
+      'owner_publication',
       'evidence',
       'native',
+      'windows-reset',
+      'reset-upload',
       'api-entry',
     ]);
     assert.equal(result.ran.native.run, 'pnpm test:windows-launcher');
     assert.equal(result.ran['api-entry'].run, apiEntry);
     assert.equal(result.outcomes.evidence, 'failure');
     assert.equal(result.outcomes.native, native);
+    assert.equal(result.outcomes['windows-reset'], 'success');
+    assert.equal(result.outcomes['reset-upload'], 'success');
     assert.deepEqual([result.outcomes.finalize, result.outcomes.upload], ['skipped', 'skipped']);
     assert.equal(result.conclusion, 'failure');
     const suite = { ...result.ran.native.env, RUNNER_TEMP: failedPrepare.setup.runnerTemp };
@@ -2104,10 +2195,13 @@ test('the Windows job runs the exact native command after a successful build wha
       ![
         'sqlite_paths',
         'database_config',
+        'owner_publication',
         'evidence',
         'native',
         'finalize',
         'upload',
+        'windows-reset',
+        'reset-upload',
         'api-entry',
       ].some((id) => id in result.ran),
     );
@@ -2123,12 +2217,29 @@ test('the Windows job runs the exact native command after a successful build wha
       [
         result.outcomes.sqlite_paths,
         result.outcomes.database_config,
+        result.outcomes.owner_publication,
         result.outcomes.native,
-        result.outcomes['api-entry'],
         'finalize' in result.ran,
         'upload' in result.ran,
+        result.outcomes['windows-reset'],
+        result.outcomes['reset-upload'],
+        result.outcomes['api-entry'],
+        'windows-reset' in result.ran,
+        'reset-upload' in result.ran,
       ],
-      ['skipped', 'skipped', 'skipped', 'skipped', true, true],
+      [
+        'skipped',
+        'skipped',
+        'skipped',
+        'skipped',
+        true,
+        true,
+        'skipped',
+        'skipped',
+        'skipped',
+        false,
+        false,
+      ],
     );
     const outcome = finalizeFrom(result, setup);
     assert.equal(outcome.status, 'not-run');
@@ -2139,14 +2250,19 @@ test('the Windows job runs the exact native command after a successful build wha
     );
   }
 
-  // The focused native checks run after a successful build, the second under GitHub's implicit
-  // success(), so it is skipped once the first fails. A failed check fails the job yet still
+  // The focused native checks run after a successful build under GitHub's implicit success(), so
+  // later checks are skipped once one fails. A failed check fails the job yet still
   // prepares evidence and runs the exact native command with its folder, then finalizes and
   // uploads. The API entry also runs after a failure. Cancellation skips evidence, native work
   // and the API entry.
-  for (const [check, focused] of [
-    ['sqlite_paths', ['sqlite_paths']],
-    ['database_config', ['sqlite_paths', 'database_config']],
+  for (const [check, focused, focusedOutcomes] of [
+    ['sqlite_paths', ['sqlite_paths'], ['failure', 'skipped', 'skipped']],
+    ['database_config', ['sqlite_paths', 'database_config'], ['success', 'failure', 'skipped']],
+    [
+      'owner_publication',
+      ['sqlite_paths', 'database_config', 'owner_publication'],
+      ['success', 'success', 'failure'],
+    ],
   ]) {
     const { setup, outputs } = prepared();
     const failed = schedule(steps, { outputs, end: { [check]: 'failure' } });
@@ -2158,23 +2274,44 @@ test('the Windows job runs the exact native command after a successful build wha
       'native',
       'finalize',
       'upload',
+      'windows-reset',
+      'reset-upload',
       'api-entry',
     ]);
     assert.deepEqual(
-      [failed.outcomes.sqlite_paths, failed.outcomes.database_config],
-      check === 'sqlite_paths' ? ['failure', 'skipped'] : ['success', 'failure'],
+      [
+        failed.outcomes.sqlite_paths,
+        failed.outcomes.database_config,
+        failed.outcomes.owner_publication,
+      ],
+      focusedOutcomes,
     );
     assert.equal(failed.ran.native.run, 'pnpm test:windows-launcher');
     assert.equal(failed.ran.native.env[DIRECTORY_VARIABLE], setup.directory);
     assert.equal(failed.outcomes.native, 'success');
+    assert.equal(failed.outcomes['windows-reset'], 'success');
+    assert.deepEqual(
+      [failed.outcomes.finalize, failed.outcomes.upload],
+      ['success', 'success'],
+      'a failed owner/native prerequisite cannot suppress prepared launcher evidence',
+    );
+    assert.deepEqual(failed.ran.finalize.env, schedule(steps, { outputs }).ran.finalize.env);
     assert.equal(failed.outcomes['api-entry'], 'success');
     assert.equal(failed.conclusion, 'failure');
 
     const cancelled = schedule(steps, { outputs, end: { [check]: 'cancelled' } });
     assert.deepEqual(ran(cancelled).slice(3), ['install', 'build', ...focused]);
     assert.deepEqual(
-      ['evidence', 'native', 'finalize', 'upload', 'api-entry'].map((id) => cancelled.outcomes[id]),
-      ['skipped', 'skipped', 'skipped', 'skipped', 'skipped'],
+      [
+        'evidence',
+        'native',
+        'finalize',
+        'upload',
+        'windows-reset',
+        'reset-upload',
+        'api-entry',
+      ].map((id) => cancelled.outcomes[id]),
+      ['skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped'],
     );
     assert.equal(cancelled.conclusion, 'cancelled');
   }
@@ -2187,6 +2324,20 @@ test('the Windows job runs the exact native command after a successful build wha
   ]) {
     const { setup, outputs } = prepared();
     const result = schedule(steps, { outputs, end: { native } });
+    assert.deepEqual(ran(result).slice(3), [
+      'install',
+      'build',
+      'sqlite_paths',
+      'database_config',
+      'owner_publication',
+      'evidence',
+      'native',
+      'finalize',
+      'upload',
+      ...(native === 'failure' ? ['windows-reset', 'reset-upload', 'api-entry'] : []),
+    ]);
+    assert.equal(result.outcomes['windows-reset'], native === 'failure' ? 'success' : 'skipped');
+    assert.equal(result.outcomes['reset-upload'], native === 'failure' ? 'success' : 'skipped');
     assert.ok('upload' in result.ran);
     assert.equal(result.outcomes['api-entry'], api);
     assert.equal(result.conclusion, conclusion);
@@ -2215,7 +2366,43 @@ test('the Windows job runs the exact native command after a successful build wha
     outputs: { evidence: { dir: 'd' } },
   });
   assert.equal(refusal.outcomes.upload, 'skipped');
-  assert.ok('upload' in schedule(steps, { ...prepared(), end: { finalize: 'failure' } }).ran);
+  const incomplete = schedule(steps, { ...prepared(), end: { finalize: 'failure' } });
+  assert.ok('upload' in incomplete.ran);
+  assert.ok('reset-upload' in incomplete.ran);
+  assert.equal(incomplete.outcomes.upload, 'success');
+  assert.equal(incomplete.outcomes['reset-upload'], 'success');
+
+  // The Ubuntu lane executes the same owner command after build/recovery, keeps its failure or
+  // cancellation, and does not run later ordinary checks after either result.
+  const repositorySteps = workflowSteps('repository-checks');
+  const repositoryOwners = repositorySteps.filter((step) => step.id === 'owner_publication');
+  assert.equal(repositoryOwners.length, 1);
+  assert.equal(repositoryOwners[0].run, ownerPublication);
+  assert.equal(repositoryOwners[0].if, undefined);
+  const ownerIndex = repositorySteps.findIndex((step) => step.id === 'owner_publication');
+  assert.equal(repositorySteps[ownerIndex - 1].run, 'pnpm test:recovery-process');
+  assert.equal(repositorySteps[ownerIndex + 1].run, 'pnpm test:chat-restart');
+  const buildIndex = repositorySteps.findIndex((step) => step.run === 'pnpm build');
+  assert.ok(buildIndex >= 0 && buildIndex < ownerIndex);
+  assert.equal(schedule(repositorySteps).outcomes.owner_publication, 'success');
+  const repositoryBuild = repositorySteps[buildIndex].id ?? `#${buildIndex}`;
+  assert.equal(
+    schedule(repositorySteps, { end: { [repositoryBuild]: 'failure' } }).outcomes.owner_publication,
+    'skipped',
+  );
+  for (const result of ['failure', 'cancelled']) {
+    const repository = schedule(repositorySteps, { end: { owner_publication: result } });
+    assert.equal(repository.ran.owner_publication.run, ownerPublication);
+    assert.equal(repository.outcomes.owner_publication, result);
+    assert.equal(repository.conclusion, result);
+    assert.ok(
+      repositorySteps.slice(ownerIndex + 1).every((step, offset) => {
+        const id = step.id ?? `#${ownerIndex + 1 + offset}`;
+        return repository.outcomes[id] === 'skipped';
+      }),
+      'later Ubuntu checks keep their implicit success() scheduling',
+    );
+  }
 });
 
 // Correction of #496 root 2: only the exact manifest bytes `init` wrote are accepted.

@@ -7,7 +7,7 @@ import { ellipsize } from './ellipsis.js';
  * pressable ledge; secondary and outline sit on a 3:1 border with a one-pixel ledge; destructive is
  * solid red; ghost has no chrome until hover. Pressing nudges the button onto its ledge. A button
  * never grows wider than its container, nor widens a grid column; an overlong label ends in an
- * ellipsis (ellipsize).
+ * ellipsis (ellipsize), unless the button wraps its label (`Button`'s `wrap`).
  */
 export const buttonStyles = variants({
   base: [
@@ -47,9 +47,23 @@ type ButtonVariant =
   'default' | 'secondary' | 'outline' | 'destructive' | 'destructive-soft' | 'ghost';
 type ButtonSize = 'sm' | 'md' | 'icon';
 
+/**
+ * The `wrap` treatment (#563, #668): the label wraps onto further lines, growing the button,
+ * where a narrow container or enlarged text cannot hold it on one line, instead of ending in an
+ * ellipsis, and a value in it with no break of its own (a 64-character node ID) breaks anywhere.
+ * A label that fits is the same one-line button: the minimum height is the size's own height
+ * (44 px on a coarse pointer). An icon button has no label to wrap.
+ */
+const WRAP: Record<ButtonSize, string> = {
+  sm: 'h-auto min-h-8 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
+  md: 'h-auto min-h-9 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
+  icon: '',
+};
+
 export function Button({
   variant,
   size,
+  wrap = false,
   className,
   type = 'button',
   children,
@@ -57,9 +71,19 @@ export function Button({
 }: ComponentProps<'button'> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** Wrap an overlong label onto further lines instead of ending it in an ellipsis (`WRAP`). */
+  wrap?: boolean;
 }) {
   return (
-    <button type={type} className={buttonStyles({ variant, size, className })} {...props}>
+    <button
+      type={type}
+      className={buttonStyles({
+        variant,
+        size,
+        className: wrap ? [WRAP[size ?? 'md'], className] : className,
+      })}
+      {...props}
+    >
       {ellipsize(children)}
     </button>
   );

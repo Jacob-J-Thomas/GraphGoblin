@@ -24,7 +24,6 @@ import {
   sameCredential,
   sendWrite,
   useClosedByKey,
-  WRAPPING_LABEL,
   type WriteGate,
 } from './RunControls.js';
 
@@ -265,7 +264,7 @@ export function ScriptRecovery({
         <Button
           ref={triggerRef}
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           disabled={unavailable || retry.pending}
           onClick={() => {
             if (retry.pending || !availability.open()) return;
@@ -341,7 +340,7 @@ export function ScriptRecovery({
         footer={
           <>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               onClick={() => send('resume')}
               disabled={retry.pending || unavailable || !canResume}
             >
@@ -349,7 +348,7 @@ export function ScriptRecovery({
             </Button>
             <Button
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               onClick={() => send('replay')}
               disabled={
                 retry.pending ||
@@ -367,7 +366,7 @@ export function ScriptRecovery({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               onClick={() => setReview(undefined)}
               disabled={retry.pending}
             >
