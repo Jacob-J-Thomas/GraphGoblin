@@ -21,6 +21,8 @@ import {
   crossed,
   notSentByKey,
   OPEN_GATE,
+  refusedByKey,
+  refusedKey,
   requestedBeforeKey,
   sameCredential,
   sendWrite,
@@ -81,7 +83,9 @@ export function WaitPanel({
       if (crossed(answer.gate)) setRequested(answer);
     },
     onError: (error, answer) => {
-      if (!(error instanceof CredentialChangedError) && crossed(answer.gate)) setRequested(answer);
+      // One the API refused for its own key has that known outcome, reported as refused (#649).
+      if (!(error instanceof CredentialChangedError) && !refusedKey(error) && crossed(answer.gate))
+        setRequested(answer);
     },
   });
   const answer = respond.variables;
@@ -111,9 +115,11 @@ export function WaitPanel({
     answer && respond.isError
       ? respond.error instanceof CredentialChangedError
         ? notSentByKey(answerName(answer))
-        : requested !== answer && sameCredential(answer.gate, availability)
-          ? errorMessage(respond.error)
-          : undefined
+        : refusedKey(respond.error) && !sameCredential(answer.gate, availability)
+          ? refusedByKey(answerName(answer))
+          : requested !== answer && sameCredential(answer.gate, availability)
+            ? errorMessage(respond.error)
+            : undefined
       : undefined;
   // The answer is reported even once the run has moved on from the wait it answered.
   if (run.status !== 'waiting' || !waiting) return notice;

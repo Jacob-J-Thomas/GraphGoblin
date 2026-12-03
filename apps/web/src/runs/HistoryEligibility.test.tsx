@@ -19,6 +19,7 @@ import {
   notSentByKey,
   OPEN_GATE,
   requestedBeforeKey,
+  reviewClosedAfterSend,
   reviewClosedByKey,
   type WriteGate,
 } from './inspector/RunControls.js';
@@ -753,6 +754,44 @@ function KeyedInspector({ runId }: { runId: string }) {
     </>
   );
 }
+
+it('does not say nothing was sent when a delete-ready review whose confirmation was already sent and refused closes across a key change (#649)', async () => {
+  useApiKeyStore.getState().save('gg_A');
+  const api = fakeConsent(),
+    user = userEvent.setup();
+  const run = api.addRun({ status: 'succeeded' });
+  api.override('POST /runs/deletion-eligibility', () =>
+    problem(409, 'DELETION_CONFLICT', 'Run run-secret changed.'),
+  );
+  renderWith(<KeyedInspector runId={run.id} />, '/', api);
+  const mark = screen.getByRole('button', { name: 'Review delete-ready history' });
+  await user.click(mark);
+  const confirm = await screen.findByRole('button', { name: 'Confirm delete-ready selection' });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await user.click(confirm);
+  expect(await screen.findByRole('group', { name: 'History review error' })).toHaveTextContent(
+    'run-secret',
+  );
+  expect(posts(api, '/runs/deletion-eligibility')).toHaveLength(1);
+
+  act(() => useApiKeyStore.getState().save('gg_B'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  const closed = reviewClosedAfterSend('Review delete-ready history');
+  expect(historyResult()).toHaveTextContent(closed);
+  expect(historyResult()).toHaveAttribute('data-notice', 'warning');
+  await waitFor(() => expect(sharedChannel('polite')).toHaveTextContent(closed));
+  await waitFor(() => expect(mark).toHaveFocus());
+  const recovery = screen.getByText(
+    'A confirmation from the closed review was already sent; its outcome is not shown under the current API key. Check Runs before opening a new review.',
+  );
+  expectDurableRecovery(recovery);
+  expect(document.body).not.toHaveTextContent('Nothing was sent');
+  expect(document.body.textContent).not.toContain('run-secret');
+  closeNotice(historyResult());
+  expect(screen.queryByRole('group', { name: 'History result' })).toBeNull();
+  expectDurableRecovery(recovery);
+  expect(posts(api, '/runs/deletion-eligibility')).toHaveLength(1);
+});
 
 it('closes a withdrawal review when another key is accepted, names its trigger and returns focus to it (#562)', async () => {
   useApiKeyStore.getState().save('gg_A');

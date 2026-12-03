@@ -1,4 +1,9 @@
-import { runs, type GraphGoblinClient, type RunSnapshot } from '@graphgoblin/api-client';
+import {
+  GraphGoblinApiError,
+  runs,
+  type GraphGoblinClient,
+  type RunSnapshot,
+} from '@graphgoblin/api-client';
 import { isTerminal } from '@graphgoblin/domain';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
@@ -59,9 +64,54 @@ export const reviewClosedByKey = (trigger: string) =>
 export const notSentByKey = (action: string) =>
   `Not sent: this browser's API key changed before ${action} was sent. Choose it again to send with the current key.`;
 
-/** A write sent before this browser's accepted API key changed, settled after it (#562). */
+/**
+ * A write sent before this browser's accepted API key changed, settled after it (#562), unless its
+ * own answer refused the key it was sent with (`refusedByKey`, #649).
+ */
 export const requestedBeforeKey = (action: string) =>
   `${action} was requested before this browser's API key changed. Its outcome isn't shown under the current key; check Runs before trying again.`;
+
+/**
+ * A review closed by an accepted API-key change after a choice from it was already sent (#649).
+ * Only that it was sent is said: never that nothing was sent, nor that choice's answer or IDs.
+ */
+export const reviewClosedAfterSend = (trigger: string) =>
+  `Review closed: this browser's API key changed. A choice from this review was already sent, and its outcome isn't shown under the current key. Check Runs before opening ${trigger} again.`;
+
+/** Lasting guidance for `reviewClosedAfterSend`, naming the review and its trigger. */
+export const reviewSentGuidance = (review: string, trigger: string) =>
+  `The ${review} review closed because the API key changed. A choice from it was already sent; its outcome is not shown under the current key. Check Runs before opening ${trigger} again.`;
+
+/** Guidance for a choice refused before dispatch from a review that already sent one (#649). */
+export const notSentAfterEarlier = (action: string, next: string) =>
+  `This ${action} was not sent, but an earlier choice from the same review was. ${next}`;
+
+/** A write whose own answer refused the API key it was sent with (#649): its outcome is known. */
+export const refusedByKey = (action: string) =>
+  `${action} was refused: the API didn't accept the API key it was sent with. Choose it again with an accepted API key.`;
+
+/** Lasting guidance for `refusedByKey`. */
+export const refusedByKeyGuidance = (action: string) =>
+  `${action} was refused because the API did not accept its API key. Choose ${action} again with an accepted API key.`;
+
+/**
+ * Whether a write that failed with `error` was handed on to be sent (#649): one refused before
+ * dispatch, by its gate or where its key is read, was not.
+ */
+export function dispatched(error: unknown): boolean {
+  return (
+    !(error instanceof CredentialChangedError) &&
+    !(error instanceof Error && error.message === NOT_SENT)
+  );
+}
+
+/**
+ * Whether a write's own answer refused the API key it was sent with (#649). Its outcome is then
+ * known, refused, even though that refusal changes this browser's accepted credential.
+ */
+export function refusedKey(error: unknown): boolean {
+  return error instanceof GraphGoblinApiError && error.status === 401;
+}
 
 /** A write chosen under `gate` whose credential is no longer the accepted one, checked live. */
 export function crossed(gate: WriteGate): boolean {
@@ -98,17 +148,24 @@ export async function sendWrite<T>(
 /**
  * Whether a review open under the view's previous gate was closed by an accepted API-key change
  * (#562), rather than by an outage or the reader (`expired`). `shown` is the gate of the review
- * shown open now, if any. It says that nothing was sent (`closed`) only when no write it sent is
- * still unsettled (`sending`): that write reports its own outcome. Reopening, or choosing anything
- * else, clears it.
+ * shown open now, if any. It says that nothing was sent (`closed`) only when no write chosen in it
+ * is still unsettled (`sending`), which reports its own outcome, and none was already sent from it
+ * (`sent`, #649): such a review is `attempted`, and only that a choice from it was sent is said.
+ * Reopening, or choosing anything else, clears it.
  */
 export function useClosedByKey(
   availability: WriteGate,
   shown: WriteGate | undefined,
   sending: boolean,
-): { readonly expired: boolean; readonly closed: boolean; readonly clear: () => void } {
+  sent = false,
+): {
+  readonly expired: boolean;
+  readonly closed: boolean;
+  readonly attempted: boolean;
+  readonly clear: () => void;
+} {
   const [seen, setSeen] = useState({ availability, shown });
-  const [expiry, setExpiry] = useState<'closed' | 'sending'>();
+  const [expiry, setExpiry] = useState<'closed' | 'sending' | 'sent'>();
   if (seen.availability !== availability || seen.shown !== shown) {
     setSeen({ availability, shown });
     if (
@@ -117,11 +174,12 @@ export function useClosedByKey(
       seen.shown === seen.availability &&
       !sameCredential(seen.availability, availability)
     )
-      setExpiry(sending ? 'sending' : 'closed');
+      setExpiry(sending ? 'sending' : sent ? 'sent' : 'closed');
   }
   return {
     expired: expiry !== undefined,
     closed: expiry === 'closed',
+    attempted: expiry === 'sent',
     clear: () => setExpiry(undefined),
   };
 }
@@ -196,6 +254,9 @@ export function RunControls({
   const [nodeId, setNodeId] = useState('');
   const [consent, setConsent] = useState(false);
   const [replaySeq, setReplaySeq] = useState(run.recovery.observedSeq);
+  // A replay chosen in the review opened last was already sent (#649), so that review is never
+  // said to have sent nothing. Opening Replay... again starts a review that has sent nothing.
+  const [reviewSent, setReviewSent] = useState(false);
   // A command sent under an earlier accepted credential that settled under a later one (#562):
   // only that it was requested is shown, never its IDs, error text or new run.
   const [requested, setRequested] = useState<Command>();
@@ -258,11 +319,19 @@ export function RunControls({
     },
     onError: (error, command) => {
       refresh(command.runId);
-      if (!(error instanceof CredentialChangedError) && crossed(command.gate))
+      // A replay sent from its review stays sent: that review never says nothing was sent (#649).
+      if (command.kind === 'replay' && dispatched(error)) setReviewSent(true);
+      // One the API refused for its own key has that known outcome, reported as refused (#649).
+      if (!(error instanceof CredentialChangedError) && !refusedKey(error) && crossed(command.gate))
         setRequested(command);
     },
   });
-  const expiry = useClosedByKey(availability, open ? review : undefined, action.isPending);
+  const expiry = useClosedByKey(
+    availability,
+    open ? review : undefined,
+    action.isPending,
+    reviewSent,
+  );
   const { resume, replay } = run.recovery;
   const unavailable = availability.blocked !== undefined;
   const selected = replay.find((node) => node.nodeId === nodeId);
@@ -271,35 +340,63 @@ export function RunControls({
   // An outcome is shown only under the accepted credential its command was chosen under; one
   // refused at dispatch for that reason says only that.
   const command = action.variables;
+  // A write whose own answer refused the API key it was sent with has that one known outcome
+  // under another credential (#649): it says it was refused, never its answer, IDs or new run.
+  const keyRefused =
+    action.isError &&
+    command !== undefined &&
+    refusedKey(action.error) &&
+    !sameCredential(command.gate, availability);
   const failure =
     action.isError && command
       ? action.error instanceof CredentialChangedError
         ? notSentByKey(COMMAND_NAME[command.kind])
-        : sameCredential(command.gate, availability) && requested !== command
-          ? errorMessage(action.error)
-          : undefined
+        : keyRefused
+          ? refusedByKey(COMMAND_NAME[command.kind])
+          : sameCredential(command.gate, availability) && requested !== command
+            ? errorMessage(action.error)
+            : undefined
       : undefined;
+  // A review a choice was already sent from says only that, unless that choice reports its own
+  // outcome (#649).
+  const reviewSentNotice = expiry.attempted && failure === undefined;
   const notice = requested
     ? requestedBeforeKey(COMMAND_NAME[requested.kind])
     : expiry.closed
       ? reviewClosedByKey('Replay...')
-      : undefined;
+      : reviewSentNotice
+        ? reviewClosedAfterSend('Replay...')
+        : undefined;
   const failureOccurrence = command ? commandOccurrences.get(command) : undefined;
   const noticeOccurrence = requested ? commandOccurrences.get(requested) : reviewOccurrence;
-  const notSent = action.error instanceof CredentialChangedError || failure === NOT_SENT;
+  // Refused before dispatch, or for its key by its own answer: a warning rather than an error.
+  const notSent =
+    action.error instanceof CredentialChangedError || failure === NOT_SENT || keyRefused;
   const uncertain = failure !== undefined && isOfflineError(action.error);
+  // A retry refused before dispatch, from a review an earlier choice was already sent from, never
+  // says nothing was sent (#649).
+  const earlier = command?.kind === 'replay' && reviewSent;
   const failureRecovery =
     failure === undefined
       ? undefined
       : action.error instanceof CredentialChangedError && command
-        ? 'Nothing was sent. Choose ' +
-          COMMAND_NAME[command.kind] +
-          ' again with the current API key.'
-        : failure === NOT_SENT
-          ? 'Nothing was sent. Read the run again before retrying.'
-          : uncertain
-            ? "The command's outcome could not be confirmed. Check Runs before trying again."
-            : undefined;
+        ? earlier
+          ? notSentAfterEarlier(
+              'Replay',
+              'Check Runs before choosing Replay again with the current API key.',
+            )
+          : 'Nothing was sent. Choose ' +
+            COMMAND_NAME[command.kind] +
+            ' again with the current API key.'
+        : keyRefused && command
+          ? refusedByKeyGuidance(COMMAND_NAME[command.kind])
+          : failure === NOT_SENT
+            ? earlier
+              ? notSentAfterEarlier('Replay', 'Read the run again before retrying.')
+              : 'Nothing was sent. Read the run again before retrying.'
+            : uncertain
+              ? "The command's outcome could not be confirmed. Check Runs before trying again."
+              : undefined;
   // Necessary current-key guidance remains ordinary content after the optional notice closes.
   // It never includes an earlier key's error, IDs or new-run link.
   const noticeRecovery = requested
@@ -307,7 +404,9 @@ export function RunControls({
       ' was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.'
     : expiry.closed
       ? 'The Replay review closed because the API key changed. Nothing was sent. Open Replay... again with the current key.'
-      : undefined;
+      : reviewSentNotice
+        ? reviewSentGuidance('Replay', 'Replay...')
+        : undefined;
   const guidance = noticeRecovery ?? (!open ? failureRecovery : undefined);
   // A second pointer click stays in the same intent even if a fast retry already failed again.
   // Use the browser's click count instead of introducing a debounce window; keyboard clicks are 0.
@@ -388,6 +487,7 @@ export function RunControls({
               setRequested(undefined);
               expiry.clear();
               setReviewOccurrence(createNoticeOccurrence());
+              setReviewSent(false);
               setReplaySeq(run.recovery.observedSeq);
               setConsent(false);
               setNodeId(

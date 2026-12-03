@@ -312,12 +312,37 @@ authorization and actor model are unchanged.
   not a live region, and a delete-ready review to a non-live focus target beside its controls.
   If a write sent from the review is still unsettled, the closed review does not say that
   nothing was sent: that write reports its own outcome (below), and the Replay and delete-ready
-  triggers wait for it, so focus takes that fallback. The API key panel takes focus only once
+  triggers wait for it, so focus takes that fallback. Nor does a review a choice was already
+  sent from, as when the API refused it in that review under the earlier key (#649). Its notice
+  says "Review closed: this browser's API key changed. A choice from this review was already
+  sent, and its outcome isn't shown under the current key. Check Runs before opening Replay...
+  again.", and its lasting guidance "The Replay review closed because the API key changed. A
+  choice from it was already sent; its outcome is not shown under the current key. Check Runs
+  before opening Replay... again." (naming **Recover script** for script recovery; beside the
+  delete-ready controls, "A confirmation from the closed review was already sent; its outcome is
+  not shown under the current API key. Check Runs before opening a new review."). Neither shows
+  that choice's answer or IDs, and while its latest choice reports its own outcome, such as a
+  refusal of its key (below), no second notice appears. A retry from such a review that is
+  refused before dispatch is reported as not sent, and its guidance says "This Replay was not
+  sent, but an earlier choice from the same review was." instead of that nothing was sent. The
+  API key panel takes focus only once
   every dialog has closed, so this never takes focus from it. Closing the notice moves focus
   held on it to **Replay...** (to its guidance line while that is disabled), to **Recover script**,
   or to the delete-ready selection count. A preview that arrives for a closed review is
   discarded. Reopening starts a new review and removes the closed-review notice: node, consent
   and observed sequence are chosen again. A typed input draft is kept.
+- **A write whose own answer refuses its key** (#649): when the API answers a sent write 401,
+  this browser marks the key rejected and asks for another, which changes its accepted
+  credential, but that write's outcome is known. It is reported as refused, never as requested
+  with an outcome not shown: "Replay was refused: the API didn't accept the API key it was sent
+  with. Choose it again with an accepted API key." (naming the control), where that write's
+  failure is reported (**Run command failure**, **Script recovery failure**, **Session recovery
+  failure**, **History result**, or the input or signal form's failure), with the notice kind
+  used there for a write that was not sent. Lasting guidance outside the closable notice says
+  "Replay was refused because the API did not accept its API key. Choose Replay again with an
+  accepted API key."; the input and signal forms show the notice alone. Only that status is
+  shown, never the API's answer, IDs or a key. A 401 answered while the key it was sent with is
+  still accepted keeps its ordinary report.
 - **A write queued before dispatch** under the earlier credential sends nothing. It reports a
   warning notice, announced politely: "Not sent: this browser's API key changed before Replay was
   sent. Choose it again to send with the current key." (naming the control). The run controls
