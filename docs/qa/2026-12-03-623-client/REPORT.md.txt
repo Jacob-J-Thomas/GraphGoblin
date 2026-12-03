@@ -1,0 +1,24 @@
+# #623 independent functional QA
+
+PASS for the cumulative manual composer and dictation implementation.
+
+Tested cumulative commit: `2e411510f92395ec116a1a7356b914fc65f96a32`. Original intake PR #779 head: `abde2239305cb88c80b0753aa560202359e35e8b`. This is independent GPT-6.1 Sol functional QA, not a formal review or merge/acceptance approval.
+
+## Observed result
+
+Real AudioWorklet public-sample cases retained two complete clips and submitted one upload/turn through pointer Send and keyboard Enter. Settings-selected dictation produced editable text; explicit Send admitted only that edited text. Cancellation, late completion, refusal and retained drafts passed. The independent oscillator case checked the left microphone, whitespace typing, steady reduced-motion bar, malformed-response/no-speech recovery, persistent mode and zero non-transcription POST requests.
+
+6 issue-relevant distinct browser scenarios passed. The shared selection passed 344 web, 113 API and 8 contract tests, and the build passed. These are shared counts, not additive issue totals. Edge 158.0.4370.45, Windows, Node 22.23.4; fresh synthetic state and ephemeral loopback servers. No physical microphone, personal store, live provider or protected ports 4747/4748 were used. Owned test processes were closed.
+
+## Source linkage
+
+Unchanged original production blobs: `apps/web/src/chat/recorder.ts`, `apps/web/src/components/ui/confirm-action.tsx`, `apps/web/src/styles/utilities.css`. Other listed files contain cumulative changes. See [source linkage](source-linkage.json). Tests establish this cumulative behavior; unchanged blobs give source linkage to the earlier PR, not original-head execution. The `same-Mac` browser case name refers to loopback URL behavior on this Windows run and supplies no native macOS evidence.
+
+## Limits and pending observations
+
+- The intake PR #779 head contains only the manual-composer slice. Dictation checks establish the exact cumulative candidate and do not retrospectively qualify that original head.
+- Readiness and speech/reply providers use explicit fixtures. Public API tests establish the configured local/cloud route contracts and admission/cancellation boundaries; no live provider, ambient microphone, native lifecycle or deployment qualification is claimed.
+
+## Evidence and recovery
+
+See [browser results](evidence/browser-results.json), [selected unit results](evidence/selected-unit-results.json), [shared suite counts](evidence/shared-focused-suites.json), screenshots and JSON measurements in `evidence/`, and [harness recovery](HARNESS-RECOVERY.md). Hosted PR checks are historical support; this packet does not relabel them as a fresh current-head CI run. Review, current-target CI, final audit, signed merge and deployment remain separate.
