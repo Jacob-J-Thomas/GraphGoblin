@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useApi } from '../api/context.js';
 import { mockChatClient, turn } from '../chat/__fixtures__/chat.js';
 import { FONT_STORAGE_KEY } from '../lib/font.js';
-import { subscribeTheme, THEME_STORAGE_KEY } from '../lib/theme.js';
+import { subscribeTheme, SYSTEM_LIGHT_QUERY, THEME_STORAGE_KEY } from '../lib/theme.js';
 import { setNavigator } from '../pwa/__fixtures__/update.js';
 import { getChatUpdateLocked, setChatUpdateGuardExpected } from '../pwa/chat-update-lock.js';
 import { bootstrap, createQueryClient } from './bootstrap.js';
@@ -68,6 +68,54 @@ describe('bootstrap', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY }));
     expect(document.documentElement.dataset['theme']).toBe('dark');
     act(() => root.unmount());
+    container.remove();
+    fetchSpy.mockRestore();
+  });
+
+  it('shows a stored System preference and follows the operating system only while mounted', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    const listeners = new Set<() => void>();
+    const ignore = () => undefined;
+    const os = {
+      media: SYSTEM_LIGHT_QUERY,
+      matches: true,
+      addEventListener: (_type: string, listener: () => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: () => void) => {
+        listeners.delete(listener);
+      },
+    };
+    vi.stubGlobal('matchMedia', (media: string) =>
+      media === SYSTEM_LIGHT_QUERY
+        ? os
+        : {
+            media,
+            matches: false,
+            addEventListener: ignore,
+            removeEventListener: ignore,
+            addListener: ignore,
+            removeListener: ignore,
+          },
+    );
+    const root = document.documentElement;
+    root.dataset['theme'] = 'dark';
+    localStorage.setItem(THEME_STORAGE_KEY, 'system');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let app!: Root;
+    act(() => {
+      app = bootstrap(container, { registerServiceWorker: false });
+    });
+    expect(root.dataset['theme']).toBe('light');
+    expect(root.dataset['themePreference']).toBe('system');
+    os.matches = false;
+    act(() => listeners.forEach((listener) => listener()));
+    expect(root.dataset['theme']).toBe('dark');
+    act(() => app.unmount());
+    expect(listeners.size).toBe(0);
+    vi.unstubAllGlobals();
+    delete root.dataset['themePreference'];
     container.remove();
     fetchSpy.mockRestore();
   });

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { applyFont, readStoredFont, useFontAcrossTabs } from '../lib/font.js';
-import { applyTheme, readStoredTheme, useThemeAcrossTabs } from '../lib/theme.js';
+import { showStoredTheme, useThemeAcrossTabs } from '../lib/theme.js';
 import { setChatUpdateGuardExpected } from '../pwa/chat-update-lock.js';
 import { registerPwa } from '../pwa/register.js';
 import { UpdateToast } from '../pwa/UpdateToast.js';
@@ -26,7 +26,7 @@ export function bootstrapGoblin(
   const registerServiceWorker = options.registerServiceWorker ?? true;
   setChatUpdateGuardExpected(registerServiceWorker);
   const initialCode = capturePairingCode();
-  applyTheme(readStoredTheme());
+  showStoredTheme();
   applyFont(readStoredFont());
   const root = createRoot(container);
   root.render(
