@@ -493,7 +493,7 @@ Each successful enrollment atomically creates a separate published system loop f
 current published definition. Later gateway edits affect future gateway turns; they do not update
 an existing device's loop. Owners can edit and publish each device loop independently. A device
 can read and act only on its own chat conversations, turns and uploads. Its token cannot open
-management loops, native run APIs, Settings, API keys or device administration, including in local
+management loops, native run APIs, gateway Settings, API keys or device administration, including in local
 trusted mode.
 
 Revoking a device blocks subsequent authenticated requests and admissions. Its loop and history
@@ -508,6 +508,42 @@ the name **Goblin**. Its shell has no management navigation or owner-key panel. 
 can navigate to another gateway, requiring HTTPS except on loopback. It then pairs at that
 gateway's origin; it does not forward credentials across origins. Both entry points share chat
 components in `apps/web/src/chat/` and render safe Markdown without raw HTML or unsafe link schemes.
+
+### Local microphone setup in Goblin (#672)
+
+After a successful first pairing, Goblin offers optional **Set up your microphone**. **Not now**,
+**Done**, Close and Escape return to text chat without changing pairing, drafts or deliberate
+mute. Ordinary launches with a valid saved pairing do not repeat the offer. The existing sliders
+control is **Settings**: it contains the same local microphone component and retains connection,
+address, installation and sign-out controls in its **Gateway** section.
+
+Only an explicit **Check microphone** or **Retry microphone** action requests capture and audio
+activation. Mount, focus, permission observation, device changes and selection never do. The
+browser's normal prompt is used when needed. A granted permission is reused, and an unsupported
+permission query remains unknown. No completed-setup or listening flag is stored. The origin-local
+`graphgoblin.microphone.device.v1` preference stores only the next input choice: empty means system
+default, and a physical choice uses exact device constraints. A missing saved choice is retained,
+with reconnect/select/retry guidance. It never silently becomes another physical input.
+
+The bounded local RMS meter reads the selected stream and never saves, sends or plays audio. Its
+changing values are not live announcements. Permission granted, a zero level, or meter movement
+is not proof of useful speech, gateway readiness or hands-free listening. Discrete results use the
+shared Notice. Permission, capture state, required recovery and the local/gateway distinction stay
+outside closable notices. Blocked-access guidance names the actual Goblin origin and browser/OS
+permission boundaries without claiming which layer refused a generic browser exception.
+
+The shown view owns a `MicrophoneController`, recreated correctly during Strict Mode effect
+replay and disposed when the view closes. The controller bounds opening and active checking to
+30 seconds each. Stop, close, hidden/pagehide, device/track/permission/context interruption and
+late request completion clean up capture. Recovery needs another explicit action and never
+changes mute or resumes hands-free mode (#682). Setup shares capture ownership with the existing
+per-turn recorder, preserving its drafts and refusing competing or still-pending requests.
+
+Local checking does not depend on gateway voice readiness and makes no chat POST, provider
+request or loop start. Component and browser scenarios use controlled media/permission/audio
+fixtures. They do not establish physical microphone continuity, OS privacy behavior, installed
+PWA lifecycle, Windows acceptance or macOS qualification. Those remain separately evidenced
+platform checks under #720 and the existing Mac owner boundary.
 
 ### Turn history, uncertain sends and offline use
 

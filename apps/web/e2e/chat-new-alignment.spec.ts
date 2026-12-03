@@ -297,8 +297,8 @@ async function expectGoblinAligned(
     ).toBe(false);
   }
   await expectOwnHitArea(
-    page.getByRole('button', { name: 'Gateway', exact: true }),
-    `${label}: Gateway`,
+    page.getByRole('button', { name: 'Settings', exact: true }),
+    `${label}: Settings`,
   );
   const install = page.getByRole('button', { name: 'Install', exact: true });
   if (await install.count()) await expectOwnHitArea(install, `${label}: Install`);
@@ -480,5 +480,9 @@ test('Goblin keeps New chat above real conversations in its responsive sidebar a
   await page.getByLabel('Pairing code', { exact: true }).fill(pairing.code);
   await page.getByLabel('Device name', { exact: true }).fill('Layout check device');
   await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Set up your microphone', exact: true })
+    .getByRole('button', { name: 'Not now', exact: true })
+    .click();
   await checkGoblinSurface(page, page.getByRole('region', { name: 'Goblin chat', exact: true }));
 });
