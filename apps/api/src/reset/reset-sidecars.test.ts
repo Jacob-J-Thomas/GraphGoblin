@@ -105,20 +105,27 @@ const only = (records: TreeRecord[], paths: readonly string[]) =>
   records.filter((record) => paths.includes(record.path));
 
 /**
- * List `dir` with `alias` first or last. The names are the real listing's names, compared as a set;
- * every real order seen is recorded, so a case can also state what the host itself listed.
+ * Give the code under test `dir` with `alias` first or last, while retaining both the host's real
+ * enumeration and the controlled order it receives.
  */
-function controlOrder(dir: string, alias: string, first: boolean): string[][] {
-  const seen: string[][] = [];
+function controlOrder(
+  dir: string,
+  alias: string,
+  first: boolean,
+): { actual: string[][]; supplied: string[][] } {
+  const observed: string[][] = [];
+  const supplied: string[][] = [];
   vi.mocked(fs.readdir).mockImplementation((async (path: PathLike, options?: object) => {
     const names = await actual.readdir(path, options);
     if (options !== undefined || resolve(String(path)) !== dir) return names;
-    seen.push([...names]);
+    observed.push([...names]);
     expect(names).toContain(alias);
     const rest = names.filter((name) => name !== alias);
-    return first ? [alias, ...rest] : [...rest, alias];
+    const controlled = first ? [alias, ...rest] : [...rest, alias];
+    supplied.push([...controlled]);
+    return controlled;
   }) as typeof fs.readdir);
-  return seen;
+  return { actual: observed, supplied };
 }
 
 /** Simulate spellings the volume would equate: lstat of each key observes the mapped entry. */
@@ -200,13 +207,13 @@ describe('a sidecar is the entry its name opens, never another hard link of its 
       const identity = await identityOf(sidecarPath);
       const aliasPath = join(dir, alias);
       const aliasRel = [...store.parent, alias].join('/');
-      let seen: string[][] = [];
+      let order = { actual: [] as string[][], supplied: [] as string[][] };
       if (alias !== 'none') {
         await link(sidecarPath, aliasPath);
         // Two actual names of one file, not a copy: one identity, two links.
         expect(await identityOf(aliasPath)).toBe(identity);
         expect(await nlink(sidecarPath)).toBe(2);
-        seen = controlOrder(dir, alias, alias.startsWith('00'));
+        order = controlOrder(dir, alias, alias.startsWith('00'));
       }
       const before = await snapshotTree(base);
 
@@ -223,9 +230,9 @@ describe('a sidecar is the entry its name opens, never another hard link of its 
       expect(await snapshotTree(base)).toEqual(before);
       if (alias !== 'none') {
         // The listing order was the one this case names; on NTFS it is the host's own order.
-        expect(seen.length).toBeGreaterThan(0);
+        expect(order.actual.length).toBeGreaterThan(0);
         if (process.platform === 'win32') {
-          const real = seen[0]!;
+          const real = order.actual[0]!;
           expect(real.indexOf(alias) < real.indexOf(leaf)).toBe(alias.startsWith('00'));
         }
       }
@@ -340,6 +347,70 @@ describe('a sidecar is the entry its name opens, never another hard link of its 
     ]);
     expect(section(result.out, 'Keeps:')).toEqual(['notes.txt', lookAlike]);
     expect(await readFile(join(dataDir, lookAlike), 'utf8')).toBe('not a sidecar');
+  });
+});
+
+describe('reserved root labels follow their own paths', () => {
+  it.each(['workspaces', 'artifacts', 'chat-audio'])(
+    'labels a kept %s file by its own path when a hard-link alias is listed first',
+    async (name) => {
+      const { base, dataDir } = await newBase();
+      const alias = 'notes.txt';
+      await writeTree(dataDir, { [name]: `${name} bytes` });
+      await link(at(dataDir, name), at(dataDir, alias));
+      const identity = await identityOf(at(dataDir, name));
+      const before = await snapshotTree(base);
+      const order = controlOrder(resolve(dataDir), alias, true);
+
+      for (const argv of [DRY, CONFIRM]) {
+        const result = await reset(dataDir, argv, { readStore: unread });
+        expect(result.code).toBe(0);
+        expect(result.err).toBe('');
+        expect(section(result.out, 'Keeps:')).toEqual([name]);
+        expect(result.out).toContain(keepRow(name, 'a file, not a directory'));
+        expect(result.out).not.toContain(keepRow(alias, 'a file, not a directory'));
+        expect(await snapshotTree(base)).toEqual(before);
+      }
+
+      expect(order.actual.length).toBeGreaterThan(0);
+      expect(order.supplied.every((names) => names[0] === alias)).toBe(true);
+      expect(await readFile(at(dataDir, alias), 'utf8')).toBe(`${name} bytes`);
+      expect(await identityOf(at(dataDir, alias))).toBe(identity);
+    },
+  );
+
+  it('keeps the listed case of a reserved path when a hard-link alias sorts first', async () => {
+    const { base, dataDir } = await newBase();
+    const stored = at(dataDir, 'Workspaces');
+    const requested = resolve(dataDir, 'workspaces');
+    const alias = at(dataDir, 'notes.txt');
+    await writeTree(dataDir, { Workspaces: 'reserved root bytes' });
+    await link(stored, alias);
+
+    // Model a case-insensitive lookup on a case-sensitive test volume while retaining the real
+    // directory listing and hard link. The native path query identifies the reserved entry.
+    aliasLstat(new Map([[requested, stored]]));
+    const query = nativeAnswer(requested, () => stored);
+    const order = controlOrder(resolve(dataDir), 'notes.txt', true);
+    const before = await snapshotTree(base);
+
+    for (const argv of [DRY, CONFIRM]) {
+      const result = await reset(dataDir, argv, { readStore: unread });
+      expect(result.code).toBe(0);
+      expect(result.err).toBe('');
+      expect(section(result.out, 'Keeps:')).toEqual(['Workspaces']);
+      expect(result.out).toContain(keepRow('Workspaces', 'a file, not a directory'));
+      expect(await snapshotTree(base)).toEqual(before);
+    }
+
+    expect(order.actual.length).toBeGreaterThan(0);
+    expect(order.supplied.every((names) => names[0] === 'notes.txt')).toBe(true);
+    const canonicalQuery = query.mock.calls.findIndex(
+      ([path]) => resolve(String(path)) === requested,
+    );
+    expect(canonicalQuery).toBeGreaterThanOrEqual(0);
+    expect(query.mock.results[canonicalQuery]).toEqual({ type: 'return', value: stored });
+    expect(await readFile(alias, 'utf8')).toBe('reserved root bytes');
   });
 });
 

@@ -1,0 +1,186 @@
+{
+  "config": {
+    "snapshot": "G:/ggq/gg-618-qa/GraphGoblin",
+    "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup",
+    "fault": {
+      "linkCode": "ENOTSUP",
+      "lostHelperResult": true,
+      "denyFinalAfterPublication": true
+    },
+    "secondAcquire": true
+  },
+  "pid": 80364,
+  "messages": [
+    {
+      "type": "ready",
+      "pid": 80364,
+      "target": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "stage-open",
+      "time": "2026-11-30T04:12:06.104Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp",
+      "flags": "wx"
+    },
+    {
+      "type": "trace",
+      "event": "stage-write",
+      "time": "2026-11-30T04:12:06.104Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp"
+    },
+    {
+      "type": "trace",
+      "event": "stage-close",
+      "time": "2026-11-30T04:12:06.105Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp"
+    },
+    {
+      "type": "trace",
+      "event": "publication-link",
+      "time": "2026-11-30T04:12:06.105Z",
+      "source": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp",
+      "dest": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "native-move-start",
+      "time": "2026-11-30T04:12:06.106Z",
+      "exe": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "timeout": 5000,
+      "maxBuffer": 128,
+      "windowsHide": true,
+      "stage": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp",
+      "final": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "native-move-result",
+      "time": "2026-11-30T04:12:06.598Z",
+      "stdout": "GG_MOVE:0",
+      "stderr": ""
+    },
+    {
+      "type": "trace",
+      "event": "unlink",
+      "time": "2026-11-30T04:12:06.600Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.reclaim/e85dac54-bcca-4509-b13c-6fba7ac0f931.json"
+    },
+    {
+      "type": "trace",
+      "event": "rmdir",
+      "time": "2026-11-30T04:12:06.601Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.reclaim"
+    },
+    {
+      "type": "result",
+      "status": "error",
+      "error": {
+        "name": "StartupCleanupError",
+        "message": "Store owner publication failed (exclusive Windows move timed out after 5000 ms): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock; cleanup also failed: main-record-lookup (EACCES); ownership retained: lock record C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock",
+        "cause": {
+          "name": "Error",
+          "message": "Store owner publication failed (exclusive Windows move timed out after 5000 ms): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock",
+          "code": "ETIMEDOUT",
+          "cause": {
+            "name": "Error",
+            "message": "QA618 injected lost-native-helper-result: C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock",
+            "code": "EIO"
+          }
+        },
+        "primary": {
+          "name": "Error",
+          "message": "Store owner publication failed (exclusive Windows move timed out after 5000 ms): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock",
+          "code": "ETIMEDOUT",
+          "cause": {
+            "name": "Error",
+            "message": "QA618 injected lost-native-helper-result: C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock",
+            "code": "EIO"
+          }
+        },
+        "cleanup": [
+          {
+            "operation": "main-record-lookup",
+            "code": "EACCES",
+            "error": {
+              "name": "Error",
+              "message": "QA618 injected post-publication-final-read: C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock",
+              "code": "EACCES"
+            }
+          }
+        ],
+        "retained": [
+          {
+            "resource": "lock-record",
+            "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock"
+          }
+        ]
+      },
+      "primarySameInjected": false,
+      "trace": [
+        {
+          "event": "stage-open",
+          "time": "2026-11-30T04:12:06.104Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp",
+          "flags": "wx"
+        },
+        {
+          "event": "stage-write",
+          "time": "2026-11-30T04:12:06.104Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp"
+        },
+        {
+          "event": "stage-close",
+          "time": "2026-11-30T04:12:06.105Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp"
+        },
+        {
+          "event": "publication-link",
+          "time": "2026-11-30T04:12:06.105Z",
+          "source": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp",
+          "dest": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock"
+        },
+        {
+          "event": "native-move-start",
+          "time": "2026-11-30T04:12:06.106Z",
+          "exe": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+          "timeout": 5000,
+          "maxBuffer": 128,
+          "windowsHide": true,
+          "stage": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock.b8a8fbaf-e297-4280-9a23-9da7a0ffa02e.tmp",
+          "final": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock"
+        },
+        {
+          "event": "native-move-result",
+          "time": "2026-11-30T04:12:06.598Z",
+          "stdout": "GG_MOVE:0",
+          "stderr": ""
+        },
+        {
+          "event": "unlink",
+          "time": "2026-11-30T04:12:06.600Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.reclaim/e85dac54-bcca-4509-b13c-6fba7ac0f931.json"
+        },
+        {
+          "event": "rmdir",
+          "time": "2026-11-30T04:12:06.601Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-ambiguous-lookup/graphgoblin.lock.reclaim"
+        }
+      ],
+      "second": {
+        "status": "error",
+        "error": {
+          "name": "StoreOwnershipRefusedError",
+          "message": "another GraphGoblin process holds C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-ambiguous-lookup\\graphgoblin.lock; check its port/configuration; wait for the owning process to finish or stop it before retrying"
+        }
+      },
+      "secondTrace": []
+    }
+  ],
+  "stdout": "",
+  "stderr": "",
+  "exit": {
+    "code": 0,
+    "signal": null
+  }
+}

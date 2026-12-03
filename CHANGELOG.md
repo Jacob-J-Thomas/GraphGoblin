@@ -15,6 +15,45 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   script** with its review, and holds each one whose label fits to the build before within
   0.5 px. No upgrade action is needed.
 
+- Add the issue-specific #611 native reset verifier with separate seeder and reset temp roots,
+  complete residue inventory, and exact-candidate external admission. This changes test tooling
+  only. Its single admitted native qualification reported `verified:true` for candidate
+  `79afe7d163821c563c3334d588dd3bfd028f62a2` against `0f8a1f97a3f43c4d96619b0862f9f80276e24f90`
+  on one Windows/NTFS host: six positive reset CLI calls and one refused mismatch. See the
+  [#611 independent QA record](docs/qa/2026-11-30-611-independent/README.md). No product reset
+  change was made; the historical sidecar failure's cause remains UNKNOWN, and no other
+  platform or filesystem is qualified.
+
+- Windows launcher evidence and tests (#669) now classify enrollment timeouts, preserve the closed
+  measured helper-refusal line in the acceptance summary, and assign explicit evidence modes to
+  dispatched launcher and `NativeChecks` flags while preserving fallback modes for default routes.
+  The oversized-output fixture now sends valid enrollment JSON with legal whitespace beyond the
+  byte limit, returns a valid ownership response, and writes its canary to stderr before the stdout
+  flood so only the size guard causes refusal. No production launcher or runtime behavior changes.
+
+- Reset `Keeps` labels now name a non-directory reserved root by its own path even when a hard-link
+  alias appears first in the directory listing (#610). Removal eligibility and hard-link handling
+  are unchanged. **Upgrade:** rebuild the API; reset behavior changes only in the displayed label.
+
+- The Windows CI job now runs the reset sidecar test file, including nine mandatory cases for native
+  final paths, hard links, case aliases and controlled refusals (#602). It records Vitest JSON, the original
+  verbose log and a command/source/runner/timing receipt in an exact-file artifact. The serial
+  step remains capped at three minutes. PowerShell starts on runner-owned `RUNNER_TEMP`; CI
+  validates and creates the separate private test-temp directory before setting process-local
+  `TEMP`, `TMP` and `TMPDIR` for Node and pnpm. A failed temp preflight retains a zero-case refusal
+  receipt and skips both runtime probes. Linux reset acceptance and coverage thresholds are
+  unchanged.
+
+- Store ownership publishes complete, closed records atomically for both directory and database
+  leases (#618). Windows can use a bounded exclusive native move when hard links are unavailable;
+  unsupported publication on other platforms refuses safely. Failed writes leave only ignored
+  staging debris, and unknown legacy owners remain protected without manual-deletion advice.
+  **Upgrade:** no stored format, migration or reset change. On non-Windows platforms, both
+  the data directory and the database's directory now require storage that permits hard links;
+  a store that previously started without that support now refuses. Use hard-link-capable
+  storage, or move the stopped store there and update its configured paths, keeping its database,
+  master key and artifacts together. Filesystem and mount configuration determine support. See
+  [ADR-0093](docs/decisions/ADR-0093-atomic-store-owner-publication.md).
 - Windows store ownership rechecks a foreign PID after its WMI identity query (#601). A holder
   confirmed exited is stale even when WMI returned no identity; a failed query or uncheckable PID
   still refuses ownership. The 1,000-user cleanup integration test keeps its real registrations
@@ -44,6 +83,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   preventing early cleanup or a late inner collection. Existing controlled child-Vitest and
   no-provider adapter checks remain in place. This is a test-fixture repair only; no product
   runtime, provider behavior, dependency or stored data changes.
+
+- Complete the ADR index with each record's title and recorded status, and add the read-only
+  `pnpm check:decisions` completeness check to `pnpm check` and the Repository checks CI job (#606).
+  The check discovers ADR files at run time and fails on omissions or broken index destinations;
+  status truthfulness remains a documentation review, with recorded qualifications preserved.
 
 - Update the shipped Codex model catalog (#615): remove `gpt-5.5` and add enabled `gpt-6.2-sol`
   (GPT-6.2 Sol) and `gpt-6.2-astra` (GPT-6.2 Astra), each with `low` as its default effort and
