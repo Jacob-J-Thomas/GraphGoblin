@@ -20,7 +20,7 @@ behavior, Linux reset acceptance, coverage threshold, job gate or existing job t
 
 ## Source snapshot
 
-- Worktree: `G:\ggq\gg-602\GraphGoblin`
+- Worktree: `<isolated-checkout>`
 - Branch: `codex/602-windows-reset-ci`
 - Original admitted base: `55a5eea201fa51b26af2a17bdb136fbb7546000e`
 - Follow-up source base: `5a8f3878e0a2fb4cf09d23b88ad71d20c02fd975`; target: `4bc0e7aa8f042d3e2642653ab47328414e76f076`
@@ -44,12 +44,20 @@ preflight-not-run, zero-case report, refusal log and receipt. The selected test 
 in the receipt. This correction preserves the nine cases, exact invocation, exit propagation,
 separate exact-file artifact and existing step/job time limits. It changes no reset implementation.
 
-## Validation status and bounded plan
+## Verified delivery
+
+[PR #768](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/768) merged on December 3
+as signed commit `a1076392d8ee`. All seven [CI jobs](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47163108568)
+passed. Both uploaded artifacts were independently verified. The full reset file passed 63
+tests with three existing skips. Each of the nine mandatory cases passed once. The test
+and upload steps took eight seconds on that runner.
+
+## Earlier validation and bounded plan
 
 The preceding author execution passed 63 tests with three existing skips, including all nine
 required W1-W9 Windows cases, in 10.234 seconds. The build and scoped format check also passed.
 This is author evidence only, not independent QA or hosted CI. The author wrapper inherited
-`C:\Users\98jak\AppData\Local\Temp` instead of a private test temp root. Because reset invokes
+`%LOCALAPPDATA%\Temp` instead of a private test temp root. Because reset invokes
 stale-copy housekeeping against `os.tmpdir()`, no before/after inventory proves that no eligible
 marked stale-copy directory was touched. No owner store was reset or deployment performed. The
 deviation is retained in the coordinator workspace record

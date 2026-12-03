@@ -4,6 +4,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Add the issue-specific #611 native reset verifier with separate seeder and reset temp roots,
+  complete residue inventory, and exact-candidate external admission. This changes test tooling
+  only. Its single admitted native qualification reported `verified:true` for candidate
+  `79afe7d163821c563c3334d588dd3bfd028f62a2` against `0f8a1f97a3f43c4d96619b0862f9f80276e24f90`
+  on one Windows/NTFS host: six positive reset CLI calls and one refused mismatch. See the
+  [#611 independent QA record](docs/qa/2026-11-30-611-independent/README.md). No product reset
+  change was made; the historical sidecar failure's cause remains UNKNOWN, and no other
+  platform or filesystem is qualified.
+
 - Windows launcher evidence and tests (#669) now classify enrollment timeouts, preserve the closed
   measured helper-refusal line in the acceptance summary, and assign explicit evidence modes to
   dispatched launcher and `NativeChecks` flags while preserving fallback modes for default routes.
@@ -15,8 +24,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   alias appears first in the directory listing (#610). Removal eligibility and hard-link handling
   are unchanged. **Upgrade:** rebuild the API; reset behavior changes only in the displayed label.
 
-- The Windows CI job now runs the reset sidecar test file, including all nine required native
-  final-path, hard-link, case-alias and refusal cases (#602). It records Vitest JSON, the original
+- The Windows CI job now runs the reset sidecar test file, including nine mandatory cases for native
+  final paths, hard links, case aliases and controlled refusals (#602). It records Vitest JSON, the original
   verbose log and a command/source/runner/timing receipt in an exact-file artifact. The serial
   step remains capped at three minutes. PowerShell starts on runner-owned `RUNNER_TEMP`; CI
   validates and creates the separate private test-temp directory before setting process-local
