@@ -1,0 +1,32 @@
+# Issue #620 independent functional QA
+
+PASS. The disconnected last-observed inspector preserves evidence and typed input, hides unavailable commands and contradictory Resume copy, blocks implicit writes, and restores valid commands only after a qualified fresh read. A disposable native gateway Force stop interrupts its synthetic harness, releases ownership and retains RUN_INTERRUPTED_BY_STOP after restart.
+
+Tested 2026-12-03 on combined candidate 1c27ced8505e1389786ebb92f180aa31aacf49a8, tree 8f733c183931d7e9efee97520c94471926abefda. Forced build: 12/12 tasks, Node 22.23.4. Relevant results: 42 passed unit/component assertions; 5 passed public served Edge cases; 1 accepted independent cause probe(s). Browser retries: zero. No product blocker found.
+
+## Acceptance and touched systems
+
+| Case                | Observation                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Outage and recovery | Typed input preserved; unavailable commands absent; implicit submit sends zero writes; reconnect submits once.                          |
+| Fresh-read race     | A read begun before stream loss cannot unlock writes; Timeline outcome and header stay truthful.                                        |
+| Native stop/restart | Actual disposable gateway and compiled synthetic executable; last-observed commands absent; lock released; interrupted failure durable. |
+
+The native case contacts no provider. The last-observed badge can depend on which event arrives before shutdown; absence of contradictory copy/actions is the decisive oracle. The public component regression supplies the failed event beside the gateway active-run explanation.
+
+## Source linkage
+
+Original: 9c174aa86eed08180814882e6c13191fd9d98b7b. Integrated head: 65a1a95ae74fc35c951ffb362774a032a1e7a520 on 9861ff536c10306ef3ab320cae3274415dc378f1. Integrated tree: b637efa2d516748e8c8ca75dcb192640ebbd5f31.
+
+Original-to-integration changed blobs: apps/web/src/runs/inspector/RunControls.tsx, docs/09-frontend-and-pwa.md. Later changes in the tested combined candidate: apps/web/src/runs/inspector/RunControls.tsx, docs/09-frontend-and-pwa.md. [Source linkage](source-linkage.json) contains every original/integrated/tested blob hash. Runtime evidence belongs to the combined candidate and does not attest execution of each original PR head or later CI/exact-head reviews.
+
+## Evidence and limits
+
+[Unit cases](unit-cases.json), [public browser cases](browser-cases.json), [independent cases](independent-cases.json), [live criteria](live-criteria.json), [commands](COMMANDS.ps1), and byte-preserved test sources in tests/ establish the observations.
+
+Initial independent failures were harness setup or oracle errors, diagnosed in [harness recheck](harness-recheck.md). Root raw results, screenshots and historical fixture bytes retain them. They are not hidden or counted as product failures or flaky passes.
+
+Windows touched-systems functional QA used disposable local data, controlled harnesses/responses and installed Edge. It is separate from formal review, hosted CI, signed merge, owner acceptance, deployment and native PWA/platform qualification. No product source, owner store/settings, actual microphone/clipboard, real account/provider or ports 4747/4748 were used or changed.
+
+- [620-last-observed.png](screenshots/620-last-observed.png)
+- [force-confirmation.png](screenshots/force-confirmation.png)
