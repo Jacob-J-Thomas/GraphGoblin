@@ -177,7 +177,7 @@ creates no conversation, turn, run, upload or stored transcript and sends nothin
 explicit Send admits the edited text, as an ordinary text turn under the admission, history and
 recovery rules above. This is ADR-0094's bounded exception to transcribing only inside a turn's
 `chat-normalize` step; voice-message uploads, the normalizer chain and its route choice are
-unchanged. The owner accepted the capability; the details below describe current, untested source.
+unchanged. The gateway implements the capability recorded in ADR-0094.
 
 `POST /chat/audio/transcribe` takes a raw WAV body and returns `200` with a `VoiceTranscription`,
 `{text, route: 'local'}` or `{text, route: 'cloud', cloudProvider: 'OpenAI'}`, whose text has
@@ -239,13 +239,10 @@ backup covers it, or what the requested modes enforce on Windows. Up to 10 MiB p
 in memory before the busy check, bounded per audience by the budget but not across the gateway.
 Cancellation uses the nonstandard status 499.
 
-Current client status: Settings → **Chat input** → **Microphone** offers Voice message (default)
-and Dictation and keeps the choice only in that browser's local storage. The current Chat client
-has no transcription call, and the Chat microphone always records a voice message, so the choice
-has no effect yet and no dictation route disclosure exists. Dictation is not an available
-end-to-end client interaction, and the Settings choice should not ship alone. Generated API
-reference and client output for the route are also pending; the
-[I18 dictation record](delivery/2026-11-30-i18-chat-dictation.md) tracks delivery.
+Gateway Chat and paired Goblin share the browser-local microphone preference. The client posts a single WAV,
+validates the route and text returned by the gateway and inserts text into the current draft. Only the user's
+explicit Send creates a turn. See [Microphone choice](09-frontend-and-pwa.md#microphone-choice-623)
+and the [API reference](reference/api.md).
 
 ### Inference preparation and authored failures
 

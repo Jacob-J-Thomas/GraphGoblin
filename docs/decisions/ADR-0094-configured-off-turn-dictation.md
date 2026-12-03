@@ -67,8 +67,6 @@ budgets, concurrency, timeouts and error codes remain subject to review.
 
 ### Current source
 
-This describes untested source, not verified behaviour.
-
 - `POST /chat/audio/transcribe` (`apps/api/src/routes/chat.ts`) takes a raw `audio/wav` body: one
   canonical 16 kHz mono PCM16 WAV of at most 120 seconds and 10 MiB (`CHAT_MAX_AUDIO_BYTES`). It
   returns `200` with a `VoiceTranscription` (`packages/contracts/src/voice.ts`): the text, bounded
@@ -94,13 +92,10 @@ This describes untested source, not verified behaviour.
 - Unlike a voice-message turn, dictation writes no per-run `chat.voice.route.*` record.
 - Readiness reports audio unavailable when the built-in normalizer has authored arguments, which
   its command refuses on every turn, so such a loop offers neither voice messages nor dictation.
-- Settings has a **Chat input** card whose **Microphone** control chooses Voice message (the
-  default) or Dictation. The current source keeps that choice in this browser's local storage and
-  sends nothing to the gateway; the storage and presentation are implementation choices under
-  review, not part of the owner decision.
-- The client transport that records for dictation, calls the route and fills the message box is
-  not implemented, and nothing here verifies it. Until it exists the Settings choice changes
-  nothing, so it should not ship alone.
+- Gateway Settings and the paired Goblin settings sheet share a browser-local **Chat input** preference.
+  Voice message is the default. The dictation recorder has a separate in-memory lifetime. Finishing one
+  capture requests one transcription and validates its route and text. Only the still-current draft can accept
+  the result, subject to Chat's text bound. Switching context cancels the attempt and ignores late completion.
 
 ### Rejected by this choice
 
@@ -146,5 +141,4 @@ This describes untested source, not verified behaviour.
   uses the non-standard status 499.
 - Dictation needs Chat text readiness as well as audio readiness, as voice messages do.
 - OpenAPI cannot describe the raw request body, as with `POST /chat/audio`.
-- This ADR changes no numbered doc, generated reference or CHANGELOG; the delivery record tracks
-  those updates.
+- Verification and limitations are recorded in [Chat voice composer and off-turn dictation](../10-testing-and-quality.md#chat-voice-composer-and-off-turn-dictation-623).

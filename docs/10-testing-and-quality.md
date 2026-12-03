@@ -412,204 +412,23 @@ The web unit and coverage suites use at most two isolated Vitest thread workers,
 
 ## Chat voice composer and off-turn dictation (#623)
 
-The owner decided that Voice message stays the default; that Settings also offers Dictation, which
-puts speech into the message box as editable text; that dictation uses GraphGoblin's configured
-Chat transcription, on the gateway or the chosen cloud provider and never browser speech
-recognition; and that only an explicit Send admits the edited text, as an ordinary text turn
-([ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)). The focused tests below are
-maintained test source for that change. None has been run for it, so every assertion described
-here is what the source expects, not a passing result. The interaction is also incomplete: the
-client transport that would record for dictation and call the transcription route, and the
-composer step that puts the transcript into the message box, are not implemented (V and U2 in the
-[I18 dictation record](delivery/2026-11-30-i18-chat-dictation.md), which also holds delivery state,
-review routing and gates). `apps/web/src/chat/client.ts` has no transcription call and
-`apps/web/src/chat/ChatSurface.tsx` does not read the Settings choice, so no test exercises
-Dictation from the microphone to editable text and the existing voice browser spec is not
-Dictation evidence.
+The two clients share the composer. Check the default manual path and the opt-in dictation path separately.
+Use disposable gateway stores and synthetic audio.
 
-`apps/api/src/chat.test.ts` drives `POST /chat/audio/transcribe` through Fastify inject on a
-disposable `createTestApp` gateway with the fake harness. It publishes the guided voice preset or a
-custom Script normalizer and, in most cases, substitutes spies for `VoiceService.route` and
-`VoiceService.transcribe`. It asserts a `200` `no-store` body equal to the returned transcript,
-surrounding spaces kept, for `audio/wav`, `audio/x-wav` and `audio/wav;codecs=pcm`; one dispatch
-naming the owner with the exact bytes and an unaborted signal; and no conversation, upload, audio
-reservation, run start, harness turn or stored `.audio` file. It expects `409`
-`CHAT_AUDIO_UNAVAILABLE` without the preset, when the published voice configuration no longer
-matches the live one, for an unready route and after a failed text preflight, and `409`
-`CHAT_DICTATION_UNAVAILABLE` for a custom normalizer. `415` `CHAT_MEDIA_UNSUPPORTED` and a declared
-`413` `CHAT_AUDIO_TOO_LARGE` precede admission, and `400` `CHAT_AUDIO_EMPTY` precedes dispatch.
-With the real `transcribe` behind the route, a resampled WAV, a 121-second WAV and a canonical WAV
-with no dispatchable runtime give `400` `CHAT_AUDIO_INVALID_WAV`, `413` `CHAT_AUDIO_TOO_LONG` and
-`409` `VOICE_NOT_READY`. The route's budget refuses with `429` `RATE_LIMITED` and `retry-after`
-while a voice-message upload is still accepted, and a request during a held dispatch gets `429`
-`CHAT_AUDIO_BUSY`. Service errors keep their status and code (`499`, `502`), an unclassified error
-becomes `500` `INTERNAL_ERROR`, and a private canary reaches neither a response body nor
-`app.log.error`. With API keys required, a missing key is `401` and `chat:read` or `loops:write`
-keys are `403`; only the paired device whose own loop carries the preset is admitted, six times
-before its own `429`, while the owner key, a `chat:write` key and another device stay `409`, and a
-revoked device is `401`. Six cases use a real loopback listener, because inject cannot hold a body
-open or close it early: a client close aborts the signal passed to `transcribe`, and a device
-revocation, an API key that then resolves as unknown or as another principal, or a custom
-normalizer published while the body is still arriving leaves `transcribe` uncalled with `401` or
-`409`, while an unchanged credential dispatches once.
+- In Voice message, record, finish and append a clip. Check playback, animation, reduced motion, cancellation
+  and confirmation. Only Send submits the complete message. Check keyboard focus and reuse of a kept draft.
+- Choose Dictation in Settings. Verify the guided route, finish a recording, edit the draft and explicitly send.
+  The transcription request must create no upload, turn or run. Check cancellation, a failed response,
+  a late result after a conversation change, and an unavailable guided route.
+- Check gateway admission with the owner and a paired client. Verify bounded WAV input, a single transcription,
+  busy and unavailable responses, route selection and cleanup. Exercise malformed and oversized input,
+  unavailable provider configuration and shutdown. Compare the generated response schema with the contract.
 
-`apps/api/src/chat/voice-boundaries.test.ts` runs the actual route, `ChatService` and
-`VoiceService` with a fake native runner and an injected fake `fetch`. For a paired device on a
-qualified cloud route it asserts the editable text with `route: 'cloud'` and
-`cloudProvider: 'OpenAI'`; a provider `500` becomes a `502` `VOICE_*` refusal without text; neither
-response body holds the secret name or a private canary; each explicit dictation makes exactly one
-fake provider call, with no retry or local attempt; and the requests start no run, begin no upload,
-reserve no audio, write no `chat.voice.route.*` setting and leave no device conversation or
-dictation file. On an auto route that prefers a qualified local runtime, the fake runner finds one
-`dictation-<id>.wav` holding exactly the posted bytes, which is gone afterwards. A failed local run
-is `502` `VOICE_LOCAL_FAILED` without its stderr or the file name, is not replayed to cloud and
-quarantines local, so only a later explicit request uses an owner-permitted cloud fallback; without
-that permission the next request is refused and the fake provider is never called. Non-WAV,
-oversized, stereo and overlong input is refused without a provider call, and a blank or
-16,001-character transcript is `502` without being echoed. Called directly,
-`VoiceService.transcribe` passes caller cancellation into the held fake request's signal (`499`
-`VOICE_TRANSCRIPTION_CANCELLED`), refuses before any call when the caller leaves after the route is
-pinned, refuses `VOICE_SECRET_MISSING` when the secret is deleted after selection, and on
-`voice.close()` aborts the in-flight request, settles before close resolves and reports a `502`
-that is not a cancellation.
-
-`apps/api/src/chat/service.test.ts` calls `ChatService.assertDictationReady` and
-`ChatService.transcribe` directly; the route's admit-then-dispatch order is outside that suite,
-whose admission helper also requires each outcome to agree with `session.voice.ready`. It admits
-only the currently published guided preset, not its draft or a later text-only version, and refuses
-an unready owner route, voice settings saved after publication (readiness `VOICE_PUBLISH_REQUIRED`),
-a not-ready chat loop, a custom normalizer (`CHAT_DICTATION_UNAVAILABLE`, while voice messages stay
-ready) and the built-in normalizer with authored arguments, using owner-directed wording for a
-device and keeping the argument out of the session. Admission belongs to the requesting owner and
-audience: the gateway preset admits neither an unbound device nor another owner, even through a
-corrupt binding. One case anchors the argument refusal in the actual helper: a text turn with
-arguments fails at `chat-normalize` with `VOICE_HELPER_INVALID`, projected as `SCRIPT_EXIT_CODE`,
-before model work. Dispatch passes the caller's owner, the same bytes and signal and the service's
-own error. It holds one dispatch per owner (`429` `CHAT_AUDIO_BUSY`) without blocking another owner,
-cancels before dispatch when the caller leaves during route pinning (no `voice/transcriptions`
-directory is created), and leaves conversations, turns, runs and harness starts unchanged around
-refused and completed dictation.
-
-`apps/api/src/chat/voice-service.test.ts` calls `VoiceService.transcribe` with a fake runner and
-`fetch`. A qualified local route returns a schema-valid local transcript after one runner call and
-leaves no file; invalid, oversized and other-owner requests are refused without a run; a concurrent
-call is `CHAT_AUDIO_BUSY`; a caller abort, even when the runner then fails, is a cancellation that
-keeps local qualified; an uncertain native outcome is `502` `SCRIPT_TERMINATION_UNCONFIRMED` without
-private output and quarantines local; and the cloud route sends its fake request to the OpenAI
-transcription URL with the dedicated secret and maps a provider `401` to a `502` without private
-detail. `apps/api/src/chat/media.test.ts` pins the canonical WAV boundary shared with voice
-messages: exactly 120 seconds and a single sample are accepted, one more sample is `413`
-`CHAT_AUDIO_TOO_LONG`, malformed, padded, extended and self-consistent non-16-kHz-mono PCM is `400`
-`CHAT_AUDIO_INVALID_WAV`, and a view into a larger buffer is judged by its own bytes. The WAV aliases
-dictation admits normalize to `audio/wav`, `audio/mpeg` keeps its type for the route to refuse, and
-unknown types or extra parameters are `415`. The OpenAPI cases in `apps/api/src/units.test.ts`
-check only that the document emits more than 20 paths without a fetch; they do not assert the
-transcription route or its schema.
-
-`apps/web/src/chat/recorder.test.ts` replaces `getUserMedia`, `AudioContext`, `AudioWorkletNode`
-and `OfflineAudioContext` with fakes and feeds the recorder worklet messages. Its level cases assert
-that the level is each accepted chunk's absolute peak capped at 1, measured at the source rate
-before resampling, from one microphone request, one context and one source connection; that it
-reads 0 while permission is pending, at the start of each appended recording, from Stop on (a later
-tail chunk is kept in the clip but never shown), on hidden-document, mute, ended-track, suspension,
-frame-limit and time-limit pauses that keep the clip, and on cancel and failures that keep nothing;
-and that it adds no timer beyond the recording limit. Its draft cases cover PCM framing, native
-resampling, limits, interruptions, permission errors and setup deadlines with the same fakes.
-
-`apps/web/src/chat/ChatSurface.test.tsx` renders the shared composer in jsdom with a mocked
-recorder module that mirrors `ChatRecorder`'s observable state, a mocked update guard and a mock
-client. Its #623 cases assert that the microphone precedes the message box in the same container,
-with Send after it; that any text, whitespace included, hides the microphone and an empty box
-restores it without moving focus or sending; the **Voice recording** group of **×**, an
-`aria-hidden` level and **Done** in place of the microphone and message box; `--voice-level` as the
-square root of the recorder level, and 0 while finalizing; the × confirmation's wording for no, one
-and several earlier clips, with **Keep** focused and nothing lost on Keep or Escape; whole-draft
-discard only once confirmed, a clip still finalizing included; Escape finishing capture only inside
-the composer and not during IME composition; focus moving only from a control the swap removed;
-**×** locked while Send finalizes the active clip, which is then sent once with the earlier clips;
-and earlier clips kept, with focus in the composer, when Done cannot finalize.
-
-`apps/web/src/components/ui/confirm-action.test.tsx` covers the shared icon-only opener that **×**
-uses: the labelled opener is unchanged; the icon opener has no text, one `close` icon, the shared
-square button classes and `aria-haspopup="dialog"`, stays in the tab order and opens the same modal
-confirmation with **Keep** focused; it keeps pending protection, failure retry and focus return
-after its removal; and two `@ts-expect-error` lines, which only `pnpm typecheck` enforces, require
-an accessible name and refuse a visible label.
-
-`apps/web/src/settings/SettingsPage.test.tsx` renders Settings over `FakeApi`. It asserts a
-**Chat input** region whose **Microphone** radio group offers **Voice message**, checked by default,
-and **Dictation**, apart from the voice setup controls; a click or arrow key that applies the choice
-at once, stores it under `graphgoblin-composition-mode` and sends no non-GET request; an unknown
-stored value read as Voice message and left in place; a choice that storage refuses still applied
-on the page; and another tab's choice followed. `apps/web/src/lib/composition-mode.test.ts` covers
-the same preference directly and through `useCompositionMode`: unreadable or blocked storage, one
-shared `storage` listener for all subscribers that goes with the last, and another tab overriding a
-choice this page could not store. Neither file renders Chat, so a passing run would show a stored
-preference, not that the choice changes the microphone, which it currently does not.
-
-When run, these suites can establish the gateway contract at its HTTP and service boundaries
-(status codes, refusal order, admission against the published loop and audience, credential
-rechecks, budgets, per-owner concurrency, privacy of response bodies and `app.log.error` for the
-canaries used, and calls or no calls to the substituted seams with the bytes and abort signals they
-receive); temporary-file naming, contents and removal under a fake runner; quarantine and fallback
-rules; the recorder's state machine under simulated worklet events; and the composer's DOM,
-accessible names, jsdom focus and dialogs, and the preference's storage rules. They cannot
-establish:
-
-- a real microphone signal, worklet timing, resampler output or level on an actual device and
-  browser;
-- audible transcription: the runner and `fetch` return canned text, so no local model or provider
-  hears speech, and transcript quality is untested;
-- that a provider is actually not called or not billed: each "no call" assertion counts the
-  injected runner, `fetch` or a `VoiceService` spy, not network traffic or provider records;
-- transport behaviour that inject bypasses, such as a chunked body over the limit or a client that
-  has already gone when a `499` is written;
-- other interleavings: the mid-upload, after-selection and held-dispatch cases each fix one
-  ordering at a spy;
-- real browser focus, screen-reader announcements, visual position (left of the box is DOM order
-  here), touch targets, narrow screens or the reduced-motion steady bar;
-- permission prompts, denial and secure-context behaviour in a real browser, operating-system
-  privacy indicators, or privacy beyond the canaries checked;
-- sleep, device loss, headset changes or a frozen tab, which the recorder cases model only as
-  events;
-- Windows or macOS behaviour, including the requested file modes, removal of a temporary file that
-  a native helper still holds, and real helper termination; no recorded run qualifies these suites
-  on either platform.
-
-The test source also leaves these gaps, recorded here and not fixed:
-
-- The `voice-boundaries.test.ts` case that refuses unusable input "and stores nothing" asserts
-  provider, runner and harness counts only, not files, conversations or uploads.
-- `ChatSurface.test.tsx` checks that `cancel` is `discard` on its own mock recorder, and
-  `recorder.test.ts` calls the real `cancel` only without earlier clips, so the × confirmation's
-  statement that earlier recordings are removed rests on `ChatRecorder` source, not a test of it.
-- `composition-mode.test.ts` names the Chat composer as a later consumer of the live choice, but
-  `ChatSurface.tsx` does not read it.
-- No test covers the owner-decided reduced-motion steady bar, a failed temporary-file removal or
-  a leftover `dictation-*.wav`, or whether reset and backup reach `voice/transcriptions`.
-- `service.test.ts` pins the authored-argument text-turn failure as a generic `SCRIPT_EXIT_CODE`,
-  which the I18 record lists as an open finding; a passing run would confirm that behaviour, not
-  settle it.
-
-Remaining verification:
-
-- Run these suites with the unchanged coverage thresholds, typecheck, lint and the existing CI
-  jobs; none has been run for this change.
-- Once the client transport and transcript insertion exist, with their own tests, exercise the
-  integrated interaction in the built app: Dictation chosen in Settings, recording, the route,
-  editable text in the message box, nothing sent until an explicit Send, and an ordinary text turn
-  after it, with each readiness refusal, the budget, busy, cancellation and no automatic retry of a
-  lost response.
-- Run `apps/web/e2e/chat-voice.spec.ts` against the changed composer. It is voice-message coverage,
-  not Dictation evidence, and whether it passes with the new controls is unknown until it runs.
-- Independent touched-systems QA, positive and negative, with native observations: microphone and
-  level, reduced motion, keyboard and screen-reader focus, permission denial, sleep and device loss
-  on the target browsers and devices; local cleanup and file modes on Windows and macOS; error
-  privacy; and the cloud route's disclosure and billing. A real cloud transcription is a paid
-  provider call, so it needs the same separate authorization as the live checks above, outside the
-  provider-free CI gate.
-- Regenerate and check the OpenAPI document, generated client and reference output for the route
-  (`pnpm docs:generate`, client generation and `pnpm check:docs`), which remain separate work.
+The web tests live in `apps/web/src/chat`, `apps/web/src/lib/composition-mode.test.ts` and
+`apps/web/e2e/chat-voice.spec.ts`. API tests use `apps/api/src/chat.test.ts` and `apps/api/src/chat`.
+The browser cases exercise the audio worklet with public fixture audio. Controlled transcription results
+exercise draft handling. Physical microphone continuity and wake and speech qualification belong to #720.
+See [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md).
 
 ## Adversarial QA (Decided)
 

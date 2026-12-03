@@ -1,5 +1,17 @@
 # I18 decision record: dictation in Chat (#623)
 
+## December 3 implementation
+
+Gateway Chat and paired Goblin now share the voice-message and dictation preference. The client posts
+a single WAV to the configured transcription route and inserts the returned text in the current draft.
+Sending requires a separate user action. Voice message remains the default.
+
+[Decision](../decisions/ADR-0094-configured-off-turn-dictation.md) · [Verification scope](../10-testing-and-quality.md#chat-voice-composer-and-off-turn-dictation-623) · [Issue and delivery gates](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/623)
+
+## November 30 implementation checkpoint
+
+The dated record below describes the source before the client transport and draft insertion were connected.
+
 - Intent: [#641](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/641) (I18)
 - Unit: [#659 Two ways to talk in Chat](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/659) (U44)
 - Bolt: [#623 Chat input: microphone on the left, hidden while typing, live recording animation](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/623) (B116)
@@ -14,9 +26,9 @@ decision dates; this record states no execution dates or results.
 
 ## Accepted decisions
 
-| Date | Owner decision | Record |
-| --- | --- | --- |
-| 2026-11-27 | Support both ways of talking, with a toggle in Settings. Voice message is the default and today's behaviour: the recording is sent, and the loop's audio settings transcribe it. Dictation transcribes the speech into the text box for the user to edit before sending. | [#623 comment 7234759082](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/623#issuecomment-7234759082) |
+| Date       | Owner decision                                                                                                                                                                                                                                                                      | Record                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 2026-11-27 | Support both ways of talking, with a toggle in Settings. Voice message is the default and today's behaviour: the recording is sent, and the loop's audio settings transcribe it. Dictation transcribes the speech into the text box for the user to edit before sending.            | [#623 comment 7234759082](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/623#issuecomment-7234759082) |
 | 2026-11-27 | Dictation uses GraphGoblin's own transcription, whatever Chat is configured with (on the gateway, or the chosen cloud provider), not the browser's built-in speech recognition. Transcribing outside a chat turn adds a gateway capability, recorded in ADR-0094 and this register. | [#623 comment 7234832195](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/623#issuecomment-7234832195) |
 
 On 2026-11-28 the bolt's body was reconciled to restate both decisions; the reconciliation infers
@@ -51,17 +63,17 @@ implementation.
 The returns below are untested source, not independent QA; each author reported
 `Tests: NOT_RUN`.
 
-| Part | State |
-| --- | --- |
-| A: `VoiceTranscription` contract and `VoiceService.transcribe` | Returned as untested source |
+| Part                                                                                             | State                                                                                                 |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| A: `VoiceTranscription` contract and `VoiceService.transcribe`                                   | Returned as untested source                                                                           |
 | B: `POST /chat/audio/transcribe`, dictation admission, device allowlist entry, OpenAPI component | Returned as untested source; `apps/api/src/plugins/auth.ts` was not among the supplied complete files |
-| S: Settings Chat input preference | Returned as untested source |
-| C4: readiness refusal for the built-in normalizer with authored arguments | Returned as untested source |
-| V | Stopped at its provider safeguard; not retried, rephrased or reconstructed here |
-| U2 | Stopped; depends on V |
-| F, G | Full obligations remain |
-| D1: ADR-0094, this record and the index entry | Authored without tools; `Tests: NOT_RUN` |
-| D2: human documentation | Remains |
+| S: Settings Chat input preference                                                                | Returned as untested source                                                                           |
+| C4: readiness refusal for the built-in normalizer with authored arguments                        | Returned as untested source                                                                           |
+| V                                                                                                | Stopped at its provider safeguard; not retried, rephrased or reconstructed here                       |
+| U2                                                                                               | Stopped; depends on V                                                                                 |
+| F, G                                                                                             | Full obligations remain                                                                               |
+| D1: ADR-0094, this record and the index entry                                                    | Authored without tools; `Tests: NOT_RUN`                                                              |
+| D2: human documentation                                                                          | Remains                                                                                               |
 
 Client transport for dictation is not implemented, and nothing above verifies it.
 

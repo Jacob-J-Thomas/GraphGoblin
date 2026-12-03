@@ -698,37 +698,20 @@ bubble. Sent bubbles have no player; playback covers only unsent draft segments.
 Goblin share this through `ChatSurface`; regression is in `chat/ChatSurface.test.tsx`, Edge
 `e2e/chat-transcripts.spec.ts` (route-faked reads) and `e2e/chat-voice.spec.ts`.
 
-### Microphone choice: Voice message or Dictation (#623)
+### Microphone choice (#623)
 
-The owner decided on 2026-11-27 that Chat offers two ways of talking, chosen in Settings
-([ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)). **Voice message** is the default
-and the behaviour above. **Dictation** puts the speech into the message box as text for the user to
-edit before sending. It uses GraphGoblin's configured Chat transcription, the same configured route
-as voice messages on the gateway or the chosen cloud provider, and never the browser's speech
-recognition, as the primary path or a fallback. Transcribing sends nothing and creates no
-conversation, turn or run; only an explicit Send admits the edited text, as an ordinary text turn. The
-gateway route, `POST /chat/audio/transcribe`, with its admission and limits, is described in
-[Off-turn dictation](06-harness-integration.md#off-turn-dictation-623).
+In gateway Settings or paired Goblin Settings, open **Chat input** and choose **Voice message** or **Dictation**.
+Voice message is the default. The shared control saves the choice in this browser and follows changes from other tabs.
+When storage is unavailable, the choice still works on the current page.
 
-Settings → **Chat input** → **Microphone** offers **Voice message** and **Dictation** on the shared
-segmented control (`ChatInputSection` in `settings/SettingsPage.tsx`, over
-`lib/composition-mode.ts`). The choice applies at once and is a browser-local preference: it is
-kept in this browser's `localStorage` under `graphgoblin-composition-mode` (`voice-message` or
-`dictation`), sends nothing to the gateway, reads no API and is not synced across devices. An empty
-store, an unknown value (left in place) or storage that cannot be read reads as Voice message. A
-choice that storage refuses still applies on this page until storage remembers another or another
-tab chooses, and other tabs are followed through the `storage` event while something subscribes. It
-is separate from Settings → **Voice**, which stays the gateway owner's voice setup and routing.
-Source tests: `lib/composition-mode.test.ts`.
+In Dictation mode, activate the microphone, speak and choose **Done**. The gateway uses the guided Chat transcription route.
+The result goes into the editable draft. Review it before choosing **Send**. Dictating alone creates no conversation, turn or run.
+A cancelled or failed transcription leaves the existing draft available. Changing conversations discards any late response.
 
-Current limitation: the Chat composer (`chat/ChatSurface.tsx`), `chat/client.ts` and
-`chat/controller.ts` neither read the choice nor call the transcription route. The microphone
-always records a voice message and no dictated text reaches the message box, so choosing Dictation
-changes nothing yet and Dictation is not an available end-to-end interaction. The card's help text
-describes the decided behaviour, not what the client does now, and the Settings choice should not
-ship alone. The client transport and text insertion remain separate work; the
-[I18 dictation record](delivery/2026-11-30-i18-chat-dictation.md) tracks them with QA and owner
-acceptance of the delivered change.
+Custom loop normalizers run inside a turn, so they cannot transcribe an unsent draft. A cloud route can incur a charge even
+when the response is lost. The client requires an explicit new attempt after failure.
+
+[Gateway transcription](06-harness-integration.md#off-turn-dictation-623) · [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)
 
 ## Ollama connection and model discovery (#443)
 
