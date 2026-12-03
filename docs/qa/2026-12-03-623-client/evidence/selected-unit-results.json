@@ -1,0 +1,1690 @@
+{
+  "subject": "2e411510f92395ec116a1a7356b914fc65f96a32",
+  "suites": [
+    {
+      "file": "apps/web/src/chat/ChatSurface.test.tsx",
+      "cases": [
+        {
+          "name": "configured dictation keeps Voice message as the default when no choice is stored",
+          "status": "passed",
+          "durationMs": 313.55819999999994
+        },
+        {
+          "name": "configured dictation Done transcribes once into the editable draft and only an explicit Send submits text",
+          "status": "passed",
+          "durationMs": 237.39630000000034
+        },
+        {
+          "name": "configured dictation reports a refused transcription once, keeps the draft and never retries or sends",
+          "status": "passed",
+          "durationMs": 182.48729999999978
+        },
+        {
+          "name": "configured dictation aborts on a conversation change and never puts the late transcript in either draft",
+          "status": "passed",
+          "durationMs": 217.8703000000005
+        },
+        {
+          "name": "configured dictation switching modes keeps the voice draft and text; × discards only the dictation",
+          "status": "passed",
+          "durationMs": 316.7490000000007
+        },
+        {
+          "name": "configured dictation × while transcribing aborts the request and drops the late text",
+          "status": "passed",
+          "durationMs": 184.03750000000036
+        },
+        {
+          "name": "configured dictation refuses dictation where the chat loop has no guided voice, with no voice-message fallback",
+          "status": "passed",
+          "durationMs": 25.575399999999718
+        },
+        {
+          "name": "shared composer removes attachments, sends text on coarse-pointer Enter, preserves Shift Enter and IME",
+          "status": "passed",
+          "durationMs": 57.10449999999946
+        },
+        {
+          "name": "shared composer owner unconfigured Mic opens the guided setup while device shows quiet audience copy",
+          "status": "passed",
+          "durationMs": 44.79700000000048
+        },
+        {
+          "name": "shared composer retains Done, appends another segment, and sends a caption typed afterwards plus all finalized recording once",
+          "status": "passed",
+          "durationMs": 403.9508000000005
+        },
+        {
+          "name": "shared composer removal and whole draft discard require explicit confirmation and preserve typed caption",
+          "status": "passed",
+          "durationMs": 380.3292000000001
+        },
+        {
+          "name": "shared composer uses calm active state with cancellation consequences and accessible blocked explanation",
+          "status": "passed",
+          "durationMs": 44.15380000000005
+        },
+        {
+          "name": "shared composer lost upload acknowledgement checks status and never admits automatically",
+          "status": "passed",
+          "durationMs": 208.58179999999993
+        },
+        {
+          "name": "shared composer keeps a rejected caption and voice draft, but clears an admitted failed workflow",
+          "status": "passed",
+          "durationMs": 348.96360000000004
+        },
+        {
+          "name": "shared composer refreshes readiness from Check connection props and retains per-conversation voice drafts",
+          "status": "passed",
+          "durationMs": 201.95889999999963
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal leaves empty false-owner chat at the top through layout, initial measure, observer and viewport changes",
+          "status": "passed",
+          "durationMs": 31.893600000000333
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal leaves empty true-owner chat at the top through layout, initial measure, observer and viewport changes",
+          "status": "passed",
+          "durationMs": 26.79689999999937
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal uses current pending state in callbacks installed while the conversation was empty",
+          "status": "passed",
+          "durationMs": 27.231399999999667
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal reveals the first reply and follows later composer measurements using current turns",
+          "status": "passed",
+          "durationMs": 81.51469999999972
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal reveals restored history and follows its composer only while the reader stays at the bottom",
+          "status": "passed",
+          "durationMs": 26.10020000000077
+        },
+        {
+          "name": "H1 remaining-space layout and automatic tail reveal reveals restored pending recovery without replaying its request",
+          "status": "passed",
+          "durationMs": 12.553100000000086
+        },
+        {
+          "name": "thread recovery and reading intent shows truthful cancelled terminal status",
+          "status": "passed",
+          "durationMs": 55.60159999999996
+        },
+        {
+          "name": "thread recovery and reading intent shows truthful exhausted terminal status",
+          "status": "passed",
+          "durationMs": 47.899999999999636
+        },
+        {
+          "name": "thread recovery and reading intent shows truthful succeeded terminal status",
+          "status": "passed",
+          "durationMs": 46.39460000000054
+        },
+        {
+          "name": "thread recovery and reading intent shows queued without owner diagnostics to a device",
+          "status": "passed",
+          "durationMs": 35.155399999999645
+        },
+        {
+          "name": "thread recovery and reading intent shows waiting without owner diagnostics to a device",
+          "status": "passed",
+          "durationMs": 37.51589999999942
+        },
+        {
+          "name": "thread recovery and reading intent shows paused without owner diagnostics to a device",
+          "status": "passed",
+          "durationMs": 37.167999999999665
+        },
+        {
+          "name": "thread recovery and reading intent shows a caption and voice-only transcript without duplicating the canonical caption",
+          "status": "passed",
+          "durationMs": 25.613099999999577
+        },
+        {
+          "name": "thread recovery and reading intent does GET-only recovery before an explicit retry and keeps newer text intact",
+          "status": "passed",
+          "durationMs": 76.14559999999983
+        },
+        {
+          "name": "thread recovery and reading intent clears unavailable pending recovery without repeating a command",
+          "status": "passed",
+          "durationMs": 20.722999999999956
+        },
+        {
+          "name": "thread recovery and reading intent keeps older reading position on an incoming reply, then reveals the relevant tail on request",
+          "status": "passed",
+          "durationMs": 70.1265000000003
+        },
+        {
+          "name": "thread recovery and reading intent cancellation failure retains its dialog and an asynchronous accepted cancellation shows Cancelling",
+          "status": "passed",
+          "durationMs": 106.79410000000007
+        },
+        {
+          "name": "thread recovery and reading intent pauses capture on Escape and backgrounding, and surfaces finalization failures without upload",
+          "status": "passed",
+          "durationMs": 246.61579999999958
+        },
+        {
+          "name": "thread recovery and reading intent unavailable owner credentials and offline readiness use audience-specific actionable copy",
+          "status": "passed",
+          "durationMs": 55.65970000000016
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (undefined pairs)",
+          "status": "passed",
+          "durationMs": 25.02139999999963
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (0 pairs)",
+          "status": "passed",
+          "durationMs": 21.381400000000212
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (1 pairs)",
+          "status": "passed",
+          "durationMs": 24.226000000000568
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure discloses only actual recent-context omission (3 pairs)",
+          "status": "passed",
+          "durationMs": 23.519500000000335
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure labels the local route pinned to the transcript rather than today’s setting",
+          "status": "passed",
+          "durationMs": 28.595500000000357
+        },
+        {
+          "name": "safe per-turn context and transcription disclosure labels the cloud route pinned to the transcript rather than today’s setting",
+          "status": "passed",
+          "durationMs": 26.515300000000025
+        },
+        {
+          "name": "Fable review regressions F1 sends once when a keyboard submit and Send arrive after Done entered finalizing",
+          "status": "passed",
+          "durationMs": 166.73639999999978
+        },
+        {
+          "name": "Fable review regressions F2 preserves a route back to the only saved conversation after New chat",
+          "status": "passed",
+          "durationMs": 68.91840000000047
+        },
+        {
+          "name": "Fable review regressions F3 removes a retained frozen segment after an out-of-band retry is definitively refused",
+          "status": "passed",
+          "durationMs": 399.57830000000104
+        },
+        {
+          "name": "Fable review regressions F5 explains an explicit Send held by an app update without upload or admission",
+          "status": "passed",
+          "durationMs": 53.25119999999879
+        },
+        {
+          "name": "Fable review regressions F6 keeps reload-recovered server audio until explicit Send or confirmed discard",
+          "status": "passed",
+          "durationMs": 74.77370000000155
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for send-or-remove",
+          "status": "passed",
+          "durationMs": 237.78759999999966
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for other-draft",
+          "status": "passed",
+          "durationMs": 30.041299999998955
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for wait",
+          "status": "passed",
+          "durationMs": 30.339200000000346
+        },
+        {
+          "name": "H3 leaves WebKit IME keyCode229 confirmation in the composer",
+          "status": "passed",
+          "durationMs": 19.54189999999835
+        },
+        {
+          "name": "H6 replaces a known retired upload only after confirmation and a later explicit Send",
+          "status": "passed",
+          "durationMs": 364.16489999999976
+        },
+        {
+          "name": "sends a reload-recovered ready recording explicitly without recapturing or uploading it again",
+          "status": "passed",
+          "durationMs": 72.23700000000099
+        },
+        {
+          "name": "root browser review regressions R1 never invokes owner model observation in a peripheral Chat surface",
+          "status": "passed",
+          "durationMs": 15.178600000001097
+        },
+        {
+          "name": "root browser review regressions R2 clears the previous reply live announcement on intentional New chat and conversation selection",
+          "status": "passed",
+          "durationMs": 94.69870000000083
+        },
+        {
+          "name": "root browser review regressions R2 keeps uncertain admission recovery intact when New chat is blocked",
+          "status": "passed",
+          "durationMs": 38.49129999999968
+        },
+        {
+          "name": "root browser review regressions R3 shows one Sending status during a normal held POST and no uncertain-ack wording",
+          "status": "passed",
+          "durationMs": 57.162499999998545
+        },
+        {
+          "name": "root browser review regressions R3 reserves one Checking status for a lost acknowledgement",
+          "status": "passed",
+          "durationMs": 59.847100000000864
+        },
+        {
+          "name": "final Fable source follow-ups N2 keeps Stop available when a focus refresh brings in an active turn during capture",
+          "status": "passed",
+          "durationMs": 166.96869999999944
+        },
+        {
+          "name": "final Fable source follow-ups N2 keeps finalizing Stop idempotent after an incoming active turn",
+          "status": "passed",
+          "durationMs": 165.5669999999991
+        },
+        {
+          "name": "final Fable source follow-ups N4 gives discard-and-record guidance after reload when a missing upload has no local audio",
+          "status": "passed",
+          "durationMs": 37.97940000000017
+        },
+        {
+          "name": "final Fable source follow-ups N4 keeps explicit Send-again guidance when the missing upload still has retained local audio",
+          "status": "passed",
+          "durationMs": 188.7603999999992
+        },
+        {
+          "name": "#623 default voice-message composer keeps the microphone left of the message box, hidden for any text including whitespace and restored when empty",
+          "status": "passed",
+          "durationMs": 162.8045000000002
+        },
+        {
+          "name": "#623 default voice-message composer replaces the microphone and message box with the × opener, the existing level and Done",
+          "status": "passed",
+          "durationMs": 134.8160000000007
+        },
+        {
+          "name": "#623 default voice-message composer names 0 earlier clips in the × confirmation, and Keep loses none of them",
+          "status": "passed",
+          "durationMs": 227.16289999999935
+        },
+        {
+          "name": "#623 default voice-message composer names 1 earlier clips in the × confirmation, and Keep loses none of them",
+          "status": "passed",
+          "durationMs": 392.78600000000006
+        },
+        {
+          "name": "#623 default voice-message composer names 3 earlier clips in the × confirmation, and Keep loses none of them",
+          "status": "passed",
+          "durationMs": 659.5393000000004
+        },
+        {
+          "name": "#623 default voice-message composer closes the × confirmation on Escape without finishing capture, and discards the whole draft only once confirmed",
+          "status": "passed",
+          "durationMs": 609.2689000000009
+        },
+        {
+          "name": "#623 default voice-message composer drops a clip still finalizing when × is confirmed and never sends the discarded capture",
+          "status": "passed",
+          "durationMs": 359.0779000000002
+        },
+        {
+          "name": "#623 default voice-message composer finishes capture on Escape inside the active composer only",
+          "status": "passed",
+          "durationMs": 104.5520000000015
+        },
+        {
+          "name": "#623 default voice-message composer moves focus only away from controls the swap removed",
+          "status": "passed",
+          "durationMs": 202.95800000000054
+        },
+        {
+          "name": "#623 default voice-message composer locks × while Send finalizes the active clip, then sends every clip once",
+          "status": "passed",
+          "durationMs": 327.4320000000007
+        },
+        {
+          "name": "#623 default voice-message composer keeps earlier clips and focus in the composer when Done cannot finalize, then records again",
+          "status": "passed",
+          "durationMs": 515.6903999999995
+        },
+        {
+          "name": "custom-loop voice caption guidance shows audience-safe configured-by-loop responsibility only beside a voice draft (owner=true)",
+          "status": "passed",
+          "durationMs": 146.5025000000005
+        },
+        {
+          "name": "custom-loop voice caption guidance shows audience-safe configured-by-loop responsibility only beside a voice draft (owner=false)",
+          "status": "passed",
+          "durationMs": 142.4444999999996
+        },
+        {
+          "name": "custom-loop voice caption guidance does not add custom-normalizer guidance to a built-in local route",
+          "status": "passed",
+          "durationMs": 107.66170000000056
+        },
+        {
+          "name": "custom-loop voice caption guidance does not add custom-normalizer guidance to a built-in cloud route",
+          "status": "passed",
+          "durationMs": 108.71420000000035
+        },
+        {
+          "name": "shared notice ownership in Chat closes only rejected-send prose, retains recovery and the draft, and shows a fresh same-text result",
+          "status": "passed",
+          "durationMs": 154.51640000000043
+        },
+        {
+          "name": "shared notice ownership in Chat keeps pending command recovery after dismissal and background checking, without replay or new identity",
+          "status": "passed",
+          "durationMs": 163.4282000000003
+        },
+        {
+          "name": "shared notice ownership in Chat retains a dismissed outage through failed passive reads and admits a new episode only after recovery",
+          "status": "passed",
+          "durationMs": 99.29110000000037
+        },
+        {
+          "name": "shared notice ownership in Chat keeps a recorder episode dismissed across fresh snapshots and conversation redisplay, then shows a new explicit failure",
+          "status": "passed",
+          "durationMs": 128.08430000000044
+        },
+        {
+          "name": "shared notice ownership in Chat closes the one upload warning without replacing, discarding or thawing its kept command",
+          "status": "passed",
+          "durationMs": 326.0047000000013
+        },
+        {
+          "name": "shared notice ownership in Chat preserves independent Chat and recording warnings and keeps deliberately external focus",
+          "status": "passed",
+          "durationMs": 96.15920000000006
+        },
+        {
+          "name": "shared notice ownership in Chat keeps terminal outcomes, Open run and omitted-history context outside optional notices",
+          "status": "passed",
+          "durationMs": 56.84430000000066
+        },
+        {
+          "name": "shared notice ownership in Chat keeps errors beyond report time and preserves update-lock refusal after closing",
+          "status": "passed",
+          "durationMs": 55.994300000000294
+        },
+        {
+          "name": "shared notice ownership in Chat leaves a cancellation failure with its confirmation owner and keeps the choice after notice close",
+          "status": "passed",
+          "durationMs": 115.85490000000027
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a voice-only transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 25.138999999999214
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a preset-composed transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 30.7554999999993
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a separately captioned transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 29.92870000000039
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a caption-only transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 33.91519999999946
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a caption plus a blank rest transcript without a click, once, with no title or disclosure",
+          "status": "passed",
+          "durationMs": 27.128899999999703
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles keeps a multiline transcript as literal plain text with its exact whitespace",
+          "status": "passed",
+          "durationMs": 23.60360000000037
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted queued voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 28.58469999999943
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted running voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 29.627200000000812
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted waiting voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 27.188099999999395
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles gives an admitted paused voice turn one short state, not an empty bubble",
+          "status": "passed",
+          "durationMs": 26.898400000000038
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states a successful custom loop truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 28.833599999999933
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states a cancelled turn truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 26.026899999998932
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states an exhausted turn truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 24.424000000000888
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states an unrelated loop failure truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 28.1257999999998
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles states a known transcription failure truthfully, without endless progress",
+          "status": "passed",
+          "durationMs": 26.08300000000054
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles says an unconfirmed voice send is unconfirmed, never transcribing (caption undefined)",
+          "status": "passed",
+          "durationMs": 33.59029999999984
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles says an unconfirmed voice send is unconfirmed, never transcribing (caption Kept caption)",
+          "status": "passed",
+          "durationMs": 35.66580000000067
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles shows a transcript that a later read brings, then the reply",
+          "status": "passed",
+          "durationMs": 90.92790000000059
+        },
+        {
+          "name": "#679 voice transcripts in sent bubbles keeps draft playback and invents no player for a sent voice bubble",
+          "status": "passed",
+          "durationMs": 147.72859999999855
+        },
+        {
+          "name": "Goblin navigation through the shared controller returns to the only saved chat after New chat without creating a conversation or losing its draft",
+          "status": "passed",
+          "durationMs": 82.11030000000028
+        },
+        {
+          "name": "Goblin navigation through the shared controller selects the actual conversation, restores each draft and sends using the selected ID",
+          "status": "passed",
+          "durationMs": 166.23619999999937
+        },
+        {
+          "name": "Goblin navigation through the shared controller allows selection during an active turn while keeping New chat unavailable",
+          "status": "passed",
+          "durationMs": 55.028699999998935
+        },
+        {
+          "name": "Goblin navigation through the shared controller keeps pending identity, input and recovery controls when navigation is blocked (404)",
+          "status": "passed",
+          "durationMs": 52.119800000000396
+        },
+        {
+          "name": "Goblin navigation through the shared controller keeps pending identity, input and recovery controls when navigation is blocked (410)",
+          "status": "passed",
+          "durationMs": 48.528300000001764
+        },
+        {
+          "name": "Goblin navigation through the shared controller keeps a recovered upload attached to its current conversation until explicit resolution",
+          "status": "passed",
+          "durationMs": 58.97819999999774
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/chat/client.test.ts",
+      "cases": [
+        {
+          "name": "chat audience transport uses only same-origin chat routes, explicit credentials, no cache and no redirects",
+          "status": "passed",
+          "durationMs": 14.12000000000262
+        },
+        {
+          "name": "chat audience transport encodes resource IDs and sends only the frozen canonical bodies",
+          "status": "passed",
+          "durationMs": 6.221299999997427
+        },
+        {
+          "name": "chat audience transport reads all bounded turn pages and rejects a stuck cursor",
+          "status": "passed",
+          "durationMs": 7.2304000000003725
+        },
+        {
+          "name": "chat audience transport uploads raw bytes and treats delete as an empty response",
+          "status": "passed",
+          "durationMs": 3.0324000000036904
+        },
+        {
+          "name": "chat audience transport has explicit owner device operations without importing owner credential state",
+          "status": "passed",
+          "durationMs": 2.336300000002666
+        },
+        {
+          "name": "chat audience transport rejects malformed successful DTOs and bounds non-json gateway errors",
+          "status": "passed",
+          "durationMs": 2.5169999999998254
+        },
+        {
+          "name": "chat audience transport resolves the default fetch at call time",
+          "status": "passed",
+          "durationMs": 0.6111999999993714
+        },
+        {
+          "name": "reads audience-safe pairing readiness and upload operation status with GET",
+          "status": "passed",
+          "durationMs": 1.819599999995262
+        },
+        {
+          "name": "transcribes dictation audio with one typed off-turn POST and no upload identity",
+          "status": "passed",
+          "durationMs": 3.7880000000004657
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/chat/recorder.test.ts",
+      "cases": [
+        {
+          "name": "microphone level from the capture stream reports the capped peak of each accepted chunk while recording, from the one capture graph",
+          "status": "passed",
+          "durationMs": 12.266100000000733
+        },
+        {
+          "name": "microphone level from the capture stream measures the actual source-rate samples before native resampling without altering them",
+          "status": "passed",
+          "durationMs": 2.3607999999985623
+        },
+        {
+          "name": "microphone level from the capture stream starts each appended recording at zero, not at the previous clip level",
+          "status": "passed",
+          "durationMs": 2.1049999999995634
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when a hidden document pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 4.2092999999986205
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when a muted track pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.6545999999980268
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when an ended track pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.5895999999993364
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when a suspended context pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.5982000000003609
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when the worklet frame limit pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.6120000000009895
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when the recording time limit pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 2.785299999999552
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero on cancel and ignores a late chunk from the released capture",
+          "status": "passed",
+          "durationMs": 1.0164999999979045
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero and keeps nothing when a non-finite chunk fails capture",
+          "status": "passed",
+          "durationMs": 1.1846000000005006
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero and keeps nothing when a processor error fails capture",
+          "status": "passed",
+          "durationMs": 0.9160999999985506
+        },
+        {
+          "name": "microphone level from the capture stream reads zero while the permission prompt is open and after a refused start",
+          "status": "passed",
+          "durationMs": 1.1836000000002969
+        },
+        {
+          "name": "bounded PCM voice drafts captures mono PCM, keeps short utterances and waits for final samples before releasing tracks",
+          "status": "passed",
+          "durationMs": 1.5655000000006112
+        },
+        {
+          "name": "bounded PCM voice drafts appends paused segments and freezes ordered PCM beneath exactly one WAV header once",
+          "status": "passed",
+          "durationMs": 2.298399999999674
+        },
+        {
+          "name": "bounded PCM voice drafts Send while recording includes the tail and deduplicates concurrent Send/Stop",
+          "status": "passed",
+          "durationMs": 1.5069000000003143
+        },
+        {
+          "name": "bounded PCM voice drafts cancels late permission results and late module events without reviving capture",
+          "status": "passed",
+          "durationMs": 0.978899999998248
+        },
+        {
+          "name": "bounded PCM voice drafts ignores late rejection after discard and can freeze empty safely",
+          "status": "passed",
+          "durationMs": 0.6912000000011176
+        },
+        {
+          "name": "bounded PCM voice drafts discard invalidates pending Stop and Send, including delayed final chunks",
+          "status": "passed",
+          "durationMs": 0.6680999999989581
+        },
+        {
+          "name": "bounded PCM voice drafts retains earlier audio after final acknowledgement timeout and prevents silent Send",
+          "status": "passed",
+          "durationMs": 6.084200000001147
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events null",
+          "status": "passed",
+          "durationMs": 0.9380000000019209
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"unknown\"}",
+          "status": "passed",
+          "durationMs": 0.8790999999982887
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"error\"}",
+          "status": "passed",
+          "durationMs": 0.7530000000006112
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":2,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.6683999999986554
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.6754000000000815
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.7308000000011816
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.9053999999996449
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.7020999999986088
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"stopped\",\"sequence\":9,\"frames\":0}",
+          "status": "passed",
+          "durationMs": 0.6502000000000407
+        },
+        {
+          "name": "bounded PCM voice drafts handles processor exceptions and preserves prior valid segments",
+          "status": "passed",
+          "durationMs": 1.009699999998702
+        },
+        {
+          "name": "bounded PCM voice drafts stops on time limit, retains the clip and never creates a frozen upload",
+          "status": "passed",
+          "durationMs": 1.0531999999984691
+        },
+        {
+          "name": "bounded PCM voice drafts enforces aggregate byte and segment caps and allows removal to free capacity",
+          "status": "passed",
+          "durationMs": 6.94720000000234
+        },
+        {
+          "name": "bounded PCM voice drafts uses actual 44100 Hz native resampling and preserves ordered input",
+          "status": "passed",
+          "durationMs": 0.9589999999989232
+        },
+        {
+          "name": "bounded PCM voice drafts uses actual 48000 Hz native resampling and preserves ordered input",
+          "status": "passed",
+          "durationMs": 0.7528000000020256
+        },
+        {
+          "name": "bounded PCM voice drafts uses actual 96000 Hz native resampling and preserves ordered input",
+          "status": "passed",
+          "durationMs": 0.7036999999982072
+        },
+        {
+          "name": "bounded PCM voice drafts retains one native-resampled sample for a very short recording",
+          "status": "passed",
+          "durationMs": 0.7119999999995343
+        },
+        {
+          "name": "bounded PCM voice drafts rejects a mislabelled native result without erasing earlier clips",
+          "status": "passed",
+          "durationMs": 1.1759999999994761
+        },
+        {
+          "name": "bounded PCM voice drafts bounds native processing time and ignores late completion after discard",
+          "status": "passed",
+          "durationMs": 1.3352000000013504
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on visibility interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.7972999999983585
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on suspended interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.6245999999991909
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on ended interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.6319000000003143
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on mute interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.634699999998702
+        },
+        {
+          "name": "bounded PCM voice drafts reports NotAllowedError honestly",
+          "status": "passed",
+          "durationMs": 0.5697999999974854
+        },
+        {
+          "name": "bounded PCM voice drafts reports NotFoundError honestly",
+          "status": "passed",
+          "durationMs": 0.44949999999880674
+        },
+        {
+          "name": "bounded PCM voice drafts reports NotReadableError honestly",
+          "status": "passed",
+          "durationMs": 0.5781000000024505
+        },
+        {
+          "name": "bounded PCM voice drafts reports empty clips without inventing speech or silently dropping short clips",
+          "status": "passed",
+          "durationMs": 0.721800000002986
+        },
+        {
+          "name": "bounded PCM voice drafts rejects unsupported actual rate 0 and closes context before requesting microphone access",
+          "status": "passed",
+          "durationMs": 0.5046000000002095
+        },
+        {
+          "name": "bounded PCM voice drafts rejects unsupported actual rate 192000 and closes context before requesting microphone access",
+          "status": "passed",
+          "durationMs": 0.41710000000239233
+        },
+        {
+          "name": "bounded PCM voice drafts rejects unsupported actual rate 44100 and closes context before requesting microphone access",
+          "status": "passed",
+          "durationMs": 0.4091000000007625
+        },
+        {
+          "name": "bounded PCM voice drafts does not advertise compressed recording fallback or request permission on unsupported platforms",
+          "status": "passed",
+          "durationMs": 0.58009999999922
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up module loading failure and missing native resampling support",
+          "status": "passed",
+          "durationMs": 0.729299999999057
+        },
+        {
+          "name": "bounded PCM voice drafts retains per-conversation drafts, publishes dirty changes and refuses a ninth without eviction",
+          "status": "passed",
+          "durationMs": 3.6643999999978405
+        },
+        {
+          "name": "bounded PCM voice drafts serializes capture across conversations, including finalization",
+          "status": "passed",
+          "durationMs": 0.9391999999970722
+        },
+        {
+          "name": "bounded PCM voice drafts synchronously refuses capture while a coordinated update owns the app",
+          "status": "passed",
+          "durationMs": 0.7883999999976368
+        },
+        {
+          "name": "bounded PCM voice drafts falls back to the actual native rate only if the target AudioContext rate is unsupported",
+          "status": "passed",
+          "durationMs": 1.0023999999975786
+        },
+        {
+          "name": "bounded PCM voice drafts pauses immediately when capture starts in an already hidden document",
+          "status": "passed",
+          "durationMs": 0.6431999999986147
+        },
+        {
+          "name": "bounded PCM voice drafts retains prior audio when Send cancels a pending permission request",
+          "status": "passed",
+          "durationMs": 0.9572000000007392
+        },
+        {
+          "name": "bounded PCM voice drafts keeps the capture reservation after discard until a previous native render settles",
+          "status": "passed",
+          "durationMs": 0.8342999999986205
+        },
+        {
+          "name": "bounded PCM voice drafts does not let an old discarded finalizer unlock a newly started capture",
+          "status": "passed",
+          "durationMs": 0.8980000000010477
+        },
+        {
+          "name": "bounded PCM voice drafts enforces the 120-second aggregate frame limit across paused recordings",
+          "status": "passed",
+          "durationMs": 178.3688000000002
+        },
+        {
+          "name": "bounded PCM voice drafts creates and resumes AudioContext synchronously before awaiting microphone permission",
+          "status": "passed",
+          "durationMs": 0.9268999999985681
+        },
+        {
+          "name": "bounded PCM voice drafts bounds hung permission setup and cleans late results",
+          "status": "passed",
+          "durationMs": 1.319100000000617
+        },
+        {
+          "name": "bounded PCM voice drafts bounds hung resume setup and cleans late results",
+          "status": "passed",
+          "durationMs": 0.9140999999981432
+        },
+        {
+          "name": "bounded PCM voice drafts bounds hung module setup and cleans late results",
+          "status": "passed",
+          "durationMs": 0.8563999999969383
+        },
+        {
+          "name": "bounded PCM voice drafts cleans pending audio activation on stop and ignores late activation",
+          "status": "passed",
+          "durationMs": 1.0456999999987602
+        },
+        {
+          "name": "bounded PCM voice drafts cleans pending audio activation on discard and ignores late activation",
+          "status": "passed",
+          "durationMs": 0.8943999999974039
+        },
+        {
+          "name": "bounded PCM voice drafts handles rejected activation before permission settles without reporting microphone denial",
+          "status": "passed",
+          "durationMs": 0.697199999998702
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up a delayed Error activation rejection after permission and module loading",
+          "status": "passed",
+          "durationMs": 0.7429999999985739
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up a delayed NotAllowedError activation rejection after permission and module loading",
+          "status": "passed",
+          "durationMs": 0.5713999999970838
+        },
+        {
+          "name": "bounded PCM voice drafts does not claim recording when an activated context becomes suspended during permission",
+          "status": "passed",
+          "durationMs": 0.7805000000007567
+        },
+        {
+          "name": "bounded PCM voice drafts does not save a valid prefix when the worklet then reports an unconfirmed overflow",
+          "status": "passed",
+          "durationMs": 1.1911999999974796
+        },
+        {
+          "name": "bounded PCM voice drafts clears the setup deadline after success and classifies browser and capacity recovery without copy matching",
+          "status": "passed",
+          "durationMs": 1.325300000000425
+        },
+        {
+          "name": "bounded PCM voice drafts keeps final-ACK failure explicit on an interrupted context and preserves only earlier completed segments",
+          "status": "passed",
+          "durationMs": 1.472700000002078
+        },
+        {
+          "name": "bounded PCM voice drafts retains an acknowledged worklet limit stop and exposes send-or-remove recovery",
+          "status": "passed",
+          "durationMs": 0.8806000000004133
+        },
+        {
+          "name": "bounded PCM voice drafts applies the selected device only on a new explicit Start and preserves unsent segments",
+          "status": "passed",
+          "durationMs": 1.9701999999997497
+        },
+        {
+          "name": "bounded PCM voice drafts keeps setup and recording exclusive in both directions without stopping either owner",
+          "status": "passed",
+          "durationMs": 3.1388000000006286
+        },
+        {
+          "name": "bounded PCM voice drafts holds cancelled recorder permission against setup until late stream cleanup finishes",
+          "status": "passed",
+          "durationMs": 1.5702000000019325
+        },
+        {
+          "name": "bounded PCM voice drafts releases failed setup to recording and reports an unavailable exact device without dropping a draft",
+          "status": "passed",
+          "durationMs": 1.8034999999981665
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/lib/composition-mode.test.ts",
+      "cases": [
+        {
+          "name": "composition mode offers Voice message, the default, and Dictation",
+          "status": "passed",
+          "durationMs": 4.279499999996915
+        },
+        {
+          "name": "composition mode reads Voice message for an empty store, an unknown value (left in place) or unreadable storage",
+          "status": "passed",
+          "durationMs": 1.776399999995192
+        },
+        {
+          "name": "composition mode applies a choice at once, remembers it in this browser, and tells subscribers",
+          "status": "passed",
+          "durationMs": 0.8417000000044936
+        },
+        {
+          "name": "composition mode keeps a choice storage refuses for this page, until storage remembers another",
+          "status": "passed",
+          "durationMs": 0.8355999999985215
+        },
+        {
+          "name": "composition mode follows other tabs while subscribed, through exactly one storage listener",
+          "status": "passed",
+          "durationMs": 1.9104999999981374
+        },
+        {
+          "name": "composition mode follows another tab over a choice this page could not remember",
+          "status": "passed",
+          "durationMs": 0.48870000000169966
+        },
+        {
+          "name": "useCompositionMode gives the mode and its setter without any API provider, and re-renders on a choice",
+          "status": "passed",
+          "durationMs": 14.543899999996938
+        },
+        {
+          "name": "useCompositionMode keeps the live choice when storage refuses it, for every consumer on the page",
+          "status": "passed",
+          "durationMs": 4.600700000002689
+        },
+        {
+          "name": "useCompositionMode follows a mode chosen in another tab while mounted",
+          "status": "passed",
+          "durationMs": 2.1218000000008033
+        }
+      ]
+    },
+    {
+      "file": "apps/api/src/chat.test.ts",
+      "cases": [
+        {
+          "name": "off-turn dictation transcription route returns the configured transcript as editable text and persists no turn, run or upload",
+          "status": "passed",
+          "durationMs": 912.5567000000001
+        },
+        {
+          "name": "off-turn dictation transcription route admits dictation only where this audience can already send guided voice messages",
+          "status": "passed",
+          "durationMs": 252.73659999999973
+        },
+        {
+          "name": "off-turn dictation transcription route refuses unsupported or oversized input before admission and keeps a separate dictation budget",
+          "status": "passed",
+          "durationMs": 324.4099000000001
+        },
+        {
+          "name": "off-turn dictation transcription route forwards bounded service failures without private detail and admits one at a time",
+          "status": "passed",
+          "durationMs": 177.70790000000034
+        },
+        {
+          "name": "off-turn dictation transcription route admits owner keys and paired devices per audience, with separate budgets and revocation",
+          "status": "passed",
+          "durationMs": 267.02509999999984
+        },
+        {
+          "name": "off-turn dictation transcription route aborts the configured transcription when the client closes the request",
+          "status": "passed",
+          "durationMs": 199.77259999999978
+        },
+        {
+          "name": "off-turn dictation transcription route does not dispatch a recording completed after its device was revoked",
+          "status": "passed",
+          "durationMs": 134.11220000000003
+        },
+        {
+          "name": "off-turn dictation transcription route dispatches a recording completed while its credential and readiness are unchanged",
+          "status": "passed",
+          "durationMs": 127.20640000000003
+        },
+        {
+          "name": "off-turn dictation transcription route does not dispatch a recording completed after its API key was revoked",
+          "status": "passed",
+          "durationMs": 125.09829999999965
+        },
+        {
+          "name": "off-turn dictation transcription route does not dispatch a recording completed after its API key was resolved to another principal",
+          "status": "passed",
+          "durationMs": 126.1871000000001
+        },
+        {
+          "name": "off-turn dictation transcription route does not dispatch a recording completed after its audience lost the guided voice preset",
+          "status": "passed",
+          "durationMs": 144.1922000000004
+        },
+        {
+          "name": "native workflow chat seeds one real published loop, admits once, and returns the exact native response and history",
+          "status": "passed",
+          "durationMs": 497.22640000000047
+        },
+        {
+          "name": "native workflow chat rejects boundary saves/deletion while preserving interior edits and ordinary imports",
+          "status": "passed",
+          "durationMs": 131.29089999999997
+        },
+        {
+          "name": "native workflow chat reports setup/readiness honestly, rejects target overrides, and bounds unknown object access",
+          "status": "passed",
+          "durationMs": 114.6899999999996
+        },
+        {
+          "name": "native workflow chat keeps active turns single-file and cancels only through native run commands",
+          "status": "passed",
+          "durationMs": 135.03979999999956
+        },
+        {
+          "name": "isolated device authorization and enrollment creates distinct system loop names without changing equivalent device labels",
+          "status": "passed",
+          "durationMs": 105.15280000000075
+        },
+        {
+          "name": "isolated device authorization and enrollment clones once per claim, separates audiences, protects management, and revokes every request",
+          "status": "passed",
+          "durationMs": 309.47609999999986
+        },
+        {
+          "name": "isolated device authorization and enrollment enforces chat scopes, wildcard enrollment, secure URL prerequisites, exact public mutation and rate limits",
+          "status": "passed",
+          "durationMs": 110.16589999999997
+        },
+        {
+          "name": "isolated device authorization and enrollment keeps device restrictions in local trusted mode and rejects expired claims without logging credential hashes",
+          "status": "passed",
+          "durationMs": 95.48689999999988
+        },
+        {
+          "name": "isolated device authorization and enrollment caps enrollment attempts globally across source addresses",
+          "status": "passed",
+          "durationMs": 172.45290000000023
+        },
+        {
+          "name": "workflow audio transport and projection preserves bytes for a real Script normalizer, exposes its actual transcript, and consumes once",
+          "status": "passed",
+          "durationMs": 681.4441000000006
+        },
+        {
+          "name": "workflow audio transport and projection rejects empty/unsupported/oversized uploads, discards unused files, and reports expired/foreign IDs",
+          "status": "passed",
+          "durationMs": 264.2515999999996
+        },
+        {
+          "name": "workflow audio transport and projection stops malformed normalization before inference and suppresses an assistant response",
+          "status": "passed",
+          "durationMs": 313.08180000000084
+        },
+        {
+          "name": "workflow audio transport and projection releases upload reservations on storage/stream errors and applies audience limits before reading a body",
+          "status": "passed",
+          "durationMs": 370.5708999999997
+        },
+        {
+          "name": "normalizes only documented media metadata and safe configured pairing origins",
+          "status": "passed",
+          "durationMs": 1.5585000000000946
+        }
+      ]
+    },
+    {
+      "file": "apps/api/src/units.test.ts",
+      "cases": [
+        {
+          "name": "loadConfig uses the contract model-name bound for process defaults",
+          "status": "passed",
+          "durationMs": 11.39390000000003
+        },
+        {
+          "name": "loadConfig applies defaults and derives the database url from the data directory",
+          "status": "passed",
+          "durationMs": 1.0533000000000357
+        },
+        {
+          "name": "loadConfig parses overrides and rejects bad values",
+          "status": "passed",
+          "durationMs": 2.72400000000016
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({ GG_JEV_API_KEY: 'test-primary-key' })",
+          "status": "passed",
+          "durationMs": 0.8292000000001281
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({ JEV_API_KEY: 'test-fallback-key' })",
+          "status": "passed",
+          "durationMs": 0.545100000000275
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({ …(2) })",
+          "status": "passed",
+          "durationMs": 0.47020000000020445
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({})",
+          "status": "passed",
+          "durationMs": 0.677599999999984
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({ GG_JEV_API_KEY: '' })",
+          "status": "passed",
+          "durationMs": 0.40619999999989886
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({ JEV_API_KEY: '' })",
+          "status": "passed",
+          "durationMs": 0.8877000000002226
+        },
+        {
+          "name": "loadConfig resolves the Jev environment seed and its source ({ GG_JEV_API_KEY: '', …(1) })",
+          "status": "passed",
+          "durationMs": 0.47770000000036816
+        },
+        {
+          "name": "UlidIds produces valid, time-ordered, unique ULIDs",
+          "status": "passed",
+          "durationMs": 4.433700000000044
+        },
+        {
+          "name": "loadMasterKey uses the environment key when valid and rejects wrong lengths",
+          "status": "passed",
+          "durationMs": 3.3670999999999367
+        },
+        {
+          "name": "loadMasterKey generates a key file once and reuses it, rejecting corrupt files",
+          "status": "passed",
+          "durationMs": 14.271400000000085
+        },
+        {
+          "name": "emitOpenApi writes a document with the expected paths",
+          "status": "passed",
+          "durationMs": 1582.1597000000002
+        },
+        {
+          "name": "emitOpenApi emits the document without contacting any external service",
+          "status": "passed",
+          "durationMs": 277.4636999999998
+        },
+        {
+          "name": "main boots the server from environment configuration and shuts down",
+          "status": "passed",
+          "durationMs": 707.6282000000006
+        },
+        {
+          "name": "preserves an explicitly empty public URL so pairing cannot silently choose loopback fallback",
+          "status": "passed",
+          "durationMs": 0.557199999999284
+        }
+      ]
+    },
+    {
+      "file": "apps/api/src/chat/media.test.ts",
+      "cases": [
+        {
+          "name": "canonical voice WAV boundary accepts included PCM16 speech and rejects malformed rate, lengths, alignment and excess duration",
+          "status": "passed",
+          "durationMs": 8.141999999999996
+        },
+        {
+          "name": "canonical voice WAV boundary accepts exactly 120 seconds and one aligned sample, and refuses one more sample as too long",
+          "status": "passed",
+          "durationMs": 6.202699999999993
+        },
+        {
+          "name": "canonical voice WAV boundary refuses empty, misaligned, truncated, padded and self-consistent non-canonical PCM as invalid",
+          "status": "passed",
+          "durationMs": 8.530900000000031
+        },
+        {
+          "name": "canonical voice WAV boundary validates exactly the bytes of a view into a larger buffer",
+          "status": "passed",
+          "durationMs": 2.1422000000000025
+        },
+        {
+          "name": "canonical voice WAV boundary normalizes the WAV aliases dictation admits and refuses unknown types or parameters",
+          "status": "passed",
+          "durationMs": 0.9318000000000097
+        }
+      ]
+    },
+    {
+      "file": "apps/api/src/chat/service.test.ts",
+      "cases": [
+        {
+          "name": "durable native result projection treats tombstones/missing history as gone and rejects noncanonical successful values or missing pins",
+          "status": "passed",
+          "durationMs": 1026.6034
+        },
+        {
+          "name": "durable native result projection builds most recent whole valid pairs, enforces the character bound, and omits deleted/invalid history",
+          "status": "passed",
+          "durationMs": 234.95150000000012
+        },
+        {
+          "name": "admission uncertainty and counter recovery rebuilds a stale snapshot once, then returns the same native admitted identity after lost acknowledgement",
+          "status": "passed",
+          "durationMs": 236.44880000000012
+        },
+        {
+          "name": "admission uncertainty and counter recovery stops after a second stale snapshot and never retries an unknown fresh identity",
+          "status": "passed",
+          "durationMs": 105.52820000000065
+        },
+        {
+          "name": "admission uncertainty and counter recovery keeps typed admission refusals and reports unknown commit acknowledgement failures as uncertain",
+          "status": "passed",
+          "durationMs": 107.6265000000003
+        },
+        {
+          "name": "admission uncertainty and counter recovery returns no setup identity for an unpublished/corrupt binding and rethrows unexpected storage failures",
+          "status": "passed",
+          "durationMs": 97.71529999999984
+        },
+        {
+          "name": "admission uncertainty and counter recovery recovers a duplicate that commits between its early lookup and the context snapshot",
+          "status": "passed",
+          "durationMs": 229.6871000000001
+        },
+        {
+          "name": "admission uncertainty and counter recovery pages past one hundred invalid terminal results to find older valid history",
+          "status": "passed",
+          "durationMs": 221.4332999999997
+        },
+        {
+          "name": "reports nested readiness from the exact published reference and handles missing references",
+          "status": "passed",
+          "durationMs": 154.97769999999946
+        },
+        {
+          "name": "qualifies selected Ollama context metadata during readiness without starting inference",
+          "status": "passed",
+          "durationMs": 107.1872999999996
+        },
+        {
+          "name": "derives a bounded title from the first text without another model call",
+          "status": "passed",
+          "durationMs": 227.6157000000003
+        },
+        {
+          "name": "projects an actionable safe output limit without raw provider diagnostics",
+          "status": "passed",
+          "durationMs": 234.85100000000057
+        },
+        {
+          "name": "projects fixed voice errors only from the pinned built-in normalizer and prioritizes native safety",
+          "status": "passed",
+          "durationMs": 237.0684000000001
+        },
+        {
+          "name": "addresses publication recovery to device users through the owner",
+          "status": "passed",
+          "durationMs": 104.60050000000047
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) admits only the currently published guided preset, never its draft or a later text-only version",
+          "status": "passed",
+          "durationMs": 147.77040000000125
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) refuses a published preset whose owner route is not ready or whose voice settings changed",
+          "status": "passed",
+          "durationMs": 156.45349999999962
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) refuses dictation, as it refuses voice messages, while the published chat loop is not ready",
+          "status": "passed",
+          "durationMs": 127.5056999999997
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) refuses dictation for a custom normalizer that still accepts voice messages",
+          "status": "passed",
+          "durationMs": 115.02959999999985
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) refuses the built-in normalizer with authored arguments wherever voice readiness is read, then admits it without them",
+          "status": "passed",
+          "durationMs": 186.14890000000014
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) anchors the refusal in the actual voice-message helper: the built-in normalizer runs only without arguments",
+          "status": "passed",
+          "durationMs": 369.4304000000011
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) binds admission to the requesting audience and owner rather than the ready gateway preset",
+          "status": "passed",
+          "durationMs": 123.58970000000045
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) admits a device through its own published guided preset with owner-directed refusals",
+          "status": "passed",
+          "durationMs": 115.07710000000043
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) dispatches to the configured voice service as the caller owner with the exact bytes, signal and outcome",
+          "status": "passed",
+          "durationMs": 87.00270000000091
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) stores no conversation, turn, run or model work around refused or completed dictation",
+          "status": "passed",
+          "durationMs": 219.59679999999935
+        },
+        {
+          "name": "off-turn dictation admission and owner dispatch (#623) holds one configured dispatch per owner and cancels before dispatch when its caller leaves",
+          "status": "passed",
+          "durationMs": 88.57700000000114
+        }
+      ]
+    },
+    {
+      "file": "apps/api/src/chat/voice-boundaries.test.ts",
+      "cases": [
+        {
+          "name": "cloud voice admission and pinned execution binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection",
+          "status": "passed",
+          "durationMs": 1441.5217
+        },
+        {
+          "name": "cloud voice admission and pinned execution requires explicit permission for automatic cloud routing and fresh qualification after each policy change",
+          "status": "passed",
+          "durationMs": 129.54109999999991
+        },
+        {
+          "name": "cloud voice admission and pinned execution does not cache a cloud qualification if the credential changes during the sample",
+          "status": "passed",
+          "durationMs": 108.19860000000017
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery rejects relative local paths and admits only one concurrent configuration revision",
+          "status": "passed",
+          "durationMs": 106.39469999999983
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery keeps missing connections unavailable and never dispatches their sample to another route",
+          "status": "passed",
+          "durationMs": 116.85199999999986
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery offers model download for a qualified runtime but refuses an unverified selected model",
+          "status": "passed",
+          "durationMs": 120.58379999999988
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery does not qualify an installed model with an unreviewed or changed runtime",
+          "status": "passed",
+          "durationMs": 107.72730000000001
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery retains a sanitized failed operation without replaying a provider or an unexpected exception",
+          "status": "passed",
+          "durationMs": 114.79979999999978
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery returns a bounded admission error when setup identity capacity is exhausted",
+          "status": "passed",
+          "durationMs": 98.92309999999998
+        },
+        {
+          "name": "guided setup failures and acknowledgement recovery does not install after configuration changes during setup, and preserves failed installation identity",
+          "status": "passed",
+          "durationMs": 217.96950000000015
+        },
+        {
+          "name": "refreshes an existing preset precisely and refuses stale or foreign editor previews",
+          "status": "passed",
+          "durationMs": 123.61779999999999
+        },
+        {
+          "name": "protected normalizer input accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work",
+          "status": "passed",
+          "durationMs": 294.5184999999992
+        },
+        {
+          "name": "off-turn dictation boundary returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route",
+          "status": "passed",
+          "durationMs": 169.0631000000003
+        },
+        {
+          "name": "off-turn dictation boundary pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud",
+          "status": "passed",
+          "durationMs": 253.46520000000055
+        },
+        {
+          "name": "off-turn dictation boundary never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails",
+          "status": "passed",
+          "durationMs": 182.88200000000052
+        },
+        {
+          "name": "off-turn dictation boundary refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing",
+          "status": "passed",
+          "durationMs": 249.3822
+        },
+        {
+          "name": "off-turn dictation boundary propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work",
+          "status": "passed",
+          "durationMs": 134.6903999999995
+        },
+        {
+          "name": "off-turn dictation boundary refuses a cloud dictation whose credential is deleted after route selection without contacting the provider",
+          "status": "passed",
+          "durationMs": 138.3809000000001
+        },
+        {
+          "name": "off-turn dictation boundary aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch",
+          "status": "passed",
+          "durationMs": 124.21039999999994
+        }
+      ]
+    },
+    {
+      "file": "apps/api/src/chat/voice-service.test.ts",
+      "cases": [
+        {
+          "name": "guided voice setup saves only validated revision-checked configuration and rejects generic settings bypass",
+          "status": "passed",
+          "durationMs": 892.3272
+        },
+        {
+          "name": "guided voice setup previews without a mutation, stages only matching configuration/draft/preview, and never publishes",
+          "status": "passed",
+          "durationMs": 185.86110000000008
+        },
+        {
+          "name": "guided voice setup deduplicates explicit probes and recovers acknowledgement with reads only",
+          "status": "passed",
+          "durationMs": 178.4431999999997
+        },
+        {
+          "name": "normalization stays inside the native loop passes text through a published preset without a transcriber or cloud credential",
+          "status": "passed",
+          "durationMs": 2135.6815
+        },
+        {
+          "name": "normalization stays inside the native loop labels custom prompts as customized and refuses to overwrite custom normalizers",
+          "status": "passed",
+          "durationMs": 133.07480000000032
+        },
+        {
+          "name": "pinned local transcription combines caption and transcript, records local route, and recovers the same upload without writing again",
+          "status": "passed",
+          "durationMs": 1291.7959999999994
+        },
+        {
+          "name": "cloud connection and management isolation uses the dedicated encrypted credential, redacts diagnostics and invalidates qualification after replacement",
+          "status": "passed",
+          "durationMs": 133.88470000000052
+        },
+        {
+          "name": "cloud connection and management isolation denies every setup route to devices while allowing scoped read-only upload recovery",
+          "status": "passed",
+          "durationMs": 109.34620000000086
+        },
+        {
+          "name": "cloud connection and management isolation treats persisted interrupted operations as terminal and never reruns them on GET",
+          "status": "passed",
+          "durationMs": 106.35010000000057
+        },
+        {
+          "name": "serializes model installations across distinct identities and exposes read-only progress",
+          "status": "passed",
+          "durationMs": 230.82859999999982
+        },
+        {
+          "name": "reserves generic voice deletion and keeps setup metadata outside ordinary settings",
+          "status": "passed",
+          "durationMs": 116.64469999999983
+        },
+        {
+          "name": "rejects incidental sample substrings and unrelated word matches",
+          "status": "passed",
+          "durationMs": 121.00540000000001
+        },
+        {
+          "name": "preserves noncanonical custom WAV while the guided preset rejects the same bytes",
+          "status": "passed",
+          "durationMs": 240.7536
+        },
+        {
+          "name": "refuses legacy raw-input prompts and accepts explicitly normalized custom prompts without overwriting them",
+          "status": "passed",
+          "durationMs": 114.22690000000057
+        },
+        {
+          "name": "off-turn configured transcription transcribes one canonical WAV on the pinned local route without a Chat run or kept audio",
+          "status": "passed",
+          "durationMs": 131.73040000000037
+        },
+        {
+          "name": "off-turn configured transcription admits one transcription per owner and reports cancellation without quarantine",
+          "status": "passed",
+          "durationMs": 148.66409999999996
+        },
+        {
+          "name": "off-turn configured transcription reports native uncertainty without private output and quarantines the local route",
+          "status": "passed",
+          "durationMs": 126.63989999999922
+        },
+        {
+          "name": "off-turn configured transcription uses the selected cloud route with its dedicated secret and sanitizes provider failures",
+          "status": "passed",
+          "durationMs": 105.40890000000036
+        },
+        {
+          "name": "off-turn configured transcription creates its file exclusively and never overwrites or removes a colliding file",
+          "status": "passed",
+          "durationMs": 125.53690000000097
+        },
+        {
+          "name": "off-turn configured transcription closes the handle and removes only its own partial file after an incomplete write",
+          "status": "passed",
+          "durationMs": 109.87019999999939
+        },
+        {
+          "name": "off-turn configured transcription retries transient cleanup briefly with a non-recursive unlink and keeps the transcript",
+          "status": "passed",
+          "durationMs": 226.16890000000058
+        },
+        {
+          "name": "off-turn configured transcription reports one fixed diagnostic when cleanup still fails and keeps each dispatch outcome",
+          "status": "passed",
+          "durationMs": 542.6198999999997
+        }
+      ]
+    },
+    {
+      "file": "packages/contracts/src/chat.test.ts",
+      "cases": [
+        {
+          "name": "chat contracts keeps audience and read-only system classification outside portable definitions",
+          "status": "passed",
+          "durationMs": 13.564899999999966
+        },
+        {
+          "name": "chat contracts accepts only bounded canonical client input and preserves exact text",
+          "status": "passed",
+          "durationMs": 2.3922999999999774
+        },
+        {
+          "name": "chat contracts distinguishes public audio ids from the server-resolved internal payload",
+          "status": "passed",
+          "durationMs": 4.205600000000004
+        },
+        {
+          "name": "chat contracts declares strict draft-7 JSON schemas for native validators",
+          "status": "passed",
+          "durationMs": 1.692600000000084
+        },
+        {
+          "name": "chat contracts emits anchored nonblank patterns without changing multiline or Unicode text acceptance",
+          "status": "passed",
+          "durationMs": 14.349900000000048
+        },
+        {
+          "name": "chat contracts exposes bounded transcript, run and connection DTOs without internal paths",
+          "status": "passed",
+          "durationMs": 5.820100000000025
+        },
+        {
+          "name": "chat contracts constrains claim secrets and keeps plaintext credentials out of responses",
+          "status": "passed",
+          "durationMs": 1.582899999999995
+        },
+        {
+          "name": "chat contracts bounds off-turn transcription results to text and the pinned route disclosure",
+          "status": "passed",
+          "durationMs": 1.5307999999999993
+        }
+      ]
+    }
+  ]
+}
