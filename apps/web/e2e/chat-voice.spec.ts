@@ -347,6 +347,8 @@ for (const { submit, keyboard, caption, reducedMotion } of [
         // A keyboard user reaches the microphone just before the message box.
         await message.focus();
         await page.keyboard.press('Shift+Tab');
+        // Chat can receive focus before the gateway reports voice readiness.
+        await expect(record).toBeEnabled();
         await expect(record).toBeFocused();
         await page.keyboard.press('Enter');
       } else {
