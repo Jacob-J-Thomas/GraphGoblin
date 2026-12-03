@@ -8,6 +8,11 @@ tracks them.
 
 ## Context
 
+Both modes use the existing browser, gateway and optional voice transcription service in the
+[system context diagram](../diagrams/01-system-context.drawio.svg). Dictation finishes before
+the [chat turn shown in run execution](../diagrams/03-run-execution.drawio.svg) begins.
+Only an explicit Send starts that turn.
+
 Under [ADR-0065](ADR-0065-native-chat-system-loops-and-device-pairing.md), Chat audio is a voice
 message: the browser uploads a recording, and the published system loop's `chat-normalize` step
 turns it into text inside the chat turn. The guided voice preset is one such normalizer. Its
@@ -130,10 +135,10 @@ budgets, concurrency, timeouts and error codes remain subject to review.
   `CHAT_AUDIO_BUSY` while the owner or another device is dictating.
 - There is no idempotency key. A lost response cannot be recovered, and a retry is a new
   transcription that the cloud provider may bill again. Clients must not retry automatically.
-- A failed temporary-file removal is ignored, for example while a native helper still holds the
-  file after unconfirmed termination. The file then stays under `voice/transcriptions`, and
-  nothing sweeps it. The supplied source does not establish whether reset or backup covers that
-  directory.
+- The gateway creates each temporary file exclusively. It retries transient removal failures
+  briefly and reports `VOICE_DICTATION_CLEANUP_FAILED` without audio, path or owner details if
+  the file remains. This preserves the dispatch outcome. A persistent refusal or a gateway
+  crash may leave audio under `voice/transcriptions`. No automatic sweep is performed.
 - Up to 10 MiB per request is held in memory before the per-owner busy check. The per-audience
   budget bounds it; nothing bounds it across the gateway.
 - A chunked body over the limit may close the connection instead of returning 413. A shutdown

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { freemem, totalmem, arch, platform } from 'node:os';
-import { access, mkdir, writeFile, rm } from 'node:fs/promises';
+import { access, mkdir, open, rm, unlink, writeFile, type FileHandle } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { join, isAbsolute } from 'node:path';
 import { constants } from 'node:fs';
 import {
@@ -69,6 +70,22 @@ const localEvidenceFingerprint = (fingerprint: string) =>
 /** Off-turn dictation uses the preset normalizer's 125-second script timeout. */
 const TRANSCRIPTION_TIMEOUT_MS = 125_000;
 const TRANSCRIPTION_NOT_READY = 'Voice transcription is not ready on this gateway.';
+/** Fresh names tried when exclusive creation of a dictation file meets an existing file. */
+const DICTATION_CREATE_ATTEMPTS = 3;
+/** Brief bounded backoff (375 ms in total) for the unlink errors Node's own rm treats as transient. */
+const DICTATION_UNLINK_RETRY_MS: readonly number[] = [25, 50, 100, 200];
+const TRANSIENT_UNLINK = new Set(['EBUSY', 'EMFILE', 'ENFILE', 'EPERM']);
+/** The only cleanup diagnostic: a fixed code, never content, names, paths, owners or raw errors. */
+const DICTATION_CLEANUP_FAILED = 'VOICE_DICTATION_CLEANUP_FAILED';
+const reportDiagnostic = (code: typeof DICTATION_CLEANUP_FAILED) =>
+  process.emitWarning(
+    'A temporary dictation recording could not be removed from gateway voice storage.',
+    { code },
+  );
+const errorCode = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined;
 const transcriptionCancelled = () =>
   new ChatError('VOICE_TRANSCRIPTION_CANCELLED', 499, 'Transcription was cancelled.');
 /** A pinned route that cannot dispatch, reported before any provider receives audio. */
@@ -166,6 +183,11 @@ export class VoiceService {
     private readonly options: {
       inspectModel?: (path: string) => Promise<VoiceRuntimeInspection>;
       freeMemoryBytes?: () => number;
+      /** Seams for the private dictation file; the defaults are node:fs/promises open and unlink. */
+      openFile?: (path: string, flags: string, mode: number) => Promise<FileHandle>;
+      removeFile?: (path: string) => Promise<void>;
+      /** Receives only the fixed cleanup code; defaults to an operator process warning. */
+      diagnostic?: (code: typeof DICTATION_CLEANUP_FAILED) => void;
     } = {},
   ) {
     this.installer = new LocalVoiceInstaller(container.config.dataDir, scripts, fetcher, {
@@ -740,7 +762,7 @@ export class VoiceService {
   /**
    * Off-turn configured transcription for dictation (#623). The caller has already admitted the
    * owner, audience and upload. One canonical WAV goes to the owner's ready route, pinned once
-   * before dispatch, without a Chat run or thread and without retaining the audio. Every failure
+   * before dispatch, without a Chat run, thread or stored message. Every failure
    * is a bounded ChatError that never carries provider output, paths or secrets.
    */
   async transcribe(
@@ -804,7 +826,11 @@ export class VoiceService {
       throw new ChatError('VOICE_TRANSCRIPT_INVALID', 502, 'No usable transcript was produced.');
     return result.data;
   }
-  /** Local runtimes read a private temporary file that is removed after this dispatch. */
+  /**
+   * Local runtimes read a private temporary file that this dispatch creates exclusively and then
+   * removes. Cleanup never replaces the dispatch outcome: a transcript is kept and a primary error
+   * is rethrown even when the file cannot be removed.
+   */
   private async dictate(
     ownerId: string,
     config: VoiceConfig,
@@ -813,17 +839,72 @@ export class VoiceService {
     signal: AbortSignal,
   ): Promise<string> {
     const directory = join(this.container.config.dataDir, 'voice', 'transcriptions');
-    const path = join(directory, `dictation-${this.container.ports.ids.next()}.wav`);
     const options = { cwd: directory, signal };
+    // The cloud route uploads the validated bytes and never reads a local path.
     if (route.route !== 'local')
-      return this.transcribePinned(ownerId, config, route, wav, path, options, signal);
+      return this.transcribePinned(ownerId, config, route, wav, '', options, signal);
     await mkdir(directory, { recursive: true, mode: 0o700 });
+    const path = await this.createDictationFile(directory, wav);
     try {
-      await writeFile(path, wav, { mode: 0o600 });
       return await this.transcribePinned(ownerId, config, route, wav, path, options, signal);
     } finally {
-      // Cleanup never replaces the dispatch outcome; a native helper may still hold the file.
-      await rm(path, { force: true }).catch(() => undefined);
+      // A native helper may still hold the file; removal retries briefly and never throws.
+      await this.removeDictationFile(path);
+    }
+  }
+  /**
+   * Exclusive private creation: a collision never opens, overwrites or removes the existing file
+   * and draws a fresh name within a small bound. Once created the file is this dispatch's own, so
+   * its handle always closes and an incomplete write removes it before the error is rethrown.
+   */
+  private async createDictationFile(directory: string, wav: Buffer): Promise<string> {
+    for (let attempt = 1; ; attempt++) {
+      const path = join(directory, `dictation-${this.container.ports.ids.next()}.wav`);
+      const handle = await (this.options.openFile ?? open)(path, 'wx', 0o600).catch(
+        (error: unknown) => {
+          if (errorCode(error) === 'EEXIST' && attempt < DICTATION_CREATE_ATTEMPTS)
+            return undefined;
+          throw error;
+        },
+      );
+      if (!handle) continue;
+      try {
+        let written = false;
+        try {
+          await handle.writeFile(wav);
+          written = true;
+        } finally {
+          // Close always runs; its own failure surfaces only after an otherwise complete write.
+          await handle.close().catch((error: unknown) => {
+            if (written) throw error;
+          });
+        }
+      } catch (error) {
+        await this.removeDictationFile(path);
+        throw error;
+      }
+      return path;
+    }
+  }
+  /** Unlinks only a file this dispatch created, never recursively, and never throws. */
+  private async removeDictationFile(path: string): Promise<void> {
+    const remove = this.options.removeFile ?? unlink;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await remove(path);
+        return;
+      } catch (error) {
+        const code = errorCode(error);
+        if (code === 'ENOENT') return;
+        const wait = DICTATION_UNLINK_RETRY_MS[attempt];
+        if (wait === undefined || !code || !TRANSIENT_UNLINK.has(code)) break;
+        await sleep(wait);
+      }
+    }
+    try {
+      (this.options.diagnostic ?? reportDiagnostic)(DICTATION_CLEANUP_FAILED);
+    } catch {
+      /* a diagnostic sink never replaces the dispatch outcome */
     }
   }
   /**

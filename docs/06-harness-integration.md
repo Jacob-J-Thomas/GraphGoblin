@@ -233,8 +233,10 @@ Dictation stores no conversation, turn, run, upload, `chat-audio/` file, transcr
 `chat.voice.route.*` record and uses no upload quota. Current limits are not approved retention or
 lifecycle policy. There is no idempotency key, so a lost response cannot be recovered and a retry
 is a new transcription a cloud provider may bill again; clients must not retry automatically. A failed
-temporary-file removal is ignored, for example while an unconfirmed local helper still holds the
-file, and nothing sweeps `voice/transcriptions`; current source does not establish whether reset or
+temporary-file removal can leave audio on disk if a helper still holds it. The gateway creates
+each file exclusively, retries transient removal failures and emits the fixed
+`VOICE_DICTATION_CLEANUP_FAILED` warning if cleanup cannot finish. It preserves the dispatch
+outcome and does not sweep unrelated files. Current source does not establish whether reset or
 backup covers it, or what the requested modes enforce on Windows. Up to 10 MiB per request is held
 in memory before the busy check, bounded per audience by the budget but not across the gateway.
 Cancellation uses the nonstandard status 499.

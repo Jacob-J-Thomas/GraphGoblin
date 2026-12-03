@@ -50,8 +50,9 @@ implementation.
 - **Readiness.** Dictation is admitted only where `session.voice.ready` is true. Custom
   normalizers have no off-turn equivalent, and a built-in normalizer with authored arguments
   offers neither voice messages nor dictation.
-- **Temporary audio.** The local route's temporary file is removed after the dispatch, and a failed
-  removal is ignored without a sweep; dictation retains no other audio and no per-run route record.
+- **Temporary audio.** The local route creates a private file exclusively. It retries transient
+  removal failures and reports a fixed operator warning if the file remains. A gateway crash
+  can also leave the file behind. Dictation creates no stored audio message or per-run route record.
 - **Errors and privacy.** Bounded codes and fixed messages, never audio, paths, provider output or
   secrets; one dispatch on the pinned route, with no automatic retry or route fallback.
 - **Interface.** The shared UI conventions in `docs/09-frontend-and-pwa.md` apply. No layout,
