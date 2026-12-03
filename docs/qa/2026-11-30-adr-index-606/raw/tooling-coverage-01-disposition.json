@@ -1,0 +1,11 @@
+{
+  "schema": "graphgoblin-606-command-disposition-v1",
+  "command": "pnpm.cmd exec turbo run test:coverage --filter=@graphgoblin/tooling",
+  "status": "CANCELLED_INCOMPLETE",
+  "reason": "Coordinator directed stopping the whole tooling-package coverage run to keep this author lane bounded and release the venue.",
+  "coverage_summary_observed": false,
+  "exit_code_captured": false,
+  "raw_log": "tooling-coverage-01.log.txt",
+  "interpretation": "The log is a partial execution record, not a package coverage result and not a PASS or FAIL. Several printed suites completed green before cancellation; later suites and final V8 thresholds are unreported.",
+  "coverage_gate": "Independent QA and current hosted CI remain responsible for the full tooling-package threshold gate."
+}
