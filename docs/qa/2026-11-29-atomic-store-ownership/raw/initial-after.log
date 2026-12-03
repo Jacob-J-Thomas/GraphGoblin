@@ -1,0 +1,393 @@
+
+ RUN  v5.0.3 G:/ggq/gg-618/GraphGoblin/apps/api
+
+ ❯ src/data-dir-lock-failures.test.ts (91 tests | 24 failed) 1690ms
+   × explicitly reports retained ownership if both recovery release and main rollback fail 21ms
+   ❯ exclusive main record setup failures (#560) (24)
+     × keeps the first failure among [ 'write' ] ahead of its cleanup (guard release also fails: false) 17ms
+     × keeps the first failure among [ 'write' ] ahead of its cleanup (guard release also fails: true) 17ms
+     × keeps the first failure among [ 'write', 'close' ] ahead of its cleanup (guard release also fails: false) 12ms
+     × keeps the first failure among [ 'write', 'close' ] ahead of its cleanup (guard release also fails: true) 16ms
+     × keeps the first failure among [ 'write', 'unlink' ] ahead of its cleanup (guard release also fails: false) 12ms
+     × keeps the first failure among [ 'write', 'unlink' ] ahead of its cleanup (guard release also fails: true) 16ms
+     × keeps the first failure among [ 'write', 'close', 'unlink' ] ahead of its cleanup (guard release also fails: false) 12ms
+     × keeps the first failure among [ 'write', 'close', 'unlink' ] ahead of its cleanup (guard release also fails: true) 16ms
+     × keeps the first failure among [ 'write', 'stat' ] ahead of its cleanup (guard release also fails: false) 12ms
+     × keeps the first failure among [ 'write', 'stat' ] ahead of its cleanup (guard release also fails: true) 15ms
+     × keeps the first failure among [ 'write', 'stat', 'close' ] ahead of its cleanup (guard release also fails: false) 12ms
+     × keeps the first failure among [ 'write', 'stat', 'close' ] ahead of its cleanup (guard release also fails: true) 16ms
+     × keeps the first failure among [ 'write', 'lookup' ] ahead of its cleanup (guard release also fails: false) 11ms
+     × keeps the first failure among [ 'write', 'lookup' ] ahead of its cleanup (guard release also fails: true) 14ms
+     × keeps the first failure among [ 'close' ] ahead of its cleanup (guard release also fails: false) 12ms
+     × keeps the first failure among [ 'close' ] ahead of its cleanup (guard release also fails: true) 14ms
+     × keeps the first failure among [ 'close', 'unlink' ] ahead of its cleanup (guard release also fails: false) 13ms
+     × keeps the first failure among [ 'close', 'unlink' ] ahead of its cleanup (guard release also fails: true) 14ms
+     × treats a partial record already gone before its proof lookup as settled 14ms
+     × treats a proven record that disappears during its single unlink as settled 14ms
+     × preserves a foreign file that replaced a partial record and ends only the local reservation 11ms
+     × preserves a different record that replaced a complete one before a failed close 12ms
+     × removes a complete attested record after its attestation fails and keeps that failure 14ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 24 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > explicitly reports retained ownership if both recovery release and main rollback fail
+AssertionError: expected [Function] to throw error including 'ownership remains held' but got 'synthetic permission refusal; cleanup…'
+
+Expected: "ownership remains held"
+Received: "synthetic permission refusal; cleanup also failed: main-record-unlink (EPERM), recovery-release (EPERM); ownership retained: lock record C:\Users\98jak\AppData\Local\Temp\gg-lock-failure-ltK8Z2\graphgoblin.lock, lock record C:\Users\98jak\AppData\Local\Temp\gg-lock-failure-ltK8Z2\graphgoblin.lock.bf4b6e54-6cb5-4300-a761-363e9e6d66e7.tmp"
+
+ ❯ src/data-dir-lock-failures.test.ts:1143:46
+    1141| it('explicitly reports retained ownership if both recovery release and…
+    1142|   vi.mocked(fs.unlink).mockRejectedValue(denied());
+    1143|   await expect(acquireDataDirLock(directory)).rejects.toThrow('ownersh…
+       |                                              ^
+    1144|   expect(JSON.parse(await fs.readFile(path, 'utf8'))).toMatchObject({ …
+    1145|   expect(await dataDirLockState(directory)).toMatchObject({ state: 'he…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write' ] ahead of its cleanup (guard release also fails: false)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'close' ] ahead of its cleanup (guard release also fails: false)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'unlink' ] ahead of its cleanup (guard release also fails: false)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'close', 'unlink' ] ahead of its cleanup (guard release also fails: false)
+AssertionError: expected [] to deeply equal [ 'write', 'stat', 'close', …(2) ]
+
+- Expected
++ Received
+
+- [
+-   "write",
+-   "stat",
+-   "close",
+-   "lookup",
+-   "unlink",
+- ]
++ []
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write' ] ahead of its cleanup (guard release also fails: true)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'close' ] ahead of its cleanup (guard release also fails: true)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'unlink' ] ahead of its cleanup (guard release also fails: true)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'close', 'unlink' ] ahead of its cleanup (guard release also fails: true)
+AssertionError: expected [ 'unlink' ] to deeply equal [ 'write', 'stat', 'close', …(2) ]
+
+- Expected
++ Received
+
+  [
+-   "write",
+-   "stat",
+-   "close",
+-   "lookup",
+    "unlink",
+  ]
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'stat' ] ahead of its cleanup (guard release also fails: false)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'stat', 'close' ] ahead of its cleanup (guard release also fails: false)
+AssertionError: expected [] to deeply equal [ 'write', 'stat', 'close' ]
+
+- Expected
++ Received
+
+- [
+-   "write",
+-   "stat",
+-   "close",
+- ]
++ []
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'stat' ] ahead of its cleanup (guard release also fails: true)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'stat', 'close' ] ahead of its cleanup (guard release also fails: true)
+AssertionError: expected [ 'unlink' ] to deeply equal [ 'write', 'stat', 'close' ]
+
+- Expected
++ Received
+
+  [
+-   "write",
+-   "stat",
+-   "close",
++   "unlink",
+  ]
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'lookup' ] ahead of its cleanup (guard release also fails: false)
+AssertionError: expected [] to deeply equal [ 'write', 'stat', 'close', 'lookup' ]
+
+- Expected
++ Received
+
+- [
+-   "write",
+-   "stat",
+-   "close",
+-   "lookup",
+- ]
++ []
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'write', 'lookup' ] ahead of its cleanup (guard release also fails: true)
+AssertionError: expected [ 'unlink' ] to deeply equal [ 'write', 'stat', 'close', 'lookup' ]
+
+- Expected
++ Received
+
+  [
+-   "write",
+-   "stat",
+-   "close",
+-   "lookup",
++   "unlink",
+  ]
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'close' ] ahead of its cleanup (guard release also fails: false)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'close', 'unlink' ] ahead of its cleanup (guard release also fails: false)
+AssertionError: expected [] to deeply equal [ Array(4) ]
+
+- Expected
++ Received
+
+- [
+-   "write",
+-   "close",
+-   "lookup",
+-   "unlink",
+- ]
++ []
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'close' ] ahead of its cleanup (guard release also fails: true)
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > keeps the first failure among [ 'close', 'unlink' ] ahead of its cleanup (guard release also fails: true)
+AssertionError: expected [ 'unlink' ] to deeply equal [ Array(4) ]
+
+- Expected
++ Received
+
+  [
+-   "write",
+-   "close",
+-   "lookup",
+    "unlink",
+  ]
+
+ ❯ src/data-dir-lock-failures.test.ts:1310:21
+    1308|       const primary = errors[faults[0]!];
+    1309|       // One close in every case, and at most one cleanup unlink after…
+    1310|       expect(calls).toEqual(expectedCalls);
+       |                     ^
+    1311|       const expectedSteps = [
+    1312|         ...cleanup.map((fault) => [steps[fault], codes[fault]]),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > treats a partial record already gone before its proof lookup as settled
+AssertionError: promise resolved "{ …(2) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "reclaimed": {
++     "file": false,
++     "guard": false,
++   },
++   "release": [Function release],
+  }
+
+ ❯ src/data-dir-lock-failures.test.ts:1383:48
+    1381|       afterClose: () => actual.unlink(path),
+    1382|     });
+    1383|     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.wr…
+       |                                                ^
+    1384|     expect(calls).toEqual(['write', 'stat', 'close', 'lookup']);
+    1385|     expect(await actual.readdir(directory)).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > treats a proven record that disappears during its single unlink as settled
+AssertionError: promise resolved "{ …(2) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "reclaimed": {
++     "file": false,
++     "guard": false,
++   },
++   "release": [Function release],
+  }
+
+ ❯ src/data-dir-lock-failures.test.ts:1399:48
+
+    1397|       await actual.unlink(target);
+    1398|     });
+    1399|     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.wr…
+       |                                                ^
+    1400|     expect(calls).toEqual(['write', 'stat', 'close', 'lookup', 'unlink…
+    1401|     expect(await actual.readdir(directory)).toEqual([]);
+ Test Files  1 failed | 2 passed (3)
+      Tests  24 failed | 119 passed (143)
+   Start at  21:42:41
+   Duration  17.82s (import 52%, transform 26%, tests 21%, setup 1%)
+
+  Transform  transforming modules took 5.39s · 26% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > preserves a foreign file that replaced a partial record and ends only the local reservation
+AssertionError: promise resolved "{ …(2) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "reclaimed": {
++     "file": false,
++     "guard": false,
++   },
++   "release": [Function release],
+  }
+
+ ❯ src/data-dir-lock-failures.test.ts:1413:48
+    1411|       },
+    1412|     });
+    1413|     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.wr…
+       |                                                ^
+    1414|     expect(calls).toEqual(['write', 'stat', 'close', 'lookup']);
+    1415|     expect(await actual.readFile(path, 'utf8')).toBe('foreign bytes');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > preserves a different record that replaced a complete one before a failed close
+AssertionError: promise resolved "{ …(2) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "reclaimed": {
++     "file": false,
++     "guard": false,
++   },
++   "release": [Function release],
+  }
+
+ ❯ src/data-dir-lock-failures.test.ts:1433:48
+    1431|       },
+    1432|     });
+    1433|     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.cl…
+       |                                                ^
+    1434|     expect(calls).toEqual(['write', 'close', 'lookup']);
+    1435|     expect(await actual.readFile(path, 'utf8')).toBe(foreign);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/24]⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > exclusive main record setup failures (#560) > removes a complete attested record after its attestation fails and keeps that failure
+AssertionError: promise resolved "{ …(3) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "reclaimed": {
++     "file": false,
++     "guard": false,
++   },
++   "release": [Function release],
++   "verifyOwnedArtifact": [Function verifyOwnedArtifact],
+  }
+
+ ❯ src/data-dir-lock-failures.test.ts:1444:6
+    1442|     await expect(
+    1443|       acquireDataDirLock(directory, undefined, { attestLocalArtifact: …
+    1444|     ).rejects.toBe(errors.stat);
+       |      ^
+    1445|     expect(calls).toEqual(['write', 'stat', 'close', 'lookup', 'unlink…
+    1446|     expect(await actual.readdir(directory)).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/24]⎯
+
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in G:\ggq\gg-618\GraphGoblin\apps\api
+

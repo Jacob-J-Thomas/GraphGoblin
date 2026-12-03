@@ -1,0 +1,158 @@
+{
+  "config": {
+    "snapshot": "G:/ggq/gg-618-qa/GraphGoblin",
+    "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper",
+    "foreignBytes": "{\"pid\":78232,\"startedAt\":\"2026-11-30T04:12:07.487Z\",\"windowsCreationTime\":\"134000000000000000\",\"token\":\"6b69bc33-42c4-44d4-b083-5257ea687251\"}",
+    "fault": {
+      "linkCode": "ENOTSUP",
+      "lostHelperResult": true,
+      "foreignAfterHelper": true
+    }
+  },
+  "pid": 76496,
+  "messages": [
+    {
+      "type": "ready",
+      "pid": 76496,
+      "target": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "stage-open",
+      "time": "2026-11-30T04:12:08.350Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp",
+      "flags": "wx"
+    },
+    {
+      "type": "trace",
+      "event": "stage-write",
+      "time": "2026-11-30T04:12:08.351Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp"
+    },
+    {
+      "type": "trace",
+      "event": "stage-close",
+      "time": "2026-11-30T04:12:08.351Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp"
+    },
+    {
+      "type": "trace",
+      "event": "publication-link",
+      "time": "2026-11-30T04:12:08.352Z",
+      "source": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp",
+      "dest": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "native-move-start",
+      "time": "2026-11-30T04:12:08.352Z",
+      "exe": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "timeout": 5000,
+      "maxBuffer": 128,
+      "windowsHide": true,
+      "stage": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp",
+      "final": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "native-move-result",
+      "time": "2026-11-30T04:12:08.768Z",
+      "stdout": "GG_MOVE:0",
+      "stderr": ""
+    },
+    {
+      "type": "trace",
+      "event": "foreign-after-helper",
+      "time": "2026-11-30T04:12:08.769Z",
+      "bytes": "{\"pid\":78232,\"startedAt\":\"2026-11-30T04:12:07.487Z\",\"windowsCreationTime\":\"134000000000000000\",\"token\":\"6b69bc33-42c4-44d4-b083-5257ea687251\"}"
+    },
+    {
+      "type": "trace",
+      "event": "unlink",
+      "time": "2026-11-30T04:12:08.776Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.reclaim/81fb1b5e-1303-4876-a854-d92d74410f38.json"
+    },
+    {
+      "type": "trace",
+      "event": "rmdir",
+      "time": "2026-11-30T04:12:08.778Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.reclaim"
+    },
+    {
+      "type": "result",
+      "status": "error",
+      "error": {
+        "name": "Error",
+        "message": "Store owner publication failed (exclusive Windows move timed out after 5000 ms): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock",
+        "code": "ETIMEDOUT",
+        "cause": {
+          "name": "Error",
+          "message": "QA618 injected lost-native-helper-result: C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock",
+          "code": "EIO"
+        }
+      },
+      "primarySameInjected": false,
+      "trace": [
+        {
+          "event": "stage-open",
+          "time": "2026-11-30T04:12:08.350Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp",
+          "flags": "wx"
+        },
+        {
+          "event": "stage-write",
+          "time": "2026-11-30T04:12:08.351Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp"
+        },
+        {
+          "event": "stage-close",
+          "time": "2026-11-30T04:12:08.351Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp"
+        },
+        {
+          "event": "publication-link",
+          "time": "2026-11-30T04:12:08.352Z",
+          "source": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp",
+          "dest": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock"
+        },
+        {
+          "event": "native-move-start",
+          "time": "2026-11-30T04:12:08.352Z",
+          "exe": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+          "timeout": 5000,
+          "maxBuffer": 128,
+          "windowsHide": true,
+          "stage": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock.198a1d59-60ed-42aa-a7c2-2916b5bbf6c5.tmp",
+          "final": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P17-foreign-after-helper\\graphgoblin.lock"
+        },
+        {
+          "event": "native-move-result",
+          "time": "2026-11-30T04:12:08.768Z",
+          "stdout": "GG_MOVE:0",
+          "stderr": ""
+        },
+        {
+          "event": "foreign-after-helper",
+          "time": "2026-11-30T04:12:08.769Z",
+          "bytes": "{\"pid\":78232,\"startedAt\":\"2026-11-30T04:12:07.487Z\",\"windowsCreationTime\":\"134000000000000000\",\"token\":\"6b69bc33-42c4-44d4-b083-5257ea687251\"}"
+        },
+        {
+          "event": "unlink",
+          "time": "2026-11-30T04:12:08.776Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.reclaim/81fb1b5e-1303-4876-a854-d92d74410f38.json"
+        },
+        {
+          "event": "rmdir",
+          "time": "2026-11-30T04:12:08.778Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P17-foreign-after-helper/graphgoblin.lock.reclaim"
+        }
+      ]
+    }
+  ],
+  "stdout": "",
+  "stderr": "",
+  "exit": {
+    "code": 0,
+    "signal": null
+  }
+}
