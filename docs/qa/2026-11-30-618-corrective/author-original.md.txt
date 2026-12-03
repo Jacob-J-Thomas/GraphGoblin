@@ -1,0 +1,65 @@
+# #618 / PR #750 bounded correction author record
+
+Author route: actual GPT-6.1 Sol xhigh. Scope: formal review scan 1 F1-F4 only. This is implementation evidence, not independent QA or formal review. No push, PR comment, merge to main, deployment, owner-store/OS change, browser or provider action is part of this task.
+
+## Source and intake
+
+- Author checkout: `G:/ggq/gg-618/GraphGoblin`, branch `codex/618-atomic-store-ownership`.
+- Original reviewed candidate: `69bde637b14b21ce0826fe48e446a4c9ad077c14`; initial status was clean.
+- Original reviewed target: `5a92e0f165694ecc08462331b7d1ee5b1e63446f`.
+- Signed incoming target: `6bcd978bfe39a28f8c4c089d694ea9e2c2985883`, fetched as current `origin/main`.
+- Read repository AGENTS.md, docs/README.md, docs/15-issue-workflow.md, the complete scan 1 report and coordinator disposition, and the independent frozen corrective QA addendum.
+- Original scan 1 SHA-256 was checked against `c438350eb46d02107ec2be0c1e3baba6ca2f56689d912d7b30e4e0753cde899c`.
+- Frozen corrective plan SHA-256 was checked against `183b7c2dacd4faa81863408eddf6e83c555c0556cc5b10c081c13dddb5d2a701`. No execution is implied by reading that plan.
+
+## Target integration, separate from correction
+
+Local integration commit `690f5aa0d7ba863ba6f2b06c2aa6aebae60ed326` has parents reviewed candidate `69bde637` and signed target `6bcd978b`. Only the opening CHANGELOG additions conflicted. Both independent entries were retained. Source merged automatically.
+
+`verify-integration.py` independently reconstructed the mechanical union from the pinned base and parents, compared it to the merged index before correction, and recorded 370 exact matches in `target-integration-preservation.json`. Shared paths were CHANGELOG.md, apps/api/src/data-dir-lock.ts and docs/11-security-and-distribution.md. Every other incoming #601 and existing #618 source/evidence path matched its supplying parent byte for byte. The #601 fresh post-WMI PID check is retained. Historical #618 QA, review, native evidence and original macOS failure remain immutable.
+
+## Bounded implementation
+
+- F1: Windows tries the same no-replace/no-copy move after every hard-link failure except EEXIST and ENOENT. It does not infer capability from a narrow driver-error list. Sibling-path validation and native flags zero remain. Non-Windows admission stays conservative.
+- F2: C# captures the native error immediately after a false result. `GG_MOVE:OK` is exact success; `GG_MOVE:ERROR:<number>` is failure, including error zero. PowerShell does not fetch last-error metadata later. A moved response must pass exact Buffer readback of the public record before returning a lease. Mismatch, absence or read failure enters the existing guarded, ownership-safe cleanup and reservation policy.
+- F3: non-Windows unavailable-link refusal names the configured path and storage remedy. CHANGELOG, install guide, security doc and ADR state the operational upgrade requirement for both ownership directories, contingent on real filesystem/mount support. No deletion/reset advice or owner-store mutation is introduced.
+- F4: helper execution errors retain both original link and helper objects in an AggregateError cause; native failures retain the link cause and numeric nativeCode; direct and native collisions retain their original cause through the ownership refusal. Cleanup ordering is unchanged.
+
+Supporting tests cover broad admission, refusal exclusions, false/error-zero, closed markers, causal errors, exact/foreign/absent/byte-different public records, directory/database parity with unchanged fixture bytes, transient/persistent verification-read failure, retained reservation, one-attempt cleanup and idempotent release. Controlled moved-record tests establish unit behavior only, not native filesystem support.
+
+## Validation status before venue grant
+
+`git diff --check` passed for target integration and correction draft. Target integration preservation passed 370/370. Installation, formatting/lint/typecheck, tests/coverage, builds, native helpers and integration probes have NOT RUN for this correction yet because the coordinator holds the native/heavy venue. First outputs and any failures must be preserved when the venue is granted. No correction commit exists at this draft checkpoint.
+
+Physical FAT32/exFAT/network qualification remains NOT RUN; the confirmed libuv EISDIR mapping does not prove an actual volume's error behavior. Native macOS remains external. No helper startup/environment hardening, retained-staging wording redesign, deterministic-failure cleanup reclassification, abandoned-debris cleanup or legacy-death heuristic is included.
+
+## Initial non-test command failures
+
+- The checkout initially had no local main branch and lacked the newly signed target object. `git rev-parse main origin/main` and `git show ...6bcd978b` failed before fetch. Fetching origin main succeeded and resolved origin/main to exactly the requested target. No owner checkout was read or changed.
+- A Windows rg invocation with an unexpanded `apps/api/src/owner-record-publication*` argument reported OS error 123. Subsequent exact-file reads were used. This was a search syntax error, not a source or product failure.
+- The initial target merge exited 1 for the CHANGELOG conflict. Its two additions were retained and exact-union preservation passed before local integration commit.
+
+## Granted validation, in progress
+
+The coordinator resumed the author with the shared venue after #606 released it. Node 22.23.4, libuv 1.51.0 and pnpm 12.8.1 were recorded in environment.json. Existing installed dependencies were used; no installation was required.
+
+- First scoped formatting check failed for three TypeScript files; format-first.log preserves it. Prettier corrected those files; format-write.log and format-final.log retain the write and passing check.
+- First focused run passed 222 tests in five files, including owner-record publication, public directory/database publication, lock behavior/failure cleanup and the incoming WMI-exit regression. focused-first.log preserves it.
+- First API typecheck passed; typecheck-first.log retains the output.
+- First full API lint found one unused path variable in the new cause-preservation test. The variable was removed; lint-first.log preserves the failure, and lint-correction.log records passing ESLint over all four changed TypeScript files. No behavior or assertion was removed.
+- Read-only volume metadata records C: and G: as NTFS. This does not qualify physical FAT32/exFAT/network storage.
+
+The coordinator then requested a brief publication window free of native helper/timed fixtures. No native integration or full API coverage was started during that window. These remain pending explicit coordinator release at this checkpoint.
+
+## Final author result
+
+Correction committed locally as `936b4be912a90486c113f2901c0361f24d4879bb`, parent `690f5aa0d7ba863ba6f2b06c2aa6aebae60ed326`. The correction commit changes exactly the eight intended source/test/documentation files. The checkout is clean; no push or main merge was performed. The earlier draft and in-progress sections above are retained as chronology, not current pending work.
+
+After explicit coordinator release of the publication hold:
+
+- `pnpm.cmd test:coverage --filter=@graphgoblin/api --force` passed its first and only execution, rebuilding the API and required packages through the supported pnpm/Turbo graph (eight successful tasks, zero cached). API result: 153 files passed and three skipped; 2,575 tests passed and 42 skipped. Coverage: lines 95.27%, branches 91.26%, functions 91.27%, statements 93.95%. Coverage thresholds/exclusions were not changed. Changed owner-record-publication.ts has 100% lines and 97.14% branches; data-dir-lock.ts has 94.42% lines and 91.12% branches. The full run includes the public state, startup cleanup, read-only preflight, shared database, reset ownership and preserved #601 history/WMI regressions. api-coverage-first.log, api-coverage-first.result.json and api-coverage-summary.json preserve the result.
+- `pnpm.cmd test:owner-publication` passed all three original native groups on its first execution in 42.36 seconds: actual exclusive native move/physical identity/no-replace collision; five-process directory/database contention using normal and forced-fallback publication; and termination before/after publication with proof-based recovery. native-first.log, native-first.result.json and native-events-first.jsonl preserve raw outputs/events. This is actual Windows MoveFileExW/NTFS behavior after injected ENOTSUP link refusal. It does not qualify a physical FAT32/exFAT/network driver or acquire native non-Windows evidence.
+- All 17 files in source-build-binding.json remained byte-identical through coverage and native execution, recorded in source-build-final-verification.json. correction-only.diff records F1-F4 against the integration commit. reviewed-head-to-target-integration.diff records target movement separately.
+- Final git diff whitespace check passed. Post-validation checkout-bound Node/PowerShell process inventory was empty; all script-owned workers were awaited/stopped by the native driver. No helper/browser/service was left running by this task. The coordinator was notified that the native/heavy venue was released.
+
+Independent frozen corrective QA is still required. These author results consume no formal review scan and do not substitute for QA C01-C10, current-head/current-target CI, corrective Claude review scan 2 or final Astra audit scan 3. Original evidence and the original macOS failure remain unchanged. Physical FAT32/exFAT/network and native non-Windows/macOS qualification remain NOT RUN for this author task; the controlled non-Windows unit branch is code behavior only.
