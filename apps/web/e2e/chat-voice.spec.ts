@@ -712,9 +712,16 @@ for (const [audience, who] of [
     await page.keyboard.type(EDITED.slice(DICTATED.length));
     await expect(message).toHaveValue(EDITED);
     expect(chat.traffic).toEqual({ uploads: 0, conversations: 0, turns: 0, transcriptions: 1 });
+    await expect(page.getByRole('button', { name: 'Send message', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    );
     await page.getByRole('button', { name: 'Send message', exact: true }).click();
     await expect(page.locator('[data-chat-reply]')).toContainText(reply);
     await expect(message).toHaveValue('');
+    // The successful Send leaves with the dictated text; focus returns to the message box.
+    await expect(page.getByRole('button', { name: 'Send message', exact: true })).toHaveCount(0);
+    await expect(message).toBeFocused();
     expect(chat.traffic).toMatchObject({ uploads: 0, turns: 1, transcriptions: 1 });
     const harness = await control(request, '/harness/requests', { instanceId: chat.instanceId });
     expect(harness['started']).toHaveLength(1);

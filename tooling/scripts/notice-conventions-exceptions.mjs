@@ -36,7 +36,7 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
     name: 'chat-send-button',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:943feb0826123b2c01f4fe295f8f84a039f693174c648512a1b19ffb9581c9fc',
+    identity: 'v1:bd3afa2ddcde5bfb7160aaf3023f0157a356192d0ed68d0150ecb2fb691bc67f',
     category: 'domain-control',
     purpose:
       'Composer submit button that sends the typed message or the voice draft once, described by the send reason while sending is blocked.',
@@ -54,7 +54,7 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
     name: 'chat-recording-progress',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:7f0c94baadee393bbe67000e2de0316f8bf6944bd36c4af0ab98321073149ac1',
+    identity: 'v1:24815001ef8277929fd59d782d4c170adfa34c7b84317ecffd691ef4b8537165',
     category: 'ongoing-progress',
     purpose:
       'Ongoing capture progress: opening the microphone, the running recording duration and finalizing the recording, shown only while capture is busy.',

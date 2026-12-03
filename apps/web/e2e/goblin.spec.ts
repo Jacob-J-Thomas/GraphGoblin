@@ -456,13 +456,23 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
     .getByRole('button', { name: 'Not now' })
     .click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+  // QA: a freshly paired, empty composer has no Send at all rather than an unexplained disabled one.
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Send message' })).toHaveCount(0);
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
   await expect(page.getByRole('navigation')).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Conversations', exact: true })).toBeVisible();
   await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Actual native turn');
+  await expect(page.getByRole('button', { name: 'Send message' })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
   await page.getByRole('button', { name: 'Send message' }).click();
+  // The successful Send leaves with its text, and focus stays in the message box.
+  await expect(page.getByRole('button', { name: 'Send message' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
   await expect(page.locator('[data-chat-reply]')).toContainText(
     'Peripheral native reply <b>literal text</b>',
   );
@@ -549,6 +559,14 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
   await expect(page.getByRole('button', { name: 'Send message' })).toHaveAttribute(
     'aria-disabled',
     'true',
+  );
+  // A blocked Send exists only for real text, and it names its reason.
+  await expect(page.getByRole('button', { name: 'Send message' })).toHaveAttribute(
+    'aria-describedby',
+    'chat-send-reason',
+  );
+  await expect(page.locator('#chat-send-reason')).toContainText(
+    'You’re offline. Reconnect to send.',
   );
   await page.getByRole('button', { name: 'Send message' }).click({ force: true });
   expect(mutations).toHaveLength(baseline);
@@ -917,10 +935,14 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   await message.fill('Send the long layout reply');
   const sendMessage = page.getByRole('button', { name: 'Send message', exact: true });
   await expect(sendMessage).toHaveAttribute('aria-disabled', 'false');
-  await sendMessage.click();
+  // Keyboard activation: once the successful Send leaves with its text, focus is in the message
+  // box rather than on the page, so a repeated key press cannot act on another control.
+  await sendMessage.press('Enter');
   await expect(page.locator('[data-chat-reply]')).toContainText(
     `Long reply paragraph ${LONG_REPLY_PARAGRAPHS}:`,
   );
+  await expect(sendMessage).toHaveCount(0);
+  await expect(message).toBeFocused();
   await message.fill(draft);
   await expect
     .poll(
