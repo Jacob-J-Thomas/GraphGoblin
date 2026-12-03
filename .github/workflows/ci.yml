@@ -138,6 +138,361 @@ jobs:
           path: ${{ steps.finalize.outputs.paths }}
           if-no-files-found: error
           include-hidden-files: false
+      # The existing sidecar suite exercises the real Windows final-path lookup used by reset.
+      # Run the whole file so its named NTFS cases cannot disappear behind an empty test filter.
+      - name: Windows reset sidecar tests
+        id: windows-reset
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: 'false'
+          GG_RESET_EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          GG_RESET_EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+          GG_RESET_EVIDENCE_DIR: '${{ runner.temp }}\graphgoblin-reset-evidence-${{ github.run_id }}-${{ github.run_attempt }}'
+          TEMP: '${{ runner.temp }}'
+          TMP: '${{ runner.temp }}'
+          TMPDIR: '${{ runner.temp }}'
+          GG_RESET_TEST_TEMP: '${{ runner.temp }}\graphgoblin-reset-temp-${{ github.run_id }}-${{ github.run_attempt }}'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          $stepStartedUtc = [DateTimeOffset]::UtcNow
+          $stepTimer = [Diagnostics.Stopwatch]::StartNew()
+          $evidenceDir = $env:GG_RESET_EVIDENCE_DIR
+          $bootstrapTemp = $env:TEMP
+          $tempDir = $env:GG_RESET_TEST_TEMP
+          $reportPath = Join-Path $evidenceDir 'results.json'
+          $logPath = Join-Path $evidenceDir 'test.log'
+          $receiptPath = Join-Path $evidenceDir 'receipt.json'
+          $testFile = 'apps/api/src/reset/reset-sidecars.test.ts'
+          $testFilter = 'src/reset/reset-sidecars.test.ts'
+          $workflowFile = '.github/workflows/ci.yml'
+          $evidenceErrors = [System.Collections.Generic.List[string]]::new()
+          $commandExitCode = $null
+          $commandException = $null
+          $commandStartedUtc = $null
+          $commandEndedUtc = $null
+          $commandElapsedMs = $null
+          $testWasInvoked = $false
+          $testTempReady = $false
+          $requiredCaseSummary = @()
+          $reportSummary = $null
+
+          if (Test-Path -LiteralPath $evidenceDir) {
+            throw "Evidence directory already exists: $evidenceDir"
+          }
+          New-Item -ItemType Directory -Path $evidenceDir | Out-Null
+
+          $runnerTempFull = $null
+          $bootstrapTempFull = $null
+          $tempFull = $null
+          try {
+            $runnerTempFull = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+            if ([string]::IsNullOrWhiteSpace($bootstrapTemp)) {
+              throw 'The PowerShell bootstrap TEMP is missing.'
+            }
+            $bootstrapTempFull = [IO.Path]::GetFullPath($bootstrapTemp).TrimEnd('\')
+            if ($bootstrapTempFull -ne $runnerTempFull) {
+              $evidenceErrors.Add('PowerShell did not start on runner-owned RUNNER_TEMP.')
+            }
+            if ([string]::IsNullOrWhiteSpace($tempDir)) {
+              throw 'GG_RESET_TEST_TEMP is missing.'
+            }
+            $tempFull = [IO.Path]::GetFullPath($tempDir).TrimEnd('\')
+            $tempDir = $tempFull
+            if (-not $tempFull.StartsWith("$runnerTempFull\", [StringComparison]::OrdinalIgnoreCase)) {
+              $evidenceErrors.Add('The test temp directory is outside RUNNER_TEMP.')
+            }
+          } catch {
+            $evidenceErrors.Add("Could not bind the runner-owned temp paths: $($_.Exception.Message)")
+          }
+          if (($env:TMP -ne $bootstrapTemp) -or ($env:TMPDIR -ne $bootstrapTemp)) {
+            $evidenceErrors.Add('PowerShell bootstrap TEMP, TMP and TMPDIR do not identify the same runner temp directory.')
+          }
+          $tempAlreadyExists = $false
+          if ($tempFull) {
+            try {
+              $tempAlreadyExists = Test-Path -LiteralPath $tempFull
+            } catch {
+              $evidenceErrors.Add("Could not inspect the requested test temp directory: $($_.Exception.Message)")
+            }
+          }
+          if ($tempAlreadyExists) {
+            $evidenceErrors.Add("The requested test temp directory already exists: $tempDir")
+          } elseif (($evidenceErrors.Count -eq 0) -and $tempFull) {
+            try {
+              $escapedTempPath = [System.Management.Automation.WildcardPattern]::Escape($tempFull)
+              New-Item -ItemType Directory -Path $escapedTempPath | Out-Null
+              if (-not (Test-Path -LiteralPath $tempFull -PathType Container)) {
+                throw 'The requested test temp path was not created as a directory.'
+              }
+              $env:TEMP = $tempFull
+              $env:TMP = $tempFull
+              $env:TMPDIR = $tempFull
+              $testTempReady = $true
+            } catch {
+              $evidenceErrors.Add("Could not prepare the requested test temp directory: $($_.Exception.Message)")
+            }
+          }
+
+          $repoRoot = (Resolve-Path '.').Path
+          $headBefore = ((& git rev-parse HEAD) -join '').Trim()
+          $treeBefore = ((& git rev-parse 'HEAD^{tree}') -join '').Trim()
+          $testBlobBefore = ((& git rev-parse "HEAD:$testFile") -join '').Trim()
+          $workflowBlobBefore = ((& git rev-parse "HEAD:$workflowFile") -join '').Trim()
+          $testPath = Join-Path $repoRoot $testFile
+          $workflowPath = Join-Path $repoRoot $workflowFile
+          $testHashBefore = (Get-FileHash -LiteralPath $testPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $workflowHashBefore = (Get-FileHash -LiteralPath $workflowPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $nodeExecutable = $null
+          $pnpmExecutable = $null
+          $nodeVersion = $null
+          $nodeVersionExitCode = $null
+          $pnpmVersion = $null
+          $pnpmVersionExitCode = $null
+          if ($testTempReady) {
+            try {
+              $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
+              $nodeVersion = ((& node.exe --version 2>&1) -join ' ').Trim()
+              $nodeVersionExitCode = $LASTEXITCODE
+            } catch {
+              $evidenceErrors.Add("Could not bind the Node runtime: $($_.Exception.Message)")
+            }
+            try {
+              $pnpmExecutable = (Get-Command pnpm.cmd -ErrorAction Stop).Source
+              $pnpmVersion = ((& pnpm.cmd --version 2>&1) -join ' ').Trim()
+              $pnpmVersionExitCode = $LASTEXITCODE
+            } catch {
+              $evidenceErrors.Add("Could not bind pnpm: $($_.Exception.Message)")
+            }
+            if (($nodeVersionExitCode -ne 0) -or [string]::IsNullOrWhiteSpace($nodeVersion)) {
+              $evidenceErrors.Add('Could not bind the Node runtime version.')
+            }
+            if (($pnpmVersionExitCode -ne 0) -or [string]::IsNullOrWhiteSpace($pnpmVersion)) {
+              $evidenceErrors.Add('Could not bind the pnpm version.')
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($headBefore) -or [string]::IsNullOrWhiteSpace($treeBefore) -or [string]::IsNullOrWhiteSpace($testBlobBefore)) {
+            $evidenceErrors.Add('Could not bind the checked-out commit, tree or reset test blob.')
+          }
+          if ($env:PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN -ne 'false') {
+            $evidenceErrors.Add('The required process-local pnpm dependency-verification setting is missing.')
+          }
+
+          $commandArgs = @(
+            '--filter', '@graphgoblin/api', 'exec', 'vitest', 'run', $testFilter,
+            '--maxWorkers=1', '--reporter=verbose', '--reporter=json', "--outputFile.json=$reportPath"
+          )
+          if ($evidenceErrors.Count -eq 0) {
+            $testWasInvoked = $true
+            $commandExitCode = 127
+            $commandStartedUtc = [DateTimeOffset]::UtcNow
+            $commandTimer = [Diagnostics.Stopwatch]::StartNew()
+            try {
+              $LASTEXITCODE = 0
+              & pnpm.cmd @commandArgs *> $logPath
+              $commandExitCode = [int]$LASTEXITCODE
+            } catch {
+              $commandException = $_.Exception.Message
+            } finally {
+              $commandTimer.Stop()
+              $commandEndedUtc = [DateTimeOffset]::UtcNow
+              $commandElapsedMs = [long]$commandTimer.ElapsedMilliseconds
+            }
+          } else {
+            $commandException = 'Vitest was not invoked because the evidence preflight failed.'
+            $preflightResult = [ordered]@{
+              schemaVersion = 1
+              resultKind = 'preflight-not-run'
+              success = $false
+              testsInvoked = $false
+              evidenceErrors = @($evidenceErrors)
+            }
+            [IO.File]::WriteAllText($reportPath, ($preflightResult | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+            $logText = @(
+              'Vitest was not invoked because the evidence preflight failed.'
+              $evidenceErrors | ForEach-Object { "- $_" }
+            ) -join "`r`n"
+            [IO.File]::WriteAllText($logPath, "$logText`r`n", [Text.UTF8Encoding]::new($false))
+            $reportSummary = [ordered]@{
+              success = $false
+              status = 'not-run'
+              totalTests = 0
+              passedTests = 0
+              failedTests = 0
+              pendingTests = 0
+              testSuites = 0
+              selectedFileCount = 0
+            }
+          }
+          if ($testWasInvoked -and ($commandElapsedMs -gt 150000)) {
+            $evidenceErrors.Add("The Vitest command exceeded its 150000 ms target ($commandElapsedMs ms).")
+          }
+
+          $requiredCases = @(
+            'removes the listed link the native final path names and keeps 00-unrelated (real NTFS)',
+            'removes the listed link the native final path names and keeps zz-unrelated (real NTFS)',
+            'removes a Unicode-aliased sidecar under its listed name and keeps its other link',
+            'refuses, changing nothing, when the native query answers a path in another directory',
+            'refuses, changing nothing, when the native query answers a name the directory does not list',
+            'refuses, changing nothing, when the native query answers EPERM',
+            'refuses, changing nothing, when the native query answers ENOENT after the name was found',
+            'refuses an ambiguity first seen under the locks and releases them (stale locks: false)',
+            'refuses an ambiguity first seen under the locks and releases them (stale locks: true)'
+          )
+          if ($testWasInvoked) {
+            try {
+              if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+                throw 'Vitest did not write its JSON report.'
+              }
+              $vitest = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -Depth 100
+              $selectedFileResults = @($vitest.testResults | Where-Object {
+                [IO.Path]::GetFileName($_.name) -ieq 'reset-sidecars.test.ts'
+              })
+              if ($selectedFileResults.Count -ne 1) {
+                $evidenceErrors.Add("Expected exactly one reset-sidecars.test.ts result; found $($selectedFileResults.Count).")
+              }
+              $assertions = @($selectedFileResults | ForEach-Object { $_.assertionResults })
+              $requiredCaseSummary = @(
+                foreach ($caseName in $requiredCases) {
+                  $caseMatches = @($assertions | Where-Object {
+                    $_.fullName.IndexOf($caseName, [StringComparison]::Ordinal) -ge 0
+                  })
+                  $caseStatus = if ($caseMatches.Count -eq 1) { $caseMatches[0].status } else { 'missing-or-ambiguous' }
+                  [ordered]@{ name = $caseName; matches = $caseMatches.Count; status = $caseStatus }
+                }
+              )
+              foreach ($case in $requiredCaseSummary) {
+                if (($case.matches -ne 1) -or ($case.status -ne 'passed')) {
+                  $evidenceErrors.Add("Required Windows case did not pass exactly once: $($case.name) ($($case.status), matches=$($case.matches)).")
+                }
+              }
+              if (($vitest.success -ne $true) -or ($vitest.numTotalTests -le 0) -or ($vitest.numFailedTests -ne 0)) {
+                $evidenceErrors.Add('Vitest JSON summary is unsuccessful, empty or has failed tests.')
+              }
+              $reportSummary = [ordered]@{
+                success = $vitest.success
+                totalTests = $vitest.numTotalTests
+                passedTests = $vitest.numPassedTests
+                failedTests = $vitest.numFailedTests
+                pendingTests = $vitest.numPendingTests
+                testSuites = $vitest.numTotalTestSuites
+                selectedFileCount = $selectedFileResults.Count
+              }
+            } catch {
+              $evidenceErrors.Add("Could not validate the Vitest JSON report: $($_.Exception.Message)")
+            }
+          }
+
+          $headAfter = ((& git rev-parse HEAD) -join '').Trim()
+          $treeAfter = ((& git rev-parse 'HEAD^{tree}') -join '').Trim()
+          $testHashAfter = (Get-FileHash -LiteralPath $testPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $workflowHashAfter = (Get-FileHash -LiteralPath $workflowPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if (($headAfter -ne $headBefore) -or ($treeAfter -ne $treeBefore) -or ($testHashAfter -ne $testHashBefore)) {
+            $evidenceErrors.Add('The checked-out source changed during the reset test invocation.')
+          }
+
+          if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
+            $evidenceErrors.Add('Vitest did not produce its original test log.')
+          }
+          $reportHash = if (Test-Path -LiteralPath $reportPath -PathType Leaf) {
+            (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          } else { $null }
+          $logHash = if (Test-Path -LiteralPath $logPath -PathType Leaf) {
+            (Get-FileHash -LiteralPath $logPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          } else { $null }
+          $packageManager = (Get-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Raw | ConvertFrom-Json).packageManager
+          $stepTimer.Stop()
+          $stepEndedUtc = [DateTimeOffset]::UtcNow
+          $receipt = [ordered]@{
+            schemaVersion = 1
+            issue = 602
+            outcome = if (($commandExitCode -eq 0) -and ($evidenceErrors.Count -eq 0)) { 'success' } else { 'failure' }
+            command = [ordered]@{ executable = $pnpmExecutable; arguments = $commandArgs; workingDirectory = $repoRoot; invoked = $testWasInvoked }
+            commandExitCode = $commandExitCode
+            commandException = $commandException
+            commandStartedAtUtc = if ($commandStartedUtc) { $commandStartedUtc.ToString('o') } else { $null }
+            commandEndedAtUtc = if ($commandEndedUtc) { $commandEndedUtc.ToString('o') } else { $null }
+            commandElapsedMs = $commandElapsedMs
+            evidenceStepStartedAtUtc = $stepStartedUtc.ToString('o')
+            evidenceStepEndedAtUtc = $stepEndedUtc.ToString('o')
+            evidenceStepElapsedMsBeforeReceiptWrite = [long]$stepTimer.ElapsedMilliseconds
+            checkout = [ordered]@{
+              githubSha = $env:GITHUB_SHA
+              eventHead = $env:GG_RESET_EVENT_HEAD
+              eventBase = $env:GG_RESET_EVENT_BASE
+              checkedOutHeadBefore = $headBefore
+              checkedOutHeadAfter = $headAfter
+              checkedOutTreeBefore = $treeBefore
+              checkedOutTreeAfter = $treeAfter
+              testFile = $testFile
+              testFileGitBlob = $testBlobBefore
+              testFileSha256Before = $testHashBefore
+              testFileSha256After = $testHashAfter
+              workflowFile = $workflowFile
+              workflowFileGitBlob = $workflowBlobBefore
+              workflowFileSha256Before = $workflowHashBefore
+              workflowFileSha256After = $workflowHashAfter
+            }
+            runner = [ordered]@{
+              name = $env:RUNNER_NAME
+              os = $env:RUNNER_OS
+              architecture = $env:RUNNER_ARCH
+              imageOS = $env:ImageOS
+              imageVersion = $env:ImageVersion
+              job = $env:GITHUB_JOB
+              workflow = $env:GITHUB_WORKFLOW
+              ref = $env:GITHUB_REF
+              runId = $env:GITHUB_RUN_ID
+              runAttempt = $env:GITHUB_RUN_ATTEMPT
+              runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            }
+            runtime = [ordered]@{
+              nodeExecutable = $nodeExecutable
+              nodeVersion = $nodeVersion
+              nodeVersionExitCode = $nodeVersionExitCode
+              pnpmExecutable = $pnpmExecutable
+              pnpmVersion = $pnpmVersion
+              pnpmVersionExitCode = $pnpmVersionExitCode
+              packageManager = $packageManager
+              PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN = $env:PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN
+            }
+            temp = [ordered]@{
+              runnerTemp = $env:RUNNER_TEMP
+              bootstrapTemp = $bootstrapTemp
+              testTemp = $tempDir
+              evidenceDirectory = $evidenceDir
+              uploadedFiles = @('results.json', 'test.log', 'receipt.json')
+            }
+            resultKind = if ($testWasInvoked) { 'vitest-json' } else { 'preflight-not-run' }
+            logKind = if ($testWasInvoked) { 'vitest-verbose-output' } else { 'preflight-failure' }
+            results = $reportSummary
+            requiredWindowsCases = $requiredCaseSummary
+            evidenceErrors = @($evidenceErrors)
+            files = [ordered]@{
+              report = [ordered]@{ path = 'results.json'; kind = if ($testWasInvoked) { 'vitest-json' } else { 'preflight-not-run' }; sha256 = $reportHash }
+              originalLog = [ordered]@{ path = 'test.log'; sha256 = $logHash }
+            }
+          }
+          [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
+
+          if (-not $testWasInvoked) { exit 1 }
+          if ($commandExitCode -ne 0) { exit $commandExitCode }
+          if ($evidenceErrors.Count -gt 0) { exit 1 }
+      - name: Upload Windows reset test evidence
+        if: ${{ always() && steps.windows-reset.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-reset-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/graphgoblin-reset-evidence-${{ github.run_id }}-${{ github.run_attempt }}/results.json
+            ${{ runner.temp }}/graphgoblin-reset-evidence-${{ github.run_id }}-${{ github.run_attempt }}/test.log
+            ${{ runner.temp }}/graphgoblin-reset-evidence-${{ github.run_id }}-${{ github.run_attempt }}/receipt.json
+          if-no-files-found: error
+          include-hidden-files: false
+          retention-days: 7
       # Windows venue for the built-entry startup and log refusal cases (#565). Last, after a
       # successful build whatever the native and evidence steps did, so it cannot change their
       # outcomes; its own failure still fails the job.

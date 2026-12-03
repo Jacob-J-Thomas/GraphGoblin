@@ -4,6 +4,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The Windows CI job now runs the reset sidecar test file, including all nine required native
+  final-path, hard-link, case-alias and refusal cases (#602). It records Vitest JSON, the original
+  verbose log and a command/source/runner/timing receipt in an exact-file artifact. The serial
+  step remains capped at three minutes. PowerShell starts on runner-owned `RUNNER_TEMP`; CI
+  validates and creates the separate private test-temp directory before setting process-local
+  `TEMP`, `TMP` and `TMPDIR` for Node and pnpm. A failed temp preflight retains a zero-case refusal
+  receipt and skips both runtime probes. Linux reset acceptance and coverage thresholds are
+  unchanged.
+
 - Store ownership publishes complete, closed records atomically for both directory and database
   leases (#618). Windows can use a bounded exclusive native move when hard links are unavailable;
   unsupported publication on other platforms refuses safely. Failed writes leave only ignored
