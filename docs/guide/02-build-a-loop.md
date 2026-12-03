@@ -1,5 +1,11 @@
 # Build a loop
 
+## Start a loop
+
+When you have no loops of your own, **Loops** suggests starting with your coding agent. Connect it to GraphGoblin with MCP; see [Use MCP with Codex and Claude Code](05-mcp-and-codex-plugin.md). Then ask it to design a loop for your task, for example with the `design-loop` skill. It saves an unpublished draft, which appears on **Loops** for you to review.
+
+You can also start on the page itself. Use **New from template**, create a loop by name, or import an exported loop. If the templates do not load, click **Retry**. Only the template list loads again; the rest of the page stays as it is.
+
 ## Edit the starter graph
 
 1. Open **Loops**, enter a name in **New loop name**, and click **Create**. The editor opens on the starter graph. Click **Edit** to open an existing loop. Each of your loops needs its own name, and names that differ only in letter case or spacing count as the same (see [Loop names](#loop-names)).
