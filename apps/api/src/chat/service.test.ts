@@ -1,10 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHAT_PROTOCOL, LoopDefinitionSchema, type ChatLoopInput } from '@graphgoblin/contracts';
+import {
+  CHAT_PROTOCOL,
+  LoopDefinitionSchema,
+  VOICE_NORMALIZER_COMMAND,
+  type ChatLoopInput,
+  type VoiceRouteInfo,
+  type VoiceTranscription,
+} from '@graphgoblin/contracts';
 import { createSystemChatDefinition, stableHash } from '@graphgoblin/domain';
 import { ChatAdmissionError, EngineRequestError } from '@graphgoblin/engine';
 import { ChatRepositoryError, type ChatStoredTurn } from '@graphgoblin/infrastructure/sqlite';
-import { createTestApp, type TestApp } from '../testing/test-app.js';
+import { createTestApp, voiceProbeSample, type TestApp } from '../testing/test-app.js';
 import type { AuthContext } from '../plugins/auth.js';
 import { ChatService } from './service.js';
 import { ChatError } from './errors.js';
@@ -482,5 +491,442 @@ it('addresses publication recovery to device users through the owner', async () 
     ready: false,
     code: 'VOICE_PUBLISH_REQUIRED',
     message: expect.stringContaining('Ask the owner'),
+  });
+});
+
+describe('off-turn dictation admission and owner dispatch (#623)', () => {
+  const gateway = { ownerId: 'local', audienceKey: 'gateway' };
+  const stranger: AuthContext = {
+    ownerId: 'other-owner',
+    actor: { kind: 'user', id: 'other-owner' },
+    scopes: '*',
+  };
+  /** The local route that VoiceService.route reports as ready after a passing sample test. */
+  const READY_LOCAL: VoiceRouteInfo = {
+    ready: true,
+    route: 'local',
+    cloudFallbackAllowed: false,
+    message: 'Local transcription on the gateway; audio stays here.',
+  };
+  const device = (): AuthContext => {
+    const deviceId = t.container.ports.ids.next();
+    return {
+      ownerId: 'local',
+      actor: { kind: 'system', id: `chat-device:${deviceId}` },
+      scopes: [],
+      deviceId,
+    };
+  };
+  const invalidWav = () => {
+    const wav = Buffer.from(voiceProbeSample());
+    wav.writeUInt32LE(48_000, 24);
+    return wav;
+  };
+  /** Enables owner voice and stages the guided preset as a draft of the gateway chat loop. */
+  async function stageGuidedVoice() {
+    await t.container.voice.update('local', {
+      expectedRevision: 0,
+      enabled: true,
+      mode: 'local',
+      cloudFallbackAllowed: false,
+    });
+    const current = await service.published(auth);
+    const preview = await t.container.voice.preview(
+      'local',
+      current.loop.id,
+      stableHash(current.version.definition),
+      1,
+    );
+    const normalizer = preview.definition.nodes.find((node) => node.id === 'chat-normalize');
+    expect(normalizer?.kind === 'script' ? normalizer.config.command : undefined).toBe(
+      VOICE_NORMALIZER_COMMAND,
+    );
+    await t.container.repos.loops.saveDraft(current.loop.id, preview.definition);
+    return {
+      loopId: current.loop.id,
+      text: current.version.definition,
+      voice: preview.definition,
+    };
+  }
+  async function publishGuidedVoice() {
+    const staged = await stageGuidedVoice();
+    await t.container.repos.loops.publish(staged.loopId, staged.voice);
+    return staged;
+  }
+  /** Admission, as 'admitted' or its 409 refusal code, must agree with session.voice.ready. */
+  async function expectAdmission(who: AuthContext, expected: string) {
+    const outcome = await service.assertDictationReady(who).then(
+      () => 'admitted',
+      (error: unknown) =>
+        error instanceof ChatError && error.status === 409 ? error.code : error,
+    );
+    expect(outcome).toBe(expected);
+    expect((await service.session(who)).voice?.ready === true).toBe(expected === 'admitted');
+  }
+
+  it('admits only the currently published guided preset, never its draft or a later text-only version', async () => {
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    // A ready owner route admits nothing by itself: the standard text loop has no normalizer.
+    await expect(service.assertDictationReady(auth)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      status: 409,
+      message: 'configure chat-normalize in the published system loop to enable audio',
+    });
+    expect((await service.session(auth)).voice).toBeUndefined();
+    const staged = await stageGuidedVoice();
+    await expectAdmission(auth, 'CHAT_AUDIO_UNAVAILABLE');
+    await t.container.repos.loops.publish(staged.loopId, staged.voice);
+    await expectAdmission(auth, 'admitted');
+    expect((await service.session(auth)).voice).toMatchObject({ ready: true, route: 'local' });
+    await t.container.repos.loops.saveDraft(staged.loopId, staged.text);
+    await t.container.repos.loops.publish(staged.loopId, staged.text);
+    await expectAdmission(auth, 'CHAT_AUDIO_UNAVAILABLE');
+  });
+
+  it('refuses a published preset whose owner route is not ready or whose voice settings changed', async () => {
+    await publishGuidedVoice();
+    // The actual owner route is enabled without a qualified local or cloud connection.
+    await expect(service.assertDictationReady(auth)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      status: 409,
+      message: expect.stringContaining('connection test'),
+    });
+    expect((await service.readiness(auth)).readiness.audio).toMatchObject({
+      ready: false,
+      code: 'VOICE_NOT_READY',
+    });
+    expect((await service.session(auth)).voice?.ready).toBe(false);
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    await expectAdmission(auth, 'admitted');
+    // Settings saved after publication are not the settings this chat loop carries.
+    await t.container.voice.update('local', {
+      expectedRevision: 1,
+      enabled: true,
+      mode: 'auto',
+      cloudFallbackAllowed: false,
+    });
+    await expectAdmission(auth, 'CHAT_AUDIO_UNAVAILABLE');
+    expect((await service.readiness(auth)).readiness.audio).toMatchObject({
+      ready: false,
+      code: 'VOICE_PUBLISH_REQUIRED',
+    });
+  });
+
+  it('refuses dictation, as it refuses voice messages, while the published chat loop is not ready', async () => {
+    await publishGuidedVoice();
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    await expectAdmission(auth, 'admitted');
+    t.harness.preflightResult = {
+      state: 'cli-missing',
+      ok: false,
+      authenticated: false,
+      problems: [],
+    };
+    await expectAdmission(auth, 'CHAT_AUDIO_UNAVAILABLE');
+    expect((await service.readiness(auth)).readiness.audio).toMatchObject({
+      ready: false,
+      code: 'CHAT_NOT_READY',
+    });
+  });
+
+  it('refuses dictation for a custom normalizer that still accepts voice messages', async () => {
+    const { loopId, voice } = await stageGuidedVoice();
+    const custom = structuredClone(voice);
+    const normalizer = custom.nodes.find((node) => node.id === 'chat-normalize');
+    if (normalizer?.kind !== 'script')
+      throw new Error('the guided preset stages a script normalizer');
+    normalizer.config.command = 'authored-normalizer';
+    await t.container.repos.loops.saveDraft(loopId, custom);
+    await t.container.repos.loops.publish(loopId, custom);
+    // The configured owner route is ready, but a custom normalizer has no off-turn equivalent.
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    const state = await service.readiness(auth);
+    expect(state.readiness.audio).toMatchObject({
+      ready: true,
+      message: expect.stringContaining('custom loop'),
+    });
+    expect(state.voice).toBeUndefined();
+    await expect(service.assertDictationReady(auth)).rejects.toMatchObject({
+      code: 'CHAT_DICTATION_UNAVAILABLE',
+      status: 409,
+      message: expect.stringContaining('Send a voice message or text instead'),
+    });
+    expect((await service.session(auth)).voice).toBeUndefined();
+  });
+
+  it('refuses the built-in normalizer with authored arguments wherever voice readiness is read, then admits it without them', async () => {
+    const { loopId, voice } = await stageGuidedVoice();
+    const withArguments = structuredClone(voice);
+    const normalizer = withArguments.nodes.find((node) => node.id === 'chat-normalize');
+    if (normalizer?.kind !== 'script')
+      throw new Error('the guided preset stages a script normalizer');
+    expect(normalizer.config.args).toEqual([]);
+    normalizer.config.args = ['--private-argument'];
+    await t.container.repos.loops.saveDraft(loopId, withArguments);
+    await t.container.repos.loops.publish(loopId, withArguments);
+    // Earlier refusals keep their precedence: the actual owner route is not qualified yet.
+    expect((await service.readiness(auth)).readiness.audio).toMatchObject({
+      ready: false,
+      code: 'VOICE_NOT_READY',
+    });
+    // With the qualified route substituted, only the published helper itself can refuse.
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    const draft: VoiceTranscription = { text: 'Draft to edit before Send', route: 'local' };
+    const transcribe = vi.spyOn(t.container.voice, 'transcribe').mockResolvedValue(draft);
+    const signal = new AbortController().signal;
+    // The HTTP route admits before it dispatches (C1/B2); its source is outside this suite.
+    const admitThenDispatch = async (who: AuthContext) => {
+      await service.assertDictationReady(who);
+      return service.transcribe(who, voiceProbeSample(), signal);
+    };
+    const state = await service.readiness(auth);
+    expect(state.readiness.audio).toMatchObject({
+      ready: false,
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      message: expect.stringContaining('takes no arguments'),
+    });
+    expect(state.voice).toMatchObject({
+      ready: false,
+      route: 'local',
+      message: state.readiness.audio.message,
+    });
+    await expectAdmission(auth, 'CHAT_AUDIO_UNAVAILABLE');
+    await expect(admitThenDispatch(auth)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      status: 409,
+      message: state.readiness.audio.message,
+    });
+    expect(JSON.stringify(await service.session(auth))).not.toContain('--private-argument');
+    // A paired device is refused through the same published loop with owner-directed wording.
+    const published = await service.published(auth);
+    const pairedBinding = vi.spyOn(service, 'published').mockResolvedValue(published);
+    const paired = device();
+    await expectAdmission(paired, 'CHAT_AUDIO_UNAVAILABLE');
+    const session = await service.session(paired);
+    expect(session.readiness.audio).toMatchObject({
+      ready: false,
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      message: expect.stringContaining('Ask the owner'),
+    });
+    expect(session.voice).toMatchObject({
+      ready: false,
+      message: session.readiness.audio.message,
+    });
+    expect(JSON.stringify(session)).not.toContain('--private-argument');
+    await expect(admitThenDispatch(paired)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      status: 409,
+    });
+    expect(transcribe).not.toHaveBeenCalled();
+    pairedBinding.mockRestore();
+    // Republishing the preset without arguments restores admission and its one dispatch.
+    await t.container.repos.loops.saveDraft(loopId, voice);
+    await t.container.repos.loops.publish(loopId, voice);
+    await expectAdmission(auth, 'admitted');
+    await expect(admitThenDispatch(auth)).resolves.toBe(draft);
+    expect(transcribe.mock.calls.map(([owner]) => owner)).toEqual(['local']);
+  });
+
+  it('anchors the refusal in the actual voice-message helper: the built-in normalizer runs only without arguments', async () => {
+    const { loopId, voice } = await publishGuidedVoice();
+    const sendText = async (text: string) => {
+      const conversation = await freshConversation();
+      const requestId = randomUUID();
+      await service.send(auth, conversation.id, { requestId, input: { kind: 'text', text } });
+      await t.idle();
+      const stored = (await t.container.repos.chat.findRequest(
+        gateway,
+        conversation.id,
+        requestId,
+      ))!;
+      return {
+        run: await t.container.repos.runs.get(stored.runId),
+        turn: await service.project(stored),
+      };
+    };
+    // Empty arguments: VoiceService.normalize hands this text turn on to the reply.
+    t.harness.script([{ finalText: 'Preset reply' }]);
+    const accepted = await sendText('Through the guided preset');
+    expect(accepted.run?.status).toBe('succeeded');
+    expect(accepted.turn.response?.reply).toBe('Preset reply');
+    const withArguments = structuredClone(voice);
+    const normalizer = withArguments.nodes.find((node) => node.id === 'chat-normalize');
+    if (normalizer?.kind !== 'script')
+      throw new Error('the guided preset stages a script normalizer');
+    normalizer.config.args = ['--private-argument'];
+    await t.container.repos.loops.saveDraft(loopId, withArguments);
+    await t.container.repos.loops.publish(loopId, withArguments);
+    // Authored arguments: the same helper refuses every turn, text included, before model work.
+    const started = t.harness.started.length;
+    const refused = await sendText('Through authored arguments');
+    expect(refused.run).toMatchObject({
+      status: 'failed',
+      failure: {
+        code: 'SCRIPT_EXIT_CODE',
+        nodeId: 'chat-normalize',
+        details: { stderr: 'VOICE_HELPER_INVALID' },
+      },
+    });
+    expect(refused.turn.error?.code).toBe('SCRIPT_EXIT_CODE');
+    expect(JSON.stringify(refused.turn)).not.toContain('--private-argument');
+    expect(t.harness.started.length).toBe(started);
+  });
+
+  it('binds admission to the requesting audience and owner rather than the ready gateway preset', async () => {
+    await publishGuidedVoice();
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    await expectAdmission(auth, 'admitted');
+    // A device audience without its own published binding is not admitted by the gateway binding.
+    const unpaired = device();
+    expect((await service.readiness(unpaired)).readiness.audio).toMatchObject({
+      ready: false,
+      code: 'CHAT_NOT_READY',
+    });
+    await expectAdmission(unpaired, 'CHAT_AUDIO_UNAVAILABLE');
+    // Another owner has no binding here, and a corrupt binding never lends it this owner's loop.
+    await expectAdmission(stranger, 'CHAT_AUDIO_UNAVAILABLE');
+    const binding = await t.container.repos.chat.getBinding(gateway);
+    vi.spyOn(t.container.repos.chat, 'getBinding').mockResolvedValue(binding);
+    await expect(service.published(stranger)).rejects.toMatchObject({ code: 'CHAT_NOT_READY' });
+    await expectAdmission(stranger, 'CHAT_AUDIO_UNAVAILABLE');
+    await expectAdmission(auth, 'admitted');
+  });
+
+  it('admits a device through its own published guided preset with owner-directed refusals', async () => {
+    await publishGuidedVoice();
+    // Pairing is outside this fixture: the device binding is substituted by this published preset.
+    const published = await service.published(auth);
+    vi.spyOn(service, 'published').mockResolvedValue(published);
+    const paired = device();
+    await expect(service.assertDictationReady(paired)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      status: 409,
+      message: expect.stringContaining('Ask the owner'),
+    });
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    await expectAdmission(paired, 'admitted');
+    expect((await service.session(paired)).voice).toMatchObject({ ready: true, route: 'local' });
+  });
+
+  it('dispatches to the configured voice service as the caller owner with the exact bytes, signal and outcome', async () => {
+    // No admission or credential check is repeated here; the HTTP route owns both (C1/B2).
+    const result: VoiceTranscription = { text: 'Editable before Send', route: 'local' };
+    const transcribe = vi.spyOn(t.container.voice, 'transcribe').mockResolvedValue(result);
+    const audio = voiceProbeSample();
+    const controller = new AbortController();
+    await expect(service.transcribe(auth, audio, controller.signal)).resolves.toBe(result);
+    // A device or API key dispatches as its owner; neither the device nor the actor names a route.
+    await service.transcribe({ ...device(), ownerId: 'owner-b' }, audio, controller.signal);
+    await service.transcribe(
+      { ownerId: 'owner-c', actor: { kind: 'api-key', id: 'key-c' }, scopes: ['chat:write'] },
+      audio,
+      controller.signal,
+    );
+    expect(transcribe.mock.calls.map(([owner]) => owner)).toEqual(['local', 'owner-b', 'owner-c']);
+    for (const [, bytes, signal] of transcribe.mock.calls) {
+      expect(bytes).toBe(audio);
+      expect(signal).toBe(controller.signal);
+    }
+    const refusal = new ChatError(
+      'VOICE_SECRET_MISSING',
+      409,
+      'Voice transcription is not ready on this gateway.',
+    );
+    transcribe.mockRejectedValueOnce(refusal);
+    await expect(service.transcribe(auth, audio, controller.signal)).rejects.toBe(refusal);
+    // Caller cancellation reaches a dispatch that is already waiting on its provider.
+    const cancelled = new ChatError(
+      'VOICE_TRANSCRIPTION_CANCELLED',
+      499,
+      'Transcription was cancelled.',
+    );
+    transcribe.mockImplementationOnce(
+      (_owner, _audio, signal) =>
+        new Promise<VoiceTranscription>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(cancelled), { once: true });
+        }),
+    );
+    const pending = service.transcribe(auth, audio, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toBe(cancelled);
+  });
+
+  it('stores no conversation, turn, run or model work around refused or completed dictation', async () => {
+    const stored = await admitted();
+    const snapshot = async () => ({
+      conversations: await t.container.repos.chat.listConversations(gateway, {}),
+      turns: (await t.container.repos.chat.listTurns(gateway, stored.conversationId, {})).map(
+        (turn) => turn.id,
+      ),
+      runs: (await t.container.repos.runs.list({})).map((run) => run.id),
+      started: t.harness.started.length,
+    });
+    const before = await snapshot();
+    expect(before.turns).toEqual([stored.id]);
+    expect(before.runs).toEqual([stored.runId]);
+    const live = new AbortController().signal;
+    // The actual configured voice service refuses: owner voice is off, so no route is ready.
+    await expect(service.transcribe(auth, voiceProbeSample(), live)).rejects.toMatchObject({
+      code: 'VOICE_NOT_READY',
+      status: 409,
+    });
+    await expect(service.transcribe(auth, invalidWav(), live)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_INVALID_WAV',
+      status: 400,
+    });
+    const left = new AbortController();
+    left.abort();
+    await expect(service.transcribe(auth, voiceProbeSample(), left.signal)).rejects.toMatchObject({
+      code: 'VOICE_TRANSCRIPTION_CANCELLED',
+      status: 499,
+    });
+    // A completed transcript is returned to its caller only.
+    const draft: VoiceTranscription = { text: 'Draft to edit before Send', route: 'local' };
+    vi.spyOn(t.container.voice, 'transcribe').mockResolvedValue(draft);
+    expect(await service.transcribe(auth, voiceProbeSample(), live)).toBe(draft);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('holds one configured dispatch per owner and cancels before dispatch when its caller leaves', async () => {
+    let release!: (route: VoiceRouteInfo) => void;
+    const pinning = new Promise<VoiceRouteInfo>((resolve) => {
+      release = resolve;
+    });
+    const unset: VoiceRouteInfo = {
+      ready: false,
+      cloudFallbackAllowed: false,
+      message: 'Set up voice in gateway settings.',
+    };
+    const route = vi
+      .spyOn(t.container.voice, 'route')
+      .mockImplementation((ownerId) => (ownerId === 'local' ? pinning : Promise.resolve(unset)));
+    const caller = new AbortController();
+    const first = service.transcribe(auth, voiceProbeSample(), caller.signal);
+    const live = new AbortController().signal;
+    await expect(service.transcribe(auth, voiceProbeSample(), live)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_BUSY',
+      status: 429,
+    });
+    // Another owner is neither blocked by nor routed through this owner's dispatch.
+    await expect(service.transcribe(stranger, voiceProbeSample(), live)).rejects.toMatchObject({
+      code: 'VOICE_NOT_READY',
+      status: 409,
+    });
+    // The caller leaves while the route is pinned. A dispatch would instead have created the
+    // private dictation directory and reported this owner's missing local configuration.
+    caller.abort();
+    release(READY_LOCAL);
+    await expect(first).rejects.toMatchObject({
+      code: 'VOICE_TRANSCRIPTION_CANCELLED',
+      status: 499,
+    });
+    expect(existsSync(join(t.dataDir, 'voice', 'transcriptions'))).toBe(false);
+    const routed = route.mock.calls.map(([ownerId]) => ownerId);
+    expect(routed.toSorted()).toEqual(['local', 'other-owner']);
+    // The settled dispatch releases this owner: its next recording is judged on its own bytes.
+    await expect(service.transcribe(auth, invalidWav(), live)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_INVALID_WAV',
+      status: 400,
+    });
   });
 });

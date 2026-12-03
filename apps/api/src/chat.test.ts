@@ -1,19 +1,25 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CHAT_MAX_AUDIO_BYTES,
   CHAT_PROTOCOL,
   LoopDefinitionSchema,
+  VOICE_NORMALIZER_COMMAND,
   type ChatConversation,
   type ChatDevice,
   type ChatPairingCreated,
   type ChatSession,
   type ChatTurn,
+  type VoiceRouteInfo,
+  type VoiceTranscription,
 } from '@graphgoblin/contracts';
 import { createSystemChatDefinition, enableChatAudio, readinessFailure } from '@graphgoblin/domain';
 import { createTestApp, type TestApp } from './testing/test-app.js';
 import { pairingBaseUrl } from './routes/chat.js';
 import { normalizeChatMediaType } from './chat/media.js';
+import { ChatError } from './chat/errors.js';
 import { ChatAudioStoreError } from '@graphgoblin/infrastructure/fs';
 
 let t: TestApp;
@@ -35,8 +41,8 @@ function uploadAudio(payload: Buffer, contentType: string) {
     payload,
   });
 }
-function canonicalWav(): Buffer {
-  const bytes = Buffer.alloc(46);
+function canonicalWav(dataBytes = 2): Buffer {
+  const bytes = Buffer.alloc(44 + dataBytes);
   bytes.write('RIFF', 0);
   bytes.writeUInt32LE(bytes.length - 8, 4);
   bytes.write('WAVEfmt ', 8);
@@ -48,7 +54,7 @@ function canonicalWav(): Buffer {
   bytes.writeUInt16LE(2, 32);
   bytes.writeUInt16LE(16, 34);
   bytes.write('data', 36);
-  bytes.writeUInt32LE(2, 40);
+  bytes.writeUInt32LE(dataBytes, 40);
   bytes.writeInt16LE(1024, 44);
   return bytes;
 }
@@ -131,6 +137,479 @@ async function audioDefinition(invalid = false) {
   expect(published.statusCode, published.body).toBe(200);
   return id;
 }
+
+const READY_LOCAL: VoiceRouteInfo = {
+  ready: true,
+  route: 'local',
+  cloudFallbackAllowed: false,
+  message: 'Local transcription on the gateway; audio stays here.',
+};
+function transcribeAudio(payload: Buffer, contentType = 'audio/wav', token?: string) {
+  return t.app.inject({
+    method: 'POST',
+    url: '/chat/audio/transcribe',
+    headers: { 'content-type': contentType, ...(token ? headers(token) : {}) },
+    payload,
+  });
+}
+async function deviceLoop(deviceId: string) {
+  const binding = await t.container.repos.chat.getBinding({
+    ownerId: 'local',
+    audienceKey: `device:${deviceId}`,
+  });
+  expect(binding).toBeDefined();
+  return binding!.loopId;
+}
+/** Publishes the guided voice preset pinned to the live owner config unless one is given. */
+async function voiceDefinition(
+  options: { loopId?: string; owner?: string; config?: string } = {},
+) {
+  const id = options.loopId ?? (await gateway());
+  const auth = options.owner ? headers(options.owner) : {};
+  const config = options.config ?? JSON.stringify(await t.container.voice.config('local'));
+  const name = (await t.container.repos.loops.getLoop(id))!.name;
+  const def = enableChatAudio(createSystemChatDefinition({ name, harness: 'codex' }), {
+    id: 'chat-normalize',
+    kind: 'script',
+    label: 'Normalize voice',
+    ui: { x: 160, y: 0 },
+    config: {
+      command: VOICE_NORMALIZER_COMMAND,
+      args: [],
+      cwd: 'workspace',
+      stdin: 'thread',
+      stdout: 'last-output',
+      env: { GG_VOICE_CONFIG: config },
+      timeoutSeconds: 125,
+    },
+  });
+  const saved = await t.app.inject({
+    method: 'PUT',
+    url: `/loops/${id}/draft`,
+    headers: auth,
+    payload: { definition: LoopDefinitionSchema.parse(def) },
+  });
+  expect(saved.statusCode, saved.body).toBe(200);
+  const published = await t.app.inject({
+    method: 'POST',
+    url: `/loops/${id}/publish`,
+    headers: auth,
+  });
+  expect(published.statusCode, published.body).toBe(200);
+  return id;
+}
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+function draftFiles() {
+  return readdir(`${t.dataDir}/voice/transcriptions`).catch((): string[] => []);
+}
+/** A real loopback request whose body and early close the test controls; inject cannot. */
+async function openTranscription(length: number, token?: string) {
+  const base = await t.app.listen({ host: '127.0.0.1', port: 0 });
+  const request = httpRequest(new URL('/chat/audio/transcribe', base), {
+    method: 'POST',
+    agent: false,
+    headers: {
+      'content-type': 'audio/wav',
+      'content-length': length,
+      ...(token ? headers(token) : {}),
+    },
+  });
+  const done = new Promise<{ status: number; body: string }>((resolve, reject) => {
+    request.once('error', reject);
+    request.once('response', (incoming) => {
+      let body = '';
+      incoming.setEncoding('utf8');
+      incoming.on('data', (chunk: string) => {
+        body += chunk;
+      });
+      incoming.once('end', () => resolve({ status: incoming.statusCode ?? 0, body }));
+    });
+  });
+  return { request, done };
+}
+/**
+ * Starts one real dictation upload and applies `change` once admission has authenticated it and
+ * read its published loop, while the body is still incomplete. Returns the completed response.
+ */
+async function changedDuringUpload(change: () => Promise<unknown>, token?: string) {
+  const admitted = deferred();
+  vi.spyOn(t.container.voice, 'route').mockImplementation(() => {
+    admitted.resolve();
+    return Promise.resolve(READY_LOCAL);
+  });
+  const wav = canonicalWav();
+  const open = await openTranscription(wav.length, token);
+  open.request.write(wav.subarray(0, 20));
+  await admitted.promise;
+  await change();
+  open.request.end(wav.subarray(20));
+  return open.done;
+}
+
+describe('off-turn dictation transcription route', () => {
+  it('returns the configured transcript as editable text and persists no turn, run or upload', async () => {
+    t = await createTestApp();
+    await voiceDefinition();
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    const session = (await t.app.inject('/chat/session')).json<ChatSession>();
+    expect(session.voice).toMatchObject({ ready: true, route: 'local' });
+    const text = '  Dictated draft, kept exactly for editing. ';
+    const transcribe = vi
+      .spyOn(t.container.voice, 'transcribe')
+      .mockResolvedValue({ text, route: 'local' });
+    const persistence = [
+      vi.spyOn(t.container.repos.chat, 'createConversation'),
+      vi.spyOn(t.container.repos.chat, 'beginUpload'),
+      vi.spyOn(t.container.repos.chat, 'reserveAudio'),
+      vi.spyOn(t.container.manager, 'startRun'),
+    ];
+    const wav = canonicalWav();
+    const result = await transcribeAudio(wav);
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json()).toEqual({ text, route: 'local' });
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    const [ownerId, audio, signal] = transcribe.mock.calls[0]!;
+    expect(ownerId).toBe('local');
+    expect(Buffer.from(audio)).toEqual(wav);
+    expect(signal.aborted).toBe(false);
+    for (const type of ['audio/x-wav', 'audio/wav;codecs=pcm'])
+      expect((await transcribeAudio(wav, type)).statusCode, type).toBe(200);
+    const cloud = { text: 'Cloud draft', route: 'cloud', cloudProvider: 'OpenAI' } as const;
+    transcribe.mockResolvedValueOnce(cloud);
+    expect((await transcribeAudio(wav)).json()).toEqual(cloud);
+    for (const spy of persistence) expect(spy).not.toHaveBeenCalled();
+    expect(t.harness.started).toHaveLength(0);
+    expect(await t.container.repos.runs.list({})).toHaveLength(0);
+    expect((await t.app.inject('/chat/conversations')).json().items).toHaveLength(0);
+    const stored = await readdir(`${t.dataDir}/chat-audio`).catch((): string[] => []);
+    expect(stored.filter((name) => name.endsWith('.audio'))).toHaveLength(0);
+  });
+  it('admits dictation only where this audience can already send guided voice messages', async () => {
+    t = await createTestApp();
+    const transcribe = vi.spyOn(t.container.voice, 'transcribe');
+    const voice = async () => (await t.app.inject('/chat/session')).json<ChatSession>().voice;
+    const refused = async (code: string, detail?: string) => {
+      const result = await transcribeAudio(canonicalWav());
+      expect(result.statusCode, result.body).toBe(409);
+      expect(result.json()).toMatchObject({ code, ...(detail ? { detail } : {}) });
+      expect(result.headers['cache-control']).toBe('no-store');
+    };
+    await refused(
+      'CHAT_AUDIO_UNAVAILABLE',
+      'configure chat-normalize in the published system loop to enable audio',
+    );
+    expect(await voice()).toBeUndefined();
+    // A custom normalizer keeps voice messages but has no off-turn transcription.
+    await audioDefinition();
+    await refused('CHAT_DICTATION_UNAVAILABLE');
+    expect(await voice()).toBeUndefined();
+    const live = await t.container.voice.config('local');
+    await voiceDefinition({ config: JSON.stringify({ ...live, revision: live.revision + 7 }) });
+    await refused(
+      'CHAT_AUDIO_UNAVAILABLE',
+      'Review and publish voice settings for this chat loop.',
+    );
+    await voiceDefinition();
+    await refused('CHAT_AUDIO_UNAVAILABLE', 'Set up voice in gateway settings.');
+    expect(await voice()).toMatchObject({ ready: false });
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    t.harness.preflightResult = readinessFailure('codex', 'auth');
+    await refused('CHAT_AUDIO_UNAVAILABLE');
+    expect(await voice()).toMatchObject({ ready: false });
+    expect(transcribe).not.toHaveBeenCalled();
+    t.harness.preflightResult = { state: 'ready', ok: true, authenticated: true, problems: [] };
+    transcribe.mockResolvedValue({ text: 'Ready again', route: 'local' });
+    expect((await transcribeAudio(canonicalWav())).json()).toEqual({
+      text: 'Ready again',
+      route: 'local',
+    });
+  });
+  it('refuses unsupported or oversized input before admission and keeps a separate dictation budget', async () => {
+    t = await createTestApp();
+    await voiceDefinition();
+    const route = vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    const transcribe = vi.spyOn(t.container.voice, 'transcribe');
+    for (const type of ['audio/webm', 'application/octet-stream', 'audio/wav;codecs=evil']) {
+      const result = await transcribeAudio(canonicalWav(), type);
+      expect(result.statusCode, type).toBe(415);
+      expect(result.json().code).toBe('CHAT_MEDIA_UNSUPPORTED');
+    }
+    const oversized = await transcribeAudio(Buffer.alloc(CHAT_MAX_AUDIO_BYTES + 1));
+    expect(oversized.statusCode).toBe(413);
+    expect(oversized.json().code).toBe('CHAT_AUDIO_TOO_LARGE');
+    expect(route).not.toHaveBeenCalled();
+    const empty = await transcribeAudio(Buffer.alloc(0));
+    expect(empty.statusCode, empty.body).toBe(400);
+    expect(empty.json().code).toBe('CHAT_AUDIO_EMPTY');
+    expect(transcribe).not.toHaveBeenCalled();
+    const resampled = canonicalWav();
+    resampled.writeUInt32LE(48_000, 24);
+    // The configured-transcription service validates, then finds no dispatchable runtime.
+    for (const [payload, status, code] of [
+      [resampled, 400, 'CHAT_AUDIO_INVALID_WAV'],
+      [canonicalWav(121 * 32_000), 413, 'CHAT_AUDIO_TOO_LONG'],
+      [canonicalWav(), 409, 'VOICE_NOT_READY'],
+    ] as const) {
+      const result = await transcribeAudio(payload);
+      expect(result.statusCode, result.body).toBe(status);
+      expect(result.json().code).toBe(code);
+    }
+    expect(await draftFiles()).toEqual([]);
+    transcribe.mockResolvedValue({ text: 'Within budget', route: 'local' });
+    for (let i = 0; i < 2; i++)
+      expect((await transcribeAudio(canonicalWav())).statusCode).toBe(200);
+    const limited = await transcribeAudio(canonicalWav());
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().code).toBe('RATE_LIMITED');
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect(limited.headers['cache-control']).toBe('no-store');
+    expect(transcribe).toHaveBeenCalledTimes(5);
+    // Voice messages keep their own upload budget.
+    expect((await uploadAudio(canonicalWav(), 'audio/wav')).statusCode).toBe(201);
+  });
+  it('forwards bounded service failures without private detail and admits one at a time', async () => {
+    t = await createTestApp();
+    await voiceDefinition();
+    const voice = t.container.voice;
+    const original = voice.transcribe.bind(voice);
+    let hold: { reached: () => void; release: Promise<void> } | undefined;
+    vi.spyOn(voice, 'route').mockImplementation(async () => {
+      const pending = hold;
+      hold = undefined;
+      if (pending) {
+        pending.reached();
+        await pending.release;
+      }
+      return READY_LOCAL;
+    });
+    const failed = 'The configured transcription could not complete this recording.';
+    const transcribe = vi
+      .spyOn(voice, 'transcribe')
+      .mockRejectedValueOnce(
+        new ChatError('VOICE_TRANSCRIPTION_CANCELLED', 499, 'Transcription was cancelled.'),
+      )
+      .mockRejectedValueOnce(new ChatError('VOICE_CLOUD_FAILED', 502, failed))
+      .mockRejectedValueOnce(new Error('PRIVATE_PROVIDER_OUTPUT /private/dictation.wav'));
+    const log = vi.spyOn(t.app.log, 'error');
+    for (const [status, code, detail] of [
+      [499, 'VOICE_TRANSCRIPTION_CANCELLED', 'Transcription was cancelled.'],
+      [502, 'VOICE_CLOUD_FAILED', failed],
+      [500, 'INTERNAL_ERROR', 'something went wrong on the server'],
+    ] as const) {
+      const result = await transcribeAudio(canonicalWav());
+      expect(result.statusCode, result.body).toBe(status);
+      expect(result.json()).toMatchObject({ status, code, detail });
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(result.body).not.toMatch(/PRIVATE_PROVIDER_OUTPUT|dictation\.wav/);
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain('PRIVATE_PROVIDER_OUTPUT');
+    const reached = deferred();
+    const release = deferred();
+    transcribe.mockImplementationOnce((ownerId, audio, signal) => {
+      hold = { reached: () => reached.resolve(), release: release.promise };
+      return original(ownerId, audio, signal);
+    });
+    const first = transcribeAudio(canonicalWav());
+    await reached.promise;
+    const busy = await transcribeAudio(canonicalWav());
+    expect(busy.statusCode, busy.body).toBe(429);
+    expect(busy.json().code).toBe('CHAT_AUDIO_BUSY');
+    release.resolve();
+    const settled = await first;
+    expect(settled.statusCode, settled.body).toBe(409);
+    expect(settled.json().code).toBe('VOICE_NOT_READY');
+    expect(transcribe).toHaveBeenCalledTimes(5);
+    expect(await draftFiles()).toEqual([]);
+  });
+  it('admits owner keys and paired devices per audience, with separate budgets and revocation', async () => {
+    t = await createTestApp({
+      requireApiKey: true,
+      env: { GG_PUBLIC_URL: 'https://goblin.example' },
+    });
+    const owner = await t.container.repos.apiKeys.create('local', 'owner', ['*']);
+    expect((await transcribeAudio(canonicalWav())).statusCode).toBe(401);
+    for (const scope of ['chat:read', 'loops:write']) {
+      const key = await t.container.repos.apiKeys.create('local', scope, [scope]);
+      const denied = await transcribeAudio(canonicalWav(), 'audio/wav', key.token);
+      expect(denied.statusCode, scope).toBe(403);
+      expect(denied.json().code).toBe('FORBIDDEN');
+    }
+    const kitchen = await pair(owner.token, 'Kitchen');
+    const desk = await pair(owner.token, 'Desk');
+    await voiceDefinition({
+      loopId: await deviceLoop(kitchen.device.deviceId),
+      owner: owner.token,
+    });
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    const transcribe = vi
+      .spyOn(t.container.voice, 'transcribe')
+      .mockResolvedValue({ text: 'Kitchen draft', route: 'local' });
+    const session = async (token: string) =>
+      (await t.app.inject({ url: '/chat/session', headers: headers(token) })).json<ChatSession>();
+    expect((await session(kitchen.token)).voice).toMatchObject({ ready: true, route: 'local' });
+    expect((await session(desk.token)).voice).toBeUndefined();
+    const scoped = await t.container.repos.apiKeys.create('local', 'chat', ['chat:write']);
+    const unavailable = async (token: string) => {
+      const result = await transcribeAudio(canonicalWav(), 'audio/wav', token);
+      expect(result.statusCode, result.body).toBe(409);
+      expect(result.json().code).toBe('CHAT_AUDIO_UNAVAILABLE');
+    };
+    // Each audience is admitted by its own bound loop; only Kitchen uses the guided preset.
+    for (const token of [desk.token, scoped.token, owner.token]) await unavailable(token);
+    for (let i = 0; i < 6; i++) {
+      const result = await transcribeAudio(canonicalWav(), 'audio/wav', kitchen.token);
+      expect(result.statusCode, result.body).toBe(200);
+      expect(result.json()).toEqual({ text: 'Kitchen draft', route: 'local' });
+    }
+    const limited = await transcribeAudio(canonicalWav(), 'audio/wav', kitchen.token);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().code).toBe('RATE_LIMITED');
+    // The device budget is its own: other audiences are still judged only by readiness.
+    for (const token of [desk.token, owner.token]) await unavailable(token);
+    expect(transcribe).toHaveBeenCalledTimes(6);
+    expect(transcribe.mock.calls.every(([ownerId]) => ownerId === 'local')).toBe(true);
+    const revoked = await t.app.inject({
+      method: 'POST',
+      url: `/chat/devices/${kitchen.device.deviceId}/revoke`,
+      payload: {},
+      headers: headers(owner.token),
+    });
+    expect(revoked.statusCode).toBe(200);
+    for (const token of [kitchen.token, 'ggd_invalid']) {
+      const result = await transcribeAudio(canonicalWav(), 'audio/wav', token);
+      expect(result.statusCode).toBe(401);
+      expect(result.json().code).toBe('UNAUTHORIZED');
+    }
+    expect(transcribe).toHaveBeenCalledTimes(6);
+  });
+  it('aborts the configured transcription when the client closes the request', async () => {
+    t = await createTestApp();
+    await voiceDefinition();
+    vi.spyOn(t.container.voice, 'route').mockResolvedValue(READY_LOCAL);
+    const started = deferred<AbortSignal>();
+    const transcribe = vi
+      .spyOn(t.container.voice, 'transcribe')
+      .mockImplementation((_ownerId, _audio, signal) => {
+        started.resolve(signal);
+        return new Promise<VoiceTranscription>((_resolve, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => reject(new ChatError('VOICE_TRANSCRIPTION_CANCELLED', 499, 'cancelled')),
+            { once: true },
+          );
+        });
+      });
+    const wav = canonicalWav();
+    const open = await openTranscription(wav.length);
+    void open.done.catch(() => undefined);
+    open.request.end(wav);
+    const signal = await started.promise;
+    expect(signal.aborted).toBe(false);
+    open.request.destroy();
+    await vi.waitFor(() => expect(signal.aborted).toBe(true));
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(t.harness.started).toHaveLength(0);
+  });
+  it('does not dispatch a recording completed after its device was revoked', async () => {
+    t = await createTestApp({
+      requireApiKey: true,
+      env: { GG_PUBLIC_URL: 'https://goblin.example' },
+    });
+    const owner = await t.container.repos.apiKeys.create('local', 'owner', ['*']);
+    const device = await pair(owner.token, 'Kitchen');
+    await voiceDefinition({
+      loopId: await deviceLoop(device.device.deviceId),
+      owner: owner.token,
+    });
+    const transcribe = vi
+      .spyOn(t.container.voice, 'transcribe')
+      .mockResolvedValue({ text: 'Must not be dispatched', route: 'local' });
+    const admitted = deferred();
+    vi.spyOn(t.container.voice, 'route').mockImplementation(() => {
+      admitted.resolve();
+      return Promise.resolve(READY_LOCAL);
+    });
+    const wav = canonicalWav();
+    const open = await openTranscription(wav.length, device.token);
+    open.request.write(wav.subarray(0, 20));
+    await admitted.promise;
+    const revoked = await t.app.inject({
+      method: 'POST',
+      url: `/chat/devices/${device.device.deviceId}/revoke`,
+      payload: {},
+      headers: headers(owner.token),
+    });
+    expect(revoked.statusCode).toBe(200);
+    open.request.end(wav.subarray(20));
+    const result = await open.done;
+    // Admission preceded the revocation; the completed body must still not reach a provider.
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(result.status, result.body).toBe(401);
+  });
+  it('dispatches a recording completed while its credential and readiness are unchanged', async () => {
+    t = await createTestApp({ requireApiKey: true });
+    const owner = await t.container.repos.apiKeys.create('local', 'owner', ['*']);
+    await voiceDefinition({ owner: owner.token });
+    const transcribe = vi
+      .spyOn(t.container.voice, 'transcribe')
+      .mockResolvedValue({ text: 'Dispatched once', route: 'local' });
+    const result = await changedDuringUpload(() => Promise.resolve(), owner.token);
+    expect(result.status, result.body).toBe(200);
+    expect(JSON.parse(result.body)).toEqual({ text: 'Dispatched once', route: 'local' });
+    expect(transcribe).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    { change: 'revoked', detail: 'the API key is missing, malformed, or revoked' },
+    {
+      change: 'resolved to another principal',
+      detail: 'the credential changed during this request',
+    },
+  ])(
+    'does not dispatch a recording completed after its API key was $change',
+    async ({ change, detail }) => {
+      t = await createTestApp({ requireApiKey: true });
+      const owner = await t.container.repos.apiKeys.create('local', 'owner', ['*']);
+      const key = await t.container.repos.apiKeys.create('local', 'chat', ['chat:write']);
+      await voiceDefinition({ owner: owner.token });
+      const transcribe = vi
+        .spyOn(t.container.voice, 'transcribe')
+        .mockResolvedValue({ text: 'Must not be dispatched', route: 'local' });
+      const keys = t.container.repos.apiKeys;
+      const authenticate = keys.authenticate.bind(keys);
+      // Mid-upload the store resolves this key as an unknown one, as it would once revoked, or as
+      // the owner key, a principal other than the one admitted.
+      const substitute = change === 'revoked' ? 'not-a-key' : owner.token;
+      const result = await changedDuringUpload(() => {
+        vi.spyOn(keys, 'authenticate').mockImplementation((token) =>
+          authenticate(token === key.token ? substitute : token),
+        );
+        return Promise.resolve();
+      }, key.token);
+      expect(transcribe).not.toHaveBeenCalled();
+      expect(result.status, result.body).toBe(401);
+      expect(JSON.parse(result.body)).toMatchObject({ code: 'UNAUTHORIZED', detail });
+    },
+  );
+  it('does not dispatch a recording completed after its audience lost the guided voice preset', async () => {
+    t = await createTestApp();
+    await voiceDefinition();
+    const transcribe = vi
+      .spyOn(t.container.voice, 'transcribe')
+      .mockResolvedValue({ text: 'Must not be dispatched', route: 'local' });
+    // A custom normalizer published mid-upload keeps voice messages but has no off-turn dictation.
+    const result = await changedDuringUpload(() => audioDefinition());
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(result.status, result.body).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ code: 'CHAT_DICTATION_UNAVAILABLE' });
+  });
+});
 
 describe('native workflow chat', () => {
   it('seeds one real published loop, admits once, and returns the exact native response and history', async () => {
