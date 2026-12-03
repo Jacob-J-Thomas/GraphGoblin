@@ -40,6 +40,16 @@ export interface RecordingState {
   status: 'idle' | 'requesting' | 'recording' | 'finalizing' | 'ready';
   segments: readonly VoiceSegment[];
   totalDurationMs: number;
+  /**
+   * Microphone level for a volume-reactive indicator, read from the same validated PCM chunks
+   * this capture records (no extra stream, permission prompt, audio node or timer). While
+   * `status` is `recording` it is the largest absolute sample of the latest accepted worklet
+   * chunk (PCM_CHUNK_FRAMES frames at the capture's actual sample rate, before resampling),
+   * capped at the PCM16 full scale of 1: linear, unsmoothed, and published with that chunk's
+   * existing notification. It is 0 before a capture's first chunk, for a silent chunk, and in
+   * every other status.
+   */
+  level: number;
   dirty: boolean;
   permission: 'unknown' | 'prompt' | 'granted' | 'denied';
   unsupported: boolean;
@@ -123,12 +133,19 @@ interface Capture {
   reject: (error: Error) => void;
   cleanup: (() => void)[];
 }
+/** Largest absolute sample of one accepted chunk, capped at the PCM16 encoder's full scale. */
+function peakLevel(samples: Float32Array): number {
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  return Math.min(1, peak);
+}
 /** Local, bounded PCM capture only. Stop never uploads or submits. */
 export class ChatRecorder {
   private state: RecordingState = {
     status: 'idle',
     segments: [],
     totalDurationMs: 0,
+    level: 0,
     dirty: false,
     permission: 'unknown',
     unsupported: false,
@@ -165,6 +182,8 @@ export class ChatRecorder {
         : undefined
       : this.state.errorRecovery;
     this.state = { ...this.state, ...patch, errorRecovery };
+    // The level describes live capture only; any other status, including finalizing, reads 0.
+    if (this.state.status !== 'recording') this.state.level = 0;
     this.state.dirty =
       this.state.segments.length > 0 ||
       ['requesting', 'recording', 'finalizing'].includes(this.state.status);
@@ -240,6 +259,7 @@ export class ChatRecorder {
       capture.node?.port.postMessage({ type: 'ack', sequence: capture.sequence });
       this.set({
         totalDurationMs: this.duration() + (capture.frames / capture.context.sampleRate) * 1000,
+        level: peakLevel(samples),
       });
     } else if (data.type === 'stopped') {
       if (

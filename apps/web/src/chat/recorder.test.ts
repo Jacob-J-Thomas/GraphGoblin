@@ -5,6 +5,7 @@ import {
   RECORDING_LIMIT_MS,
   RECORDING_RESAMPLE_TIMEOUT_MS,
   RECORDING_SETUP_TIMEOUT_MS,
+  type RecordingState,
   VOICE_MAX_DRAFTS,
   VOICE_MAX_SEGMENTS,
   anyVoiceDraftDirty,
@@ -203,6 +204,179 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+describe('microphone level from the capture stream', () => {
+  it('reports the capped peak of each accepted chunk while recording, from the one capture graph', async () => {
+    const value = recorder();
+    expect(value.getSnapshot().level).toBe(0);
+    const seen: Pick<RecordingState, 'status' | 'level' | 'totalDurationMs'>[] = [];
+    const unsubscribe = value.subscribe(() => {
+      const { status, level, totalDurationMs } = value.getSnapshot();
+      seen.push({ status, level, totalDurationMs });
+    });
+    await value.start();
+    expect(value.getSnapshot()).toMatchObject({ status: 'recording', level: 0 });
+    const notifications = seen.length;
+    latest().chunk([0.25, -0.5]);
+    expect(seen).toHaveLength(notifications + 1);
+    expect(value.getSnapshot().level).toBe(0.5);
+    latest().chunk([0.75, 0.25]);
+    expect(value.getSnapshot().level).toBe(0.75);
+    latest().chunk([0, -0]);
+    expect(value.getSnapshot()).toMatchObject({ status: 'recording', level: 0 });
+    latest().chunk([-1.5, 2]);
+    expect(value.getSnapshot().level).toBe(1);
+    const context = Context.instances[0]!;
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(Context.instances).toHaveLength(1);
+    expect(context.createMediaStreamSource).toHaveBeenCalledOnce();
+    expect(context.source.connect).toHaveBeenCalledOnce();
+    expect(context.source.connect).toHaveBeenCalledWith(latest());
+    Node.tail = [1];
+    const stop = value.stop();
+    expect(value.getSnapshot()).toMatchObject({ status: 'finalizing', level: 0 });
+    await stop;
+    unsubscribe();
+    // Includes the tail chunk (peak 1) delivered after Stop: it is recorded but never reported.
+    expect(seen.every((entry) => entry.status === 'recording' || entry.level === 0)).toBe(true);
+    expect(value.getSnapshot()).toMatchObject({
+      status: 'ready',
+      level: 0,
+      totalDurationMs: 0.5625,
+    });
+    const data = new DataView(await bytes(value.getSnapshot().segments[0]!.blob));
+    expect(data.getInt16(56, true)).toBe(-32_768);
+    expect(data.getInt16(58, true)).toBe(32_767);
+    expect(data.getInt16(60, true)).toBe(32_767);
+  });
+  it('measures the actual source-rate samples before native resampling without altering them', async () => {
+    Context.rate = 48_000;
+    const value = recorder();
+    await value.start();
+    latest().chunk([0.5, -0.25, 0]);
+    expect(value.getSnapshot()).toMatchObject({ status: 'recording', level: 0.5 });
+    await value.stop();
+    expect([...Offline.instances[0]!.input]).toEqual([0.5, -0.25, 0]);
+    expect(value.getSnapshot()).toMatchObject({ status: 'ready', level: 0 });
+  });
+  it('starts each appended recording at zero, not at the previous clip level', async () => {
+    const value = recorder();
+    await value.start();
+    latest().chunk([1]);
+    expect(value.getSnapshot().level).toBe(1);
+    await value.stop();
+    await value.start();
+    expect(value.getSnapshot()).toMatchObject({ status: 'recording', level: 0 });
+    expect(value.getSnapshot().segments).toHaveLength(1);
+    latest().chunk([0.25]);
+    expect(value.getSnapshot().level).toBe(0.25);
+    await value.stop();
+    expect(value.getSnapshot()).toMatchObject({ status: 'ready', level: 0 });
+    expect(value.getSnapshot().segments).toHaveLength(2);
+  });
+  it.each([
+    {
+      name: 'a hidden document',
+      interrupt: () => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+    },
+    { name: 'a muted track', interrupt: () => track.dispatchEvent(new Event('mute')) },
+    { name: 'an ended track', interrupt: () => track.dispatchEvent(new Event('ended')) },
+    {
+      name: 'a suspended context',
+      interrupt: () => {
+        const context = Context.instances[0]!;
+        context.state = 'suspended';
+        context.dispatchEvent(new Event('statechange'));
+      },
+    },
+    {
+      name: 'the worklet frame limit',
+      interrupt: () => latest().emit({ type: 'stopped', sequence: 1, frames: 1, limit: true }),
+    },
+    {
+      name: 'the recording time limit',
+      interrupt: () => vi.advanceTimersByTime(RECORDING_LIMIT_MS),
+    },
+  ])('drops to zero when $name pauses capture and keeps the clip', async ({ interrupt }) => {
+    vi.useFakeTimers();
+    const value = recorder();
+    await value.start();
+    latest().chunk([0.5]);
+    expect(value.getSnapshot().level).toBe(0.5);
+    // Only the existing recording-limit timer runs: the level adds no polling timer.
+    expect(vi.getTimerCount()).toBe(1);
+    interrupt();
+    expect(value.getSnapshot()).toMatchObject({ status: 'finalizing', level: 0 });
+    await value.stop();
+    expect(value.getSnapshot()).toMatchObject({ status: 'ready', level: 0 });
+    expect(value.getSnapshot().segments).toHaveLength(1);
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('drops to zero on cancel and ignores a late chunk from the released capture', async () => {
+    const value = recorder();
+    await value.start();
+    latest().chunk([0.75]);
+    const levels: number[] = [];
+    const unsubscribe = value.subscribe(() => levels.push(value.getSnapshot().level));
+    const message = latest().port.onmessage!;
+    value.cancel();
+    message({
+      data: { type: 'chunk', sequence: 2, samples: new Float32Array([1]).buffer },
+    } as MessageEvent<unknown>);
+    unsubscribe();
+    expect(levels).toEqual([0]);
+    expect(value.getSnapshot()).toMatchObject({ status: 'idle', level: 0, dirty: false });
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(Context.instances[0]!.close).toHaveBeenCalledOnce();
+  });
+  it.each([
+    {
+      name: 'a non-finite chunk',
+      fail: () =>
+        latest().emit({ type: 'chunk', sequence: 2, samples: new Float32Array([NaN]).buffer }),
+      error: /bounds/,
+    },
+    { name: 'a processor error', fail: () => latest().onprocessorerror!(), error: /failed/ },
+  ])('drops to zero and keeps nothing when $name fails capture', async ({ fail, error }) => {
+    const value = recorder();
+    await value.start();
+    latest().chunk([0.5]);
+    fail();
+    expect(value.getSnapshot()).toMatchObject({ status: 'finalizing', level: 0 });
+    await value.stop();
+    expect(value.getSnapshot()).toMatchObject({
+      status: 'idle',
+      level: 0,
+      segments: [],
+      error: expect.stringMatching(error),
+    });
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+  it('reads zero while the permission prompt is open and after a refused start', async () => {
+    let allow!: (stream: MediaStream) => void;
+    getUserMedia.mockImplementation(
+      () =>
+        new Promise((done) => {
+          allow = done;
+        }),
+    );
+    const value = recorder();
+    const starting = value.start();
+    expect(value.getSnapshot()).toMatchObject({ status: 'requesting', level: 0 });
+    await value.stop();
+    await starting;
+    allow({ getTracks: () => [track] } as unknown as MediaStream);
+    await settleSetup();
+    expect(value.getSnapshot()).toMatchObject({ status: 'idle', level: 0 });
+    getUserMedia.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+    await value.start();
+    expect(value.getSnapshot()).toMatchObject({ status: 'idle', permission: 'denied', level: 0 });
+    expect(Node.instances).toHaveLength(0);
+  });
 });
 describe('bounded PCM voice drafts', () => {
   it('captures mono PCM, keeps short utterances and waits for final samples before releasing tracks', async () => {

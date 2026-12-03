@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { Icon } from '../components/icons/index.js';
@@ -439,6 +440,8 @@ export function ChatSurface({
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
   const audioProblemRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const capturingRef = useRef(false);
   const restoredRef = useRef(false);
   const lastReplyRef = useRef<string | undefined>(undefined);
   const busyRef = useRef(false);
@@ -521,7 +524,7 @@ export function ChatSurface({
       element.style.height = 'auto';
       element.style.height = `${element.scrollHeight}px`;
     }
-  }, [state.draft]);
+  }, [state.draft, recording.status]);
   const activeTurn = state.turns.find(
     (turn) => isActiveTurn(turn) && !state.retiredRequestIds.includes(turn.requestId),
   );
@@ -735,6 +738,48 @@ export function ChatSurface({
     await recordingErrors.run(() => recorder.start());
     textareaRef.current?.focus();
   };
+  const recordingFailed = (error: unknown) =>
+    showAudioError(
+      error instanceof Error ? error.message : 'Recording failed. Your draft is kept.',
+    );
+  // Recording replaces the microphone and the message box with its own controls. Focus left on a
+  // control that this swap removed moves to the control that replaced it: Done while recording,
+  // the message box after it. Focus anywhere else (Send, an error action) stays where it is.
+  useEffect(() => {
+    if (capturingRef.current === captureBusy) return;
+    capturingRef.current = captureBusy;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (captureBusy) doneRef.current?.focus();
+    else textareaRef.current?.focus();
+  }, [captureBusy]);
+  // Escape in the composer finishes the recording, as Done does. Escape inside the × discard
+  // confirmation only closes that confirmation: it never finishes or discards the recording.
+  useEffect(() => {
+    if (!captureBusy) return;
+    const finish = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof Element) || !composerRef.current?.contains(target)) return;
+      if (target.closest('dialog')) return;
+      event.preventDefault();
+      setAudioError(undefined);
+      void recorder.stop().catch(() => undefined);
+    };
+    document.addEventListener('keydown', finish);
+    return () => document.removeEventListener('keydown', finish);
+  }, [captureBusy, recorder]);
+  // The recorder's level is a linear peak; its square root lets ordinary speech move the bars a
+  // little, with no new timer, stream or audio node.
+  const voiceLevel = Math.round(Math.sqrt(recording.level) * 100) / 100;
+  // recorder.cancel is the whole-draft discard, so the confirmation says everything it removes.
+  const discardRecordingConsequence = recording.segments.length
+    ? `This stops recording and removes every recording in this draft, including ${
+        recording.segments.length === 1
+          ? 'the one you made earlier'
+          : `the ${recording.segments.length} you made earlier`
+      }. It does not submit a message.`
+    : 'This stops recording and keeps nothing from it. It does not submit a message.';
   useEffect(() => {
     if (recording.error && recording.errorRecovery !== 'retry' && !audioError && !uploadState.error)
       return;
@@ -1108,97 +1153,131 @@ export function ChatSurface({
               <span className="font-mono text-xs text-subtle">
                 {duration(recording.totalDurationMs)} / 2:00
               </span>
-              <ConfirmAction
-                name="voice draft"
-                accessibleName="Discard voice"
-                triggerLabel="Discard voice"
-                disabled={captureBusy || unresolved}
-                consequences={
-                  <p>This removes all recordings in this draft. Your typed caption stays.</p>
-                }
-                onConfirm={async () => {
-                  recorder.discard();
-                  if (uploadState.saved?.audio)
-                    await client.discardAudio(uploadState.saved.audio.id);
-                  uploadController.clear();
-                }}
-                returnFocusTo="chat-message"
-              />
+              {captureBusy ? null : (
+                <ConfirmAction
+                  name="voice draft"
+                  accessibleName="Discard voice"
+                  triggerLabel="Discard voice"
+                  disabled={unresolved}
+                  consequences={
+                    <p>This removes all recordings in this draft. Your typed caption stays.</p>
+                  }
+                  onConfirm={async () => {
+                    recorder.discard();
+                    if (uploadState.saved?.audio)
+                      await client.discardAudio(uploadState.saved.audio.id);
+                    uploadController.clear();
+                  }}
+                  returnFocusTo="chat-message"
+                />
+              )}
             </div>
           </div>
         ) : null}
         <div className="flex items-end gap-1 rounded-2xl border border-strong bg-surface-field p-1 hover:border-field-hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
-          <label htmlFor="chat-message" className="sr-only">
-            Message
-          </label>
-          <textarea
-            id="chat-message"
-            ref={textareaRef}
-            rows={1}
-            enterKeyHint="send"
-            maxLength={state.session?.limits.maxTextCharacters ?? 16_000}
-            value={state.draft}
-            placeholder="Tell the goblin…"
-            className="min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-[11px] text-lg leading-[22px] outline-none placeholder:text-subtle"
-            onChange={(event) => controller.setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && captureBusy) {
-                event.preventDefault();
-                void recorder
-                  .stop()
-                  .then(() => textareaRef.current?.focus())
-                  .catch(() => undefined);
-              }
-              if (
-                event.key === 'Enter' &&
-                !event.nativeEvent.isComposing &&
-                event.nativeEvent.keyCode !== 229 &&
-                !event.shiftKey
-              ) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45 ${recording.status === 'recording' ? 'animate-pulse bg-danger-subtle text-danger-on-subtle' : 'bg-transparent text-default hover:bg-surface-hover'}`}
-            aria-disabled={
-              !captureBusy &&
-              (Boolean(activeTurn) ||
-                unresolved ||
-                serverOnlyVoice ||
-                (unavailableVoice && !(owner && voiceOff)))
-            }
-            aria-pressed={recording.status === 'recording'}
-            aria-label={
-              captureBusy
-                ? 'Stop recording'
-                : recording.segments.length
-                  ? 'Add more voice'
-                  : 'Record voice message'
-            }
-            aria-describedby={
-              captureBusy
-                ? undefined
-                : activeTurn
-                  ? 'chat-send-reason'
-                  : serverOnlyVoice
-                    ? 'chat-voice-draft-reason'
-                    : audioReason
-                      ? 'chat-audio-reason'
-                      : undefined
-            }
-            onClick={() =>
-              void toggleRecording().catch((error: unknown) =>
-                showAudioError(
-                  error instanceof Error ? error.message : 'Recording failed. Your draft is kept.',
-                ),
-              )
-            }
-          >
-            <Icon name={captureBusy ? 'stop' : 'mic'} />
-          </button>
+          {captureBusy ? (
+            <div
+              role="group"
+              aria-label="Voice recording"
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
+            >
+              {/* The settled ×: the shared confirmation's icon-only opener, named by what it
+                  discards. recorder.cancel drops the whole draft, clips made earlier included. */}
+              <ConfirmAction
+                name={recording.segments.length ? 'voice draft' : 'recording'}
+                accessibleName={
+                  recording.segments.length ? 'Discard voice draft' : 'Discard recording'
+                }
+                iconTrigger="close"
+                disabled={unresolved}
+                consequences={<p>{discardRecordingConsequence}</p>}
+                onConfirm={() => {
+                  if (busyRef.current) throw new Error('Wait until this message finishes sending.');
+                  recorder.cancel();
+                  invalidateUploadedDraft();
+                  return Promise.resolve();
+                }}
+                returnFocusTo="chat-message"
+              />
+              <span className="flex min-w-0 flex-1 justify-center">
+                <span
+                  aria-hidden="true"
+                  className="voice-level text-danger-on-subtle"
+                  style={{ '--voice-level': voiceLevel } as CSSProperties}
+                >
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </span>
+              <Button
+                ref={doneRef}
+                size="sm"
+                variant="outline"
+                aria-label="Done recording"
+                aria-disabled={recording.status === 'finalizing'}
+                onClick={() => void toggleRecording().catch(recordingFailed)}
+              >
+                <Icon name="check" />
+                Done
+              </Button>
+            </div>
+          ) : (
+            <>
+              {state.draft ? null : (
+                <button
+                  type="button"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-strong bg-transparent text-default hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
+                  aria-disabled={
+                    Boolean(activeTurn) ||
+                    unresolved ||
+                    serverOnlyVoice ||
+                    (unavailableVoice && !(owner && voiceOff))
+                  }
+                  aria-label={recording.segments.length ? 'Add more voice' : 'Record voice message'}
+                  aria-describedby={
+                    activeTurn
+                      ? 'chat-send-reason'
+                      : serverOnlyVoice
+                        ? 'chat-voice-draft-reason'
+                        : audioReason
+                          ? 'chat-audio-reason'
+                          : undefined
+                  }
+                  onClick={() => void toggleRecording().catch(recordingFailed)}
+                >
+                  <Icon name="mic" />
+                </button>
+              )}
+              <label htmlFor="chat-message" className="sr-only">
+                Message
+              </label>
+              <textarea
+                id="chat-message"
+                ref={textareaRef}
+                rows={1}
+                enterKeyHint="send"
+                maxLength={state.session?.limits.maxTextCharacters ?? 16_000}
+                value={state.draft}
+                placeholder="Tell the goblin…"
+                className="min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-[11px] text-lg leading-[22px] outline-none placeholder:text-subtle"
+                onChange={(event) => controller.setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    !event.nativeEvent.isComposing &&
+                    event.nativeEvent.keyCode !== 229 &&
+                    !event.shiftKey
+                  ) {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+            </>
+          )}
           <button
             type="submit"
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-accent-strong bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"

@@ -36,10 +36,10 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
     name: 'chat-microphone-button',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:5b0d8b43974d936e03affa47918620c1aba3ebbe9e7991af5a3937ca3919d6ea',
+    identity: 'v1:a609625ebdcc8bc0c5eb2336fe73f9108061f638bb340158729b1b4f60ecff26',
     category: 'domain-control',
     purpose:
-      'Microphone toggle that starts, adds to and stops voice capture, with its pressed state and the reason it cannot record as its description.',
+      'Microphone button that starts or adds a recording when the message field is empty, with the reason it cannot record as its description.',
   },
   {
     name: 'chat-send-button',

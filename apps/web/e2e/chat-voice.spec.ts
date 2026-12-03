@@ -182,8 +182,25 @@ process.stdin.on('end', () => {
 });
 `;
 
-for (const submit of ['Send button', 'textarea Enter'] as const) {
-  test(`native AudioWorklet retains Stop, appends, and ${submit} submits complete audio once`, async ({
+// Recording replaces the message box (#623), so Enter there cannot end or send a capture. The
+// pointer case clicks Send during the second capture with the box empty. The keyboard case ends
+// both clips with Done, then types its caption and presses Enter in the message box.
+const CAPTION = 'Typed fixture caption';
+for (const { submit, keyboard, caption, reducedMotion } of [
+  {
+    submit: 'Send button during capture',
+    keyboard: false,
+    caption: undefined,
+    reducedMotion: 'no-preference',
+  },
+  {
+    submit: 'textarea Enter after Done',
+    keyboard: true,
+    caption: CAPTION,
+    reducedMotion: 'reduce',
+  },
+] as const) {
+  test(`native AudioWorklet retains Done, appends, and ${submit} submits complete audio once`, async ({
     page,
     request,
     publicAudioFile,
@@ -228,11 +245,13 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
       instanceId: instance['instanceId'],
       turns: [
         {
-          matchPrompt: 'Typed fixture caption\n\nPublic JFK sample (fake STT):',
+          matchPrompt: `${caption ? `${caption}\n\n` : ''}Public JFK sample (fake STT):`,
           finalText: reply,
         },
       ],
     });
+    // The recording level meter is checked under this motion preference.
+    await page.emulateMedia({ reducedMotion });
     await observeNativeWorklets(page);
     await page.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);
     let uploads = 0;
@@ -285,29 +304,108 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
         )
         .toBe(true);
       const message = page.getByRole('textbox', { name: 'Message', exact: true });
-      await message.fill('Typed fixture caption');
-      await page.getByRole('button', { name: 'Record voice message', exact: true }).click();
+      const record = page.getByRole('button', { name: 'Record voice message', exact: true });
+      const addMore = page.getByRole('button', { name: 'Add more voice', exact: true });
+      const done = page.getByRole('button', { name: 'Done recording', exact: true });
+      const sendButton = page.getByRole('button', { name: 'Send message', exact: true });
+      const recordings = page.getByRole('list', { name: 'Voice recordings' }).getByRole('listitem');
+      // Capture replaces the microphone and the message box with ×, a level meter and Done, and
+      // focus moves to Done. The meter follows the real captured samples; reduced motion shows one
+      // bar instead of five.
+      const expectRecording = async (discard: string) => {
+        const group = page.getByRole('group', { name: 'Voice recording', exact: true });
+        await expect(done).toBeFocused();
+        await expect(group.getByRole('button', { name: discard, exact: true })).toBeVisible();
+        await expect(message).toHaveCount(0);
+        await expect(record).toHaveCount(0);
+        await expect(addMore).toHaveCount(0);
+        await expect(
+          page.getByRole('status').filter({ hasText: /^Recording \d+:\d{2} \/ 2:00$/ }),
+        ).toBeVisible();
+        const level = group.locator('.voice-level');
+        await expect(level).toHaveAttribute('aria-hidden', 'true');
+        await expect
+          .poll(() =>
+            level.evaluate((meter) => Number(meter.style.getPropertyValue('--voice-level'))),
+          )
+          .toBeGreaterThan(0);
+        expect(
+          await level
+            .locator('span')
+            .evaluateAll((bars) => bars.map((bar) => getComputedStyle(bar).display)),
+        ).toEqual(
+          reducedMotion === 'reduce'
+            ? ['block', 'none', 'none', 'none', 'none']
+            : ['block', 'block', 'block', 'block', 'block'],
+        );
+      };
+      // The microphone sits at the left of the empty message box.
+      await expect(record).toBeVisible();
+      const [micRect, boxRect] = await Promise.all([record.boundingBox(), message.boundingBox()]);
+      expect(micRect!.x + micRect!.width).toBeLessThanOrEqual(boxRect!.x);
+      if (keyboard) {
+        // A keyboard user reaches the microphone just before the message box.
+        await message.focus();
+        await page.keyboard.press('Shift+Tab');
+        await expect(record).toBeFocused();
+        await page.keyboard.press('Enter');
+      } else {
+        // Any text hides the microphone and clearing the box restores it. This caption is
+        // withdrawn before recording, so the message is sent without one.
+        await message.pressSequentially(CAPTION);
+        await expect(record).toHaveCount(0);
+        await expect(message).toBeFocused();
+        await message.clear();
+        await expect(record).toBeVisible();
+        await record.click();
+      }
+      await expectRecording('Discard recording');
       await waitForAudio(page, 0);
-      await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
-      await expect(
-        page.getByRole('list', { name: 'Voice recordings' }).getByRole('listitem'),
-      ).toHaveCount(1);
+      // Done retains the clip without uploading or submitting and returns focus to the box.
+      if (keyboard) await page.keyboard.press('Enter');
+      else await done.click();
+      await expect(recordings).toHaveCount(1);
+      await expect(done).toHaveCount(0);
+      await expect(message).toBeFocused();
       const first = await playbackBytes(page, 0);
       const firstWav = canonicalWav(first);
       expect(uploads).toBe(0);
       expect(turns).toBe(0);
-      await page.getByRole('button', { name: 'Add more voice', exact: true }).click();
+      // With the box still empty, the microphone appends another clip.
+      if (keyboard) {
+        await page.keyboard.press('Shift+Tab');
+        await expect(addMore).toBeFocused();
+        await page.keyboard.press('Enter');
+      } else await addMore.click();
+      await expectRecording('Discard voice draft');
       await waitForAudio(page, 1);
-      await expect(page.getByRole('button', { name: 'Stop recording', exact: true })).toBeVisible();
       expect(turns).toBe(0);
       expect(uploads).toBe(0);
-      if (submit === 'Send button')
-        await page.getByRole('button', { name: 'Send message' }).click();
-      else await message.press('Enter');
+      if (keyboard) {
+        // Done finalizes the second clip. The caption typed afterwards hides the microphone until
+        // cleared; Enter in the message box then submits it with both retained clips.
+        await page.keyboard.press('Enter');
+        await expect(recordings).toHaveCount(2);
+        await expect(message).toBeFocused();
+        await page.keyboard.type(CAPTION);
+        await expect(addMore).toHaveCount(0);
+        await message.clear();
+        await expect(addMore).toBeVisible();
+        await expect(message).toBeFocused();
+        await page.keyboard.type(CAPTION);
+        await expect(addMore).toHaveCount(0);
+        await expect(message).toHaveValue(CAPTION);
+        expect(uploads).toBe(0);
+        expect(turns).toBe(0);
+        await page.keyboard.press('Enter');
+      } else {
+        // Send during capture finalizes its last samples and submits both clips, uncaptioned.
+        await sendButton.click();
+      }
       const uploaded = await receivedUpload;
-      await expect(
-        page.getByRole('list', { name: 'Voice recordings' }).getByRole('listitem'),
-      ).toHaveCount(2);
+      // Send keeps focus while its finished capture gives way to the box; Enter stays in the box.
+      await expect(keyboard ? message : sendButton).toBeFocused();
+      await expect(recordings).toHaveCount(2);
       const second = await playbackBytes(page, 1);
       const secondWav = canonicalWav(second);
       const complete = canonicalWav(uploaded.bytes);
@@ -353,25 +451,6 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
         })
       ).json()) as { items: ChatTurn[] };
       expect(history.items).toHaveLength(1);
-      expect(history.items[0]).toMatchObject({
-        runStatus: 'succeeded',
-        input: { kind: 'audio', audioId: uploaded.audio.id, caption: 'Typed fixture caption' },
-        inputTranscript:
-          'Typed fixture caption\n\nPublic JFK sample (fake STT): ' +
-          JSON.stringify({
-            bytes: uploaded.bytes.length,
-            frames: complete.frames,
-            sha256: uploaded.digest,
-          }),
-        response: { reply },
-      });
-      const harness = await control(request, '/harness/requests', {
-        instanceId: instance['instanceId'],
-      });
-      expect(harness['started']).toHaveLength(1);
-      await expect(page.getByRole('list', { name: 'Voice recordings' })).toHaveCount(0);
-      // #679: the sent bubble shows the recorded (fixture) transcript directly, the caption once,
-      // and no disclosure, title or player: the chat API returns no sent audio.
       const spoken =
         'Public JFK sample (fake STT): ' +
         JSON.stringify({
@@ -379,13 +458,31 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
           frames: complete.frames,
           sha256: uploaded.digest,
         });
+      // The caption is what the box held at Send: none after it was typed and cleared before
+      // recording, or the caption typed after Done.
+      expect(history.items[0]).toMatchObject({
+        runStatus: 'succeeded',
+        input: { kind: 'audio', audioId: uploaded.audio.id, ...(caption ? { caption } : {}) },
+        inputTranscript: caption ? `${caption}\n\n${spoken}` : spoken,
+        response: { reply },
+      });
+      if (!caption) expect(history.items[0]!.input).not.toHaveProperty('caption');
+      const harness = await control(request, '/harness/requests', {
+        instanceId: instance['instanceId'],
+      });
+      expect(harness['started']).toHaveLength(1);
+      await expect(page.getByRole('list', { name: 'Voice recordings' })).toHaveCount(0);
+      // #679: the sent bubble shows the recorded (fixture) transcript directly, any caption once,
+      // and no disclosure, title or player: the chat API returns no sent audio. Uncaptioned, the
+      // transcript is the bubble's first line, after its screen-reader-only "You:".
       const bubble = page
         .getByRole('list', { name: 'Conversation', exact: true })
         .locator(':scope > li > article')
         .first();
       const expectTranscriptBubble = async () => {
-        await expect(bubble.getByText(spoken, { exact: true })).toBeVisible();
-        await expect(bubble.getByText('Typed fixture caption')).toHaveCount(1);
+        if (caption) await expect(bubble.getByText(spoken, { exact: true })).toBeVisible();
+        else await expect(bubble.getByText(spoken)).toHaveText(`You: ${spoken}`);
+        await expect(bubble.getByText(CAPTION)).toHaveCount(caption ? 1 : 0);
         await expect(bubble.locator('details, summary, audio')).toHaveCount(0);
         await expect(bubble.getByText(/^(Transcript|Voice message)$/)).toHaveCount(0);
       };
@@ -400,6 +497,8 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
         body: JSON.stringify(
           {
             submit,
+            caption: caption ?? null,
+            reducedMotion,
             source: 'bundled public-domain voiceProbeSample; Chromium fake input only',
             sourceSha256: createHash('sha256')
               .update(await readFile(publicAudioFile))

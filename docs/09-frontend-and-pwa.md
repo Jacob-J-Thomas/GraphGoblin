@@ -633,12 +633,27 @@ clone is handled separately. Existing custom Script/Subloop normalizers stay edi
 opened for review instead of overwritten. The original manual editor setup remains available.
 See [the normalizer contract](06-harness-integration.md#configure-an-audio-normalizer).
 
-There is no attachment button. Mic starts recording; Stop ends capture and retains the segment
-without uploading or sending. Mic again appends. Send or composer Enter finalizes the last samples
-and submits the complete draft once; Shift+Enter and IME composition do not send. Reaching a limit
-stops capture without autosending. The draft offers compact segment playback/removal and confirmed
-Discard voice. Limits cover the whole draft: 120 seconds, 10 MiB, 16 segments and eight retained
-conversation drafts; capacity never silently evicts an earlier draft.
+Owners and paired devices share the same composer. The microphone sits to the left of the
+empty message box. Typing anything, even a space, hides it. Clearing the box restores it.
+If voice messages need setup, selecting the microphone opens setup for the owner. A paired
+device tells the user to ask the gateway owner.
+
+While recording, the box and microphone give way to ×, a level meter and **Done**.
+The status shows the elapsed time and two-minute limit. With reduced motion, a single bar
+shows the input level without transitions. Focus moves to Done. Choose Done or press
+Escape in the composer to keep the clip locally. Focus returns to the message box unless
+the user has moved to another control, such as Send.
+
+Use **Add more voice** to append a clip while the box is empty. Type a caption after the
+last clip. Each clip offers playback and removal. During capture, × asks for confirmation
+before discarding the entire voice draft, including earlier clips. **Discard voice** keeps
+the typed caption.
+
+Send finalizes any active recording and submits all clips once with the current caption.
+Enter in the message box also sends. Shift+Enter and IME composition preserve the draft.
+Each voice draft can hold up to 120 seconds, 10 MiB and 16 segments. Reaching a limit
+stops capture without sending. The app keeps up to eight conversation drafts and preserves
+earlier drafts when it reaches capacity.
 
 Capture uses AudioWorklet PCM and verified native resampling to one mono 16-kHz PCM16 WAV. It does
 not concatenate complete WAV containers or require compressed-media decoding. Browser permission
