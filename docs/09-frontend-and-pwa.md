@@ -1613,7 +1613,7 @@ state, is a report. Closing one, or a report's time running out, sends no action
 no polling and leaves the token and any offered choice as they were. One occurrence is one
 validated phase entry (its phase and control token) or one new failed read, and each action
 message is its own, so a poll of the same entry does not reopen closed prose, while a new entry,
-failure or message is shown and announced anew. The heading (**Gateway stopped** once a stop is
+failure or message is shown and announced anew. The heading (**Gateway stopped or disconnected** after a lost connection or once a stop is
 confirmed), the last observed state, the work lists, the recovery instructions (including
 **Last shutdown action: …** after a refused or unknown action), **Check gateway state** and the
 line "No shutdown action will be retried automatically." stay outside the notices; the
@@ -1621,7 +1621,8 @@ last-action line stays until another choice is sent or the state is checked agai
 
 Observation polls every ten seconds while the gateway is running and every two seconds
 once a shutdown phase is observed, with no automatic retry on focus or reconnect.
-The stopped phase and observation errors stop this polling; ready/exiting continue to
+The stopped phase and observation errors stop this polling, and once a stop is observed no
+later error or closing 503 resumes it; ready/exiting continue to
 observe HTTP closure. One narrow exception permits a single further read-only GET at
 the same two-second cadence: an exact Fastify closing-listener 503 body, following a
 validated non-running snapshot with a control token and no intervening observation
@@ -1631,8 +1632,10 @@ other observation error stops it. Only a newly validated snapshot restores ordin
 observation. An explicit **Check gateway state** performs a read, and the app's reachability
 probe refetches it after a transport failure once the API answers.
 A key without `system:read` (401/403) shows no shutdown section while the gateway runs.
-A lost connection after any healthy snapshot, including a quick drain between polls, says
-**Gateway stopped or disconnected**, preserving the distinction between an observed
+A confirmed stop, and a lost connection after any healthy snapshot (including a quick drain
+between polls), share one final heading whichever read ends observation:
+**Gateway stopped or disconnected**. After its notice clears or closes, the confirmed-stop
+detail, or the last observed state and closed-connection detail, keep the distinction between an observed
 phase and a lost connection. Existing application connectivity recovery retains its
 bounded backoff. Actions are never automatically retried; a lost action response
 reports an unknown outcome. A 409 replaces the displayed snapshot with the returned
