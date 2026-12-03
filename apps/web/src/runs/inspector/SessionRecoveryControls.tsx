@@ -13,7 +13,6 @@ import {
   notSentByKey,
   requestedBeforeKey,
   sameCredential,
-  WRAPPING_LABEL,
   type WriteGate,
 } from './RunControls.js';
 
@@ -190,7 +189,7 @@ export function SessionRecoveryControls({
           </p>
           <Button
             variant="outline"
-            className={WRAPPING_LABEL.md}
+            wrap
             disabled={!recovery.answerable || recovery.pending || recovery.blocked !== undefined}
             onClick={() => recovery.choose()}
           >
