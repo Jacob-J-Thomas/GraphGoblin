@@ -184,6 +184,7 @@ async function load(
 }
 const micButton = () =>
   screen.queryByRole('button', { name: /^(Record voice message|Add more voice)$/ });
+const sendAction = () => screen.queryByRole('button', { name: 'Send message' });
 const doneButton = () => screen.getByRole('button', { name: 'Done recording' });
 const messageBox = () => screen.getByRole('textbox', { name: 'Message' });
 const follows = (first: Element, second: Element) =>
@@ -282,12 +283,16 @@ describe('configured dictation', () => {
     client.transcribe.mockResolvedValue({ text: ' Synthetic dictated words ', route: 'local' });
     await load(client);
     const user = userEvent.setup();
+    expect(sendAction()).not.toBeInTheDocument();
     await user.click(dictateButton());
     await waitFor(() => expect(doneDictating()).toHaveFocus());
+    // Dictating with nothing else to send: Done, and no Send beside it.
+    expect(sendAction()).not.toBeInTheDocument();
     expect(media.drafts.get(`${key}/dictation`)!.start).toHaveBeenCalledOnce();
     await user.click(doneDictating());
     await waitFor(() => expect(messageBox()).toHaveValue('Synthetic dictated words'));
     await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
     expect(client.transcribe).toHaveBeenCalledOnce();
     expect(client.transcribe.mock.calls[0]![0]).toBeInstanceOf(Blob);
     expect(client.transcribe.mock.calls[0]![1]?.aborted).toBe(false);
@@ -379,6 +384,7 @@ describe('configured dictation', () => {
     // A kept voice clip would otherwise be sendable: no Send while dictating.
     const sendButton = screen.getByRole('button', { name: 'Send message' });
     expect(sendButton).toHaveAttribute('aria-disabled', 'true');
+    expect(sendButton).toHaveAttribute('aria-describedby', 'chat-dictation-status');
     fireEvent.click(sendButton);
     fireEvent.click(screen.getByRole('button', { name: 'Discard dictation' }));
     fireEvent.click(
@@ -566,10 +572,18 @@ describe('shared composer', () => {
     client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
     await load(client, { owner: true });
     expect(screen.getByText(/Waiting for the current reply/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Send message' })).toHaveAttribute(
+    // Nothing typed: no Send, while the reason still explains the unavailable microphone.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toHaveAttribute(
       'aria-describedby',
       'chat-send-reason',
     );
+    fireEvent.change(messageBox(), { target: { value: 'Something else' } });
+    const send = sendAction()!;
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
+    fireEvent.click(send);
+    expect(client.send).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
     expect(
@@ -959,6 +973,13 @@ describe('thread recovery and reading intent', () => {
     await load(online);
     fireEvent(window, new Event('offline'));
     expect(screen.getByText('You’re offline. Reconnect to send.')).toBeVisible();
+    // The reason stands alone while there is nothing to send; a draft gets an explained Send.
+    expect(sendAction()).not.toBeInTheDocument();
+    fireEvent.change(messageBox(), { target: { value: 'Offline draft' } });
+    const send = sendAction()!;
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
+    fireEvent.click(send);
     fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     expect(online.send).not.toHaveBeenCalled();
   });
@@ -1193,7 +1214,14 @@ it('H6 replaces a known retired upload only after confirmation and a later expli
   });
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
   expect(await screen.findByRole('button', { name: 'Use kept recording' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  // Kept voice is still content: Send stays, unavailable and described by the actual recovery.
+  const retiredSend = screen.getByRole('button', { name: 'Send message' });
+  expect(retiredSend).toHaveAttribute('aria-disabled', 'true');
+  expect(retiredSend).toHaveAttribute('aria-describedby', 'chat-voice-recovery-reason');
+  expect(document.getElementById('chat-voice-recovery-reason')).toHaveTextContent(
+    'Confirm Use kept recording before sending it as a new message.',
+  );
+  fireEvent.click(retiredSend);
   expect(client.upload).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: 'Use kept recording' }));
   expect(client.upload).toHaveBeenCalledOnce();
@@ -1460,9 +1488,12 @@ describe('#623 default voice-message composer', () => {
     const record = screen.getByRole('button', { name: 'Record voice message' });
     expect(record.parentElement).toBe(textarea.parentElement);
     expect(follows(record, textarea)).toBe(true);
-    expect(follows(textarea, screen.getByRole('button', { name: 'Send message' }))).toBe(true);
+    // Nothing to send yet: no Send at all, and the message box ends the row.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(textarea.parentElement!.lastElementChild).toBe(textarea);
     await user.type(textarea, ' ');
     expect(micButton()).not.toBeInTheDocument();
+    expect(sendAction()).not.toBeInTheDocument();
     expect(textarea).toHaveFocus();
     fireEvent.keyDown(textarea, { key: 'Enter' });
     expect(textarea).toHaveValue(' ');
@@ -1470,14 +1501,119 @@ describe('#623 default voice-message composer', () => {
     const restored = screen.getByRole('button', { name: 'Record voice message' });
     expect(follows(restored, textarea)).toBe(true);
     expect(textarea).toHaveFocus();
-    for (const value of ['\n', '\t', 'Hi']) {
+    for (const value of ['\n', '\t', ' \n\t ', 'Hi']) {
       fireEvent.change(textarea, { target: { value } });
       expect(micButton()).not.toBeInTheDocument();
+      // Only text beyond whitespace is sendable.
+      if (value.trim()) expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
+      else expect(sendAction()).not.toBeInTheDocument();
       fireEvent.change(textarea, { target: { value: '' } });
+      expect(sendAction()).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
     }
     expect(client.send).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('shows Send after the message box only for real text, keeping the box and its focus while typing and erasing', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const user = userEvent.setup();
+    const textarea = messageBox();
+    const row = textarea.parentElement!;
+    await user.click(textarea);
+    await user.keyboard('Hi');
+    const send = sendAction()!;
+    expect(send).toBeVisible();
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    expect(send).not.toHaveAttribute('aria-describedby');
+    expect(row.lastElementChild).toBe(send);
+    expect(follows(textarea, send)).toBe(true);
+    expect(micButton()).not.toBeInTheDocument();
+    expect(messageBox()).toBe(textarea);
+    expect(textarea).toHaveFocus();
+    await user.keyboard('{Backspace}');
+    expect(sendAction()).toBe(send);
+    await user.keyboard('{Backspace}');
+    // Erasing removes Send and restores the microphone; the same message box keeps focus and no
+    // other action takes Send's place at the end of the row.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(row.firstElementChild).toBe(
+      screen.getByRole('button', { name: 'Record voice message' }),
+    );
+    expect(row.lastElementChild).toBe(textarea);
+    expect(messageBox()).toBe(textarea);
+    expect(textarea).toHaveFocus();
+    await user.keyboard('Hi');
+    await user.tab();
+    expect(sendAction()).toHaveFocus();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('hands focus to the message box when a keyboard-activated successful Send leaves with its text', async () => {
+    const { client } = await load();
+    const user = userEvent.setup();
+    await user.click(messageBox());
+    await user.keyboard('Hello');
+    await user.tab();
+    const send = sendAction()!;
+    expect(send).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(turn.response!.reply)).toBeVisible();
+    expect(client.send).toHaveBeenCalledOnce();
+    await waitFor(() => expect(sendAction()).not.toBeInTheDocument());
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(messageBox()).toHaveValue('');
+    // A repeated Enter lands in the empty message box: nothing else took Send's place.
+    await user.keyboard('{Enter}');
+    expect(client.send).toHaveBeenCalledOnce();
+    expect(messageBox()).toHaveValue('');
+    expect(messageBox().parentElement!.lastElementChild).toBe(messageBox());
+  });
+  it('keeps an explained Send while a voice message is in flight, then removes it and returns focus to the message box', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    let uploaded!: () => void;
+    client.upload.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          uploaded = () =>
+            resolve({ id: turn.id, bytes: 3, mimeType: 'audio/wav', expiresAt: turn.createdAt });
+        }),
+    );
+    await load(client);
+    const user = userEvent.setup();
+    expect(sendAction()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Record voice message' }));
+    // A capture in progress is sendable: Send waits, ready, to the right of Done.
+    expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
+    expect(follows(doneButton(), sendAction()!)).toBe(true);
+    await user.click(doneButton());
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    const send = sendAction()!;
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    send.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(client.upload).toHaveBeenCalledOnce());
+    expect(sendAction()).toBe(send);
+    expect(send).toHaveFocus();
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
+    expect(document.getElementById('chat-send-reason')).toHaveTextContent('Sending…');
+    // Repeated activation while in flight neither sends again nor moves focus.
+    await user.keyboard('{Enter}');
+    expect(client.upload).toHaveBeenCalledOnce();
+    expect(send).toHaveFocus();
+    await act(async () => {
+      uploaded();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    await waitFor(() => expect(sendAction()).not.toBeInTheDocument());
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
+    expect(client.upload).toHaveBeenCalledOnce();
   });
   it('replaces the microphone and message box with the × opener, the existing level and Done', async () => {
     const client = mockChatClient();
@@ -1615,8 +1751,8 @@ describe('#623 default voice-message composer', () => {
     expect(screen.queryByText(/reloading or closing loses them/)).not.toBeInTheDocument();
     await waitFor(() => expect(messageBox()).toHaveFocus());
     expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
+    expect(sendAction()).not.toBeInTheDocument();
     fireEvent.keyDown(messageBox(), { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
     expect(client.discardAudio).not.toHaveBeenCalled();
@@ -1650,7 +1786,9 @@ describe('#623 default voice-message composer', () => {
     });
     expect(recorder.getSnapshot()).toMatchObject({ status: 'idle', segments: [] });
     expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    // Nothing is left to send, so there is no Send to activate.
+    expect(sendAction()).not.toBeInTheDocument();
+    fireEvent.keyDown(messageBox(), { key: 'Enter' });
     expect(recorder.freeze).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();

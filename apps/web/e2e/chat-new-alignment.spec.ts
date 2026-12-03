@@ -404,6 +404,12 @@ async function expectGoblinAligned(
     `${label}: Send`,
   );
   await composer.fill(keptDraft);
+  // Erasing back to an empty draft removes Send; focus stays in the composer.
+  await expect(
+    chat.getByRole('button', { name: 'Send message', exact: true }),
+    `${label}: Send only for sendable text`,
+  ).toHaveCount(keptDraft.trim() ? 1 : 0);
+  await expect(composer, `${label}: composer keeps focus`).toBeFocused();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     `${label}: page reflows`,

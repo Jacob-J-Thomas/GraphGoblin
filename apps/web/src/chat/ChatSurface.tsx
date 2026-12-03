@@ -444,6 +444,14 @@ export function ChatSurface({
   const audioProblemRef = useRef<HTMLDivElement>(null);
   const dictationProblemRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
+  const sendElementRef = useRef<HTMLButtonElement | null>(null);
+  const sendHadFocusRef = useRef(false);
+  // React detaches this ref while Send is still in the document, so a Send removed with its
+  // content can report whether it held focus and hand that focus on (see the effect below).
+  const sendRef = useCallback((element: HTMLButtonElement | null) => {
+    sendHadFocusRef.current = !element && sendElementRef.current === document.activeElement;
+    sendElementRef.current = element;
+  }, []);
   const capturingRef = useRef(false);
   const restoredRef = useRef(false);
   const lastReplyRef = useRef<string | undefined>(undefined);
@@ -672,13 +680,20 @@ export function ChatSurface({
     (!state.session || state.session.readiness.text.ready
       ? undefined
       : (state.session.readiness.text.message ?? 'Chat isn’t ready yet.'));
+  /**
+   * Send exists only for sendable content: text beyond whitespace, or voice (kept clips, a capture
+   * in progress or an uploaded recording). With nothing to send there is no Send at all, never an
+   * unexplained disabled one (#680, #629). Sendable content that cannot go yet keeps a present,
+   * aria-disabled Send described by its reason (sendReason).
+   */
+  const sendable = hasVoice || state.draft.trim().length > 0;
   const canSend =
     !blocked &&
     !dictationActive &&
     uploadState.phase !== 'retired' &&
     recording.status !== 'requesting' &&
     !preparing &&
-    Boolean(hasVoice || state.draft.trim());
+    sendable;
   const send = async () => {
     if (!canSend || busyRef.current) return;
     if (getChatUpdateLocked()) {
@@ -844,6 +859,19 @@ export function ChatSurface({
       }
     }
   }, [composerSwapped]);
+  // A Send that held focus and leaves with its content (a successful send, or a draft emptied)
+  // hands focus to the message box, never to the page. Focus anywhere else stays where it is.
+  useLayoutEffect(() => {
+    if (sendable || !sendHadFocusRef.current) return;
+    sendHadFocusRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const element = textareaRef.current;
+    if (element) {
+      element.focus();
+      element.setSelectionRange(element.value.length, element.value.length);
+    } else doneRef.current?.focus();
+  }, [sendable]);
   // Escape in the composer finishes the recording, as Done does. Escape inside the × discard
   // confirmation only closes that confirmation: it never finishes or discards the recording.
   const dictationRecording = dictation.phase === 'recording';
@@ -938,6 +966,23 @@ export function ChatSurface({
           : dictation.recording.status === 'recording'
             ? `Dictating ${duration(dictation.recording.totalDurationMs)} / 2:00`
             : `Dictation paused at ${duration(dictation.recording.totalDurationMs)}. Press Done to transcribe it, or discard it.`;
+  const voiceRecoveryShown = Boolean(audioError || recording.error || uploadFailure);
+  // A present but unavailable Send is described by the reason shown beside it.
+  const sendReason = blocked
+    ? 'chat-send-reason'
+    : dictationActive
+      ? 'chat-dictation-status'
+      : recording.status === 'requesting'
+        ? 'chat-recording-status'
+        : uploadState.phase !== 'retired'
+          ? undefined
+          : recording.segments.length
+            ? voiceRecoveryShown
+              ? 'chat-voice-recovery-reason'
+              : undefined
+            : uploadState.saved
+              ? 'chat-voice-upload-state'
+              : undefined;
   const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
     <ChatSurfaceFrame
@@ -1234,7 +1279,7 @@ export function ChatSurface({
         ) : null}
         {!recording.segments.length && uploadState.saved && !state.pending ? (
           <div className="mb-2 flex items-center gap-2 text-sm">
-            <p>
+            <p id="chat-voice-upload-state">
               {uploadState.phase === 'retired'
                 ? 'This uploaded recording expired.'
                 : uploadState.saved.audio
@@ -1469,17 +1514,20 @@ export function ChatSurface({
               />
             </>
           )}
-          <button
-            type="submit"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-accent-strong bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
-            aria-label="Send message"
-            aria-disabled={!canSend}
-            aria-describedby={
-              blocked ? 'chat-send-reason' : dictationActive ? 'chat-dictation-status' : undefined
-            }
-          >
-            <Icon name="send" />
-          </button>
+          {/* Send keeps the rightmost place: its arrival or removal only resizes the message box,
+              so no other action moves under a repeated click or key press. */}
+          {sendable ? (
+            <button
+              ref={sendRef}
+              type="submit"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-accent-strong bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
+              aria-label="Send message"
+              aria-disabled={!canSend}
+              aria-describedby={sendReason}
+            >
+              <Icon name="send" />
+            </button>
+          ) : null}
         </div>
         {serverOnlyVoice ? (
           <p id="chat-voice-draft-reason" className="mt-2 text-xs text-muted">
@@ -1487,7 +1535,7 @@ export function ChatSurface({
           </p>
         ) : null}
         {captureBusy || busyState ? (
-          <p className="mt-2 text-sm text-muted" role="status">
+          <p id="chat-recording-status" className="mt-2 text-sm text-muted" role="status">
             {busyState ??
               (recording.status === 'requesting'
                 ? 'Opening microphone…'
@@ -1547,7 +1595,7 @@ export function ChatSurface({
             Voice drafts stay in this open app; reloading or closing loses them.
           </p>
         ) : null}
-        {audioError || recording.error || uploadFailure ? (
+        {voiceRecoveryShown ? (
           <div className="mt-2 grid gap-2">
             {audioError ? (
               <Notice
@@ -1585,7 +1633,7 @@ export function ChatSurface({
               tabIndex={-1}
               className="text-sm text-muted"
             >
-              <p>{audioRecovery}</p>
+              <p id="chat-voice-recovery-reason">{audioRecovery}</p>
               {uploadState.phase === 'retired' && recording.segments.length ? (
                 <ConfirmAction
                   name="expired upload"

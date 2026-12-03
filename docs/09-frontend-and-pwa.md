@@ -417,7 +417,9 @@ layout intended to be unchanged with the build before the change within 0.5 px.
 ## Native Chat and the Goblin PWA (#443)
 
 Chat is the management application's first navigation item and index destination at `/app/chat`.
-The empty screen has no invented conversation. Sending starts an ordinary, durable engine run
+The empty screen has no invented conversation. Both clients hide Send until the draft has
+non-whitespace text or recorded voice. When a focused Send disappears, keyboard focus returns
+to the composer. A blocked draft keeps its explanation. Sending starts an ordinary, durable engine run
 through the caller's bound system loop. An assistant message appears only after that run succeeds
 and returns the exact `graphgoblin.chat.v1` response (`{protocol, reply}`). A failed, cancelled,
 exhausted or malformed run stays visible as its actual state or a bounded error. Waiting and paused
