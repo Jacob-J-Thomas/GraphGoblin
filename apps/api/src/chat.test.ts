@@ -161,9 +161,7 @@ async function deviceLoop(deviceId: string) {
   return binding!.loopId;
 }
 /** Publishes the guided voice preset pinned to the live owner config unless one is given. */
-async function voiceDefinition(
-  options: { loopId?: string; owner?: string; config?: string } = {},
-) {
+async function voiceDefinition(options: { loopId?: string; owner?: string; config?: string } = {}) {
   const id = options.loopId ?? (await gateway());
   const auth = options.owner ? headers(options.owner) : {};
   const config = options.config ?? JSON.stringify(await t.container.voice.config('local'));

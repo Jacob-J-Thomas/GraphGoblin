@@ -118,7 +118,10 @@ describe('canonical voice WAV boundary', () => {
       'audio/wav; codecs=speex',
       'audio/wav; charset=utf-8',
     ])
-      expect(refusal(() => normalizeChatMediaType(header)), String(header)).toMatchObject({
+      expect(
+        refusal(() => normalizeChatMediaType(header)),
+        String(header),
+      ).toMatchObject({
         code: 'CHAT_MEDIA_UNSUPPORTED',
         status: 415,
       });

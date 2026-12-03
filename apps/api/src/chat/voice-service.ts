@@ -759,7 +759,10 @@ export class VoiceService {
     const job = this.transcribeOnce(ownerId, audio, signal).finally(() =>
       this.activeTranscriptions.delete(ownerId),
     );
-    const settled = job.then(() => undefined, () => undefined);
+    const settled = job.then(
+      () => undefined,
+      () => undefined,
+    );
     this.jobs.add(settled);
     void settled.finally(() => this.jobs.delete(settled));
     return job;

@@ -721,7 +721,10 @@ describe('off-turn configured transcription', () => {
   const live = () => new AbortController().signal;
   const transcriptions = () => readdir(join(t.dataDir, 'voice', 'transcriptions'));
   const failure = async (promise: Promise<unknown>) => {
-    const error = await promise.then(() => undefined, (reason: unknown) => reason);
+    const error = await promise.then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
     if (!(error instanceof ChatError)) throw new Error('expected a bounded ChatError');
     return error;
   };

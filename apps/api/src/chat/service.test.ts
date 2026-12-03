@@ -557,8 +557,7 @@ describe('off-turn dictation admission and owner dispatch (#623)', () => {
   async function expectAdmission(who: AuthContext, expected: string) {
     const outcome = await service.assertDictationReady(who).then(
       () => 'admitted',
-      (error: unknown) =>
-        error instanceof ChatError && error.status === 409 ? error.code : error,
+      (error: unknown) => (error instanceof ChatError && error.status === 409 ? error.code : error),
     );
     expect(outcome).toBe(expected);
     expect((await service.session(who)).voice?.ready === true).toBe(expected === 'admitted');

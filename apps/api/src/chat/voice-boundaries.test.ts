@@ -644,7 +644,10 @@ function dictate(payload: Buffer, headers: Record<string, string> = {}) {
 }
 const live = () => new AbortController().signal;
 async function rejection(pending: Promise<unknown>): Promise<ChatError> {
-  const error = await pending.then(() => undefined, (reason: unknown) => reason);
+  const error = await pending.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
   if (!(error instanceof ChatError)) throw new Error('Expected a bounded ChatError');
   return error;
 }
