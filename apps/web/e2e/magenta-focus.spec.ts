@@ -455,3 +455,16 @@ for (const theme of themes) {
     await expectFocus(row, theme);
   });
 }
+
+// The setup dialog can refresh the device list before it is declined.
+// These visual tests never need real inputs, even on a developer workstation.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (navigator.mediaDevices) {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new Error('Media capture is disabled in appearance tests');
+      };
+      navigator.mediaDevices.enumerateDevices = async () => [];
+    }
+  });
+});
