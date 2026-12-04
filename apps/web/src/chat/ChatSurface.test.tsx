@@ -3531,7 +3531,11 @@ describe('#707 waiting messages in the shared surface', () => {
       fireEvent.change(textarea, { target: { value: 'Draft stays' } });
       textarea.focus();
       textarea.setSelectionRange(2, 7);
-      const observer = new MutationObserver(() => undefined);
+      const delivered: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => delivered.push(...records));
+      // jsdom delivers mutations while the async gateway read settles. Preserve delivered and
+      // not-yet-delivered records so the assertion observes the whole interval exactly once.
+      const takeRecords = () => [...delivered.splice(0), ...observer.takeRecords()];
       observer.observe(region, { childList: true, characterData: true, subtree: true });
       try {
         const first = region.firstChild;
@@ -3549,7 +3553,7 @@ describe('#707 waiting messages in the shared surface', () => {
         expect(live(held)).toBe(region);
         expect(region.textContent).toBe(held);
         expect(region.firstChild).not.toBe(first);
-        expect(additions(observer.takeRecords())).toEqual([held]);
+        expect(additions(takeRecords())).toEqual([held]);
         const shown = region.firstChild;
         const proceed = screen.getByRole('button', { name: 'Continue queue' });
         expect(proceed).toHaveAccessibleDescription(
@@ -3574,7 +3578,7 @@ describe('#707 waiting messages in the shared surface', () => {
           />,
         );
         await settle();
-        expect(observer.takeRecords()).toEqual([]);
+        expect(takeRecords()).toEqual([]);
         expect(region.firstChild).toBe(shown);
         expect(live(held)).toBe(region);
         // That hold is released on another client: the release itself announces nothing.
@@ -3585,7 +3589,7 @@ describe('#707 waiting messages in the shared surface', () => {
           expect(screen.queryByRole('button', { name: 'Continue queue' })).not.toBeInTheDocument(),
         );
         expect(removeNames()).toEqual(['Remove waiting message: Gamma']);
-        expect(observer.takeRecords()).toEqual([]);
+        expect(takeRecords()).toEqual([]);
         expect(region.firstChild).toBe(shown);
         // A later failure holds again with identical words: one more event, exactly once.
         failWithHold(beta.requestId, third);
@@ -3593,14 +3597,14 @@ describe('#707 waiting messages in the shared surface', () => {
         expect(await screen.findByRole('button', { name: 'Continue queue' })).toBeVisible();
         expect(live(held)).toBe(region);
         expect(region.textContent).toBe(held);
-        expect(additions(observer.takeRecords())).toEqual([held]);
+        expect(additions(takeRecords())).toEqual([held]);
         expect(region.firstChild).not.toBe(shown);
         const reshown = region.firstChild;
         const pollReads = client.turns.mock.calls.length;
         fireEvent.focus(window);
         await waitFor(() => expect(client.turns.mock.calls.length).toBeGreaterThan(pollReads));
         await settle();
-        expect(observer.takeRecords()).toEqual([]);
+        expect(takeRecords()).toEqual([]);
         expect(region.firstChild).toBe(reshown);
         for (const token of [holdToken, second, third])
           expect(document.body.textContent).not.toContain(token);
@@ -3613,7 +3617,7 @@ describe('#707 waiting messages in the shared surface', () => {
           .setup()
           .click(screen.getByRole('button', { name: 'Remove waiting message: Gamma' }));
         expect(await screen.findByText('Removed. That message was not sent.')).toBe(region);
-        expect(observer.takeRecords().map((record) => record.type)).toEqual(['characterData']);
+        expect(takeRecords().map((record) => record.type)).toEqual(['characterData']);
         expect(region.firstChild).toBe(reshown);
         await waitFor(() => expect(textarea).toHaveFocus());
         expect(textarea).toHaveValue('Draft stays');
