@@ -4,6 +4,17 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Windows launch enrollment remains stable across ordinary build-default and instance-protocol
+  changes (#710). Warm clicks reuse an older same-install v2 gateway only with the enrolled
+  configured-input digest and verified store targets. Cold starts adopt the fresh full fingerprint
+  and require the spawned child's PID. Changed explicit settings, retargeted stores and unrelated
+  listeners remain refused; the launcher never rewrites enrollment. **Upgrade:** update API and
+  Windows launcher together and deliberately run `scripts/install-windows-launcher.ps1` once for
+  enrollment format 2. Older records and gateways without the v2 launch header are refused; stop
+  the intended older gateway deliberately before enrolling. No store reset or conversion. Later
+  ordinary updates retain this record. Mac-owned launch behavior is unchanged; the shared
+  `tooling/fixtures/launch-identity-v2.json` is the parity contract for Mac and Ubuntu consumers.
+
 - The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`
   prop, breaking a value with no break of its own anywhere; without it a button keeps its
   one-line label ending in an ellipsis (#668). The run controls and their reviews, the history

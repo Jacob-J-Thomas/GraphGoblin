@@ -140,6 +140,10 @@ Read each column top to bottom: how the platform is installed, what starts the g
 
 **Details kept off the drawing**
 
+- Windows v2 enrollment binds explicit configured inputs and resolved store targets. Ordinary build
+  defaults and instance-protocol changes preserve it; cold readiness checks the fresh build fingerprint
+  and child PID. The #710 cutover requires one deliberate installer enrollment, never a runtime rewrite.
+
 - `--preflight` and `GET /system/preflight` check Node, the data directory, the master key, the database, Codex, Claude, Ollama, the Codex plugins, the Jev key and the default models, and change nothing.
 - A second gateway started from a shell prints the refusal and exits with code 1. A launcher-managed gateway reports startup failures through its gateway log and the launcher's own exit codes, 70 to 75.
 

@@ -72,8 +72,8 @@ it('reads the same identity and store state through a checkout link', async () =
     expect(enrollment.stdout.endsWith('}\n')).toBe(true);
     const enrolled = JSON.parse(enrollment.stdout);
     expect(enrolled).toEqual({
-      version: '1',
-      launch: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
+      version: '2',
+      launch: expect.stringMatching(/^v2:[a-f0-9]{64}$/),
       instance: digest,
       dataDir: await realpath(dataDir),
       database: 'file',
@@ -163,7 +163,7 @@ it('matches launcher identity to the built gateway with both bundled shells and 
   try {
     const expected = await identity();
     const expectedLaunch = await launch();
-    expect(expectedLaunch).toMatch(/^v1:[a-f0-9]{64}$/);
+    expect(expectedLaunch).toMatch(/^v2:[a-f0-9]{64}$/);
     // The launcher helper must remain read-only even before the first gateway startup.
     expect(await readdir(dataDir)).toEqual([]);
     const state = () =>

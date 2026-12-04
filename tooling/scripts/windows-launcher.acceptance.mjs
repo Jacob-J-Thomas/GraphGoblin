@@ -7,6 +7,7 @@ import {
   access,
   chmod,
   copyFile,
+  cp,
   link,
   lstat,
   mkdir,
@@ -244,7 +245,7 @@ function gatewayInputsDigest({ Repo, Node, DataDir, Port, Environment = {} }) {
 }
 
 /** Disposable helper protocol stub: one fixed, valid non-file enrollment for its store. */
-const stubEnrollment = `if(process.argv[2]==='--launch-enrollment'){process.stdout.write(JSON.stringify({version:'1',launch:'v1:'+'c'.repeat(64),instance:'a'.repeat(64),dataDir:process.env.GG_DATA_DIR,database:'non-file'})+'\\n');process.exit(0);}\n`;
+const stubEnrollment = `if(process.argv[2]==='--launch-enrollment'){process.stdout.write(JSON.stringify({version:'2',launch:'v2:'+'c'.repeat(64),instance:'a'.repeat(64),dataDir:process.env.GG_DATA_DIR,database:'non-file'})+'\\n');process.exit(0);}\n`;
 
 /**
  * A disposable stand-in for a built checkout: the guarded entry marker, guard module and web shell
@@ -994,7 +995,7 @@ test(
       'Inputs',
     ]);
     assert.equal(config.Enrollment.Version, 1);
-    assert.match(config.Enrollment.Launch, /^v1:[a-f0-9]{64}$/);
+    assert.match(config.Enrollment.Launch, /^v2:[a-f0-9]{64}$/);
     assert.equal(config.Enrollment.DataDir.toLowerCase(), (await realpath(store)).toLowerCase());
     assert.equal(config.Enrollment.Database, 'file');
     assert.equal(config.Enrollment.Lookup, join(store, 'graphgoblin.db'));
@@ -1429,7 +1430,7 @@ test(
           assert.match(persisted.LauncherAppUserModelId, /^GraphGoblin\.[a-f0-9]{24}$/);
           // Each install embeds one enrollment bound to its own exact gateway inputs (#566).
           assert.equal(persisted.Enrollment.Inputs, gatewayInputsDigest(persisted));
-          assert.match(persisted.Enrollment.Launch, /^v1:[a-f0-9]{64}$/);
+          assert.match(persisted.Enrollment.Launch, /^v2:[a-f0-9]{64}$/);
           await assertLauncherLinks(reinstallLinks, reinstallExe, persisted);
           installed.push(persisted);
           assert.deepEqual(await sourceState(), sourceStateBefore);
@@ -2073,6 +2074,172 @@ test(
       assert.ok(!(await readFile(join(install, 'gateway.log'), 'utf8')).includes(secretCanary));
     } finally {
       await stop(config);
+    }
+  }),
+);
+
+test(
+  'native Windows stable enrollment across ordinary build changes (#710)',
+  { skip: process.platform !== 'win32', timeout: 180_000 },
+  ciEvidence.observeTest('stable-enrollment', async (t) => {
+    await mkdir(join(root, '.tmp'), { recursive: true });
+    const base = await privateDirectory(await mkdtemp(join(root, '.tmp', 'launch-update-')));
+    ciEvidence.fixture('launcher', base);
+    const repo = join(base, 'checkout');
+    for (const path of ['apps/api/dist', 'apps/web/dist', 'apps/web/dist-goblin'])
+      await cp(join(root, path), join(repo, path), { recursive: true });
+    await copyFile(join(root, 'package.json'), join(repo, 'package.json'));
+    const dependencyLink = join(repo, 'apps/api/node_modules');
+    await symlink(join(root, 'apps/api/node_modules'), dependencyLink, 'junction');
+    // Unlink only this fixture's junction, never recurse into workspace dependencies.
+    t.after(() => unlink(dependencyLink));
+    const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+    const exe = join(base, 'GraphGoblin.exe');
+    const checks = join(base, 'NativeChecks.exe');
+    await compileLauncher(compiler, exe);
+    await compileChecks(compiler, checks);
+    await execute(
+      checks,
+      ['--launch-contract', join(root, 'tooling/fixtures/launch-identity-v2.json')],
+      {
+        env,
+        windowsHide: true,
+        timeout: 10_000,
+      },
+    );
+    // The OS assigns a disposable loopback port; no installed service or fixed owner port is used.
+    const reservation = createServer();
+    await new Promise((resolve) => reservation.listen(0, '127.0.0.1', resolve));
+    const port = reservation.address().port;
+    await new Promise((resolve) => reservation.close(resolve));
+    const path = join(base, 'launcher.json');
+    const store = join(base, 'store');
+    const storeTarget = join(base, 'store-target');
+    await mkdir(storeTarget);
+    await symlink(storeTarget, store, 'junction');
+    t.after(() => unlink(store));
+    const config = await enroll(exe, path, {
+      Repo: repo,
+      Node: process.execPath,
+      DataDir: store,
+      Port: port,
+      StartupTimeoutSeconds: 30,
+      WindowTimeoutSeconds: 2,
+      Environment: { GG_LOG_LEVEL: 'info', ...providerFree },
+    });
+    const installed = await readFile(path);
+    let running;
+    let owner;
+    try {
+      await launchNative(exe, path);
+      running = await health(config);
+      owner = await ownedAliasGateway(config, running.identity);
+      const old = running;
+      const identityFile = join(repo, 'apps/api/dist/instance-identity.js');
+      const identity = await readFile(identityFile, 'utf8');
+      assert.ok(identity.includes('export const INSTANCE_PROTOCOL = 2;'));
+      await writeFile(
+        identityFile,
+        identity.replace(
+          'export const INSTANCE_PROTOCOL = 2;',
+          'export const INSTANCE_PROTOCOL = 3;',
+        ),
+      );
+      const configFile = join(repo, 'apps/api/dist/config.js');
+      const source = await readFile(configFile, 'utf8');
+      assert.ok(source.includes("model: 'gpt-6-luna'"));
+      await writeFile(configFile, source.replace("model: 'gpt-6-luna'", "model: 'gpt-6.1-sol'"));
+      const fresh = JSON.parse(
+        (
+          await execute(process.execPath, [identityFile, '--launch-enrollment'], {
+            cwd: repo,
+            env: {
+              ...env,
+              ...config.Environment,
+              GG_HOST: '127.0.0.1',
+              GG_PORT: String(port),
+              GG_DATA_DIR: config.DataDir,
+              GG_WEB_DIST: join(repo, 'apps/web/dist'),
+            },
+            windowsHide: true,
+            timeout: 15_000,
+          })
+        ).stdout,
+      );
+      assert.equal(fresh.launch, config.Enrollment.Launch);
+      assert.notEqual(fresh.instance, old.identity);
+      await launchNative(exe, path);
+      assert.deepEqual(await health(config), old, 'An older same-install gateway must be reused.');
+      await releaseAliasGateway({ config }, old.identity, owner);
+      running = owner = undefined;
+      await launchNative(exe, path);
+      running = await health(config);
+      owner = await ownedAliasGateway(config, running.identity);
+      assert.equal(
+        running.identity,
+        fresh.instance,
+        'Cold readiness must adopt the fresh build fingerprint.',
+      );
+      assert.equal(running.launch, old.launch);
+      assert.notEqual(running.pid, old.pid);
+      assert.deepEqual(
+        await readFile(path),
+        installed,
+        'An update must never rewrite installer-owned enrollment.',
+      );
+      await writeFile(
+        path,
+        JSON.stringify({
+          ...config,
+          Environment: { ...config.Environment, GG_LOG_LEVEL: 'debug' },
+        }),
+      );
+      await assert.rejects(launchNative(exe, path), /not enrolled for its current/);
+      assert.deepEqual(await health(config), running);
+      await writeFile(path, installed);
+      console.log(
+        JSON.stringify({
+          evidence: 'stable-launch-update',
+          port,
+          old,
+          updated: running,
+          enrollmentUnchanged: true,
+        }),
+      );
+      await releaseAliasGateway({ config }, running.identity, owner);
+      running = owner = undefined;
+      const database = join(storeTarget, 'graphgoblin.db');
+      const databaseBefore = await readFile(database);
+      const replacement = join(base, 'other-store-target');
+      await mkdir(replacement);
+      await writeFile(join(replacement, 'marker.txt'), 'untouched replacement store');
+      await unlink(store);
+      await symlink(replacement, store, 'junction');
+      await assert.rejects(
+        launchNative(exe, path),
+        /configured gateway inputs or resolved store differ/,
+      );
+      assert.equal(await listening(port), false);
+      assert.deepEqual(await readdir(replacement), ['marker.txt']);
+      assert.equal(
+        await readFile(join(replacement, 'marker.txt'), 'utf8'),
+        'untouched replacement store',
+      );
+      assert.deepEqual(await readFile(database), databaseBefore);
+      assert.deepEqual(await readFile(path), installed);
+      console.log(
+        JSON.stringify({
+          evidence: 'stable-launch-cold-retarget-refusal',
+          port,
+          listener: false,
+          originalStoreUnchanged: true,
+          replacementUntouched: true,
+          enrollmentUnchanged: true,
+        }),
+      );
+    } finally {
+      await writeFile(path, installed);
+      if (running && owner) await releaseAliasGateway({ config }, running.identity, owner);
     }
   }),
 );
