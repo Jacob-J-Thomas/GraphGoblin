@@ -36,10 +36,10 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
     name: 'chat-microphone-button',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:743d3969123111ff24bd0372808af407eac6b3c38e78177b377190ef254ac86f',
+    identity: 'v1:ecd9d6afb0ab6c3d0f2635befc8c568dba407960ef73a1b295efe15a77d04848',
     category: 'domain-control',
     purpose:
-      'Microphone button for the selected recording or dictation mode. A description explains why capture is unavailable.',
+      'Microphone button for the selected recording or dictation mode, including while a native request runs and the next message may wait in the queue. A description explains why capture is unavailable.',
   },
   {
     name: 'chat-send-button',
