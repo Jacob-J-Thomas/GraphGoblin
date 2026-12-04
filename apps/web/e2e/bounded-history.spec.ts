@@ -20,13 +20,28 @@ test('bounded Timeline browses a long run with keyboard focus, exact threads and
   const loopId = await publishLoop(request, definition);
   const started = await request.post(`/loops/${loopId}/runs`, { data: {} });
   const run = RunRecordSchema.parse((await started.json()).run);
+  // This loop returns to its caller. A succeeded snapshot can still end at run.finished
+  // before return.delivered is recorded. Compare the UI and cache to the completed return.
   await expect
     .poll(
-      async () =>
-        RunSnapshotSchema.parse(await (await request.get(`/runs/${run.id}`)).json()).status,
-      { timeout: 90_000 },
+      async () => {
+        const snapshot = RunSnapshotSchema.parse(
+          await (await request.get(`/runs/${run.id}`)).json(),
+        );
+        if (snapshot.status !== 'succeeded') return false;
+        const tail = await request.get(
+          `/runs/${run.id}/events?around=${snapshot.lastEventSeq}&limit=1`,
+        );
+        const [event] = ((await tail.json()) as { items: RunEvent[] }).items;
+        return (
+          event?.seq === snapshot.lastEventSeq &&
+          event.type === 'return.delivered' &&
+          event.channel.kind === 'caller'
+        );
+      },
+      { timeout: 90_000, message: 'Run succeeded and its caller return was recorded' },
     )
-    .toBe('succeeded');
+    .toBe(true);
   const record = RunSnapshotSchema.parse(await (await request.get(`/runs/${run.id}`)).json());
   expect(record.lastEventSeq).toBeGreaterThan(512);
   const current = ContextThreadSchema.parse(
