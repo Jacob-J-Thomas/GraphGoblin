@@ -1,0 +1,172 @@
+import { approvalLoop, control, expect, openNode, publishLoop, test, uniqueLoopName } from '<qa-workspace>/GraphGoblin/apps/web/e2e/fixtures.js';
+
+const text = 'alpha bravo charlie\nsecond line stays ordinary';
+const focus = { dark: 'rgb(226, 84, 186)', light: 'rgb(215, 65, 173)' };
+test.beforeEach(async ({ context, page }) => {
+  const pool = process.env.GG_QA_POOL!.split(',');
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return url.hostname === '127.0.0.1' && pool.includes(url.port) ? route.continue() : route.abort('blockedbyclient');
+  });
+  await page.addInitScript(() => {
+    (window as any).qaCaptureCalls = 0;
+    (window as any).qaDeviceListStubCalls = 0;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('Clipboard is inert in targeted appearance QA'); } } });
+    if (navigator.mediaDevices) {
+      navigator.mediaDevices.getUserMedia = async () => { (window as any).qaCaptureCalls++; throw new Error('Native capture prohibited'); };
+      navigator.mediaDevices.enumerateDevices = async () => { (window as any).qaDeviceListStubCalls++; return []; };
+    }
+  });
+  const offer = page.getByRole('dialog', { name: 'Set up your microphone', exact: true });
+  await page.addLocatorHandler(offer, () => offer.getByRole('button', { name: 'Not now', exact: true }).click());
+});
+
+async function theme(page, value) { await page.addInitScript(value => localStorage.setItem('graphgoblin-theme', value), value); }
+async function keyboardFocus(page, target) { await target.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); await expect(target).toBeFocused(); }
+async function attach(info, name, value) { await info.attach(name, { body: JSON.stringify(value, null, 2), contentType: 'application/json' }); }
+async function editor(page, request, value) {
+  await theme(page, value);
+  const definition = approvalLoop(uniqueLoopName('Controlled review editor'));
+  definition.nodes = definition.nodes.map(node => node.id === 'approve' ? { ...node, kind: 'inference', config: { prompt: { template: text } } } : node);
+  const id = await publishLoop(request, definition);
+  await page.goto(`/app/loops/${id}/edit`);
+  await expect(page.getByTestId('node-approve')).toBeVisible();
+  return id;
+}
+async function elementStyle(target) {
+  return target.evaluate(el => {
+    const s = getComputedStyle(el), b = el.getBoundingClientRect();
+    return { background: s.backgroundColor, border: s.borderColor, color: s.color, outline: { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset }, shadow: s.boxShadow, focusVisible: el.matches(':focus-visible'), focused: el === document.activeElement, checked: (el as HTMLInputElement).checked, current: el.getAttribute('aria-current'), bounds: { left: b.left, right: b.right, top: b.top, bottom: b.bottom } };
+  });
+}
+async function nodeStyle(wrapper, card) { return { wrapper: await elementStyle(wrapper), card: await elementStyle(card), selected: (await wrapper.getAttribute('class'))?.includes('selected') }; }
+async function nodeCrop(page, card, info, name) {
+  const b = await card.boundingBox(); if (!b) throw new Error('Expected node geometry');
+  await page.screenshot({ path: info.outputPath(name), clip: { x: Math.max(0, b.x - 12), y: Math.max(0, b.y - 12), width: b.width + 24, height: b.height + 24 } });
+}
+
+for (const value of ['dark', 'light']) {
+  test(`V1 ${value}: selected node focus with glow removed`, async ({ page, request }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await editor(page, request, value);
+    await page.addStyleTag({ content: '.glow-node-selected { box-shadow: none !important; }' });
+    const card = page.getByTestId('node-approve');
+    const wrapper = page.locator('.react-flow__node[data-id="approve"]');
+    await wrapper.focus(); await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    if (await dialog.isVisible()) await page.keyboard.press('Escape');
+    await expect(wrapper).toHaveClass(/selected/); await expect(wrapper).toBeFocused();
+    await page.keyboard.press('Tab');
+    const away = await nodeStyle(wrapper, card);
+    await nodeCrop(page, card, info, 'selected-unfocused-no-glow.png');
+    await page.keyboard.press('Shift+Tab'); await expect(wrapper).toBeFocused();
+    const returned = await nodeStyle(wrapper, card);
+    await nodeCrop(page, card, info, 'selected-keyboard-focused-no-glow.png');
+    await attach(info, 'V1-selected-node', { theme: value, away, returned, glowRemovedOnlyForObservation: true });
+    expect(away.selected).toBe(true); expect(returned.selected).toBe(true);
+    expect(away.card.shadow).toBe('none'); expect(returned.card.shadow).toBe('none');
+    expect(returned.wrapper.focusVisible).toBe(true);
+    expect(returned.card.outline.offset).not.toBe(away.card.outline.offset);
+    expect(returned.card.outline.color).toBe(focus[value]);
+  });
+
+  test(`V2 ${value}: CodeMirror caret, word selection and blurred selection`, async ({ page, request }, info) => {
+    await editor(page, request, value);
+    const dialog = await openNode(page, 'approve');
+    await dialog.getByRole('tab', { name: /^Context/ }).click();
+    const code = dialog.locator('.cm-content').filter({ hasText: 'alpha bravo charlie' });
+    const cm = code.locator('xpath=ancestor::div[contains(@class,"cm-editor")]');
+    const frame = cm.locator('xpath=..');
+    await code.click(); await code.press('ControlOrMeta+Home');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+    const caret = await codeObservation(page, cm);
+    await frame.screenshot({ path: info.outputPath('code-caret-only.png') });
+    await page.keyboard.down('Shift');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.up('Shift');
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('bravo');
+    await expect(cm.locator('.cm-selectionBackground')).toHaveCount(1);
+    const selected = await codeObservation(page, cm);
+    await frame.screenshot({ path: info.outputPath('code-word-selected-focused.png') });
+    await page.keyboard.press('Tab');
+    const blurred = await codeObservation(page, cm);
+    await frame.screenshot({ path: info.outputPath('code-word-selected-blurred.png') });
+    await code.click(); await code.press('ControlOrMeta+f');
+    const checkbox = cm.locator('.cm-search input[type="checkbox"]').first();
+    await checkbox.check(); await keyboardFocus(page, checkbox);
+    const searchCheckbox = await checkbox.evaluate(el => ({ checked: el.checked, accentColor: getComputedStyle(el).accentColor, outline: getComputedStyle(el).outlineColor, focusVisible: el.matches(':focus-visible') }));
+    await cm.locator('.cm-search').screenshot({ path: info.outputPath('code-search-checked-control.png') });
+    await attach(info, 'V2-CodeMirror', { theme: value, caret, selected, blurred, searchCheckbox });
+  });
+
+  test(`V3 ${value}: actual narrow menu, shared choices, composer and conversation selection`, async ({ page, request }, info) => {
+    await page.setViewportSize({ width: 360, height: 900 }); await theme(page, value);
+    const app = await control(request, '/apps', { requireApiKey: true, env: { GG_GOBLIN_DIST: process.env.GG_QA_GOBLIN_DIST } });
+    const url = String(app.url), headers = { authorization: `Bearer ${app.token}` };
+    await page.addInitScript(key => localStorage.setItem('graphgoblin-api-key', key), String(app.token));
+    await page.goto(url + '/app/settings');
+    const menu = page.getByRole('button', { name: 'Menu', exact: true }); await menu.click();
+    const nav = page.getByRole('navigation', { name: 'Main', exact: true });
+    const current = nav.getByRole('link', { name: 'Settings', exact: true });
+    await keyboardFocus(page, current);
+    const narrowMenu = await current.evaluate(el => {
+      const line = el.querySelector('span')!; const s = getComputedStyle(el), after = getComputedStyle(line, '::after'), before = getComputedStyle(el, '::before');
+      return { linkBackground: s.backgroundColor, textColor: s.color, outline: s.outlineColor, focusVisible: el.matches(':focus-visible'), underline: { color: after.backgroundColor, height: after.height, bottom: after.bottom, shadow: after.boxShadow }, linkBefore: { content: before.content, background: before.backgroundColor }, tokens: { selectionInverse: getComputedStyle(document.documentElement).getPropertyValue('--selection-inverse').trim(), raised: getComputedStyle(document.documentElement).getPropertyValue('--surface-inverse-raised').trim() } };
+    });
+    await nav.screenshot({ path: info.outputPath('actual-narrow-menu.png') }); await page.keyboard.press('Escape');
+    const group = page.getByRole('radiogroup', { name: 'Theme', exact: true });
+    const choice = group.getByRole('radio', { name: value === 'dark' ? 'Dark' : 'Light', exact: true });
+    await keyboardFocus(page, choice);
+    const themeChoice = await elementStyle(choice.locator('xpath=following-sibling::span'));
+    await group.screenshot({ path: info.outputPath('shared-theme-choice.png') });
+    const fontGroup = page.getByRole('radiogroup', { name: 'Font', exact: true });
+    const fontChoice = fontGroup.locator('input:checked');
+    await keyboardFocus(page, fontChoice);
+    const font = await elementStyle(fontChoice.locator('xpath=following-sibling::span'));
+    await fontGroup.screenshot({ path: info.outputPath('shared-font-choice.png') });
+    const definition = approvalLoop(uniqueLoopName('Controlled checkbox'));
+    const created = await request.post(url + '/loops', { headers, data: { definition } }); expect(created.status()).toBe(201);
+    const id = (await created.json()).loop.id;
+    expect((await request.post(`${url}/loops/${id}/publish`, { headers })).status()).toBe(200);
+    expect((await request.post(`${url}/loops/${id}/runs`, { headers, data: {} })).status()).toBe(202);
+    await page.goto(url + '/app/runs');
+    const row = page.getByRole('row').filter({ hasText: definition.name }); const checkbox = row.getByRole('checkbox');
+    await checkbox.check(); await keyboardFocus(page, checkbox); const sharedCheckbox = await elementStyle(checkbox);
+    await row.screenshot({ path: info.outputPath('shared-checkbox.png') });
+    await page.goto(url + '/app/chat');
+    const message = page.getByRole('textbox', { name: 'Message', exact: true }); await message.fill('Controlled composer');
+    const composerFrame = message.locator('xpath=..'); await page.mouse.move(0, 0);
+    await page.getByRole('button', { name: 'Menu', exact: true }).focus(); const composerAway = await elementStyle(composerFrame);
+    await keyboardFocus(page, message); const composerFocused = await elementStyle(composerFrame);
+    await composerFrame.screenshot({ path: info.outputPath('composer-focus.png') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const paired = await request.post(url + '/chat/pairings', { headers, data: {} }); expect(paired.status()).toBe(201);
+    await page.goto((await paired.json()).url);
+    await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+    await page.getByLabel('Device name', { exact: true }).fill('Controlled review browser');
+    await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+    await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+    await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.some(lock => lock.name === `graphgoblin-chat-update-v1:${new URL('/goblin/', location.origin).href}` && lock.mode === 'shared'))).toBe(true);
+    await control(request, '/harness/script', { instanceId: app.instanceId, turns: [{ finalText: 'Controlled navigation reply' }] });
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Controlled navigation question');
+    await page.getByRole('button', { name: 'Send message', exact: true }).click();
+    await expect(page.locator('[data-chat-reply]')).toContainText('Controlled navigation reply');
+    const selectedConversation = page.getByRole('navigation', { name: 'Conversations', exact: true }).locator('button[aria-current="page"]');
+    await keyboardFocus(page, selectedConversation); const conversation = await elementStyle(selectedConversation);
+    await selectedConversation.screenshot({ path: info.outputPath('selected-conversation.png') });
+    const captures = await page.evaluate(() => (window as any).qaCaptureCalls);
+    await attach(info, 'V3-controls', { theme: value, narrowMenu, themeChoice, font, sharedCheckbox, composerAway, composerFocused, conversation, nativeCaptureCalls: captures });
+    expect(captures).toBe(0);
+  });
+}
+
+async function codeObservation(page, cm) {
+  return {
+    selectedText: await page.evaluate(() => window.getSelection()?.toString() ?? ''),
+    editorFocused: (await cm.getAttribute('class'))?.includes('cm-focused'),
+    activeLine: await cm.locator('.cm-activeLine').evaluateAll(elements => elements.map(el => { const s = getComputedStyle(el), b = el.getBoundingClientRect(); return { text: el.textContent, background: s.backgroundColor, color: s.color, zIndex: s.zIndex, position: s.position, bounds: { left: b.left, right: b.right, top: b.top, bottom: b.bottom }, nativeSelection: { background: getComputedStyle(el, '::selection').backgroundColor, color: getComputedStyle(el, '::selection').color } }; })),
+    selection: await cm.locator('.cm-selectionBackground').evaluateAll(elements => elements.map(el => { const s = getComputedStyle(el), b = el.getBoundingClientRect(); return { background: s.backgroundColor, opacity: s.opacity, zIndex: s.zIndex, bounds: { left: b.left, right: b.right, top: b.top, bottom: b.bottom } }; })),
+    content: await cm.locator('.cm-content').evaluate(el => ({ zIndex: getComputedStyle(el).zIndex, position: getComputedStyle(el).position, color: getComputedStyle(el).color })),
+  };
+}
+

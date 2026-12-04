@@ -372,7 +372,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
           container query, so rem follows the root text size), enlarged text stacks the mark,
           status and Settings; stuck above the shared sticky composer, that stack would cover the
           transcript, so there it scrolls with the page instead. */}
-      <header className="top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-inverse bg-surface-inverse px-[max(1rem,env(safe-area-inset-left))] py-2 text-inverse min-[64rem]:sticky @min-[18rem]:sticky">
+      <header className="hairline-accent relative top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-inverse bg-surface-inverse px-[max(1rem,env(safe-area-inset-left))] py-2 text-inverse min-[64rem]:sticky @min-[18rem]:sticky">
         <h1 id="goblin-heading" tabIndex={-1} className="sr-only">
           Goblin
         </h1>

@@ -11,6 +11,7 @@ import {
   type ChatTurn,
 } from '@graphgoblin/contracts';
 import { z } from 'zod';
+import { randomRequestId, SecureRandomUnavailableError } from '../lib/request-id.js';
 import { setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
 import { ChatApiError, type ChatClient } from './client.js';
 
@@ -82,7 +83,7 @@ const definiteRefusal = (error: unknown): error is ChatApiError =>
   ![408, 410].includes(error.status);
 type QueueOutcome = 'removed' | 'admitted' | 'pending';
 const message = (error: unknown) =>
-  error instanceof ChatApiError
+  error instanceof ChatApiError || error instanceof SecureRandomUnavailableError
     ? error.message
     : 'The gateway could not be reached. Check the connection and try again.';
 
@@ -809,12 +810,14 @@ export class ChatController {
         conversationId = conversation.id;
         this.set({ conversationId, conversations: [conversation, ...this.state.conversations] });
       }
+      // The request ID is this send's idempotency identity, not a credential; the client's own
+      // authentication carries that. It is drawn without randomUUID where an origin withholds it.
       const previous = options?.prepared ?? this.refusedRequest;
       const request =
         previous?.conversationId === conversationId &&
         JSON.stringify(previous.request.input) === JSON.stringify(input)
           ? previous.request
-          : ChatSendRequestSchema.parse({ requestId: crypto.randomUUID(), input });
+          : ChatSendRequestSchema.parse({ requestId: randomRequestId(), input });
       const pending = { conversationId, request };
       options?.onPrepared?.(pending);
       const draft = this.state.draft;
