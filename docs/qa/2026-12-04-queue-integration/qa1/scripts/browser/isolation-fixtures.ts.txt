@@ -1,0 +1,41 @@
+import { test as base, expect } from '../fixtures.js';
+import { Buffer } from 'node:buffer';
+export * from '../fixtures.js';
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.addInitScript(() => {
+      const stats = { enumerations: 0, capture: 0, display: 0 };
+      Object.defineProperty(globalThis, '__ci807Media', { value: stats });
+      const refuse = () => Promise.reject(new DOMException('No native media in this fixture.', 'NotAllowedError'));
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+        enumerateDevices: async () => { stats.enumerations++; return []; },
+        getUserMedia: () => { stats.capture++; return refuse(); },
+        getDisplayMedia: () => { stats.display++; return refuse(); },
+        getSupportedConstraints: () => ({}), addEventListener() {}, removeEventListener() {},
+      } });
+    });
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (['127.0.0.1','localhost','::1'].includes(url.hostname) && ![4747,4748].includes(Number(url.port))) return route.fallback();
+      return route.abort('blockedbyclient');
+    });
+    await use(context);
+  },
+  page: async ({ page }, use) => {
+    const button = page.getByRole('dialog', { name: 'Set up your microphone', exact: true }).getByRole('button', { name: 'Not now', exact: true });
+    await page.addLocatorHandler(button, async () => { await button.click(); });
+    await use(page);
+  },
+});
+test.afterEach(async ({ context }, info) => {
+  const observations = [];
+  for (const page of context.pages()) {
+    const state = await page.evaluate(() => ({ origin: location.origin, stats: (globalThis as unknown as { __ci807Media: unknown }).__ci807Media })).catch(() => undefined);
+    if (state) observations.push(state);
+    if (state?.stats) {
+      expect((state.stats as { capture: number }).capture).toBe(0);
+      expect((state.stats as { display: number }).display).toBe(0);
+    }
+  }
+  await info.attach('independent-media-isolation', { contentType:'application/json', body:Buffer.from(JSON.stringify(observations,null,2)) });
+});
