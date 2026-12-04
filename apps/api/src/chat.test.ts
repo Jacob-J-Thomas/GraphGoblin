@@ -633,8 +633,9 @@ describe('native workflow chat', () => {
     expect(concurrent.statusCode, concurrent.body).toBe(202);
     expect(first.json<ChatTurn>().id).toBe(concurrent.json<ChatTurn>().id);
     await t.idle();
-    const turn = first.json<ChatTurn>();
     const recovered = await t.app.inject(`/chat/conversations/${id}/requests/${requestId}`);
+    const turn = recovered.json<ChatTurn>();
+    expect(turn.id).toBe(first.json<ChatTurn>().id);
     expect(recovered.json<ChatTurn>()).toMatchObject({
       runId: turn.runId,
       runStatus: 'succeeded',
@@ -790,7 +791,10 @@ describe('native workflow chat', () => {
     const id = await conversation();
     const first = await send(id);
     const active = first.json<ChatTurn>();
-    expect((await send(id, 'parallel')).json().code).toBe('CHAT_BUSY');
+    const waiting = await send(id, 'parallel');
+    expect(waiting.statusCode, waiting.body).toBe(202);
+    expect(waiting.json()).toMatchObject({ state: 'pending' });
+    expect(waiting.json()).not.toHaveProperty('runId');
     const cancelled = await t.app.inject({
       method: 'POST',
       url: `/chat/turns/${active.id}/cancel`,
@@ -799,6 +803,9 @@ describe('native workflow chat', () => {
     expect(cancelled.statusCode).toBe(200);
     await t.idle();
     expect((await t.app.inject(`/chat/turns/${active.id}`)).json().runStatus).toBe('cancelled');
+    const queue = (await t.app.inject(`/chat/conversations/${id}/queue`)).json();
+    expect(queue.hold.reason).toBe('stopped');
+    expect(queue.items).toHaveLength(1);
   });
 });
 

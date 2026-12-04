@@ -1,0 +1,245 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type ChatQueue, type ChatRequest, type ChatTurn } from '@graphgoblin/contracts';
+import { readinessFailure } from '@graphgoblin/domain';
+import { createTestApp, type TestApp } from './testing/test-app.js';
+import { ChatService } from './chat/service.js';
+
+let t: TestApp;
+afterEach(async () => {
+  await t?.close();
+});
+const auth = {
+  ownerId: 'local',
+  actor: { kind: 'user' as const, id: 'local' },
+  scopes: '*' as const,
+};
+const scope = { ownerId: 'local', audienceKey: 'gateway' };
+async function conversation() {
+  return (await t.app.inject({ method: 'POST', url: '/chat/conversations', payload: {} })).json<{
+    id: string;
+  }>().id;
+}
+async function send(cid: string, text: string, requestId: string = randomUUID()) {
+  const result = await t.app.inject({
+    method: 'POST',
+    url: `/chat/conversations/${cid}/turns`,
+    payload: { requestId, input: { kind: 'text', text } },
+  });
+  expect(result.statusCode, result.body).toBe(202);
+  return result.json<ChatRequest>();
+}
+async function queue(cid: string) {
+  return (await t.app.inject(`/chat/conversations/${cid}/queue`)).json<ChatQueue>();
+}
+async function recover(cid: string, requestId: string) {
+  return (
+    await t.app.inject(`/chat/conversations/${cid}/requests/${requestId}`)
+  ).json<ChatRequest>();
+}
+const admitted = (receipt: ChatRequest): ChatTurn => {
+  if ('state' in receipt) throw new Error('Expected an actual native turn');
+  return receipt;
+};
+async function advance() {
+  await new ChatService(t.container).advanceQueues();
+  await t.idle();
+}
+
+describe('conversation FIFO through public Chat API (#707)', () => {
+  it('queues two messages, recovers receipts read-only, and hands off once in FIFO order', async () => {
+    t = await createTestApp();
+    t.harness.script([
+      { finalText: 'first reply', delayMs: 200 },
+      { finalText: 'second reply' },
+      { finalText: 'third reply' },
+    ]);
+    const cid = await conversation();
+    const first = admitted(await send(cid, 'first'));
+    const second = await send(cid, 'second');
+    const third = await send(cid, 'third');
+    expect(second).toMatchObject({ state: 'pending', input: { kind: 'text', text: 'second' } });
+    expect(second).not.toHaveProperty('runId');
+    expect(await recover(cid, second.requestId)).toEqual(second);
+    expect((await queue(cid)).items.map((item) => item.requestId)).toEqual([
+      second.requestId,
+      third.requestId,
+    ]);
+    expect(await t.container.repos.runs.list({})).toHaveLength(1);
+    await t.idle();
+    await advance();
+    await advance();
+    expect(admitted(await recover(cid, second.requestId))).toMatchObject({
+      turn: 2,
+      response: { reply: 'second reply' },
+    });
+    expect(admitted(await recover(cid, third.requestId))).toMatchObject({
+      turn: 3,
+      response: { reply: 'third reply' },
+    });
+    const thread = await t.container.manager.getThread(
+      admitted(await recover(cid, third.requestId)).runId,
+    );
+    expect(thread?.invocation.trigger.payload).toMatchObject({
+      history: [
+        { role: 'user', text: 'first' },
+        { role: 'assistant', text: 'first reply' },
+        { role: 'user', text: 'second' },
+        { role: 'assistant', text: 'second reply' },
+      ],
+    });
+    expect((await queue(cid)).items).toEqual([]);
+    expect((await t.container.repos.runs.get(first.runId))?.status).toBe('succeeded');
+    expect(t.harness.started).toHaveLength(3);
+  });
+  it('holds failure and Stop, retains unsent messages, and never retries the failed request on Continue', async () => {
+    t = await createTestApp();
+    t.harness.script([
+      { delayMs: 200, error: { code: 'HARNESS_TEST_FAILURE', message: 'test' } },
+      { finalText: 'continued', delayMs: 200 },
+      { finalText: 'after Stop' },
+    ]);
+    const cid = await conversation();
+    const first = admitted(await send(cid, 'first'));
+    const waiting = await send(cid, 'second');
+    await t.idle();
+    await advance();
+    const held = await queue(cid);
+    expect(held.hold?.reason).toBe('failure');
+    expect(await recover(cid, waiting.requestId)).toMatchObject({ state: 'pending' });
+    const other = await conversation();
+    const independent = await send(other, 'other conversation');
+    expect(independent).toHaveProperty('runId');
+    await t.idle();
+    // Give the continued turn enough time to exercise Stop while active.
+    t.harness.script([{ finalText: 'continued', delayMs: 2000 }, { finalText: 'after Stop' }]);
+    const continued = await t.app.inject({
+      method: 'POST',
+      url: `/chat/conversations/${cid}/queue/continue`,
+      payload: { holdToken: held.hold!.token },
+    });
+    expect(continued.statusCode, continued.body).toBe(200);
+    const second = admitted(await recover(cid, waiting.requestId));
+    const last = await send(cid, 'third');
+    const stopped = await t.app.inject({
+      method: 'POST',
+      url: `/chat/turns/${second.id}/cancel`,
+      payload: {},
+    });
+    expect(stopped.statusCode).toBe(200);
+    await t.idle();
+    await advance();
+    const stopHold = await queue(cid);
+    expect(stopHold.hold?.reason).toBe('stopped');
+    expect(stopHold.items.map((item) => item.requestId)).toEqual([last.requestId]);
+    await t.app.inject({
+      method: 'POST',
+      url: `/chat/conversations/${cid}/queue/continue`,
+      payload: { holdToken: held.hold!.token },
+    });
+    expect((await queue(cid)).hold).toEqual(stopHold.hold);
+    await t.app.inject({
+      method: 'POST',
+      url: `/chat/conversations/${cid}/queue/continue`,
+      payload: { holdToken: stopHold.hold!.token },
+    });
+    await t.idle();
+    expect(admitted(await recover(cid, last.requestId)).runStatus).toBe('succeeded');
+    expect((await t.container.repos.runs.get(first.runId))?.status).toBe('failed');
+    expect(t.harness.resumed).toHaveLength(0);
+  });
+  it('removes exactly one unsent row; repeated removal or send cannot resurrect it; an admitted removal never cancels', async () => {
+    t = await createTestApp();
+    t.harness.script([{ finalText: 'first', delayMs: 2000 }]);
+    const cid = await conversation();
+    const first = admitted(await send(cid, 'first'));
+    const a = await send(cid, 'head');
+    const b = await send(cid, 'middle');
+    const c = await send(cid, 'last');
+    const remove = (key: string) =>
+      t.app.inject({ method: 'DELETE', url: `/chat/conversations/${cid}/requests/${key}` });
+    expect((await remove(b.requestId)).json()).toMatchObject({ state: 'removed' });
+    expect((await remove(b.requestId)).json()).not.toHaveProperty('input');
+    expect(await send(cid, 'middle', b.requestId)).toMatchObject({ state: 'removed' });
+    expect((await queue(cid)).items.map((item) => item.requestId)).toEqual([
+      a.requestId,
+      c.requestId,
+    ]);
+    expect((await remove(first.requestId)).json()).toHaveProperty('runId', first.runId);
+    expect((await t.container.repos.runs.get(first.runId))?.cancelRequestedAt).toBeUndefined();
+    await t.app.inject({ method: 'POST', url: `/chat/turns/${first.id}/cancel`, payload: {} });
+  });
+  it('refuses new quota-exhausted input and holds an already accepted head when allowance changes before admission', async () => {
+    t = await createTestApp();
+    t.harness.script([{ finalText: 'first', delayMs: 200 }]);
+    const cid = await conversation();
+    await send(cid, 'first');
+    const pending = await send(cid, 'accepted');
+    t.harness.preflightResult = readinessFailure('codex', 'quota');
+    const refused = await t.app.inject({
+      method: 'POST',
+      url: `/chat/conversations/${cid}/turns`,
+      payload: { requestId: randomUUID(), input: { kind: 'text', text: 'refused' } },
+    });
+    expect(refused.statusCode).toBe(409);
+    await t.idle();
+    await advance();
+    expect(await queue(cid)).toMatchObject({
+      hold: { reason: 'unavailable' },
+      items: [{ requestId: pending.requestId, error: { code: 'CHAT_NOT_READY' } }],
+    });
+    expect(t.harness.started).toHaveLength(1);
+    await advance();
+    expect(t.harness.started).toHaveLength(1);
+  });
+  it('rechecks persisted API-key revocation before dispatch and preserves its input', async () => {
+    t = await createTestApp();
+    const key = await t.container.repos.apiKeys.create('local', 'queued sender', ['chat:write']);
+    const cid = await conversation();
+    const pending = await t.container.repos.chat.queue.submit(
+      scope,
+      cid,
+      { requestId: randomUUID(), input: { kind: 'text', text: 'preserve on revocation' } },
+      { kind: 'api-key', id: key.record.id },
+    );
+    await t.container.repos.apiKeys.revoke('local', key.record.id);
+    await advance();
+    expect(await recover(cid, pending.requestId)).toMatchObject({
+      state: 'pending',
+      input: { text: 'preserve on revocation' },
+    });
+    expect((await queue(cid)).hold?.reason).toBe('unavailable');
+    expect(t.harness.started).toHaveLength(0);
+    expect(await new ChatService(t.container).queue(auth, cid)).toMatchObject({
+      items: [{ state: 'pending' }],
+    });
+  });
+  it('publishes a durable removed tombstone after concurrent removal/admission and never replays a lost acknowledgement', async () => {
+    t = await createTestApp();
+    const cid = await conversation();
+    const requestId = randomUUID();
+    const row = await t.container.repos.chat.queue.submit(
+      scope,
+      cid,
+      { requestId, input: { kind: 'text', text: 'race' } },
+      auth.actor,
+    );
+    const [withdrawal] = await Promise.all([
+      t.app.inject({ method: 'DELETE', url: `/chat/conversations/${cid}/requests/${requestId}` }),
+      new ChatService(t.container).advanceQueues(),
+    ]);
+    expect(withdrawal.statusCode).toBe(200);
+    await t.idle();
+    const receipt = await recover(cid, requestId);
+    if ('state' in receipt) {
+      expect(receipt.state).toBe('removed');
+      expect(t.harness.started).toHaveLength(0);
+    } else {
+      expect(receipt.id).toBe(row.id);
+      expect(t.harness.started).toHaveLength(1);
+    }
+    const duplicate = await send(cid, 'race', requestId);
+    expect(duplicate.id).toBe(row.id);
+    expect(t.harness.started.length).toBeLessThanOrEqual(1);
+  });
+});
