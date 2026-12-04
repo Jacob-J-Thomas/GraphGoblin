@@ -892,11 +892,12 @@ test(
     // The installer must repair the existing launcher directory and every bounded log leaf.
     await runPowerShell(
       `
+      $ErrorActionPreference = 'Stop'
       $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
-      $acl = Get-Acl -LiteralPath $request.parent
+      $acl = [IO.Directory]::GetAccessControl($request.parent)
       $sid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
       $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-      Set-Acl -LiteralPath $request.parent -AclObject $acl
+      [IO.Directory]::SetAccessControl($request.parent, $acl)
       foreach ($name in @('gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1')) {
         $path = Join-Path $request.install $name
         $security = [Security.AccessControl.FileSecurity]::new()
@@ -908,7 +909,9 @@ test(
         $inherited = [IO.File]::GetAccessControl($path)
         $inherited.SetAccessRuleProtection($false, $true)
         [IO.File]::SetAccessControl($path, $inherited)
-        [IO.File]::WriteAllText($path, "synthetic retained log $name\n")
+        [IO.File]::WriteAllText($path, "synthetic retained log $name" + [char]10)
+        $extra = @([IO.File]::GetAccessControl($path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IsInherited -and $_.IdentityReference.Value -eq 'S-1-5-32-545' -and $_.AccessControlType -eq 'Allow' })
+        if ($extra.Count -eq 0) { throw "Installer fixture did not inherit extra access for $name" }
       }`,
       { parent: base, install },
     );
@@ -1020,15 +1023,22 @@ test(
       'A normal hashtable install must exercise the stage observer.',
     );
     assert.deepEqual(await readFile(source), sourceBefore);
+    // Native ACL readback does not depend on PowerShell.Security module autoload in a PS5 child.
     await runPowerShell(
       `
+      $ErrorActionPreference = 'Stop'
       $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
-      $expected = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544') | Sort-Object
+      $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+      $expected = @($user, 'S-1-5-18', 'S-1-5-32-544') | Sort-Object
       foreach ($path in @($request.install) + @('GraphGoblin.exe', 'GraphGoblin.exe.json', 'gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1' | ForEach-Object { Join-Path $request.install $_ })) {
-        $acl = Get-Acl -LiteralPath $path
+        $acl = if ([IO.Directory]::Exists($path)) { [IO.Directory]::GetAccessControl($path) } else { [IO.File]::GetAccessControl($path) }
         $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-        if (($path -eq $request.install -and !$acl.AreAccessRulesProtected) -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.AccessControlType -ne 'Allow' }).Count -ne 0 -or
-            (($rules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) -join ',') -cne ($expected -join ',')) { throw 'Installer did not make its final root and managed files private' }
+        $owned = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $user
+        if (!$owned -or ($path -eq $request.install -and !$acl.AreAccessRulesProtected) -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.AccessControlType -ne 'Allow' -or $_.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl }).Count -ne 0 -or
+            (($rules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) -join ',') -cne ($expected -join ',')) {
+          $entry = if ($path -eq $request.install) { 'root' } else { [IO.Path]::GetFileName($path) }
+          throw "Installer final privacy check failed for $entry (owned=$owned, protected=$($acl.AreAccessRulesProtected), rules=$($rules.Count))"
+        }
       }`,
       { install },
     );

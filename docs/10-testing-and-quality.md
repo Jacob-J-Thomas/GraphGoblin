@@ -121,6 +121,11 @@ owner is its user SID. Native output records the token's default-owner category.
 group, separate naturally group-owned root/leaf fixtures must remain refused with unchanged ACLs;
 that hosted case never transfers ownership or changes token privileges. A local run whose default
 owner is the current user does not qualify the elevated group-owner case.
+The PowerShell 5.1 installer fixture uses native .NET ACL setup/readback rather than security-module
+cmdlets, requires terminating setup errors, and proves its logs actually inherited the extra
+principal before installation. Failed final readback identifies only the root or known managed
+filename with owner/protection/rule-count facts; it never treats unavailable ACL inspection as a
+passing privacy check.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock
 processes through stale recovery and retain every successful owner until all contenders report;
