@@ -104,8 +104,15 @@ checks the gateway. `windows-installer-privacy.acceptance.mjs`, included in the 
 also compiles the public native privacy API without building or starting a gateway. Fully isolated
 fixture homes and temp directories contain new/reused roots, inherited permissions, identity
 mismatches, hard-linked configuration/log files and a directory at a managed name. It checks
-click-time admission, all three principals, idempotence, unchanged bytes/identities, and unchanged
-ACLs on the parent and unrelated descendants. The full install-to-launch proof remains the
+click-time admission, all three principals, idempotence, retained bytes/timestamps and root identity,
+and unchanged ACLs on the parent and unrelated descendants. All six exclusive-handle cases refuse
+before root ACL changes. Deterministic after-copy hard-link creation retains the alias's original
+identity, ACL and bytes while publishing a private replacement. Named streams, read-only metadata
+and copy byte limits refuse without changing the source. Injected copy/rename faults test rollback;
+an unexpected entry tests retained-original recovery. Separate native subprocess exits after copy
+and after original rename skip cleanup and require retained originals/private copies plus a closed
+recovery refusal on retry. The actual PowerShell stage factory is extracted and called without
+installer top-level, proving private creation before the compiled stage ever runs. The full install-to-launch proof remains the
 hosted Windows acceptance obligation; these bounded API probes alone do not establish it.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock

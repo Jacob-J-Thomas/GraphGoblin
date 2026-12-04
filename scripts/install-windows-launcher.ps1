@@ -85,6 +85,8 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 
 namespace GraphGoblin.Installation
@@ -113,6 +115,29 @@ namespace GraphGoblin.Installation
         static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint size, uint flags);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern uint GetFileAttributes(string path);
+        [StructLayout(LayoutKind.Sequential)]
+        struct SecurityAttributes { public int Length; public IntPtr Descriptor; public int Inherit; }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateDirectory(string path, ref SecurityAttributes security);
+
+        public static PathIdentity CreatePrivateStage(string path)
+        {
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
+                security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            byte[] bytes = security.GetSecurityDescriptorBinaryForm();
+            IntPtr descriptor = Marshal.AllocHGlobal(bytes.Length);
+            try
+            {
+                Marshal.Copy(bytes, 0, descriptor, bytes.Length);
+                var attributes = new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor = descriptor };
+                if (!CreateDirectory(path, ref attributes)) throw new Win32Exception();
+                return Read(path);
+            }
+            finally { Marshal.FreeHGlobal(descriptor); }
+        }
 
         public static PathIdentity Read(string path)
         {
@@ -261,15 +286,18 @@ function Get-CompilerResourceFailure($Result) {
 
 function Invoke-StagedLauncher([string[]]$Arguments, [string]$Failure) {
     $result = Invoke-InstallerProcess $stagedExe $Arguments 15
-    if ($result.Code -ne 0 -or $result.Stderr) { Refuse-LauncherInstall $Failure }
+    if ($result.Code -ne 0 -or $result.Stderr) {
+        $recovery = 'Launcher privacy preparation needs recovery. Preserve the gg-launcher-private-* files in the install folder, including previous managed files and private copies. Do not delete or overwrite them to force an install. Inspect them with the installation maintainer before retrying.'
+        if ($result.Stderr.Trim() -ceq $recovery) { Refuse-LauncherInstall $recovery }
+        Refuse-LauncherInstall $Failure
+    }
     $result.Stdout.Trim()
 }
 
 function New-InstallerStage([string]$Anchor) {
     $name = 'gg-launcher-stage-' + [Guid]::NewGuid().ToString('N')
     $path = Join-Path $Anchor $name
-    $item = New-Item -ItemType Directory -Path $path
-    $owned = Get-InstallerPath $item.FullName
+    $owned = [GraphGoblin.Installation.Paths]::CreatePrivateStage($path)
     if (!$owned.IsDirectory -or $owned.IsLink -or $owned.Path -ine $path) { throw [IO.IOException]::new() }
     $stages.Add($owned)
     $owned.Path
@@ -500,6 +528,17 @@ try {
     $currentRoot = Get-InstallerPath $InstallDir
     if ($currentRoot.IsLink -or $currentRoot.Path -ine $InstallDir -or $currentRoot.Id -cne $preparedRootId) {
         Refuse-LauncherInstall $logRootRefusal
+    }
+    # Privacy repair can replace an unprivate file with a byte-identical private inode. Rebind
+    # only the two verified managed outputs; publication still checks these exact identities.
+    foreach ($entry in $artifacts | Select-Object -First 2) {
+        if (!$entry.Original.Id) { continue }
+        $privateOutput = Get-InstallerPath $entry.Original.Path
+        if (!$privateOutput.Id -or $privateOutput.IsDirectory -or $privateOutput.IsLink -or
+            $privateOutput.Path -ine $entry.Original.Path -or (Get-InstallerDigest $privateOutput.Path) -cne $entry.OriginalDigest) {
+            Refuse-LauncherInstall $logRootRefusal
+        }
+        $entry.Original = $privateOutput
     }
 
     $retainStages = $true

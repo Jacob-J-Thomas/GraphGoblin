@@ -1001,7 +1001,7 @@ test(
       foreach ($path in @($request.install) + @('GraphGoblin.exe', 'GraphGoblin.exe.json', 'gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1' | ForEach-Object { Join-Path $request.install $_ })) {
         $acl = Get-Acl -LiteralPath $path
         $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-        if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.IsInherited -or $_.AccessControlType -ne 'Allow' }).Count -ne 0 -or
+        if (($path -eq $request.install -and !$acl.AreAccessRulesProtected) -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.AccessControlType -ne 'Allow' }).Count -ne 0 -or
             (($rules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) -join ',') -cne ($expected -join ',')) { throw 'Installer did not make its final root and managed files private' }
       }`,
       { install },

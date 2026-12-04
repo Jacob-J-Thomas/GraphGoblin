@@ -618,6 +618,7 @@ namespace GraphGoblin.Desktop
             }
             catch (ConfigurationRefusal error) { Console.Error.WriteLine(error.Message); }
             catch (LauncherFailure error) { Console.Error.WriteLine(error.Message); }
+            catch (InstallerPrivacyRecovery) { Console.Error.WriteLine(InstallerLogRoot.RecoveryGuidance); }
             catch (Exception)
             {
                 Console.Error.WriteLine(args.Any(arg => arg == "--prepare-install-log-root" || arg == "--validate-install-log-root")
@@ -928,13 +929,27 @@ namespace GraphGoblin.Desktop
 
     /// <summary>
     /// Installer-only repair of one operator-owned physical directory and six known leaves.
-    /// No ownership changes, recursive ACL operations or alias traversal. Every ACL is read and
-    /// written through the same non-delete-sharing handle whose kind and identity were checked.
+    /// Existing file ACLs are never edited: unprivate ordinary files are replaced from private
+    /// byte copies. Late hard links therefore retain the original bytes, streams and security.
     /// </summary>
+    public sealed class InstallerPrivacyRecovery : IOException { }
+
     public static class InstallerLogRoot
     {
-        const uint MaximumAllowed = 0x02000000, WriteDacl = 0x40000, OwnerAndDacl = 5, ProtectedDacl = 0x80000004;
+        const uint MaximumAllowed = 0x02000000, Delete = 0x10000, OwnerAndDacl = 5, ProtectedDacl = 0x80000004;
+        const long MaxRepairFile = 16 * 1024 * 1024, MaxRepairTotal = 64 * 1024 * 1024;
+        const string WorkPrefix = "gg-launcher-private-";
+        public const string RecoveryGuidance = "Launcher privacy preparation needs recovery. Preserve the gg-launcher-private-* files in the install folder, including previous managed files and private copies. Do not delete or overwrite them to force an install. Inspect them with the installation maintainer before retrying.";
         static readonly string[] Names = { "GraphGoblin.exe", "GraphGoblin.exe.json", "gateway.log", "gateway.log.1", "launcher.log", "launcher.log.1" };
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct SecurityAttributes { public int Length; public IntPtr Descriptor; public int Inherit; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct BasicInformation { public long Creation, Access, Write, Change; public uint Attributes; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct IoStatus { public IntPtr Status, Information; }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct StreamInformation { public long Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 296)] public string Name; }
 
         [DllImport("advapi32.dll")]
         static extern uint GetSecurityInfo(SafeFileHandle handle, int type, uint information, out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);
@@ -946,6 +961,114 @@ namespace GraphGoblin.Desktop
         static extern IntPtr LocalFree(IntPtr memory);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool CreateDirectory(string path, IntPtr security);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string path, uint access, uint share, ref SecurityAttributes security, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetFileInformationByHandle(SafeFileHandle handle, int kind, IntPtr information, uint length);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int kind, out BasicInformation information, uint length);
+        [DllImport("ntdll.dll")]
+        static extern int NtQueryInformationFile(SafeFileHandle handle, out IoStatus status, out uint information, uint length, int kind);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr FindFirstStreamW(string path, int level, out StreamInformation information, uint flags);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool FindNextStreamW(IntPtr find, out StreamInformation information);
+        [DllImport("kernel32.dll")]
+        static extern bool FindClose(IntPtr find);
+
+        sealed class RepairFile
+        {
+            public string Path, FreshPath, BackupPath;
+            public SafeFileHandle Original, Fresh;
+            public NativeFiles.Identity Identity;
+            public BasicInformation Basic;
+            public FileStream Reader, Writer;
+            public bool Moved, Published;
+        }
+
+        static FileSystemSecurity PrivateSecurity(bool directory)
+        {
+            FileSystemSecurity security = directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
+            security.SetAccessRuleProtection(true, false);
+            foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
+                security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                    directory ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None,
+                    PropagationFlags.None, AccessControlType.Allow));
+            return security;
+        }
+
+        static bool ExactPrivate(FileSystemSecurity security)
+        {
+            string[] principals = { WindowsIdentity.GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544" };
+            var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+            return LogRoot.Private(security) && rules.Length == 3 && principals.All(sid => rules.Count(rule =>
+                rule.IdentityReference.Value == sid && rule.AccessControlType == AccessControlType.Allow && rule.FileSystemRights == FileSystemRights.FullControl) == 1);
+        }
+
+        static BasicInformation OrdinaryFile(SafeFileHandle handle, string path)
+        {
+            BasicInformation basic;
+            IoStatus status;
+            uint eaSize;
+            if (!GetFileInformationByHandleEx(handle, 0, out basic, (uint)Marshal.SizeOf(typeof(BasicInformation))) ||
+                (basic.Attributes & ~0xA0u) != 0 || NtQueryInformationFile(handle, out status, out eaSize, 4, 7) != 0 || eaSize != 0)
+                throw new IOException("unusual installer managed file");
+            StreamInformation stream;
+            IntPtr find = FindFirstStreamW(path, 0, out stream, 0);
+            if (find == new IntPtr(-1)) throw new IOException("installer streams unavailable");
+            try
+            {
+                do { if (stream.Name != "::$DATA") throw new IOException("named installer stream"); }
+                while (FindNextStreamW(find, out stream));
+                if (Marshal.GetLastWin32Error() != 38) throw new IOException("installer streams unavailable");
+            }
+            finally { FindClose(find); }
+            return basic;
+        }
+
+        static SafeFileHandle NewPrivateFile(string path)
+        {
+            byte[] bytes = PrivateSecurity(false).GetSecurityDescriptorBinaryForm();
+            IntPtr descriptor = Marshal.AllocHGlobal(bytes.Length);
+            try
+            {
+                Marshal.Copy(bytes, 0, descriptor, bytes.Length);
+                var security = new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor = descriptor };
+                var handle = CreateFile(path, NativeFiles.GenericRead | NativeFiles.GenericWrite | Delete | NativeFiles.ReadControl,
+                    NativeFiles.ShareRead, ref security, NativeFiles.CreateNew, NativeFiles.OpenReparsePoint, IntPtr.Zero);
+                if (handle.IsInvalid) { handle.Dispose(); throw new IOException("private installer copy unavailable"); }
+                return handle;
+            }
+            finally { Marshal.FreeHGlobal(descriptor); }
+        }
+
+        // Rename the exact held source object without replacing any destination, including on
+        // rollback. No path-based delete or overwrite can remove an unexpected substituted entry.
+        static void Rename(SafeFileHandle handle, string path)
+        {
+            byte[] name = Encoding.Unicode.GetBytes(path);
+            int rootOffset = IntPtr.Size == 8 ? 8 : 4, lengthOffset = rootOffset + IntPtr.Size, nameOffset = lengthOffset + 4;
+            IntPtr buffer = Marshal.AllocHGlobal(nameOffset + name.Length + 2);
+            try
+            {
+                Marshal.Copy(new byte[nameOffset + name.Length + 2], 0, buffer, nameOffset + name.Length + 2);
+                Marshal.WriteInt32(buffer, lengthOffset, name.Length);
+                Marshal.Copy(name, 0, IntPtr.Add(buffer, nameOffset), name.Length);
+                if (!SetFileInformationByHandle(handle, 3, buffer, (uint)(nameOffset + name.Length + 2))) throw new IOException("installer file rename unavailable");
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+
+        static void DeleteHeld(SafeFileHandle handle)
+        {
+            IntPtr information = Marshal.AllocHGlobal(1);
+            try
+            {
+                Marshal.WriteByte(information, 1);
+                if (!SetFileInformationByHandle(handle, 4, information, 1)) throw new IOException("installer temporary cleanup unavailable");
+            }
+            finally { Marshal.FreeHGlobal(information); }
+        }
 
         public static string Identity(NativeFiles.Identity identity)
         {
@@ -991,12 +1114,7 @@ namespace GraphGoblin.Desktop
 
         static void MakePrivate(SafeFileHandle handle, bool directory)
         {
-            FileSystemSecurity security = directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
-            security.SetAccessRuleProtection(true, false);
-            foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
-                security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
-                    directory ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None,
-                    PropagationFlags.None, AccessControlType.Allow));
+            FileSystemSecurity security = PrivateSecurity(directory);
             var acl = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0).DiscretionaryAcl;
             byte[] bytes = new byte[acl.BinaryLength];
             acl.GetBinaryForm(bytes, 0);
@@ -1027,8 +1145,16 @@ namespace GraphGoblin.Desktop
         /// <summary>Expected identity is the installer's preflight volume:index, or "absent".</summary>
         public static string Prepare(string directory, string expectedIdentity)
         {
+            return Prepare(directory, expectedIdentity, null);
+        }
+
+        /// <summary>Native test checkpoints run after preflight, copying and each first rename.</summary>
+        public static string Prepare(string directory, string expectedIdentity, Action<string> checkpoint)
+        {
             string path = LocalPath(directory);
             var handles = new List<SafeFileHandle>();
+            var repairs = new List<RepairFile>();
+            bool committing = false, recovery = false;
             try
             {
                 PinParents(path, handles);
@@ -1036,32 +1162,106 @@ namespace GraphGoblin.Desktop
                 {
                     if (!CreateDirectory(path, IntPtr.Zero)) throw new IOException("installer root changed");
                 }
-                // MAXIMUM_ALLOWED also avoids automatic ACL propagation; no share-delete pins
-                // each target, and no share-write prevents a new hard link during its ACL change.
-                var root = NativeFiles.Open(path, MaximumAllowed, NativeFiles.ShareRead, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint);
+                // MAXIMUM_ALLOWED suppresses child ACL propagation. Directory write sharing is
+                // needed for our own handle-bound renames; no delete sharing pins the root.
+                var root = NativeFiles.Open(path, MaximumAllowed, NativeFiles.ShareRead | NativeFiles.ShareWrite, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint);
                 handles.Add(root);
                 if (root.IsInvalid) throw new IOException("installer root unavailable");
                 CheckOwned(root, path, true);
                 var rootIdentity = NativeFiles.Describe(root);
                 string actual = Identity(rootIdentity);
                 if (expectedIdentity != "absent" && expectedIdentity != actual) throw new IOException("installer root changed");
+                if (Directory.EnumerateFileSystemEntries(path, WorkPrefix + "*").Any()) throw new InstallerPrivacyRecovery();
+                long total = 0;
                 foreach (string name in Names)
                 {
                     string leaf = System.IO.Path.Combine(path, name);
                     if (NativeFiles.NameAttributes(leaf) == null) continue;
-                    var handle = NativeFiles.Open(leaf, NativeFiles.ReadControl | NativeFiles.ReadAttributes | WriteDacl, NativeFiles.ShareRead, NativeFiles.OpenExisting, NativeFiles.OpenReparsePoint);
+                    // Actual data access participates in Windows sharing checks; metadata-only
+                    // access does not. DELETE permits rename through this exact pinned handle.
+                    var handle = NativeFiles.Open(leaf, NativeFiles.GenericRead | NativeFiles.ReadAttributes | NativeFiles.ReadControl | Delete,
+                        NativeFiles.ShareRead, NativeFiles.OpenExisting, NativeFiles.OpenReparsePoint);
                     handles.Add(handle);
                     if (handle.IsInvalid) throw new IOException("installer managed entry unavailable");
                     CheckOwned(handle, leaf, false);
-                    if (NativeFiles.Describe(handle).Volume != rootIdentity.Volume) throw new IOException("installer entry volume changed");
+                    var identity = NativeFiles.Describe(handle);
+                    if (identity.Volume != rootIdentity.Volume) throw new IOException("installer entry volume changed");
+                    if (ExactPrivate(Security(handle, false))) continue;
+                    var basic = OrdinaryFile(handle, leaf);
+                    if (identity.Size < 0 || identity.Size > MaxRepairFile) throw new IOException("installer repair byte limit");
+                    total += identity.Size;
+                    if (total > MaxRepairTotal) throw new IOException("installer repair byte limit");
+                    string work = Path.Combine(path, WorkPrefix + Guid.NewGuid().ToString("N") + "-" + name);
+                    repairs.Add(new RepairFile { Path = leaf, Original = handle, Identity = identity, Basic = basic, FreshPath = work + ".new", BackupPath = work + ".previous" });
                 }
                 // Preflight the complete bounded set before the first ACL mutation.
+                if (checkpoint != null) checkpoint("preflight");
                 MakePrivate(root, true);
-                for (int i = handles.IndexOf(root) + 1; i < handles.Count; i++) MakePrivate(handles[i], false);
+                foreach (var entry in repairs)
+                {
+                    entry.Fresh = NewPrivateFile(entry.FreshPath);
+                    entry.Reader = new FileStream(entry.Original, FileAccess.Read, 65536, false);
+                    entry.Writer = new FileStream(entry.Fresh, FileAccess.ReadWrite, 65536, false);
+                    entry.Reader.CopyTo(entry.Writer, 65536);
+                    entry.Writer.Flush(true);
+                    var current = OrdinaryFile(entry.Original, entry.Path);
+                    if (NativeFiles.Describe(entry.Original).Size != entry.Identity.Size || current.Creation != entry.Basic.Creation || current.Write != entry.Basic.Write || current.Attributes != entry.Basic.Attributes)
+                        throw new IOException("installer source changed during copy");
+                    IntPtr basic = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(BasicInformation)));
+                    try
+                    {
+                        Marshal.StructureToPtr(entry.Basic, basic, false);
+                        if (!SetFileInformationByHandle(entry.Fresh, 0, basic, (uint)Marshal.SizeOf(typeof(BasicInformation)))) throw new IOException("installer copy metadata unavailable");
+                    }
+                    finally { Marshal.FreeHGlobal(basic); }
+                    entry.Writer.Flush(true);
+                }
+                if (checkpoint != null) checkpoint("copied");
+                foreach (var entry in repairs)
+                {
+                    // A late hard link may exist now. Never edit this inode's ACL: move only the
+                    // verified original name, then publish the fresh private copy without overwrite.
+                    Rename(entry.Original, entry.BackupPath);
+                    entry.Moved = true;
+                    if (checkpoint != null) checkpoint("original-moved");
+                    Rename(entry.Fresh, entry.Path);
+                    entry.Published = true;
+                }
                 Validate(path, actual);
+                committing = true;
+                foreach (var entry in repairs) DeleteHeld(entry.Original);
                 return actual;
             }
-            finally { for (int i = handles.Count - 1; i >= 0; i--) handles[i].Dispose(); }
+            catch
+            {
+                if (!committing)
+                    for (int i = repairs.Count - 1; i >= 0; i--)
+                    {
+                        var entry = repairs[i];
+                        try
+                        {
+                            if (entry.Published) { Rename(entry.Fresh, entry.FreshPath); entry.Published = false; }
+                            if (entry.Moved) { Rename(entry.Original, entry.Path); entry.Moved = false; }
+                        }
+                        catch { recovery = true; }
+                    }
+                else recovery = true;
+                if (recovery) throw new InstallerPrivacyRecovery();
+                throw;
+            }
+            finally
+            {
+                bool cleanupFailed = false;
+                foreach (var entry in repairs)
+                {
+                    if (!entry.Published && !recovery && entry.Fresh != null) { try { DeleteHeld(entry.Fresh); } catch { cleanupFailed = true; } }
+                    if (entry.Writer != null) entry.Writer.Dispose();
+                    else if (entry.Fresh != null) entry.Fresh.Dispose();
+                    if (entry.Reader != null) entry.Reader.Dispose();
+                }
+                for (int i = handles.Count - 1; i >= 0; i--) handles[i].Dispose();
+                if (cleanupFailed) throw new InstallerPrivacyRecovery();
+            }
         }
 
         /// <summary>Use exactly click-time root/entry admission; never changes permissions.</summary>

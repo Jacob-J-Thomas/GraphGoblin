@@ -27,9 +27,7 @@ test(
     const appData = join(home, 'AppData/Roaming');
     const localAppData = join(home, 'AppData/Local');
     await Promise.all(
-      [home, temp, stage, work, appData, localAppData].map((path) =>
-        mkdir(path, { recursive: true }),
-      ),
+      [home, temp, work, appData, localAppData].map((path) => mkdir(path, { recursive: true })),
     );
     const environment = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -51,6 +49,35 @@ test(
       TMPDIR: temp,
     });
     const options = { cwd: base, env: environment, windowsHide: true, timeout: 30_000 };
+    // Exercise the installer's real atomic stage factory without running installer top-level.
+    const stageFactory = `
+      $ErrorActionPreference = 'Stop'
+      $tokens = $null; $errors = $null
+      $ast = [Management.Automation.Language.Parser]::ParseFile($env:GG_PRIVACY_SOURCE, [ref]$tokens, [ref]$errors)
+      if ($errors.Count) { throw 'Installer parse failed' }
+      $factory = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Initialize-InstallerPaths' }, $false))
+      if ($factory.Count -ne 1) { throw 'Installer factory changed' }
+      . ([scriptblock]::Create($factory[0].Extent.Text))
+      Initialize-InstallerPaths
+      [void][GraphGoblin.Installation.Paths]::CreatePrivateStage($env:GG_PRIVACY_STAGE)`;
+    await execute(
+      join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+      [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(stageFactory, 'utf16le').toString('base64'),
+      ],
+      {
+        ...options,
+        env: {
+          ...environment,
+          GG_PRIVACY_SOURCE: join(repo, 'scripts/install-windows-launcher.ps1'),
+          GG_PRIVACY_STAGE: stage,
+        },
+      },
+    );
     const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
     const launcher = join(stage, 'GraphGoblin.exe');
     await execute(
@@ -84,6 +111,31 @@ test(
     const result = await execute(checks, [work], options);
     assert.equal(result.stderr, '');
     assert.match(result.stdout, /^Native installer privacy checks passed:/);
+    for (const phase of ['copied', 'original-moved']) {
+      const interrupted = join(base, `interrupted-${phase}`);
+      await assert.rejects(execute(checks, ['--interrupt', interrupted, phase], options), {
+        code: 23,
+      });
+      const recovery = await execute(checks, ['--recovery-refusal', interrupted, phase], options);
+      assert.equal(recovery.stderr, '');
+      assert.match(
+        recovery.stdout,
+        /^Native interruption retained originals and private copies; retry refused\./,
+      );
+      const identity = (await execute(checks, ['--identity', interrupted], options)).stdout.trim();
+      await assert.rejects(
+        execute(launcher, ['--prepare-install-log-root', interrupted, identity], options),
+        (error) => {
+          assert.equal(error.code, 1);
+          assert.equal(error.stdout, '');
+          assert.equal(
+            error.stderr.trim(),
+            'Launcher privacy preparation needs recovery. Preserve the gg-launcher-private-* files in the install folder, including previous managed files and private copies. Do not delete or overwrite them to force an install. Inspect them with the installation maintainer before retrying.',
+          );
+          return true;
+        },
+      );
+    }
     const target = join(base, 'alias-target');
     const nested = join(target, 'nested');
     await mkdir(nested, { recursive: true });

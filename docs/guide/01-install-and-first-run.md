@@ -150,6 +150,14 @@ you reinstall; no manual profile-permission change is needed. It changes only th
 entries you own, leaving parent folders and unrelated contents alone. An aliased folder, link,
 hard-linked managed file, foreign owner or unavailable ACL is refused with
 [log-folder guidance](07-troubleshooting.md#windows-launcher).
+An unprivate existing file receives a byte-identical private replacement; its file identity
+changes, while its basic timestamps and ordinary attributes are retained. The original file's
+ACL is never edited, so an alias created during repair keeps its permissions. Already-private
+files need no replacement. Bounded repair refuses named streams, extended attributes, unusual
+attributes such as read-only/encrypted/compressed files, more than 16 MiB in one repaired file or
+64 MiB in total. Preserve such files and select a new install folder instead. An interrupted
+repair can leave `gg-launcher-private-*` originals/copies requiring maintainer inspection before
+retry; the installer never deletes ambiguous recovery files.
 Logs never fill the disk: older records roll off and records are dropped rather than slowing the
 gateway. Run failures keep their full private details there.
 

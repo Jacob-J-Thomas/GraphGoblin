@@ -92,6 +92,21 @@ waiting, and a `gateway log records dropped` record counts them (ADR-0081).
   the installer never follows it or changes its target. An entry held by another program must be
   released before retrying. When the launcher log itself cannot be written, the dialog or stderr
   is the only record.
+- **Installer privacy preparation needs recovery:** keep every `gg-launcher-private-*` file in
+  the install folder. A `.previous` file is the exact original, including its original ACL;
+  a `.new` file is a private copy, which may be incomplete if copying was interrupted. The
+  installer never edits an original file's ACL or overwrites an unexpected entry during rollback.
+  A failed rollback can leave the canonical name absent or occupied by an unexpected file.
+  Ask the installation maintainer to compare the retained identities, bytes and metadata before
+  restoring anything. Retained originals can still have their former broad permissions, so a
+  failed install has not established privacy. Retrying refuses while these recovery files remain.
+  Do not delete or rename them to force an install.
+- **Unusual files or bounded privacy repair refused:** unprivate files with named streams,
+  extended attributes, or attributes beyond ordinary/archive (including read-only, encrypted,
+  compressed, sparse or cloud placeholders) are preserved rather than copied incompletely.
+  Repair also refuses more than 16 MiB in one file or 64 MiB across the six managed files.
+  Preserve the old folder and choose a new ordinary local folder with `-InstallDir`; inspect any
+  files requiring recovery first.
 - **Application modules could not be loaded:** the build is incomplete or was made for another
   Node runtime. Run `pnpm install` and `pnpm build` with Node 22 in the checkout. The message says
   whether a startup record was written to `gateway.log`.

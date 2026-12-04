@@ -7,9 +7,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 - The Windows installer makes its new or reused launcher folder private before publishing
   (#687). It removes inherited and extra ACL principals from the verified current-user-owned
   local NTFS directory, launcher executable/configuration and four existing bounded logs, granting
-  only the current user, SYSTEM and Administrators. The final folder passes the launcher's own
-  private-root and managed-file checks. Links, hard links, changed identities, foreign owners and
-  unavailable entries refuse safely; parent folders and unrelated contents are never ACL-repaired.
+  only the current user, SYSTEM and Administrators. Existing file ACLs are never edited: an
+  unprivate ordinary file is replaced by a private copy with the same default-stream bytes, basic
+  attributes and timestamps. A hard link added after preflight retains its original security and
+  bytes. Already-private files keep their identities. Named streams, extended attributes, unusual
+  file attributes and files above the bounded copy limits refuse without replacement. Interrupted
+  or ambiguous repair retains originals/private copies and refuses retry with recovery guidance.
+  The final folder passes the launcher's own private-root and managed-file checks. Preexisting
+  links, hard links, changed identities, foreign owners and unavailable entries refuse safely;
+  parent folders and unrelated contents are never ACL-repaired.
   **Upgrade:** deliberately stop the gateway and rerun the installer with the same settings to
   repair an older folder. No store, format or key change is needed. The equivalent macOS
   log-root qualification remains with the Mac delivery owner; this change qualifies Windows only.
