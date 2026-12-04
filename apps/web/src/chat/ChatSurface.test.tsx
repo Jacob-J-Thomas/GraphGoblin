@@ -1,5 +1,5 @@
 import { webcrypto } from 'node:crypto';
-import type { ChatTurn } from '@graphgoblin/contracts';
+import type { ChatSession, ChatTurn, VoiceTranscription } from '@graphgoblin/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { NoticeAnnouncer } from '../components/ui/index.js';
 import { setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
 import { ChatSurface } from './ChatSurface.js';
 import { ChatApiError } from './client.js';
+import { COMPOSITION_MODE_STORAGE_KEY, setCompositionMode } from '../lib/composition-mode.js';
 import {
   claimMicrophoneCapture,
   MICROPHONE_DEVICE_KEY,
@@ -16,11 +17,16 @@ import {
 } from './microphone.js';
 import { conversation, mockChatClient, session, turn } from './__fixtures__/chat.js';
 const media = vi.hoisted(() => {
+  const busy = (status: RecordingState['status']) =>
+    status === 'requesting' || status === 'recording' || status === 'finalizing';
+  // Mirrors ChatRecorder's observable state: level, derived dirty and errorRecovery, a
+  // generation that a whole-draft discard advances, and cancel as that same discard.
   class Recorder {
     state: RecordingState = {
       status: 'idle',
       segments: [],
       totalDurationMs: 0,
+      level: 0,
       dirty: false,
       permission: 'unknown',
       unsupported: false,
@@ -29,6 +35,8 @@ const media = vi.hoisted(() => {
     };
     listeners = new Set<() => void>();
     frozen = false;
+    failedFinalization = false;
+    generation = 0;
     stopPromise: Promise<void> | undefined;
     getSnapshot = () => this.state;
     subscribe = (listener: () => void) => {
@@ -36,19 +44,40 @@ const media = vi.hoisted(() => {
       return () => this.listeners.delete(listener);
     };
     set = (patch: Partial<RecordingState>) => {
-      this.state = { ...this.state, ...patch };
+      const errorRecovery = Object.hasOwn(patch, 'error')
+        ? patch.error
+          ? (patch.errorRecovery ?? 'retry')
+          : undefined
+        : this.state.errorRecovery;
+      const next: RecordingState = { ...this.state, ...patch, errorRecovery };
+      if (next.status !== 'recording') next.level = 0;
+      next.dirty = next.segments.length > 0 || busy(next.status);
+      this.state = next;
       this.listeners.forEach((listener) => listener());
     };
     start = vi.fn(() => {
-      this.set({ status: 'recording', dirty: true });
+      if (busy(this.state.status) || this.frozen) return Promise.resolve();
+      this.failedFinalization = false;
+      this.set({ status: 'recording', error: undefined, unsupported: false });
       return Promise.resolve();
     });
-    stop = vi.fn(() => {
+    stop = vi.fn((): Promise<void> => {
       if (this.stopPromise) return this.stopPromise;
       if (this.state.status !== 'recording') return Promise.resolve();
+      const generation = this.generation;
       this.set({ status: 'finalizing' });
       const work = (async () => {
         if (media.stopGate) await media.stopGate;
+        // A whole-draft discard during finalization keeps nothing from this clip.
+        if (generation !== this.generation) return;
+        if (media.stopFailure) {
+          this.failedFinalization = true;
+          this.set({
+            status: this.state.segments.length ? 'ready' : 'idle',
+            error: media.stopFailure,
+          });
+          return;
+        }
         const blob = Object.assign(new Blob(['wav'], { type: 'audio/wav' }), {
           arrayBuffer: () => Promise.resolve(new Uint8Array([1, 2, 3]).buffer),
         });
@@ -62,7 +91,7 @@ const media = vi.hoisted(() => {
           status: 'ready',
           segments: [...this.state.segments, segment],
           totalDurationMs: this.state.totalDurationMs + 5000,
-          dirty: true,
+          error: undefined,
         });
       })();
       this.stopPromise = work;
@@ -72,7 +101,12 @@ const media = vi.hoisted(() => {
       return work;
     });
     freeze = vi.fn(async () => {
+      const generation = this.generation;
       await this.stop();
+      if (generation !== this.generation) return undefined;
+      if (this.failedFinalization)
+        throw new Error(this.state.error ?? 'The last recording could not be finalized.');
+      if (!this.state.segments.length) return undefined;
       this.frozen = true;
       return {
         blob: this.state.segments[0]!.blob,
@@ -81,21 +115,42 @@ const media = vi.hoisted(() => {
       };
     });
     removeSegment = (id: string) => {
-      if (this.frozen) return;
+      if (this.frozen || busy(this.state.status)) return;
+      this.failedFinalization = false;
       const segments = this.state.segments.filter((segment) => segment.id !== id);
-      this.set({ segments, totalDurationMs: segments.length * 5000, dirty: segments.length > 0 });
+      this.set({
+        segments,
+        status: segments.length ? 'ready' : 'idle',
+        totalDurationMs: segments.length * 5000,
+        error: undefined,
+        blob: undefined,
+      });
     };
-    discard = vi.fn(() =>
-      this.set({ status: 'idle', segments: [], totalDurationMs: 0, dirty: false }),
-    );
+    discard = vi.fn(() => {
+      this.generation++;
+      this.frozen = false;
+      this.failedFinalization = false;
+      this.stopPromise = undefined;
+      this.set({
+        status: 'idle',
+        segments: [],
+        totalDurationMs: 0,
+        blob: undefined,
+        error: undefined,
+      });
+    });
+    // ChatRecorder.cancel is this same whole-draft discard (`cancel = this.discard`).
+    cancel = this.discard;
     thaw = vi.fn(() => {
       this.frozen = false;
+      this.set({ blob: undefined });
     });
   }
   return {
     Recorder,
     drafts: new Map<string, Recorder>(),
     stopGate: undefined as Promise<void> | undefined,
+    stopFailure: undefined as string | undefined,
     updateLocked: false,
   };
 });
@@ -133,6 +188,18 @@ async function load(
   });
   return { client, ...view };
 }
+const micButton = () =>
+  screen.queryByRole('button', { name: /^(Record voice message|Add more voice)$/ });
+const sendAction = () => screen.queryByRole('button', { name: 'Send message' });
+const doneButton = () => screen.getByRole('button', { name: 'Done recording' });
+const messageBox = () => screen.getByRole('textbox', { name: 'Message' });
+const follows = (first: Element, second: Element) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+async function recordClip(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(micButton()!);
+  await user.click(doneButton());
+  await waitFor(() => expect(messageBox()).toHaveFocus());
+}
 function layoutCallbacks() {
   const observers: TestResizeObserver[] = [];
   class TestResizeObserver implements ResizeObserver {
@@ -162,6 +229,7 @@ function layoutCallbacks() {
 beforeEach(() => {
   media.drafts.clear();
   media.stopGate = undefined;
+  media.stopFailure = undefined;
   media.updateLocked = false;
   vi.stubGlobal('crypto', webcrypto);
   Object.defineProperty(URL, 'createObjectURL', {
@@ -173,6 +241,314 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+describe('configured dictation', () => {
+  const guided = {
+    ready: true,
+    route: 'local',
+    cloudFallbackAllowed: false,
+    message: 'Synthetic: voice transcribes on this gateway.',
+  } as NonNullable<ChatSession['voice']>;
+  const dictationReady = { ...audioReady, voice: guided } as ChatSession;
+  const dictationClient = () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(dictationReady);
+    return client;
+  };
+  const pendingTranscript = (client: ReturnType<typeof dictationClient>) => {
+    let resolve: (value: VoiceTranscription) => void = () => undefined;
+    client.transcribe.mockImplementation(
+      () =>
+        new Promise<VoiceTranscription>((done) => {
+          resolve = done;
+        }),
+    );
+    return (value: VoiceTranscription) => resolve(value);
+  };
+  const dictateButton = () => screen.getByRole('button', { name: 'Dictate message' });
+  const doneDictating = () => screen.getByRole('button', { name: 'Done dictating' });
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    setCompositionMode('dictation');
+  });
+  afterEach(() => {
+    window.localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+    window.sessionStorage.clear();
+  });
+  it('keeps Voice message as the default when no choice is stored', async () => {
+    window.localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+    const client = dictationClient();
+    await load(client);
+    expect(screen.queryByRole('button', { name: 'Dictate message' })).not.toBeInTheDocument();
+    await recordClip(userEvent.setup());
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(client.transcribe).not.toHaveBeenCalled();
+  });
+  it('Done transcribes once into the editable draft and only an explicit Send submits text', async () => {
+    const client = dictationClient();
+    client.transcribe.mockResolvedValue({ text: ' Synthetic dictated words ', route: 'local' });
+    await load(client);
+    const user = userEvent.setup();
+    expect(sendAction()).not.toBeInTheDocument();
+    await user.click(dictateButton());
+    await waitFor(() => expect(doneDictating()).toHaveFocus());
+    // Dictating with nothing else to send: Done, and no Send beside it.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(media.drafts.get(`${key}/dictation`)!.start).toHaveBeenCalledOnce();
+    await user.click(doneDictating());
+    await waitFor(() => expect(messageBox()).toHaveValue('Synthetic dictated words'));
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.transcribe.mock.calls[0]![0]).toBeInstanceOf(Blob);
+    expect(client.transcribe.mock.calls[0]![1]?.aborted).toBe(false);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.createConversation).not.toHaveBeenCalled();
+    expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Dictated text added to your message. Transcribed on this gateway.'),
+    ).toBeInTheDocument();
+    fireEvent.change(messageBox(), { target: { value: 'Synthetic dictated words, edited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    expect(client.send.mock.calls[0]![1].input).toEqual({
+      kind: 'text',
+      text: 'Synthetic dictated words, edited',
+    });
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('reports a refused transcription once, keeps the draft and never retries or sends', async () => {
+    const client = dictationClient();
+    client.transcribe.mockRejectedValue(
+      new ChatApiError(429, 'CHAT_AUDIO_BUSY', 'Synthetic busy: another transcription is running.'),
+    );
+    await load(client);
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await user.click(doneDictating());
+    expect(
+      await screen.findByText('Synthetic busy: another transcription is running.'),
+    ).toBeVisible();
+    const recovery = screen.getByRole('group', { name: 'Dictation recovery' });
+    await waitFor(() => expect(recovery).toHaveFocus());
+    expect(recovery).toHaveTextContent('Nothing was sent.');
+    expect(within(recovery).queryByRole('button')).not.toBeInTheDocument();
+    expect(messageBox()).toHaveValue('');
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(media.drafts.get(`${key}/dictation`)!.state.segments).toHaveLength(0);
+  });
+  it('aborts on a conversation change and never puts the late transcript in either draft', async () => {
+    const client = dictationClient();
+    const other = { ...conversation, id: turn.id, lastTurn: 1, title: 'Other conversation' };
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First conversation' },
+      other,
+    ]);
+    const deliver = pendingTranscript(client);
+    await load(client, { owner: true });
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await user.click(doneDictating());
+    await waitFor(() => expect(client.transcribe).toHaveBeenCalledOnce());
+    expect(await screen.findByText('Transcribing your dictation…')).toBeVisible();
+    const signal = client.transcribe.mock.calls[0]![1]!;
+    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
+      target: { value: other.id },
+    });
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      deliver({ text: 'Too late', route: 'local' });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(messageBox()).toHaveValue(''));
+    expect(screen.queryByDisplayValue('Too late')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Dictation stopped. Nothing was added to your message.'),
+    ).toBeInTheDocument();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('switching modes keeps the voice draft and text; × discards only the dictation', async () => {
+    setCompositionMode('voice-message');
+    const client = dictationClient();
+    await load(client);
+    const user = userEvent.setup();
+    await recordClip(user);
+    fireEvent.change(messageBox(), { target: { value: 'Caption' } });
+    act(() => {
+      setCompositionMode('dictation');
+    });
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(messageBox()).toHaveValue('Caption');
+    fireEvent.change(messageBox(), { target: { value: '' } });
+    await user.click(dictateButton());
+    expect(doneDictating()).toBeVisible();
+    // A kept voice clip would otherwise be sendable: no Send while dictating.
+    const sendButton = screen.getByRole('button', { name: 'Send message' });
+    expect(sendButton).toHaveAttribute('aria-disabled', 'true');
+    expect(sendButton).toHaveAttribute('aria-describedby', 'chat-dictation-status');
+    fireEvent.click(sendButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard dictation' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Confirm delete dictation',
+      }),
+    );
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(client.transcribe).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    act(() => {
+      setCompositionMode('voice-message');
+    });
+    expect(screen.getByRole('button', { name: 'Add more voice' })).toBeVisible();
+  });
+  it('× while transcribing aborts the request and drops the late text', async () => {
+    const client = dictationClient();
+    const deliver = pendingTranscript(client);
+    await load(client);
+    const user = userEvent.setup();
+    await user.click(dictateButton());
+    await user.click(doneDictating());
+    await waitFor(() => expect(client.transcribe).toHaveBeenCalledOnce());
+    expect(await screen.findByText('Transcribing your dictation…')).toBeVisible();
+    expect(doneDictating()).toHaveAttribute('aria-disabled', 'true');
+    const signal = client.transcribe.mock.calls[0]![1]!;
+    fireEvent.click(screen.getByRole('button', { name: 'Discard dictation' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Confirm delete dictation',
+      }),
+    );
+    await waitFor(() => expect(signal.aborted).toBe(true));
+    await act(async () => {
+      deliver({ text: 'Too late', route: 'cloud', cloudProvider: 'OpenAI' });
+      await Promise.resolve();
+    });
+    expect(messageBox()).toHaveValue('');
+    expect(client.transcribe).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Dictation recovery' })).not.toBeInTheDocument();
+  });
+  it('refuses dictation where the chat loop has no guided voice, with no voice-message fallback', async () => {
+    const client = dictationClient();
+    const custom: Partial<ChatSession> = { ...dictationReady };
+    delete custom.voice;
+    client.session.mockResolvedValue(custom as ChatSession);
+    await load(client);
+    const mic = dictateButton();
+    expect(mic).toHaveAttribute('aria-disabled', 'true');
+    expect(mic).toHaveAttribute('aria-describedby', 'chat-dictation-reason');
+    expect(document.getElementById('chat-dictation-reason')).toHaveTextContent(
+      'Choose Voice message in Settings',
+    );
+    fireEvent.click(mic);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dictation isn’t available for this device’s chat loop.',
+    );
+    for (const recorder of media.drafts.values()) expect(recorder.start).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Dictation' })).not.toBeInTheDocument();
+    expect(client.transcribe).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it.each([
+    { owner: true, surface: 'owner' },
+    { owner: false, surface: 'goblin' },
+  ] as const)(
+    'starts $surface dictation on that surface while a saved Goblin microphone is unavailable',
+    async ({ owner, surface }) => {
+      const { ChatRecorder } = await vi.importActual<typeof RecorderModule>('./recorder.js');
+      const scope = globalThis as unknown as Record<string, unknown>;
+      const saved = (['AudioContext', 'AudioWorkletNode'] as const).map(
+        (name) => [name, Object.getOwnPropertyDescriptor(scope, name)] as const,
+      );
+      const capture: { abandon?: (reason: unknown) => void; starting?: Promise<void> } = {};
+      // Like a browser, the fake refuses an exact constraint for a disconnected device. Otherwise
+      // it leaves the permission request open, so nothing is captured or transcribed.
+      const getUserMedia = vi.fn((constraints: MediaStreamConstraints) =>
+        typeof constraints.audio === 'object' && constraints.audio.deviceId
+          ? Promise.reject(new DOMException('deviceId', 'OverconstrainedError'))
+          : new Promise<MediaStream>((_resolve, reject) => {
+              capture.abandon = reject;
+            }),
+      );
+      scope.AudioContext = class {
+        sampleRate = 16_000;
+        state = 'running';
+        audioWorklet = { addModule: () => Promise.resolve() };
+        resume = () => Promise.resolve();
+        close = () => Promise.resolve();
+      };
+      scope.AudioWorkletNode = class {};
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia },
+      });
+      localStorage.setItem(MICROPHONE_DEVICE_KEY, 'unplugged-headset');
+      const real = new ChatRecorder();
+      let unbridge: (() => void) | undefined;
+      try {
+        const client = dictationClient();
+        await load(client, { owner });
+        // Mounted dictation drives a real recorder: the fake receives its actual constraints.
+        const recorder = media.drafts.get(`${key}/dictation`)!;
+        unbridge = real.subscribe(() => recorder.set(real.getSnapshot()));
+        recorder.start.mockImplementation((...args: unknown[]) => {
+          capture.starting = real.start(args[0] as RecordingSurface);
+          return capture.starting;
+        });
+        fireEvent.click(dictateButton());
+        if (owner) {
+          // No picker in owner Chat: the system default opens and Goblin's choice is left alone.
+          expect(await screen.findByText('Opening microphone…')).toBeVisible();
+          expect(getUserMedia).toHaveBeenCalledWith({
+            audio: { channelCount: 1, sampleRate: 16_000 },
+            video: false,
+          });
+          expect(
+            screen.queryByText(/selected microphone|choose a microphone|microphone check/i),
+          ).not.toBeInTheDocument();
+          expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe('unplugged-headset');
+        } else {
+          // Goblin asks for its saved microphone exactly, and says why that capture cannot start.
+          expect(
+            await screen.findByRole('group', { name: 'Dictation needs attention' }),
+          ).toHaveTextContent('The selected microphone is unavailable.');
+          expect(JSON.stringify(getUserMedia.mock.calls[0]![0])).toContain('unplugged-headset');
+          expect(messageBox()).toHaveValue('');
+          expect(dictateButton()).toBeVisible();
+        }
+        expect(recorder.start).toHaveBeenCalledOnce();
+        expect(recorder.start).toHaveBeenCalledWith(surface);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+        // Dictation never falls back to the voice-message recorder.
+        for (const [name, draft] of media.drafts)
+          if (name !== `${key}/dictation`) expect(draft.start).not.toHaveBeenCalled();
+        expect(client.transcribe).not.toHaveBeenCalled();
+        expect(client.upload).not.toHaveBeenCalled();
+        expect(client.send).not.toHaveBeenCalled();
+      } finally {
+        await act(async () => {
+          real.discard();
+          capture.abandon?.(new DOMException('dismissed', 'AbortError'));
+          await capture.starting;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        unbridge?.();
+        Reflect.deleteProperty(navigator, 'mediaDevices');
+        for (const [name, descriptor] of saved)
+          if (descriptor) Object.defineProperty(scope, name, descriptor);
+          else Reflect.deleteProperty(scope, name);
+        localStorage.removeItem(MICROPHONE_DEVICE_KEY);
+      }
+    },
+  );
 });
 describe('shared composer', () => {
   it('removes attachments, sends text on coarse-pointer Enter, preserves Shift Enter and IME', async () => {
@@ -208,15 +584,13 @@ describe('shared composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }));
     expect(screen.getByRole('status')).toHaveTextContent('Voice messages are off for this device.');
   });
-  it('retains Stop, appends another segment, and sends caption plus all finalized recording once', async () => {
+  it('retains Done, appends another segment, and sends a caption typed afterwards plus all finalized recording once', async () => {
     const client = mockChatClient();
     client.session.mockResolvedValue(audioReady);
     await load(client);
-    const textarea = screen.getByRole('textbox', { name: 'Message' });
-    fireEvent.change(textarea, { target: { value: 'Caption' } });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    expect(textarea).toHaveFocus();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await waitFor(() => expect(doneButton()).toHaveFocus());
+    await userEvent.setup().click(doneButton());
     expect(client.upload).not.toHaveBeenCalled();
     expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
     expect(screen.getByText(/reloading or closing loses them/)).toBeVisible();
@@ -225,14 +599,26 @@ describe('shared composer', () => {
     media.stopGate = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    fireEvent.click(doneButton());
     expect(await screen.findByText('Finalizing recording…')).toBeVisible();
     expect(client.upload).not.toHaveBeenCalled();
     act(() => finish());
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(2),
+    );
+    const textarea = messageBox();
+    await waitFor(() => expect(textarea).toHaveFocus());
+    fireEvent.change(textarea, { target: { value: 'Caption' } });
+    expect(micButton()).not.toBeInTheDocument();
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
     const recorder = media.drafts.get(`${key}/${conversation.id}`)!;
     expect(recorder.freeze).toHaveBeenCalledOnce();
+    await expect(recorder.freeze.mock.results[0]!.value).resolves.toHaveProperty(
+      'segments.length',
+      2,
+    );
     expect(client.send.mock.calls[0]![1].input).toMatchObject({
       kind: 'audio',
       caption: 'Caption',
@@ -242,26 +628,29 @@ describe('shared composer', () => {
       expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument(),
     );
     expect(textarea).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
   });
   it('removal and whole draft discard require explicit confirmation and preserve typed caption', async () => {
     const client = mockChatClient();
     client.session.mockResolvedValue(audioReady);
     await load(client);
-    const textarea = screen.getByRole('textbox', { name: 'Message' });
-    fireEvent.change(textarea, { target: { value: 'Keep this' } });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await userEvent.setup().click(doneButton());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add more voice' }));
+    await userEvent.setup().click(doneButton());
+    const textarea = messageBox();
+    fireEvent.change(textarea, { target: { value: 'Keep this' } });
     fireEvent.click(screen.getByRole('button', { name: 'Remove recording 1' }));
-    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(2);
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', {
         name: 'Confirm delete recording 1',
       }),
     );
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Discard voice' }));
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', {
         name: 'Confirm delete voice draft',
@@ -271,6 +660,9 @@ describe('shared composer', () => {
       expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument(),
     );
     expect(textarea).toHaveValue('Keep this');
+    expect(micButton()).not.toBeInTheDocument();
+    fireEvent.change(textarea, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
   });
   it('uses calm active state with cancellation consequences and accessible blocked explanation', async () => {
     const client = mockChatClient();
@@ -278,10 +670,18 @@ describe('shared composer', () => {
     client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
     await load(client, { owner: true });
     expect(screen.getByText(/Waiting for the current reply/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Send message' })).toHaveAttribute(
+    // Nothing typed: no Send, while the reason still explains the unavailable microphone.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toHaveAttribute(
       'aria-describedby',
       'chat-send-reason',
     );
+    fireEvent.change(messageBox(), { target: { value: 'Something else' } });
+    const send = sendAction()!;
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
+    fireEvent.click(send);
+    expect(client.send).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
     expect(
@@ -304,7 +704,7 @@ describe('shared composer', () => {
     });
     await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(await screen.findByText(/Your recording reached the gateway/)).toBeVisible();
     expect(client.send).not.toHaveBeenCalled();
@@ -328,11 +728,11 @@ describe('shared composer', () => {
         }),
       );
     await load(client);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
       target: { value: 'Caption' },
     });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
     await userEvent.setup().click(screen.getByRole('button', { name: 'Send message' }));
     expect(await screen.findByText('Shorten the caption.')).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Caption');
@@ -354,7 +754,7 @@ describe('shared composer', () => {
     ]);
     const view = await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     fireEvent.click(screen.getByRole('button', { name: /^Other conversation / }));
     await waitFor(() =>
       expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument(),
@@ -640,8 +1040,9 @@ describe('thread recovery and reading intent', () => {
     client.session.mockResolvedValue(audioReady);
     await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Escape' });
+    fireEvent.keyDown(doneButton(), { key: 'Escape' });
     expect(await screen.findByRole('list', { name: 'Voice recordings' })).toBeVisible();
+    await waitFor(() => expect(messageBox()).toHaveFocus());
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add more voice' }));
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     fireEvent(document, new Event('visibilitychange'));
@@ -670,6 +1071,13 @@ describe('thread recovery and reading intent', () => {
     await load(online);
     fireEvent(window, new Event('offline'));
     expect(screen.getByText('You’re offline. Reconnect to send.')).toBeVisible();
+    // The reason stands alone while there is nothing to send; a draft gets an explained Send.
+    expect(sendAction()).not.toBeInTheDocument();
+    fireEvent.change(messageBox(), { target: { value: 'Offline draft' } });
+    const send = sendAction()!;
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
+    fireEvent.click(send);
     fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     expect(online.send).not.toHaveBeenCalled();
   });
@@ -739,7 +1147,7 @@ describe('safe per-turn context and transcription disclosure', () => {
 });
 
 describe('Fable review regressions', () => {
-  it('F1 sends once when Enter arrives after Stop entered finalizing', async () => {
+  it('F1 sends once when a keyboard submit and Send arrive after Done entered finalizing', async () => {
     const client = mockChatClient();
     client.session.mockResolvedValue(audioReady);
     await load(client);
@@ -748,10 +1156,13 @@ describe('Fable review regressions', () => {
     media.stopGate = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Stop recording' }));
+    fireEvent.click(doneButton());
     expect(await screen.findByText('Finalizing recording…')).toBeVisible();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
+    const send = screen.getByRole('button', { name: 'Send message' });
+    fireEvent.submit(send.closest('form')!);
+    fireEvent.click(send);
+    fireEvent.click(doneButton());
     expect(client.send).not.toHaveBeenCalled();
     act(() => finish());
     await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
@@ -782,7 +1193,7 @@ describe('Fable review regressions', () => {
     client.request.mockRejectedValue(new ChatApiError(404, 'NOT_FOUND', 'Not admitted.'));
     await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
     fireEvent.click(await screen.findByRole('button', { name: 'Check status' }));
@@ -855,11 +1266,12 @@ it.each(['send-or-remove', 'other-draft', 'wait'] as const)(
     const client = mockChatClient();
     client.session.mockResolvedValue(audioReady);
     await load(client);
-    const textarea = screen.getByRole('textbox', { name: 'Message' });
     if (errorRecovery === 'send-or-remove') {
       await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+      await userEvent.setup().click(doneButton());
     }
+    // The message box is replaced while recording, so it is read after capture ends.
+    const textarea = messageBox();
     textarea.focus();
     const recorder = media.drafts.get(`${key}/new`)!;
     act(() =>
@@ -894,13 +1306,20 @@ it('H6 replaces a known retired upload only after confirmation and a later expli
   client.audioStatus.mockResolvedValue({ state: 'retired' });
   await load(client);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
     target: { value: 'Caption' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
   expect(await screen.findByRole('button', { name: 'Use kept recording' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  // Kept voice is still content: Send stays, unavailable and described by the actual recovery.
+  const retiredSend = screen.getByRole('button', { name: 'Send message' });
+  expect(retiredSend).toHaveAttribute('aria-disabled', 'true');
+  expect(retiredSend).toHaveAttribute('aria-describedby', 'chat-voice-recovery-reason');
+  expect(document.getElementById('chat-voice-recovery-reason')).toHaveTextContent(
+    'Confirm Use kept recording before sending it as a new message.',
+  );
+  fireEvent.click(retiredSend);
   expect(client.upload).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: 'Use kept recording' }));
   expect(client.upload).toHaveBeenCalledOnce();
@@ -1062,9 +1481,10 @@ describe('final Fable source follow-ups', () => {
     client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
     fireEvent.focus(window);
     await screen.findByRole('button', { name: 'Cancel request' });
-    const stop = screen.getByRole('button', { name: 'Stop recording' });
+    const stop = doneButton();
     expect(stop).toHaveAttribute('aria-disabled', 'false');
     expect(stop).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('button', { name: 'Discard recording' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Send message' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -1090,13 +1510,16 @@ describe('final Fable source follow-ups', () => {
     client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
     await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Stop recording' }));
+    fireEvent.click(doneButton());
     await screen.findByText('Finalizing recording…');
     client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
     fireEvent.focus(window);
     await screen.findByRole('button', { name: 'Cancel request' });
-    const stop = screen.getByRole('button', { name: 'Stop recording' });
-    expect(stop).toHaveAttribute('aria-disabled', 'false');
+    const stop = doneButton();
+    // Done reports finalizing as aria-disabled; it stays clickable and idempotent.
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
+    expect(stop).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('button', { name: 'Discard recording' })).toBeEnabled();
     fireEvent.click(stop);
     await act(async () => {
       finish();
@@ -1137,7 +1560,7 @@ describe('final Fable source follow-ups', () => {
     client.audioStatus.mockRejectedValue(new ChatApiError(404, 'NOT_FOUND', 'No upload.'));
     await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() =>
       expect(screen.getByRole('group', { name: 'Voice upload needs attention' })).toHaveTextContent(
@@ -1150,6 +1573,428 @@ describe('final Fable source follow-ups', () => {
     ).not.toBeInTheDocument();
     expect(client.upload).toHaveBeenCalledOnce();
     expect(client.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('#623 default voice-message composer', () => {
+  it('keeps the microphone left of the message box, hidden for any text including whitespace and restored when empty', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const user = userEvent.setup();
+    const textarea = messageBox();
+    const record = screen.getByRole('button', { name: 'Record voice message' });
+    expect(record.parentElement).toBe(textarea.parentElement);
+    expect(follows(record, textarea)).toBe(true);
+    // Nothing to send yet: no Send at all, and the message box ends the row.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(textarea.parentElement!.lastElementChild).toBe(textarea);
+    await user.type(textarea, ' ');
+    expect(micButton()).not.toBeInTheDocument();
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(textarea).toHaveFocus();
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(textarea).toHaveValue(' ');
+    await user.clear(textarea);
+    const restored = screen.getByRole('button', { name: 'Record voice message' });
+    expect(follows(restored, textarea)).toBe(true);
+    expect(textarea).toHaveFocus();
+    for (const value of ['\n', '\t', ' \n\t ', 'Hi']) {
+      fireEvent.change(textarea, { target: { value } });
+      expect(micButton()).not.toBeInTheDocument();
+      // Only text beyond whitespace is sendable.
+      if (value.trim()) expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
+      else expect(sendAction()).not.toBeInTheDocument();
+      fireEvent.change(textarea, { target: { value: '' } });
+      expect(sendAction()).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
+    }
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('shows Send after the message box only for real text, keeping the box and its focus while typing and erasing', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const user = userEvent.setup();
+    const textarea = messageBox();
+    const row = textarea.parentElement!;
+    await user.click(textarea);
+    await user.keyboard('Hi');
+    const send = sendAction()!;
+    expect(send).toBeVisible();
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    expect(send).not.toHaveAttribute('aria-describedby');
+    expect(row.lastElementChild).toBe(send);
+    expect(follows(textarea, send)).toBe(true);
+    expect(micButton()).not.toBeInTheDocument();
+    expect(messageBox()).toBe(textarea);
+    expect(textarea).toHaveFocus();
+    await user.keyboard('{Backspace}');
+    expect(sendAction()).toBe(send);
+    await user.keyboard('{Backspace}');
+    // Erasing removes Send and restores the microphone; the same message box keeps focus and no
+    // other action takes Send's place at the end of the row.
+    expect(sendAction()).not.toBeInTheDocument();
+    expect(row.firstElementChild).toBe(
+      screen.getByRole('button', { name: 'Record voice message' }),
+    );
+    expect(row.lastElementChild).toBe(textarea);
+    expect(messageBox()).toBe(textarea);
+    expect(textarea).toHaveFocus();
+    await user.keyboard('Hi');
+    await user.tab();
+    expect(sendAction()).toHaveFocus();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+  it('hands focus to the message box when a keyboard-activated successful Send leaves with its text', async () => {
+    const { client } = await load();
+    const user = userEvent.setup();
+    await user.click(messageBox());
+    await user.keyboard('Hello');
+    await user.tab();
+    const send = sendAction()!;
+    expect(send).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(turn.response!.reply)).toBeVisible();
+    expect(client.send).toHaveBeenCalledOnce();
+    await waitFor(() => expect(sendAction()).not.toBeInTheDocument());
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(messageBox()).toHaveValue('');
+    // A repeated Enter lands in the empty message box: nothing else took Send's place.
+    await user.keyboard('{Enter}');
+    expect(client.send).toHaveBeenCalledOnce();
+    expect(messageBox()).toHaveValue('');
+    expect(messageBox().parentElement!.lastElementChild).toBe(messageBox());
+  });
+  it('keeps an explained Send while a voice message is in flight, then removes it and returns focus to the message box', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    let uploaded!: () => void;
+    client.upload.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          uploaded = () =>
+            resolve({ id: turn.id, bytes: 3, mimeType: 'audio/wav', expiresAt: turn.createdAt });
+        }),
+    );
+    await load(client);
+    const user = userEvent.setup();
+    expect(sendAction()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Record voice message' }));
+    // A capture in progress is sendable: Send waits, ready, to the right of Done.
+    expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
+    expect(follows(doneButton(), sendAction()!)).toBe(true);
+    await user.click(doneButton());
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    const send = sendAction()!;
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    send.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(client.upload).toHaveBeenCalledOnce());
+    expect(sendAction()).toBe(send);
+    expect(send).toHaveFocus();
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
+    expect(document.getElementById('chat-send-reason')).toHaveTextContent('Sending…');
+    // Repeated activation while in flight neither sends again nor moves focus.
+    await user.keyboard('{Enter}');
+    expect(client.upload).toHaveBeenCalledOnce();
+    expect(send).toHaveFocus();
+    await act(async () => {
+      uploaded();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    await waitFor(() => expect(sendAction()).not.toBeInTheDocument());
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
+    expect(client.upload).toHaveBeenCalledOnce();
+  });
+  it('replaces the microphone and message box with the × opener, the existing level and Done', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const recorder = media.drafts.get(`${key}/new`)!;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    const group = screen.getByRole('group', { name: 'Voice recording' });
+    const discard = within(group).getByRole('button', { name: 'Discard recording' });
+    const done = within(group).getByRole('button', { name: 'Done recording' });
+    await waitFor(() => expect(done).toHaveFocus());
+    expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
+    expect(micButton()).not.toBeInTheDocument();
+    expect(discard.textContent).toBe('');
+    expect(discard).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(discard).toBeEnabled();
+    expect(done).toHaveAttribute('aria-disabled', 'false');
+    expect(follows(discard, done)).toBe(true);
+    expect(follows(group, screen.getByRole('button', { name: 'Send message' }))).toBe(true);
+    expect(screen.getByText('Recording 0:00 / 2:00')).toHaveAttribute('role', 'status');
+    const level = group.querySelector<HTMLElement>('.voice-level')!;
+    expect(level).toHaveAttribute('aria-hidden', 'true');
+    expect(level.style.getPropertyValue('--voice-level')).toBe('0');
+    act(() => recorder.set({ level: 0.25 }));
+    expect(level.style.getPropertyValue('--voice-level')).toBe('0.5');
+    act(() => recorder.set({ level: 0.64 }));
+    expect(level.style.getPropertyValue('--voice-level')).toBe('0.8');
+    expect(screen.queryByText(/0\.8/)).not.toBeInTheDocument();
+    let finish!: () => void;
+    media.stopGate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    fireEvent.click(done);
+    expect(await screen.findByText('Finalizing recording…')).toBeVisible();
+    expect(level.style.getPropertyValue('--voice-level')).toBe('0');
+    expect(done).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      finish();
+      await media.stopGate;
+    });
+    expect(screen.queryByRole('group', { name: 'Voice recording' })).not.toBeInTheDocument();
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Add more voice' })).toBeVisible();
+    expect(recorder.discard).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+  it.each([
+    [0, 'Discard recording', 'recording', 'This stops recording and keeps nothing from it.'],
+    [
+      1,
+      'Discard voice draft',
+      'voice draft',
+      'This stops recording and removes every recording in this draft, including the one you made earlier.',
+    ],
+    [
+      3,
+      'Discard voice draft',
+      'voice draft',
+      'This stops recording and removes every recording in this draft, including the 3 you made earlier.',
+    ],
+  ] as const)(
+    'names %i earlier clips in the × confirmation, and Keep loses none of them',
+    async (clips, opener, name, consequence) => {
+      const client = mockChatClient();
+      client.session.mockResolvedValue(audioReady);
+      await load(client);
+      const recorder = media.drafts.get(`${key}/new`)!;
+      const user = userEvent.setup();
+      for (let clip = 0; clip < clips; clip++) await recordClip(user);
+      await user.click(micButton()!);
+      recorder.stop.mockClear();
+      await user.click(screen.getByRole('button', { name: opener }));
+      const dialog = screen.getByRole('alertdialog', { name: `Delete “${name}”?` });
+      expect(dialog).toHaveTextContent(`${consequence} It does not submit a message.`);
+      expect(dialog).toHaveTextContent('This cannot be undone.');
+      const keep = within(dialog).getByRole('button', { name: 'Keep' });
+      expect(keep).toHaveFocus();
+      await user.click(keep);
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(recorder.stop).not.toHaveBeenCalled();
+      expect(recorder.discard).not.toHaveBeenCalled();
+      expect(recorder.getSnapshot()).toMatchObject({ status: 'recording' });
+      expect(recorder.getSnapshot().segments).toHaveLength(clips);
+      await user.click(doneButton());
+      expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(
+        clips + 1,
+      );
+      expect(client.upload).not.toHaveBeenCalled();
+      expect(client.send).not.toHaveBeenCalled();
+    },
+  );
+  it('closes the × confirmation on Escape without finishing capture, and discards the whole draft only once confirmed', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const recorder = media.drafts.get(`${key}/new`)!;
+    const user = userEvent.setup();
+    await recordClip(user);
+    await recordClip(user);
+    fireEvent.change(messageBox(), { target: { value: 'Caption' } });
+    expect(micButton()).not.toBeInTheDocument();
+    fireEvent.change(messageBox(), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Add more voice' }));
+    recorder.stop.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Discard voice draft' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete “voice draft”?' });
+    expect(dialog).toHaveTextContent('including the 2 you made earlier');
+    const escape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(within(dialog).getByRole('button', { name: 'Keep' }), escape);
+    expect(escape.defaultPrevented).toBe(false);
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(recorder.discard).not.toHaveBeenCalled();
+    expect(doneButton()).toBeInTheDocument();
+    expect(recorder.getSnapshot().segments).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Discard voice draft' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Confirm delete voice draft',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(recorder.cancel).toBe(recorder.discard);
+    expect(recorder.discard).toHaveBeenCalledOnce();
+    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Voice recording' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/reloading or closing loses them/)).not.toBeInTheDocument();
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
+    expect(sendAction()).not.toBeInTheDocument();
+    fireEvent.keyDown(messageBox(), { key: 'Enter' });
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.discardAudio).not.toHaveBeenCalled();
+  });
+  it('drops a clip still finalizing when × is confirmed and never sends the discarded capture', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const recorder = media.drafts.get(`${key}/new`)!;
+    const user = userEvent.setup();
+    await recordClip(user);
+    await user.click(screen.getByRole('button', { name: 'Add more voice' }));
+    let finish!: () => void;
+    media.stopGate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    fireEvent.click(doneButton());
+    expect(await screen.findByText('Finalizing recording…')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Discard voice draft' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Confirm delete voice draft',
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Voice recording' })).not.toBeInTheDocument(),
+    );
+    await act(async () => {
+      finish();
+      await media.stopGate;
+    });
+    expect(recorder.getSnapshot()).toMatchObject({ status: 'idle', segments: [] });
+    expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument();
+    // Nothing is left to send, so there is no Send to activate.
+    expect(sendAction()).not.toBeInTheDocument();
+    fireEvent.keyDown(messageBox(), { key: 'Enter' });
+    expect(recorder.freeze).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+  it('finishes capture on Escape inside the active composer only', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const recorder = media.drafts.get(`${key}/new`)!;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(doneButton(), { key: 'Escape', isComposing: true });
+    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(screen.getByRole('group', { name: 'Voice recording' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Send message' }), { key: 'Escape' });
+    expect(recorder.stop).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('list', { name: 'Voice recordings' })).toBeVisible();
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    fireEvent.keyDown(messageBox(), { key: 'Escape' });
+    expect(recorder.stop).toHaveBeenCalledOnce();
+    expect(recorder.discard).not.toHaveBeenCalled();
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+  it('moves focus only away from controls the swap removed', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Record voice message' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(doneButton()).toHaveFocus());
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    screen.getByRole('button', { name: 'Add more voice' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(doneButton()).toHaveFocus());
+    const send = screen.getByRole('button', { name: 'Send message' });
+    send.focus();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(2),
+    );
+    expect(send).toHaveFocus();
+    expect(messageBox()).not.toHaveFocus();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+  it('locks × while Send finalizes the active clip, then sends every clip once', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const recorder = media.drafts.get(`${key}/new`)!;
+    const user = userEvent.setup();
+    await recordClip(user);
+    await user.click(screen.getByRole('button', { name: 'Add more voice' }));
+    let finish!: () => void;
+    media.stopGate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const send = screen.getByRole('button', { name: 'Send message' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(await screen.findByText('Finalizing recording…')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Discard voice draft' })).toBeDisabled();
+    expect(doneButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(recorder.freeze).toHaveBeenCalledOnce();
+    expect(client.upload).not.toHaveBeenCalled();
+    act(() => finish());
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    expect(client.upload).toHaveBeenCalledOnce();
+    await expect(recorder.freeze.mock.results[0]!.value).resolves.toHaveProperty(
+      'segments.length',
+      2,
+    );
+    expect(client.send.mock.calls[0]![1].input).toMatchObject({ kind: 'audio' });
+    expect(client.send.mock.calls[0]![1].input).not.toHaveProperty('caption');
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+  });
+  it('keeps earlier clips and focus in the composer when Done cannot finalize, then records again', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    await load(client);
+    const user = userEvent.setup();
+    await recordClip(user);
+    await user.click(screen.getByRole('button', { name: 'Add more voice' }));
+    media.stopFailure =
+      'The microphone did not confirm the final words. The last recording was not saved. Record again.';
+    await user.click(doneButton());
+    const notice = await screen.findByRole('group', { name: 'Voice needs attention' });
+    expect(notice).toHaveTextContent('The last recording was not saved.');
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    const composer = screen.getByRole('button', { name: 'Send message' }).closest('form')!;
+    await waitFor(() => expect(composer).toContainElement(document.activeElement as HTMLElement));
+    expect(client.upload).not.toHaveBeenCalled();
+    media.stopFailure = undefined;
+    await user.click(within(composer).getByRole('button', { name: 'Record again' }));
+    expect(screen.queryByRole('group', { name: 'Voice needs attention' })).not.toBeInTheDocument();
+    await user.click(doneButton());
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    expect(client.upload).toHaveBeenCalledOnce();
   });
 });
 
@@ -1168,7 +2013,7 @@ describe('custom-loop voice caption guidance', () => {
       await load(client, { owner });
       expect(screen.queryByText(message)).not.toBeInTheDocument();
       await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
       expect(screen.getByText(message)).toBeVisible();
       expect(screen.getByRole('textbox', { name: 'Message' })).toBeEnabled();
     },
@@ -1191,7 +2036,7 @@ describe('custom-loop voice caption guidance', () => {
       });
       await load(client);
       await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
       expect(screen.queryByText(message)).not.toBeInTheDocument();
       expect(screen.getByText(/Configured built-in voice route/)).toBeVisible();
     },
@@ -1396,11 +2241,11 @@ describe('shared notice ownership in Chat', () => {
     client.upload.mockRejectedValue(new Error('Acknowledgement lost'));
     client.audioStatus.mockResolvedValue({ state: 'retired' });
     await load(client);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
       target: { value: 'Secret caption stays local' },
     });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
     const recorder = media.drafts.get(`${key}/new`)!;
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     const notice = await screen.findByRole('group', { name: 'Voice upload needs attention' });
@@ -1853,7 +2698,7 @@ describe('#679 voice transcripts in sent bubbles', () => {
   it('keeps draft playback and invents no player for a sent voice bubble', async () => {
     const client = await show({ ...turn, input: voice(), inputTranscript: 'Sent words' });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done recording' }));
     expect(screen.getByLabelText('Play recording 1')).toHaveAttribute('src', 'blob:preview');
     expect(within(sentBubble()).getByText('Sent words')).toBeVisible();
     expect(sentBubble().querySelector('audio')).toBeNull();

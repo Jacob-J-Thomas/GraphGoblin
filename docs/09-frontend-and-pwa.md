@@ -422,7 +422,9 @@ layout intended to be unchanged with the build before the change within 0.5 px.
 ## Native Chat and the Goblin PWA (#443)
 
 Chat is the management application's first navigation item and index destination at `/app/chat`.
-The empty screen has no invented conversation. Sending starts an ordinary, durable engine run
+The empty screen has no invented conversation. Both clients hide Send until the draft has
+non-whitespace text or recorded voice. When a focused Send disappears, keyboard focus returns
+to the composer. A blocked draft keeps its explanation. Sending starts an ordinary, durable engine run
 through the caller's bound system loop. An assistant message appears only after that run succeeds
 and returns the exact `graphgoblin.chat.v1` response (`{protocol, reply}`). A failed, cancelled,
 exhausted or malformed run stays visible as its actual state or a bounded error. Waiting and paused
@@ -643,12 +645,27 @@ clone is handled separately. Existing custom Script/Subloop normalizers stay edi
 opened for review instead of overwritten. The original manual editor setup remains available.
 See [the normalizer contract](06-harness-integration.md#configure-an-audio-normalizer).
 
-There is no attachment button. Mic starts recording; Stop ends capture and retains the segment
-without uploading or sending. Mic again appends. Send or composer Enter finalizes the last samples
-and submits the complete draft once; Shift+Enter and IME composition do not send. Reaching a limit
-stops capture without autosending. The draft offers compact segment playback/removal and confirmed
-Discard voice. Limits cover the whole draft: 120 seconds, 10 MiB, 16 segments and eight retained
-conversation drafts; capacity never silently evicts an earlier draft.
+Owners and paired devices share the same composer. The microphone sits to the left of the
+empty message box. Typing anything, even a space, hides it. Clearing the box restores it.
+If voice messages need setup, selecting the microphone opens setup for the owner. A paired
+device tells the user to ask the gateway owner.
+
+While recording, the box and microphone give way to ×, a level meter and **Done**.
+The status shows the elapsed time and two-minute limit. With reduced motion, a single bar
+shows the input level without transitions. Focus moves to Done. Choose Done or press
+Escape in the composer to keep the clip locally. Focus returns to the message box unless
+the user has moved to another control, such as Send.
+
+Use **Add more voice** to append a clip while the box is empty. Type a caption after the
+last clip. Each clip offers playback and removal. During capture, × asks for confirmation
+before discarding the entire voice draft, including earlier clips. **Discard voice** keeps
+the typed caption.
+
+Send finalizes any active recording and submits all clips once with the current caption.
+Enter in the message box also sends. Shift+Enter and IME composition preserve the draft.
+Each voice draft can hold up to 120 seconds, 10 MiB and 16 segments. Reaching a limit
+stops capture without sending. The app keeps up to eight conversation drafts and preserves
+earlier drafts when it reaches capacity.
 
 Capture uses AudioWorklet PCM and verified native resampling to one mono 16-kHz PCM16 WAV. It does
 not concatenate complete WAV containers or require compressed-media decoding. Browser permission
@@ -692,6 +709,21 @@ later read that brings the transcript replaces it; the loop's outcome keeps its 
 bubble. Sent bubbles have no player; playback covers only unsent draft segments. Owner Chat and
 Goblin share this through `ChatSurface`; regression is in `chat/ChatSurface.test.tsx`, Edge
 `e2e/chat-transcripts.spec.ts` (route-faked reads) and `e2e/chat-voice.spec.ts`.
+
+### Microphone choice (#623)
+
+In gateway Settings or paired Goblin Settings, open **Chat input** and choose **Voice message** or **Dictation**.
+Voice message is the default. The shared control saves the choice in this browser and follows changes from other tabs.
+When storage is unavailable, the choice still works on the current page.
+
+In Dictation mode, activate the microphone, speak and choose **Done**. The gateway uses the guided Chat transcription route.
+The result goes into the editable draft. Review it before choosing **Send**. Dictating alone creates no conversation, turn or run.
+A cancelled or failed transcription leaves the existing draft available. Changing conversations discards any late response.
+
+Custom loop normalizers run inside a turn, so they cannot transcribe an unsent draft. A cloud route can incur a charge even
+when the response is lost. The client requires an explicit new attempt after failure.
+
+[Gateway transcription](06-harness-integration.md#off-turn-dictation-623) · [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)
 
 ## Ollama connection and model discovery (#443)
 
