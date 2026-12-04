@@ -2,7 +2,12 @@ import type { VoiceTranscription } from '@graphgoblin/contracts';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/index.js';
 import { ChatApiError, type ChatClient } from './client.js';
-import { getConversationRecorder, type FrozenVoiceDraft, type RecordingState } from './recorder.js';
+import {
+  getConversationRecorder,
+  type FrozenVoiceDraft,
+  type RecordingState,
+  type RecordingSurface,
+} from './recorder.js';
 
 /**
  * Dictation (#623, ADR-0094). One recording from the shared bounded recorder is transcribed by
@@ -97,14 +102,15 @@ export class DictationSession {
       if (this.recorder.getSnapshot().status === 'idle') this.end(reason);
     });
   };
-  start = async (): Promise<void> => {
+  /** Starts on the caller's surface (#672): only Goblin applies its saved microphone. */
+  start = async (surface: RecordingSurface): Promise<void> => {
     if (this.attempt) return;
     // Every dictation starts empty: no earlier audio is transcribed again.
     this.recorder.discard();
     const attempt: Attempt = { context: this.handlers.context(), abort: undefined };
     this.attempt = attempt;
     this.set({ phase: 'recording', error: undefined });
-    await this.recorder.start();
+    await this.recorder.start(surface);
     if (this.attempt === attempt) this.watch();
   };
   finish = async (): Promise<void> => {
@@ -174,7 +180,7 @@ export interface DictationOptions {
 }
 export interface Dictation extends DictationState {
   recording: RecordingState;
-  start: () => Promise<void>;
+  start: (surface: RecordingSurface) => Promise<void>;
   finish: () => Promise<void>;
   cancel: () => boolean;
   clearError: () => void;

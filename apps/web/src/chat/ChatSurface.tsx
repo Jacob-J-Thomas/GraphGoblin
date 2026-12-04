@@ -35,6 +35,7 @@ import { ChatMarkdown, CopyReply } from './ChatMarkdown.js';
 import {
   getConversationRecorder,
   moveConversationRecorder,
+  type RecordingSurface,
   type VoiceSegment,
 } from './recorder.js';
 import { currentCompositionMode, useCompositionMode } from '../lib/composition-mode.js';
@@ -788,6 +789,9 @@ export function ChatSurface({
     uploadState.phase === 'retired'
       ? 'Discard the expired upload before recording again.'
       : 'Send or discard the uploaded recording before recording more.';
+  // Only Goblin has the microphone picker and setup check; owner Chat records from the system
+  // default (#672). Voice messages and dictation both start the microphone on this one surface.
+  const recordingSurface: RecordingSurface = owner ? 'owner' : 'goblin';
   const toggleRecording = async () => {
     if (captureBusy) {
       setAudioError(undefined);
@@ -813,8 +817,7 @@ export function ChatSurface({
     dictation.clearError();
     invalidateUploadedDraft();
     recorder.thaw();
-    // Only Goblin has the microphone picker; owner Chat always uses the system default (#672).
-    await recordingErrors.run(() => recorder.start(owner ? 'owner' : 'goblin'));
+    await recordingErrors.run(() => recorder.start(recordingSurface));
     textareaRef.current?.focus();
   };
   const recordingFailed = (error: unknown) =>
@@ -834,7 +837,7 @@ export function ChatSurface({
       return;
     }
     setAudioError(undefined);
-    await dictation.start();
+    await dictation.start(recordingSurface);
   };
   // The choice in force as the microphone starts decides what it does; nothing falls back.
   const startMicrophone = () =>

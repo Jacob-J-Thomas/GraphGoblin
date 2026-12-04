@@ -457,6 +457,98 @@ describe('configured dictation', () => {
     expect(client.transcribe).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();
   });
+  it.each([
+    { owner: true, surface: 'owner' },
+    { owner: false, surface: 'goblin' },
+  ] as const)(
+    'starts $surface dictation on that surface while a saved Goblin microphone is unavailable',
+    async ({ owner, surface }) => {
+      const { ChatRecorder } = await vi.importActual<typeof RecorderModule>('./recorder.js');
+      const scope = globalThis as unknown as Record<string, unknown>;
+      const saved = (['AudioContext', 'AudioWorkletNode'] as const).map(
+        (name) => [name, Object.getOwnPropertyDescriptor(scope, name)] as const,
+      );
+      const capture: { abandon?: (reason: unknown) => void; starting?: Promise<void> } = {};
+      // Like a browser, the fake refuses an exact constraint for a disconnected device. Otherwise
+      // it leaves the permission request open, so nothing is captured or transcribed.
+      const getUserMedia = vi.fn((constraints: MediaStreamConstraints) =>
+        typeof constraints.audio === 'object' && constraints.audio.deviceId
+          ? Promise.reject(new DOMException('deviceId', 'OverconstrainedError'))
+          : new Promise<MediaStream>((_resolve, reject) => {
+              capture.abandon = reject;
+            }),
+      );
+      scope.AudioContext = class {
+        sampleRate = 16_000;
+        state = 'running';
+        audioWorklet = { addModule: () => Promise.resolve() };
+        resume = () => Promise.resolve();
+        close = () => Promise.resolve();
+      };
+      scope.AudioWorkletNode = class {};
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia },
+      });
+      localStorage.setItem(MICROPHONE_DEVICE_KEY, 'unplugged-headset');
+      const real = new ChatRecorder();
+      let unbridge: (() => void) | undefined;
+      try {
+        const client = dictationClient();
+        await load(client, { owner });
+        // Mounted dictation drives a real recorder: the fake receives its actual constraints.
+        const recorder = media.drafts.get(`${key}/dictation`)!;
+        unbridge = real.subscribe(() => recorder.set(real.getSnapshot()));
+        recorder.start.mockImplementation((...args: unknown[]) => {
+          capture.starting = real.start(args[0] as RecordingSurface);
+          return capture.starting;
+        });
+        fireEvent.click(dictateButton());
+        if (owner) {
+          // No picker in owner Chat: the system default opens and Goblin's choice is left alone.
+          expect(await screen.findByText('Opening microphone…')).toBeVisible();
+          expect(getUserMedia).toHaveBeenCalledWith({
+            audio: { channelCount: 1, sampleRate: 16_000 },
+            video: false,
+          });
+          expect(
+            screen.queryByText(/selected microphone|choose a microphone|microphone check/i),
+          ).not.toBeInTheDocument();
+          expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe('unplugged-headset');
+        } else {
+          // Goblin asks for its saved microphone exactly, and says why that capture cannot start.
+          expect(
+            await screen.findByRole('group', { name: 'Dictation needs attention' }),
+          ).toHaveTextContent('The selected microphone is unavailable.');
+          expect(JSON.stringify(getUserMedia.mock.calls[0]![0])).toContain('unplugged-headset');
+          expect(messageBox()).toHaveValue('');
+          expect(dictateButton()).toBeVisible();
+        }
+        expect(recorder.start).toHaveBeenCalledOnce();
+        expect(recorder.start).toHaveBeenCalledWith(surface);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+        // Dictation never falls back to the voice-message recorder.
+        for (const [name, draft] of media.drafts)
+          if (name !== `${key}/dictation`) expect(draft.start).not.toHaveBeenCalled();
+        expect(client.transcribe).not.toHaveBeenCalled();
+        expect(client.upload).not.toHaveBeenCalled();
+        expect(client.send).not.toHaveBeenCalled();
+      } finally {
+        await act(async () => {
+          real.discard();
+          capture.abandon?.(new DOMException('dismissed', 'AbortError'));
+          await capture.starting;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        unbridge?.();
+        Reflect.deleteProperty(navigator, 'mediaDevices');
+        for (const [name, descriptor] of saved)
+          if (descriptor) Object.defineProperty(scope, name, descriptor);
+          else Reflect.deleteProperty(scope, name);
+        localStorage.removeItem(MICROPHONE_DEVICE_KEY);
+      }
+    },
+  );
 });
 describe('shared composer', () => {
   it('removes attachments, sends text on coarse-pointer Enter, preserves Shift Enter and IME', async () => {
