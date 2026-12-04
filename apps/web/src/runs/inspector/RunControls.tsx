@@ -141,17 +141,6 @@ export function expiredReviewFocus(
   return trigger && !trigger.disabled ? trigger : status;
 }
 
-/**
- * Buttons whose label wraps onto further lines, growing the button, where a narrow viewport or
- * enlarged text cannot hold it on one line, instead of cutting it short (#563). A value in the
- * label that has no break of its own, such as a 64-character node ID, breaks anywhere. A label that
- * fits is the same one-line button: the minimum height is the size's own height.
- */
-export const WRAPPING_LABEL = {
-  sm: 'h-auto min-h-8 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
-  md: 'h-auto min-h-9 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
-} as const;
-
 /** Everything a command sends, frozen when it is chosen: a refetch can replace these options. */
 type Command =
   | { kind: 'cancel' | 'pause'; runId: string; gate: WriteGate }
@@ -303,7 +292,7 @@ export function RunControls({
         {!isTerminal(run.status) && run.status !== 'paused' ? (
           <Button
             variant="outline"
-            className={WRAPPING_LABEL.md}
+            wrap
             onClick={() => send({ kind: 'pause', runId: run.id, gate: availability })}
             disabled={action.isPending || unavailable}
           >
@@ -312,7 +301,7 @@ export function RunControls({
         ) : null}
         <Button
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           onClick={(event) =>
             send(
               {
@@ -332,7 +321,7 @@ export function RunControls({
         {!isTerminal(run.status) ? (
           <Button
             variant="destructive"
-            className={WRAPPING_LABEL.md}
+            wrap
             onClick={() => send({ kind: 'cancel', runId: run.id, gate: availability })}
             disabled={action.isPending || unavailable}
           >
@@ -342,7 +331,7 @@ export function RunControls({
         <Button
           ref={triggerRef}
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           onClick={() => {
             if (!availability.open()) return;
             action.reset();
@@ -425,7 +414,7 @@ export function RunControls({
         footer={
           <>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={
                 action.isPending ||
                 unavailable ||
@@ -451,7 +440,7 @@ export function RunControls({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={action.isPending}
               onClick={() => setReview(undefined)}
             >
