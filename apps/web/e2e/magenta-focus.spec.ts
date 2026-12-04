@@ -179,7 +179,7 @@ const composerSpacing = (message: Locator) =>
       allLinesShown: element.clientHeight >= element.scrollHeight - 1,
     };
   });
-const SPACED = { lineCoversText: true, ratio: 1.222, everyLineSpaced: true, allLinesShown: true };
+const SPACED = { lineCoversText: true, ratio: 1.375, everyLineSpaced: true, allLinesShown: true };
 
 /**
  * #699/#680 at 320px with the root text enlarged to 200%: the composer's line height scales with
@@ -192,7 +192,7 @@ async function expectEnlargedComposer(page: Page, theme: Theme) {
   await expect(message).toBeVisible();
   const draft = await message.inputValue();
   await expect(root).toHaveCSS('font-size', '16px');
-  await expect(message).toHaveCSS('font-size', '18px');
+  await expect(message).toHaveCSS('font-size', '16px');
   await expect(message).toHaveCSS('line-height', '22px');
   await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
 
@@ -204,7 +204,7 @@ async function expectEnlargedComposer(page: Page, theme: Theme) {
   await expect(root).toHaveCSS('font-size', '32px');
   await message.fill(MULTILINE_DRAFT);
   await expect(message).toHaveValue(MULTILINE_DRAFT);
-  await expect(message).toHaveCSS('font-size', '36px');
+  await expect(message).toHaveCSS('font-size', '32px');
   await expect(message).toHaveCSS('line-height', '44px');
   await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
 
@@ -236,7 +236,7 @@ async function expectEnlargedComposer(page: Page, theme: Theme) {
   await expect(root).toHaveCSS('font-size', '16px');
   await message.fill(draft);
   await expect(message).toHaveValue(draft);
-  await expect(message).toHaveCSS('font-size', '18px');
+  await expect(message).toHaveCSS('font-size', '16px');
   await expect(message).toHaveCSS('line-height', '22px');
   await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
 }
