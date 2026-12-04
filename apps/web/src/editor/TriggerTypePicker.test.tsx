@@ -8,6 +8,29 @@ import { SchemaForm } from '../forms/SchemaForm.js';
 import { TriggerTypePicker } from './TriggerTypePicker.js';
 
 describe('TriggerTypePicker', () => {
+  it('offers the configured variant of an inactive entry without changing its trigger kind', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SchemaForm
+        schema={TriggerConfigSchema}
+        label="Trigger config"
+        value={{ type: 'cron', enabled: false }}
+        onChange={onChange}
+        unionPickers={{ '': TriggerTypePicker }}
+      />,
+    );
+    const type = screen.getByLabelText('Trigger type');
+    expect(type).toHaveDisplayValue('Cron (inactive)');
+    expect(screen.getByText(/stays inactive until/)).toBeInTheDocument();
+    await user.selectOptions(type, 'cron');
+    expect(type).toHaveDisplayValue('Cron');
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ type: 'cron' });
+    expect(onChange.mock.lastCall?.[0].enabled).not.toBe(false);
+    expect(screen.getByLabelText('Enabled')).toBeChecked();
+    await user.selectOptions(type, 'cron-inactive');
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ type: 'cron', enabled: false });
+  });
   it('uses type and signing literals when every schema title is changed to the same text', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

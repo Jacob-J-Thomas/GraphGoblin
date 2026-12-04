@@ -6,6 +6,12 @@ Webhooks use one strict `type: 'webhook'` object with nested authentication, bod
 not converted ([ADR-0042](decisions/ADR-0042-explicit-resets-replace-conversion.md)).
 The invocation envelope continues to record the source as `trigger.kind`.
 
+All nonmanual kinds support `enabled: false` with omitted runnable configuration. For example,
+`{type: 'cron', enabled: false}` is valid without a fake expression. Supplied fields remain
+validated. Activation requires the complete configured schema and, for cron, a valid expression
+and timezone. Manual chat remains immediately available. Inactive entries are never registered
+or directly admitted ([ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md)).
+
 Steps 1 and 2 of the [run execution diagram](diagrams/03-run-execution.drawio.svg) show how each trigger kind is admitted into a run ([reading notes](diagrams/README.md#3-how-a-run-executes)).
 
 ## Trigger envelope (Decided)
@@ -32,7 +38,7 @@ Three surfaces, one path: the UI button, `POST /loops/{id}/runs`, and the `start
 
 The `TriggerService` in `apps/api/src/triggers/` owns everything between an external signal and `RunManager.startRun`.
 
-- `POST /loops/{id}/publish` arms the new version: one `schedules` row per cron trigger node and one `webhook_endpoints` row per webhook trigger node. Rows of earlier versions of the loop are disabled, not deleted, so `GET /loops/{id}/triggers` shows the history. Runs in flight are unaffected (ADR-0008).
+- `POST /loops/{id}/publish` arms the new version: one `schedules` row per active cron trigger node and one `webhook_endpoints` row per active webhook trigger node. Inactive entries produce no new rows. Rows of earlier versions of the loop are disabled, not deleted, so `GET /loops/{id}/triggers` shows the history. Poll targets are replaced and inactive Events are ineligible. Runs in flight are unaffected (ADR-0008).
 - Publishing is refused with 422 `LOOP_INVALID` (issue code `CRON_INVALID`) when a cron expression or timezone does not parse.
 - Boot re-arms every loop's current version. Arming is idempotent per version: existing rows keep their next fire time, so a restart still sees what it missed, and a restored database without trigger rows gets them back.
 - Deleting a loop disables its rows.
@@ -50,6 +56,24 @@ The `TriggerService` in `apps/api/src/triggers/` owns everything between an exte
 The `run-each` catch-up cap does not change `run-once` semantics. Even after an
 outage longer than 100 slots, `run-once` uses the latest missed slot at or before
 the recovery clock.
+
+### Saved task invocation (#717)
+
+A cron config may persist `scheduledTask: {task, resultDestination?, provenance?}`. The task
+contains a stable ULID `id`, nonblank `instructions`, JSON `inputs` and `contextReferences`:
+`{kind: 'source' | 'prior-result' | 'preferences' | 'session-history', reference: string}[]`.
+References are explicit retrieval instructions for the loop, not automatic reads or access grants.
+The manager freezes the pinned entry's value in `invocation.scheduledTask`, separately from the
+unchanged cron trigger payload `{scheduledFor, catchUp}`.
+
+Optional conversation result destinations and origin provenance are routing/audit metadata only.
+They never attach a provider session or later chat messages. The seeded automatic prompt renders
+only saved task meaning and explicit references. The loop deliberately retrieves current data
+when it runs and may select prior results, preferences or a provider history through normal loop
+configuration. Unrelated origin-chat messages do not edit the task. The manual canonical chat
+input and response envelope remain protected; automated entries use that same response envelope.
+Conversational schedule authoring, task/result storage and durable origin-chat delivery remain
+the separate #703/#719 work; this metadata does not deliver a result by itself.
 
 ## General webhook configuration (#168 T4)
 

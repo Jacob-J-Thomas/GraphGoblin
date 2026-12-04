@@ -96,6 +96,7 @@ describe('system chat seed', () => {
       expect(envelope?.kind).toBe('mutate');
       const prompt = await renderTemplate(inference.config.prompt.template, {
         trigger: {
+          kind: 'manual',
           payload: {
             input: { text: 'Current question' },
             history: [
@@ -727,7 +728,7 @@ describe('atomic system chat audio edits', () => {
           ? { text: 'Actual normalized text' }
           : { status: 'succeeded', result: { text: 'Actual normalized text' } };
       const rendered = await renderTemplate(respond.config.prompt.template, {
-        trigger: { payload: { input: { text: 'raw ignored' }, history: [] } },
+        trigger: { kind: 'manual', payload: { input: { text: 'raw ignored' }, history: [] } },
         outputs: { 'chat-normalize': { value } },
       });
       expect(rendered).toContain('user: Actual normalized text');
@@ -907,12 +908,7 @@ describe('atomic system chat audio edits', () => {
       const before = structuredClone(def);
       const disabled = disableChatAudio(def);
       expect(def).toEqual(before);
-      expect(disabled.nodes.map((node) => node.id)).toEqual([
-        'chat-input',
-        'respond',
-        'chat-envelope',
-        'chat-return',
-      ]);
+      expect(disabled.nodes.map((node) => node.id)).toEqual(seed().nodes.map((node) => node.id));
       expect(disabled.edges.filter((edge) => edge.from.node === 'chat-input')).toEqual([
         {
           id: 'chat-text-continuation',
@@ -964,12 +960,7 @@ describe('atomic system chat audio edits', () => {
           to: { node: 'chat-return', port: 'in' },
         },
       ]);
-      expect(disabled.nodes.map((node) => node.id)).toEqual([
-        'chat-input',
-        'respond',
-        'chat-envelope',
-        'chat-return',
-      ]);
+      expect(disabled.nodes.map((node) => node.id)).toEqual(seed().nodes.map((node) => node.id));
     }
     for (const continuationNodeId of [
       'unknown',
@@ -1008,7 +999,15 @@ describe('atomic system chat audio edits', () => {
     expect(disabled.nodes.find((node) => node.id === 'respond')).toEqual(respond);
     expect(disabled.edges.filter((edge) => edge.from.node !== 'chat-input')).toEqual(
       def.edges.filter((edge) =>
-        ['respond', 'chat-envelope', 'authored-action'].includes(edge.from.node),
+        [
+          'respond',
+          'chat-envelope',
+          'authored-action',
+          'chat-cron',
+          'chat-webhook',
+          'chat-event',
+          'chat-poll',
+        ].includes(edge.from.node),
       ),
     );
     expect(disabled.edges.find((edge) => edge.from.node === 'chat-input')?.id).toBe(

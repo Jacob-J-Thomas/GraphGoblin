@@ -4,6 +4,16 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- New system-chat definitions include inactive cron, webhook, event and poll entries alongside
+  immediately usable manual chat (#717). Inactive entries need no runnable placeholders and
+  create no registrations; publication, pause and restart retain central gateway ownership.
+  Cron entries can freeze saved task instructions, inputs and explicit references into the
+  invocation, separately from conversation result/provenance metadata. Origin-chat messages and
+  provider sessions are never attached implicitly. **Upgrade:** no reset or data migration is
+  needed; existing system-loop edits are preserved. New definitions get the entries, and existing
+  loops may add them through ordinary editing. Conversational schedule management and durable
+  task/result delivery remain separate work (#703/#719).
+
 - The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`
   prop, breaking a value with no break of its own anywhere; without it a button keeps its
   one-line label ending in an ellipsis (#668). The run controls and their reviews, the history

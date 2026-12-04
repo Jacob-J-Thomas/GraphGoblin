@@ -1296,6 +1296,103 @@
                             "enabled": {
                               "default": true,
                               "type": "boolean"
+                            },
+                            "scheduledTask": {
+                              "type": "object",
+                              "properties": {
+                                "task": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "instructions": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 16000
+                                    },
+                                    "inputs": {
+                                      "$ref": "#/components/schemas/JsonValueInput"
+                                    },
+                                    "contextReferences": {
+                                      "maxItems": 100,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "source",
+                                              "prior-result",
+                                              "preferences",
+                                              "session-history"
+                                            ]
+                                          },
+                                          "reference": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 4096
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "reference"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "instructions",
+                                    "inputs",
+                                    "contextReferences"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "resultDestination": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "conversation"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "provenance": {
+                                  "type": "object",
+                                  "properties": {
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "requestId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "task"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -1309,7 +1406,342 @@
                           "properties": {
                             "type": {
                               "type": "string",
+                              "const": "cron"
+                            },
+                            "expression": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "timezone": {
+                              "default": "UTC",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "missedFirePolicy": {
+                              "default": "skip",
+                              "type": "string",
+                              "enum": [
+                                "skip",
+                                "run-once",
+                                "run-each"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "scheduledTask": {
+                              "type": "object",
+                              "properties": {
+                                "task": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "instructions": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 16000
+                                    },
+                                    "inputs": {
+                                      "$ref": "#/components/schemas/JsonValueInput"
+                                    },
+                                    "contextReferences": {
+                                      "maxItems": 100,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "source",
+                                              "prior-result",
+                                              "preferences",
+                                              "session-history"
+                                            ]
+                                          },
+                                          "reference": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 4096
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "reference"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "instructions",
+                                    "inputs",
+                                    "contextReferences"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "resultDestination": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "conversation"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "provenance": {
+                                  "type": "object",
+                                  "properties": {
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "requestId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "task"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
                               "const": "webhook"
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "authentication": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "default": "none",
+                                      "type": "string",
+                                      "const": "none"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "hmac-sha256"
+                                    },
+                                    "message": {
+                                      "type": "string",
+                                      "const": "body"
+                                    },
+                                    "header": {
+                                      "default": "x-hub-signature-256",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^[!#$%&'*+.^_`|~0-9a-z-]+$"
+                                    },
+                                    "secretRef": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "message",
+                                    "secretRef"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "hmac-sha256"
+                                    },
+                                    "message": {
+                                      "type": "string",
+                                      "const": "timestamp-body"
+                                    },
+                                    "header": {
+                                      "default": "x-graphgoblin-signature",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^[!#$%&'*+.^_`|~0-9a-z-]+$"
+                                    },
+                                    "secretRef": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "windowSeconds": {
+                                      "default": 300,
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 86400
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "message",
+                                    "secretRef"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "default": "json",
+                                  "type": "string",
+                                  "enum": [
+                                    "json",
+                                    "text",
+                                    "bytes"
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "eventType": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "default": "constant",
+                                      "type": "string",
+                                      "const": "constant"
+                                    },
+                                    "value": {
+                                      "default": "webhook",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^(?!\\s*$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "const": "header"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^[!#$%&'*+.^_`|~0-9a-z-]+$"
+                                    },
+                                    "fallback": {
+                                      "default": "webhook",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^(?!\\s*$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "const": "json-pointer"
+                                    },
+                                    "pointer": {
+                                      "type": "string",
+                                      "maxLength": 1024,
+                                      "pattern": "^(?:\\/(?:[^~]|~[01])*)?$"
+                                    },
+                                    "fallback": {
+                                      "default": "webhook",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^(?!\\s*$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "pointer"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "dedupeKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "webhook"
+                            },
+                            "enabled": {
+                              "default": true,
+                              "type": "boolean"
                             },
                             "authentication": {
                               "default": {},
@@ -1505,6 +1937,10 @@
                               "type": "string",
                               "const": "event"
                             },
+                            "enabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
                             "eventType": {
                               "type": "string",
                               "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
@@ -1518,6 +1954,33 @@
                           "required": [
                             "type",
                             "eventType"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "event"
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "eventType": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                            },
+                            "dedupeKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled"
                           ],
                           "additionalProperties": false
                         },
@@ -1693,6 +2156,179 @@
                             "intervalSeconds",
                             "probe",
                             "fireWhen"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "poll"
+                            },
+                            "intervalSeconds": {
+                              "type": "integer",
+                              "minimum": 5,
+                              "maximum": 86400
+                            },
+                            "probe": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "http"
+                                    },
+                                    "method": {
+                                      "default": "GET",
+                                      "type": "string",
+                                      "enum": [
+                                        "GET",
+                                        "POST",
+                                        "HEAD"
+                                      ]
+                                    },
+                                    "url": {
+                                      "type": "string",
+                                      "maxLength": 100000
+                                    },
+                                    "headers": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "maxLength": 100000
+                                      }
+                                    },
+                                    "body": {
+                                      "type": "string",
+                                      "maxLength": 100000
+                                    },
+                                    "timeoutSeconds": {
+                                      "default": 30,
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 300
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "url"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "script"
+                                    },
+                                    "command": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "args": {
+                                      "default": [],
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 100000
+                                      }
+                                    },
+                                    "timeoutSeconds": {
+                                      "default": 60,
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 3600
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "command"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "signal-count"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "none"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "fireWhen": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            },
+                            "dedupeKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            },
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "select": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100000
+                                },
+                                "dedupeKey": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100000
+                                },
+                                "maxRunsPerPoll": {
+                                  "default": 5,
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 25
+                                }
+                              },
+                              "required": [
+                                "select",
+                                "dedupeKey"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled"
                           ],
                           "additionalProperties": false
                         }
@@ -10544,6 +11180,103 @@
                   "nodeId"
                 ],
                 "additionalProperties": false
+              },
+              "scheduledTask": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                      },
+                      "instructions": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16000
+                      },
+                      "inputs": {
+                        "$ref": "#/components/schemas/JsonValueInput"
+                      },
+                      "contextReferences": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "source",
+                                "prior-result",
+                                "preferences",
+                                "session-history"
+                              ]
+                            },
+                            "reference": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "reference"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "instructions",
+                      "inputs",
+                      "contextReferences"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "resultDestination": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "conversation"
+                      },
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "conversationId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "provenance": {
+                    "type": "object",
+                    "properties": {
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                      },
+                      "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "conversationId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "task"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -12102,6 +12835,103 @@
                             "enabled": {
                               "default": true,
                               "type": "boolean"
+                            },
+                            "scheduledTask": {
+                              "type": "object",
+                              "properties": {
+                                "task": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "instructions": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 16000
+                                    },
+                                    "inputs": {
+                                      "$ref": "#/components/schemas/JsonValue"
+                                    },
+                                    "contextReferences": {
+                                      "maxItems": 100,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "source",
+                                              "prior-result",
+                                              "preferences",
+                                              "session-history"
+                                            ]
+                                          },
+                                          "reference": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 4096
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "reference"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "instructions",
+                                    "inputs",
+                                    "contextReferences"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "resultDestination": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "conversation"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "provenance": {
+                                  "type": "object",
+                                  "properties": {
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "requestId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "task"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -12118,7 +12948,146 @@
                           "properties": {
                             "type": {
                               "type": "string",
+                              "const": "cron"
+                            },
+                            "expression": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "timezone": {
+                              "default": "UTC",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "missedFirePolicy": {
+                              "default": "skip",
+                              "type": "string",
+                              "enum": [
+                                "skip",
+                                "run-once",
+                                "run-each"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "scheduledTask": {
+                              "type": "object",
+                              "properties": {
+                                "task": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "instructions": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 16000
+                                    },
+                                    "inputs": {
+                                      "$ref": "#/components/schemas/JsonValue"
+                                    },
+                                    "contextReferences": {
+                                      "maxItems": 100,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "source",
+                                              "prior-result",
+                                              "preferences",
+                                              "session-history"
+                                            ]
+                                          },
+                                          "reference": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 4096
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "reference"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "instructions",
+                                    "inputs",
+                                    "contextReferences"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "resultDestination": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "conversation"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "provenance": {
+                                  "type": "object",
+                                  "properties": {
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                                    },
+                                    "requestId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "conversationId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "task"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
                               "const": "webhook"
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
                             },
                             "authentication": {
                               "anyOf": [
@@ -12316,6 +13285,218 @@
                           },
                           "required": [
                             "type",
+                            "enabled"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "webhook"
+                            },
+                            "enabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "authentication": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "default": "none",
+                                      "type": "string",
+                                      "const": "none"
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "hmac-sha256"
+                                    },
+                                    "message": {
+                                      "type": "string",
+                                      "const": "body"
+                                    },
+                                    "header": {
+                                      "default": "x-hub-signature-256",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^[!#$%&'*+.^_`|~0-9a-z-]+$"
+                                    },
+                                    "secretRef": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "message",
+                                    "header",
+                                    "secretRef"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "hmac-sha256"
+                                    },
+                                    "message": {
+                                      "type": "string",
+                                      "const": "timestamp-body"
+                                    },
+                                    "header": {
+                                      "default": "x-graphgoblin-signature",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^[!#$%&'*+.^_`|~0-9a-z-]+$"
+                                    },
+                                    "secretRef": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "windowSeconds": {
+                                      "default": 300,
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 86400
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "message",
+                                    "header",
+                                    "secretRef",
+                                    "windowSeconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "default": "json",
+                                  "type": "string",
+                                  "enum": [
+                                    "json",
+                                    "text",
+                                    "bytes"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "eventType": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "default": "constant",
+                                      "type": "string",
+                                      "const": "constant"
+                                    },
+                                    "value": {
+                                      "default": "webhook",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^(?!\\s*$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "const": "header"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^[!#$%&'*+.^_`|~0-9a-z-]+$"
+                                    },
+                                    "fallback": {
+                                      "default": "webhook",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^(?!\\s*$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "name",
+                                    "fallback"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "const": "json-pointer"
+                                    },
+                                    "pointer": {
+                                      "type": "string",
+                                      "maxLength": 1024,
+                                      "pattern": "^(?:\\/(?:[^~]|~[01])*)?$"
+                                    },
+                                    "fallback": {
+                                      "default": "webhook",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "pattern": "^(?!\\s*$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "pointer",
+                                    "fallback"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "dedupeKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled",
                             "authentication",
                             "body",
                             "eventType"
@@ -12329,6 +13510,10 @@
                               "type": "string",
                               "const": "event"
                             },
+                            "enabled": {
+                              "default": true,
+                              "type": "boolean"
+                            },
                             "eventType": {
                               "type": "string",
                               "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
@@ -12341,7 +13526,35 @@
                           },
                           "required": [
                             "type",
+                            "enabled",
                             "eventType"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "event"
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "eventType": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                            },
+                            "dedupeKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "enabled"
                           ],
                           "additionalProperties": false
                         },
@@ -12522,6 +13735,184 @@
                             "intervalSeconds",
                             "probe",
                             "fireWhen",
+                            "enabled"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "poll"
+                            },
+                            "intervalSeconds": {
+                              "type": "integer",
+                              "minimum": 5,
+                              "maximum": 86400
+                            },
+                            "probe": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "http"
+                                    },
+                                    "method": {
+                                      "default": "GET",
+                                      "type": "string",
+                                      "enum": [
+                                        "GET",
+                                        "POST",
+                                        "HEAD"
+                                      ]
+                                    },
+                                    "url": {
+                                      "type": "string",
+                                      "maxLength": 100000
+                                    },
+                                    "headers": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "maxLength": 100000
+                                      }
+                                    },
+                                    "body": {
+                                      "type": "string",
+                                      "maxLength": 100000
+                                    },
+                                    "timeoutSeconds": {
+                                      "default": 30,
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 300
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "method",
+                                    "url",
+                                    "timeoutSeconds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "script"
+                                    },
+                                    "command": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "args": {
+                                      "default": [],
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 100000
+                                      }
+                                    },
+                                    "timeoutSeconds": {
+                                      "default": 60,
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 3600
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "command",
+                                    "args",
+                                    "timeoutSeconds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "signal-count"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "none"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "fireWhen": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            },
+                            "dedupeKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100000
+                            },
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "select": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100000
+                                },
+                                "dedupeKey": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100000
+                                },
+                                "maxRunsPerPoll": {
+                                  "default": 5,
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 25
+                                }
+                              },
+                              "required": [
+                                "select",
+                                "dedupeKey",
+                                "maxRunsPerPoll"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "const": false
+                            }
+                          },
+                          "required": [
+                            "type",
                             "enabled"
                           ],
                           "additionalProperties": false
@@ -21519,6 +22910,103 @@
                 "required": [
                   "runId",
                   "nodeId"
+                ],
+                "additionalProperties": false
+              },
+              "scheduledTask": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                      },
+                      "instructions": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16000
+                      },
+                      "inputs": {
+                        "$ref": "#/components/schemas/JsonValue"
+                      },
+                      "contextReferences": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "source",
+                                "prior-result",
+                                "preferences",
+                                "session-history"
+                              ]
+                            },
+                            "reference": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "reference"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "instructions",
+                      "inputs",
+                      "contextReferences"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "resultDestination": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "conversation"
+                      },
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "conversationId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "provenance": {
+                    "type": "object",
+                    "properties": {
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                      },
+                      "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "conversationId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "task"
                 ],
                 "additionalProperties": false
               }

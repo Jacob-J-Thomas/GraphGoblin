@@ -2,6 +2,11 @@
 
 Date: 2026-11-07. Status: Accepted for owner-dispatched native Chat work (#443).
 
+[ADR-0095](ADR-0095-inactive-triggers-and-saved-task-invocations.md) refines the single-trigger
+restriction and generic-start input rule for owner-approved #717: one protected manual entry
+coexists with inactive/configured automatic entries and saved task invocations. Other rules below,
+including device ownership and protected audio admission, remain in force.
+
 ## Context
 
 GraphGoblin needs a chat surface in its management application and an independently installable

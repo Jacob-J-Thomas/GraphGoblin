@@ -102,6 +102,13 @@ Follow the numbered steps. A trigger fires (1), the run is admitted with its def
 
 **Update it when** admission, version pinning, the executor loop, a node kind or its result, the event log or its projections, the SSE contract, or a failure or recovery rule changes.
 
+For #717, step 1 includes only active entries: inactive cron, webhook and poll entries are not
+registered, inactive Events do not match intake, and direct inactive starts are refused. Step 2
+freezes optional saved task meaning from the pinned cron entry in `invocation.scheduledTask`;
+conversation result/provenance metadata does not select provider history. These refine the
+existing trigger/admission boxes without changing their communication or execution sequence.
+See [ADR-0095](../decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md).
+
 <!-- diagram-03:end -->
 
 ## 4. Codex, Claude and Ollama integrations

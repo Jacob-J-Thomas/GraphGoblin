@@ -4727,9 +4727,127 @@ export interface components {
                     missedFirePolicy?: ("skip" | "run-once" | "run-each") | undefined;
                     /** @default true */
                     enabled?: boolean | undefined;
+                    scheduledTask?: {
+                        task: {
+                            id: string;
+                            instructions: string;
+                            inputs: components["schemas"]["JsonValueInput"];
+                            contextReferences: {
+                                /** @enum {string} */
+                                kind: "source" | "prior-result" | "preferences" | "session-history";
+                                reference: string;
+                            }[];
+                        };
+                        resultDestination?: {
+                            /** @constant */
+                            kind: "conversation";
+                            conversationId: string;
+                        } | undefined;
+                        provenance?: {
+                            conversationId: string;
+                            /** Format: uuid */
+                            requestId?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                } | {
+                    /** @constant */
+                    type: "cron";
+                    expression?: string | undefined;
+                    /** @default UTC */
+                    timezone?: string | undefined;
+                    /**
+                     * @default skip
+                     * @enum {string}
+                     */
+                    missedFirePolicy?: ("skip" | "run-once" | "run-each") | undefined;
+                    /** @constant */
+                    enabled: false;
+                    scheduledTask?: {
+                        task: {
+                            id: string;
+                            instructions: string;
+                            inputs: components["schemas"]["JsonValueInput"];
+                            contextReferences: {
+                                /** @enum {string} */
+                                kind: "source" | "prior-result" | "preferences" | "session-history";
+                                reference: string;
+                            }[];
+                        };
+                        resultDestination?: {
+                            /** @constant */
+                            kind: "conversation";
+                            conversationId: string;
+                        } | undefined;
+                        provenance?: {
+                            conversationId: string;
+                            /** Format: uuid */
+                            requestId?: string | undefined;
+                        } | undefined;
+                    } | undefined;
                 } | {
                     /** @constant */
                     type: "webhook";
+                    /** @constant */
+                    enabled: false;
+                    authentication?: ({
+                        /**
+                         * @default none
+                         * @constant
+                         */
+                        type?: "none" | undefined;
+                    } | {
+                        /** @constant */
+                        type: "hmac-sha256";
+                        /** @constant */
+                        message: "body";
+                        /** @default x-hub-signature-256 */
+                        header?: string | undefined;
+                        secretRef: string;
+                    } | {
+                        /** @constant */
+                        type: "hmac-sha256";
+                        /** @constant */
+                        message: "timestamp-body";
+                        /** @default x-graphgoblin-signature */
+                        header?: string | undefined;
+                        secretRef: string;
+                        /** @default 300 */
+                        windowSeconds?: number | undefined;
+                    }) | undefined;
+                    body?: {
+                        /**
+                         * @default json
+                         * @enum {string}
+                         */
+                        type?: ("json" | "text" | "bytes") | undefined;
+                    } | undefined;
+                    eventType?: ({
+                        /**
+                         * @default constant
+                         * @constant
+                         */
+                        source?: "constant" | undefined;
+                        /** @default webhook */
+                        value?: string | undefined;
+                    } | {
+                        /** @constant */
+                        source: "header";
+                        name: string;
+                        /** @default webhook */
+                        fallback?: string | undefined;
+                    } | {
+                        /** @constant */
+                        source: "json-pointer";
+                        pointer: string;
+                        /** @default webhook */
+                        fallback?: string | undefined;
+                    }) | undefined;
+                    dedupeKey?: string | undefined;
+                } | {
+                    /** @constant */
+                    type: "webhook";
+                    /** @default true */
+                    enabled?: boolean | undefined;
                     /** @default {} */
                     authentication?: ({
                         /**
@@ -4790,7 +4908,16 @@ export interface components {
                 } | {
                     /** @constant */
                     type: "event";
+                    /** @default true */
+                    enabled?: boolean | undefined;
                     eventType: string;
+                    dedupeKey?: string | undefined;
+                } | {
+                    /** @constant */
+                    type: "event";
+                    /** @constant */
+                    enabled: false;
+                    eventType?: string | undefined;
                     dedupeKey?: string | undefined;
                 } | {
                     /** @constant */
@@ -4837,6 +4964,51 @@ export interface components {
                     } | undefined;
                     /** @default true */
                     enabled?: boolean | undefined;
+                } | {
+                    /** @constant */
+                    type: "poll";
+                    intervalSeconds?: number | undefined;
+                    probe?: ({
+                        /** @constant */
+                        kind: "http";
+                        /**
+                         * @default GET
+                         * @enum {string}
+                         */
+                        method?: ("GET" | "POST" | "HEAD") | undefined;
+                        url: string;
+                        headers?: {
+                            [key: string]: string;
+                        } | undefined;
+                        body?: string | undefined;
+                        /** @default 30 */
+                        timeoutSeconds?: number | undefined;
+                    } | {
+                        /** @constant */
+                        kind: "script";
+                        command: string;
+                        /** @default [] */
+                        args?: string[] | undefined;
+                        /** @default 60 */
+                        timeoutSeconds?: number | undefined;
+                    } | {
+                        /** @constant */
+                        kind: "signal-count";
+                        name: string;
+                    } | {
+                        /** @constant */
+                        kind: "none";
+                    }) | undefined;
+                    fireWhen?: string | undefined;
+                    dedupeKey?: string | undefined;
+                    items?: {
+                        select: string;
+                        dedupeKey: string;
+                        /** @default 5 */
+                        maxRunsPerPoll?: number | undefined;
+                    } | undefined;
+                    /** @constant */
+                    enabled: false;
                 };
             } | {
                 id: string;
@@ -6910,6 +7082,28 @@ export interface components {
                     runId: string;
                     nodeId: string;
                 } | undefined;
+                scheduledTask?: {
+                    task: {
+                        id: string;
+                        instructions: string;
+                        inputs: components["schemas"]["JsonValueInput"];
+                        contextReferences: {
+                            /** @enum {string} */
+                            kind: "source" | "prior-result" | "preferences" | "session-history";
+                            reference: string;
+                        }[];
+                    };
+                    resultDestination?: {
+                        /** @constant */
+                        kind: "conversation";
+                        conversationId: string;
+                    } | undefined;
+                    provenance?: {
+                        conversationId: string;
+                        /** Format: uuid */
+                        requestId?: string | undefined;
+                    } | undefined;
+                } | undefined;
             };
             messages: {
                 id: string;
@@ -7285,9 +7479,127 @@ export interface components {
                     missedFirePolicy: "skip" | "run-once" | "run-each";
                     /** @default true */
                     enabled: boolean;
+                    scheduledTask?: {
+                        task: {
+                            id: string;
+                            instructions: string;
+                            inputs: components["schemas"]["JsonValue"];
+                            contextReferences: {
+                                /** @enum {string} */
+                                kind: "source" | "prior-result" | "preferences" | "session-history";
+                                reference: string;
+                            }[];
+                        };
+                        resultDestination?: {
+                            /** @constant */
+                            kind: "conversation";
+                            conversationId: string;
+                        } | undefined;
+                        provenance?: {
+                            conversationId: string;
+                            /** Format: uuid */
+                            requestId?: string | undefined;
+                        } | undefined;
+                    } | undefined;
+                } | {
+                    /** @constant */
+                    type: "cron";
+                    expression?: string | undefined;
+                    /** @default UTC */
+                    timezone?: string | undefined;
+                    /**
+                     * @default skip
+                     * @enum {string}
+                     */
+                    missedFirePolicy?: ("skip" | "run-once" | "run-each") | undefined;
+                    /** @constant */
+                    enabled: false;
+                    scheduledTask?: {
+                        task: {
+                            id: string;
+                            instructions: string;
+                            inputs: components["schemas"]["JsonValue"];
+                            contextReferences: {
+                                /** @enum {string} */
+                                kind: "source" | "prior-result" | "preferences" | "session-history";
+                                reference: string;
+                            }[];
+                        };
+                        resultDestination?: {
+                            /** @constant */
+                            kind: "conversation";
+                            conversationId: string;
+                        } | undefined;
+                        provenance?: {
+                            conversationId: string;
+                            /** Format: uuid */
+                            requestId?: string | undefined;
+                        } | undefined;
+                    } | undefined;
                 } | {
                     /** @constant */
                     type: "webhook";
+                    /** @constant */
+                    enabled: false;
+                    authentication?: ({
+                        /**
+                         * @default none
+                         * @constant
+                         */
+                        type: "none";
+                    } | {
+                        /** @constant */
+                        type: "hmac-sha256";
+                        /** @constant */
+                        message: "body";
+                        /** @default x-hub-signature-256 */
+                        header: string;
+                        secretRef: string;
+                    } | {
+                        /** @constant */
+                        type: "hmac-sha256";
+                        /** @constant */
+                        message: "timestamp-body";
+                        /** @default x-graphgoblin-signature */
+                        header: string;
+                        secretRef: string;
+                        /** @default 300 */
+                        windowSeconds: number;
+                    }) | undefined;
+                    body?: {
+                        /**
+                         * @default json
+                         * @enum {string}
+                         */
+                        type: "json" | "text" | "bytes";
+                    } | undefined;
+                    eventType?: ({
+                        /**
+                         * @default constant
+                         * @constant
+                         */
+                        source: "constant";
+                        /** @default webhook */
+                        value: string;
+                    } | {
+                        /** @constant */
+                        source: "header";
+                        name: string;
+                        /** @default webhook */
+                        fallback: string;
+                    } | {
+                        /** @constant */
+                        source: "json-pointer";
+                        pointer: string;
+                        /** @default webhook */
+                        fallback: string;
+                    }) | undefined;
+                    dedupeKey?: string | undefined;
+                } | {
+                    /** @constant */
+                    type: "webhook";
+                    /** @default true */
+                    enabled: boolean;
                     authentication: {
                         /**
                          * @default none
@@ -7345,7 +7657,16 @@ export interface components {
                 } | {
                     /** @constant */
                     type: "event";
+                    /** @default true */
+                    enabled: boolean;
                     eventType: string;
+                    dedupeKey?: string | undefined;
+                } | {
+                    /** @constant */
+                    type: "event";
+                    /** @constant */
+                    enabled: false;
+                    eventType?: string | undefined;
                     dedupeKey?: string | undefined;
                 } | {
                     /** @constant */
@@ -7392,6 +7713,51 @@ export interface components {
                     } | undefined;
                     /** @default true */
                     enabled: boolean;
+                } | {
+                    /** @constant */
+                    type: "poll";
+                    intervalSeconds?: number | undefined;
+                    probe?: ({
+                        /** @constant */
+                        kind: "http";
+                        /**
+                         * @default GET
+                         * @enum {string}
+                         */
+                        method: "GET" | "POST" | "HEAD";
+                        url: string;
+                        headers?: {
+                            [key: string]: string;
+                        } | undefined;
+                        body?: string | undefined;
+                        /** @default 30 */
+                        timeoutSeconds: number;
+                    } | {
+                        /** @constant */
+                        kind: "script";
+                        command: string;
+                        /** @default [] */
+                        args: string[];
+                        /** @default 60 */
+                        timeoutSeconds: number;
+                    } | {
+                        /** @constant */
+                        kind: "signal-count";
+                        name: string;
+                    } | {
+                        /** @constant */
+                        kind: "none";
+                    }) | undefined;
+                    fireWhen?: string | undefined;
+                    dedupeKey?: string | undefined;
+                    items?: {
+                        select: string;
+                        dedupeKey: string;
+                        /** @default 5 */
+                        maxRunsPerPoll: number;
+                    } | undefined;
+                    /** @constant */
+                    enabled: false;
                 };
             } | {
                 id: string;
@@ -9453,6 +9819,28 @@ export interface components {
                 replayOf?: {
                     runId: string;
                     nodeId: string;
+                } | undefined;
+                scheduledTask?: {
+                    task: {
+                        id: string;
+                        instructions: string;
+                        inputs: components["schemas"]["JsonValue"];
+                        contextReferences: {
+                            /** @enum {string} */
+                            kind: "source" | "prior-result" | "preferences" | "session-history";
+                            reference: string;
+                        }[];
+                    };
+                    resultDestination?: {
+                        /** @constant */
+                        kind: "conversation";
+                        conversationId: string;
+                    } | undefined;
+                    provenance?: {
+                        conversationId: string;
+                        /** Format: uuid */
+                        requestId?: string | undefined;
+                    } | undefined;
                 } | undefined;
             };
             messages: {

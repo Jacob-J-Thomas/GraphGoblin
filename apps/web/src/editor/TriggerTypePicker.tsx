@@ -27,12 +27,13 @@ const TYPES = [
   },
 ] as const;
 
-/** Presentation only: the schema stores `type`, with one configuration per type. */
+/** Presentation only: configured entries keep their enabled control; inactive entries need no placeholders. */
 export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps) {
   const id = useId();
   const variants = options.map((option) => ({
     ...option,
     type: option.schema ? discriminatorValue(option.schema, 'type') : undefined,
+    inactive: option.schema ? discriminatorValue(option.schema, 'enabled') === 'false' : false,
   }));
   const selected = variants.find((option) => option.value === value);
   const type = TYPES.find((candidate) => candidate.value === selected?.type);
@@ -50,19 +51,40 @@ export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps
             `${id}-help`,
             ...(poll ? [`${id}-poll-help`, `${id}-poll-runtime`] : []),
           ].join(' ')}
-          value={type?.value ?? ''}
+          value={type ? `${type.value}${selected?.inactive ? '-inactive' : ''}` : ''}
           onChange={(event) => {
-            const next = variants.find((option) => option.type === event.target.value);
-            if (next && event.target.value !== type?.value) onChange(next.value);
+            const next = variants.find(
+              (option) =>
+                `${option.type}${option.inactive ? '-inactive' : ''}` === event.target.value,
+            );
+            if (next && next.value !== value) onChange(next.value);
           }}
         >
-          {TYPES.map((candidate) => (
-            <option key={candidate.value} value={candidate.value}>
-              {candidate.label}
-            </option>
-          ))}
+          {TYPES.flatMap((candidate) =>
+            [false, true].flatMap((inactive) =>
+              variants.some(
+                (option) => option.type === candidate.value && option.inactive === inactive,
+              )
+                ? [
+                    <option
+                      key={`${candidate.value}-${inactive}`}
+                      value={`${candidate.value}${inactive ? '-inactive' : ''}`}
+                    >
+                      {candidate.label}
+                      {inactive ? ' (inactive)' : ''}
+                    </option>,
+                  ]
+                : [],
+            ),
+          )}
         </Select>
         <HelpText id={`${id}-help`}>{type?.description}</HelpText>
+        {selected?.inactive ? (
+          <HelpText>
+            This entry stays inactive until you choose its configured trigger type and complete the
+            required fields.
+          </HelpText>
+        ) : null}
         {poll ? (
           <>
             <HelpText id={`${id}-poll-help`}>

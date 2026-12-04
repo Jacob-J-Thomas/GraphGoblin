@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EventNameSchema } from './trigger-integrations.js';
+import { ScheduledTaskInvocationSchema } from './scheduled-task.js';
 import {
   JsonValueSchema,
   SlugSchema,
@@ -88,6 +89,8 @@ export const InvocationSchema = z.strictObject({
   returnDefaults: z.array(ReturnChannelSchema).optional(),
   /** Set only on a run forked from another run by replay-at-node. */
   replayOf: ReplayOriginSchema.optional(),
+  /** Frozen task meaning from the pinned cron entry; routing never selects provider history. */
+  scheduledTask: ScheduledTaskInvocationSchema.optional(),
 });
 export type Invocation = z.infer<typeof InvocationSchema>;
 
