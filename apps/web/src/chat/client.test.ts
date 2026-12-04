@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChatApiError, createChatClient } from './client.js';
-import { conversation, device, session, turn } from './__fixtures__/chat.js';
+import {
+  conversation,
+  device,
+  holdToken,
+  pendingInput,
+  removedInput,
+  session,
+  turn,
+} from './__fixtures__/chat.js';
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 const make = () => {
@@ -203,4 +211,131 @@ it('transcribes dictation audio with one typed off-turn POST and no upload ident
   );
   expect(fetch).toHaveBeenCalledTimes(7);
   expect(fetch.mock.calls.every((call) => call[0] === '/chat/audio/transcribe')).toBe(true);
+});
+
+describe('#707 queued request transport', () => {
+  const signal = new AbortController().signal;
+  const route = `/chat/conversations/${conversation.id}`;
+  const invalidResponse = { status: 502, code: 'CHAT_RESPONSE_INVALID' };
+  it('parses waiting, admitted and removed receipts from send and the read-only lookup', async () => {
+    const { client, fetch } = make();
+    const receipts = [pendingInput, turn, removedInput];
+    for (const receipt of receipts) {
+      fetch.mockResolvedValueOnce(json(receipt, 202));
+      expect(
+        await client.send(
+          conversation.id,
+          { requestId: receipt.requestId, input: turn.input },
+          signal,
+        ),
+      ).toEqual(receipt);
+      fetch.mockResolvedValueOnce(json(receipt));
+      expect(await client.request(conversation.id, receipt.requestId, signal)).toEqual(receipt);
+    }
+    expect(fetch.mock.calls.map(([path, init]) => [init!.method, path, init!.body])).toEqual(
+      receipts.flatMap((receipt) => [
+        [
+          'POST',
+          `${route}/turns`,
+          JSON.stringify({ requestId: receipt.requestId, input: turn.input }),
+        ],
+        ['GET', `${route}/requests/${receipt.requestId}`, undefined],
+      ]),
+    );
+    expect(fetch.mock.calls.every(([, init]) => init!.signal === signal)).toBe(true);
+  });
+  it('rejects a waiting receipt that claims a run or turn and a tombstone that keeps content', async () => {
+    const { client, fetch } = make();
+    const invalid = [
+      { ...pendingInput, runId: turn.runId },
+      { ...pendingInput, turn: 1 },
+      { ...pendingInput, runStatus: 'queued' },
+      { ...pendingInput, position: 0 },
+      { ...pendingInput, state: 'sent' },
+      { ...removedInput, input: pendingInput.input },
+      { ...turn, state: 'pending' },
+    ];
+    for (const receipt of invalid) {
+      fetch.mockResolvedValueOnce(json(receipt, 202));
+      await expect(
+        client.send(conversation.id, { requestId: receipt.requestId, input: turn.input }),
+      ).rejects.toMatchObject(invalidResponse);
+      fetch.mockResolvedValueOnce(json(receipt));
+      await expect(client.request(conversation.id, receipt.requestId)).rejects.toMatchObject(
+        invalidResponse,
+      );
+    }
+    expect(fetch).toHaveBeenCalledTimes(invalid.length * 2);
+  });
+  it('reads the FIFO queue and its hold with GET and rejects queues that are not waiting input', async () => {
+    const { client, fetch } = make();
+    const second = { ...pendingInput, id: turn.runId, requestId: turn.requestId, position: 2 };
+    const queue = { items: [pendingInput, second], hold: { token: holdToken, reason: 'failure' } };
+    fetch.mockResolvedValueOnce(json(queue));
+    expect(await client.queue('a/b', signal)).toEqual(queue);
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/chat/conversations/a%2Fb/queue',
+      expect.objectContaining({
+        method: 'GET',
+        signal,
+        cache: 'no-store',
+        credentials: 'same-origin',
+        redirect: 'error',
+      }),
+    );
+    expect(fetch.mock.calls[0]![1]!.body).toBeUndefined();
+    const invalid = [
+      { items: [turn] },
+      { items: [removedInput] },
+      { items: [], hold: { token: holdToken, reason: 'cancelled' } },
+      { items: [], hold: { token: 'stale', reason: 'stopped' } },
+      { items: [], hold: { token: holdToken, reason: 'stopped', requestId: turn.requestId } },
+      { items: [], hold: null },
+      { items: [], hold: { token: holdToken, reason: 'failure' }, next: pendingInput },
+    ];
+    for (const value of invalid) {
+      fetch.mockResolvedValueOnce(json(value));
+      await expect(client.queue(conversation.id)).rejects.toMatchObject(invalidResponse);
+    }
+    expect(fetch).toHaveBeenCalledTimes(invalid.length + 1);
+  });
+  it('continues withexactly the shown hold token and removes one request with a bodiless DELETE', async () => {
+    const { client, fetch } = make();
+    fetch.mockResolvedValueOnce(json({ items: [pendingInput] }));
+    expect(await client.continueQueue('a/b', holdToken, signal)).toEqual({ items: [pendingInput] });
+    const [path, init] = fetch.mock.calls[0]!;
+    expect(path).toBe('/chat/conversations/a%2Fb/queue/continue');
+    expect(init).toMatchObject({ method: 'POST', signal, body: JSON.stringify({ holdToken }) });
+    const headers = new Headers(init!.headers);
+    expect(headers.get('content-type')).toBe('application/json');
+    expect(headers.get('authorization')).toBe('Bearer ggd_device-only');
+    const running = { ...turn, runStatus: 'running' as const, response: undefined };
+    for (const receipt of [removedInput, running, pendingInput]) {
+      fetch.mockResolvedValueOnce(json(receipt));
+      expect(await client.removeRequest('a/b', 'c/d', signal)).toEqual(receipt);
+    }
+    for (const [removePath, removeInit] of fetch.mock.calls.slice(1)) {
+      expect(removePath).toBe('/chat/conversations/a%2Fb/requests/c%2Fd');
+      expect(removeInit).toMatchObject({ method: 'DELETE', signal, redirect: 'error' });
+      expect(removeInit!.body).toBeUndefined();
+      expect(new Headers(removeInit!.headers).has('content-type')).toBe(false);
+    }
+    fetch.mockResolvedValueOnce(json({ ...removedInput, input: pendingInput.input }));
+    await expect(
+      client.removeRequest(conversation.id, pendingInput.requestId),
+    ).rejects.toMatchObject(invalidResponse);
+    fetch.mockResolvedValueOnce(json(pendingInput));
+    await expect(client.continueQueue(conversation.id, holdToken)).rejects.toMatchObject(
+      invalidResponse,
+    );
+    fetch.mockResolvedValueOnce(json({ code: 'CHAT_REFUSED', detail: 'Synthetic refusal.' }, 409));
+    await expect(client.continueQueue(conversation.id, holdToken)).rejects.toEqual(
+      new ChatApiError(409, 'CHAT_REFUSED', 'Synthetic refusal.'),
+    );
+    fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await expect(
+      client.removeRequest(conversation.id, pendingInput.requestId),
+    ).rejects.toMatchObject({ status: 503, code: 'CHAT_REQUEST_FAILED' });
+    expect(fetch).toHaveBeenCalledTimes(8);
+  });
 });
