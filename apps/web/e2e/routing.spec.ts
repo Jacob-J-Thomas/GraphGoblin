@@ -284,10 +284,8 @@ test('dragging a card across a return path reroutes clear of its measured box in
   expect(collisions).toBe(0);
   await page.getByRole('button', { name: 'Undo move check', exact: true }).click();
   await expect(path).toHaveAttribute('d', before!);
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Redo move check', exact: true })).toBeEnabled();
 });
 
 test('vertical targets, long script route, overlapping cards and zoom', async ({
