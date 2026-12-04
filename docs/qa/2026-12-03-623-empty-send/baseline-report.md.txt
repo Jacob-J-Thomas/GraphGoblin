@@ -1,0 +1,29 @@
+# #629 independent functional QA
+
+**PASS for Reset-route and reorder slices; full issue completion is not established.**
+
+| System | Passing public behavior |
+| --- | --- |
+| Reset route | Pointer triple press resets once; empty shield preserves Remove position; keyboard Enter and Space repeats preserve exact connection; focus returns to action group; deliberate Tab/removal and Undo/Redo still work. |
+| Refusal with useful reason | Shared-ID repair explanation remains visible; unavailable removal changes nothing. Child Resume stays disabled with the exact parent link; following the link reaches the owner run. |
+| Decision rows | Boundary directions disappear into inaccessible spacers; interior directions remain enabled; stable row identity, focus in moved row, persisted route IDs, Remove placement and held-input safety pass. |
+| Recovery/state retention | Public component/store suites include outage, session recovery, script consent, and identity preservation. |
+
+The broader app-wide inventory remains open in #629/#773. A fresh Edge acceptance probe also confirms an empty-input Send action remains visible and aria-disabled, with no described reason. That violates the approved hide rule; delivery assigned its correction to #623. Do not close #629 from the passing slices alone. `empty-send-regression.spec.ts.txt` preserves the transferable reproducer; `empty-composer.png` shows the state. No fix is in this tested forecast.
+
+## Evidence boundary
+
+Tested exact cumulative forecast `9861ff536c10306ef3ab320cae3274415dc378f1`, tree `9d04f26a5821436ac0ff60cc5001b59797328d08`, on Windows using Node 22.23.4 and actual Edge channel `msedge` (installed executable 158.0.4370.45). The checkout stayed clean. One uncached workspace build passed 12/12 tasks; 471 focused public-interface unit tests passed across 18 suites. Twenty-four distinct maintained Edge cases and six distinct independently written Edge cases have passing results. One additional acceptance case failed for the empty-input Send gap. No retries were enabled.
+
+This is disposable cumulative source, not current-target CI, formal review, signed merge, owner acceptance or deployment. API/store fixtures were disposable and local; harness behavior was fake. No native microphone, personal stores, clipboard, providers or ports 4747/4748 were used. Forced colors and reduced motion were browser emulation. The 200% cases enlarge root text, not browser zoom.
+
+Source PR mapping and retained-run hashes are in `provenance.json` and `manifest.json`. Original PR heads are ancestors of the tested forecast; integrated files are not represented as byte-identical to each individual PR. Public JSON and source copies are redacted extracts. Original logs/results/source bytes remain in the local QA evidence root.
+
+Live acceptance and owner decisions were refreshed on December 3 from [#699](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/699), [#629](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/629), [#680](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/680), [#668](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/668) and [#626](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/626), including their comments. Corresponding source PRs are [#771](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/771), [#773](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/773), [#778](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/778), [#770](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/770) and [#772](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/772). The exact source and cumulative hashes are mapped in provenance.
+
+## Attempts and diagnosis
+
+- Independent attempt 1 collected no tests because the external fixture directory had no ESM package marker. Adding a local `type: module` marker fixed collection; candidate source was unchanged.
+- Attempt 2 passed five independent cases and failed the Replay-error probe because the harness omitted the RFC 9457 status/detail shape. The app correctly showed its generic HTTP fallback. Correcting only the fixture produced a targeted pass; the original result remains retained.
+- Attempt 4 repeated only that passing Replay probe to add a notice crop. This is one evidence-only duplicate, not another distinct behavior case.
+- The empty-Send acceptance failure is a product scope gap, not a harness failure. It was not retried or fixed here.

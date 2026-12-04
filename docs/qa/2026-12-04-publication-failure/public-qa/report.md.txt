@@ -1,0 +1,34 @@
+# Independent QA for #800
+
+Subject: `78cfe929f63d5b634f8b5e158b82fc1a99fa9031`. Result: **PASS**, 27/27 checks.
+
+## Source and execution binding
+
+The immutable candidate script was copied verbatim. The unchanged production publisher was extracted at the same SHA and emitted with TypeScript 6.0.3. Its exact relative import resolves to the sealed emitted module; synthetic helper traces identify that module as the production caller. Source, compiler, emitted and script hashes are in [results.json](results.json).
+
+## Synthetic refused moves
+
+Sixteen disposable worker cases cover timeout, helper error, native missing source, access denied, busy, cross-device, unclassified native error and invalid output, each with absent and existing destinations. Each must fail with fixed publication stage and allowlisted code, emit no untrusted synthetic payload, perform zero diagnostic reads, preserve absent destinations or foreign bytes, and call the unchanged production helper once with its original five-second bound.
+
+## Original parent diagnostics
+
+Eight runs use the original named test and its actual parent worker-message path. Each expected nonzero exit must retain the publication stage and first code in the parent output without leaking the injected payload or substituting ENOENT.
+
+## Native Windows file cases
+
+One attempt runs the unchanged original named test with real MoveFileExW and only simulated unavailable hard links. The two cases require moved, matching physical identity and exact bytes with removed staging, then existing EEXIST with foreign destination bytes and staging token preserved. No production timeout change, retry or replacement procedure was used. Raw TAP and IPC events are in [logs](logs/).
+
+## Isolation and limits
+
+All writes and fresh homes/temporary directories are within this packet. Child environments use an explicit allowlist with no owner environment, profiles or credentials. No owner stores or network services are used.
+
+- Synthetic helper failures establish deterministic reporting behavior, not an actual five-second host timeout.
+- Actual MoveFileExW evidence covers fresh isolated files on this Windows filesystem only; no FAT, exFAT, network filesystem or macOS qualification.
+- Only the original named publication test ran; contention, termination, launcher and full CI suites were outside this narrow QA.
+- No formal scan, merge, owner-store test or deployment was performed.
+
+Reproduction uses the parameterized [harness.mjs](harness.mjs). It was adapted for publication and was not executed. The exact executed harness is retained with paths redacted under [execution](execution/). See [README.md](README.md) for prerequisites, arguments, original-to-delivered digests and limits.
+
+## QA harness correction
+
+The first synthetic batch stopped in the QA preload loader before candidate execution because Windows --import requires a file URL. The corrected synthetic-only batch passed all 24 worker/parent cases. The original native named test had already passed; its raw output and IPC records were retained and it was not rerun. The initial failed-loader evidence remains in [initial-loader-attempt](initial-loader-attempt/).

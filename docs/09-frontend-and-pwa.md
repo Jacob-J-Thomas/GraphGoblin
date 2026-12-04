@@ -422,20 +422,30 @@ layout intended to be unchanged with the build before the change within 0.5 px.
 ## Native Chat and the Goblin PWA (#443)
 
 Chat is the management application's first navigation item and index destination at `/app/chat`.
-The empty screen has no invented conversation. Sending starts an ordinary, durable engine run
+The empty screen has no invented conversation. Both clients hide Send until the draft has
+non-whitespace text or recorded voice. When a focused Send disappears, keyboard focus returns
+to the composer. A blocked draft keeps its explanation. Sending starts an ordinary, durable engine run
 through the caller's bound system loop. An assistant message appears only after that run succeeds
 and returns the exact `graphgoblin.chat.v1` response (`{protocol, reply}`). A failed, cancelled,
 exhausted or malformed run stays visible as its actual state or a bounded error. Waiting and paused
 turns remain visible; owners can open the native run inspector to intervene. Chat cancellation
 uses native run cancellation. The peripheral has no pause, resume, replay, signal or input API.
 
-The conversation row under the title holds the conversation selector, shown when there is another
-conversation to return to, and in Goblin the **New chat** button; owner Chat keeps New chat with
-its page header actions, right-aligned even when they wrap. The selector takes the row's remaining
-width and New chat stays at the right edge of the chat column from 320 px, in both themes and with
-200% text. When enlarged text leaves the selector less than 10rem beside it, New chat moves under
-the selector, still at the right edge, rather than squeezing it. Browser geometry for both
-surfaces is checked by `e2e/chat-new-alignment.spec.ts` (#677).
+Owner Chat keeps **New chat** with its page header actions, right-aligned even when they wrap.
+Its conversation selector spans the row below the title and is shown when there is another
+conversation to return to (#677).
+
+Goblin uses one persistent, collapsible sidebar at desktop widths (1024 px and wider), with
+**New chat** right-aligned above the real recent conversation list (#680). The selected conversation
+is identified in the list and its title appears above the main chat. Long titles wrap. Below that
+breakpoint, **Open chats** opens an accessible modal drawer: keyboard focus stays inside it, Escape
+closes it, and closing or selecting a conversation returns focus to the opener. The transcript and
+composer remain in the main pane, retaining their input and reading behavior through collapse and
+responsive changes. New chat keeps its existing visibility and availability rules; unresolved
+submissions, saved uploads and blocked recovery prevent conversation changes. Ordinary active turns
+still allow selection of another conversation while New chat remains unavailable. Browser geometry
+and interaction for both surfaces are checked from 320 px, in both themes and with 200% text by
+`e2e/chat-new-alignment.spec.ts`.
 
 The gateway owns one seeded **system chat loop**. Loops groups system loops separately and the
 editor identifies the gateway or device association. The workflow is editable: prompts, harness,
@@ -498,7 +508,7 @@ Each successful enrollment atomically creates a separate published system loop f
 current published definition. Later gateway edits affect future gateway turns; they do not update
 an existing device's loop. Owners can edit and publish each device loop independently. A device
 can read and act only on its own chat conversations, turns and uploads. Its token cannot open
-management loops, native run APIs, Settings, API keys or device administration, including in local
+management loops, native run APIs, gateway Settings, API keys or device administration, including in local
 trusted mode.
 
 Revoking a device blocks subsequent authenticated requests and admissions. Its loop and history
@@ -509,10 +519,75 @@ unsent data; it does not revoke the server device.
 once per minute; every request still authenticates and checks revocation.
 
 Goblin has its own manifest, installation identity and service-worker scope at `/goblin/`, with
-the name **Goblin**. Its shell has no management navigation or owner-key panel. A connection screen
+the name **Goblin**. Its shell has no management navigation or owner-key panel. Its only link to the management app
+is in Settings and opens this device's row on the gateway's Devices page (#680). A connection screen
 can navigate to another gateway, requiring HTTPS except on loopback. It then pairs at that
 gateway's origin; it does not forward credentials across origins. Both entry points share chat
 components in `apps/web/src/chat/` and render safe Markdown without raw HTML or unsafe link schemes.
+
+### Local microphone setup in Goblin (#672)
+
+After a successful first pairing, Goblin offers optional **Set up your microphone**. **Not now**,
+**Done**, Close and Escape return to text chat without changing pairing, drafts or deliberate
+mute. Ordinary launches with a valid saved pairing do not repeat the offer. The existing sliders
+control is **Settings**: it opens with **This device** and its chat-loop link (#680, below), then
+contains the same local microphone component and keeps connection, address, installation and
+sign-out controls in its **Gateway** section.
+
+Only an explicit **Check microphone** or **Retry microphone** action requests capture and audio
+activation. Mount, focus, permission observation, device changes and selection never do. The
+browser's normal prompt is used when needed. A granted permission is reused, and an unsupported
+permission query remains unknown. No completed-setup or listening flag is stored. The origin-local
+`graphgoblin.microphone.device.v1` preference stores only the next input choice: empty means system
+default, and a physical choice uses exact device constraints. A missing saved choice is retained,
+with reconnect/select/retry guidance. It never silently becomes another physical input. Only
+Goblin's manual recorder applies this choice. Owner Chat (`/app/chat`) shares the gateway origin
+but has no picker: `ChatSurface` passes its surface to `ChatRecorder.start`, so owner recording
+always uses the system default and never reads, changes or clears the Goblin choice. Its busy and
+failure text names no microphone choice, Settings picker or microphone check. `chat/recorder.test.ts`
+covers both surfaces; `chat/ChatSurface.test.tsx` mounts owner Chat with an unavailable saved choice.
+
+The bounded local RMS meter reads the selected stream and never saves, sends or plays audio. Its
+changing values are not live announcements. Permission granted, a zero level, or meter movement
+is not proof of useful speech, gateway readiness or hands-free listening. Discrete results use the
+shared Notice. Permission, capture state, required recovery and the local/gateway distinction stay
+outside closable notices. Blocked-access guidance names the actual Goblin origin and browser/OS
+permission boundaries without claiming which layer refused a generic browser exception.
+
+The shown view owns a `MicrophoneController`, recreated correctly during Strict Mode effect
+replay and disposed when the view closes. The controller bounds opening and active checking to
+30 seconds each. Stop, close, hidden/pagehide, device/track/permission/context interruption and
+late request completion clean up capture. Recovery needs another explicit action and never
+changes mute or resumes hands-free mode (#682). Setup shares capture ownership with the existing
+per-turn recorder, preserving its drafts and refusing competing or still-pending requests.
+
+Local checking does not depend on gateway voice readiness and makes no chat POST, provider
+request or loop start. Component and browser scenarios use controlled media/permission/audio
+fixtures. They do not establish physical microphone continuity, OS privacy behavior, installed
+PWA lifecycle, Windows acceptance or macOS qualification. Those remain separately evidenced
+platform checks under #720 and the existing Mac owner boundary.
+
+### Goblin Settings and the device's chat loop (#680)
+
+The Goblin header holds the Goblin mark, the connection status and the 44 px **Settings** button
+with `aria-haspopup="dialog"`, and no gateway address or **Install** button. It wraps at 320 px with
+100% and 200% text. **Settings** opens in the shared `Dialog` and returns focus to that button when
+it closes. It starts with **This device**: the gateway's label for this device, a short explanation
+and the link **Find this device’s chat loop on the gateway**. Optional microphone setup (#672)
+follows, then **Gateway** with status, address, installation and **Sign out on this device** and
+its confirmation. The link is shown only while Settings is open and the browser is online. Offline,
+"Reconnect to open the gateway’s Devices page." replaces it. The first-pairing microphone offer
+shows only microphone setup. A revoked or signed-out device has its own screen and no Settings.
+
+The link targets `/app/chat/devices#device-<deviceId>` with the URL-encoded `deviceId` saved at
+pairing and has `target="_blank"` and `rel="noopener noreferrer"`. Enter or a click opens the
+Devices page in a new tab with no opener and no referrer. The Goblin tab keeps its URL, chat,
+unsent draft, credential and open Settings, with focus on the link. The new tab does not receive
+that draft, which is per-tab session storage, though both tabs share the origin's local storage.
+The navigation sends no `Authorization` header. The Devices page authenticates only with an owner
+key and shows **API key required** without one. With one, it reveals this device's row and focuses
+its existing **Open chat loop** link. Goblin gains no new authority. Regression:
+`goblin/GoblinApp.test.tsx` and Edge `e2e/goblin.spec.ts`.
 
 ### Turn history, uncertain sends and offline use
 
@@ -578,12 +653,27 @@ clone is handled separately. Existing custom Script/Subloop normalizers stay edi
 opened for review instead of overwritten. The original manual editor setup remains available.
 See [the normalizer contract](06-harness-integration.md#configure-an-audio-normalizer).
 
-There is no attachment button. Mic starts recording; Stop ends capture and retains the segment
-without uploading or sending. Mic again appends. Send or composer Enter finalizes the last samples
-and submits the complete draft once; Shift+Enter and IME composition do not send. Reaching a limit
-stops capture without autosending. The draft offers compact segment playback/removal and confirmed
-Discard voice. Limits cover the whole draft: 120 seconds, 10 MiB, 16 segments and eight retained
-conversation drafts; capacity never silently evicts an earlier draft.
+Owners and paired devices share the same composer. The microphone sits to the left of the
+empty message box. Typing anything, even a space, hides it. Clearing the box restores it.
+If voice messages need setup, selecting the microphone opens setup for the owner. A paired
+device tells the user to ask the gateway owner.
+
+While recording, the box and microphone give way to ×, a level meter and **Done**.
+The status shows the elapsed time and two-minute limit. With reduced motion, a single bar
+shows the input level without transitions. Focus moves to Done. Choose Done or press
+Escape in the composer to keep the clip locally. Focus returns to the message box unless
+the user has moved to another control, such as Send.
+
+Use **Add more voice** to append a clip while the box is empty. Type a caption after the
+last clip. Each clip offers playback and removal. During capture, × asks for confirmation
+before discarding the entire voice draft, including earlier clips. **Discard voice** keeps
+the typed caption.
+
+Send finalizes any active recording and submits all clips once with the current caption.
+Enter in the message box also sends. Shift+Enter and IME composition preserve the draft.
+Each voice draft can hold up to 120 seconds, 10 MiB and 16 segments. Reaching a limit
+stops capture without sending. The app keeps up to eight conversation drafts and preserves
+earlier drafts when it reaches capacity.
 
 Capture uses AudioWorklet PCM and verified native resampling to one mono 16-kHz PCM16 WAV. It does
 not concatenate complete WAV containers or require compressed-media decoding. Browser permission
@@ -627,6 +717,21 @@ later read that brings the transcript replaces it; the loop's outcome keeps its 
 bubble. Sent bubbles have no player; playback covers only unsent draft segments. Owner Chat and
 Goblin share this through `ChatSurface`; regression is in `chat/ChatSurface.test.tsx`, Edge
 `e2e/chat-transcripts.spec.ts` (route-faked reads) and `e2e/chat-voice.spec.ts`.
+
+### Microphone choice (#623)
+
+In gateway Settings or paired Goblin Settings, open **Chat input** and choose **Voice message** or **Dictation**.
+Voice message is the default. The shared control saves the choice in this browser and follows changes from other tabs.
+When storage is unavailable, the choice still works on the current page.
+
+In Dictation mode, activate the microphone, speak and choose **Done**. The gateway uses the guided Chat transcription route.
+The result goes into the editable draft. Review it before choosing **Send**. Dictating alone creates no conversation, turn or run.
+A cancelled or failed transcription leaves the existing draft available. Changing conversations discards any late response.
+
+Custom loop normalizers run inside a turn, so they cannot transcribe an unsent draft. A cloud route can incur a charge even
+when the response is lost. The client requires an explicit new attempt after failure.
+
+[Gateway transcription](06-harness-integration.md#off-turn-dictation-623) · [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)
 
 ## Ollama connection and model discovery (#443)
 

@@ -36,25 +36,34 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
     name: 'chat-microphone-button',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:5b0d8b43974d936e03affa47918620c1aba3ebbe9e7991af5a3937ca3919d6ea',
+    identity: 'v1:743d3969123111ff24bd0372808af407eac6b3c38e78177b377190ef254ac86f',
     category: 'domain-control',
     purpose:
-      'Microphone toggle that starts, adds to and stops voice capture, with its pressed state and the reason it cannot record as its description.',
+      'Microphone button for the selected recording or dictation mode. A description explains why capture is unavailable.',
   },
   {
     name: 'chat-send-button',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:2cfd7e56939c9dfd85a4b86a56744429f8dba2977887657de92571845555efe8',
+    identity: 'v1:bd3afa2ddcde5bfb7160aaf3023f0157a356192d0ed68d0150ecb2fb691bc67f',
     category: 'domain-control',
     purpose:
       'Composer submit button that sends the typed message or the voice draft once, described by the send reason while sending is blocked.',
   },
   {
+    name: 'chat-dictation-progress',
+    file: 'apps/web/src/chat/ChatSurface.tsx',
+    owner: 'ChatSurface',
+    identity: 'v1:563b5d4941ef4842de3cce8f1b75e8fe444211170d826a33280f97ea612f2043',
+    category: 'ongoing-progress',
+    purpose:
+      'Shows the active recording, finalization or transcription phase until the draft is ready or the user cancels.',
+  },
+  {
     name: 'chat-recording-progress',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
-    identity: 'v1:7f0c94baadee393bbe67000e2de0316f8bf6944bd36c4af0ab98321073149ac1',
+    identity: 'v1:24815001ef8277929fd59d782d4c170adfa34c7b84317ecffd691ef4b8537165',
     category: 'ongoing-progress',
     purpose:
       'Ongoing capture progress: opening the microphone, the running recording duration and finalizing the recording, shown only while capture is busy.',

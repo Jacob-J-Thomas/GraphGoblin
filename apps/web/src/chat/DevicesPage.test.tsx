@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Link, MemoryRouter, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NoticeAnnouncer, REPORT_NOTICE_MS } from '../components/ui/index.js';
 import { DevicesPage } from './DevicesPage.js';
-import { ChatApiError } from './client.js';
+import { ChatApiError, type ChatClient } from './client.js';
 import { conversation, device, mockChatClient } from './__fixtures__/chat.js';
 function renderDevices(client = mockChatClient()) {
   render(
@@ -361,6 +361,182 @@ describe('owner chat devices', () => {
     vi.useFakeTimers();
     await act(() => vi.advanceTimersByTimeAsync(1100));
     expect(screen.getByText(/Closing doesn’t cancel the link/)).toBeVisible();
+  });
+});
+
+type DeviceList = Awaited<ReturnType<ChatClient['devices']>>;
+/** Five devices: Bravo is revoked, so it sorts last, and Echo is the last active row. */
+const fleet: DeviceList = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map((label, index) => ({
+  ...device,
+  id: `d${index + 1}`,
+  label,
+  ...(label === 'Bravo' ? { revokedAt: conversation.createdAt } : {}),
+}));
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+/** Where the router is now: what the address bar would show. */
+function Where() {
+  const { pathname, hash } = useLocation();
+  return <output aria-label="Location">{pathname + hash}</output>;
+}
+/** The owner page at `entry`, with same-page fragment links elsewhere on the screen. */
+function renderAt(entry: string, client = mockChatClient()) {
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <nav aria-label="Elsewhere">
+        <Link to="#device-d2">Bravo on this page</Link>
+        <Link to="#devices-heading">Page heading</Link>
+      </nav>
+      <DevicesPage client={client} />
+      <NoticeAnnouncer />
+      <Where />
+    </MemoryRouter>,
+  );
+  return client;
+}
+/** A device row's existing loop link, once that row is in the list. */
+const loopLink = async (label: string) =>
+  within((await screen.findByText(label)).closest('tr')!).getByRole('link', {
+    name: 'Open chat loop',
+  });
+describe('arriving at a device from its #device-{id} link (#680)', () => {
+  /** jsdom has no layout: record what each scroll brought into view, and how. */
+  const scrolls: { element: Element; options: unknown }[] = [];
+  const revealed = () =>
+    scrolls.map(
+      ({ element }) => `${element.closest('tr')?.id ?? 'no row'} ${element.textContent ?? ''}`,
+    );
+  const ownScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+  beforeEach(() => {
+    scrolls.length = 0;
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value(this: Element, options?: unknown) {
+        scrolls.push({ element: this, options });
+      },
+    });
+  });
+  afterEach(() => {
+    if (ownScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', ownScroll);
+    else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+  it('focuses and reveals that device’s loop link when its row arrives after loading', async () => {
+    const user = userEvent.setup();
+    const client = mockChatClient();
+    const list = deferred<DeviceList>();
+    client.devices.mockReturnValueOnce(list.promise);
+    renderAt('/chat/devices#device-d5', client);
+    expect(screen.getByText('Loading devices…')).toBeVisible();
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/chat/devices#device-d5');
+    expect(document.body).toHaveFocus();
+    expect(scrolls).toEqual([]);
+    await act(async () => {
+      list.resolve(fleet);
+      await list.promise;
+    });
+    const echo = await loopLink('Echo');
+    await waitFor(() => expect(echo).toHaveFocus());
+    expect(revealed()).toEqual(['device-d5 Open chat loop']);
+    expect(scrolls).toMatchObject([{ options: { block: 'center', inline: 'nearest' } }]);
+    await user.keyboard('{Enter}');
+    expect(screen.getByLabelText('Location')).toHaveTextContent(`/loops/${device.loopId}/edit`);
+  });
+  it.each([
+    { name: 'the plain route', entry: '/chat/devices' },
+    { name: 'an unrelated fragment', entry: '/chat/devices#devices-heading' },
+    { name: 'an unknown device', entry: '/chat/devices#device-gone' },
+    { name: 'an empty device fragment', entry: '/chat/devices#device-' },
+  ])('leaves focus, scroll and the list as they are for $name', async ({ entry }) => {
+    const client = mockChatClient();
+    client.devices.mockResolvedValue(fleet);
+    renderAt(entry, client);
+    await screen.findByText('Echo');
+    await flush();
+    expect(document.body).toHaveFocus();
+    expect(scrolls).toEqual([]);
+    expect(screen.getAllByRole('row')).toHaveLength(6);
+    const revoked = screen.getByText('Bravo').closest('tr')!;
+    expect(revoked).toBe(screen.getAllByRole('row').at(-1));
+    expect(within(revoked).queryByRole('button')).not.toBeInTheDocument();
+  });
+  it('arrives once: refreshing the list after a dialog does not return focus to the row', async () => {
+    const user = userEvent.setup();
+    const client = mockChatClient();
+    client.devices.mockImplementation(() => Promise.resolve([...fleet]));
+    renderAt('/chat/devices#device-d5', client);
+    const echo = await loopLink('Echo');
+    await waitFor(() => expect(echo).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Pair a device' }));
+    await user.click(await screen.findByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(client.devices).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/chat/devices#device-d5');
+    expect(echo).not.toHaveFocus();
+    expect(revealed()).toEqual(['device-d5 Open chat loop']);
+  });
+  it('follows a same-page fragment to another row, revoked included, and not an unrelated one', async () => {
+    const user = userEvent.setup();
+    const client = mockChatClient();
+    client.devices.mockResolvedValue(fleet);
+    renderAt('/chat/devices#device-d5', client);
+    const echo = await loopLink('Echo');
+    await waitFor(() => expect(echo).toHaveFocus());
+    await user.click(screen.getByRole('link', { name: 'Bravo on this page' }));
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/chat/devices#device-d2');
+    const revoked = screen.getByText('Bravo').closest('tr')!;
+    expect(within(revoked).getByRole('link', { name: 'Open chat loop' })).toHaveFocus();
+    expect(within(revoked).getByText('Access revoked · loop and history retained')).toBeVisible();
+    expect(within(revoked).queryByRole('button')).not.toBeInTheDocument();
+    expect(revealed()).toEqual(['device-d5 Open chat loop', 'device-d2 Open chat loop']);
+    const heading = screen.getByRole('link', { name: 'Page heading' });
+    await user.click(heading);
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/chat/devices#devices-heading');
+    expect(heading).toHaveFocus();
+    expect(revealed()).toHaveLength(2);
+    expect(client.devices).toHaveBeenCalledOnce();
+  });
+  it('keeps focus the user moved while the list was loading', async () => {
+    const client = mockChatClient();
+    const list = deferred<DeviceList>();
+    client.devices.mockReturnValueOnce(list.promise);
+    renderAt('/chat/devices#device-d5', client);
+    const chat = screen.getByRole('link', { name: 'Chat' });
+    act(() => chat.focus());
+    await act(async () => {
+      list.resolve(fleet);
+      await list.promise;
+    });
+    const echo = await loopLink('Echo');
+    await flush();
+    expect(chat).toHaveFocus();
+    expect(echo).not.toHaveFocus();
+    expect(scrolls).toEqual([]);
+  });
+  it('does not move focus out of an open dialog when a fragment navigation lands behind it', async () => {
+    const user = userEvent.setup();
+    const client = mockChatClient();
+    client.devices.mockResolvedValue(fleet);
+    renderAt('/chat/devices', client);
+    await user.click(await screen.findByRole('button', { name: 'Rename Alpha' }));
+    const input = screen.getByRole('textbox', { name: 'Device name' });
+    act(() => input.focus());
+    fireEvent.click(screen.getByText('Bravo on this page'));
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/chat/devices#device-d2');
+    await flush();
+    expect(input).toHaveFocus();
+    expect(scrolls).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await flush();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await loopLink('Bravo')).not.toHaveFocus();
+    expect(scrolls).toEqual([]);
   });
 });
 

@@ -435,6 +435,26 @@ The web unit and coverage suites use at most two isolated Vitest thread workers,
 
 `packages/engine` ships a `FakeHarness` that replays scripted sessions: items, usage, a final text, an optional structured result, and optional failures. It is used by engine tests, API tests, and E2E, so the whole product is testable without tokens. The Codex adapter's fixtures are JSONL captures of real sessions used only by the adapter's own tests.
 
+## Chat voice composer and off-turn dictation (#623)
+
+The two clients share the composer. Check the default manual path and the opt-in dictation path separately.
+Use disposable gateway stores and synthetic audio.
+
+- In Voice message, record, finish and append a clip. Check playback, animation, reduced motion, cancellation
+  and confirmation. Only Send submits the complete message. Check keyboard focus and reuse of a kept draft.
+- Choose Dictation in Settings. Verify the guided route, finish a recording, edit the draft and explicitly send.
+  The transcription request must create no upload, turn or run. Check cancellation, a failed response,
+  a late result after a conversation change, and an unavailable guided route.
+- Check gateway admission with the owner and a paired client. Verify bounded WAV input, a single transcription,
+  busy and unavailable responses, route selection and cleanup. Exercise malformed and oversized input,
+  unavailable provider configuration and shutdown. Compare the generated response schema with the contract.
+
+The web tests live in `apps/web/src/chat`, `apps/web/src/lib/composition-mode.test.ts` and
+`apps/web/e2e/chat-voice.spec.ts`. API tests use `apps/api/src/chat.test.ts` and `apps/api/src/chat`.
+The browser cases exercise the audio worklet with public fixture audio. Controlled transcription results
+exercise draft handling. Physical microphone continuity and wake and speech qualification belong to #720.
+See [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md).
+
 ## Adversarial QA (Decided)
 
 The owner's chosen strategy for UI quality is heavy evaluation by adversarial QA agents rather than restructuring the UI for testability. Each milestone that touches the UI ends with a QA pass run by subagents equipped with the Playwright MCP server and computer use. The playbook:

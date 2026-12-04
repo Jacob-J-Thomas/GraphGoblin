@@ -1,0 +1,263 @@
+{
+  "schema": "qa775-owner-comparison.v1",
+  "conclusion": "Bounded F1 correction passes independent controlled mounted QA",
+  "runtime": "Node v22.23.4",
+  "runner": "Vitest v5.0.3",
+  "testSource": "qa775-owner.independent.test.tsx.txt",
+  "testSha256": "1624aa20c9bc18ac5d0d6e67a004f97816a45dfef1bd660e9dbada3e8a62340c",
+  "identicalTestBytes": true,
+  "execution": "node node_modules/vitest/vitest.mjs run src/chat/qa775-owner.independent.test.tsx --maxWorkers=1 --reporter=verbose --reporter=json",
+  "runs": [
+    {
+      "phase": "pre-fix",
+      "head": "e44d06f5a1e7a7ea03f552ecef55c3e53eb24b85",
+      "passed": 2,
+      "failed": 3,
+      "tests": [
+        {
+          "name": "O1 owner records system default despite Goblin stored missing headset, preserving choice and draft",
+          "status": "failed"
+        },
+        {
+          "name": "G1 Goblin preserves unavailable exact choice and points to its real microphone Settings",
+          "status": "passed"
+        },
+        {
+          "name": "O2 an actual owner constraint failure gives applicable guidance without invented device picker",
+          "status": "failed"
+        },
+        {
+          "name": "G2 changing Goblin selection preserves active source and kept audio, affecting only next explicit Start",
+          "status": "passed"
+        },
+        {
+          "name": "L1 closed Goblin pending check retains lease; owner retry waits safely then captures default",
+          "status": "failed"
+        }
+      ],
+      "observedPayloads": [
+        {
+          "id": "G1",
+          "constraints": [
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000,
+                "deviceId": {
+                  "exact": "synthetic-missing-headset"
+                }
+              },
+              "video": false
+            }
+          ],
+          "problem": "The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.",
+          "selected": "synthetic-missing-headset",
+          "noFallback": true
+        },
+        {
+          "id": "G2",
+          "constraints": [
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000,
+                "deviceId": {
+                  "exact": "synthetic-a"
+                }
+              },
+              "video": false
+            },
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000,
+                "deviceId": {
+                  "exact": "synthetic-b"
+                }
+              },
+              "video": false
+            }
+          ],
+          "savedChoice": "synthetic-b",
+          "segments": 2,
+          "sent": 0
+        }
+      ]
+    },
+    {
+      "phase": "post-fix",
+      "head": "50308e91fe5e7bb215e23f28d3a301d07edf3b4a",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "O1 owner records system default despite Goblin stored missing headset, preserving choice and draft",
+          "status": "passed"
+        },
+        {
+          "name": "G1 Goblin preserves unavailable exact choice and points to its real microphone Settings",
+          "status": "passed"
+        },
+        {
+          "name": "O2 an actual owner constraint failure gives applicable guidance without invented device picker",
+          "status": "passed"
+        },
+        {
+          "name": "G2 changing Goblin selection preserves active source and kept audio, affecting only next explicit Start",
+          "status": "passed"
+        },
+        {
+          "name": "L1 closed Goblin pending check retains lease; owner retry waits safely then captures default",
+          "status": "passed"
+        }
+      ],
+      "observedPayloads": [
+        {
+          "id": "O1",
+          "constraints": [
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000
+              },
+              "video": false
+            }
+          ],
+          "savedChoice": "synthetic-missing-headset",
+          "segments": 1,
+          "sent": 0
+        },
+        {
+          "id": "G1",
+          "constraints": [
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000,
+                "deviceId": {
+                  "exact": "synthetic-missing-headset"
+                }
+              },
+              "video": false
+            }
+          ],
+          "problem": "The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.",
+          "selected": "synthetic-missing-headset",
+          "noFallback": true
+        },
+        {
+          "id": "O2",
+          "constraints": [
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000
+              },
+              "video": false
+            }
+          ],
+          "problem": "The microphone could not be opened. Check your device and try again.",
+          "retry": true
+        },
+        {
+          "id": "G2",
+          "constraints": [
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000,
+                "deviceId": {
+                  "exact": "synthetic-a"
+                }
+              },
+              "video": false
+            },
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000,
+                "deviceId": {
+                  "exact": "synthetic-b"
+                }
+              },
+              "video": false
+            }
+          ],
+          "savedChoice": "synthetic-b",
+          "segments": 2,
+          "sent": 0
+        },
+        {
+          "id": "L1",
+          "constraints": [
+            {
+              "audio": {
+                "deviceId": {
+                  "exact": "synthetic-missing-headset"
+                }
+              },
+              "video": false
+            },
+            {
+              "audio": {
+                "channelCount": 1,
+                "sampleRate": 16000
+              },
+              "video": false
+            }
+          ],
+          "waitingProblem": "Finish the other recording first. An unanswered microphone request may still be pending.",
+          "lateTrackStopped": 1,
+          "sent": 0
+        }
+      ]
+    }
+  ],
+  "preFixFailureMeaning": {
+    "O1": "Owner inherited Goblin missing exact selection and could not reach recording",
+    "O2": "Owner received selected-microphone and nonexistent Settings picker guidance",
+    "L1": "Owner busy guidance incorrectly named microphone check"
+  },
+  "productionSources": [
+    {
+      "path": "apps/web/src/app/ChatPage.tsx",
+      "preFixBlob": "15504081d2c37aa2908d648ed821948445fdf6fd",
+      "postFixBlob": "15504081d2c37aa2908d648ed821948445fdf6fd"
+    },
+    {
+      "path": "apps/web/src/goblin/GoblinApp.tsx",
+      "preFixBlob": "5de737e890504e86ec36743eccf7127c038db013",
+      "postFixBlob": "5de737e890504e86ec36743eccf7127c038db013"
+    },
+    {
+      "path": "apps/web/src/chat/ChatSurface.tsx",
+      "preFixBlob": "85d955dd6062d9d556cdd84420928bb292bc7713",
+      "postFixBlob": "0a190a20645451d6bb76ac7ee6690be6dcf655fc"
+    },
+    {
+      "path": "apps/web/src/chat/recorder.ts",
+      "preFixBlob": "0c97c0d206a93244b86d7263e858805742aa338f",
+      "postFixBlob": "04ced2af6056b72717687ee71ed358dc484acaf8"
+    },
+    {
+      "path": "apps/web/src/chat/microphone.ts",
+      "preFixBlob": "cab992175546f96ee7306b9af118bab796a7792f",
+      "postFixBlob": "cab992175546f96ee7306b9af118bab796a7792f"
+    },
+    {
+      "path": "apps/web/src/goblin/MicrophoneSetup.tsx",
+      "preFixBlob": "edb4321f2381081340ab77fd4e7af28747ada87a",
+      "postFixBlob": "edb4321f2381081340ab77fd4e7af28747ada87a"
+    }
+  ],
+  "temporarySourceFileRemoved": true,
+  "postRunCheckoutClean": true,
+  "evidenceTier": "Mounted production components with controlled gateway/media boundaries",
+  "formalReviewScan": false,
+  "nativeAcceptance": false,
+  "limitations": [
+    "No real microphone or platform permission evidence",
+    "No installed app, sleep/wake, browser reuse, Edge isolation or macOS evidence",
+    "Does not complete #672 or #720"
+  ]
+}
