@@ -2082,6 +2082,84 @@ test(
   }),
 );
 
+const updateWorkspacePackages = [
+  'adapter-codex',
+  'adapter-jev',
+  'contracts',
+  'domain',
+  'engine',
+  'infrastructure',
+];
+
+async function linkUpdateWorkspacePackages(source, copy, after) {
+  // pnpm's relative workspace links traverse through the mirrored node_modules junction using
+  // the copied checkout's spelling. Preserve those known package paths with absolute targets.
+  await mkdir(join(copy, 'packages'), { recursive: true });
+  for (const name of updateWorkspacePackages) {
+    const target = await realpath(join(source, 'packages', name));
+    const junction = join(copy, 'packages', name);
+    await symlink(target, junction, 'junction');
+    // Only unlink this exact fixture junction; never recurse into a workspace package.
+    after(() => unlink(junction));
+    assert.ok((await realpath(junction)) === target, `Copied ${name} junction target differs.`);
+  }
+  for (const name of [...updateWorkspacePackages.map((name) => `@graphgoblin/${name}`), 'zod']) {
+    const targets = [];
+    for (const checkout of [source, copy]) {
+      let target;
+      for (const modules of ['apps/api/node_modules', 'node_modules']) {
+        try {
+          target = await realpath(join(checkout, modules, name));
+          break;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      assert.ok(target, `Required fixture dependency ${name} is unavailable.`);
+      targets.push(target);
+    }
+    assert.ok(targets[0] === targets[1], `Copied ${name} dependency target differs.`);
+  }
+}
+
+test(
+  'copied Windows update fixture retains physical workspace package targets (#710)',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    await mkdir(join(root, '.tmp'), { recursive: true });
+    const base = await mkdtemp(join(root, '.tmp', 'launch-workspace-links-'));
+    for (const layout of ['api-local', 'root-hoisted']) {
+      const source = join(base, layout, 'source');
+      const copy = join(base, layout, 'copy');
+      const modules = layout === 'api-local' ? 'apps/api/node_modules' : 'node_modules';
+      await mkdir(join(source, modules, '@graphgoblin'), { recursive: true });
+      await mkdir(join(copy, 'apps/api'), { recursive: true });
+      const sentinels = [];
+      for (const name of updateWorkspacePackages) {
+        const target = join(source, 'packages', name);
+        await mkdir(target, { recursive: true });
+        const sentinel = join(target, 'fixture.txt');
+        await writeFile(sentinel, name);
+        sentinels.push([sentinel, name]);
+        const junction = join(source, modules, '@graphgoblin', name);
+        await symlink(target, junction, 'junction');
+        t.after(() => unlink(junction));
+      }
+      await mkdir(join(source, modules, 'zod'));
+      const dependencyJunction = join(copy, modules);
+      await symlink(await realpath(join(source, modules)), dependencyJunction, 'junction');
+      t.after(() => unlink(dependencyJunction));
+      const cleanups = [];
+      await linkUpdateWorkspacePackages(source, copy, (cleanup) => cleanups.push(cleanup));
+      for (const cleanup of cleanups) await cleanup();
+      for (const name of updateWorkspacePackages)
+        await assert.rejects(lstat(join(copy, 'packages', name)), { code: 'ENOENT' });
+      for (const [sentinel, value] of sentinels)
+        assert.equal(await readFile(sentinel, 'utf8'), value);
+    }
+  },
+);
+
 test(
   'native Windows stable enrollment across ordinary build changes (#710)',
   { skip: process.platform !== 'win32', timeout: 180_000 },
@@ -2109,6 +2187,7 @@ test(
       // Unlink only this fixture's junction, never recurse into workspace dependencies.
       t.after(() => unlink(dependencyLink));
     }
+    await linkUpdateWorkspacePackages(root, repo, (cleanup) => t.after(cleanup));
     const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
     const exe = join(base, 'GraphGoblin.exe');
     const checks = join(base, 'NativeChecks.exe');
