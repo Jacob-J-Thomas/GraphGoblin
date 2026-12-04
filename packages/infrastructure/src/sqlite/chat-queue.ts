@@ -11,7 +11,7 @@ import type { Actor, ClockPort, IdPort } from '@graphgoblin/engine';
 import { ChatAdmissionError } from '@graphgoblin/engine';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, SqliteTransaction } from './db.js';
-import type { ChatScope } from './chat.js';
+import type { ChatScope } from './chat-scope.js';
 import {
   apiKeys,
   chatAudio,

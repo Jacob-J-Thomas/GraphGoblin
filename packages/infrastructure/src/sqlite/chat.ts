@@ -26,6 +26,8 @@ import type { Database, SqliteTransaction } from './db.js';
 import { physicalDirectory } from '../fs/physical-path.js';
 import { insertLoopWithVersion } from './loops.js';
 import { SqliteChatQueue, assertQueuedActor } from './chat-queue.js';
+import type { ChatScope } from './chat-scope.js';
+export type { ChatScope } from './chat-scope.js';
 import {
   chatAudio,
   chatAudioUploads,
@@ -40,10 +42,6 @@ import {
   runs,
 } from './schema.js';
 
-export interface ChatScope {
-  ownerId: string;
-  audienceKey: string;
-}
 export interface ChatStoredTurn {
   id: string;
   conversationId: string;
