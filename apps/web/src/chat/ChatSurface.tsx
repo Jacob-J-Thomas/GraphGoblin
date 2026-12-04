@@ -524,7 +524,7 @@ export function ChatSurface({
   const [uploading, setUploading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [newReply, setNewReply] = useState(false);
-  const [announcementText, setAnnouncement] = useState('');
+  const [announcementText, setAnnouncementText] = useState('');
   // Bumped only for a newly shown queue hold (below): its words then get a new text node in the
   // one stable live region, so identical words still change the region and are announced.
   const [announcementOccurrence, setAnnouncementOccurrence] = useState(0);
@@ -608,7 +608,7 @@ export function ChatSurface({
         return `The dictated text would make your message longer than ${limit} characters. Nothing was added to it.`;
       // Editable text only. Nothing is sent: only the user's own Send admits it as a text turn.
       controller.setDraft(next);
-      setAnnouncement(
+      setAnnouncementText(
         `Dictated text added to your message. ${
           transcription.route === 'local'
             ? 'Transcribed on this gateway.'
@@ -619,7 +619,8 @@ export function ChatSurface({
     },
     // The controller's own session read decides whether access was lost; dictation never does.
     onAccessRefused: () => void controller.refresh(),
-    onInterrupted: () => setAnnouncement('Dictation stopped. Nothing was added to your message.'),
+    onInterrupted: () =>
+      setAnnouncementText('Dictation stopped. Nothing was added to your message.'),
   });
   const dictationActive = dictation.phase !== 'idle';
   const revealTail = useCallback(
@@ -687,7 +688,7 @@ export function ChatSurface({
       setNewReply(false);
     } else if (latest && latest.id !== lastReplyRef.current) setNewReply(true);
     if (restoredRef.current && latest && latest.id !== lastReplyRef.current)
-      setAnnouncement(`Reply: ${latest.response!.reply.slice(0, 300)}`);
+      setAnnouncementText(`Reply: ${latest.response!.reply.slice(0, 300)}`);
     lastReplyRef.current = latest?.id;
     restoredRef.current = true;
     forceFollowRef.current = false;
@@ -750,7 +751,7 @@ export function ChatSurface({
     recorder,
   ]);
   const resetConversationAnnouncement = () => {
-    setAnnouncement('');
+    setAnnouncementText('');
     setNewReply(false);
     restoredRef.current = false;
     lastReplyRef.current = undefined;
@@ -953,12 +954,12 @@ export function ChatSurface({
     }
     if (unresolved || dictationActive) return;
     if (uploadController.getSnapshot().saved?.audio && !recorder.getSnapshot().segments.length) {
-      setAnnouncement(serverOnlyReason);
+      setAnnouncementText(serverOnlyReason);
       return;
     }
     if (unavailableVoice) {
       if (owner && voiceOff && onSetupVoice) onSetupVoice();
-      else setAnnouncement(audioReason ?? 'Voice is unavailable.');
+      else setAnnouncementText(audioReason ?? 'Voice is unavailable.');
       return;
     }
     setAudioError(undefined);
@@ -977,11 +978,11 @@ export function ChatSurface({
     if (captureBusy || dictationActive || unresolved) return;
     if (unavailableVoice) {
       if (owner && voiceOff && onSetupVoice) onSetupVoice();
-      else setAnnouncement(audioReason ?? 'Voice is unavailable.');
+      else setAnnouncementText(audioReason ?? 'Voice is unavailable.');
       return;
     }
     if (dictationBlocked) {
-      setAnnouncement(dictationBlocked);
+      setAnnouncementText(dictationBlocked);
       return;
     }
     setAudioError(undefined);
@@ -1157,9 +1158,11 @@ export function ChatSurface({
   const removeQueued = (requestId: string) =>
     void queueErrors.run(async () => {
       const outcome = await controller.removeRequest(requestId);
-      if (outcome === 'removed') setAnnouncement('Removed. That message was not sent.');
+      if (outcome === 'removed') setAnnouncementText('Removed. That message was not sent.');
       else if (outcome === 'admitted')
-        setAnnouncement('That message had already gone to the chat loop, so it was not removed.');
+        setAnnouncementText(
+          'That message had already gone to the chat loop, so it was not removed.',
+        );
     });
   const showContinue = Boolean(state.hold) && queued.length > 0;
   const holdReason =
@@ -1170,7 +1173,7 @@ export function ChatSurface({
         : 'A waiting message couldn’t be sent. Fix the problem, then continue.';
   const continueQueue = (holdToken: string) =>
     void queueErrors.run(async () => {
-      if (await controller.continueQueue(holdToken)) setAnnouncement('Queue continued.');
+      if (await controller.continueQueue(holdToken)) setAnnouncementText('Queue continued.');
     });
   const queuedIds = queued.map((item) => item.requestId).join(' ');
   const renderedQueueRef = useRef<string[]>([]);
@@ -1208,7 +1211,7 @@ export function ChatSurface({
   if (heldToken !== shownHold) {
     setShownHold(heldToken);
     if (heldToken) {
-      setAnnouncement(
+      setAnnouncementText(
         'Waiting messages are held. Nothing more goes to the chat loop until you continue the queue.',
       );
       setAnnouncementOccurrence((occurrence) => occurrence + 1);
