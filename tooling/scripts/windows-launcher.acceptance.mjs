@@ -994,7 +994,7 @@ test(
       'Target',
       'Inputs',
     ]);
-    assert.equal(config.Enrollment.Version, 1);
+    assert.equal(config.Enrollment.Version, 2);
     assert.match(config.Enrollment.Launch, /^v2:[a-f0-9]{64}$/);
     assert.equal(config.Enrollment.DataDir.toLowerCase(), (await realpath(store)).toLowerCase());
     assert.equal(config.Enrollment.Database, 'file');
