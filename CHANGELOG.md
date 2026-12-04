@@ -16,6 +16,9 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   The final folder passes the launcher's own private-root and managed-file checks. Preexisting
   links, hard links, changed identities, foreign owners and unavailable entries refuse safely;
   parent folders and unrelated contents are never ACL-repaired.
+  New stages, launcher/config outputs, log roots and private copies explicitly select the current
+  user as owner at creation, including under a Windows process whose default owner is a group.
+  Existing group-owned entries remain refused; no ownership transfer or privilege change occurs.
   **Upgrade:** deliberately stop the gateway and rerun the installer with the same settings to
   repair an older folder. No store, format or key change is needed. The equivalent macOS
   log-root qualification remains with the Mac delivery owner; this change qualifies Windows only.

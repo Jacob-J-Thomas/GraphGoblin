@@ -114,6 +114,13 @@ and after original rename skip cleanup and require retained originals/private co
 recovery refusal on retry. The actual PowerShell stage factory is extracted and called without
 installer top-level, proving private creation before the compiled stage ever runs. The full install-to-launch proof remains the
 hosted Windows acceptance obligation; these bounded API probes alone do not establish it.
+The factory explicitly chooses current-user ownership on new directories and files, and the
+compiler/serializer must retain the exact prepared output identities. Positive disposable
+fixtures also choose their owner at creation, rather than assume an elevated runner's default
+owner is its user SID. Native output records the token's default-owner category. When it is a
+group, separate naturally group-owned root/leaf fixtures must remain refused with unchanged ACLs;
+that hosted case never transfers ownership or changes token privileges. A local run whose default
+owner is the current user does not qualify the elevated group-owner case.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock
 processes through stale recovery and retain every successful owner until all contenders report;

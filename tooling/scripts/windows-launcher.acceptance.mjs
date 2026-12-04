@@ -827,7 +827,6 @@ test(
     const base = await mkdtemp(join(root, '.tmp', 'windows-launcher-installer-'));
     ciEvidence.fixture('installer', base);
     const install = join(base, 'installed space α');
-    await mkdir(install);
     const store = join(base, 'store');
     await mkdir(store);
     const exe = join(install, 'GraphGoblin.exe');
@@ -872,6 +871,23 @@ test(
         },
       );
     }
+    const ownedFixtureDirectory = (path) =>
+      runPowerShell(
+        `
+      $ErrorActionPreference = 'Stop'
+      $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+      if ([IO.Directory]::Exists($request.path)) { throw 'Owned fixture creation requires a new directory' }
+      $security = [Security.AccessControl.DirectorySecurity]::new()
+      $security.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User)
+      $security.SetAccessRuleProtection($false, $false)
+      $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+      [void][IO.Directory]::CreateDirectory($request.path, $security)
+      $inherited = [IO.Directory]::GetAccessControl($request.path)
+      $inherited.SetAccessRuleProtection($false, $true)
+      [IO.Directory]::SetAccessControl($request.path, $inherited)`,
+        { path },
+      );
+    await ownedFixtureDirectory(install);
     // Model the extra inherited profile principal from #687 on this disposable parent only.
     // The installer must repair the existing launcher directory and every bounded log leaf.
     await runPowerShell(
@@ -882,7 +898,17 @@ test(
       $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
       Set-Acl -LiteralPath $request.parent -AclObject $acl
       foreach ($name in @('gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1')) {
-        [IO.File]::WriteAllText((Join-Path $request.install $name), "synthetic retained log $name\n")
+        $path = Join-Path $request.install $name
+        $security = [Security.AccessControl.FileSecurity]::new()
+        $security.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User)
+        $security.SetAccessRuleProtection($false, $false)
+        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow'))
+        $stream = [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [Security.AccessControl.FileSystemRights]::WriteData, [IO.FileShare]::Read, 4096, [IO.FileOptions]::None, $security)
+        $stream.Dispose()
+        $inherited = [IO.File]::GetAccessControl($path)
+        $inherited.SetAccessRuleProtection($false, $true)
+        [IO.File]::SetAccessControl($path, $inherited)
+        [IO.File]::WriteAllText($path, "synthetic retained log $name\n")
       }`,
       { parent: base, install },
     );
@@ -2033,7 +2059,7 @@ test(
         await visibleFileLink(lateTarget, join(relinked, 'GraphGoblin.lnk'));
         await symlink(original, selected, 'junction');
         const lateInstall = join(late, 'install');
-        await mkdir(lateInstall);
+        await ownedFixtureDirectory(lateInstall);
         const lateExe = join(lateInstall, 'GraphGoblin.exe');
         const lateOptions = {
           PwaShortcut: join(selected, 'GraphGoblin.lnk'),

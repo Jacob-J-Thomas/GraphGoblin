@@ -962,6 +962,8 @@ namespace GraphGoblin.Desktop
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool CreateDirectory(string path, IntPtr security);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateDirectory(string path, ref SecurityAttributes security);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern SafeFileHandle CreateFile(string path, uint access, uint share, ref SecurityAttributes security, uint disposition, uint flags, IntPtr template);
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool SetFileInformationByHandle(SafeFileHandle handle, int kind, IntPtr information, uint length);
@@ -989,12 +991,28 @@ namespace GraphGoblin.Desktop
         static FileSystemSecurity PrivateSecurity(bool directory)
         {
             FileSystemSecurity security = directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
+            // This owner is used only by CREATE_NEW/CreateDirectory. MakePrivate extracts only
+            // the DACL, so a reused object's owner is never changed or broadened.
+            security.SetOwner(WindowsIdentity.GetCurrent().User);
             security.SetAccessRuleProtection(true, false);
             foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
                 security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
                     directory ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None,
                     PropagationFlags.None, AccessControlType.Allow));
             return security;
+        }
+
+        static void NewPrivateRoot(string path)
+        {
+            byte[] bytes = PrivateSecurity(true).GetSecurityDescriptorBinaryForm();
+            IntPtr descriptor = Marshal.AllocHGlobal(bytes.Length);
+            try
+            {
+                Marshal.Copy(bytes, 0, descriptor, bytes.Length);
+                var security = new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor = descriptor };
+                if (!CreateDirectory(path, ref security)) throw new IOException("installer root changed");
+            }
+            finally { Marshal.FreeHGlobal(descriptor); }
         }
 
         static bool ExactPrivate(FileSystemSecurity security)
@@ -1160,7 +1178,7 @@ namespace GraphGoblin.Desktop
                 PinParents(path, handles);
                 if (expectedIdentity == "absent")
                 {
-                    if (!CreateDirectory(path, IntPtr.Zero)) throw new IOException("installer root changed");
+                    NewPrivateRoot(path);
                 }
                 // MAXIMUM_ALLOWED suppresses child ACL propagation. Directory write sharing is
                 // needed for our own handle-bound renames; no delete sharing pins the root.

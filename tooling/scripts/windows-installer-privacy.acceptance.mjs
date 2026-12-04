@@ -16,7 +16,7 @@ test(
     skip: process.platform !== 'win32',
     timeout: 60_000,
   },
-  async () => {
+  async (t) => {
     const parent = process.env.GG_TEST_INSTALLER_PRIVACY_ROOT ?? join(repo, '.tmp');
     await mkdir(parent, { recursive: true });
     const base = await mkdtemp(join(parent, 'installer-privacy-'));
@@ -59,8 +59,18 @@ test(
       if ($factory.Count -ne 1) { throw 'Installer factory changed' }
       . ([scriptblock]::Create($factory[0].Extent.Text))
       Initialize-InstallerPaths
-      [void][GraphGoblin.Installation.Paths]::CreatePrivateStage($env:GG_PRIVACY_STAGE)`;
-    await execute(
+      [void][GraphGoblin.Installation.Paths]::CreatePrivateStage($env:GG_PRIVACY_STAGE)
+      $exe = [GraphGoblin.Installation.Paths]::CreatePrivateFile((Join-Path $env:GG_PRIVACY_STAGE 'GraphGoblin.exe'))
+      $config = [GraphGoblin.Installation.Paths]::CreatePrivateFile((Join-Path $env:GG_PRIVACY_STAGE 'GraphGoblin.exe.json'))
+      [IO.File]::WriteAllText($config.Path, '{}')
+      if ([GraphGoblin.Installation.Paths]::Read($config.Path).Id -cne $config.Id) { throw 'Config serialization replaced its prepared output' }
+      $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+      foreach ($path in @($env:GG_PRIVACY_STAGE, $exe.Path, $config.Path)) {
+        $security = if ([IO.Directory]::Exists($path)) { [IO.Directory]::GetAccessControl($path) } else { [IO.File]::GetAccessControl($path) }
+        if ($security.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $sid) { throw 'Installer factory selected a default group owner' }
+      }
+      $exe.Id`;
+    const stageFactoryResult = await execute(
       join(process.env.WINDIR, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
       [
         '-NoLogo',
@@ -93,6 +103,7 @@ test(
       ],
       options,
     );
+    const preparedExeIdentity = stageFactoryResult.stdout.trim();
     const checks = join(stage, 'PrivacyChecks.exe');
     await execute(
       compiler,
@@ -108,9 +119,19 @@ test(
       ],
       options,
     );
+    assert.equal(
+      (await execute(checks, ['--identity', launcher], options)).stdout.trim(),
+      preparedExeIdentity,
+      'The compiler must retain the exact explicitly owned output file.',
+    );
     const result = await execute(checks, [work], options);
     assert.equal(result.stderr, '');
     assert.match(result.stdout, /^Native installer privacy checks passed:/);
+    const ownerCategory = result.stdout
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('Native default owner category: '));
+    assert.ok(ownerCategory, 'Native ownership classification must be recorded.');
+    t.diagnostic(ownerCategory);
     for (const phase of ['copied', 'original-moved']) {
       const interrupted = join(base, `interrupted-${phase}`);
       await assert.rejects(execute(checks, ['--interrupt', interrupted, phase], options), {

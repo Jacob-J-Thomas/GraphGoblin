@@ -120,20 +120,46 @@ namespace GraphGoblin.Installation
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool CreateDirectory(string path, ref SecurityAttributes security);
 
-        public static PathIdentity CreatePrivateStage(string path)
+        static SecurityAttributes CreationSecurity(bool directory, out IntPtr descriptor)
         {
-            var security = new DirectorySecurity();
+            FileSystemSecurity security = directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
+            // Choose the current user only while creating a new object. An elevated token can
+            // otherwise default its new objects to a group owner. Existing owners never change.
+            security.SetOwner(WindowsIdentity.GetCurrent().User);
             security.SetAccessRuleProtection(true, false);
             foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
                 security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
-                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                    directory ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None,
+                    PropagationFlags.None, AccessControlType.Allow));
             byte[] bytes = security.GetSecurityDescriptorBinaryForm();
-            IntPtr descriptor = Marshal.AllocHGlobal(bytes.Length);
+            descriptor = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, descriptor, bytes.Length);
+            return new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor = descriptor };
+        }
+
+        public static PathIdentity CreatePrivateStage(string path)
+        {
+            IntPtr descriptor;
+            var attributes = CreationSecurity(true, out descriptor);
             try
             {
-                Marshal.Copy(bytes, 0, descriptor, bytes.Length);
-                var attributes = new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor = descriptor };
                 if (!CreateDirectory(path, ref attributes)) throw new Win32Exception();
+                return Read(path);
+            }
+            finally { Marshal.FreeHGlobal(descriptor); }
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string path, uint access, uint share, ref SecurityAttributes security, uint disposition, uint flags, IntPtr template);
+
+        public static PathIdentity CreatePrivateFile(string path)
+        {
+            IntPtr descriptor;
+            var attributes = CreationSecurity(false, out descriptor);
+            try
+            {
+                using (var handle = CreateFile(path, 0x40000000, 1, ref attributes, 1, 0, IntPtr.Zero))
+                    if (handle.IsInvalid) throw new Win32Exception();
                 return Read(path);
             }
             finally { Marshal.FreeHGlobal(descriptor); }
@@ -424,6 +450,10 @@ try {
     $stage = New-InstallerStage $destinations[0].Anchor
     $stagedExe = Join-Path $stage 'GraphGoblin.exe'
     $stagedConfig = "$stagedExe.json"
+    # The compiler and JSON writer must write these exact current-user-owned files, rather than
+    # inherit an elevated process's default group owner. Creation never replaces an existing file.
+    $stagedExeIdentity = [GraphGoblin.Installation.Paths]::CreatePrivateFile($stagedExe)
+    $stagedConfigIdentity = [GraphGoblin.Installation.Paths]::CreatePrivateFile($stagedConfig)
     try {
         $compile = Invoke-InstallerProcess $compiler @(
             '/nologo', '/target:winexe', '/optimize+', '/platform:x64',
@@ -436,6 +466,10 @@ try {
         Refuse-LauncherInstall "Launcher compilation failed while the .NET Framework C# compiler prepared the launcher's Win32 resources (compiler error $resourceFailure). The installer compiles in a temporary gg-launcher-stage folder inside the install folder, or its nearest existing parent, and that staging path may be too long for this compiler. Choose a shorter writable local folder with -InstallDir, then run the installer again."
     }
     if ($compile.Code -ne 0 -or ![IO.File]::Exists($stagedExe)) { Refuse-LauncherInstall 'Launcher compilation failed.' }
+    $compiledExe = Get-InstallerPath $stagedExe
+    if ($compiledExe.Id -cne $stagedExeIdentity.Id -or $compiledExe.IsLink -or $compiledExe.IsDirectory) {
+        Refuse-LauncherInstall 'Launcher compilation replaced its prepared private output. Check the compiler and run the installer again.'
+    }
 
     $linkHelp = 'PwaShortcut must name an installed Chrome PWA shortcut.'
     $pwa = (Invoke-StagedLauncher @('--inspect-shortcut', $source.Path) $linkHelp) | ConvertFrom-Json
@@ -472,6 +506,7 @@ try {
         Environment = $Environment; StartupTimeoutSeconds = 60; WindowTimeoutSeconds = 30
     }
     [IO.File]::WriteAllText($stagedConfig, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    if ((Get-InstallerPath $stagedConfig).Id -cne $stagedConfigIdentity.Id) { Refuse-LauncherInstall $logRootRefusal }
     # Enrollment (#566): the contained configured runtime observes the cold launch environment
     # once. Its bounded helper work (15 s) and cleanup (2 s) finish within this stage timeout.
     $enrollmentRefusal = 'The staged launcher configuration was refused while enrolling its gateway settings. Check the launcher paths, Node runtime, built checkout, reserved GG_* overrides and the Windows job policy.'
@@ -483,6 +518,7 @@ try {
     if (!$config.Enrollment) { Refuse-LauncherInstall $enrollmentRefusal }
     [IO.File]::WriteAllText($stagedConfig, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
     $validation = Invoke-InstallerProcess $stagedExe @('--validate-install', '--config', $stagedConfig) 15
+    if ((Get-InstallerPath $stagedConfig).Id -cne $stagedConfigIdentity.Id) { Refuse-LauncherInstall $logRootRefusal }
     if ($validation.Code -ne 0 -or $validation.Stderr -or $validation.Stdout) {
         Refuse-LauncherInstall 'The staged launcher configuration was refused. Check the launcher paths, built checkout and reserved GG_* overrides.'
     }

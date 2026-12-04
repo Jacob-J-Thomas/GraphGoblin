@@ -150,6 +150,8 @@ you reinstall; no manual profile-permission change is needed. It changes only th
 entries you own, leaving parent folders and unrelated contents alone. An aliased folder, link,
 hard-linked managed file, foreign owner or unavailable ACL is refused with
 [log-folder guidance](07-troubleshooting.md#windows-launcher).
+New installer objects explicitly belong to your user account at creation even if Windows would
+otherwise choose a default group owner. Existing group-owned folders or files are never taken over.
 An unprivate existing file receives a byte-identical private replacement; its file identity
 changes, while its basic timestamps and ordinary attributes are retained. The original file's
 ACL is never edited, so an alias created during repair keeps its permissions. Already-private

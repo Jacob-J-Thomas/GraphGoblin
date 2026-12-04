@@ -16,6 +16,35 @@ public static class InstallerPrivacyChecks
     static extern bool CreateHardLink(string link, string target, IntPtr security);
 
     static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+    static DirectoryInfo OwnedDirectory(string path)
+    {
+        Check(!Directory.Exists(path), "An owned fixture directory must be new.");
+        var security = new DirectorySecurity();
+        security.SetOwner(WindowsIdentity.GetCurrent().User);
+        security.SetAccessRuleProtection(false, false);
+        security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        var created = System.IO.Directory.CreateDirectory(path, security);
+        var inherited = Directory.GetAccessControl(path);
+        inherited.SetAccessRuleProtection(false, true);
+        Directory.SetAccessControl(path, inherited);
+        return created;
+    }
+    static void OwnedWrite(string path, string text)
+    {
+        var security = new FileSecurity();
+        security.SetOwner(WindowsIdentity.GetCurrent().User);
+        security.SetAccessRuleProtection(false, false);
+        security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.FullControl, AccessControlType.Allow));
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileSystemRights.WriteData, FileShare.Read, 4096, FileOptions.None, security))
+        {
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            stream.Write(bytes, 0, bytes.Length);
+        }
+        var inherited = File.GetAccessControl(path);
+        inherited.SetAccessRuleProtection(false, true);
+        File.SetAccessControl(path, inherited);
+    }
     static string Id(string path)
     {
         using (var handle = NativeFiles.Open(path, NativeFiles.ReadAttributes, 7, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint))
@@ -28,6 +57,7 @@ public static class InstallerPrivacyChecks
     static void Private(string path, bool directory)
     {
         var security = directory ? (FileSystemSecurity)Directory.GetAccessControl(path) : File.GetAccessControl(path);
+        Check(security.GetOwner(typeof(SecurityIdentifier)).Value == WindowsIdentity.GetCurrent().User.Value, "A created private entry was not owned by the current user.");
         Check(security.AreAccessRulesProtected, "Inheritance remained enabled: " + path);
         string[] expected = { WindowsIdentity.GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544" };
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
@@ -56,9 +86,9 @@ public static class InstallerPrivacyChecks
             if (args.Length == 2 && args[0] == "--identity") { Console.WriteLine(Id(args[1])); return 0; }
             if (args.Length == 3 && args[0] == "--interrupt")
             {
-                string interrupted = Directory.CreateDirectory(args[1]).FullName;
+                string interrupted = OwnedDirectory(args[1]).FullName;
                 AddExtra(interrupted, true);
-                File.WriteAllText(Path.Combine(interrupted, "gateway.log"), "interrupted synthetic canary");
+                OwnedWrite(Path.Combine(interrupted, "gateway.log"), "interrupted synthetic canary");
                 InstallerLogRoot.Prepare(interrupted, Id(interrupted), phase => { if (phase == args[2]) Environment.Exit(23); });
                 throw new Exception("The interruption checkpoint was not reached.");
             }
@@ -91,15 +121,32 @@ public static class InstallerPrivacyChecks
             Check(Directory.Exists(work) && Directory.GetFileSystemEntries(work).Length == 0, "The fixture must be a new empty directory.");
             for (string ancestor = work; ancestor != null; ancestor = Path.GetDirectoryName(ancestor))
                 Check((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) == 0, "The fixture has a reparse ancestor.");
-            string parent = Directory.CreateDirectory(Path.Combine(work, "synthetic-parent")).FullName;
+            string parent = OwnedDirectory(Path.Combine(work, "synthetic-parent")).FullName;
             AddExtra(parent, true);
-            string root = Directory.CreateDirectory(Path.Combine(parent, "Launcher")).FullName;
-            foreach (string name in Names) File.WriteAllText(Path.Combine(root, name), "synthetic " + name);
+            string tokenOwner = WindowsIdentity.GetCurrent().Owner.Value;
+            if (tokenOwner != WindowsIdentity.GetCurrent().User.Value)
+            {
+                // No token or owner mutation: an elevated runner naturally creates these with
+                // its default group owner. They must remain outside the repair authorization.
+                string groupRoot = Directory.CreateDirectory(Path.Combine(parent, "default-group-owner")).FullName;
+                string groupRootAcl = Acl(groupRoot, true);
+                Check(Directory.GetAccessControl(groupRoot).GetOwner(typeof(SecurityIdentifier)).Value == tokenOwner, "The default group-owner fixture was not created as expected.");
+                Refused(() => InstallerLogRoot.Prepare(groupRoot, Id(groupRoot)));
+                Check(Acl(groupRoot, true) == groupRootAcl, "A group-owned root was changed.");
+                string groupLeafRoot = OwnedDirectory(Path.Combine(parent, "default-group-owned-leaf")).FullName;
+                string groupLeaf = Path.Combine(groupLeafRoot, "gateway.log");
+                File.WriteAllText(groupLeaf, "group-owned synthetic canary");
+                string groupLeafRootAcl = Acl(groupLeafRoot, true), groupLeafAcl = Acl(groupLeaf, false);
+                Refused(() => InstallerLogRoot.Prepare(groupLeafRoot, Id(groupLeafRoot)));
+                Check(Acl(groupLeafRoot, true) == groupLeafRootAcl && Acl(groupLeaf, false) == groupLeafAcl, "A group-owned leaf was changed.");
+            }
+            string root = OwnedDirectory(Path.Combine(parent, "Launcher")).FullName;
+            foreach (string name in Names) OwnedWrite(Path.Combine(root, name), "synthetic " + name);
             string unrelated = Path.Combine(root, "unrelated.txt");
-            File.WriteAllText(unrelated, "unrelated synthetic canary");
-            string nested = Directory.CreateDirectory(Path.Combine(root, "unrelated-directory")).FullName;
+            OwnedWrite(unrelated, "unrelated synthetic canary");
+            string nested = OwnedDirectory(Path.Combine(root, "unrelated-directory")).FullName;
             string nestedFile = Path.Combine(nested, "keep.txt");
-            File.WriteAllText(nestedFile, "nested synthetic canary");
+            OwnedWrite(nestedFile, "nested synthetic canary");
             var originalIds = Names.ToDictionary(name => name, name => Id(Path.Combine(root, name)));
             var originalBytes = Names.ToDictionary(name => name, name => File.ReadAllText(Path.Combine(root, name)));
             var originalWrites = Names.ToDictionary(name => name, name => File.GetLastWriteTimeUtc(Path.Combine(root, name)));
@@ -131,37 +178,37 @@ public static class InstallerPrivacyChecks
             Private(fresh, true);
             InstallerLogRoot.Validate(fresh, freshId);
             string newFile = Path.Combine(fresh, "gateway.log");
-            File.WriteAllText(newFile, "new inherited log");
+            OwnedWrite(newFile, "new inherited log");
             Check(LogRoot.Admit(fresh).Entry("gateway.log") != null, "New logs did not inherit private access.");
 
             foreach (string name in new[] { "gateway.log", "GraphGoblin.exe.json" })
             {
-                string unsafeRoot = Directory.CreateDirectory(Path.Combine(parent, "hardlink-" + name)).FullName;
+                string unsafeRoot = OwnedDirectory(Path.Combine(parent, "hardlink-" + name)).FullName;
                 string target = Path.Combine(work, "target-" + name);
-                File.WriteAllText(target, "hardlink synthetic canary");
+                OwnedWrite(target, "hardlink synthetic canary");
                 Check(CreateHardLink(Path.Combine(unsafeRoot, name), target, IntPtr.Zero), "Hard-link fixture unavailable.");
                 string rootBefore = Acl(unsafeRoot, true), targetBefore = Acl(target, false);
                 Refused(() => InstallerLogRoot.Prepare(unsafeRoot, Id(unsafeRoot)));
                 Check(Acl(unsafeRoot, true) == rootBefore && Acl(target, false) == targetBefore && File.ReadAllText(target) == "hardlink synthetic canary", "Hard-link refusal mutated a target.");
             }
-            string directoryRoot = Directory.CreateDirectory(Path.Combine(parent, "directory-leaf")).FullName;
-            Directory.CreateDirectory(Path.Combine(directoryRoot, "launcher.log"));
+            string directoryRoot = OwnedDirectory(Path.Combine(parent, "directory-leaf")).FullName;
+            OwnedDirectory(Path.Combine(directoryRoot, "launcher.log"));
             string beforeDirectoryRefusal = Acl(directoryRoot, true);
             Refused(() => InstallerLogRoot.Prepare(directoryRoot, Id(directoryRoot)));
             Check(Acl(directoryRoot, true) == beforeDirectoryRefusal, "Unsafe-leaf preflight changed the root ACL.");
             foreach (string name in Names)
             {
-                string heldRoot = Directory.CreateDirectory(Path.Combine(parent, "exclusive-" + name)).FullName;
+                string heldRoot = OwnedDirectory(Path.Combine(parent, "exclusive-" + name)).FullName;
                 string heldPath = Path.Combine(heldRoot, name);
-                File.WriteAllText(heldPath, "exclusive synthetic canary");
+                OwnedWrite(heldPath, "exclusive synthetic canary");
                 string before = Acl(heldRoot, true);
                 using (var held = new FileStream(heldPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                     Refused(() => InstallerLogRoot.Prepare(heldRoot, Id(heldRoot)));
                 Check(Acl(heldRoot, true) == before && File.ReadAllText(heldPath) == "exclusive synthetic canary", "Exclusive refusal changed a source or root ACL.");
             }
-            string lateRoot = Directory.CreateDirectory(Path.Combine(parent, "late-hardlink")).FullName;
+            string lateRoot = OwnedDirectory(Path.Combine(parent, "late-hardlink")).FullName;
             string lateFile = Path.Combine(lateRoot, "gateway.log"), lateAlias = Path.Combine(work, "late-alias.log");
-            File.WriteAllText(lateFile, "late-link synthetic canary");
+            OwnedWrite(lateFile, "late-link synthetic canary");
             string oldAcl = Acl(lateFile, false), oldId = Id(lateFile);
             InstallerLogRoot.Prepare(lateRoot, Id(lateRoot), phase => {
                 if (phase == "copied") Check(CreateHardLink(lateAlias, lateFile, IntPtr.Zero), "Late-link fixture did not create its link.");
@@ -171,9 +218,9 @@ public static class InstallerPrivacyChecks
             Private(lateFile, false);
             Check(LogRoot.Admit(lateRoot).Entry("gateway.log") != null, "Late-link replacement failed click-time admission.");
 
-            string streamRoot = Directory.CreateDirectory(Path.Combine(parent, "named-stream")).FullName;
+            string streamRoot = OwnedDirectory(Path.Combine(parent, "named-stream")).FullName;
             string streamFile = Path.Combine(streamRoot, "gateway.log");
-            File.WriteAllText(streamFile, "default stream canary");
+            OwnedWrite(streamFile, "default stream canary");
             using (var streamHandle = NativeFiles.Open(streamFile + ":synthetic", NativeFiles.GenericWrite, 7, NativeFiles.CreateNew, 0))
             using (var stream = new FileStream(streamHandle, FileAccess.Write)) stream.WriteByte(42);
             string streamRootAcl = Acl(streamRoot, true), streamFileAcl = Acl(streamFile, false);
@@ -181,37 +228,38 @@ public static class InstallerPrivacyChecks
             Check(Acl(streamRoot, true) == streamRootAcl && Acl(streamFile, false) == streamFileAcl && File.ReadAllText(streamFile) == "default stream canary", "Named-stream refusal changed its source.");
             using (var streamHandle = NativeFiles.Open(streamFile + ":synthetic", NativeFiles.GenericRead, 7, NativeFiles.OpenExisting, 0))
             using (var stream = new FileStream(streamHandle, FileAccess.Read)) Check(stream.ReadByte() == 42, "A named stream was lost.");
-            string unusualRoot = Directory.CreateDirectory(Path.Combine(parent, "unusual-attribute")).FullName;
+            string unusualRoot = OwnedDirectory(Path.Combine(parent, "unusual-attribute")).FullName;
             string unusualFile = Path.Combine(unusualRoot, "launcher.log");
-            File.WriteAllText(unusualFile, "readonly synthetic canary");
+            OwnedWrite(unusualFile, "readonly synthetic canary");
             File.SetAttributes(unusualFile, FileAttributes.ReadOnly);
             string unusualAcl = Acl(unusualRoot, true);
             Refused(() => InstallerLogRoot.Prepare(unusualRoot, Id(unusualRoot)));
             Check(Acl(unusualRoot, true) == unusualAcl && File.GetAttributes(unusualFile) == FileAttributes.ReadOnly, "Unusual attributes were not preserved.");
-            string largeRoot = Directory.CreateDirectory(Path.Combine(parent, "copy-byte-limit")).FullName;
+            string largeRoot = OwnedDirectory(Path.Combine(parent, "copy-byte-limit")).FullName;
             string largeFile = Path.Combine(largeRoot, "gateway.log");
-            using (var file = File.Create(largeFile)) file.SetLength(16 * 1024 * 1024 + 1);
+            OwnedWrite(largeFile, "");
+            using (var file = File.OpenWrite(largeFile)) file.SetLength(16 * 1024 * 1024 + 1);
             string largeAcl = Acl(largeRoot, true);
             Refused(() => InstallerLogRoot.Prepare(largeRoot, Id(largeRoot)));
             Check(Acl(largeRoot, true) == largeAcl && new FileInfo(largeFile).Length == 16 * 1024 * 1024 + 1, "A copy-limit refusal changed its source.");
             foreach (string phase in new[] { "copied", "original-moved" })
             {
-                string interrupted = Directory.CreateDirectory(Path.Combine(parent, "rollback-" + phase)).FullName;
+                string interrupted = OwnedDirectory(Path.Combine(parent, "rollback-" + phase)).FullName;
                 string original = Path.Combine(interrupted, "gateway.log");
-                File.WriteAllText(original, "rollback synthetic canary");
+                OwnedWrite(original, "rollback synthetic canary");
                 string originalAcl = Acl(original, false), originalId = Id(original);
                 Refused(() => InstallerLogRoot.Prepare(interrupted, Id(interrupted), at => { if (at == phase) throw new IOException("synthetic interruption"); }));
                 Check(Id(original) == originalId && Acl(original, false) == originalAcl && File.ReadAllText(original) == "rollback synthetic canary" &&
                     Directory.GetFiles(interrupted).Length == 1, "Rollback did not restore the exact original and clean its private copy.");
             }
-            string ambiguous = Directory.CreateDirectory(Path.Combine(parent, "ambiguous-rollback")).FullName;
+            string ambiguous = OwnedDirectory(Path.Combine(parent, "ambiguous-rollback")).FullName;
             string ambiguousFile = Path.Combine(ambiguous, "gateway.log");
-            File.WriteAllText(ambiguousFile, "retained original canary");
+            OwnedWrite(ambiguousFile, "retained original canary");
             string ambiguousId = Id(ambiguousFile), ambiguousAcl = Acl(ambiguousFile, false);
             try
             {
                 InstallerLogRoot.Prepare(ambiguous, Id(ambiguous), at => {
-                    if (at == "original-moved") { File.WriteAllText(ambiguousFile, "unexpected inserted canary"); throw new IOException("synthetic ambiguous interruption"); }
+                    if (at == "original-moved") { OwnedWrite(ambiguousFile, "unexpected inserted canary"); throw new IOException("synthetic ambiguous interruption"); }
                 });
                 throw new Exception("An ambiguous rollback was reported as successful.");
             }
@@ -240,6 +288,7 @@ public static class InstallerPrivacyChecks
                 Check(child.ExitCode == 0 && stdout.Trim() == Id(runningStage) && stderr == "", "The executing staged launcher could not prepare its own files.");
             }
             Console.WriteLine("Native installer privacy checks passed: repair, parity, exact scope, idempotence, creation, identity and unsafe-leaf refusal.");
+            Console.WriteLine("Native default owner category: " + (tokenOwner == WindowsIdentity.GetCurrent().User.Value ? "current-user; group-owner cases require hosted runner" : "group; strict root and leaf refusals passed"));
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
