@@ -34,6 +34,10 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
+  diagnoseCopiedHelper,
+  reportOnHelperFailure,
+} from './windows-launcher-fixture-diagnostic.mjs';
+import {
   CONFIGURATION_REFUSAL as configRefusal,
   FREE_STORE_LINE as freeStoreLine,
   IDENTITY_LINE as identityLine,
@@ -2130,7 +2134,7 @@ test(
     await mkdir(storeTarget);
     await symlink(storeTarget, store, 'junction');
     t.after(() => unlink(store));
-    const config = await enroll(exe, path, {
+    const inputs = {
       Repo: repo,
       Node: process.execPath,
       DataDir: store,
@@ -2138,7 +2142,23 @@ test(
       StartupTimeoutSeconds: 30,
       WindowTimeoutSeconds: 2,
       Environment: { GG_LOG_LEVEL: 'info', ...providerFree },
-    });
+    };
+    const config = await reportOnHelperFailure(
+      () => enroll(exe, path, inputs),
+      (nativeError) =>
+        diagnoseCopiedHelper({
+          execute,
+          sourceRoot: root,
+          fixtureRoot: repo,
+          config: inputs,
+          environment: env,
+          nativeError,
+        }),
+      (diagnostic) =>
+        console.log(
+          JSON.stringify({ evidence: 'stable-launch-enrollment-diagnostic', ...diagnostic }),
+        ),
+    );
     const installed = await readFile(path);
     let running;
     let owner;
