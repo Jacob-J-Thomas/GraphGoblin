@@ -1,6 +1,6 @@
 /** #699: inspect the built application's own styles through the isolated E2E gateway. */
 import { resolve } from 'node:path';
-import type { Locator, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import {
   approvalLoop,
   control,
@@ -119,6 +119,128 @@ async function expectComposer(page: Page, theme: Theme) {
   await expect(message).toHaveValue('A retained magenta draft');
 }
 
+/** Owner Chat on a fresh disposable gateway with its test key. */
+async function openGatewayChat(page: Page, request: APIRequestContext, theme: Theme) {
+  const instance = await control(request, '/apps', { requireApiKey: true });
+  await useTheme(page, theme);
+  await page.addInitScript(
+    (key) => localStorage.setItem('graphgoblin-api-key', key),
+    String(instance['token']),
+  );
+  await page.goto(`${String(instance['url'])}/app/chat`);
+}
+
+/**
+ * Pair this browser as Goblin on a fresh disposable gateway. These checks are text-only, so the
+ * optional microphone setup offer is declined whenever it appears, as chat-copy.spec declines it.
+ * No microphone permission or device is requested.
+ */
+async function pairGoblin(page: Page, request: APIRequestContext, theme: Theme) {
+  const microphone = page.getByRole('dialog', { name: 'Set up your microphone' });
+  await page.addLocatorHandler(microphone, async () => {
+    await microphone.getByRole('button', { name: 'Not now' }).click();
+  });
+  const instance = await control(request, '/apps', {
+    requireApiKey: true,
+    env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
+  });
+  const url = String(instance['url']);
+  const response = await request.post(`${url}/chat/pairings`, {
+    headers: { authorization: `Bearer ${String(instance['token'])}` },
+    data: {},
+  });
+  expect(response.status()).toBe(201);
+  const pairing = await response.json();
+  await useTheme(page, theme);
+  await page.goto(String(pairing.url));
+  await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+  await page.getByLabel('Device name', { exact: true }).fill('Magenta fixture');
+  await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+  await expect(microphone).toBeHidden();
+}
+
+/** Short enough to stay three lines at 320px with 200% root text; ascenders and descenders included. */
+const MULTILINE_DRAFT = 'Ag\njy\nQp';
+
+/** The composer's line spacing: never below its text, and each draft line gets its full height. */
+const composerSpacing = (message: Locator) =>
+  message.evaluate((element) => {
+    if (!(element instanceof HTMLTextAreaElement)) throw new Error('Expected the native composer');
+    const style = getComputedStyle(element);
+    const size = parseFloat(style.fontSize);
+    const line = parseFloat(style.lineHeight);
+    const content =
+      element.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    return {
+      lineCoversText: line >= size,
+      ratio: Math.round((line / size) * 1000) / 1000,
+      everyLineSpaced: content >= element.value.split('\n').length * line - 1,
+      allLinesShown: element.clientHeight >= element.scrollHeight - 1,
+    };
+  });
+const SPACED = { lineCoversText: true, ratio: 1.222, everyLineSpaced: true, allLinesShown: true };
+
+/**
+ * #699/#680 at 320px with the root text enlarged to 200%: the composer's line height scales with
+ * its text so multiline glyphs never overlap, and its controls stay named, in view, large enough
+ * and keyboard-focusable in magenta. The root text and the draft found are restored and checked.
+ */
+async function expectEnlargedComposer(page: Page, theme: Theme) {
+  const root = page.locator('html');
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(message).toBeVisible();
+  const draft = await message.inputValue();
+  await expect(root).toHaveCSS('font-size', '16px');
+  await expect(message).toHaveCSS('font-size', '18px');
+  await expect(message).toHaveCSS('line-height', '22px');
+  await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
+
+  const rootStyle = await root.evaluate((element) => {
+    const previous = element.getAttribute('style');
+    element.style.fontSize = '200%';
+    return previous;
+  });
+  await expect(root).toHaveCSS('font-size', '32px');
+  await message.fill(MULTILINE_DRAFT);
+  await expect(message).toHaveValue(MULTILINE_DRAFT);
+  await expect(message).toHaveCSS('font-size', '36px');
+  await expect(message).toHaveCSS('line-height', '44px');
+  await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
+
+  const frame = message.locator('xpath=..');
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  const target = await send.boundingBox();
+  if (!target) throw new Error('Send must be laid out.');
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await frame.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+    }),
+  ).toBe(true);
+  await keyboardFocus(page, message);
+  await expectFocus(frame, theme);
+  await expect(message).toHaveCSS('outline-style', 'none');
+  await keyboardFocus(page, send);
+  await expectFocus(send, theme);
+  await expect(message).toHaveValue(MULTILINE_DRAFT);
+
+  // Restore the root text and the draft this check found, then confirm the normal composer.
+  await root.evaluate((element, previous) => {
+    if (previous === null) element.removeAttribute('style');
+    else element.setAttribute('style', previous);
+  }, rootStyle);
+  await expect(root).toHaveCSS('font-size', '16px');
+  await message.fill(draft);
+  await expect(message).toHaveValue(draft);
+  await expect(message).toHaveCSS('font-size', '18px');
+  await expect(message).toHaveCSS('line-height', '22px');
+  await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
+}
+
 for (const theme of themes) {
   for (const width of [360, 1440]) {
     test.describe(`${theme}, ${width}px`, () => {
@@ -128,13 +250,7 @@ for (const theme of themes) {
         page,
         request,
       }) => {
-        const instance = await control(request, '/apps', { requireApiKey: true });
-        await useTheme(page, theme);
-        await page.addInitScript(
-          (key) => localStorage.setItem('graphgoblin-api-key', key),
-          String(instance['token']),
-        );
-        await page.goto(`${String(instance['url'])}/app/chat`);
+        await openGatewayChat(page, request, theme);
         await expectHairline(page.locator('header').first());
         await expectComposer(page, theme);
       });
@@ -143,23 +259,7 @@ for (const theme of themes) {
         page,
         request,
       }) => {
-        const instance = await control(request, '/apps', {
-          requireApiKey: true,
-          env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
-        });
-        const url = String(instance['url']);
-        const response = await request.post(`${url}/chat/pairings`, {
-          headers: { authorization: `Bearer ${String(instance['token'])}` },
-          data: {},
-        });
-        expect(response.status()).toBe(201);
-        const pairing = await response.json();
-        await useTheme(page, theme);
-        await page.goto(String(pairing.url));
-        await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
-        await page.getByLabel('Device name', { exact: true }).fill('Magenta fixture');
-        await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
-        await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+        await pairGoblin(page, request, theme);
         const header = page.locator('header').first();
         await expect(header).toHaveCSS('position', 'sticky');
         await expectHairline(header);
@@ -221,6 +321,20 @@ for (const theme of themes) {
       });
     });
   }
+
+  test.describe(`${theme}, 320px at 200% root text`, () => {
+    test.use({ viewport: { width: 320, height: 900 } });
+
+    test('gateway Chat keeps multiline composer text apart', async ({ page, request }) => {
+      await openGatewayChat(page, request, theme);
+      await expectEnlargedComposer(page, theme);
+    });
+
+    test('paired Goblin keeps multiline composer text apart', async ({ page, request }) => {
+      await pairGoblin(page, request, theme);
+      await expectEnlargedComposer(page, theme);
+    });
+  });
 
   test(`editor and timeline share selection in ${theme}`, async ({ page, request }) => {
     await useTheme(page, theme);
