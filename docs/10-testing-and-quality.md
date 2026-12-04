@@ -97,6 +97,16 @@ configuration/store/listener refusal, shared external SQLite ownership, preserve
 detached lifetime and stdout/stderr EOF, normal drain and cold relaunch. Native shell-link readback
 and HWND COM property-store checks execute the read-back relaunch command through the launcher.
 The cross-process HWND case reads/exercises metadata after the stamping process has exited.
+The PowerShell 5.1 installer fixture (#687) starts with an extra principal inherited from its
+disposable parent and four existing bounded logs. It verifies exact private ACLs after installation,
+retained log bytes and root identity through reinstall, then starts the installed launcher and
+checks the gateway. `windows-installer-privacy.acceptance.mjs`, included in the same command,
+also compiles the public native privacy API without building or starting a gateway. Fully isolated
+fixture homes and temp directories contain new/reused roots, inherited permissions, identity
+mismatches, hard-linked configuration/log files and a directory at a managed name. It checks
+click-time admission, all three principals, idempotence, unchanged bytes/identities, and unchanged
+ACLs on the parent and unrelated descendants. The full install-to-launch proof remains the
+hosted Windows acceptance obligation; these bounded API probes alone do not establish it.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock
 processes through stale recovery and retain every successful owner until all contenders report;

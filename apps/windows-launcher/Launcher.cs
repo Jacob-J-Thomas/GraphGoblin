@@ -456,7 +456,7 @@ namespace GraphGoblin.Desktop
             // change a nonexistent console code page; explicitly encode only our pipe writers.
             Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
             Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
-            if (args.Contains("--validate-install") || args.Contains("--stage-shortcut") || args.Contains("--enroll-install"))
+            if (args.Contains("--validate-install") || args.Contains("--stage-shortcut") || args.Contains("--enroll-install") || args.Contains("--prepare-install-log-root") || args.Contains("--validate-install-log-root"))
                 return PrepareInstallation(args);
             string configFile = Application.ExecutablePath + ".json";
             bool gatewayOnly = args.Contains("--ensure-gateway");
@@ -573,6 +573,16 @@ namespace GraphGoblin.Desktop
         {
             try
             {
+                if (args.Length == 3 && args[0] == "--prepare-install-log-root")
+                {
+                    Console.WriteLine(InstallerLogRoot.Prepare(args[1], args[2]));
+                    return 0;
+                }
+                if (args.Length == 3 && args[0] == "--validate-install-log-root")
+                {
+                    InstallerLogRoot.Validate(args[1], args[2]);
+                    return 0;
+                }
                 bool validate = args.Length == 3 && args[0] == "--validate-install" && args[1] == "--config";
                 bool enroll = args.Length == 3 && args[0] == "--enroll-install" && args[1] == "--config";
                 bool stage = args.Length == 4 && args[0] == "--stage-shortcut";
@@ -608,7 +618,12 @@ namespace GraphGoblin.Desktop
             }
             catch (ConfigurationRefusal error) { Console.Error.WriteLine(error.Message); }
             catch (LauncherFailure error) { Console.Error.WriteLine(error.Message); }
-            catch (Exception) { Console.Error.WriteLine("The staged launcher configuration or shortcut could not be prepared."); }
+            catch (Exception)
+            {
+                Console.Error.WriteLine(args.Any(arg => arg == "--prepare-install-log-root" || arg == "--validate-install-log-root")
+                    ? StartupOutcome.DestinationUnavailableFailure(null, 0).Message
+                    : "The staged launcher configuration or shortcut could not be prepared.");
+            }
             return 1;
         }
 
@@ -877,7 +892,7 @@ namespace GraphGoblin.Desktop
             return root;
         }
 
-        static bool Private(FileSystemSecurity security)
+        internal static bool Private(FileSystemSecurity security)
         {
             string user = WindowsIdentity.GetCurrent().User.Value;
             if (security.GetSecurityDescriptorSddlForm(AccessControlSections.Access).Contains("NO_ACCESS_CONTROL")) return false;
@@ -908,6 +923,156 @@ namespace GraphGoblin.Desktop
             if (!identity.SafeRegular || identity.Volume != Volume) throw new IOException("unsafe managed name");
             if (!Private(File.GetAccessControl(path))) throw new IOException("foreign managed name");
             return identity;
+        }
+    }
+
+    /// <summary>
+    /// Installer-only repair of one operator-owned physical directory and six known leaves.
+    /// No ownership changes, recursive ACL operations or alias traversal. Every ACL is read and
+    /// written through the same non-delete-sharing handle whose kind and identity were checked.
+    /// </summary>
+    public static class InstallerLogRoot
+    {
+        const uint MaximumAllowed = 0x02000000, WriteDacl = 0x40000, OwnerAndDacl = 5, ProtectedDacl = 0x80000004;
+        static readonly string[] Names = { "GraphGoblin.exe", "GraphGoblin.exe.json", "gateway.log", "gateway.log.1", "launcher.log", "launcher.log.1" };
+
+        [DllImport("advapi32.dll")]
+        static extern uint GetSecurityInfo(SafeFileHandle handle, int type, uint information, out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);
+        [DllImport("advapi32.dll")]
+        static extern uint GetSecurityDescriptorLength(IntPtr descriptor);
+        [DllImport("advapi32.dll")]
+        static extern uint SetSecurityInfo(SafeFileHandle handle, int type, uint information, IntPtr owner, IntPtr group, byte[] dacl, IntPtr sacl);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr memory);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateDirectory(string path, IntPtr security);
+
+        public static string Identity(NativeFiles.Identity identity)
+        {
+            return identity.Volume.ToString("X8") + ":" + identity.Index.ToString("X16");
+        }
+
+        static string LocalPath(string directory)
+        {
+            if (directory == null || !System.Text.RegularExpressions.Regex.IsMatch(directory, @"^[A-Za-z]:\\"))
+                throw new IOException("unsupported installer log root");
+            string path = System.IO.Path.GetFullPath(directory).TrimEnd('\\');
+            if (!System.Text.RegularExpressions.Regex.IsMatch(path, @"^[A-Za-z]:\\") || path.Length > 1024 || path.IndexOf(':', 2) >= 0)
+                throw new IOException("unsupported installer log root");
+            var drive = new DriveInfo(System.IO.Path.GetPathRoot(path));
+            if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS") throw new IOException("unsupported log volume");
+            return path;
+        }
+
+        static FileSystemSecurity Security(SafeFileHandle handle, bool directory)
+        {
+            IntPtr owner, group, dacl, sacl, descriptor;
+            if (GetSecurityInfo(handle, 1, OwnerAndDacl, out owner, out group, out dacl, out sacl, out descriptor) != 0)
+                throw new IOException("installer security unavailable");
+            try
+            {
+                byte[] bytes = new byte[GetSecurityDescriptorLength(descriptor)];
+                Marshal.Copy(descriptor, bytes, 0, bytes.Length);
+                FileSystemSecurity security = directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
+                security.SetSecurityDescriptorBinaryForm(bytes);
+                return security;
+            }
+            finally { LocalFree(descriptor); }
+        }
+
+        static void CheckOwned(SafeFileHandle handle, string path, bool directory)
+        {
+            var identity = NativeFiles.Describe(handle);
+            bool kind = directory ? (identity.Attributes & 0x450) == 0x10 && identity.Index != 0 : identity.SafeRegular;
+            if (!kind || !string.Equals(NativeFiles.FinalPath(handle), path, StringComparison.OrdinalIgnoreCase) ||
+                Security(handle, directory).GetOwner(typeof(SecurityIdentifier)).Value != WindowsIdentity.GetCurrent().User.Value)
+                throw new IOException("installer target is not an owned physical entry");
+        }
+
+        static void MakePrivate(SafeFileHandle handle, bool directory)
+        {
+            FileSystemSecurity security = directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
+            security.SetAccessRuleProtection(true, false);
+            foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
+                security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                    directory ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None,
+                    PropagationFlags.None, AccessControlType.Allow));
+            var acl = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0).DiscretionaryAcl;
+            byte[] bytes = new byte[acl.BinaryLength];
+            acl.GetBinaryForm(bytes, 0);
+            // MAXIMUM_ALLOWED deliberately suppresses SetSecurityInfo's automatic child ACL
+            // propagation. Only our explicitly opened leaves are changed, even in a reused folder.
+            // https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo
+            if (SetSecurityInfo(handle, 1, ProtectedDacl, IntPtr.Zero, IntPtr.Zero, bytes, IntPtr.Zero) != 0)
+                throw new IOException("installer privacy repair unavailable");
+            var current = Security(handle, directory);
+            if (!current.AreAccessRulesProtected || !LogRoot.Private(current)) throw new IOException("installer privacy verification failed");
+        }
+
+        // Pin every existing ancestor against rename/deletion; refuse any reparse spelling.
+        // Missing parents are created normally, never ACL-repaired. A concurrent creation refuses.
+        static void PinParents(string directory, List<SafeFileHandle> handles)
+        {
+            string parent = System.IO.Path.GetDirectoryName(directory);
+            if (parent == null) return;
+            PinParents(parent, handles);
+            if (NativeFiles.NameAttributes(parent) == null && !CreateDirectory(parent, IntPtr.Zero)) throw new IOException("installer parent changed");
+            var handle = NativeFiles.Open(parent, NativeFiles.ReadAttributes, NativeFiles.ShareRead, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint);
+            handles.Add(handle);
+            if (handle.IsInvalid || (NativeFiles.Describe(handle).Attributes & 0x450) != 0x10 ||
+                !string.Equals(NativeFiles.FinalPath(handle).TrimEnd('\\'), parent.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                throw new IOException("installer parent is not physical");
+        }
+
+        /// <summary>Expected identity is the installer's preflight volume:index, or "absent".</summary>
+        public static string Prepare(string directory, string expectedIdentity)
+        {
+            string path = LocalPath(directory);
+            var handles = new List<SafeFileHandle>();
+            try
+            {
+                PinParents(path, handles);
+                if (expectedIdentity == "absent")
+                {
+                    if (!CreateDirectory(path, IntPtr.Zero)) throw new IOException("installer root changed");
+                }
+                // MAXIMUM_ALLOWED also avoids automatic ACL propagation; no share-delete pins
+                // each target, and no share-write prevents a new hard link during its ACL change.
+                var root = NativeFiles.Open(path, MaximumAllowed, NativeFiles.ShareRead, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint);
+                handles.Add(root);
+                if (root.IsInvalid) throw new IOException("installer root unavailable");
+                CheckOwned(root, path, true);
+                var rootIdentity = NativeFiles.Describe(root);
+                string actual = Identity(rootIdentity);
+                if (expectedIdentity != "absent" && expectedIdentity != actual) throw new IOException("installer root changed");
+                foreach (string name in Names)
+                {
+                    string leaf = System.IO.Path.Combine(path, name);
+                    if (NativeFiles.NameAttributes(leaf) == null) continue;
+                    var handle = NativeFiles.Open(leaf, NativeFiles.ReadControl | NativeFiles.ReadAttributes | WriteDacl, NativeFiles.ShareRead, NativeFiles.OpenExisting, NativeFiles.OpenReparsePoint);
+                    handles.Add(handle);
+                    if (handle.IsInvalid) throw new IOException("installer managed entry unavailable");
+                    CheckOwned(handle, leaf, false);
+                    if (NativeFiles.Describe(handle).Volume != rootIdentity.Volume) throw new IOException("installer entry volume changed");
+                }
+                // Preflight the complete bounded set before the first ACL mutation.
+                MakePrivate(root, true);
+                for (int i = handles.IndexOf(root) + 1; i < handles.Count; i++) MakePrivate(handles[i], false);
+                Validate(path, actual);
+                return actual;
+            }
+            finally { for (int i = handles.Count - 1; i >= 0; i--) handles[i].Dispose(); }
+        }
+
+        /// <summary>Use exactly click-time root/entry admission; never changes permissions.</summary>
+        public static void Validate(string directory, string expectedIdentity)
+        {
+            string path = LocalPath(directory);
+            var root = LogRoot.Admit(path);
+            if (!string.Equals(root.Path, path, StringComparison.OrdinalIgnoreCase) ||
+                Identity(new NativeFiles.Identity { Volume = root.Volume, Index = root.Index }) != expectedIdentity)
+                throw new IOException("installer root changed");
+            foreach (string name in Names) root.Entry(name);
         }
     }
 

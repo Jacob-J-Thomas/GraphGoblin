@@ -97,6 +97,8 @@ const TOOLS = [
 /** Launcher dispatch modes, most specific first; `--ensure-gateway` can accompany other modes. */
 const LAUNCHER_FLAGS = [
   'enroll-install',
+  'prepare-install-log-root',
+  'validate-install-log-root',
   'validate-install',
   'stage-shortcut',
   'read-shortcut-id',

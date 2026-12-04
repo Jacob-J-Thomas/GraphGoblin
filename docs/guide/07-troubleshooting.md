@@ -81,12 +81,17 @@ waiting, and a `gateway log records dropped` record counts them (ADR-0081).
 - **Log folder unsafe or unavailable:** the folder must be a local NTFS folder that only your
   account, SYSTEM and Administrators can access, and `gateway.log`, `gateway.log.1`,
   `launcher.log` and `launcher.log.1` must be ordinary files you own, not links. Tools that add other
-  local accounts to your profile's permissions make it non-private. Restrict the launcher folder,
-  for example from Command Prompt
-  `icacls "%LOCALAPPDATA%\GraphGoblin\Launcher" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"`,
-  then check `icacls` lists no other account, and remove or rename a refused link yourself. Refused
-  files are never changed. When the launcher log itself cannot be written, the dialog or stderr is
-  the only record.
+  local accounts to your profile's permissions can make an older installation non-private. Stop
+  your running gateway deliberately, then rerun `scripts/install-windows-launcher.ps1` with the
+  same settings. The installer removes inherited and extra principals on the verified folder,
+  launcher executable/configuration and four existing logs, granting only your account, SYSTEM
+  and Administrators. It checks the same privacy rule before publishing. It never changes your
+  profile or other parent folders, takes ownership, or repairs unrelated contents recursively.
+  If the installer still refuses, select an ordinary local NTFS folder you own with `-InstallDir`.
+  Inspect and preserve a refused link, hard-linked managed file or foreign-owned entry yourself;
+  the installer never follows it or changes its target. An entry held by another program must be
+  released before retrying. When the launcher log itself cannot be written, the dialog or stderr
+  is the only record.
 - **Application modules could not be loaded:** the build is incomplete or was made for another
   Node runtime. Run `pnpm install` and `pnpm build` with Node 22 in the checkout. The message says
   whether a startup record was written to `gateway.log`.

@@ -383,6 +383,13 @@ try {
     $exe = $destinations[0].Path
     # Preserve the adjacent config rule even if the selected install folder uses a junction.
     if ($destinations[1].Path -ine "$exe.json") { Refuse-LauncherInstall 'Choose adjacent launcher executable and configuration files.' }
+    $logRootRefusal = 'GraphGoblin could not start because its log folder is unsafe or unavailable. Use a local NTFS folder that only your account, SYSTEM and Administrators can access, where gateway.log and gateway.log.1 are ordinary files you own (not links). Refused files were left unchanged.'
+    $installRoot = Get-InstallerPath $InstallDir
+    # Privacy repair never follows a selected folder alias, including an aliased parent.
+    if ($installRoot.IsLink -or $installRoot.Path -ine $InstallDir -or ($installRoot.Id -and !$installRoot.IsDirectory)) {
+        Refuse-LauncherInstall $logRootRefusal
+    }
+    $installRootId = if ($installRoot.Id) { $installRoot.Id } else { 'absent' }
 
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     if (![IO.File]::Exists($compiler)) { Refuse-LauncherInstall '.NET Framework 4.x C# compiler is required.' }
@@ -483,6 +490,17 @@ try {
     }
     if ($currentSource.IsDirectory -or $currentSource.IsLink) { Refuse-LauncherInstall $unsupportedSource }
     if (!(Test-InstallerFile $currentSource $source.Id $sourceDigest)) { Refuse-LauncherInstall $changedSource }
+
+    # The native installer prepares only the exact current-user-owned NTFS directory and its
+    # six managed leaves. Staged executable/config files also need private ACLs before moving;
+    # Windows moves retain their ACLs. No ancestor or unrelated descendant ACL is changed.
+    Invoke-StagedLauncher @('--prepare-install-log-root', $stage, $stages[0].Id) $logRootRefusal | Out-Null
+    $preparedRootId = Invoke-StagedLauncher @('--prepare-install-log-root', $InstallDir, $installRootId) $logRootRefusal
+    Invoke-StagedLauncher @('--validate-install-log-root', $InstallDir, $preparedRootId) $logRootRefusal | Out-Null
+    $currentRoot = Get-InstallerPath $InstallDir
+    if ($currentRoot.IsLink -or $currentRoot.Path -ine $InstallDir -or $currentRoot.Id -cne $preparedRootId) {
+        Refuse-LauncherInstall $logRootRefusal
+    }
 
     $retainStages = $true
     $result = Publish-LauncherArtifacts -Artifacts $artifacts

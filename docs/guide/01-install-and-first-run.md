@@ -142,8 +142,15 @@ restart a stopped/crashed backend.
 The launcher folder also holds the logs: the gateway's private server log `gateway.log` with one
 previous file `gateway.log.1` (4 MiB each), and the launcher's own `launcher.log` and
 `launcher.log.1` (256 KiB each). The folder must be private to your account, SYSTEM and
-Administrators on a local NTFS drive; the default folder under your profile normally is. Logs
-never fill the disk: older records roll off and records are dropped rather than slowing the
+Administrators on a local NTFS drive. The installer makes its new or reused folder private,
+removing inherited and extra account permissions from that folder, the launcher executable and
+configuration, and the four existing log files. It checks the same private-root rule used at
+launch before publishing. This also repairs extra permissions inherited from profile tools when
+you reinstall; no manual profile-permission change is needed. It changes only those verified
+entries you own, leaving parent folders and unrelated contents alone. An aliased folder, link,
+hard-linked managed file, foreign owner or unavailable ACL is refused with
+[log-folder guidance](07-troubleshooting.md#windows-launcher).
+Logs never fill the disk: older records roll off and records are dropped rather than slowing the
 gateway. Run failures keep their full private details there.
 
 Upgrading to this version is a coordinated cutover: shut down the running gateway deliberately,

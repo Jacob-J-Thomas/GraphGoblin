@@ -827,7 +827,7 @@ test(
     const base = await mkdtemp(join(root, '.tmp', 'windows-launcher-installer-'));
     ciEvidence.fixture('installer', base);
     const install = join(base, 'installed space α');
-    await privateDirectory(install);
+    await mkdir(install);
     const store = join(base, 'store');
     await mkdir(store);
     const exe = join(install, 'GraphGoblin.exe');
@@ -872,6 +872,20 @@ test(
         },
       );
     }
+    // Model the extra inherited profile principal from #687 on this disposable parent only.
+    // The installer must repair the existing launcher directory and every bounded log leaf.
+    await runPowerShell(
+      `
+      $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+      $acl = Get-Acl -LiteralPath $request.parent
+      $sid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+      $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+      Set-Acl -LiteralPath $request.parent -AclObject $acl
+      foreach ($name in @('gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1')) {
+        [IO.File]::WriteAllText((Join-Path $request.install $name), "synthetic retained log $name\n")
+      }`,
+      { parent: base, install },
+    );
     const chromeId = (
       await execute(fixture, ['--expected-app-id', String(port)], { windowsHide: true })
     ).stdout.trim();
@@ -980,6 +994,26 @@ test(
       'A normal hashtable install must exercise the stage observer.',
     );
     assert.deepEqual(await readFile(source), sourceBefore);
+    await runPowerShell(
+      `
+      $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+      $expected = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544') | Sort-Object
+      foreach ($path in @($request.install) + @('GraphGoblin.exe', 'GraphGoblin.exe.json', 'gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1' | ForEach-Object { Join-Path $request.install $_ })) {
+        $acl = Get-Acl -LiteralPath $path
+        $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+        if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.IsInherited -or $_.AccessControlType -ne 'Allow' }).Count -ne 0 -or
+            (($rules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) -join ',') -cne ($expected -join ',')) { throw 'Installer did not make its final root and managed files private' }
+      }`,
+      { install },
+    );
+    for (const name of ['gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1'])
+      assert.equal(await readFile(join(install, name), 'utf8'), `synthetic retained log ${name}\n`);
+    // Reinstall must reuse the same root, retain log content and still pass the private rule.
+    const installedRoot = await stat(install, { bigint: true });
+    await invoke({ Environment: safeOverrides });
+    assert.equal((await stat(install, { bigint: true })).ino, installedRoot.ino);
+    for (const name of ['gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1'])
+      assert.equal(await readFile(join(install, name), 'utf8'), `synthetic retained log ${name}\n`);
     const config = JSON.parse(await readFile(exe + '.json', 'utf8'));
     assert.deepEqual(config.Environment, safeOverrides);
     assert.ok(!(await readFile(exe + '.json', 'utf8')).includes(secretCanary));
