@@ -196,11 +196,20 @@ describe('cloud voice admission and pinned execution', () => {
     });
     expect(nextUpload.statusCode).toBe(201);
     const route = voice.route.bind(voice);
-    vi.spyOn(voice, 'route').mockImplementation(async (...args) => {
-      const selected = await route(...args);
-      // Model the owner revoking a credential between selection and the provider dispatch.
-      await t.container.repos.secretsFor('local').delete(cloud.secretName);
-      return selected;
+    const normalize = voice.normalize.bind(voice);
+    const normalization = vi.spyOn(voice, 'normalize').mockImplementationOnce(async (request) => {
+      // Admission also checks readiness. Race the pinned normalizer's route selection specifically,
+      // after that check, so this still exercises credential revocation before provider dispatch.
+      const selection = vi.spyOn(voice, 'route').mockImplementationOnce(async (...args) => {
+        const selected = await route(...args);
+        await t.container.repos.secretsFor('local').delete(cloud.secretName);
+        return selected;
+      });
+      try {
+        return await normalize(request);
+      } finally {
+        selection.mockRestore();
+      }
     });
     const revoked = await send(nextUpload.json().id);
     expect(revoked.statusCode, revoked.body).toBe(202);
@@ -216,6 +225,7 @@ describe('cloud voice admission and pinned execution', () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(t.harness.started).toHaveLength(1);
+    expect(normalization).toHaveBeenCalledOnce();
   });
 
   it('requires explicit permission for automatic cloud routing and fresh qualification after each policy change', async () => {

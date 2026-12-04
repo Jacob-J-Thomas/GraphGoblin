@@ -28,6 +28,12 @@ import { createContainer } from './container.js';
 import { runPreflightCli } from './preflight.js';
 
 const KEY = Buffer.alloc(32, 8).toString('base64');
+const PENDING_MIGRATIONS = [
+  '0027_ollama_discovery',
+  '0028_chat_audio_uploads',
+  '0029_ollama_context_profile',
+  '0030_chat_pending_inputs',
+] as const;
 let dir: string;
 const fixtureWriterPaths = new Map<string, string>();
 
@@ -194,7 +200,7 @@ async function migrationPrefix(): Promise<string> {
     entries: { tag: string }[];
   };
   const last = journal.entries.findIndex((entry) => entry.tag === '0026_chat');
-  expect(journal.entries.length - last - 1).toBe(3);
+  expect(journal.entries.slice(last + 1).map((entry) => entry.tag)).toEqual(PENDING_MIGRATIONS);
   journal.entries = journal.entries.slice(0, last + 1);
   await writeFile(join(folder, 'meta', '_journal.json'), JSON.stringify(journal));
   await Promise.all(
@@ -770,7 +776,11 @@ describe('a current store with pending migrations (#546)', () => {
     const report = await cli(environment);
     expect(report.code, report.out).toBe(test.code);
     expect(report.out).toMatch(
-      line('WARN', 'Database', '3 migration(s) pending; they are applied on the next start'),
+      line(
+        'WARN',
+        'Database',
+        `${PENDING_MIGRATIONS.length} migration(s) pending; they are applied on the next start`,
+      ),
     );
     expect(report.out).toMatch(test.expected);
     expect(report.out).not.toContain('seeded on first start');
@@ -835,7 +845,11 @@ describe('a current store with pending migrations (#546)', () => {
     const report = await cli(environment);
     expect(report.code, report.out).toBe(0);
     expect(report.out).toMatch(
-      line('WARN', 'Database', '3 migration(s) pending; they are applied on the next start'),
+      line(
+        'WARN',
+        'Database',
+        `${PENDING_MIGRATIONS.length} migration(s) pending; they are applied on the next start`,
+      ),
     );
     expect(report.out).toMatch(
       line('WARN', 'Default model', 'gpt-6.1-terra is in the model catalog but disabled'),
