@@ -207,6 +207,10 @@ const inside = (a: Box, b: Box) =>
   a.x + a.width <= b.x + b.width + 0.5 &&
   a.y + a.height <= b.y + b.height + 0.5;
 
+/** A visible notice holding `text`, not the live channel's copy of its words (#626). */
+const shownNotice = (page: Page, text: string | RegExp) =>
+  page.locator('[data-notice]').filter({ hasText: text });
+
 test('an unrelated edit keeps both records of a shared edge id; the draft saves and Publish refuses it (#481)', async ({
   page,
   request,
@@ -242,7 +246,7 @@ test('an unrelated edit keeps both records of a shared edge id; the draft saves 
   );
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Publish failed' })).toContainText(
+  await expect(page.getByRole('group', { name: 'Publish failed' })).toContainText(
     'duplicate edge id "e1"',
   );
   expect(topology((await serverDraft(request, loopId)).definition.edges)).toEqual(
@@ -275,7 +279,8 @@ test('a shared id shows why and how to repair it as soon as its connection is se
   const loopId = await openLoop(page, request, definition);
   const before = await serverDraft(request, loopId);
   const puts = draftPuts(page, loopId);
-  const notice = page.getByRole('status').filter({ hasText: 'Connection refused:' });
+  // The connection report as shown (#626); the live channel repeats its words outside it.
+  const notice = page.locator('[data-notice]').getByText('Connection refused:');
   const notes = page.locator('.gg-route-note');
   const connection = page.locator('.react-flow__edge[data-id="e1"]').first();
   const note = connection.locator('.gg-route-note');
@@ -465,7 +470,7 @@ test('correcting the id with the API draft save, as the note offers, repairs a s
     topology(definition.edges).map((item) => item.ui),
   );
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/Published version 1\./)).toBeVisible();
+  await expect(shownNotice(page, /Published version 1\./)).toBeVisible();
 });
 
 test('removing the Decision route repairs a shared id: its review names only its own connection, and the route drawn again publishes (#481)', async ({
@@ -522,7 +527,7 @@ test('removing the Decision route repairs a shared id: its review names only its
     to: { node: 'pick', port: 'in' },
   });
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/Published version 1\./)).toBeVisible();
+  await expect(shownNotice(page, /Published version 1\./)).toBeVisible();
 });
 
 /**

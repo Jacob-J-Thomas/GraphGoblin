@@ -1,16 +1,23 @@
 import { runs, type RunSnapshot } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useApi } from '../../api/context.js';
 import { CredentialChangedError } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
-import { Button, Dialog, HelpText } from '../../components/ui/index.js';
-import { errorMessage } from '../../lib/utils.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  Dialog,
+  Notice,
+  type NoticeOccurrence,
+} from '../../components/ui/index.js';
+import { errorMessage, isOfflineError } from '../../lib/utils.js';
 import { ReplayConsequences } from './ReplayConsequences.js';
 import {
   crossed,
   expiredReviewFocus,
+  NOT_SENT,
   notSentByKey,
   requestedBeforeKey,
   reviewClosedByKey,
@@ -53,7 +60,15 @@ export interface ScriptRetry {
   /** Send `kind` with the consent of `review`, which must be open under the current gate. */
   readonly send: (kind: 'resume' | 'replay', review: ScriptReview) => void;
   /** Clear this visit's settled report as a new review opens; a pending retry keeps it. */
-  readonly reset: () => void;
+  readonly reset: (review: ScriptReview) => void;
+  /** Presentation follows the actual retry/review, even when its controls are withheld. */
+  readonly failureOccurrence: NoticeOccurrence | undefined;
+  readonly noticeOccurrence: NoticeOccurrence | undefined;
+  readonly failureKind: 'warning' | 'error';
+  readonly failureGuidance: string | undefined;
+  readonly noticeGuidance: string | undefined;
+  readonly reviewNotice: { occurrence: NoticeOccurrence; closed: boolean } | undefined;
+  readonly recordClosedReview: (review: ScriptReview) => void;
 }
 
 /**
@@ -75,6 +90,26 @@ export function useScriptRetry({
   const navigate = useNavigate();
   // The retry that settled under a later accepted credential than it was sent under (#562).
   const [requested, setRequested] = useState<Retry>();
+  const [occurrences] = useState(
+    () => new WeakMap<Retry, { failure: NoticeOccurrence; requested: NoticeOccurrence }>(),
+  );
+  // Only the presentation of an expired review survives the controls. The actual dialog still
+  // ends with its section, and the real review remains the immutable consent captured there.
+  const [reviewNotice, setReviewNotice] = useState<{
+    owner: object;
+    review: ScriptReview;
+    occurrence: NoticeOccurrence;
+    closed: boolean;
+  }>();
+  const recordClosedReview = useCallback(
+    (review: ScriptReview) =>
+      setReviewNotice((current) =>
+        current?.owner === owner && current.review === review && !current.closed
+          ? { ...current, closed: true }
+          : current,
+      ),
+    [owner],
+  );
   const action = useMutation({
     mutationFn: ({ kind, review }: Retry) =>
       sendWrite(client, review.gate, (client) => {
@@ -114,23 +149,59 @@ export function useScriptRetry({
           ? errorMessage(action.error)
           : undefined
       : undefined;
+  const notSent = action.error instanceof CredentialChangedError || failure === NOT_SENT;
+  const uncertain = failure !== undefined && isOfflineError(action.error);
+  const notice = own && requested === own && !pending ? requestedBeforeKey(name) : undefined;
   return {
     availability,
     pending,
     failure,
-    notice: own && requested === own && !pending ? requestedBeforeKey(name) : undefined,
+    notice,
+    failureOccurrence: own ? occurrences.get(own)?.failure : undefined,
+    noticeOccurrence: own ? occurrences.get(own)?.requested : undefined,
+    failureKind: notSent || uncertain ? 'warning' : 'error',
+    failureGuidance:
+      failure === undefined
+        ? undefined
+        : action.error instanceof CredentialChangedError
+          ? 'Nothing was sent. Open Recover script again with the current API key to choose ' +
+            name +
+            '.'
+          : failure === NOT_SENT
+            ? 'Nothing was sent. Read the run again before retrying.'
+            : uncertain
+              ? "The script retry's outcome could not be confirmed. Check Runs before trying again."
+              : undefined,
+    noticeGuidance:
+      notice === undefined
+        ? undefined
+        : name +
+          ' was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.',
+    reviewNotice: reviewNotice?.owner === owner ? reviewNotice : undefined,
+    recordClosedReview,
     completed: own && action.isSuccess ? own.review : undefined,
     send: (kind, review) => {
       if (pending || review.gate !== availability || !availability.open()) return;
-      action.mutate({ owner, kind, review });
+      const retry = { owner, kind, review };
+      occurrences.set(retry, {
+        failure: createNoticeOccurrence(),
+        requested: createNoticeOccurrence(),
+      });
+      action.mutate(retry);
     },
-    reset: () => {
+    reset: (review) => {
       // Resetting would detach the view from a retry still unresolved, and hide its outcome.
       if (pending) return;
       action.reset();
       setRequested(undefined);
+      setReviewNotice({ owner, review, occurrence: createNoticeOccurrence(), closed: false });
     },
   };
+}
+
+/** A notice moves only focus it owns; another control keeps deliberate focus. */
+function focusAfterScriptNotice(content: HTMLElement | null, target: HTMLElement | null): void {
+  if (content?.closest('[data-notice]')?.contains(document.activeElement)) target?.focus();
 }
 
 /** Consent is an action: opening or cancelling this dialog never resumes a script. */
@@ -151,14 +222,29 @@ export function ScriptRecovery({
   const expiry = useClosedByKey(availability, open ? review.gate : undefined, retry.pending);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const pageNoticeRef = useRef<HTMLSpanElement>(null);
+  const pageFailureRef = useRef<HTMLSpanElement>(null);
+  const modalFailureRef = useRef<HTMLSpanElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const { recordClosedReview } = retry;
+  useEffect(() => {
+    if (expiry.closed && review) recordClosedReview(review);
+  }, [expiry.closed, review, recordClosedReview]);
   const nodeId = run.failure?.nodeId ?? run.currentNodeId;
-  // A retry that settled under a later API key is reported even once no consent is asked for.
-  if (!run.recovery.scriptConsent || !nodeId)
-    return retry.notice !== undefined ? (
-      <p role="status" className="text-sm">
-        {retry.notice}
-      </p>
-    ) : null;
+  const eligible = Boolean(run.recovery.scriptConsent && nodeId);
+  const reviewClosed = expiry.closed || retry.reviewNotice?.closed;
+  const notice = retry.notice ?? (reviewClosed ? reviewClosedByKey('Recover script') : undefined);
+  const noticeOccurrence =
+    retry.notice !== undefined ? retry.noticeOccurrence : retry.reviewNotice?.occurrence;
+  const guidance =
+    retry.noticeGuidance ??
+    (reviewClosed
+      ? 'The Recover script review closed because the API key changed. Nothing was sent. Open Recover script again with the current key.'
+      : !open
+        ? retry.failureGuidance
+        : undefined);
+  // A requested prior-key retry retains safe guidance even when consent is no longer eligible.
+  if (!eligible && notice === undefined && retry.failureGuidance === undefined) return null;
   const unavailable = availability.blocked !== undefined;
   const replayAction = run.recovery.replay.find((node) => node.nodeId === nodeId)?.action;
   const uncertain =
@@ -174,37 +260,76 @@ export function ScriptRecovery({
       {/* A retry already queued or sent stays the only one until it settles, even after an outage
           expired its review or the section showing it was withheld: reopening would reset it and
           hide its outcome (#416). */}
-      <Button
-        ref={triggerRef}
-        variant="outline"
-        wrap
-        disabled={unavailable || retry.pending}
-        onClick={() => {
-          if (retry.pending || !availability.open()) return;
-          retry.reset();
-          expiry.clear();
-          setReview({
-            gate: availability,
-            runId: run.id,
-            nodeId,
-            observedSeq: run.recovery.observedSeq,
-          });
-        }}
-      >
-        Recover script
-      </Button>
-      {/* Always present, so a polite announcement is heard; it takes no space while empty. */}
-      <p ref={statusRef} role="status" tabIndex={-1} className="text-sm empty:absolute">
-        {retry.notice ?? (expiry.closed ? reviewClosedByKey('Recover script') : undefined)}
-      </p>
-      {/* A write already sent keeps its outcome after an outage expires the review. */}
-      {retry.failure !== undefined && !open ? (
-        <HelpText tone="bad" role="alert">
-          {retry.failure}
-        </HelpText>
+      {eligible ? (
+        <Button
+          ref={triggerRef}
+          variant="outline"
+          wrap
+          disabled={unavailable || retry.pending}
+          onClick={() => {
+            if (retry.pending || !availability.open()) return;
+            if (!nodeId) return;
+            const nextReview = {
+              gate: availability,
+              runId: run.id,
+              nodeId,
+              observedSeq: run.recovery.observedSeq,
+            };
+            retry.reset(nextReview);
+            expiry.clear();
+            setReview(nextReview);
+          }}
+        >
+          Recover script
+        </Button>
       ) : null}
+      {/* Necessary recovery context and the return target outlive optional presentation. */}
+      <p
+        ref={statusRef}
+        data-script-recovery-feedback=""
+        tabIndex={-1}
+        className={guidance ? 'text-sm wrap-anywhere text-muted' : 'sr-only'}
+      >
+        {guidance ?? 'Script recovery feedback'}
+      </p>
+      {notice !== undefined && noticeOccurrence !== undefined ? (
+        <Notice
+          kind="warning"
+          occurrence={noticeOccurrence}
+          aria-label="Script recovery notice"
+          onClose={() =>
+            focusAfterScriptNotice(
+              pageNoticeRef.current,
+              triggerRef.current && !triggerRef.current.disabled
+                ? triggerRef.current
+                : statusRef.current,
+            )
+          }
+        >
+          <span ref={pageNoticeRef}>{notice}</span>
+        </Notice>
+      ) : null}
+      {/* A write already sent keeps its outcome after an outage expires the review. */}
+      {retry.failure !== undefined && retry.failureOccurrence !== undefined && !open ? (
+        <Notice
+          kind={retry.failureKind}
+          occurrence={retry.failureOccurrence}
+          aria-label="Script recovery failure"
+          onClose={() =>
+            focusAfterScriptNotice(
+              pageFailureRef.current,
+              triggerRef.current && !triggerRef.current.disabled
+                ? triggerRef.current
+                : statusRef.current,
+            )
+          }
+        >
+          <span ref={pageFailureRef}>{retry.failure}</span>
+        </Notice>
+      ) : null}
+      {/* The real review is a sibling: optional notice suppression can never unmount it. */}
       <Dialog
-        open={open}
+        open={open && eligible}
         returnFocus={() =>
           expiredReviewFocus(expiry.expired, triggerRef.current, statusRef.current)
         }
@@ -239,6 +364,7 @@ export function ScriptRecovery({
               Replay
             </Button>
             <Button
+              ref={cancelRef}
               variant="outline"
               wrap
               onClick={() => setReview(undefined)}
@@ -269,7 +395,19 @@ export function ScriptRecovery({
         replayAction.code !== 'SCRIPT_CONSENT_REQUIRED' ? (
           <p>Replay unavailable: {replayAction.message}</p>
         ) : null}
-        {retry.failure !== undefined ? <HelpText tone="bad">{retry.failure}</HelpText> : null}
+        {retry.failure !== undefined && retry.failureOccurrence !== undefined && open ? (
+          <Notice
+            kind={retry.failureKind}
+            occurrence={retry.failureOccurrence}
+            aria-label="Script recovery failure"
+            onClose={() => focusAfterScriptNotice(modalFailureRef.current, cancelRef.current)}
+          >
+            <span ref={modalFailureRef}>{retry.failure}</span>
+          </Notice>
+        ) : null}
+        {open && retry.failureGuidance ? (
+          <p className="text-sm text-muted">{retry.failureGuidance}</p>
+        ) : null}
       </Dialog>
     </>
   );

@@ -1,11 +1,12 @@
 import { EditorView } from '@codemirror/view';
 import { CURRENT_DEFINITION_FORMAT, type LoopDefinitionInput } from '@graphgoblin/contracts';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getCode, setCode } from '../__fixtures__/codemirror.js';
 import { FakeApi } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
+import { NoticeAnnouncer, type NoticePoliteness } from '../components/ui/notice-announcer.js';
 import { loadLocalDraft } from '../drafts/local-drafts.js';
 import { LOOP_PANEL_STORAGE_KEY } from './LoopPanel.js';
 import { newLoopDefinition } from './model.js';
@@ -261,9 +262,27 @@ async function editNode(id: string, name: string) {
   return dialog;
 }
 
-/** The rename notice holding `title`, inside `scope`. */
+/**
+ * The one rename notice titled `title`, which must lie inside `scope`: the page and the open node
+ * dialog never both show it. It is the standard notice, which its title names.
+ */
 function notice(scope: HTMLElement, title: string): HTMLElement {
-  return within(scope).getByText(title).closest<HTMLElement>('[role="status"]')!;
+  const box = screen.getByText(title).closest<HTMLElement>('[data-notice]');
+  expect(box).toHaveAccessibleName(title);
+  expect(scope).toContainElement(box);
+  return box!;
+}
+
+/**
+ * Mount the one shared announcer notices speak through, as each entry does after the app
+ * (`renderApp` mounts none), and read what it holds that includes `words`.
+ */
+function listen(): (words: string, politeness?: NoticePoliteness) => string[] {
+  render(<NoticeAnnouncer />);
+  return (words, politeness = 'polite') =>
+    [...document.querySelectorAll(`[data-notice-announcer] [aria-live="${politeness}"] > p`)]
+      .map((said) => said.textContent)
+      .filter((text) => text.includes(words));
 }
 
 describe('renaming a node in the editor (#273)', () => {
@@ -277,6 +296,9 @@ describe('renaming a node in the editor (#273)', () => {
     await user.clear(id);
     await user.type(id, 'begin{Enter}');
     const inDialog = notice(dialog, 'Renamed start to begin');
+    // A place left to review makes it a warning, which stays until its × closes it.
+    expect(inDialog).toHaveAttribute('data-notice', 'warning');
+    expect(within(inDialog).getByRole('button', { name: 'Dismiss notice' })).toBeVisible();
     expect(inDialog).toHaveTextContent(
       'Updated 1 connection. Plain text, JSON values and scripts are not changed.',
     );
@@ -327,14 +349,21 @@ describe('renaming a node in the editor (#273)', () => {
       ),
     );
 
-    // Dismiss returns focus to the id field.
+    // Dismiss returns focus to the id field and only removes the notice: the rename, its step and
+    // the draft stay as they were, and no other words take its place.
+    const kept = { definition: store().definition, past: labels() };
     await user.click(within(inDialog).getByRole('button', { name: 'Dismiss notice' }));
     expect(within(dialog).queryByText('Renamed done to finish')).toBeNull();
     expect(within(dialog).getByLabelText('Node id')).toHaveFocus();
+    expect(store().renameReport).toBeUndefined();
+    expect(store().definition).toEqual(kept.definition);
+    expect(labels()).toEqual(kept.past);
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
   });
 
   it('repairs readers on Enter and lists what to review, which opens the field', async () => {
     const user = userEvent.setup();
+    const spoken = listen();
     await openEditor();
     const dialog = await editNode('work', 'Edit inference work');
     const id = within(dialog).getByLabelText('Node id');
@@ -360,6 +389,15 @@ describe('renaming a node in the editor (#273)', () => {
     const row = within(inDialog).getByRole('button', { name: /node done config\.returns/ });
     expect(row).toHaveTextContent('Warning');
     expect(row).toHaveTextContent('NODE_REFERENCE_UNCERTAIN');
+    // The one announcer says it once, politely: the page behind the dialog holds no second copy.
+    await waitFor(() =>
+      expect(spoken('Renamed work to draft')).toEqual([
+        expect.stringMatching(
+          /^Renamed work to draft\. Updated 3 references in expressions, templates and mutation paths, and 2 connections\./,
+        ),
+      ]),
+    );
+    expect(spoken('Renamed work to draft', 'assertive')).toEqual([]);
 
     // Choosing the row opens the exit at its Returns field; the notice stays for the next one.
     await user.click(row);
@@ -370,15 +408,29 @@ describe('renaming a node in the editor (#273)', () => {
         'returns',
       ),
     );
-    expect(within(exit).getByText('Renamed work to draft')).toBeVisible();
+    expect(notice(exit, 'Renamed work to draft')).toBeVisible();
+    expect(spoken('Renamed work to draft')).toHaveLength(1);
 
     // Above the canvas it remains after the dialog closes, and Dismiss ends it.
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const onPage = notice(document.body, 'Renamed work to draft');
+    expect(onPage).toHaveAttribute('data-notice', 'warning');
+    expect(spoken('Renamed work to draft')).toHaveLength(1);
+    const kept = { definition: store().definition, past: labels(), future: store().future };
     await user.click(within(onPage).getByRole('button', { name: 'Dismiss notice' }));
     expect(screen.queryByText('Renamed work to draft')).toBeNull();
     expect(store().renameReport).toBeUndefined();
+    // Closing only removes it: the rename stays applied and undoable, nothing is shown or said in
+    // its place, and focus goes where the editor puts it, never to the page body.
+    expect(store().definition).toEqual(kept.definition);
+    expect(labels()).toEqual(kept.past);
+    expect(store().future).toEqual(kept.future);
+    expect(screen.getByRole('button', { name: 'Undo rename work to draft' })).toBeEnabled();
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
+    expect(spoken('Renamed work to draft')).toEqual([]);
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(/dismissed/i);
+    expect(document.body).not.toHaveFocus();
   });
 
   it('applies an id typed when the dialog closes and reports it above the canvas', async () => {
@@ -405,6 +457,7 @@ describe('renaming a node in the editor (#273)', () => {
 
   it('says nothing more than before for a rename that only moves connections', async () => {
     const user = userEvent.setup();
+    const spoken = listen();
     // A computed key could name any node, so every rename lists it; this loop has none.
     const definition = referencing();
     definition.nodes = definition.nodes.map((n) =>
@@ -418,11 +471,15 @@ describe('renaming a node in the editor (#273)', () => {
     expect(store().definition!.edges[0]!.from.node).toBe('begin');
     expect(store().renameReport).toMatchObject({ references: 0, connections: 1, warnings: [] });
     expect(screen.queryByText(/Renamed start to begin/)).toBeNull();
+    // No notice shows it and no live region says it, the one announcer included.
+    const shownOrSaid = '[data-notice], [role="status"], [role="alert"], [aria-live]';
     expect(
-      [...document.querySelectorAll('[role="status"]')].filter((el) =>
+      [...document.querySelectorAll(shownOrSaid)].filter((el) =>
         el.textContent.includes('Renamed'),
       ),
     ).toEqual([]);
+    expect(spoken('Renamed')).toEqual([]);
+    expect(spoken('Renamed', 'assertive')).toEqual([]);
   });
 
   it('takes the repaired source into the open form in place and keeps focus where the user went', async () => {
@@ -480,6 +537,19 @@ describe('renaming a node in the editor (#273)', () => {
         .getAllByLabelText('Variables value 1')
         .find((el) => el.classList.contains('cm-content')),
     ).toBe(variablesValue);
+    expect(store().fieldErrors['variables']).toBe(variables);
+
+    // Closing the rename's notice above the canvas changes nothing else: the draft, its steps and
+    // the unfinished text stay as they are.
+    const renamed = store().definition;
+    const steps = labels();
+    const onPage = notice(document.body, 'Renamed work to draft');
+    await user.click(within(onPage).getByRole('button', { name: 'Dismiss notice' }));
+    expect(onPage).not.toBeInTheDocument();
+    expect(store().renameReport).toBeUndefined();
+    expect(store().definition).toEqual(renamed);
+    expect(labels()).toEqual(steps);
+    expect(getCode('Variables value 1')).toBe('[1, ');
     expect(store().fieldErrors['variables']).toBe(variables);
 
     // Another settings field's edit keeps the repaired directory.
@@ -604,7 +674,10 @@ describe('renaming a node in the editor (#273)', () => {
       SAVE_WAIT,
     );
     // The rename's report outlives the name change; it ends only by its own rules.
-    expect(notice(dialog, 'Renamed work to draft')).toBeVisible();
+    const outlived = notice(dialog, 'Renamed work to draft');
+    expect(outlived).toBeVisible();
+    // A place is left to review, so it is a warning, which stays until its × closes it.
+    expect(outlived).toHaveAttribute('data-notice', 'warning');
     await waitFor(async () =>
       expect(await loadLocalDraft(loop.id)).toMatchObject({
         definition: { ...renamed, name: 'nightly triage copy' },

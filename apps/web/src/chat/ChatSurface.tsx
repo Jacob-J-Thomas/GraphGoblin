@@ -12,7 +12,16 @@ import {
 import { Icon } from '../components/icons/index.js';
 import { GoblinMark } from '../components/icons/Logo.js';
 import { PageHeader } from '../components/layout/index.js';
-import { Alert, Button, ConfirmAction, FieldGroup, Label, Select } from '../components/ui/index.js';
+import {
+  Button,
+  ConfirmAction,
+  createNoticeOccurrence,
+  FieldGroup,
+  Label,
+  Notice,
+  Select,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { ChatApiError, type ChatClient } from './client.js';
 import { ChatController, isActiveTurn } from './controller.js';
 import { getChatUpdateLocked, setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
@@ -40,7 +49,106 @@ const duration = (milliseconds: number) =>
   `${Math.floor(milliseconds / 60_000)}:${String(Math.floor(milliseconds / 1000) % 60).padStart(2, '0')}`;
 const nearBottom = () =>
   document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 120;
+
+interface ChatNoticeEpisode {
+  getSnapshot(this: void): NoticeOccurrence | undefined;
+  subscribe(this: void, listener: () => void): () => void;
+  run<T>(operation: () => Promise<T>, confirmationOwnsResult?: boolean): Promise<T>;
+}
+
+/**
+ * Presentation ownership beside a frozen domain store. Only a proven recovery ends an episode;
+ * checking/loading, new snapshot objects and changed words do not. An explicit operation owns a
+ * fresh result, including a repeated failure with the same words. No content is an identity.
+ * Background same-text failures without a recovery edge remain one episode: these stores expose
+ * no error-event identity, so the surface cannot safely infer another one.
+ */
+function createChatNoticeEpisode<State>(
+  read: () => State,
+  subscribe: (listener: () => void) => () => void,
+  present: (state: State) => boolean,
+  recovered: (state: State) => boolean,
+  identity?: (state: State) => string | undefined,
+): ChatNoticeEpisode {
+  let occurrence: NoticeOccurrence | undefined;
+  let ownerIdentity = identity?.(read());
+  let running = false;
+  let confirmationOwnsResult = false;
+  const listeners = new Set<() => void>();
+  const publish = () => listeners.forEach((listener) => listener());
+  const sync = () => {
+    if (running) return;
+    const state = read();
+    const nextIdentity = identity?.(state);
+    if (nextIdentity !== ownerIdentity || recovered(state)) {
+      occurrence = undefined;
+      confirmationOwnsResult = false;
+    }
+    ownerIdentity = nextIdentity;
+    if (present(state) && !confirmationOwnsResult) occurrence ??= createNoticeOccurrence();
+  };
+  sync();
+  return {
+    getSnapshot: () => (running ? undefined : occurrence),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      const stop = subscribe(() => {
+        sync();
+        publish();
+      });
+      sync();
+      return () => {
+        listeners.delete(listener);
+        stop();
+      };
+    },
+    run: async (operation, ownedByConfirmation = false) => {
+      // A coalesced check is still the in-flight attempt, not another result.
+      if (running) return operation();
+      running = true;
+      publish();
+      try {
+        return await operation();
+      } finally {
+        running = false;
+        occurrence = undefined;
+        confirmationOwnsResult = ownedByConfirmation;
+        sync();
+        publish();
+      }
+    },
+  };
+}
+
 const caption = (input: ChatSendInput) => (input.kind === 'text' ? input.text : input.caption);
+/** How the preset normalizer joins a typed caption to its transcript. */
+const CAPTION_SEPARATOR = '\n\n';
+/** The documented code for missing or invalid normalizer output (09, Audio). */
+const TRANSCRIPTION_FAILED = 'CHAT_AUDIO_NORMALIZATION_INVALID';
+const BUBBLE_TEXT = 'text-[15px] leading-normal whitespace-pre-wrap wrap-anywhere';
+const VOICE_STATUS = 'text-sm text-muted';
+/**
+ * The recorded transcript a voice bubble shows after its caption (#679), exactly as captured. A
+ * transcript equal to the caption, or starting with the preset's composition of it, already holds
+ * that caption: only the rest is shown, and a blank rest adds nothing.
+ */
+function spokenText(typed: string | undefined, transcript: string | undefined) {
+  if (transcript === undefined || typed === undefined) return transcript;
+  if (transcript === typed) return undefined;
+  const composed = `${typed}${CAPTION_SEPARATOR}`;
+  if (!transcript.startsWith(composed)) return transcript;
+  const rest = transcript.slice(composed.length);
+  return rest.trim() ? rest : undefined;
+}
+/**
+ * One short state for a voice bubble without a transcript, from contract fields only (#679). An
+ * admitted, active turn has none yet; the documented normalizer code is a transcription failure;
+ * any other outcome, a successful custom loop included, has none, never endless progress.
+ */
+function voiceStatus(turn: ChatTurn, retired: boolean): string {
+  if (turn.error?.code === TRANSCRIPTION_FAILED) return 'Transcription failed.';
+  return isActiveTurn(turn) && !retired ? 'No transcript yet.' : 'No transcript available.';
+}
 const terminalNotice = (turn: ChatTurn): string => {
   if (turn.error) return `The chat loop failed: ${turn.error.message}`;
   if (turn.runStatus === 'cancelled')
@@ -49,36 +157,37 @@ const terminalNotice = (turn: ChatTurn): string => {
   return 'The chat loop finished without a usable reply.';
 };
 function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retired: boolean }) {
+  const input = turn.input;
+  const typed = caption(input);
+  const spoken =
+    input.kind === 'audio' ? spokenText(input.caption, turn.inputTranscript) : undefined;
   return (
     <li className="grid gap-5">
       <article className="ml-auto max-w-[min(85%,35rem)] rounded-xl rounded-br-sm border border-default bg-surface-raised px-3.5 py-2.5">
-        <p className="text-[15px] leading-normal whitespace-pre-wrap wrap-anywhere">
-          <span className="sr-only">You: </span>
-          {caption(turn.input) ?? 'Voice message'}
-        </p>
-        {turn.input.kind === 'audio' ? (
-          <>
-            {turn.input.caption ? <p className="mt-1 text-xs text-subtle">Voice message</p> : null}
-            {turn.inputTranscript ? (
-              <details className="mt-2 text-sm">
-                <summary>Transcript</summary>
-                <p className="mt-2 whitespace-pre-wrap">
-                  {turn.input.kind === 'audio' &&
-                  turn.input.caption &&
-                  turn.inputTranscript.startsWith(`${turn.input.caption}\n\n`)
-                    ? turn.inputTranscript.slice(turn.input.caption.length + 2)
-                    : turn.inputTranscript}
-                </p>
-                {turn.voice?.route ? (
-                  <p className="mt-2 font-mono text-xs text-subtle">
-                    {turn.voice.route === 'local'
-                      ? 'Transcribed on this gateway'
-                      : `Transcribed by ${turn.voice.cloudProvider ?? 'the configured cloud provider'}`}
-                  </p>
-                ) : null}
-              </details>
-            ) : null}
-          </>
+        {typed === undefined ? null : (
+          <p className={BUBBLE_TEXT}>
+            <span className="sr-only">You: </span>
+            {typed}
+          </p>
+        )}
+        {spoken === undefined ? null : (
+          <p className={typed === undefined ? BUBBLE_TEXT : `mt-2 ${BUBBLE_TEXT}`}>
+            {typed === undefined ? <span className="sr-only">You: </span> : null}
+            {spoken}
+          </p>
+        )}
+        {input.kind === 'text' ? null : turn.inputTranscript === undefined ? (
+          // Conversation context, not progress or an optional notice: never announced or closed.
+          <p className={typed === undefined ? VOICE_STATUS : `mt-1 ${VOICE_STATUS}`}>
+            <span className="sr-only">Your recording: </span>
+            {voiceStatus(turn, retired)}
+          </p>
+        ) : turn.voice?.route ? (
+          <p className="mt-2 font-mono text-xs text-subtle">
+            {turn.voice.route === 'local'
+              ? 'Transcribed on this gateway'
+              : `Transcribed by ${turn.voice.cloudProvider ?? 'the configured cloud provider'}`}
+          </p>
         ) : null}
         <p className="mt-1 text-right font-mono text-xs text-subtle">
           <time dateTime={turn.createdAt}>{time(turn.createdAt)}</time>
@@ -211,12 +320,54 @@ export function ChatSurface({
     [controller],
   );
   const state = useSyncExternalStore(subscribe, controller.getSnapshot);
+  const chatErrors = useMemo(
+    () =>
+      createChatNoticeEpisode(
+        controller.getSnapshot,
+        controller.subscribe,
+        (current) => Boolean(current.error),
+        (current) =>
+          !current.error &&
+          !current.loading &&
+          !current.checking &&
+          !current.sending &&
+          !current.pending &&
+          !current.retryBlocked,
+      ),
+    [controller],
+  );
+  const chatErrorOccurrence = useSyncExternalStore(chatErrors.subscribe, chatErrors.getSnapshot);
+  const refreshChat = () => {
+    const current = controller.getSnapshot();
+    return current.online && !current.authenticationFailed
+      ? chatErrors.run(() => controller.refresh())
+      : controller.refresh();
+  };
   const recorder = useMemo(() => {
     const key = `${storageKey}/${state.conversationId ?? 'new'}`;
     if (state.conversationId && state.sending) moveConversationRecorder(`${storageKey}/new`, key);
     return getConversationRecorder(key, state.session?.limits.maxAudioBytes ?? 10 * 1024 * 1024);
   }, [storageKey, state.conversationId, state.sending, state.session?.limits.maxAudioBytes]);
   const recording = useSyncExternalStore(recorder.subscribe, recorder.getSnapshot);
+  // Recorder identity is the actual per-conversation domain owner, not a snapshot or audio blob.
+  const [recorderEpisodes] = useState(() => new WeakMap<typeof recorder, ChatNoticeEpisode>());
+  const recordingErrors = useMemo(() => {
+    let episode = recorderEpisodes.get(recorder);
+    if (!episode) {
+      episode = createChatNoticeEpisode(
+        recorder.getSnapshot,
+        recorder.subscribe,
+        (current) => Boolean(current.error),
+        (current) => !current.error && !['requesting', 'finalizing'].includes(current.status),
+      );
+      recorderEpisodes.set(recorder, episode);
+    }
+    return episode;
+  }, [recorder, recorderEpisodes]);
+  const recordingErrorOccurrence = useSyncExternalStore(
+    recordingErrors.subscribe,
+    recordingErrors.getSnapshot,
+  );
   const uploadController = useMemo(
     () => new AudioDraftUpload(client, `${storageKey}.voice-upload`),
     [client, storageKey],
@@ -225,11 +376,37 @@ export function ChatSurface({
     uploadController.subscribe,
     uploadController.getSnapshot,
   );
+  const uploadErrors = useMemo(() => {
+    let uploadId: string | undefined;
+    let outcome: string | undefined;
+    return createChatNoticeEpisode(
+      uploadController.getSnapshot,
+      uploadController.subscribe,
+      (current) => Boolean(current.error && current.error !== 'Checking what happened…'),
+      (current) => current.phase === 'idle' || current.phase === 'ready',
+      (current) => {
+        if (uploadId !== current.saved?.uploadId) outcome = undefined;
+        uploadId = current.saved?.uploadId;
+        // Checking temporarily clears error prose; only an observed outcome changes identity.
+        if (current.error && current.error !== 'Checking what happened…') outcome = current.phase;
+        return `${uploadId ?? 'none'}/${outcome ?? 'pending'}`;
+      },
+    );
+  }, [uploadController]);
+  const uploadErrorOccurrence = useSyncExternalStore(
+    uploadErrors.subscribe,
+    uploadErrors.getSnapshot,
+  );
   useEffect(() => {
     if (uploadController.getSnapshot().saved)
       void uploadController.check(recorder.getSnapshot().segments.length > 0);
   }, [uploadController, recorder]);
-  const [audioError, setAudioError] = useState<string>();
+  const [audioError, setAudioError] = useState<{
+    message: string;
+    occurrence: NoticeOccurrence;
+  }>();
+  const showAudioError = (message: string, occurrence = createNoticeOccurrence()) =>
+    setAudioError({ message, occurrence });
   const [uploading, setUploading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [newReply, setNewReply] = useState(false);
@@ -259,8 +436,8 @@ export function ChatSurface({
     return controller.stop;
   }, [controller]);
   useEffect(() => {
-    if (sessionRefreshKey !== undefined) void controller.refresh();
-  }, [controller, sessionRefreshKey]);
+    if (sessionRefreshKey !== undefined) void chatErrors.run(() => controller.refresh());
+  }, [controller, sessionRefreshKey, chatErrors]);
   useEffect(
     () => () => {
       void recorder.stop().catch(() => undefined);
@@ -368,7 +545,7 @@ export function ChatSurface({
     const current = controller.getSnapshot();
     if (current.pending || current.sending || current.retryBlocked) return;
     resetConversationAnnouncement();
-    void controller.selectConversation(conversationId);
+    void chatErrors.run(() => controller.selectConversation(conversationId));
   };
   const captureBusy = ['requesting', 'recording', 'finalizing'].includes(recording.status);
   const uploadUncertain = ['checking', 'uncertain'].includes(uploadState.phase);
@@ -418,7 +595,7 @@ export function ChatSurface({
   const send = async () => {
     if (!canSend || busyRef.current) return;
     if (getChatUpdateLocked()) {
-      setAudioError('The app is updating. Try sending again in a moment.');
+      showAudioError('The app is updating. Try sending again in a moment.');
       return;
     }
     setPreparing(true);
@@ -427,32 +604,38 @@ export function ChatSurface({
     forceFollowRef.current = true;
     followingRef.current = true;
     setAudioError(undefined);
+    let finalizingRecording = false;
     try {
       if (hasVoice) {
         let upload = uploadState.saved?.audio;
         if (!upload) {
-          const frozen = await recorder.freeze();
+          finalizingRecording = true;
+          const frozen = await recordingErrors.run(() => recorder.freeze());
+          finalizingRecording = false;
           if (!frozen) return;
           setUploading(true);
-          upload = await uploadController.upload(frozen.blob, state.draft);
+          upload = await uploadErrors.run(() => uploadController.upload(frozen.blob, state.draft));
         }
         if (!upload) {
           recorder.thaw();
           return;
         }
         submittedRef.current = { recorder };
-        await controller.send(
-          {
-            kind: 'audio',
-            audioId: upload.id,
-            ...(state.draft.trim() ? { caption: state.draft } : {}),
-          },
-          {
-            ...(uploadController.getSnapshot().saved?.pending
-              ? { prepared: uploadController.getSnapshot().saved!.pending! }
-              : {}),
-            onPrepared: uploadController.prepareRequest,
-          },
+        const uploadedAudioId = upload.id;
+        await chatErrors.run(() =>
+          controller.send(
+            {
+              kind: 'audio',
+              audioId: uploadedAudioId,
+              ...(state.draft.trim() ? { caption: state.draft } : {}),
+            },
+            {
+              ...(uploadController.getSnapshot().saved?.pending
+                ? { prepared: uploadController.getSnapshot().saved!.pending! }
+                : {}),
+              onPrepared: uploadController.prepareRequest,
+            },
+          ),
         );
         const snapshot = controller.getSnapshot();
         const pendingId = snapshot.pending?.request.requestId;
@@ -468,7 +651,7 @@ export function ChatSurface({
           recorder.thaw();
           submittedRef.current = undefined;
         }
-      } else await controller.send({ kind: 'text', text: state.draft });
+      } else await chatErrors.run(() => controller.send({ kind: 'text', text: state.draft }));
       textareaRef.current?.focus();
       revealTail();
     } catch (error) {
@@ -476,10 +659,14 @@ export function ChatSurface({
       if (error instanceof ChatApiError && error.status === 410)
         await controller.unavailable(error);
       recorder.thaw();
-      setAudioError(
+      showAudioError(
         error instanceof Error
           ? error.message
           : 'Couldn’t send this recording. Your draft is kept.',
+        // freeze rethrows a recorder failure: its alternate presentation is the same event.
+        finalizingRecording && recorder.getSnapshot().error
+          ? recordingErrors.getSnapshot()
+          : undefined,
       );
     } finally {
       busyRef.current = false;
@@ -501,12 +688,12 @@ export function ChatSurface({
   const toggleRecording = async () => {
     if (captureBusy) {
       setAudioError(undefined);
-      await recorder.stop();
+      await recordingErrors.run(() => recorder.stop());
       textareaRef.current?.focus();
       return;
     }
     if (getChatUpdateLocked()) {
-      setAudioError('The app is updating. Try recording again in a moment.');
+      showAudioError('The app is updating. Try recording again in a moment.');
       return;
     }
     if (activeTurn || unresolved) return;
@@ -522,7 +709,7 @@ export function ChatSurface({
     setAudioError(undefined);
     invalidateUploadedDraft();
     recorder.thaw();
-    await recorder.start();
+    await recordingErrors.run(() => recorder.start());
     textareaRef.current?.focus();
   };
   useEffect(() => {
@@ -530,10 +717,37 @@ export function ChatSurface({
       return;
     if (audioError || recording.error || uploadState.error) {
       const element = audioProblemRef.current;
-      (element?.querySelector<HTMLElement>('button') ?? element)?.focus();
+      const active = document.activeElement;
+      // An asynchronous result must not take deliberate focus outside the composer (or a modal).
+      if (active && active !== document.body && !composerRef.current?.contains(active)) return;
+      if (active?.closest('dialog[open]')) return;
+      (element?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? element)?.focus();
     }
   }, [audioError, recording.error, recording.errorRecovery, uploadState.error]);
+  const uploadFailure =
+    uploadState.error === 'Checking what happened…' ? undefined : uploadState.error;
+  const audioRecovery =
+    uploadState.phase === 'retired' && recording.segments.length
+      ? 'The expired upload cannot be sent. Confirm Use kept recording before sending it as a new message.'
+      : uploadUncertain
+        ? 'Keep this recording while you check its upload status before deciding what to do next.'
+        : recording.errorRecovery === 'other-draft'
+          ? 'Send or discard a voice draft in another conversation before recording here.'
+          : recording.errorRecovery === 'wait'
+            ? 'Wait for the current recording or voice processing to finish before recording again.'
+            : recording.errorRecovery === 'send-or-remove'
+              ? 'Send the kept recordings, or remove a recording using the voice draft controls.'
+              : recording.errorRecovery === 'unsupported'
+                ? 'Text messages remain available. Voice needs a supported browser and a secure connection.'
+                : 'Your typed message and any kept recordings remain available in the composer.';
   const busyState = recording.status === 'finalizing' ? 'Finalizing recording…' : undefined;
+  const audioNoticeClosed = () => {
+    const active = document.activeElement;
+    if (!active?.closest('[data-notice]') || !composerRef.current?.contains(active)) return;
+    const recovery = audioProblemRef.current;
+    (recovery?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? recovery)?.focus();
+  };
+  const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
     <section
       aria-label={owner ? 'Chat' : 'Goblin chat'}
@@ -654,16 +868,26 @@ export function ChatSurface({
       {state.pending ? (
         <div className="mb-5 grid gap-3">
           <article className="ml-auto max-w-[85%] rounded-xl rounded-br-sm border border-default bg-surface-raised px-3.5 py-2.5">
-            <p className="whitespace-pre-wrap wrap-anywhere">
-              {caption(state.pending.request.input) ?? 'Voice message'}
-            </p>
+            {pendingText === undefined ? null : (
+              <p className="whitespace-pre-wrap wrap-anywhere">{pendingText}</p>
+            )}
+            {state.pending.request.input.kind === 'audio' ? (
+              // Unconfirmed: no proof the gateway received or transcribed the recording.
+              <p className={pendingText === undefined ? VOICE_STATUS : `mt-1 ${VOICE_STATUS}`}>
+                Recording not confirmed yet.
+              </p>
+            ) : null}
           </article>
+          <p className="text-sm text-muted">
+            This message has not been confirmed. Check its status before explicitly retrying the
+            same message.
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
               disabled={state.sending || state.checking || !state.online}
-              onClick={() => void controller.refresh()}
+              onClick={() => void refreshChat()}
             >
               Check status
             </Button>
@@ -674,7 +898,7 @@ export function ChatSurface({
                 disabled={
                   state.sending || !state.online || state.authenticationFailed || state.retryBlocked
                 }
-                onClick={() => void controller.retryPending()}
+                onClick={() => void chatErrors.run(() => controller.retryPending())}
               >
                 Retry same message
               </Button>
@@ -686,8 +910,8 @@ export function ChatSurface({
         <div className="mb-3 text-sm text-muted">
           {uploadState.phase === 'ready' ? (
             <p>Your recording reached the gateway. Press Send to submit this message.</p>
-          ) : uploadState.error && uploadState.error !== 'Checking what happened…' ? (
-            <p>{uploadState.error}</p>
+          ) : uploadUncertain ? (
+            <p>Keep this voice draft while you check what happened to the upload.</p>
           ) : null}
           {uploadUncertain ? (
             <Button
@@ -695,7 +919,9 @@ export function ChatSurface({
               variant="outline"
               disabled={uploadState.phase === 'checking' || !state.online}
               onClick={() =>
-                void uploadController.check(recorder.getSnapshot().segments.length > 0)
+                void uploadErrors.run(() =>
+                  uploadController.check(recorder.getSnapshot().segments.length > 0),
+                )
               }
             >
               Check upload status
@@ -704,24 +930,36 @@ export function ChatSurface({
         </div>
       ) : null}
       {state.recoveryNotice ? (
+        // A retired request's outcome is conversation data, not optional notification prose.
         <p className="mb-5 text-sm">
           <span className="sr-only">Problem: </span>
           {state.recoveryNotice}
         </p>
       ) : null}
       {state.error ? (
-        <Alert title="Chat needs attention">
-          {state.error}
+        <div className="mb-3 grid gap-2">
+          {chatErrorOccurrence ? (
+            <Notice kind="error" title="Chat needs attention" occurrence={chatErrorOccurrence}>
+              {state.error}
+            </Notice>
+          ) : null}
+          {/* Recovery belongs to the operation and remains after its optional notice closes. */}
           {state.pending ? null : state.retryBlocked ? (
-            <Button variant="ghost" size="sm" onClick={() => void controller.refresh()}>
-              Check status
-            </Button>
+            <div className="text-sm">
+              <p>Resolve the previous request before sending another message.</p>
+              <Button variant="ghost" size="sm" onClick={() => void refreshChat()}>
+                Check status
+              </Button>
+            </div>
           ) : (
-            <Button variant="ghost" size="sm" disabled={!canSend} onClick={() => void send()}>
-              Try again
-            </Button>
+            <div className="text-sm">
+              <p>Your draft is kept. You can edit it and try again when Chat is ready.</p>
+              <Button variant="ghost" size="sm" disabled={!canSend} onClick={() => void send()}>
+                Try again
+              </Button>
+            </div>
           )}
-        </Alert>
+        </div>
       ) : null}
       <div ref={endRef} data-chat-tail />
       <form
@@ -781,7 +1019,9 @@ export function ChatSurface({
                 <p>Stops this request if it’s still running. Anything it already did stays done.</p>
               }
               onConfirm={async () => {
-                await controller.cancel(activeTurn.id);
+                // ConfirmAction owns this failure, including after its optional prose closes.
+                // The controller keeps recovery state; do not publish a second copy behind it.
+                await chatErrors.run(() => controller.cancel(activeTurn.id), true);
                 const error = controller.getSnapshot().error;
                 if (error) throw new Error(`Couldn’t cancel: ${error}`);
               }}
@@ -796,7 +1036,7 @@ export function ChatSurface({
           >
             {blocked}
             {!activeTurn && !unresolved && !state.authenticationFailed ? (
-              <Button variant="ghost" size="sm" onClick={() => void controller.refresh()}>
+              <Button variant="ghost" size="sm" onClick={() => void refreshChat()}>
                 Check connection
               </Button>
             ) : null}
@@ -929,7 +1169,7 @@ export function ChatSurface({
             }
             onClick={() =>
               void toggleRecording().catch((error: unknown) =>
-                setAudioError(
+                showAudioError(
                   error instanceof Error ? error.message : 'Recording failed. Your draft is kept.',
                 ),
               )
@@ -1003,50 +1243,83 @@ export function ChatSurface({
             Voice drafts stay in this open app; reloading or closing loses them.
           </p>
         ) : null}
-        {audioError || recording.error || uploadState.error ? (
-          <div
-            ref={audioProblemRef}
-            role="alert"
-            tabIndex={-1}
-            className="mt-2 text-sm text-status-bad-fg"
-          >
-            <p>{audioError ?? recording.error ?? uploadState.error}</p>
-            {uploadState.phase === 'retired' && recording.segments.length ? (
-              <ConfirmAction
-                name="expired upload"
-                accessibleName="Use kept recording"
-                triggerLabel="Use kept recording"
-                disabled={unresolved || state.retryBlocked}
-                consequences={
-                  <p>
-                    This forgets the expired upload and keeps your local recording and caption. Your
-                    next Send is a new message with a new upload. Nothing is submitted now.
-                  </p>
-                }
-                onConfirm={() => {
-                  const current = controller.getSnapshot();
-                  if (current.pending || current.retryBlocked)
-                    throw new Error(
-                      'Check what happened to the previous message before replacing this upload.',
-                    );
-                  recorder.thaw();
-                  invalidateUploadedDraft();
-                  return Promise.resolve();
-                }}
-                returnFocusTo="chat-message"
-              />
-            ) : recording.error && recording.errorRecovery === 'retry' && !serverOnlyVoice ? (
-              <Button size="sm" variant="ghost" onClick={() => void toggleRecording()}>
-                Record again
-              </Button>
-            ) : canSend ? (
-              <Button size="sm" variant="ghost" onClick={() => void send()}>
-                Try again
-              </Button>
+        {audioError || recording.error || uploadFailure ? (
+          <div className="mt-2 grid gap-2">
+            {audioError ? (
+              <Notice
+                kind="error"
+                aria-label="Voice needs attention"
+                occurrence={audioError.occurrence}
+                onClose={audioNoticeClosed}
+              >
+                {audioError.message}
+              </Notice>
+            ) : recording.error && recordingErrorOccurrence ? (
+              <Notice
+                kind="error"
+                aria-label="Voice needs attention"
+                occurrence={recordingErrorOccurrence}
+                onClose={audioNoticeClosed}
+              >
+                {recording.error}
+              </Notice>
             ) : null}
+            {uploadFailure && uploadErrorOccurrence ? (
+              <Notice
+                kind="error"
+                aria-label="Voice upload needs attention"
+                occurrence={uploadErrorOccurrence}
+                onClose={audioNoticeClosed}
+              >
+                {uploadFailure}
+              </Notice>
+            ) : null}
+            <div
+              ref={audioProblemRef}
+              role="group"
+              aria-label="Voice recovery"
+              tabIndex={-1}
+              className="text-sm text-muted"
+            >
+              <p>{audioRecovery}</p>
+              {uploadState.phase === 'retired' && recording.segments.length ? (
+                <ConfirmAction
+                  name="expired upload"
+                  accessibleName="Use kept recording"
+                  triggerLabel="Use kept recording"
+                  disabled={unresolved || state.retryBlocked}
+                  consequences={
+                    <p>
+                      This forgets the expired upload and keeps your local recording and caption.
+                      Your next Send is a new message with a new upload. Nothing is submitted now.
+                    </p>
+                  }
+                  onConfirm={() => {
+                    const current = controller.getSnapshot();
+                    if (current.pending || current.retryBlocked)
+                      throw new Error(
+                        'Check what happened to the previous message before replacing this upload.',
+                      );
+                    recorder.thaw();
+                    invalidateUploadedDraft();
+                    return Promise.resolve();
+                  }}
+                  returnFocusTo="chat-message"
+                />
+              ) : recording.error && recording.errorRecovery === 'retry' && !serverOnlyVoice ? (
+                <Button size="sm" variant="ghost" onClick={() => void toggleRecording()}>
+                  Record again
+                </Button>
+              ) : canSend ? (
+                <Button size="sm" variant="ghost" onClick={() => void send()}>
+                  Try again
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </form>
+      {/* Reply arrival and attempted disabled-control feedback are conversation/control status. */}
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>

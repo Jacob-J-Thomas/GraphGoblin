@@ -3,8 +3,26 @@ import { Link } from 'react-router';
 import { StorageStatusSchema } from '@graphgoblin/contracts';
 import { unwrap } from '@graphgoblin/api-client';
 import { useApi } from '../api/context.js';
+import { Notice } from '../components/ui/index.js';
 
-/** Cached observation; neither polling nor following the link grants deletion consent. */
+/**
+ * Storage that is low, or whose measurement or cleanup could not finish, as a warning in the
+ * standard notice (#626). It stays until the user closes it with its ×.
+ *
+ * A cached observation: neither polling, following the link nor closing the notice grants
+ * deletion consent, starts cleanup or changes what was observed. The × only removes the notice.
+ *
+ * Its group keeps its earlier name, "Storage pressure", for assistive technology only: the name
+ * is neither shown nor announced, so what the notice says is unchanged.
+ *
+ * One occurrence of the warning is a run of observations in the same state, which keys the
+ * notice. A poll that finds that state again continues it, whatever its `checkedAt`, volumes or
+ * counts: a closed warning stays closed, and an open one is not announced again unless its words
+ * change, which only the kept-resources sentence can. A different state is a different warning,
+ * and an adequate observation ends the occurrence; either way the next warning appears and is
+ * announced anew. Closing lasts while this component stays mounted, as the app shell keeps it
+ * across pages; it is not stored.
+ */
 export function StorageNotice() {
   const client = useApi();
   const query = useQuery({
@@ -26,12 +44,7 @@ export function StorageNotice() {
         ? 'Storage is low. No approved eligible history could be cleaned. Review history you can remove or free disk space.'
         : 'Storage is low. Cleanup removes only history you marked delete-ready and its owned, unshared resources.';
   return (
-    <aside
-      role="status"
-      aria-live="polite"
-      aria-label="Storage pressure"
-      className="mx-4 my-2 rounded border border-status-warn-border bg-status-warn-bg px-3 py-2 text-sm text-status-warn-fg"
-    >
+    <Notice key={status.state} kind="warning" aria-label="Storage pressure" className="mx-4 my-2">
       <p>
         {message}{' '}
         {status.preservedResources > 0
@@ -41,6 +54,6 @@ export function StorageNotice() {
       <Link to="/runs" className="text-link underline">
         Review run history
       </Link>
-    </aside>
+    </Notice>
   );
 }

@@ -3,9 +3,11 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppClient } from '../api/context.js';
 import {
+  getApiOutage,
   markApiUnreachable,
   startReachability,
   subscribeApiRecovery,
+  subscribeApiOutage,
   useReachability,
 } from './reachability.js';
 
@@ -87,6 +89,8 @@ describe('API reachability', () => {
 
   it('clears an unreachable claim with no active demand without announcing recovery', async () => {
     const view = await setup();
+    const episode = getApiOutage();
+    expect(episode).not.toBeNull();
     const recovered = vi.fn();
     cleanups.push(subscribeApiRecovery(recovered));
     view.unsubscribe();
@@ -94,6 +98,7 @@ describe('API reachability', () => {
     expect(useReachability.getState().apiReachable).toBe(true);
     expect(recovered).not.toHaveBeenCalled();
     expect(view.fetch).not.toHaveBeenCalled();
+    expect(getApiOutage()).toBe(episode);
   });
 
   it('keeps the unreachable claim when navigation swaps failed observers in one tick', async () => {
@@ -185,6 +190,7 @@ describe('API reachability', () => {
 
   it('does not mistake a manual cache update for confirmed API recovery', async () => {
     const view = await setup();
+    const episode = getApiOutage();
     const recovered = vi.fn();
     cleanups.push(subscribeApiRecovery(recovered));
     view.queryClient.setQueryData(['loops'], 'optimistic');
@@ -192,6 +198,33 @@ describe('API reachability', () => {
     expect(useReachability.getState().apiReachable).toBe(true); // No demand, no claim.
     expect(recovered).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.fetch).not.toHaveBeenCalled();
+    expect(getApiOutage()).toBe(episode);
+  });
+
+  it('records real recovery after a no-demand cache reset without changing legacy recovery callbacks', async () => {
+    const view = await setup();
+    const first = getApiOutage();
+    expect(first).not.toBeNull();
+    const recovered = vi.fn();
+    const evidence = vi.fn();
+    cleanups.push(subscribeApiRecovery(recovered), subscribeApiOutage(evidence));
+    view.queryClient.setQueryData(['loops'], 'optimistic');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useReachability.getState().apiReachable).toBe(true);
+    expect(getApiOutage()).toBe(first);
+    expect(evidence).not.toHaveBeenCalled();
+    view.setAvailable();
+    await view.observer.refetch();
+    expect(getApiOutage()).toBeNull();
+    expect(evidence).toHaveBeenCalledTimes(1);
+    // No-demand reset closed the legacy recovery claim; keep that callback contract exactly.
+    expect(recovered).not.toHaveBeenCalled();
+    view.read.mockRejectedValue(networkError());
+    await view.observer.refetch();
+    expect(getApiOutage()).not.toBeNull();
+    expect(getApiOutage()).not.toBe(first);
+    expect(evidence).toHaveBeenCalledTimes(2);
     expect(view.fetch).not.toHaveBeenCalled();
   });
 

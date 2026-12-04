@@ -1,11 +1,13 @@
 import { runs, type RunSnapshot } from '@graphgoblin/api-client';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
-import { FakeApi, event } from '../__fixtures__/fake-api.js';
+import { describe, expect, it, vi } from 'vitest';
+import { FakeApi, event, problem } from '../__fixtures__/fake-api.js';
 import { renderApp, renderWith } from '../__fixtures__/render.js';
+import { currentCredential, useApiKeyStore } from '../api/api-key.js';
 import { createAppClient } from '../api/context.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import type { WriteGate } from './inspector/RunControls.js';
 import { ScriptRecovery, useScriptRetry } from './inspector/ScriptRecovery.js';
 
@@ -125,7 +127,7 @@ describe('deliberate script recovery (#321)', () => {
     renderApp(`/runs/${run.id}`, api);
     expect(await screen.findByText('Failed: SCRIPT_OUTCOME_UNCERTAIN')).toBeInTheDocument();
     expect(
-      within(screen.getByRole('alert')).getByText(
+      within(screen.getByRole('region', { name: 'Failed: SCRIPT_OUTCOME_UNCERTAIN' })).getByText(
         /previous script attempt may already have produced its effect/,
       ),
     ).toHaveTextContent(/Resume runs the script again/);
@@ -244,6 +246,7 @@ describe('deliberate script recovery (#321)', () => {
       await user.click(replacement);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
       expect(resumes()).toHaveLength(1);
       await act(async () => {
         if (settle === 'succeeds') answer(Response.json({ ...snapshot, status: 'running' }));
@@ -251,13 +254,16 @@ describe('deliberate script recovery (#321)', () => {
         await Promise.resolve();
       });
       if (settle === 'fails in transport')
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-          /^The GraphGoblin API cannot be reached\.$/,
-        );
+        expect(
+          await screen.findByRole('group', { name: 'Script recovery failure' }),
+        ).toHaveTextContent(/^The GraphGoblin API cannot be reached\.$/);
       // Only once it has settled may a new review open, and a new explicit choice send again.
       await waitFor(() => expect(recover()).toBeEnabled());
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      if (settle === 'succeeds') expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      if (settle === 'succeeds') {
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
+      }
       expect(resumes()).toHaveLength(1);
       api.override('POST /runs/:id/resume', (call) => api.builtIn(call));
       await user.click(recover());
@@ -266,4 +272,274 @@ describe('deliberate script recovery (#321)', () => {
       expect(resumes()[1]!.body).toEqual({ observedSeq: 1, retryUncertainScript: true });
     },
   );
+});
+
+/** Controlled modal routing only: jsdom has no native top layer or assistive-technology speech. */
+function modelScriptModalMembership() {
+  const matches = Element.prototype.matches;
+  return vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+    this: Element,
+    selector: string,
+  ) {
+    if (selector === ':modal')
+      return (
+        this instanceof HTMLDialogElement && this.open && this.getAttribute('aria-modal') === 'true'
+      );
+    return matches.call(this, selector);
+  });
+}
+
+function scriptChannel(kind: 'polite' | 'assertive'): HTMLElement {
+  const channel = document.querySelector<HTMLElement>('[data-notice-channel="' + kind + '"]');
+  if (!channel) throw new Error('The shared NoticeAnnouncer must be mounted.');
+  return channel;
+}
+
+describe('Script recovery notice ownership (#626)', () => {
+  it.each(['in the review', 'on the page'] as const)(
+    'closes only the failure %s, retaining the real review, exact retry and dismissal through withheld controls; a new identical retry is new news',
+    async (where) => {
+      const { api, run } = failedScript();
+      api.override('POST /runs/:id/resume', () =>
+        problem(409, 'RECOVERY_STALE', 'Review the run again.'),
+      );
+      const snapshot = await runs.get(
+        createAppClient('http://graphgoblin.test', api.fetch),
+        run.id,
+      );
+      const membership = modelScriptModalMembership();
+      const view = renderWith(
+        <>
+          <Inspector run={snapshot} />
+          <NoticeAnnouncer />
+        </>,
+        '/',
+        api,
+      );
+      const user = userEvent.setup();
+      const recover = () => screen.getByRole('button', { name: 'Recover script' });
+      const posts = () => api.callsTo('POST', '/runs/' + run.id + '/resume');
+      const invalidations = vi.spyOn(view.queryClient, 'invalidateQueries');
+      const additions: string[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === 'characterData') additions.push(record.target.textContent ?? '');
+          for (const node of record.addedNodes) additions.push(node.textContent ?? '');
+        }
+      });
+      try {
+        await user.click(recover());
+        const dialog = screen.getByRole('dialog', { name: 'Recover script' });
+        await user.click(within(dialog).getByRole('button', { name: 'Resume' }));
+        let failure = await within(dialog).findByRole('group', { name: 'Script recovery failure' });
+        expect(failure).toHaveAttribute('data-notice', 'error');
+        await waitFor(() =>
+          expect(scriptChannel('assertive')).toHaveTextContent(
+            'Review the run again. (RECOVERY_STALE)',
+          ),
+        );
+        const said = scriptChannel('assertive').firstElementChild;
+        expect(scriptChannel('assertive').children).toHaveLength(1);
+        expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+        expect(dialog).toContainElement(
+          document.querySelector<HTMLElement>('[data-notice-announcer]'),
+        );
+        expect(screen.getAllByRole('group', { name: 'Script recovery failure' })).toHaveLength(1);
+        expect(screen.queryByRole('alert')).toBeNull();
+        if (where === 'on the page') {
+          await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+          failure = await screen.findByRole('group', { name: 'Script recovery failure' });
+          await waitFor(() => expect(scriptChannel('assertive').firstElementChild).toBe(said));
+          await waitFor(() =>
+            expect(scriptChannel('assertive')).toHaveAttribute('aria-live', 'assertive'),
+          );
+          expect(screen.queryByRole('dialog')).toBeNull();
+          expect(scriptChannel('assertive').children).toHaveLength(1);
+        }
+        const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+        const calls = api.calls.length;
+        const refreshes = invalidations.mock.calls.length;
+        observer.observe(scriptChannel('assertive'), {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+        const close = within(failure).getByRole('button', { name: 'Dismiss notice' });
+        expect(failure.lastElementChild).toBe(close);
+        close.focus();
+        await user.keyboard('{Enter}');
+        await act(() => Promise.resolve());
+        expect(additions).toEqual([]);
+        observer.disconnect();
+        expect(scriptChannel('assertive')).toBeEmptyDOMElement();
+        expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
+        expect(api.calls).toHaveLength(calls);
+        expect(invalidations).toHaveBeenCalledTimes(refreshes);
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+        expect(posts()).toHaveLength(1);
+        expect(posts()[0]!.body).toEqual({ observedSeq: 1, retryUncertainScript: true });
+        if (where === 'in the review') {
+          expect(dialog).toBeVisible();
+          expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+          expect(within(dialog).getByRole('button', { name: 'Resume' })).toBeEnabled();
+          expect(dialog).toHaveTextContent('may repeat that effect');
+          await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        }
+        expect(recover()).toHaveFocus();
+        expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Withhold or show the run' }));
+        await user.click(screen.getByRole('button', { name: 'Read again' }));
+        await user.click(screen.getByRole('button', { name: 'Withhold or show the run' }));
+        expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
+        expect(scriptChannel('assertive')).toBeEmptyDOMElement();
+        expect(posts()).toHaveLength(1);
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+        await user.click(recover());
+        const again = screen.getByRole('dialog', { name: 'Recover script' });
+        await user.click(within(again).getByRole('button', { name: 'Resume' }));
+        expect(
+          await within(again).findByRole('group', { name: 'Script recovery failure' }),
+        ).toHaveTextContent('Review the run again. (RECOVERY_STALE)');
+        await waitFor(() => expect(scriptChannel('assertive').children).toHaveLength(1));
+        expect(scriptChannel('assertive').firstElementChild).not.toBe(said);
+        expect(posts()).toHaveLength(2);
+        expect(posts()[1]!.body).toEqual({ observedSeq: 1, retryUncertainScript: true });
+      } finally {
+        observer.disconnect();
+        view.unmount();
+        invalidations.mockRestore();
+        membership.mockRestore();
+      }
+    },
+  );
+
+  it('keeps uncertain transport guidance after a silent close, leaves deliberate focus alone and keeps it after remount without another request', async () => {
+    const { api, run } = failedScript();
+    api.override('POST /runs/:id/resume', () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const snapshot = await runs.get(createAppClient('http://graphgoblin.test', api.fetch), run.id);
+    const membership = modelScriptModalMembership();
+    const view = renderWith(
+      <>
+        <Inspector run={snapshot} />
+        <NoticeAnnouncer />
+      </>,
+      '/',
+      api,
+    );
+    const user = userEvent.setup();
+    const guidance =
+      "The script retry's outcome could not be confirmed. Check Runs before trying again.";
+    try {
+      await user.click(screen.getByRole('button', { name: 'Recover script' }));
+      const dialog = screen.getByRole('dialog', { name: 'Recover script' });
+      await user.click(within(dialog).getByRole('button', { name: 'Resume' }));
+      const failure = await within(dialog).findByRole('group', { name: 'Script recovery failure' });
+      expect(failure).toHaveAttribute('data-notice', 'warning');
+      await waitFor(() =>
+        expect(scriptChannel('polite')).toHaveTextContent('The GraphGoblin API cannot be reached.'),
+      );
+      const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+      cancel.focus();
+      const calls = api.calls.length;
+      fireEvent.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+      expect(cancel).toHaveFocus();
+      expect(dialog).toBeVisible();
+      expect(within(dialog).getByText(guidance)).toBeVisible();
+      expect(scriptChannel('polite')).toBeEmptyDOMElement();
+      expect(api.calls).toHaveLength(calls);
+      await user.click(cancel);
+      expect(document.querySelector('[data-script-recovery-feedback]')).toHaveTextContent(guidance);
+      expect(document.querySelector('[data-script-recovery-feedback]')).not.toHaveAttribute(
+        'aria-live',
+      );
+      await user.click(screen.getByRole('button', { name: 'Withhold or show the run' }));
+      await user.click(screen.getByRole('button', { name: 'Withhold or show the run' }));
+      expect(document.querySelector('[data-script-recovery-feedback]')).toHaveTextContent(guidance);
+      expect(screen.queryByRole('group', { name: 'Script recovery failure' })).toBeNull();
+      expect(api.callsTo('POST', '/runs/' + run.id + '/resume')).toHaveLength(1);
+    } finally {
+      view.unmount();
+      membership.mockRestore();
+    }
+  });
+});
+
+it('keeps a dismissed expired Script review and its reopen instructions across withheld controls, then treats a new actual review as a new occurrence', async () => {
+  const { api, run } = failedScript();
+  const snapshot = await runs.get(createAppClient('http://graphgoblin.test', api.fetch), run.id);
+  let generation = 0;
+  const keyGate = (): WriteGate => ({
+    blocked: undefined,
+    credential: currentCredential(),
+    open: () => true,
+    shown: () => true,
+  });
+  function Harness() {
+    const [owner] = useState(() => ({}));
+    const [availability, setAvailability] = useState(keyGate);
+    const [presented, setPresented] = useState(true);
+    const retry = useScriptRetry({ owner, availability });
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            useApiKeyStore.getState().save('gg_review_' + ++generation);
+            setAvailability(keyGate());
+          }}
+        >
+          Change key
+        </button>
+        <button type="button" onClick={() => setPresented((value) => !value)}>
+          Withhold controls
+        </button>
+        {presented ? <ScriptRecovery run={snapshot} retry={retry} /> : null}
+        <NoticeAnnouncer />
+      </>
+    );
+  }
+  const membership = modelScriptModalMembership();
+  const view = renderWith(<Harness />, '/', api);
+  const user = userEvent.setup();
+  try {
+    await user.click(screen.getByRole('button', { name: 'Recover script' }));
+    expect(screen.getByRole('dialog', { name: 'Recover script' })).toBeVisible();
+    // An external credential change, not a native click through an inert modal background.
+    fireEvent.click(screen.getByRole('button', { name: 'Change key' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const notice = await screen.findByRole('group', { name: 'Script recovery notice' });
+    await waitFor(() => expect(scriptChannel('polite')).toHaveTextContent('Review closed:'));
+    const said = scriptChannel('polite').firstElementChild;
+    expect(screen.getByRole('button', { name: 'Recover script' })).toHaveFocus();
+    const calls = api.calls.length;
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toHaveLength(calls);
+    expect(document.querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
+      'Nothing was sent. Open Recover script again with the current key.',
+    );
+    expect(scriptChannel('polite')).toBeEmptyDOMElement();
+    await user.click(screen.getByRole('button', { name: 'Withhold controls' }));
+    await user.click(screen.getByRole('button', { name: 'Withhold controls' }));
+    expect(screen.queryByRole('group', { name: 'Script recovery notice' })).toBeNull();
+    expect(document.querySelector('[data-script-recovery-feedback]')).toHaveTextContent(
+      'Nothing was sent. Open Recover script again with the current key.',
+    );
+    expect(scriptChannel('polite')).toBeEmptyDOMElement();
+    await user.click(screen.getByRole('button', { name: 'Recover script' }));
+    expect(document.querySelector('[data-script-recovery-feedback]')).not.toHaveTextContent(
+      'Nothing was sent.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Change key' }));
+    expect(await screen.findByRole('group', { name: 'Script recovery notice' })).toHaveTextContent(
+      'Review closed:',
+    );
+    await waitFor(() => expect(scriptChannel('polite').children).toHaveLength(1));
+    expect(scriptChannel('polite').firstElementChild).not.toBe(said);
+    expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+  } finally {
+    view.unmount();
+    membership.mockRestore();
+  }
 });

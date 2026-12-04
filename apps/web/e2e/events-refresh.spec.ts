@@ -105,7 +105,12 @@ test('Events keeps an offline Refresh snapshot, recovers deliberately and clears
     if (!oldBox) throw new Error('The loaded reading anchor is not visible');
     await refresh.evaluate((element) => element.focus({ preventScroll: true }));
     await page.keyboard.press('Enter');
-    await expect(status).toContainText('Refresh failed');
+    // The explicit Refresh's outcome is a shared error notice of its own. The durable status
+    // beside Refresh still reports the failed background check.
+    const failed = page.getByRole('group', { name: 'Refresh failed', exact: true });
+    await expect(failed).toContainText(
+      'Your current events are still shown. Refresh to try again.',
+    );
     await expect(status).toContainText('Refresh to try again.');
     await expect(page.locator('tbody tr')).toHaveCount(200);
     expect(await payloadRows.allTextContents()).toEqual(oldRows);
@@ -123,7 +128,8 @@ test('Events keeps an offline Refresh snapshot, recovers deliberately and clears
   await refresh.click();
   await expect(page.locator('tbody tr')).toHaveCount(100);
   await expect(page.locator('tbody tr').first()).toContainText('after-outage');
-  await expect(page.getByText('Showing the newest events.', { exact: true })).toBeVisible();
+  const refreshed = page.getByRole('group', { name: 'Showing the newest events.', exact: true });
+  await expect(refreshed).toBeVisible();
   await expect(page).toHaveURL(url + path);
   const first = (await (await request.get(`${url}/events?${filters}`)).json()) as {
     items: { id: string }[];
@@ -141,6 +147,9 @@ test('Events keeps an offline Refresh snapshot, recovers deliberately and clears
     );
   expect(loaded).toEqual([...first.items, ...second.items].map((event) => event.id));
   expect(new Set(loaded).size).toBe(200);
+  // The optional Refresh report expires after six active seconds. Once it has, the filters'
+  // controls are again the next Tab stops after Refresh, as before the report appeared.
+  await expect(refreshed).toHaveCount(0);
   await refresh.focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Clear type filter', exact: true })).toBeFocused();
@@ -223,6 +232,10 @@ test('Events drops an obsolete Refresh after clearing the filter, Back, a newer 
     await expect(page.locator('tbody tr')).toHaveCount(200);
     const payloadRows = page.locator('[data-testid^="payload-"]');
     const snapshot = await payloadRows.allTextContents();
+    // The winning Refresh's outcome is an optional report with a six-second active lifetime.
+    // Hold it with the supported hover pause while the obsolete response is delivered.
+    const refreshed = page.getByRole('group', { name: 'Showing the newest events.', exact: true });
+    await refreshed.hover();
     const response = page.waitForResponse((result) => {
       const query = new URL(result.url()).searchParams;
       return (
@@ -244,7 +257,7 @@ test('Events drops an obsolete Refresh after clearing the filter, Back, a newer 
     );
     await expect(page.locator('tbody tr')).toHaveCount(200);
     expect(await payloadRows.allTextContents()).toEqual(snapshot);
-    await expect(page.getByText('Showing the newest events.', { exact: true })).toBeVisible();
+    await expect(refreshed).toBeVisible();
     await expect(page).toHaveURL(url + path);
   } finally {
     unblock();

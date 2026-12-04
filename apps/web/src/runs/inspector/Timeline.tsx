@@ -1,6 +1,13 @@
 import type { LoopDefinition } from '@graphgoblin/contracts';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Alert, Button, Card, Input } from '../../components/ui/index.js';
+import {
+  Button,
+  Card,
+  createNoticeOccurrence,
+  Input,
+  Notice,
+  type NoticeOccurrence,
+} from '../../components/ui/index.js';
 import { cn } from '../../lib/utils.js';
 import { describeEvent, describeParts } from '../projections.js';
 import type { TimelineEvent } from '../event-store.js';
@@ -81,6 +88,30 @@ export function Timeline({
   const [anchor, setAnchor] = useState<number>();
   const [active, setActive] = useState<number>();
   const [jump, setJump] = useState('');
+  // One occurrence per error episode in this mounted Timeline (#626). A reconnect clears its
+  // error before opening, so missing prose alone cannot retire a dismissed occurrence. The caller
+  // also supplies history errors: loading history while the stream stays live/finished is not
+  // recovery either. A new live/finished status is stream evidence even during a history load;
+  // otherwise wait for an error-free, settled read. Different nonempty errors start new episodes.
+  const reportedError = error?.trim() ? error : undefined;
+  const [episode, setEpisode] = useState<{
+    error: string;
+    occurrence: NoticeOccurrence;
+    status: StreamStatus;
+  }>();
+  if (reportedError !== undefined && episode?.error !== reportedError)
+    setEpisode({ error: reportedError, occurrence: createNoticeOccurrence(), status });
+  else if (episode) {
+    if (
+      reportedError === undefined &&
+      (status === 'live' || status === 'finished') &&
+      (!busy || episode.status !== status)
+    )
+      setEpisode(undefined);
+    else if (episode.status !== status) setEpisode({ ...episode, status });
+  }
+  const streamError =
+    reportedError !== undefined && episode?.error === reportedError ? episode : undefined;
   const listRef = useRef<HTMLOListElement>(null);
   const focusRef = useRef<number | undefined>(undefined);
   const readerScrollingRef = useRef(false);
@@ -150,9 +181,14 @@ export function Timeline({
         ) : undefined
       }
     >
-      {error ? (
-        <div className="px-5 pt-4">
-          <Alert>{error}</Alert>
+      {/* Optional prose about the stream (#626). Closing it retries nothing and changes no stream,
+          selection or follow state: the title still reports the status, and focus moves on to the
+          paging controls. The emptied box then takes no space. */}
+      {streamError ? (
+        <div className="px-5 pt-4 empty:hidden">
+          <Notice kind="error" occurrence={streamError.occurrence} aria-label="Event stream error">
+            {streamError.error}
+          </Notice>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 px-4 pt-3 text-xs text-muted">

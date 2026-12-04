@@ -5,7 +5,6 @@ import { GoblinMark } from '../components/icons/Logo.js';
 import { Icon } from '../components/icons/index.js';
 import { Page, PageHeader } from '../components/layout/index.js';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -14,6 +13,7 @@ import {
   FieldGroup,
   Input,
   Label,
+  Notice,
   Table,
   Td,
   Th,
@@ -25,20 +25,35 @@ const errorText = (error: unknown) =>
   error instanceof ChatApiError
     ? error.message
     : 'The gateway could not be reached. Check the connection and try again.';
+/**
+ * Each failed attempt and each report is its own occurrence, and its id keys its own Notice
+ * (#626): a repeat appears and is announced again even when its words are the same, while a
+ * rerender (such as a pairing countdown tick) keeps a closed notice closed. Closing a notice only
+ * removes its presentation: no state here changes, so the failure, its recovery control, entered
+ * values and data stay as they were.
+ */
+interface Failure {
+  id: number;
+  message: string;
+}
+let occurrences = 0;
+const nextOccurrence = () => (occurrences += 1);
+const failed = (message: string): Failure => ({ id: nextOccurrence(), message });
 function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => void }) {
   const [pairing, setPairing] = useState<ChatPairingCreated>();
   const [readiness, setReadiness] = useState<ChatPairingReadiness>();
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string>();
-  const [errorAction, setErrorAction] = useState<'check' | 'create'>('check');
-  const [status, setStatus] = useState('');
+  const [error, setError] = useState<Failure & { action: 'check' | 'create' }>();
+  const [report, setReport] = useState<{ id: number; text: string }>();
   const [copied, setCopied] = useState<'code' | 'link'>();
-  const [copyError, setCopyError] = useState<'code' | 'link'>();
+  const [copyError, setCopyError] = useState<{ id: number; kind: 'code' | 'link' }>();
   const [now, setNow] = useState(() => Date.now());
   const startedRef = useRef(false);
   const busyRef = useRef(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const newLinkRef = useRef<HTMLButtonElement>(null);
+  /** Holds the live link, its copy controls and their notices: what expiry removes. */
+  const liveLinkRef = useRef<HTMLDivElement>(null);
   const focusExpiredRef = useRef(false);
   const check = useCallback(async () => {
     setBusy(true);
@@ -46,8 +61,7 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
     try {
       setReadiness(await client.pairingReadiness());
     } catch (failure) {
-      setErrorAction('check');
-      setError(errorText(failure));
+      setError({ ...failed(errorText(failure)), action: 'check' });
     } finally {
       setBusy(false);
     }
@@ -58,14 +72,13 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
     setBusy(true);
     setError(undefined);
     setCopyError(undefined);
-    setStatus('');
+    setReport(undefined);
     try {
       setPairing(await client.createPairing());
       setNow(Date.now());
     } catch (failure) {
-      setErrorAction('create');
       if (failure instanceof ChatApiError && failure.status === 409) setReadiness(undefined);
-      setError(errorText(failure));
+      setError({ ...failed(errorText(failure)), action: 'create' });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -80,24 +93,24 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
   useEffect(() => () => clearTimeout(copyTimerRef.current), []);
   useEffect(() => {
     if (!pairing) return;
-    let minuteAnnounced = false;
     let expired = false;
     const timer = setInterval(() => {
       const current = Date.now();
       setNow(current);
-      const remaining = Date.parse(pairing.expiresAt) - current;
-      if (remaining <= 0 && !expired) {
+      if (Date.parse(pairing.expiresAt) <= current && !expired) {
         expired = true;
-        focusExpiredRef.current = document.activeElement?.hasAttribute('data-pair-copy') === true;
-        setStatus('Pairing link expired.');
-      } else if (remaining > 0 && remaining <= 60_000 && !minuteAnnounced) {
-        minuteAnnounced = true;
-        setStatus('Pairing link expires in 1 minute.');
+        // Expiry removes the live link with its copy controls and notices. Focus moves to the new
+        // link action only when it was on one of them; focus anywhere else stays where it is.
+        focusExpiredRef.current = liveLinkRef.current?.contains(document.activeElement) === true;
       }
     }, 1000);
     return () => clearInterval(timer);
   }, [pairing]);
-  const expired = pairing && Date.parse(pairing.expiresAt) <= now;
+  // The real expiry clock, not a notice lifetime: it ticks every second, but the minute warning's
+  // words never change with it, so it is announced once, and a closed warning stays closed.
+  const remaining = pairing ? Date.parse(pairing.expiresAt) - now : undefined;
+  const expired = remaining !== undefined && remaining <= 0;
+  const expiresSoon = remaining !== undefined && remaining > 0 && remaining <= 60_000;
   useEffect(() => {
     if (expired && focusExpiredRef.current) {
       focusExpiredRef.current = false;
@@ -110,11 +123,15 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
       await navigator.clipboard.writeText(kind === 'code' ? pairing.code : pairing.url!);
       setCopied(kind);
       setCopyError(undefined);
-      setStatus(kind === 'code' ? 'Code copied.' : 'Pairing link copied.');
+      setReport({
+        id: nextOccurrence(),
+        text: kind === 'code' ? 'Code copied.' : 'Pairing link copied.',
+      });
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopied(undefined), 2000);
     } catch {
-      setCopyError(kind);
+      setReport(undefined);
+      setCopyError({ id: nextOccurrence(), kind });
     }
   };
   const address = pairing?.url ? pairing.url.split('#')[0] : undefined;
@@ -136,15 +153,17 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
           <p role="status">{readiness ? 'Creating a pairing link…' : 'Checking pairing setup…'}</p>
         ) : error ? (
           <>
-            <Alert
+            <Notice
+              key={error.id}
+              kind="error"
               title={
-                errorAction === 'check'
+                error.action === 'check'
                   ? 'Couldn’t check pairing setup.'
                   : 'Couldn’t create a pairing link.'
               }
             >
-              {error}
-            </Alert>
+              {error.message}
+            </Notice>
             <Button onClick={() => void (readiness?.ready ? create() : check())}>Try again</Button>
           </>
         ) : !pairing && readiness ? (
@@ -174,7 +193,7 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
         ) : pairing ? (
           expired ? (
             <>
-              <Alert tone="warn">
+              <Notice kind="warning">
                 This pairing link expired at{' '}
                 <time dateTime={pairing.expiresAt}>
                   {new Date(pairing.expiresAt).toLocaleTimeString([], {
@@ -183,19 +202,19 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
                   })}
                 </time>
                 .
-              </Alert>
+              </Notice>
               <Button ref={newLinkRef} onClick={() => void create()}>
                 Create new link
               </Button>
             </>
           ) : (
-            <>
+            <div ref={liveLinkRef} className="contents">
               {readiness?.mode === 'same-machine' ? (
-                <Alert tone="warn" title="This computer only">
+                <Notice kind="warning" title="This computer only">
                   This link uses a loopback address. Open it in a new tab, another browser or the
                   installed Goblin app on this computer. For a phone, set up a reachable HTTPS
                   gateway address first.
-                </Alert>
+                </Notice>
               ) : null}
               <ol className="grid list-decimal gap-4 pl-5">
                 <li>
@@ -217,11 +236,7 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
                           ? 'Open Goblin on this computer'
                           : 'Open pairing link'}
                       </a>
-                      <Button
-                        data-pair-copy
-                        className="max-sm:w-full"
-                        onClick={() => void copy('link')}
-                      >
+                      <Button className="max-sm:w-full" onClick={() => void copy('link')}>
                         <Icon name={copied === 'link' ? 'check' : 'copy'} />
                         {copied === 'link' ? 'Copied' : 'Copy pairing link'}
                       </Button>
@@ -234,11 +249,11 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
                       Open this gateway’s Goblin app on the device.
                     </p>
                   )}
-                  {copyError === 'link' ? (
+                  {copyError?.kind === 'link' ? (
                     <>
-                      <p role="alert" className="mt-2 text-sm text-status-bad-fg">
+                      <Notice key={copyError.id} kind="error" className="mt-2">
                         Couldn’t copy. Select the link below and copy it yourself.
-                      </p>
+                      </Notice>
                       <p
                         aria-label="Pairing link"
                         className="mt-2 rounded-lg bg-surface-sunken p-3 font-mono text-sm wrap-anywhere select-all"
@@ -268,21 +283,16 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
                     {pairing.code}
                   </output>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      data-pair-copy
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void copy('code')}
-                    >
+                    <Button size="sm" variant="outline" onClick={() => void copy('code')}>
                       <Icon name={copied === 'code' ? 'check' : 'copy'} />
                       {copied === 'code' ? 'Copied' : 'Copy code'}
                     </Button>
                     <span className="text-xs text-muted">Case matters. 43 characters.</span>
                   </div>
-                  {copyError === 'code' ? (
-                    <p role="alert" className="mt-2 text-sm text-status-bad-fg">
+                  {copyError?.kind === 'code' ? (
+                    <Notice key={copyError.id} kind="error" className="mt-2">
                       Couldn’t copy. Select the code and copy it yourself.
-                    </p>
+                    </Notice>
                   ) : null}
                 </li>
                 <li className="text-sm">
@@ -299,12 +309,17 @@ function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => vo
                 </time>{' '}
                 or until a device uses it. New devices appear in the list after you close this.
               </p>
-            </>
+              {expiresSoon ? (
+                <Notice kind="warning">Pairing link expires in 1 minute.</Notice>
+              ) : null}
+              {report ? (
+                <Notice key={report.id} kind="report" tone="good">
+                  {report.text}
+                </Notice>
+              ) : null}
+            </div>
           )
         ) : null}
-        <p role="status" className="sr-only">
-          {status}
-        </p>
       </div>
     </Dialog>
   );
@@ -321,16 +336,16 @@ function RenameDialog({
   onSaved: () => Promise<void>;
 }) {
   const [label, setLabel] = useState(device.label);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<Failure>();
   const [busy, setBusy] = useState(false);
   const save = async () => {
     if (busy) return;
     if (!label.trim()) {
-      setError('Enter a name.');
+      setError(failed('Enter a name.'));
       return;
     }
     if (label.trim().length > 80) {
-      setError('Use 80 characters or fewer.');
+      setError(failed('Use 80 characters or fewer.'));
       return;
     }
     setBusy(true);
@@ -340,7 +355,7 @@ function RenameDialog({
       await onSaved();
       onClose();
     } catch (failure) {
-      setError(errorText(failure));
+      setError(failed(errorText(failure)));
     } finally {
       setBusy(false);
     }
@@ -361,6 +376,11 @@ function RenameDialog({
         </>
       }
     >
+      {error ? (
+        <Notice key={error.id} kind="error" title="Couldn’t rename the device." className="mb-4">
+          {error.message}
+        </Notice>
+      ) : null}
       <FieldGroup>
         <Label htmlFor="device-name" required>
           Device name
@@ -373,9 +393,10 @@ function RenameDialog({
           aria-describedby={error ? 'device-name-error' : undefined}
           onChange={(event) => setLabel(event.target.value)}
         />
+        {/* Field help, not a notice: it describes the field while the name is invalid. */}
         {error ? (
-          <p id="device-name-error" role="alert" className="text-sm text-status-bad-fg">
-            {error}
+          <p id="device-name-error" className="text-sm text-status-bad-fg">
+            {error.message}
           </p>
         ) : null}
         <p className="text-xs text-muted">Renaming the device keeps its chat loop’s name.</p>
@@ -385,7 +406,7 @@ function RenameDialog({
 }
 export function DevicesPage({ client }: { client: ChatClient }) {
   const [devices, setDevices] = useState<ChatDevice[]>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<Failure>();
   const [pairing, setPairing] = useState(false);
   const [renaming, setRenaming] = useState<ChatDevice>();
   const load = useCallback(async () => {
@@ -393,7 +414,7 @@ export function DevicesPage({ client }: { client: ChatClient }) {
       setDevices(await client.devices());
       setError(undefined);
     } catch (failure) {
-      setError(errorText(failure));
+      setError(failed(errorText(failure)));
     }
   }, [client]);
   useEffect(() => {
@@ -428,12 +449,16 @@ export function DevicesPage({ client }: { client: ChatClient }) {
         under Loops → System loops. Revoking a device keeps its loop and history.
       </p>
       {error ? (
-        <Alert title="Devices could not be loaded">
-          {error}
-          <Button size="sm" variant="outline" onClick={() => void load()}>
-            Retry now
-          </Button>
-        </Alert>
+        <>
+          <Notice key={error.id} kind="error" title="Devices could not be loaded">
+            {error.message}
+          </Notice>
+          <div>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Retry now
+            </Button>
+          </div>
+        </>
       ) : null}
       {!devices && !error ? <p role="status">Loading devices…</p> : null}
       {sorted?.length === 0 ? (

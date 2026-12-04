@@ -43,7 +43,7 @@ test('draw a loop in the editor, publish it, run it, watch events, and provide i
   await expect(page.getByText('Ready to publish')).toBeVisible();
 
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
 
   // Runs start from Runs: the toolbar's Open in Runs opens the New run flow for this loop.
   await page.getByRole('link', { name: 'Open in Runs' }).first().click();

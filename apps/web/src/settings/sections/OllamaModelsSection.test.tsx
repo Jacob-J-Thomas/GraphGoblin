@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeApi, problem } from '../../__fixtures__/fake-api.js';
 import { renderWith } from '../../__fixtures__/render.js';
 import { ollamaConnectionKey } from '../../api/ollama.js';
+import { NoticeAnnouncer } from '../../components/ui/index.js';
 import { ModelCatalogSection } from './ModelCatalogSection.js';
 import { discoveryRelativeTime, OllamaModelsSection } from './OllamaModelsSection.js';
 
@@ -31,11 +32,44 @@ function setup(
   const api = new FakeApi();
   api.ollamaConnection = view;
   api.catalog = entries;
-  const rendered = renderWith(full ? <ModelCatalogSection /> : <OllamaModelsSection />, '/', api);
+  const rendered = renderWith(
+    <>
+      <NoticeAnnouncer />
+      {full ? <ModelCatalogSection /> : <OllamaModelsSection />}
+    </>,
+    '/',
+    api,
+  );
   return { ...rendered, user: userEvent.setup() };
 }
 const section = () => screen.getByRole('region', { name: 'Ollama' });
-const announcement = () => within(section()).getAllByRole('status')[0]!;
+function expectNoOutcome() {
+  const outcomes = within(section())
+    .queryAllByRole('group', { name: 'Settings operation result' })
+    .filter((notice) => !notice.closest('form'));
+  expect(outcomes).toHaveLength(0);
+}
+function expectSilentOutcome() {
+  expectNoOutcome();
+  const announcer = document.querySelector('[data-notice-announcer]');
+  expect(announcer).toBeInTheDocument();
+  expect(announcer).toHaveTextContent(/^$/);
+}
+async function expectOutcome(message: string, kind: 'error' | 'warning' | 'report') {
+  return waitFor(() => {
+    const notice = within(section()).getByRole('group', { name: 'Settings operation result' });
+    expect(notice).toHaveTextContent(message);
+    expect(notice).toHaveAttribute('data-notice', kind);
+    expect(notice.closest('[aria-live], [role="alert"], [role="status"]')).toBeNull();
+    const politeness = kind === 'error' ? 'assertive' : 'polite';
+    expect(
+      [...document.querySelectorAll(`[data-notice-channel][aria-live="${politeness}"] p`)].filter(
+        (node) => node.textContent?.includes(message),
+      ),
+    ).toHaveLength(1);
+    return notice;
+  });
+}
 const refresh = () => screen.getByRole('button', { name: 'Refresh Ollama models' });
 async function openConnection() {
   const disclosure = await screen.findByRole('button', { name: /^Connection$/ });
@@ -115,7 +149,7 @@ describe('Ollama model settings', () => {
     expect(api.catalog.find((entry) => entry.model === model.model)?.availability?.state).toBe(
       'available',
     );
-    expect(announcement()).toHaveTextContent('');
+    expectSilentOutcome();
   });
 
   it.each([
@@ -132,7 +166,7 @@ describe('Ollama model settings', () => {
   ] as const)('shows the truthful empty state for %j', async (view, message) => {
     setup(view, []);
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(announcement()).toHaveTextContent('');
+    expectSilentOutcome();
     if (view.discovery.state === 'refreshing')
       expect(refresh()).toHaveAttribute('aria-busy', 'true');
     if (!view.connection.enabled) {
@@ -157,9 +191,7 @@ describe('Ollama model settings', () => {
       return Response.json(api.ollamaConnection);
     });
     await user.click(screen.getByRole('button', { name: 'Save connection' }));
-    await waitFor(() =>
-      expect(announcement()).toHaveTextContent('Ollama connection saved. Models refreshed.'),
-    );
+    await expectOutcome('Ollama connection saved. Models refreshed.', 'report');
     expect(input).toHaveValue('http://models.test:11434');
     expect(screen.getByRole('button', { name: /^Connection$/ })).toHaveAttribute(
       'aria-expanded',
@@ -172,17 +204,13 @@ describe('Ollama model settings', () => {
     await openConnection();
     await user.click(screen.getByRole('checkbox', { name: 'Use Ollama on this gateway' }));
     await user.click(screen.getByRole('button', { name: 'Save connection' }));
-    await waitFor(() =>
-      expect(announcement()).toHaveTextContent('Ollama connection saved. Ollama is off.'),
-    );
+    await expectOutcome('Ollama connection saved. Ollama is off.', 'report');
     expect(refresh()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(refresh());
     expect(api.callsTo('POST', '/model-catalog/refresh')).toHaveLength(0);
     await user.click(screen.getByRole('checkbox', { name: 'Use Ollama on this gateway' }));
     await user.click(screen.getByRole('button', { name: 'Save connection' }));
-    await waitFor(() =>
-      expect(announcement()).toHaveTextContent('Ollama connection saved. Models refreshed.'),
-    );
+    await expectOutcome('Ollama connection saved. Models refreshed.', 'report');
     expect(refresh()).toHaveAttribute('aria-disabled', 'false');
   });
 
@@ -202,10 +230,9 @@ describe('Ollama model settings', () => {
       return Response.json(api.ollamaConnection);
     });
     await user.click(screen.getByRole('button', { name: 'Save connection' }));
-    await waitFor(() =>
-      expect(announcement()).toHaveTextContent(
-        'Ollama connection saved, but models couldn’t be listed: The service cannot be reached.',
-      ),
+    await expectOutcome(
+      'Ollama connection saved, but models couldn’t be listed: The service cannot be reached.',
+      'warning',
     );
     expect(screen.getByRole('table', { name: 'Ollama models' })).toHaveTextContent(model.model);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -247,9 +274,17 @@ describe('Ollama model settings', () => {
       problem(status, code, status === 400 ? message : undefined),
     );
     await user.click(screen.getByRole('button', { name: 'Save connection' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
-    if (status === 400) expect(input).toHaveFocus();
-    expect(announcement()).toHaveTextContent('');
+    if (status === 400) {
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(input).toHaveFocus();
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAccessibleDescription(new RegExp(message));
+      expectSilentOutcome();
+    } else {
+      await expectOutcome(message, 'error');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expectNoOutcome();
+    }
   });
 
   it('coalesces explicit refresh, retains focus and refetches discovery and model facts', async () => {
@@ -278,7 +313,7 @@ describe('Ollama model settings', () => {
     await act(() => Promise.resolve(finish(Response.json(api.ollamaConnection.discovery))));
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
     expect(button).toHaveFocus();
-    expect(announcement()).toHaveTextContent('Ollama models refreshed.');
+    await expectOutcome('Ollama models refreshed.', 'report');
     expect(await screen.findByText('Missing')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: `Enable ${model.model}` })).not.toBeChecked();
   });
@@ -302,11 +337,7 @@ describe('Ollama model settings', () => {
     );
     api.override('POST /model-catalog/refresh', () => Response.json(failed.discovery));
     await user.click(refresh());
-    await waitFor(() =>
-      expect(announcement()).toHaveTextContent(
-        'Couldn’t refresh Ollama models: One model could not be checked.',
-      ),
-    );
+    await expectOutcome('Couldn’t refresh Ollama models: One model could not be checked.', 'error');
   });
 
   it.each([403, 503])('explains explicit refresh HTTP failure %s', async (status) => {
@@ -314,19 +345,28 @@ describe('Ollama model settings', () => {
     await waitFor(() => expect(refresh()).toHaveAttribute('aria-disabled', 'false'));
     api.override('POST /model-catalog/refresh', () => problem(status, 'REFRESH_FAILED'));
     await user.click(refresh());
-    await waitFor(() =>
-      expect(announcement()).toHaveTextContent(
-        status === 403
-          ? 'This API key can’t refresh models. Use a key that can change Settings.'
-          : 'Couldn’t refresh Ollama models: REFRESH_FAILED',
-      ),
+    await expectOutcome(
+      status === 403
+        ? 'This API key can’t refresh models. Use a key that can change Settings.'
+        : 'Couldn’t refresh Ollama models: REFRESH_FAILED',
+      'error',
     );
   });
 
   it('recovers a failed connection observation without starting discovery', async () => {
     const api = new FakeApi();
     api.override('GET /harness/ollama/connection', () => problem(503, 'OFFLINE'));
-    const { user } = { ...renderWith(<OllamaModelsSection />, '/', api), user: userEvent.setup() };
+    const { user } = {
+      ...renderWith(
+        <>
+          <NoticeAnnouncer />
+          <OllamaModelsSection />
+        </>,
+        '/',
+        api,
+      ),
+      user: userEvent.setup(),
+    };
     const retry = await screen.findByRole('button', { name: 'Retry connection' });
     api.override('GET /harness/ollama/connection', () => Response.json(initial));
     await user.click(retry);
@@ -353,7 +393,7 @@ describe('Ollama model settings', () => {
       'aria-expanded',
       'false',
     );
-    expect(announcement()).toHaveTextContent('');
+    expectSilentOutcome();
   });
 
   it('moves focus to the Ollama heading only if a toggled model vanishes', async () => {
@@ -366,7 +406,7 @@ describe('Ollama model settings', () => {
     await user.click(toggle);
     await waitFor(() => expect(toggle).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('heading', { name: /^Ollama$/ })).toHaveFocus());
-    expect(announcement()).toHaveTextContent('This model is no longer in the catalog.');
+    await expectOutcome(`${model.model}: This model is no longer in the catalog.`, 'error');
   });
 
   it('keeps a failed toggle visible for retry', async () => {
@@ -374,7 +414,7 @@ describe('Ollama model settings', () => {
     const toggle = await screen.findByRole('switch', { name: `Enable ${model.model}` });
     api.override('PATCH /model-catalog/:harness/:model', () => problem(403, 'FORBIDDEN'));
     await user.click(toggle);
-    expect(await screen.findByRole('alert')).toHaveTextContent('FORBIDDEN');
+    await expectOutcome('FORBIDDEN', 'error');
     expect(toggle).toBeInTheDocument();
     expect(screen.getByText('Unsupported')).toBeInTheDocument();
   });
