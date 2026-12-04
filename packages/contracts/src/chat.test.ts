@@ -22,6 +22,11 @@ import {
   ChatSessionSchema,
   ChatTextInputJsonSchema,
   ChatTurnSchema,
+  ChatPendingInputSchema,
+  ChatRemovedInputSchema,
+  ChatRequestSchema,
+  ChatQueueSchema,
+  ChatContinueQueueSchema,
   LoopDefinitionSchema,
   LoopRecordSchema,
   SystemChatBindingSchema,
@@ -342,5 +347,45 @@ describe('chat contracts', () => {
       { route: 'local' },
     ])
       expect(VoiceTranscriptionSchema.safeParse(invalid).success).toBe(false);
+  });
+});
+
+describe('truthful pending request contracts (#707)', () => {
+  const pending = {
+    state: 'pending',
+    id,
+    conversationId: id,
+    requestId,
+    position: 1,
+    createdAt: FIXTURE_TS,
+    input: { kind: 'text', text: 'not sent' },
+  };
+  it('keeps pending input distinct from native turns and rejects forged run identity', () => {
+    expect(ChatPendingInputSchema.parse(pending)).toEqual(pending);
+    expect(ChatRequestSchema.parse(pending)).toEqual(pending);
+    expect(ChatTurnSchema.safeParse(pending).success).toBe(false);
+    for (const field of ['runId', 'turn', 'runStatus'])
+      expect(
+        ChatPendingInputSchema.safeParse({ ...pending, [field]: field === 'turn' ? 1 : id })
+          .success,
+      ).toBe(false);
+    expect(
+      ChatPendingInputSchema.safeParse({ ...pending, position: Number.MAX_SAFE_INTEGER + 1 })
+        .success,
+    ).toBe(false);
+  });
+  it('requires a content-free removed receipt and an exact observed hold UUID', () => {
+    const { input: _input, ...identity } = pending;
+    expect(ChatRemovedInputSchema.parse({ ...identity, state: 'removed' }).state).toBe('removed');
+    expect(ChatRemovedInputSchema.safeParse({ ...pending, state: 'removed' }).success).toBe(false);
+    expect(ChatContinueQueueSchema.parse({ holdToken: requestId })).toEqual({
+      holdToken: requestId,
+    });
+    expect(ChatContinueQueueSchema.safeParse({}).success).toBe(false);
+    expect(ChatContinueQueueSchema.safeParse({ holdToken: id }).success).toBe(false);
+    expect(
+      ChatQueueSchema.parse({ items: [pending], hold: { token: requestId, reason: 'stopped' } })
+        .items,
+    ).toHaveLength(1);
   });
 });

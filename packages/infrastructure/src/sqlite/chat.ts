@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import type { Database, SqliteTransaction } from './db.js';
 import { physicalDirectory } from '../fs/physical-path.js';
 import { insertLoopWithVersion } from './loops.js';
+import { SqliteChatQueue, assertQueuedActor } from './chat-queue.js';
 import {
   chatAudio,
   chatAudioUploads,
@@ -33,6 +34,7 @@ import {
   chatDevices,
   chatPairings,
   chatTurns,
+  chatPendingInputs,
   loops,
   loopVersions,
   runs,
@@ -136,11 +138,14 @@ function audioOf(row: typeof chatAudio.$inferSelect): ChatAudioMetadata {
   };
 }
 export class SqliteChatRepository {
+  readonly queue: SqliteChatQueue;
   constructor(
     private readonly db: Database,
     private readonly clock: ClockPort,
     private readonly ids: IdPort,
-  ) {}
+  ) {
+    this.queue = new SqliteChatQueue(db, clock, ids);
+  }
   private now() {
     return this.clock.now().toISOString();
   }
@@ -437,7 +442,14 @@ export class SqliteChatRepository {
     const now = this.now();
     const row = { ...scope, id: this.ids.next(), createdAt: now, updatedAt: now, lastTurn: 0 };
     await this.db.insert(chatConversations).values(row);
-    return conversationOf(row);
+    return conversationOf({
+      ...row,
+      lastInput: 0,
+      queueContinuedThrough: 0,
+      queueHoldToken: null,
+      queueHoldReason: null,
+      queueHeldTurnId: null,
+    });
   }
   async getConversation(scope: ChatScope, id: string) {
     const [row] = await this.db
@@ -536,6 +548,7 @@ export class SqliteChatRepository {
         conversation: conversationOf(row),
         turns: turns.reverse().map((item) => turnOf(item.turn)),
         active: !!active,
+        continuedThrough: row.queueContinuedThrough,
       };
     });
   }
@@ -651,6 +664,7 @@ export class SqliteChatRepository {
             scopeWhere(chatAudio, scope),
             inArray(chatAudio.state, ['ready', 'reserved']),
             lte(chatAudio.expiresAt, now),
+            sql`NOT EXISTS (SELECT 1 FROM ${chatPendingInputs} WHERE ${chatPendingInputs.audioId} = ${chatAudio.id})`,
           ),
         );
       const [count] = await tx
@@ -738,6 +752,15 @@ export class SqliteChatRepository {
       if (!row) return;
       if (row.state === 'consumed')
         throw new ChatRepositoryError('CHAT_AUDIO_CONSUMED', 'Audio is already used by a turn');
+      const [pending] = await tx
+        .select({ id: chatPendingInputs.id })
+        .from(chatPendingInputs)
+        .where(eq(chatPendingInputs.audioId, id));
+      if (pending)
+        throw new ChatRepositoryError(
+          'CHAT_AUDIO_CONSUMED',
+          'Audio is attached to a pending message',
+        );
       await tx.update(chatAudio).set({ state: 'pending-delete' }).where(eq(chatAudio.id, id));
     });
   }
@@ -768,7 +791,11 @@ export class SqliteChatRepository {
         .where(
           or(
             eq(chatAudio.state, 'pending-delete'),
-            and(eq(chatAudio.state, 'ready'), lte(chatAudio.expiresAt, now)),
+            and(
+              eq(chatAudio.state, 'ready'),
+              lte(chatAudio.expiresAt, now),
+              sql`NOT EXISTS (SELECT 1 FROM ${chatPendingInputs} WHERE ${chatPendingInputs.audioId} = ${chatAudio.id})`,
+            ),
           ),
         )
         .orderBy(asc(chatAudio.id))
@@ -940,6 +967,34 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
     .where(and(eq(loops.id, input.run.loopId), eq(loops.ownerId, input.run.ownerId)));
   if (!conversation || !binding || !loop)
     throw new ChatAdmissionError('CHAT_NOT_FOUND', 'Conversation not found');
+  if (conversation.queueHoldToken)
+    throw new ChatAdmissionError('CHAT_QUEUE_HELD', 'Continue the conversation queue explicitly');
+  const [head] = await tx
+    .select()
+    .from(chatPendingInputs)
+    .where(
+      and(
+        eq(chatPendingInputs.conversationId, conversation.id),
+        eq(chatPendingInputs.state, 'pending'),
+      ),
+    )
+    .orderBy(asc(chatPendingInputs.position))
+    .limit(1);
+  if (turn.pendingInputId) {
+    if (
+      !head ||
+      head.id !== turn.pendingInputId ||
+      head.requestId !== turn.requestId ||
+      head.requestHash !== turn.requestHash ||
+      stableStringify(head.input) !== stableStringify(turn.input)
+    )
+      throw new ChatAdmissionError(
+        'CHAT_STALE_CONTEXT',
+        'Pending input changed; refresh its receipt',
+      );
+    await assertQueuedActor(tx, scope, head.actor);
+  } else if (head)
+    throw new ChatAdmissionError('CHAT_BUSY', 'Earlier pending input must be admitted first');
   if (turn.audienceKey.startsWith('device:')) {
     const [device] = await tx
       .select()
@@ -991,7 +1046,7 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
       throw new ChatAdmissionError('CHAT_AUDIO_CONSUMED', 'Audio was already used');
     if (
       audio.state !== 'ready' ||
-      audio.expiresAt <= now ||
+      (!turn.pendingInputId && audio.expiresAt <= now) ||
       !audio.path ||
       !audio.sha256 ||
       !audio.bytes ||
@@ -1014,6 +1069,11 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
 export async function commitChatAdmission(tx: SqliteTransaction, input: RunAdmission) {
   const turn = input.conversationTurn;
   if (!turn) return;
+  if (turn.pendingInputId)
+    await tx
+      .update(chatPendingInputs)
+      .set({ state: 'admitted', input: null, audioId: null, error: null })
+      .where(eq(chatPendingInputs.id, turn.pendingInputId));
   await tx.insert(chatTurns).values({
     id: turn.id,
     ownerId: input.run.ownerId,

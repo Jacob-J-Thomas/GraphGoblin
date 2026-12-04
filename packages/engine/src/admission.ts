@@ -22,6 +22,7 @@ import { stableStringify } from '@graphgoblin/domain';
 /** A chat identity attached to the native admission transaction. */
 export interface ConversationTurnAdmission {
   id: string;
+  pendingInputId?: string;
   conversationId: string;
   requestId: string;
   requestHash: string;
@@ -36,6 +37,7 @@ export class ChatAdmissionError extends Error {
       | 'CHAT_REQUEST_CONFLICT'
       | 'CHAT_HISTORY_DELETED'
       | 'CHAT_BUSY'
+      | 'CHAT_QUEUE_HELD'
       | 'CHAT_STALE_CONTEXT'
       | 'CHAT_AUDIO_EXPIRED'
       | 'CHAT_AUDIO_CONSUMED'
@@ -372,6 +374,7 @@ export function parseConversationTurn(value: unknown): ConversationTurnAdmission
   const input = ChatSendInputSchema.safeParse(row.input);
   if (
     !UlidSchema.safeParse(row.id).success ||
+    (row.pendingInputId !== undefined && !UlidSchema.safeParse(row.pendingInputId).success) ||
     !UlidSchema.safeParse(row.conversationId).success ||
     typeof row.requestId !== 'string' ||
     !ChatSendRequestSchema.shape.requestId.safeParse(row.requestId).success ||
@@ -387,6 +390,7 @@ export function parseConversationTurn(value: unknown): ConversationTurnAdmission
     throw new AdmissionConflictError();
   return {
     id: row.id as string,
+    ...(typeof row.pendingInputId === 'string' ? { pendingInputId: row.pendingInputId } : {}),
     conversationId: row.conversationId as string,
     requestId: row.requestId,
     requestHash: row.requestHash,

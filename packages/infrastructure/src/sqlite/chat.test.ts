@@ -25,6 +25,8 @@ import {
   runs,
 } from './schema.js';
 import { deleteRuns } from './delete-runs.js';
+import { SqliteRunRepository } from './runs.js';
+import { chatConversations, chatPendingInputs } from './schema.js';
 let handle: DatabaseHandle,
   repo: SqliteChatRepository,
   loopRepo: SqliteLoopRepository,
@@ -75,6 +77,7 @@ async function prepare(
               bytes: audio!.bytes,
               path: audio!.path,
             },
+            ...(input.caption ? { caption: input.caption } : {}),
           },
     history: [],
   };
@@ -528,10 +531,38 @@ describe('durable chat identities', () => {
         new SqliteEventStore(durable.db, clock),
         clock,
       ).create(frozen);
+      const pendingRequest = {
+        requestId: randomUUID(),
+        input: { kind: 'text' as const, text: 'durable unsent content' },
+      };
+      const pending = await storage.queue.submit(scope, conversation.id, pendingRequest, {
+        kind: 'user',
+        id: 'local',
+      });
+      const withdrawn = await storage.queue.submit(
+        scope,
+        conversation.id,
+        { requestId: randomUUID(), input: { kind: 'text', text: 'withdraw me' } },
+        { kind: 'user', id: 'local' },
+      );
+      await storage.queue.remove(scope, conversation.id, withdrawn.requestId);
+      await new SqliteRunRepository(durable.db).claimCancel(
+        frozen.run.id,
+        ['queued'],
+        clock.now().toISOString(),
+      );
+      const queueBeforeRestart = await storage.queue.state(scope, conversation.id);
       durable.close();
       durable = openDatabase({ url: 'file:' + join(dir, 'db.sqlite') });
       await durable.migrate();
       storage = new SqliteChatRepository(durable.db, clock, new FakeIds());
+      expect(await storage.queue.state(scope, conversation.id)).toEqual(queueBeforeRestart);
+      expect((await storage.queue.find(scope, conversation.id, pending.requestId))?.input).toEqual(
+        pendingRequest.input,
+      );
+      expect((await storage.queue.find(scope, conversation.id, withdrawn.requestId))?.state).toBe(
+        'removed',
+      );
       expect(await storage.ensureGateway('local', def())).toEqual(binding);
       expect(await storage.claimPairing(claim)).toEqual(device);
       expect(await durable.db.select().from(loops)).toHaveLength(2);
@@ -845,5 +876,284 @@ describe('durable audio upload identities', () => {
       state: 'failed',
       code: 'CHAT_AUDIO_UPLOAD_INTERRUPTED',
     });
+  });
+});
+
+describe('durable conversation FIFO (#707)', () => {
+  const actor = { kind: 'user' as const, id: 'local' };
+  async function queued(conversationId: string, text = 'next', requestId = randomUUID()) {
+    return repo.queue.submit(
+      scope,
+      conversationId,
+      { requestId, input: { kind: 'text', text } },
+      actor,
+    );
+  }
+  async function preparedPending(row: Awaited<ReturnType<typeof queued>>, lastTurn = 0) {
+    const intent = await prepare(row.input!, row.requestId, row.conversationId, lastTurn);
+    intent.conversationTurn!.id = row.id;
+    intent.conversationTurn!.pendingInputId = row.id;
+    return intent;
+  }
+  it('persists FIFO and deduplicates without pretending a run exists', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const key = randomUUID();
+    const [a, duplicate, b] = await Promise.all([
+      queued(cid, 'a', key),
+      queued(cid, 'a', key),
+      queued(cid, 'b'),
+    ]);
+    expect(a.id).toBe(duplicate.id);
+    expect((await repo.queue.state(scope, cid)).items.map((item) => item.input)).toEqual([
+      { kind: 'text', text: 'a' },
+      { kind: 'text', text: 'b' },
+    ]);
+    expect(await repo.listTurns(scope, cid)).toEqual([]);
+    expect((await repo.queue.state(scope, cid)).items[0]).not.toHaveProperty('runId');
+    await expect(queued(cid, 'different', key)).rejects.toMatchObject({
+      code: 'CHAT_REQUEST_CONFLICT',
+    });
+    expect(b.position).toBe(a.position + 1);
+  });
+  it('admits the exact head once and rejects reordered, removed and overlapping input', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const a = await queued(cid, 'head');
+    const b = await queued(cid, 'middle');
+    await expect(admission.create(await preparedPending(b))).rejects.toMatchObject({
+      code: 'CHAT_STALE_CONTEXT',
+    });
+    const intent = await preparedPending(a);
+    const [run, same] = await Promise.all([admission.create(intent), admission.create(intent)]);
+    expect(run.id).toBe(same.id);
+    expect((await repo.queue.find(scope, cid, a.requestId))?.state).toBe('admitted');
+    expect((await repo.queue.remove(scope, cid, a.requestId)).state).toBe('admitted');
+    expect((await repo.findRequest(scope, cid, a.requestId))?.runId).toBe(run.id);
+    await expect(admission.create(await preparedPending(b, 1))).rejects.toMatchObject({
+      code: 'CHAT_BUSY',
+    });
+    await repo.queue.remove(scope, cid, b.requestId);
+    await expect(admission.create(await preparedPending(b, 1))).rejects.toMatchObject({
+      code: 'CHAT_STALE_CONTEXT',
+    });
+  });
+  it('serializes competing removal and admission without implicit cancellation', async () => {
+    const seed = await prepare();
+    const cid = seed.conversationTurn!.conversationId;
+    const a = await queued(cid);
+    const intent = await preparedPending(a);
+    const removed = await repo.queue.remove(scope, cid, a.requestId);
+    expect(removed.state).toBe('removed');
+    expect(removed.input).toBeNull();
+    await expect(admission.create(intent)).rejects.toMatchObject({ code: 'CHAT_STALE_CONTEXT' });
+    expect(await repo.findRequest(scope, cid, a.requestId)).toBeUndefined();
+    expect((await repo.queue.remove(scope, cid, a.requestId)).state).toBe('removed');
+    const b = await queued(cid);
+    expect(b.position).toBe(a.position + 1);
+    const bIntent = await preparedPending(b);
+    await admission.create(bIntent);
+    expect((await repo.queue.remove(scope, cid, b.requestId)).state).toBe('admitted');
+    expect(
+      (await new SqliteRunRepository(handle.db).get(bIntent.run.id))?.cancelRequestedAt,
+    ).toBeUndefined();
+  });
+  it.each(['failed', 'exhausted', 'cancelled'] as const)(
+    'atomically holds terminal %s, preserves removal and only releases the observed generation',
+    async (status) => {
+      const first = await prepare();
+      const cid = first.conversationTurn!.conversationId;
+      await admission.create(first);
+      const a = await queued(cid, 'a');
+      const b = await queued(cid, 'b');
+      const native = new SqliteRunRepository(handle.db);
+      await native.transition(first.run.id, ['queued'], { status });
+      const held = await repo.queue.state(scope, cid);
+      expect(held.hold?.reason).toBe('failure');
+      await expect(admission.create(await preparedPending(a, 1))).rejects.toMatchObject({
+        code: 'CHAT_QUEUE_HELD',
+      });
+      await repo.queue.remove(scope, cid, b.requestId);
+      expect((await repo.queue.state(scope, cid)).hold).toEqual(held.hold);
+      await repo.queue.continue(scope, cid, randomUUID());
+      expect((await repo.queue.state(scope, cid)).hold).toEqual(held.hold);
+      await Promise.all([
+        repo.queue.continue(scope, cid, held.hold!.token),
+        repo.queue.continue(scope, cid, held.hold!.token),
+      ]);
+      const next = await preparedPending(a, 1);
+      await admission.create(next);
+      await native.transition(next.run.id, ['queued'], { status: 'failed' });
+      const later = (await repo.queue.state(scope, cid)).hold;
+      expect(later?.token).not.toBe(held.hold!.token);
+      await repo.queue.continue(scope, cid, held.hold!.token);
+      expect((await repo.queue.state(scope, cid)).hold).toEqual(later);
+      expect((await native.get(first.run.id))?.status).toBe(status);
+    },
+  );
+  it('Stop claim holds before terminal status, Continue waits, and stale Stop cannot hold the next turn', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    await admission.create(first);
+    const next = await queued(cid);
+    const native = new SqliteRunRepository(handle.db);
+    expect(
+      await native.claimCancel(first.run.id, ['queued'], clock.now().toISOString()),
+    ).toBeDefined();
+    const hold = (await repo.queue.state(scope, cid)).hold!;
+    expect(hold.reason).toBe('stopped');
+    await repo.queue.continue(scope, cid, hold.token);
+    expect((await repo.queue.state(scope, cid)).hold).toEqual(hold);
+    await native.transition(first.run.id, ['queued'], { status: 'cancelled' });
+    expect((await repo.queue.state(scope, cid)).hold).toEqual(hold);
+    await repo.queue.continue(scope, cid, hold.token);
+    const admitted = await preparedPending(next, 1);
+    await admission.create(admitted);
+    expect(
+      await native.claimCancel(first.run.id, ['queued'], clock.now().toISOString()),
+    ).toBeUndefined();
+    expect((await repo.queue.state(scope, cid)).hold).toBeUndefined();
+    expect((await native.get(admitted.run.id))?.cancelRequestedAt).toBeUndefined();
+  });
+  it('keeps other conversations and independent native runs outside a held queue', async () => {
+    const first = await prepare();
+    await admission.create(first);
+    await new SqliteRunRepository(handle.db).transition(first.run.id, ['queued'], {
+      status: 'failed',
+    });
+    const other = await prepare();
+    await expect(admission.create(other)).resolves.toMatchObject({ id: other.run.id });
+    const independent = replay(first);
+    await expect(admission.create(independent)).resolves.toMatchObject({ id: independent.run.id });
+    expect(
+      (await repo.queue.state(scope, other.conversationTurn!.conversationId)).hold,
+    ).toBeUndefined();
+  });
+  it('pins accepted audio beyond upload expiry and refuses discard/reuse until removal', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const audioId = await upload();
+    const key = randomUUID();
+    await repo.queue.submit(
+      scope,
+      cid,
+      { requestId: key, input: { kind: 'audio', audioId, caption: 'caption' } },
+      actor,
+    );
+    await expect(repo.discardAudio(scope, audioId)).rejects.toMatchObject({
+      code: 'CHAT_AUDIO_CONSUMED',
+    });
+    await expect(
+      repo.queue.submit(
+        scope,
+        cid,
+        { requestId: randomUUID(), input: { kind: 'audio', audioId } },
+        actor,
+      ),
+    ).rejects.toMatchObject({ code: 'CHAT_AUDIO_CONSUMED' });
+    clock.advance(24 * 60 * 60_000);
+    expect(await repo.cleanupAudio()).not.toContain(audioId);
+    const nextRecording = await repo.reserveAudio(scope);
+    expect((await repo.getAudio(scope, audioId))?.state).toBe('ready');
+    await repo.failAudio(scope, nextRecording);
+    expect((await repo.queue.state(scope, cid)).items[0]?.input).toEqual({
+      kind: 'audio',
+      audioId,
+      caption: 'caption',
+    });
+    await repo.queue.remove(scope, cid, key);
+    expect(await repo.cleanupAudio()).toContain(audioId);
+  });
+  it('retains blocked input, holds once, and isolates reads and withdrawals by audience', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const row = await queued(cid);
+    await repo.queue.blocked(scope, row, {
+      code: 'CHAT_ADMISSION_BLOCKED',
+      message: 'Check readiness.',
+    });
+    const held = await repo.queue.state(scope, cid);
+    expect(held.items[0]?.error?.code).toBe('CHAT_ADMISSION_BLOCKED');
+    await repo.queue.blocked(scope, row, {
+      code: 'CHAT_ADMISSION_BLOCKED',
+      message: 'Check readiness.',
+    });
+    expect((await repo.queue.state(scope, cid)).hold).toEqual(held.hold);
+    const foreign = { ownerId: 'elsewhere', audienceKey: 'gateway' };
+    expect(await repo.queue.find(foreign, cid, row.requestId)).toBeUndefined();
+    await expect(repo.queue.state(foreign, cid)).rejects.toMatchObject({ code: 'CHAT_NOT_FOUND' });
+    await expect(repo.queue.remove(foreign, cid, row.requestId)).rejects.toMatchObject({
+      code: 'CHAT_NOT_FOUND',
+    });
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    expect((await repo.queue.state(scope, cid)).items[0]?.error).toBeUndefined();
+    expect(await repo.queue.candidates()).toEqual([{ ...scope, conversationId: cid }]);
+    await handle.db.delete(chatConversations).where(eq(chatConversations.id, cid));
+    expect(await repo.queue.candidates()).toEqual([]);
+    expect(await handle.db.select().from(chatPendingInputs)).toHaveLength(1);
+    await expect(admission.create(await preparedPending(row))).rejects.toMatchObject({
+      code: 'CHAT_NOT_FOUND',
+    });
+  });
+});
+
+describe('queued input qualification boundaries (#707)', () => {
+  it('admits accepted audio after its upload expiry with its immutable caption and no reroute', async () => {
+    const first = await prepare();
+    await loopRepo.saveDraft(first.run.loopId, audioDefinition());
+    await loopRepo.publish(first.run.loopId);
+    const audioId = await upload();
+    const input = { kind: 'audio' as const, audioId, caption: 'keep caption' };
+    const pending = await repo.queue.submit(
+      scope,
+      first.conversationTurn!.conversationId,
+      { requestId: randomUUID(), input },
+      { kind: 'user', id: 'local' },
+    );
+    clock.advance(24 * 60 * 60_000);
+    const intent = await prepare(input, pending.requestId, pending.conversationId);
+    intent.conversationTurn!.id = pending.id;
+    intent.conversationTurn!.pendingInputId = pending.id;
+    await admission.create(intent);
+    expect(
+      (await repo.findRequest(scope, pending.conversationId, pending.requestId))?.input,
+    ).toEqual(input);
+    expect((await repo.getAudio(scope, audioId))?.consumedTurnId).toBe(pending.id);
+  });
+  it('rechecks device revocation at handoff and does not change another audience', async () => {
+    await repo.ensureGateway('local', def());
+    await repo.createPairing('local', 'c'.repeat(64), '2030-01-01T00:10:00.000Z');
+    const device = await repo.claimPairing({
+      codeHash: 'c'.repeat(64),
+      claimId: randomUUID(),
+      tokenHash: 'd'.repeat(64),
+      label: 'Queue test',
+    });
+    const deviceScope = { ownerId: 'local', audienceKey: `device:${device.id}` };
+    const conversation = await repo.createConversation(deviceScope);
+    const row = await repo.queue.submit(
+      deviceScope,
+      conversation.id,
+      { requestId: randomUUID(), input: { kind: 'text', text: 'device input' } },
+      { kind: 'system', id: `chat-device:${device.id}` },
+    );
+    const intent = await prepare(row.input!, row.requestId, conversation.id, 0, deviceScope);
+    intent.conversationTurn!.id = row.id;
+    intent.conversationTurn!.pendingInputId = row.id;
+    await repo.revokeDevice('local', device.id);
+    await expect(admission.create(intent)).rejects.toMatchObject({ code: 'CHAT_DEVICE_REVOKED' });
+    expect((await repo.queue.state(deviceScope, conversation.id)).items[0]?.input).toEqual(
+      row.input,
+    );
+    await expect(
+      repo.queue.submit(
+        deviceScope,
+        conversation.id,
+        { requestId: randomUUID(), input: { kind: 'text', text: 'after revocation' } },
+        row.actor,
+      ),
+    ).rejects.toMatchObject({ code: 'CHAT_DEVICE_REVOKED' });
+    const owner = await prepare();
+    await expect(admission.create(owner)).resolves.toMatchObject({ id: owner.run.id });
   });
 });
