@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type ChatQueue, type ChatRequest, type ChatTurn } from '@graphgoblin/contracts';
+import {
+  CHAT_PROTOCOL,
+  CURRENT_DEFINITION_FORMAT,
+  LoopDefinitionSchema,
+  type ChatQueue,
+  type ChatRequest,
+  type ChatTurn,
+} from '@graphgoblin/contracts';
 import { readinessFailure } from '@graphgoblin/domain';
 import { createTestApp, type TestApp } from './testing/test-app.js';
 import { ChatService } from './chat/service.js';
@@ -242,4 +249,72 @@ describe('conversation FIFO through public Chat API (#707)', () => {
     expect(duplicate.id).toBe(row.id);
     expect(t.harness.started.length).toBeLessThanOrEqual(1);
   });
+});
+
+it('keeps scheduled work and an independent run of the same loop outside a held conversation', async () => {
+  t = await createTestApp();
+  t.harness.script([
+    { delayMs: 200, error: { code: 'HARNESS_TEST_FAILURE', message: 'fixture failure' } },
+  ]);
+  const cid = await conversation();
+  await send(cid, 'failing turn');
+  const pending = await send(cid, 'held input');
+  await t.idle();
+  const held = await queue(cid);
+  expect(held.hold?.reason).toBe('failure');
+  const session = (await t.app.inject('/chat/session')).json<{ systemLoopId: string }>();
+  t.harness.script([{ finalText: 'independent reply' }, { finalText: 'other conversation reply' }]);
+  const independent = await t.app.inject({
+    method: 'POST',
+    url: `/loops/${session.systemLoopId}/runs`,
+    payload: {
+      input: {
+        protocol: CHAT_PROTOCOL,
+        conversationId: cid,
+        requestId: randomUUID(),
+        turn: 1,
+        input: { kind: 'text', text: 'independent native call' },
+        history: [],
+      },
+    },
+  });
+  expect(independent.statusCode, independent.body).toBe(202);
+  const independentRun = independent.json<{ run: { id: string } }>().run.id;
+  await t.idle();
+  expect((await t.container.repos.runs.get(independentRun))?.status).toBe('succeeded');
+  const other = admitted(await send(await conversation(), 'other conversation'));
+  await t.idle();
+  expect((await t.container.repos.runs.get(other.runId))?.status).toBe('succeeded');
+  const scheduledLoop = await t.publishLoop(
+    LoopDefinitionSchema.parse({
+      schemaVersion: CURRENT_DEFINITION_FORMAT,
+      name: 'Independent queue qualification schedule',
+      nodes: [
+        {
+          id: 'tick',
+          kind: 'trigger',
+          label: 'Scheduled task',
+          config: { type: 'cron', expression: '0 * * * *' },
+        },
+        {
+          id: 'done',
+          kind: 'exit',
+          label: 'Scheduled result',
+          config: { returns: '"scheduled result"', destinations: [{ kind: 'log' }] },
+        },
+      ],
+      edges: [{ id: 'tick-done', from: { node: 'tick', port: 'out' }, to: { node: 'done' } }],
+    }),
+  );
+  t.clock.set('2026-10-02T13:00:05.000Z');
+  expect(await t.container.cron.poll()).toBe(1);
+  await t.idle();
+  const [scheduled] = await t.container.repos.runs.list({ loopId: scheduledLoop });
+  expect(scheduled?.status).toBe('succeeded');
+  expect((await t.container.repos.runs.getInitialThread(scheduled!.id))?.invocation.source).toBe(
+    'cron',
+  );
+  expect((await queue(cid)).hold).toEqual(held.hold);
+  expect((await queue(cid)).items.map((item) => item.requestId)).toEqual([pending.requestId]);
+  expect((await t.app.inject(`/chat/conversations/${cid}/turns`)).json().items).toHaveLength(1);
 });
