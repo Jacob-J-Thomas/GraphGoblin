@@ -1,8 +1,30 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode, type ReactElement, type ReactNode } from 'react';
+import {
+  act,
+  fireEvent,
+  render as renderView,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { beginPairing, DEVICE_CREDENTIAL_KEY, readDeviceRecord } from './credentials.js';
-import { PairScreen } from './PairScreen.js';
+import { createNoticeOccurrence, NoticeAnnouncer } from '../components/ui/index.js';
+import {
+  beginPairing,
+  CredentialStorageError,
+  DEVICE_CREDENTIAL_KEY,
+  readDeviceRecord,
+} from './credentials.js';
+import { PairScreen, type GoblinNoticeEvent } from './PairScreen.js';
+
+function noticeEvent(text: string, kind: GoblinNoticeEvent['kind'] = 'report'): GoblinNoticeEvent {
+  return {
+    ...(kind === 'report' ? { kind, tone: 'info' as const } : { kind }),
+    text,
+    occurrence: createNoticeOccurrence(),
+  };
+}
 
 const CODE = 'A'.repeat(42) + 'w';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -13,8 +35,40 @@ const gatewaySession = {
   readiness: { text: { ready: true }, audio: { ready: false } },
   limits: { maxTextCharacters: 16000, maxAudioBytes: 10485760 },
 };
+function NoticeTestShell({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {children}
+      <NoticeAnnouncer />
+    </>
+  );
+}
+function render(ui: ReactElement) {
+  return renderView(ui, { wrapper: NoticeTestShell });
+}
+const pairingErrorName =
+  /^(Pairing needs attention|Pairing was refused|Not sure pairing finished)$/;
+function pairingError() {
+  return screen.getByRole('group', { name: pairingErrorName });
+}
+function findPairingError() {
+  return screen.findByRole('group', { name: pairingErrorName });
+}
 function errorContainer() {
-  return screen.getByRole('alert').closest('#goblin-pairing-error');
+  return pairingError().closest('#goblin-pairing-error');
+}
+function fakeNoticeClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+}
+function advanceNoticeTime(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+function closeNotice(notice: HTMLElement) {
+  const close = within(notice).getByRole('button', { name: 'Dismiss notice' });
+  close.focus();
+  fireEvent.click(close);
 }
 function showBrowserForm() {
   const choice = screen.queryByRole('button', { name: 'Pair this browser instead' });
@@ -27,6 +81,7 @@ function fill(code = CODE, label = 'Phone') {
   fireEvent.change(screen.getByLabelText('Device name'), { target: { value: label } });
 }
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
@@ -34,20 +89,34 @@ afterEach(() => {
 describe('peripheral pair screen', () => {
   it('requires code and device name and never posts on load', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
-    render(<PairScreen initialCode="" online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     expect(screen.getByRole('heading')).toHaveFocus();
     expect(fetcher).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a name');
+    expect(pairingError()).toHaveTextContent('Enter a name');
     fill('', 'Phone');
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Paste the pairing code');
+    expect(pairingError()).toHaveTextContent('Paste the pairing code');
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('prefills a link without claiming, preserves exact case, and allows editing', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch');
-    render(<PairScreen initialCode="Case_Sensitive-123" online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="Case_Sensitive-123"
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     expect(screen.getByRole('heading')).toHaveTextContent('Install Goblin, then pair in the app');
     showBrowserForm();
     expect(screen.getByText('Pairing code: from the link')).toBeVisible();
@@ -66,7 +135,14 @@ describe('peripheral pair screen', () => {
         new Response(JSON.stringify({ deviceId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', label: 'Phone' })),
       );
     });
-    render(<PairScreen initialCode={CODE} online onPaired={paired} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode={CODE}
+        online
+        onPaired={paired}
+      />,
+    );
     showBrowserForm();
     fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Phone' } });
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
@@ -81,9 +157,15 @@ describe('peripheral pair screen', () => {
   it('blocks offline pairing and keeps the code', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch');
     render(
-      <PairScreen initialCode="CaseCode" online={false} onPaired={vi.fn()} notice="Saved notice" />,
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="CaseCode"
+        online={false}
+        onPaired={vi.fn()}
+        notice={noticeEvent('Saved notice')}
+      />,
     );
-    expect(screen.getByText('Saved notice')).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Device notice' })).toHaveTextContent('Saved notice');
     showBrowserForm();
     expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeDisabled();
     fireEvent.submit(screen.getByLabelText('Device name').closest('form')!);
@@ -98,7 +180,14 @@ describe('peripheral pair screen', () => {
           reject = fail;
         }),
     );
-    render(<PairScreen initialCode="" online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
     expect(screen.getByRole('button', { name: 'Pairing…' })).toBeDisabled();
@@ -107,7 +196,7 @@ describe('peripheral pair screen', () => {
     fireEvent.keyDown(screen.getByLabelText('Pairing code'), { key: 'Enter' });
     expect(fetcher).toHaveBeenCalledOnce();
     reject(new Error('offline'));
-    await screen.findByText(/Not sure pairing finished/);
+    await findPairingError();
     expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeVisible();
     expect(screen.getByLabelText('Pairing code')).toHaveAttribute('readonly');
     const pending = readDeviceRecord();
@@ -124,7 +213,15 @@ describe('peripheral pair screen', () => {
   it('restores a pending claim without posting and permits explicitly replacing its code', () => {
     const pending = beginPairing('CaseCode', 'Phone');
     const fetcher = vi.spyOn(globalThis, 'fetch');
-    render(<PairScreen initialCode="" pending={pending} online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        pending={pending}
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeVisible();
     expect(fetcher).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Use a new code' }));
@@ -135,7 +232,15 @@ describe('peripheral pair screen', () => {
 
   it('new links replace a different pending code only after an explicit tap', () => {
     const pending = beginPairing('OldCaseCode', 'Phone');
-    render(<PairScreen initialCode="NewCode" pending={pending} online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="NewCode"
+        pending={pending}
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     showBrowserForm();
     expect(screen.getByLabelText('Device name')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeVisible();
@@ -147,10 +252,17 @@ describe('peripheral pair screen', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
-    render(<PairScreen initialCode="" online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Allow site storage');
+    expect(await findPairingError()).toHaveTextContent('Allow site storage');
     expect(fetcher).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Retry pairing' })).not.toBeInTheDocument();
@@ -164,20 +276,38 @@ describe('peripheral pair screen', () => {
     const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    render(<PairScreen initialCode="" pending={pending} online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        pending={pending}
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Use a new code' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Allow site storage');
+    expect(pairingError()).toHaveTextContent('Allow site storage');
     remove.mockRestore();
   });
 
   it('navigates to another gateway shell without passing a credential', () => {
     const navigate = vi.fn();
-    render(<PairScreen initialCode="" online onPaired={vi.fn()} navigate={navigate} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+        navigate={navigate}
+      />,
+    );
     fireEvent.click(screen.getByText('Pairing with a different gateway?'));
     const address = screen.getByLabelText('Gateway address');
     fireEvent.change(address, { target: { value: 'http://remote.example' } });
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter an https:// address');
+    expect(screen.getByRole('group', { name: 'Gateway address error' })).toHaveTextContent(
+      'Enter an https:// address',
+    );
     fireEvent.change(address, { target: { value: 'https://remote.example/path#code' } });
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(navigate).toHaveBeenCalledWith('https://remote.example/goblin/');
@@ -188,10 +318,20 @@ describe('peripheral pair screen', () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const install = vi.fn(() => Promise.resolve());
-    render(<PairScreen initialCode="CaseCode" online onPaired={vi.fn()} install={install} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="CaseCode"
+        online
+        onPaired={vi.fn()}
+        install={install}
+      />,
+    );
     expect(screen.getByText(/The installed app may keep its storage apart/)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
-    expect(await screen.findByText(/Code copied/)).toBeVisible();
+    expect(
+      await screen.findByRole('group', { name: 'Copy or install feedback' }),
+    ).toHaveTextContent('Code copied.');
     expect(writeText).toHaveBeenCalledWith('CaseCode');
     fireEvent.click(screen.getByRole('button', { name: 'Install Goblin' }));
     expect(install).toHaveBeenCalledOnce();
@@ -205,21 +345,40 @@ describe('peripheral pair screen', () => {
       configurable: true,
       value: { writeText: () => Promise.reject(new Error('no clipboard')) },
     });
-    render(<PairScreen initialCode="CaseCode" online onPaired={vi.fn()} install={install} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="CaseCode"
+        online
+        onPaired={vi.fn()}
+        install={install}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     expect(
-      await screen.findByText('Couldn’t copy. Select the code and copy it yourself.'),
-    ).toBeVisible();
+      await screen.findByRole('group', { name: 'Copy or install feedback' }),
+    ).toHaveTextContent('Couldn’t copy. Select the code and copy it yourself.');
     fireEvent.click(screen.getByRole('button', { name: 'Install Goblin' }));
-    expect(await screen.findByText(/Use your browser’s install option if available/)).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Copy or install feedback' })).toHaveTextContent(
+        'Use your browser’s install option if available',
+      ),
+    );
   });
 
   it('provides manual copy instructions when clipboard access is absent', async () => {
-    render(<PairScreen initialCode="CaseCode" online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="CaseCode"
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     expect(
-      await screen.findByText('Couldn’t copy. Select the code and copy it yourself.'),
-    ).toBeVisible();
+      await screen.findByRole('group', { name: 'Copy or install feedback' }),
+    ).toHaveTextContent('Couldn’t copy. Select the code and copy it yourself.');
   });
 
   it('an installed app accepts pasted code with explicit Pair and does not present browser pairing', async () => {
@@ -235,7 +394,14 @@ describe('peripheral pair screen', () => {
           JSON.stringify({ deviceId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', label: 'Home Screen' }),
         ),
       );
-    render(<PairScreen initialCode="" online onPaired={paired} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={paired}
+      />,
+    );
     expect(screen.queryByText('Install, then pair in the app')).not.toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
     fill(CODE, 'Home Screen');
@@ -249,14 +415,21 @@ describe('peripheral pair screen', () => {
 
   it('validates the complete opaque code and device-name bound, focusing the first invalid field', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch');
-    render(<PairScreen initialCode="" online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     fill(CODE, 'x'.repeat(81));
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Use 80 characters or fewer.');
+    expect(pairingError()).toHaveTextContent('Use 80 characters or fewer.');
     expect(screen.getByLabelText('Device name')).toHaveFocus();
     fill('not-a-whole-code', 'Phone');
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('That isn’t a whole pairing code.');
+    expect(pairingError()).toHaveTextContent('That isn’t a whole pairing code.');
     expect(screen.getByLabelText('Pairing code')).toHaveFocus();
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -268,14 +441,21 @@ describe('peripheral pair screen', () => {
       const fetcher = vi
         .spyOn(globalThis, 'fetch')
         .mockImplementation(() => Promise.resolve(new Response('{}', { status: 401 })));
-      render(<PairScreen initialCode={link ? CODE : ''} online onPaired={vi.fn()} />);
+      render(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode={link ? CODE : ''}
+          online
+          onPaired={vi.fn()}
+        />,
+      );
       if (link) {
         showBrowserForm();
         fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Phone' } });
       } else fill();
       fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Pairing was refused');
-      expect(screen.getByRole('alert')).toHaveTextContent(
+      expect(await findPairingError()).toHaveTextContent('Pairing was refused');
+      expect(pairingError()).toHaveTextContent(
         'currently refuses this code and the saved credential',
       );
       expect(readDeviceRecord()?.kind).toBe('pending');
@@ -303,6 +483,8 @@ describe('peripheral pair screen', () => {
       expect(localStorage.getItem(DEVICE_CREDENTIAL_KEY)).toBe(stored);
 
       await user.tab();
+      expect(within(pairingError()).getByRole('button', { name: 'Dismiss notice' })).toHaveFocus();
+      await user.tab();
       expect(screen.getByRole('button', { name: 'Use a new code' })).toHaveFocus();
       await user.keyboard(link ? ' ' : '{Enter}');
       expect(fetcher).toHaveBeenCalledTimes(4);
@@ -310,7 +492,9 @@ describe('peripheral pair screen', () => {
       expect(screen.getByLabelText('Pairing code')).toHaveValue('');
       expect(screen.getByLabelText('Pairing code')).toHaveFocus();
       expect(screen.getByLabelText('Device name')).not.toHaveAttribute('readonly');
-      expect(screen.getByText('Saved attempt forgotten. Paste a new code.')).toBeVisible();
+      expect(screen.getByRole('group', { name: 'Pairing attempt replaced' })).toHaveTextContent(
+        'Saved attempt forgotten. Paste a new code.',
+      );
     },
   );
 
@@ -332,14 +516,19 @@ describe('peripheral pair screen', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch');
     if ('claim' in entry) fetcher.mockImplementationOnce(entry.claim);
     else fetcher.mockResolvedValueOnce(json({}, 401)).mockImplementationOnce(entry.recovery);
-    render(<PairScreen initialCode="" online onPaired={paired} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={paired}
+      />,
+    );
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not sure pairing finished');
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'reuses the saved request and device credential',
-    );
-    expect(screen.getByRole('alert')).not.toHaveTextContent('Pairing was refused');
+    expect(await findPairingError()).toHaveTextContent('Not sure pairing finished');
+    expect(pairingError()).toHaveTextContent('reuses the saved request and device credential');
+    expect(pairingError()).not.toHaveTextContent('Pairing was refused');
     await waitFor(() => expect(errorContainer()).toHaveFocus());
     expect(paired).not.toHaveBeenCalled();
     const stored = localStorage.getItem(DEVICE_CREDENTIAL_KEY);
@@ -363,14 +552,21 @@ describe('peripheral pair screen', () => {
         const fetcher = vi.spyOn(globalThis, 'fetch');
         if (recovery) fetcher.mockResolvedValueOnce(json({}, 401));
         fetcher.mockResolvedValueOnce(json({}, 429));
-        const view = render(<PairScreen initialCode="" online onPaired={vi.fn()} />);
+        const view = render(
+          <PairScreen
+            offlineOccurrence={createNoticeOccurrence()}
+            initialCode=""
+            online
+            onPaired={vi.fn()}
+          />,
+        );
         fill();
         await act(async () => {
           fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
           await Promise.resolve();
         });
-        expect(screen.getByRole('alert')).toHaveTextContent('Not sure pairing finished');
-        expect(screen.getByRole('alert')).toHaveTextContent('Wait about a minute, then retry.');
+        expect(pairingError()).toHaveTextContent('Not sure pairing finished');
+        expect(pairingError()).toHaveTextContent('Wait about a minute, then retry.');
         const pending = readDeviceRecord();
         if (pending?.kind !== 'pending') throw new Error('missing pending enrollment');
         const stored = localStorage.getItem(DEVICE_CREDENTIAL_KEY);
@@ -379,14 +575,36 @@ describe('peripheral pair screen', () => {
           await vi.advanceTimersByTimeAsync(70_000);
         });
         expect(fetcher).toHaveBeenCalledTimes(calls);
-        view.rerender(<PairScreen initialCode="" online={false} onPaired={vi.fn()} />);
+        view.rerender(
+          <PairScreen
+            offlineOccurrence={createNoticeOccurrence()}
+            initialCode=""
+            online={false}
+            onPaired={vi.fn()}
+          />,
+        );
         expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Use a new code' })).toBeEnabled();
-        view.rerender(<PairScreen initialCode="" online onPaired={vi.fn()} />);
+        view.rerender(
+          <PairScreen
+            offlineOccurrence={createNoticeOccurrence()}
+            initialCode=""
+            online
+            onPaired={vi.fn()}
+          />,
+        );
         fireEvent(window, new Event('online'));
         fireEvent(document, new Event('visibilitychange'));
         view.unmount();
-        render(<PairScreen initialCode="" pending={pending} online onPaired={vi.fn()} />);
+        render(
+          <PairScreen
+            offlineOccurrence={createNoticeOccurrence()}
+            initialCode=""
+            pending={pending}
+            online
+            onPaired={vi.fn()}
+          />,
+        );
         expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeEnabled();
         expect(screen.getByText(/A pairing attempt is saved/)).toHaveTextContent(
           'reuses the saved request and device credential',
@@ -405,16 +623,28 @@ describe('peripheral pair screen', () => {
       const fetcher = vi
         .spyOn(globalThis, 'fetch')
         .mockImplementation(() => Promise.resolve(json({}, 401)));
-      const view = render(<PairScreen initialCode={link ? CODE : ''} online onPaired={vi.fn()} />);
+      const view = render(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode={link ? CODE : ''}
+          online
+          onPaired={vi.fn()}
+        />,
+      );
       if (link) {
         showBrowserForm();
         fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Phone' } });
       } else fill();
       expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeEnabled();
       fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-      await screen.findByText('Pairing was refused');
+      await screen.findByRole('group', { name: 'Pairing was refused' });
       view.rerender(
-        <PairScreen initialCode={link ? CODE : ''} online={false} onPaired={vi.fn()} />,
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode={link ? CODE : ''}
+          online={false}
+          onPaired={vi.fn()}
+        />,
       );
       expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Use a new code' })).toBeEnabled();
@@ -446,11 +676,18 @@ describe('peripheral pair screen', () => {
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(() => Promise.resolve(pairedResponse()));
-    render(<PairScreen initialCode="" online onPaired={paired} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={paired}
+      />,
+    );
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Allow site storage');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('Pairing was refused');
+    expect(await findPairingError()).toHaveTextContent('Allow site storage');
+    expect(pairingError()).not.toHaveTextContent('Pairing was refused');
     await waitFor(() => expect(errorContainer()).toHaveFocus());
     expect(paired).not.toHaveBeenCalled();
     const pending = readDeviceRecord();
@@ -467,13 +704,21 @@ describe('peripheral pair screen', () => {
     const storage = localStorage,
       stored = storage.getItem(DEVICE_CREDENTIAL_KEY);
     const fetcher = vi.spyOn(globalThis, 'fetch');
-    render(<PairScreen initialCode="" pending={pending} online onPaired={vi.fn()} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        pending={pending}
+        online
+        onPaired={vi.fn()}
+      />,
+    );
     const getter = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
       throw new Error('blocked');
     });
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Retry pairing' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Allow site storage');
+      expect(await findPairingError()).toHaveTextContent('Allow site storage');
       expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeEnabled();
       expect(screen.getByLabelText('Device name')).toHaveAttribute('readonly');
       expect(storage.getItem(DEVICE_CREDENTIAL_KEY)).toBe(stored);
@@ -498,9 +743,17 @@ describe('peripheral pair screen', () => {
       fetcher = vi
         .spyOn(globalThis, 'fetch')
         .mockImplementation(() => Promise.resolve(pairedResponse()));
-    render(<PairScreen initialCode="" pending={pending} online onPaired={paired} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        pending={pending}
+        online
+        onPaired={paired}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Use a new code' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Allow site storage');
+    expect(pairingError()).toHaveTextContent('Allow site storage');
     expect(
       screen.queryByText('Saved attempt forgotten. Paste a new code.'),
     ).not.toBeInTheDocument();
@@ -528,11 +781,507 @@ describe('peripheral pair screen', () => {
       .mockResolvedValue(
         new Response(JSON.stringify({ deviceId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', label: 'Phone' })),
       );
-    render(<PairScreen initialCode="" online onPaired={paired} />);
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={paired}
+      />,
+    );
     fill();
     fireEvent.keyDown(screen.getByLabelText('Pairing code'), { key: 'Enter', isComposing: true });
     expect(fetcher).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByLabelText('Pairing code'), { key: 'Enter' });
     await waitFor(() => expect(paired).toHaveBeenCalledOnce());
+  });
+});
+
+describe('pairing notices', () => {
+  it.each([
+    { text: new CredentialStorageError().message, kind: 'error', live: 'assertive' },
+    {
+      text: 'Use your browser’s install option to install Goblin.',
+      kind: 'warning',
+      live: 'polite',
+    },
+    { text: 'Signed out on this device.', kind: 'report', live: 'polite' },
+  ] as const)(
+    'routes supplied $kind prose through one shared channel',
+    async ({ text, kind, live }) => {
+      const fetcher = vi.spyOn(globalThis, 'fetch');
+      const paired = vi.fn();
+      const event = noticeEvent(text, kind);
+      const view = render(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode=""
+          online
+          notice={event}
+          onPaired={paired}
+        />,
+      );
+      const notice = screen.getByRole('group', { name: 'Device notice' });
+      expect(notice).toHaveAttribute('data-notice', kind);
+      expect(notice).not.toHaveAttribute('aria-live');
+      expect(notice.querySelector('[aria-live]')).toBeNull();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      await waitFor(() => {
+        const channels = document.querySelectorAll('[aria-live="' + live + '"]');
+        expect(channels).toHaveLength(1);
+        expect(channels[0]).toHaveTextContent(text);
+        expect(channels[0]?.childElementCount).toBe(1);
+      });
+      closeNotice(notice);
+      expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
+      expect(screen.getByRole('heading')).toHaveFocus();
+      expect(document.querySelector('[aria-live="' + live + '"]')).toBeEmptyDOMElement();
+      view.rerender(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode=""
+          online
+          notice={event}
+          onPaired={paired}
+        />,
+      );
+      expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(paired).not.toHaveBeenCalled();
+      expect(readDeviceRecord()).toBeUndefined();
+    },
+  );
+
+  it('expires a report after six active seconds, pausing hover and preserving focus elsewhere', () => {
+    fakeNoticeClock();
+    const paired = vi.fn();
+    const event = noticeEvent('Signed out on this device.');
+    const view = render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        notice={event}
+        onPaired={paired}
+      />,
+    );
+    const notice = screen.getByRole('group', { name: 'Device notice' });
+    const name = screen.getByLabelText('Device name');
+    name.focus();
+    advanceNoticeTime(3_000);
+    fireEvent.mouseEnter(notice);
+    advanceNoticeTime(20_000);
+    expect(notice).toBeVisible();
+    fireEvent.mouseLeave(notice);
+    advanceNoticeTime(2_999);
+    expect(notice).toBeVisible();
+    advanceNoticeTime(1);
+    expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
+    expect(name).toHaveFocus();
+    view.rerender(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        notice={event}
+        onPaired={paired}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
+    view.rerender(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={paired}
+      />,
+    );
+    view.rerender(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        notice={noticeEvent(event.text)}
+        onPaired={paired}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Device notice' })).toBeVisible();
+    expect(paired).not.toHaveBeenCalled();
+  });
+
+  it('accepts caller-owned report and outage identities across keyed StrictMode remounts', () => {
+    fakeNoticeClock();
+    const report = createNoticeOccurrence();
+    const outage = createNoticeOccurrence();
+    const paired = vi.fn();
+    const screenFor = (key: string) => (
+      <StrictMode>
+        <PairScreen
+          key={key}
+          initialCode=""
+          online={false}
+          notice={{
+            kind: 'report',
+            tone: 'info',
+            text: 'Signed out on this device.',
+            occurrence: report,
+          }}
+          offlineOccurrence={outage}
+          onPaired={paired}
+        />
+      </StrictMode>
+    );
+    const view = render(screenFor('first'));
+    advanceNoticeTime(3_000);
+    closeNotice(screen.getByRole('group', { name: 'Pairing connection' }));
+    view.rerender(screenFor('second'));
+    expect(screen.queryByRole('group', { name: 'Pairing connection' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeDisabled();
+    advanceNoticeTime(2_999);
+    expect(screen.getByRole('group', { name: 'Device notice' })).toBeVisible();
+    advanceNoticeTime(1);
+    expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
+    view.rerender(screenFor('third'));
+    expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Pairing connection' })).not.toBeInTheDocument();
+    view.rerender(
+      <PairScreen
+        key="new-events"
+        initialCode=""
+        online={false}
+        notice={noticeEvent('Signed out on this device.')}
+        offlineOccurrence={createNoticeOccurrence()}
+        onPaired={paired}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Device notice' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Pairing connection' })).toBeVisible();
+    expect(paired).not.toHaveBeenCalled();
+  });
+
+  it('keeps invalid fields and non-live help after close, and shows a fresh identical validation failure', () => {
+    fakeNoticeClock();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+      />,
+    );
+    fill('not-a-whole-code');
+    fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
+    const notice = pairingError();
+    expect(notice).toHaveTextContent('That isn’t a whole pairing code.');
+    expect(screen.getByLabelText('Pairing code')).toHaveFocus();
+    advanceNoticeTime(70_000);
+    expect(notice).toBeVisible();
+    closeNotice(notice);
+    expect(screen.queryByRole('group', { name: pairingErrorName })).not.toBeInTheDocument();
+    expect(document.getElementById('goblin-pairing-error')).toHaveFocus();
+    for (const field of [
+      screen.getByLabelText('Device name'),
+      screen.getByLabelText('Pairing code'),
+    ]) {
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field).toHaveAccessibleDescription(/That isn’t a whole pairing code/);
+    }
+    const help = document.getElementById('goblin-pairing-error-help');
+    expect(help).toHaveTextContent('Copy it from the gateway again and paste it here.');
+    expect(help?.closest('[aria-live]')).toBeNull();
+    expect(screen.getByLabelText('Pairing code')).toHaveValue('not-a-whole-code');
+    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Tablet' } });
+    expect(screen.queryByRole('group', { name: pairingErrorName })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
+    expect(pairingError()).toHaveTextContent('That isn’t a whole pairing code.');
+    expect(screen.getByLabelText('Pairing code')).toHaveFocus();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(readDeviceRecord()).toBeUndefined();
+  });
+
+  it.each(['unconfirmed', 'rejected'] as const)(
+    'dismisses a %s failure silently without changing recovery, then reports an explicit retry',
+    async (outcome) => {
+      const fetcher = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() =>
+          outcome === 'rejected'
+            ? Promise.resolve(json({ secret: 'never display this response body' }, 401))
+            : Promise.reject(new Error('never display this transport detail')),
+        );
+      const paired = vi.fn();
+      const view = render(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode=""
+          online
+          onPaired={paired}
+        />,
+      );
+      fill();
+      fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
+      const notice = await findPairingError();
+      await waitFor(() => expect(errorContainer()).toHaveFocus());
+      const stored = localStorage.getItem(DEVICE_CREDENTIAL_KEY);
+      const pending = readDeviceRecord();
+      if (pending?.kind !== 'pending') throw new Error('missing pending enrollment');
+      const calls = outcome === 'rejected' ? 2 : 1;
+      expect(fetcher).toHaveBeenCalledTimes(calls);
+      expect(document.body).not.toHaveTextContent('never display');
+      expect(notice).not.toHaveTextContent(pending.deviceToken);
+      expect(notice).not.toHaveTextContent(CODE);
+      await waitFor(() => {
+        const channels = document.querySelectorAll('[aria-live="assertive"]');
+        expect(channels).toHaveLength(1);
+        expect(channels[0]?.childElementCount).toBe(1);
+        expect(channels[0]).toHaveTextContent(
+          outcome === 'rejected' ? 'Pairing was refused' : 'Not sure pairing finished',
+        );
+      });
+      const help = document.getElementById('goblin-pairing-error-help')?.textContent;
+      closeNotice(notice);
+      expect(screen.queryByRole('group', { name: pairingErrorName })).not.toBeInTheDocument();
+      expect(document.querySelector('[aria-live="assertive"]')).toBeEmptyDOMElement();
+      expect(document.getElementById('goblin-pairing-error')).toHaveFocus();
+      expect(document.getElementById('goblin-pairing-error-help')?.textContent).toBe(help);
+      expect(localStorage.getItem(DEVICE_CREDENTIAL_KEY)).toBe(stored);
+      for (const field of [
+        screen.getByLabelText('Device name'),
+        screen.getByLabelText('Pairing code'),
+      ]) {
+        expect(field).toHaveAttribute('readonly');
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+        expect(field).toHaveAccessibleDescription(
+          outcome === 'rejected' ? /currently refuses/ : /reuses the saved request/,
+        );
+      }
+      view.rerender(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode=""
+          online={false}
+          onPaired={paired}
+        />,
+      );
+      expect(screen.queryByRole('group', { name: pairingErrorName })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry pairing' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Use a new code' })).toBeEnabled();
+      view.rerender(
+        <PairScreen
+          offlineOccurrence={createNoticeOccurrence()}
+          initialCode=""
+          online
+          onPaired={paired}
+        />,
+      );
+      expect(fetcher).toHaveBeenCalledTimes(calls);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry pairing' }));
+      expect(await findPairingError()).toHaveTextContent(
+        outcome === 'rejected' ? 'Pairing was refused' : 'Not sure pairing finished',
+      );
+      expect(fetcher).toHaveBeenCalledTimes(calls * 2);
+      expect(fetcher.mock.calls[calls]?.[1]?.body).toBe(fetcher.mock.calls[0]?.[1]?.body);
+      expect(localStorage.getItem(DEVICE_CREDENTIAL_KEY)).toBe(stored);
+      expect(paired).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps offline guidance persistent and treats recovery followed by a new outage as a new event', () => {
+    fakeNoticeClock();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const paired = vi.fn();
+    const view = render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online={false}
+        onPaired={paired}
+      />,
+    );
+    const warning = screen.getByRole('group', { name: 'Pairing connection' });
+    expect(warning).toHaveAttribute('data-notice', 'warning');
+    advanceNoticeTime(70_000);
+    expect(warning).toBeVisible();
+    closeNotice(warning);
+    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Phone' } });
+    expect(screen.queryByRole('group', { name: 'Pairing connection' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeDisabled();
+    view.rerender(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={paired}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeEnabled();
+    view.rerender(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online={false}
+        onPaired={paired}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Pairing connection' })).toHaveTextContent(
+      'You’re offline.',
+    );
+    expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeDisabled();
+    expect(screen.getByText('Reconnect to pair.')).toBeVisible();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(paired).not.toHaveBeenCalled();
+  });
+
+  it('leaves manual copy and installation choices available when clipboard guidance closes', async () => {
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const install = vi.fn(() => Promise.resolve());
+    const writeText = vi.fn(() => Promise.reject(new Error('clipboard unavailable')));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="CaseCode"
+        online
+        onPaired={vi.fn()}
+        install={install}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+    const warning = await screen.findByRole('group', { name: 'Copy or install feedback' });
+    expect(warning).toHaveAttribute('data-notice', 'warning');
+    closeNotice(warning);
+    expect(
+      screen.queryByRole('group', { name: 'Copy or install feedback' }),
+    ).not.toBeInTheDocument();
+    expect(document.getElementById('goblin-copy-heading')).toHaveFocus();
+    expect(screen.getByText('CaseCode')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Install Goblin' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Pair this browser instead' })).toBeEnabled();
+    expect(install).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(readDeviceRecord()).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+    expect(
+      await screen.findByRole('group', { name: 'Copy or install feedback' }),
+    ).toHaveTextContent('Couldn’t copy. Select the code and copy it yourself.');
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenLastCalledWith('CaseCode');
+  });
+
+  it('pauses copied reports during focus and surfaces a fresh successful copy with identical text', async () => {
+    fakeNoticeClock();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode="CaseCode"
+        online
+        onPaired={vi.fn()}
+      />,
+    );
+    await act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+      return Promise.resolve();
+    });
+    const notice = screen.getByRole('group', { name: 'Copy or install feedback' });
+    expect(notice).toHaveAttribute('data-notice', 'report');
+    expect(notice).toHaveClass('bg-status-good-bg');
+    advanceNoticeTime(2_000);
+    within(notice).getByRole('button', { name: 'Dismiss notice' }).focus();
+    advanceNoticeTime(20_000);
+    expect(notice).toBeVisible();
+    const copy = screen.getByRole('button', { name: 'Copy code' });
+    copy.focus();
+    advanceNoticeTime(3_999);
+    expect(notice).toBeVisible();
+    advanceNoticeTime(1);
+    expect(
+      screen.queryByRole('group', { name: 'Copy or install feedback' }),
+    ).not.toBeInTheDocument();
+    expect(copy).toHaveFocus();
+    await act(() => {
+      fireEvent.click(copy);
+      return Promise.resolve();
+    });
+    expect(screen.getByRole('group', { name: 'Copy or install feedback' })).toHaveTextContent(
+      'Code copied.',
+    );
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(readDeviceRecord()).toBeUndefined();
+  });
+
+  it('expires replacement feedback without changing the explicitly cleared attempt or input focus', () => {
+    fakeNoticeClock();
+    const pending = beginPairing(CODE, 'Phone');
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        pending={pending}
+        online
+        onPaired={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use a new code' }));
+    const report = screen.getByRole('group', { name: 'Pairing attempt replaced' });
+    expect(report).toHaveAttribute('data-notice', 'report');
+    const code = screen.getByLabelText('Pairing code');
+    expect(code).toHaveFocus();
+    expect(code).toHaveValue('');
+    expect(readDeviceRecord()).toBeUndefined();
+    fireEvent.change(code, { target: { value: 'NewCaseCode' } });
+    advanceNoticeTime(6_000);
+    expect(
+      screen.queryByRole('group', { name: 'Pairing attempt replaced' }),
+    ).not.toBeInTheDocument();
+    expect(code).toHaveFocus();
+    expect(code).toHaveValue('NewCaseCode');
+    expect(code).not.toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Pair this browser' })).toBeEnabled();
+    expect(readDeviceRecord()).toBeUndefined();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('keeps gateway invalidity and safe field help after close until an explicit navigation succeeds', () => {
+    const navigate = vi.fn();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    render(
+      <PairScreen
+        offlineOccurrence={createNoticeOccurrence()}
+        initialCode=""
+        online
+        onPaired={vi.fn()}
+        navigate={navigate}
+      />,
+    );
+    fireEvent.click(screen.getByText('Pairing with a different gateway?'));
+    const address = screen.getByLabelText('Gateway address');
+    fireEvent.change(address, { target: { value: 'http://remote.example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    closeNotice(screen.getByRole('group', { name: 'Gateway address error' }));
+    expect(screen.queryByRole('group', { name: 'Gateway address error' })).not.toBeInTheDocument();
+    expect(document.getElementById('goblin-gateway-error')).toHaveFocus();
+    expect(address).toHaveAttribute('aria-invalid', 'true');
+    expect(address).toHaveAccessibleDescription(/Enter an https:\/\/ address/);
+    expect(address).toHaveValue('http://remote.example');
+    expect(document.getElementById('goblin-gateway-error-help')?.closest('[aria-live]')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.getByRole('group', { name: 'Gateway address error' })).toBeVisible();
+    fireEvent.change(address, { target: { value: 'https://remote.example/path#code' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('https://remote.example/goblin/');
+    expect(address).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('group', { name: 'Gateway address error' })).not.toBeInTheDocument();
+    expect(document.getElementById('goblin-gateway-error-help')).not.toBeInTheDocument();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

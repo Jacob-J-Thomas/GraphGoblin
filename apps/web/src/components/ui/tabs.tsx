@@ -77,7 +77,7 @@ export function Tabs({
                 'flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold pointer-coarse:min-h-11',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
                 selected === item.id
-                  ? 'border-accent-strong text-default'
+                  ? 'border-selection-border text-default'
                   : 'border-transparent text-muted hover:bg-surface-hover',
               )}
             >

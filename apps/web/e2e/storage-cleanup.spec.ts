@@ -23,7 +23,7 @@ test('pressure cleans only confirmed history and shows both pressure warnings wi
       .toBe(true);
   }
   await page.goto(`${url}/app/runs/${ids[0]}`);
-  await expect(page.getByRole('status', { name: 'Storage pressure' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Storage pressure' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Review delete-ready history' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('permanently remove');
@@ -38,9 +38,13 @@ test('pressure cleans only confirmed history and shows both pressure warnings wi
   expect((await request.get(`${url}/runs/${ids[0]}`)).status()).toBe(404);
   expect((await request.get(`${url}/runs/${ids[1]}`)).status()).toBe(200);
   await page.goto(`${url}/app/runs`);
-  const notice = page.getByRole('status', { name: 'Storage pressure' });
+  const notice = page.getByRole('group', { name: 'Storage pressure' });
   await expect(notice).toContainText('only history you marked delete-ready');
-  await expect(notice).toHaveAttribute('aria-live', 'polite');
+  await expect(notice).toHaveAttribute('data-notice', 'warning');
+  // The warning's words reach the shared polite announcer channel.
+  const polite = page.locator('[data-notice-channel="polite"]');
+  await expect(polite).toHaveAttribute('aria-live', 'polite');
+  await expect(polite).toContainText('only history you marked delete-ready');
   await expect(notice.getByRole('link', { name: 'Review run history' })).toBeVisible();
   const none = await control(request, '/storage/capacity', {
     instanceId: instance['instanceId'],

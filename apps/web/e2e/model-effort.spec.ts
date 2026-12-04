@@ -229,7 +229,7 @@ for (const explicit of [false, true]) {
     await effort.selectOption('low');
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 2.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 2.')).toBeVisible();
     expect((await request.post(url + `/loops/${loop.id}/runs`, { data: {} })).status()).toBe(202);
     await expect
       .poll(
@@ -334,7 +334,7 @@ for (const kind of ['inference', 'llm'] as const) {
       }
       await closeNode(page);
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
-      await expect(page.getByText('Published version 1.')).toBeVisible();
+      await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
       await page.reload();
       const reopened = await openNode(page, 'work');
       await expect(reopened.getByLabel('Effort', { exact: true })).toHaveValue(
@@ -405,7 +405,7 @@ test('Codex effort choices follow shipped models and an explicitly seeded legacy
   await effort.selectOption('max');
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   await page.reload();
   await expect((await openNode(page, 'work')).getByLabel('Effort', { exact: true })).toHaveValue(
     'max',
@@ -451,7 +451,7 @@ for (const kind of ['inference', 'llm'] as const) {
     await expect(dialog.getByRole('button', { name: /issues? on work/ })).toHaveCount(0);
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
     await page.reload();
     await expect((await openNode(page, 'work')).getByLabel('Effort', { exact: true })).toHaveValue(
       'none',
@@ -536,7 +536,8 @@ for (const kind of ['inference', 'llm'] as const) {
     await closeNode(page);
     // Publish cannot save the draft; the issue list now points at the node.
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText(/fix the issues below first/)).toBeVisible();
+    const publishFailed = page.getByRole('group', { name: 'Publish failed', exact: true });
+    await expect(publishFailed.getByText(/fix the issues below first/)).toBeVisible();
     await expect(page.getByRole('button', { name: '1 issue on work' })).toBeVisible();
     await page.getByRole('button', { name: '1 error', exact: true }).click();
     await page.getByRole('button', { name: 'work: 1 issue' }).click();
@@ -549,7 +550,7 @@ for (const kind of ['inference', 'llm'] as const) {
     );
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   });
 }
 
@@ -590,15 +591,18 @@ for (const kind of ['inference', 'llm'] as const) {
     await closeNode(page);
     // The saved draft cannot be published; the refusal names the node and the reason.
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Publish failed' })).toContainText(
-      'work: The selected reasoning effort is not supported by this model',
+    const refusal = 'work: The selected reasoning effort is not supported by this model';
+    await expect(page.getByRole('group', { name: 'Publish failed', exact: true })).toContainText(
+      refusal,
     );
+    // The error notice is announced assertively through the shared notice announcer.
+    await expect(page.locator('[data-notice-channel="assertive"]')).toContainText(refusal);
     const reopened = await openNode(page, 'work');
     await reopened.getByLabel('Effort', { exact: true }).selectOption('low');
     await expect(reopened.getByRole('button', { name: /issues? on work/ })).toHaveCount(0);
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
     expect(
       (await request.post(url + `/loops/${loop.id}/runs`, { data: { input: null } })).status(),
     ).toBe(202);

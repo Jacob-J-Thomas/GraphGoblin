@@ -8,6 +8,7 @@ import {
 import { renameLoopNode, type NodeRenameResult } from '@graphgoblin/domain';
 import type { z } from 'zod';
 import { create } from 'zustand';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/notice.js';
 import type { FormChange } from '../forms/changes.js';
 import type { ParseError, ParseErrorReason } from '../forms/parse-errors.js';
 import {
@@ -122,8 +123,20 @@ export interface EditorState {
   /** Where the server copy stands (`saveState`), with the server's reason when a save failed. */
   saveState: SaveState;
   saveMessage: string | undefined;
+  /** Presentation identity of the latest save result or continuing condition; never persisted. */
+  saveOccurrence: NoticeOccurrence | undefined;
+  /** A continuing invalid/offline condition survives edits and pending/saving transitions. */
+  saveNoticeCondition: 'invalid' | 'offline' | undefined;
   /** Why the last attempted connection was refused. */
   connectionError: string | undefined;
+  /**
+   * Which refusal `connectionError` holds (#626). Every refusal is stored there by
+   * `refuseConnection` and takes a new number, even in the same words as the one before, so the
+   * editor shows and announces each as a notice of its own; closing that notice changes
+   * neither. A load or reset clears the refusal, and a successful connection its words.
+   */
+  connectionErrorId: number;
+  connectionOccurrence: NoticeOccurrence | undefined;
   /**
    * Field text that does not parse, per form scope ("node:<id>", "settings", "variables"), by
    * path. It stays here, with the raw text, until the field parses or the user discards it, so
@@ -145,8 +158,10 @@ export interface EditorState {
    * `DRAFT_CONFLICT`). Autosave stops until the user reloads the server draft or overwrites it.
    */
   conflict: { serverToken: string | undefined } | undefined;
+  conflictOccurrence: NoticeOccurrence | undefined;
   /** The last name refusal while it may still apply (see `EditorNameConflict`); a load clears it. */
   nameConflict: EditorNameConflict | undefined;
+  nameConflictOccurrence: NoticeOccurrence | undefined;
   /**
    * The undo history (#17, `history.ts`): `past` holds the state before each step, newest last;
    * `future` the steps undone since the last change, for redo. A load or reset clears both.
@@ -254,6 +269,14 @@ export interface EditorState {
   spaceCards: (measured?: ReadonlyMap<string, number>) => 'applied' | 'ineligible';
   removeNode: (nodeId: string) => void;
   connect: (connection: ConnectionRequest) => string | null;
+  /**
+   * Record why a connection action was refused, for the page's "Connection refused" notice
+   * (#626): its words in `connectionError`, and a new `connectionErrorId`, so the same words
+   * refused again are another refusal, shown and announced afresh. It is how every refusal is
+   * stored, the store's own and the canvas's refused drops, click-connects and segment drags.
+   * Nothing else changes: not the draft, its history, revision, save state or selection.
+   */
+  refuseConnection: (message: string) => void;
   removeEdge: (edgeId: string) => void;
   /**
    * Store an edge's manual route (`edge.ui.route`, #44), or with `undefined` remove it so the edge
@@ -280,12 +303,14 @@ export interface EditorState {
     message?: string,
     revision?: number,
     acknowledged?: AcknowledgedSave,
+    /** Supply the retained handle when observing the same accepted result again. */
+    occurrence?: NoticeOccurrence,
   ) => void;
   setBaseToken: (token: string | undefined) => void;
   /** Record that the device copy of `revision` was written (see `deviceRevision`). */
   setDeviceRevision: (revision: number) => void;
   setConflict: (conflict: { serverToken: string | undefined } | undefined) => void;
-  setNameConflict: (conflict: EditorNameConflict | undefined) => void;
+  setNameConflict: (conflict: EditorNameConflict | undefined, sameRefusal?: boolean) => void;
   /**
    * Record (or, with `undefined`, clear) the unparsed text of a form field. It is a change like
    * any other for undo: typed text merges into the step of the typing in that field, text a
@@ -327,6 +352,8 @@ export interface NodeFocusTarget {
 
 /** What one accepted rename changed, and the fields it could not settle (#273). */
 export interface RenameReport {
+  /** Created by the accepted rename, shared by its page and dialog presentations. */
+  occurrence: NoticeOccurrence;
   from: string;
   to: string;
   /**
@@ -375,6 +402,8 @@ function renameRefusal(
 }
 
 let generations = 0;
+/** Numbers each refusal stored in `connectionError` (`connectionErrorId`), across loads too. */
+let refusals = 0;
 
 const INITIAL = {
   loopId: undefined,
@@ -390,13 +419,19 @@ const INITIAL = {
   deviceRevision: undefined,
   saveState: 'idle' as SaveState,
   saveMessage: undefined,
+  saveOccurrence: undefined as NoticeOccurrence | undefined,
+  saveNoticeCondition: undefined as 'invalid' | 'offline' | undefined,
   connectionError: undefined,
+  connectionErrorId: 0,
+  connectionOccurrence: undefined as NoticeOccurrence | undefined,
   fieldErrors: {},
   generation: 0,
   baseToken: undefined,
   acknowledged: undefined as AcknowledgedSave | undefined,
   conflict: undefined,
+  conflictOccurrence: undefined as NoticeOccurrence | undefined,
   nameConflict: undefined,
+  nameConflictOccurrence: undefined as NoticeOccurrence | undefined,
   past: [] as HistoryEntry[],
   future: [] as HistoryEntry[],
   openStep: undefined,
@@ -520,6 +555,19 @@ export const useEditorStore = create<EditorState>((set, get) => {
     future: s.future,
     openStep: s.openStep,
   });
+
+  /**
+   * Store a refusal for the connection notice (#626): its words, and a number of its own, so the
+   * same words refused again are another occurrence. Nothing else changes. It is the store's
+   * `refuseConnection`, its one refusal operation: the store's own refusals below call it, and
+   * the canvas records its refused drops, click-connects and segment drags with it.
+   */
+  const refuseConnection = (message: string) =>
+    set({
+      connectionError: message,
+      connectionErrorId: (refusals += 1),
+      connectionOccurrence: createNoticeOccurrence(),
+    });
 
   /**
    * Apply an edit through the generic, route-normalizing path: bump the revision and record its
@@ -753,6 +801,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
         baseToken: token,
         saveState: 'saved',
         saveMessage: undefined,
+        saveOccurrence: undefined,
+        saveNoticeCondition: undefined,
         ...recordStep(
           historyOf(s),
           before,
@@ -813,7 +863,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const def = s.definition;
       if (!def) return undefined;
       if (isProtectedVoiceNode(def, s.systemChat, nodeId)) {
-        set({ connectionError: VOICE_STEP_MESSAGE });
+        refuseConnection(VOICE_STEP_MESSAGE);
         return VOICE_STEP_MESSAGE;
       }
       // The exact current draft: the id, its edge ends and the references the domain understands
@@ -858,6 +908,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           s.nodeFocus?.nodeId === nodeId ? { ...s.nodeFocus, nodeId: nextId } : s.nodeFocus,
         formEpochs,
         renameReport: {
+          occurrence: createNoticeOccurrence(),
           from: nodeId,
           to: nextId,
           connections: result.repairedConnections,
@@ -917,7 +968,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     removeNode: (nodeId) => {
       const state = get();
       if (state.definition && isProtectedVoiceNode(state.definition, state.systemChat, nodeId)) {
-        set({ connectionError: VOICE_STEP_MESSAGE });
+        refuseConnection(VOICE_STEP_MESSAGE);
         return;
       }
       edit(
@@ -940,6 +991,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
       });
     },
 
+    refuseConnection,
+
     connect: (connection) => {
       const def = get().definition;
       if (!def) return 'no loop loaded';
@@ -952,12 +1005,15 @@ export const useEditorStore = create<EditorState>((set, get) => {
             connection.target,
           ))
       ) {
-        set({ connectionError: VOICE_STEP_MESSAGE });
+        refuseConnection(VOICE_STEP_MESSAGE);
         return VOICE_STEP_MESSAGE;
       }
       const problem = connectionProblem(def, connection);
+      if (problem) {
+        refuseConnection(problem);
+        return problem;
+      }
       set({ connectionError: problem ?? undefined });
-      if (problem) return problem;
       const port = connection.sourceHandle ?? 'out';
       const edge: EdgeInput = {
         id: nextEdgeId(def),
@@ -980,7 +1036,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (!def) return;
       const refusal = edgeRemovalRefusal(def, state.systemChat, edgeId);
       if (refusal) {
-        set({ connectionError: refusal });
+        refuseConnection(refusal);
         return;
       }
       // Exactly one stored edge holds the id (an absent id changes nothing and says nothing):
@@ -1004,7 +1060,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       // the notice (#481), as `removeEdge` does.
       const refusal = edgeRouteRefusal(def, edgeId);
       if (refusal) {
-        set({ connectionError: refusal });
+        refuseConnection(refusal);
         return;
       }
       const edge = onlyEdge(def, edgeId);
@@ -1054,22 +1110,57 @@ export const useEditorStore = create<EditorState>((set, get) => {
         formStep('edit variables', 'variables', change),
       ),
 
-    setSaveState: (saveState, message, revision, acknowledged) =>
-      set((s) => ({
-        saveState,
-        saveMessage: message,
-        savedRevision: revision ?? s.savedRevision,
-        ...(acknowledged ? { acknowledged } : {}),
-      })),
+    setSaveState: (saveState, message, revision, acknowledged, occurrence) =>
+      set((s) => {
+        const condition =
+          saveState === 'invalid' || saveState === 'offline' ? saveState : undefined;
+        // An edit/debounce/request does not establish recovery. Keep the closed occurrence
+        // across those gaps, regardless of message wording or the device mirror's progress.
+        // A different settled condition or a successful save ends it; load/reset also clear it.
+        const transient = saveState === 'pending' || saveState === 'saving';
+        return {
+          saveState,
+          saveMessage: message,
+          savedRevision: revision ?? s.savedRevision,
+          ...(acknowledged ? { acknowledged } : {}),
+          ...(condition
+            ? {
+                saveNoticeCondition: condition,
+                saveOccurrence:
+                  occurrence ??
+                  (s.saveNoticeCondition === condition ? s.saveOccurrence : undefined) ??
+                  createNoticeOccurrence(),
+              }
+            : saveState === 'error'
+              ? {
+                  saveNoticeCondition: undefined,
+                  saveOccurrence: occurrence ?? createNoticeOccurrence(),
+                }
+              : transient
+                ? {}
+                : { saveNoticeCondition: undefined, saveOccurrence: undefined }),
+        };
+      }),
 
     setBaseToken: (baseToken) => set({ baseToken }),
 
     setDeviceRevision: (revision) =>
       set((s) => ({ deviceRevision: Math.max(revision, s.deviceRevision ?? revision) })),
 
-    setConflict: (conflict) => set({ conflict }),
+    setConflict: (conflict) =>
+      set({ conflict, conflictOccurrence: conflict ? createNoticeOccurrence() : undefined }),
 
-    setNameConflict: (nameConflict) => set({ nameConflict }),
+    // Busy/settled metadata belongs to the same refusal. Only an accepted new refusal creates
+    // another handle, even if it refused the same name with the same explanation.
+    setNameConflict: (nameConflict, sameRefusal = false) =>
+      set((s) => ({
+        nameConflict,
+        nameConflictOccurrence: nameConflict
+          ? sameRefusal
+            ? s.nameConflictOccurrence
+            : createNoticeOccurrence()
+          : undefined,
+      })),
 
     setFieldError: (scope, path, error, reason, change) => {
       const s = get();

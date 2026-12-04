@@ -2,9 +2,10 @@ import { GraphGoblinApiError, loops, type GraphGoblinClient } from '@graphgoblin
 import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import { stableStringify } from '@graphgoblin/domain';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useApi } from '../api/context.js';
 import { refreshLoopAfterWrite } from '../api/queries.js';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/notice.js';
 import { errorMessage, isOfflineError } from '../lib/utils.js';
 import { useEditorStore, type EditorState } from './store.js';
 import { CONFLICT_MESSAGE, serializeSave } from './useAutosave.js';
@@ -254,13 +255,26 @@ export function usePublish(loopId: string, flush: () => Promise<boolean>) {
   // is kept apart from the latest attempt's result, which a refusal replaces: a later Publish of
   // that load reads the server first, however many refusals or failed checks came between.
   const unresolved = useRef<EditorLoad | undefined>(undefined);
+  // Presentation follows the admitted click, not mutation.error/data object replacement.
+  // Different kinds get separate handles; the mutation and unresolved request remain untouched.
+  const [noticeAttempt, setNoticeAttempt] = useState<{
+    attempt: PublishAttempt;
+    report: NoticeOccurrence;
+    warning: NoticeOccurrence;
+    failure: NoticeOccurrence;
+  }>();
+  const [unresolvedLoad, setUnresolvedLoad] = useState<EditorLoad>();
   const mutation = useMutation({
     mutationFn: (attempt: PublishAttempt) =>
       publishAttempt(client, queryClient, flush, attempt, (still) => {
         const load = unresolved.current;
-        if (still) unresolved.current = { loopId: attempt.loopId, generation: attempt.generation };
-        else if (load?.loopId === attempt.loopId && load.generation === attempt.generation)
+        if (still) {
+          unresolved.current = { loopId: attempt.loopId, generation: attempt.generation };
+          setUnresolvedLoad(unresolved.current);
+        } else if (load?.loopId === attempt.loopId && load.generation === attempt.generation) {
           unresolved.current = undefined;
+          setUnresolvedLoad(undefined);
+        }
       }),
     onSettled: () => {
       running.current = false;
@@ -274,16 +288,25 @@ export function usePublish(loopId: string, flush: () => Promise<boolean>) {
     pending: mutation.isPending,
     outcome,
     error: ours ? mutation.error : null,
+    notices: ours && noticeAttempt?.attempt === mutation.variables ? noticeAttempt : undefined,
+    unresolved: unresolvedLoad?.loopId === loopId && unresolvedLoad.generation === generation,
     start: () => {
       if (running.current) return;
       running.current = true;
       const now = useEditorStore.getState().generation;
       const load = unresolved.current;
-      mutation.mutate({
+      const attempt = {
         loopId,
         generation: now,
         checkFirst: load?.loopId === loopId && load.generation === now,
+      };
+      setNoticeAttempt({
+        attempt,
+        report: createNoticeOccurrence(),
+        warning: createNoticeOccurrence(),
+        failure: createNoticeOccurrence(),
       });
+      mutation.mutate(attempt);
     },
   };
 }

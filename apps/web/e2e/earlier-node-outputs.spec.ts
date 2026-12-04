@@ -101,9 +101,9 @@ for (const viewport of [
     await argument
       .getByRole('button', { name: 'Copy reference for Produce 42 (producer-id)' })
       .click();
-    await expect(argument.getByRole('status')).toHaveText(
-      'Copied {{ outputs["producer-id"].value }}',
-    );
+    const copied = argument.getByRole('group', { name: 'Reference copy result' });
+    await expect(copied).toHaveAttribute('data-notice', 'report');
+    await expect(copied).toHaveText('Copied {{ outputs["producer-id"].value }}');
     await dialog.getByLabel('Args 3', { exact: true }).click();
     await page.keyboard.press('ControlOrMeta+V');
     await expect(dialog.getByLabel('Args 3', { exact: true })).toHaveText(
@@ -128,7 +128,7 @@ for (const viewport of [
     await closeNode(page);
     await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]', { hasText: 'Published version 1.' })).toBeVisible();
     await page.getByRole('link', { name: 'Open in Runs' }).first().click();
     await page.getByRole('button', { name: 'Start run' }).click();
     await expect(page.locator('[data-status="succeeded"]').first()).toBeVisible();

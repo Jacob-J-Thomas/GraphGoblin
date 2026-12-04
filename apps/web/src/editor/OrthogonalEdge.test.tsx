@@ -28,6 +28,10 @@ import { VOICE_STEP_MESSAGE } from './chat-protection.js';
 import { useEditorStore } from './store.js';
 import { createViewportGestureGate } from './viewport-gesture.js';
 
+/** The text of the note that describes `element` (#629), or '' when none does. */
+const noteOf = (element: Element): string =>
+  document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+
 const data = (
   route: RoutedEdge | undefined,
   extra: { forward?: boolean; suspended?: boolean } = {},
@@ -500,11 +504,25 @@ describe('OrthogonalEdge', () => {
     render(inFlow(<OrthogonalEdge {...props} selected />, editing));
     const remove = screen.getByRole('button', { name: 'Remove connection' });
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+    // The reason is a note beside the controls, not a tooltip (#629), and says what still works.
+    expect(remove).not.toHaveAttribute('title');
+    const note = document.getElementById(remove.getAttribute('aria-describedby') ?? '');
+    expect(note).toHaveClass('gg-route-note', 'nodrag', 'nopan');
+    expect(note!.closest('.gg-route-toolbar')).toBeNull();
+    expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
+    expect(noteOf(remove)).toContain('segment handles');
     fireEvent.click(remove);
     expect(editing.remove).not.toHaveBeenCalled();
     act(() => useEditorStore.setState({ systemChat: false }));
-    expect(screen.getByRole('button', { name: 'Remove connection' })).toBeEnabled();
+    const available = screen.getByRole('button', { name: 'Remove connection' });
+    expect(available).toBeEnabled();
+    expect(available).not.toHaveAttribute('aria-describedby');
+    expect(document.querySelector('.gg-route-note')).toBeNull();
+    // Disabled while focused (#269): focus moves to the row of controls, never to the page.
+    available.focus();
+    act(() => useEditorStore.setState({ systemChat: true }));
+    expect(available).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Connection actions' })).toHaveFocus();
     useEditorStore.setState({ definition: undefined, systemChat: false });
   });
 
@@ -663,8 +681,11 @@ describe('OrthogonalEdge', () => {
         expect(remove).toHaveAttribute('data-gesture', 'panning');
         expect(screen.queryByText(message)).toBeNull();
         act(() => useEditorStore.setState({ definition: { ...definition, edges: [voice] } }));
-        expect(remove.getAttribute('title')).toBe(system ? VOICE_STEP_MESSAGE : null);
-        if (system) expect(remove).toBeDisabled();
+        expect(remove).not.toHaveAttribute('title');
+        if (system) {
+          expect(remove).toBeDisabled();
+          expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
+        } else expect(remove).not.toHaveAttribute('aria-describedby');
         expect(screen.queryByText(message)).toBeNull();
       } finally {
         useEditorStore.setState({ definition: undefined, systemChat: false });
@@ -841,7 +862,8 @@ describe('OrthogonalEdge', () => {
     act(() => gate.move(new MouseEvent('mousemove')));
     const remove = screen.getByRole('button', { name: 'Remove connection' });
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+    expect(remove).not.toHaveAttribute('title');
+    expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
     expect(remove).not.toHaveAttribute('aria-disabled');
     expect(remove).not.toHaveAttribute('data-gesture');
     fireEvent.click(remove);
@@ -1254,7 +1276,8 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
       }),
     );
     expect(removeButton()).toBeDisabled();
-    expect(removeButton()).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+    expect(removeButton()).not.toHaveAttribute('title');
+    expect(noteOf(removeButton())).toContain(VOICE_STEP_MESSAGE);
     expectHiddenReset();
     fireEvent.click(removeButton());
     fireEvent.click(resetSlot());
@@ -1422,7 +1445,8 @@ describe('Remove connection ignores the later clicks of a double click (#207)', 
       const remove = removeButton();
       for (const detail of [0, 1, 2, 3]) fireEvent.click(remove, { detail });
       expect(remove).toBeDisabled();
-      expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+      expect(remove).not.toHaveAttribute('title');
+      expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
       expect(editing.remove).not.toHaveBeenCalled();
     } finally {
       useEditorStore.setState({ definition: undefined, systemChat: false });

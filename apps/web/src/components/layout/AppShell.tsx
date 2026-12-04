@@ -1,26 +1,39 @@
 import type { ReactNode } from 'react';
-import { Icon, Logo } from '../icons/index.js';
+import { Logo } from '../icons/index.js';
+import { Notice } from '../ui/index.js';
+import { useConnectionBannerClaimed, useConnectionNotice } from './connection-banner.js';
 import { MainNav, type NavItem } from './MainNav.js';
 
 /**
  * Shown while the browser or API is unreachable: under the shell's header, or, for a loaded
  * editor that claimed it (`connection-banner.ts`), under the editor's own toolbar.
  */
-export function OfflineBanner({ apiUnreachable = false }: { apiUnreachable?: boolean }) {
+export function OfflineBanner() {
+  const connection = useConnectionNotice();
+  if (!connection) return null;
+  const apiUnreachable = connection.reason === 'api-unreachable';
+  const guidance =
+    'The app keeps working with what it has; saving, running, and live updates resume ' +
+    (apiUnreachable ? 'when the API is reachable again.' : 'when you reconnect.');
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-status-warn-border bg-status-warn-bg px-6 py-2 text-sm max-sm:px-4"
-    >
-      <Icon name="offline" className="text-status-warn-fg" />
-      <strong className="font-semibold text-status-warn-fg">
-        {apiUnreachable ? 'Cannot reach the GraphGoblin API' : 'You are offline'}
-      </strong>
-      <span>
-        The app keeps working with what it has; saving, running, and live updates resume{' '}
-        {apiUnreachable ? 'when the API is reachable again.' : 'when you reconnect.'}
-      </span>
-    </div>
+    <>
+      <Notice
+        kind="warning"
+        occurrence={connection.occurrence}
+        title={apiUnreachable ? 'Cannot reach the GraphGoblin API' : 'You are offline'}
+        className="mx-4 my-2"
+      >
+        {guidance}
+      </Notice>
+      {/* Required context survives closing the optional notice. This is a disclosure, not a
+          second notice or live region, and opening it cannot retry or reconnect anything. */}
+      <details className="mx-4 mb-2 text-sm" aria-label="Connection details">
+        <summary>Connection details</summary>
+        <p>
+          {apiUnreachable ? 'The API is unreachable.' : 'The browser is offline.'} {guidance}
+        </p>
+      </details>
+    </>
   );
 }
 
@@ -28,17 +41,8 @@ export function OfflineBanner({ apiUnreachable = false }: { apiUnreachable?: boo
  * The application frame: the dark header with the goblin mark, the main navigation, and the
  * purple-to-magenta hairline along its bottom edge, the offline banner, then the screen. #11 mounts the theme control on the header's right.
  */
-export function AppShell({
-  nav,
-  offline = false,
-  apiUnreachable = false,
-  children,
-}: {
-  nav: readonly NavItem[];
-  offline?: boolean;
-  apiUnreachable?: boolean;
-  children: ReactNode;
-}) {
+export function AppShell({ nav, children }: { nav: readonly NavItem[]; children: ReactNode }) {
+  const claimed = useConnectionBannerClaimed();
   return (
     <div className="flex min-h-screen flex-col bg-surface-app text-default">
       {/* At least 56 px, growing with its content instead of a fixed row: where enlarged text
@@ -50,9 +54,7 @@ export function AppShell({
         <Logo />
         <MainNav items={nav} />
       </header>
-      {offline || apiUnreachable ? (
-        <OfflineBanner apiUnreachable={!offline && apiUnreachable} />
-      ) : null}
+      {claimed ? null : <OfflineBanner />}
       {children}
     </div>
   );

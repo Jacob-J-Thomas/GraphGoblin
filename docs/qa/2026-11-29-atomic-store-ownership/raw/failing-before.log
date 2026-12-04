@@ -1,0 +1,105 @@
+
+ RUN  v5.0.3 G:/ggq/gg-618/GraphGoblin/apps/api
+
+ ❯ src/data-dir-lock-publication.test.ts (3 tests | 2 failed) 76ms
+   × never exposes an empty, partial or unclosed directory owner record 36ms
+   × never exposes an empty, partial or unclosed database owner record 22ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/data-dir-lock-publication.test.ts > never exposes an empty, partial or unclosed directory owner record
+AssertionError: expected [ { phase: 'opened', …(2) }, …(3) ] to deeply equal [ { phase: 'opened', …(2) }, …(3) ]
+
+- Expected
++ Received
+
+  [
+    {
+      "guarded": true,
+      "phase": "opened",
+-     "publicBytes": undefined,
++     "publicBytes": "",
+    },
+    {
+      "guarded": true,
+      "phase": "partial",
+-     "publicBytes": undefined,
++     "publicBytes": "{\"pid\":",
+    },
+    {
+      "guarded": true,
+      "phase": "written",
+-     "publicBytes": undefined,
++     "publicBytes": "{\"pid\":77684,\"startedAt\":\"2026-11-30T03:40:39.214Z\",\"windowsCreationTime\":\"134388256826197770\",\"token\":\"c0482192-dfa3-4f8f-8cfa-95a74ad4fa88\"}",
+    },
+    {
+      "guarded": true,
+      "phase": "before-close",
+-     "publicBytes": undefined,
++     "publicBytes": "{\"pid\":77684,\"startedAt\":\"2026-11-30T03:40:39.214Z\",\"windowsCreationTime\":\"134388256826197770\",\"token\":\"c0482192-dfa3-4f8f-8cfa-95a74ad4fa88\"}",
+    },
+  ]
+
+ ❯ src/data-dir-lock-publication.test.ts:68:28
+     66|     const lock = await (kind === 'directory' ? acquireDataDirLock(dire…
+     67|     try {
+     68|       expect(observations).toEqual(
+       |                            ^
+     69|         ['opened', 'partial', 'written', 'before-close'].map((phase) =…
+     70|       );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/data-dir-lock-publication.test.ts > never exposes an empty, partial or unclosed database owner record
+AssertionError: expected [ { phase: 'opened', …(2) }, …(3) ] to deeply equal [ { phase: 'opened', …(2) }, …(3) ]
+
+- Expected
++ Received
+
+  [
+    {
+      "guarded": true,
+      "phase": "opened",
+-     "publicBytes": undefined,
++     "publicBytes": "",
+    },
+    {
+      "guarded": true,
+      "phase": "partial",
+-     "publicBytes": undefined,
++     "publicBytes": "{\"pid\":",
+    },
+    {
+      "guarded": true,
+      "phase": "written",
+-     "publicBytes": undefined,
++     "publicBytes": "{\"pid\":77684,\"startedAt\":\"2026-11-30T03:40:39.249Z\",\"windowsCreationTime\":\"134388256826197770\",\"token\":\"5cf25457-d7ba-4a75-be83-2d2dfa321071\"}",
+    },
+    {
+      "guarded": true,
+      "phase": "before-close",
+-     "publicBytes": undefined,
++     "publicBytes": "{\"pid\":77684,\"startedAt\":\"2026-11-30T03:40:39.249Z\",\"windowsCreationTime\":\"134388256826197770\",\"token\":\"5cf25457-d7ba-4a75-be83-2d2dfa321071\"}",
+    },
+  ]
+
+ ❯ src/data-dir-lock-publication.test.ts:68:28
+     66|     const lock = await (kind === 'directory' ? acquireDataDirLock(dire…
+     67|     try {
+     68|       expect(observations).toEqual(
+       |                            ^
+     69|         ['opened', 'partial', 'written', 'before-close'].map((phase) =…
+     70|       );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  21:40:38
+   Duration  1.04s (transform 35%, tests 20%, import 19%, setup 15%, worker 11%)
+
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in G:\ggq\gg-618\GraphGoblin\apps\api
+

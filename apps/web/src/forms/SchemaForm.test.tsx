@@ -657,9 +657,36 @@ describe('SchemaForm', () => {
       ratio: z.number().max(1).optional(),
     });
     render(<Harness schema={schema} initial={null} spy={spy} />);
-    await user.click(screen.getByRole('button', { name: 'Add items' }));
+    const add = screen.getByRole('button', { name: 'Add items' });
+    // Below the maximum, the limit adds no text (#629).
+    expect(within(add.closest('fieldset')!).queryByText(/At most/)).toBeNull();
+    await user.click(add);
     expect(last(spy)['items']).toEqual([2]);
-    expect(screen.getByRole('button', { name: 'Add items' })).toBeDisabled();
+    expect(add).toBeDisabled();
+    // At it, Add stays greyed out, described by the group's rule: why, and what makes room.
+    const rule = 'At most 1 item. Remove one to add another.';
+    expect(add).toHaveAccessibleDescription(rule);
+    expect(add.closest('fieldset')).toHaveAccessibleDescription(rule);
+    // Focus went on to the added item, not to the page (#269).
+    await waitFor(() => expect(add).not.toHaveFocus());
+    expect(document.activeElement).not.toBe(document.body);
+    // Removing the item makes room again, and the guidance goes with the limit.
+    await user.click(screen.getByRole('button', { name: 'Remove items 1' }));
+    expect(last(spy)['items']).toEqual([]);
+    expect(add).toBeEnabled();
+    expect(add).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(rule)).toBeNull();
+  });
+
+  it('keeps a list past its maximum as authored, saying how many to remove before Add (#629)', () => {
+    const schema = z.object({ items: z.array(z.number()).max(1) });
+    render(<Harness schema={schema} initial={{ items: [2, 3] }} spy={vi.fn()} />);
+    const removes = screen.getAllByRole('button', { name: /^Remove items/ });
+    expect(removes).toHaveLength(2);
+    for (const remove of removes) expect(remove).toBeEnabled();
+    const add = screen.getByRole('button', { name: 'Add items' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription('At most 1 item. Remove 2 to add another.');
   });
 });
 

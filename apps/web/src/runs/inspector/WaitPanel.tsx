@@ -3,16 +3,23 @@ import type { LoopDefinition } from '@graphgoblin/contracts';
 import { nodeName } from '../projections.js';
 import { runs } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useApi } from '../../api/context.js';
 import { CredentialChangedError } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
-import { Alert, BoundedValue, Card } from '../../components/ui/index.js';
+import {
+  BoundedValue,
+  Card,
+  createNoticeOccurrence,
+  Notice,
+  type NoticeOccurrence,
+} from '../../components/ui/index.js';
 import { KindChip } from '../../editor/KindChip.js';
 import { JsonSchemaForm } from '../../forms/JsonSchemaForm.js';
 import { errorMessage, formatDateTime } from '../../lib/utils.js';
 import {
   crossed,
+  handOffFocus,
   notSentByKey,
   OPEN_GATE,
   requestedBeforeKey,
@@ -32,21 +39,40 @@ type Answer = {
 const answerName = (answer: Answer) =>
   answer.target.kind === 'signal' ? 'Send signal' : 'Submit input';
 
+/**
+ * The notices one submission's outcome is shown in (#626), created when it is chosen. A refetch, a
+ * gate change or the run moving on keeps them: a closed outcome stays closed, and a shown one is
+ * neither announced again nor given its time again. The next submission gets new ones, so the same
+ * words show again. Closing only removes the words; nothing is sent, reset or invoked.
+ */
+type Outcome = { answer: Answer; requested: NoticeOccurrence; failure: NoticeOccurrence };
+
 /** The run waits on input or a signal: a form for it, generated from the wait node's schema. */
 export function WaitPanel({
   run,
   definition,
   availability = OPEN_GATE,
+  focusAnchor,
 }: {
   run: RunRecord;
   definition?: LoopDefinition | undefined;
   availability?: WriteGate;
+  /**
+   * A stable, non-interactive element of the view (the inspector's run heading). An accepted
+   * answer's own focused field or Submit hands its focus here before Submit disables and the
+   * answered form goes (#269). Without one, focus is left where it is.
+   */
+  focusAnchor?: RefObject<HTMLElement | null> | undefined;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
   const waiting = run.waiting;
   // An answer that settled under a later accepted credential than it was sent under (#562).
   const [requested, setRequested] = useState<Answer>();
+  // Where each submission's outcome is shown, set as it is chosen (#626).
+  const [outcome, setOutcome] = useState<Outcome>();
+  // The open form's column: only focus inside its form is handed on when an answer is accepted.
+  const columnRef = useRef<HTMLDivElement>(null);
   const respond = useMutation({
     // A refetch may replace mutation callbacks while onMutate is pending. Keep the
     // submitted snapshot in variables so answer A can never acquire wait B's identity, and
@@ -69,10 +95,27 @@ export function WaitPanel({
     },
   });
   const answer = respond.variables;
-  // An outcome is shown only under the accepted credential its answer was chosen under.
+  // This submission's own notices: a refetch never hands them to another answer.
+  const shown = answer !== undefined && outcome?.answer === answer ? outcome : undefined;
+  // Crossed-key outcomes stay private. The optional report shares the answer's occurrence, but
+  // the uncertainty and recovery guidance are lasting non-live context, present before and after
+  // that report closes or expires. Neither closing nor moving branches changes the answer.
   const notice =
-    answer && requested === answer && !respond.isPending ? (
-      <Alert tone="info">{requestedBeforeKey(answerName(answer))}</Alert>
+    shown && requested === shown.answer && !respond.isPending ? (
+      <div className="grid min-w-0 gap-2">
+        <p className="min-w-0 text-sm wrap-anywhere text-muted">
+          {answerName(shown.answer)} outcome is not shown under the current API key. Check Runs
+          before trying again.
+        </p>
+        <Notice
+          kind="report"
+          tone="info"
+          occurrence={shown.requested}
+          aria-label={`${answerName(shown.answer)} requested`}
+        >
+          {requestedBeforeKey(answerName(shown.answer))}
+        </Notice>
+      </div>
     ) : null;
   const failure =
     answer && respond.isError
@@ -85,12 +128,18 @@ export function WaitPanel({
   // The answer is reported even once the run has moved on from the wait it answered.
   if (run.status !== 'waiting' || !waiting) return notice;
   if (waiting.kind !== 'input' && waiting.kind !== 'signal') {
+    // The run's current wait: lasting context, never an outcome timed or closed away (#626).
     return (
-      <Alert tone="info">
-        Waiting for {waiting.kind}
-        {waiting.until ? ` until ${formatDateTime(waiting.until)}` : ''} at{' '}
-        <code className="wrap-anywhere">{nodeName(definition, waiting.nodeId)}</code>.
-      </Alert>
+      <>
+        <Card>
+          <p className="min-w-0 text-sm wrap-anywhere">
+            Waiting for {waiting.kind}
+            {waiting.until ? ` until ${formatDateTime(waiting.until)}` : ''} at{' '}
+            <code className="wrap-anywhere">{nodeName(definition, waiting.nodeId)}</code>.
+          </p>
+        </Card>
+        {notice}
+      </>
     );
   }
   return (
@@ -107,7 +156,7 @@ export function WaitPanel({
       {/* One column that shrinks with the card, whose text breaks anywhere when a word cannot
           fit: the prompt, the form and its labels stay inside the card at 320 px with 200%
           text (#563). */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-anywhere">
+      <div ref={columnRef} className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-anywhere">
         <p className="min-w-0 text-sm wrap-anywhere text-muted">
           At {nodeName(definition, waiting.nodeId)}
         </p>
@@ -138,7 +187,7 @@ export function WaitPanel({
           onSubmit={(value) => {
             // Keyboard submission reaches here even while the button is disabled.
             if (!availability.open()) return;
-            respond.mutate({
+            const chosen: Answer = {
               runId: run.id,
               waitId: waiting.waitId,
               value,
@@ -147,10 +196,34 @@ export function WaitPanel({
                   ? { kind: 'signal', name: waiting.signalName ?? '' }
                   : { kind: 'input' },
               gate: availability,
+            };
+            // A new explicit submission is a new outcome, even when its words repeat (#626).
+            setOutcome({
+              answer: chosen,
+              requested: createNoticeOccurrence(),
+              failure: createNoticeOccurrence(),
             });
+            // Its own focused field or Submit hands focus to the run heading before Submit
+            // disables and the answered form goes (#269). Blocked and invalid submissions never
+            // get here; focus anywhere else is the reader's own, and no response moves it.
+            const active = document.activeElement;
+            if (
+              active instanceof HTMLElement &&
+              columnRef.current?.contains(active.closest('form'))
+            )
+              handOffFocus(active, focusAnchor?.current ?? null);
+            respond.mutate(chosen);
           }}
         />
-        {failure !== undefined ? <Alert>{failure}</Alert> : null}
+        {shown && failure !== undefined ? (
+          <Notice
+            kind="error"
+            occurrence={shown.failure}
+            aria-label={`${answerName(shown.answer)} failed`}
+          >
+            {failure}
+          </Notice>
+        ) : null}
         {notice}
       </div>
     </Card>

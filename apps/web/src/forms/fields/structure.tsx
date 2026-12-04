@@ -425,7 +425,7 @@ function ArrayField({
   const rule =
     element.kind === 'enum'
       ? choicesRule(shape.min, shape.max, element.options.length)
-      : itemsRule(shape.min);
+      : itemsRule(shape.min, shape.max, items.length);
   const group = useGroupDescription(name, help, rule);
 
   if (element.kind === 'enum') {
@@ -543,7 +543,13 @@ function ArrayField({
         );
       })}
       <div>
-        <AddButton ref={focus.addRef} disabled={!canAdd} onClick={add}>
+        <AddButton
+          ref={focus.addRef}
+          disabled={!canAdd}
+          // At its maximum the group's rule says why, and what makes room (#629).
+          aria-describedby={canAdd ? undefined : group.ids.rule}
+          onClick={add}
+        >
           Add {label.toLowerCase()}
         </AddButton>
       </div>
@@ -553,10 +559,25 @@ function ArrayField({
   );
 }
 
-/** How many items a list needs, when it needs any: "At least 2 items." */
-function itemsRule(min: number | undefined): string | undefined {
-  if (min === undefined || min < 1) return undefined;
-  return `At least ${min} ${min === 1 ? 'item' : 'items'}.`;
+/**
+ * How many items a list needs, when it needs any: "At least 2 items." At or past its maximum
+ * (#629) it also says why Add is unavailable and what makes room: "At most 3 items. Remove one to
+ * add another." Below the maximum the limit adds no text.
+ */
+function itemsRule(
+  min: number | undefined,
+  max: number | undefined,
+  count: number,
+): string | undefined {
+  const amount = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
+  const parts = min !== undefined && min >= 1 ? [`At least ${amount(min)}.`] : [];
+  if (max !== undefined && count >= max) {
+    parts.push(`At most ${amount(max)}.`);
+    // A list past its maximum (authored as JSON, say) keeps its items; Add needs this many fewer.
+    const excess = count - max + 1;
+    if (max >= 1) parts.push(`Remove ${excess === 1 ? 'one' : excess} to add another.`);
+  }
+  return parts.length === 0 ? undefined : parts.join(' ');
 }
 
 /**

@@ -8,7 +8,9 @@ import {
   problem,
   TS,
 } from '../../__fixtures__/fake-api.js';
-import { renderApp } from '../../__fixtures__/render.js';
+import { renderWith } from '../../__fixtures__/render.js';
+import { App } from '../../app/App.js';
+import { NoticeAnnouncer } from '../../components/ui/index.js';
 import { pasteInto } from '../../__fixtures__/user.js';
 import { keys } from '../../api/queries.js';
 
@@ -56,9 +58,39 @@ function hold() {
   return { held, release, arrived, arrive };
 }
 
+function renderSettingsWithNotices(api: FakeApi) {
+  return renderWith(
+    <>
+      <NoticeAnnouncer />
+      <App />
+    </>,
+    '/settings',
+    api,
+  );
+}
+
+async function expectOperationNotice(
+  scope: HTMLElement,
+  message: string,
+  name = 'Settings operation result',
+) {
+  return waitFor(() => {
+    const notice = within(scope).getByRole('group', { name });
+    expect(notice).toHaveTextContent(message);
+    expect(notice).toHaveAttribute('data-notice', 'error');
+    expect(notice.closest('[aria-live], [role="alert"], [role="status"]')).toBeNull();
+    expect(
+      [...document.querySelectorAll('[data-notice-channel][aria-live="assertive"] p')].filter(
+        (node) => node.textContent?.includes(message),
+      ),
+    ).toHaveLength(1);
+    return notice;
+  });
+}
+
 describe('ClassifierModelsSection', () => {
   it('follows voice and model defaults and lists the built-in first', async () => {
-    renderApp('/settings', seeded());
+    renderSettingsWithNotices(seeded());
     await within(region()).findByRole('switch', { name: 'Enable Jev' });
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     const catalog = headings.indexOf('Model catalog');
@@ -82,7 +114,7 @@ describe('ClassifierModelsSection', () => {
   });
 
   it('shows the built-in alias and secret, only an enable switch, and what disabling stops', async () => {
-    renderApp('/settings', seeded());
+    renderSettingsWithNotices(seeded());
     const toggle = await within(region()).findByRole('switch', { name: 'Enable Jev' });
     const row = toggle.closest('tr')!;
     expect(row).toHaveTextContent('Jev jevBuilt in');
@@ -107,7 +139,7 @@ describe('ClassifierModelsSection', () => {
   it('keeps configured and enabled independent, and links a missing key to Secrets', async () => {
     const api = seeded();
     api.secretList = [];
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     await within(region()).findByRole('switch', { name: 'Enable Jev' });
     // Enabled but needing a key.
     const jev = rowOf('Jev');
@@ -129,7 +161,7 @@ describe('ClassifierModelsSection', () => {
   it('shows a configured status again once the secret is set, and needs a key after deletion', async () => {
     const api = seeded();
     api.secretList = [];
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await within(region()).findByRole('switch', { name: 'Enable Kev 4B' });
     expect(rowOf('Kev 4B')).toHaveTextContent('Needs a key');
@@ -148,7 +180,7 @@ describe('ClassifierModelsSection', () => {
 
   it('adds a custom classifier that starts disabled, after the contract checks pass', async () => {
     const api = seeded();
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const add = await within(region()).findByRole('button', { name: 'Add classifier' });
     expect(add).toHaveAttribute('aria-expanded', 'false');
@@ -222,7 +254,7 @@ describe('ClassifierModelsSection', () => {
       await gate.held;
       return api.builtIn(call);
     });
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const add = await within(region()).findByRole('button', { name: 'Add classifier' });
     await gate.arrived;
@@ -248,7 +280,7 @@ describe('ClassifierModelsSection', () => {
 
   it('review: says why a new entry waits when the list is being refetched with an error', async () => {
     const api = seeded();
-    const { queryClient } = renderApp('/settings', api);
+    const { queryClient } = renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await within(region()).findByRole('button', { name: 'Add classifier' }));
     const form = screen.getByRole('form', { name: 'Add classifier' });
@@ -265,7 +297,7 @@ describe('ClassifierModelsSection', () => {
 
   it('review: an id added elsewhere is refused by the server, explained, and named by the refreshed check', async () => {
     const api = seeded();
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await within(region()).findByRole('button', { name: 'Add classifier' }));
     const form = screen.getByRole('form', { name: 'Add classifier' });
@@ -300,7 +332,7 @@ describe('ClassifierModelsSection', () => {
       await gate.held;
       return api.builtIn(call);
     });
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit classifier kev' }));
     await user.click(screen.getByRole('button', { name: 'Save classifier' }));
@@ -319,7 +351,7 @@ describe('ClassifierModelsSection', () => {
 
   it('review: an edit saves to the entry it was opened for, whatever the id field is set to', async () => {
     const api = seeded();
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit classifier kev' }));
     const form = screen.getByRole('form', { name: 'Edit classifier kev' });
@@ -337,7 +369,7 @@ describe('ClassifierModelsSection', () => {
 
   it('review: catalog and secret writes mark the editor’s checks of saved drafts stale', async () => {
     const api = seeded();
-    const { queryClient } = renderApp('/settings', api);
+    const { queryClient } = renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const key = keys.validation('loop', 'token-3', '[]');
     const stale = () => queryClient.getQueryState(key)?.isInvalidated;
@@ -369,7 +401,7 @@ describe('ClassifierModelsSection', () => {
   it('opens only the Add form when a classifier has the id new', async () => {
     const api = seeded();
     api.classifiers.push(customClassifier({ id: 'new', displayName: 'Newest' }));
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await within(region()).findByRole('button', { name: 'Add classifier' }));
     expect(screen.getByRole('form', { name: 'Add classifier' })).toBeInTheDocument();
@@ -381,7 +413,7 @@ describe('ClassifierModelsSection', () => {
   });
 
   it('cancels Add back to its button', async () => {
-    renderApp('/settings', seeded());
+    renderSettingsWithNotices(seeded());
     const user = userEvent.setup();
     const add = await within(region()).findByRole('button', { name: 'Add classifier' });
     await user.click(add);
@@ -393,7 +425,7 @@ describe('ClassifierModelsSection', () => {
   it('edits metadata with a fixed id, picks a secret from Secrets, and keeps enabled', async () => {
     const api = seeded();
     api.secretList.push({ name: 'other-key', createdAt: TS, updatedAt: TS });
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const edit = await screen.findByRole('button', { name: 'Edit classifier kev' });
     await user.click(edit);
@@ -447,7 +479,7 @@ describe('ClassifierModelsSection', () => {
     api.override('GET /secrets', () =>
       problem(403, 'FORBIDDEN', 'this key lacks the "secrets:read" scope'),
     );
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit classifier kev' }));
     const secret = screen.getByLabelText('Bearer secret');
@@ -462,7 +494,7 @@ describe('ClassifierModelsSection', () => {
   it('lists an unset referenced secret as not set', async () => {
     const api = seeded();
     api.secretList = [{ name: 'jev-api-key', createdAt: TS, updatedAt: TS }];
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit classifier kev' }));
     const secret = screen.getByLabelText('Bearer secret');
@@ -509,13 +541,13 @@ describe('ClassifierModelsSection', () => {
     async (_case, refusal, message) => {
       const api = seeded();
       api.override('PUT /classifier-models/:id', () => refusal);
-      renderApp('/settings', api);
+      renderSettingsWithNotices(api);
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Edit classifier kev' }));
       const form = screen.getByRole('form', { name: 'Edit classifier kev' });
       await user.type(within(form).getByLabelText('Display name'), ' changed');
       await user.click(within(form).getByRole('button', { name: 'Save classifier' }));
-      expect(await within(form).findByRole('alert')).toHaveTextContent(message);
+      await expectOperationNotice(form, message, 'Settings operation failed');
       expect(within(form).getByRole('button', { name: 'Save classifier' })).toHaveFocus();
       expect(within(form).getByLabelText('Display name')).toHaveValue('Kev 4B changed');
       expect(screen.getByRole('switch', { name: 'Enable Kev 4B' })).toBeChecked();
@@ -531,7 +563,7 @@ describe('ClassifierModelsSection', () => {
       await gate.held;
       return api.builtIn(call);
     });
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit classifier kev' }));
     const save = screen.getByRole('button', { name: 'Save classifier' });
@@ -549,7 +581,7 @@ describe('ClassifierModelsSection', () => {
 
   it('confirms deletion with its consequences; Keep changes nothing', async () => {
     const api = seeded();
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const remove = await screen.findByRole('button', { name: 'Delete classifier kev' });
     await user.click(remove);
@@ -580,12 +612,14 @@ describe('ClassifierModelsSection', () => {
       api.classifiers = api.classifiers.filter((c) => c.id !== 'kev');
       return problem(404, 'CLASSIFIER_MODEL_NOT_FOUND', "Classifier 'kev' not found");
     });
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Delete classifier kev' }));
     await user.click(screen.getByRole('button', { name: 'Confirm delete kev' }));
-    expect(await within(screen.getByRole('alertdialog')).findByRole('alert')).toHaveTextContent(
+    await expectOperationNotice(
+      screen.getByRole('alertdialog'),
       "Classifier 'kev' not found (CLASSIFIER_MODEL_NOT_FOUND)",
+      'Could not delete “kev”.',
     );
     await user.click(screen.getByRole('button', { name: 'Keep' }));
     await waitFor(() =>
@@ -598,7 +632,7 @@ describe('ClassifierModelsSection', () => {
 
   it('enables and disables through PATCH and refreshes the summaries', async () => {
     const api = seeded();
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const zeta = await screen.findByRole('switch', { name: 'Enable Zeta scorer' });
     await user.click(zeta);
@@ -623,11 +657,12 @@ describe('ClassifierModelsSection', () => {
   ])('restores a refused toggle and announces a plain sentence', async (refusal, message) => {
     const api = seeded();
     api.override('PATCH /classifier-models/:id', () => refusal);
-    renderApp('/settings', api);
+    renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const kev = await screen.findByRole('switch', { name: 'Enable Kev 4B' });
     await user.click(kev);
-    expect(await within(rowOf('Kev 4B')).findByRole('alert')).toHaveTextContent(message);
+    await expectOperationNotice(region(), message);
+    expect(kev).toHaveAccessibleDescription(`Kev 4B: Enabled ${message}`);
     expect(kev).toBeChecked();
     expect(kev).toHaveFocus();
     expect(api.classifiers.find((c) => c.id === 'kev')!.enabled).toBe(true);
@@ -643,7 +678,7 @@ describe('ClassifierModelsSection', () => {
         api.classifiers = api.classifiers.filter((c) => c.id !== 'kev');
         return problem(404, 'CLASSIFIER_MODEL_NOT_FOUND');
       });
-      renderApp('/settings', api);
+      renderSettingsWithNotices(api);
       const user = userEvent.setup();
       const kev = await screen.findByRole('switch', { name: 'Enable Kev 4B' });
       await user.click(kev);
@@ -651,9 +686,7 @@ describe('ClassifierModelsSection', () => {
       if (focus === 'another control') other.focus();
       await act(() => Promise.resolve(gate.release()));
       await waitFor(() => expect(kev).not.toBeInTheDocument());
-      expect(within(region()).getAllByRole('status')[0]).toHaveTextContent(
-        'Kev 4B: This classifier is no longer in the catalog.',
-      );
+      await expectOperationNotice(region(), 'Kev 4B: This classifier is no longer in the catalog.');
       await waitFor(() =>
         expect(
           focus === 'another control'
@@ -675,7 +708,7 @@ describe('ClassifierModelsSection', () => {
       }
       return api.builtIn(call);
     });
-    const { queryClient } = renderApp('/settings', api);
+    const { queryClient } = renderSettingsWithNotices(api);
     const user = userEvent.setup();
     const kev = await screen.findByRole('switch', { name: 'Enable Kev 4B' });
     await user.click(kev);
@@ -688,9 +721,14 @@ describe('ClassifierModelsSection', () => {
     await act(() => Promise.resolve(gate.release()));
     const heading = screen.getByRole('heading', { name: 'Classifier models' });
     await waitFor(() => expect(heading).toHaveFocus());
-    const notice = within(region()).getAllByRole('status')[0]!;
-    expect(notice).toHaveTextContent('Kev 4B: This classifier is no longer in the catalog.');
+    const notice = await expectOperationNotice(
+      region(),
+      'Kev 4B: This classifier is no longer in the catalog.',
+    );
     await user.click(screen.getByRole('switch', { name: 'Enable Jev' }));
-    await waitFor(() => expect(notice).toBeEmptyDOMElement());
+    await waitFor(() => expect(notice).not.toBeInTheDocument());
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+      'Kev 4B: This classifier is no longer in the catalog.',
+    );
   });
 });

@@ -1,28 +1,39 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
 import {
+  ConnectionNoticeProvider,
   isConnectionBannerClaimed,
   OfflineBanner,
   useConnectionBannerClaimed,
 } from '../components/layout/index.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { markApiReachable, markApiUnreachable, useReachability } from '../lib/reachability.js';
 import { EditorConnectionBanner } from './EditorConnectionBanner.js';
 
 const OFFLINE = 'You are offline';
 const UNREACHABLE = 'Cannot reach the GraphGoblin API';
 
-/** The connection banners on screen (the editor's own alerts are `role="status"` too). */
+/** Visible connection groups, excluding the shared announcement channel. */
 const banners = () =>
   screen
-    .queryAllByRole('status')
+    .queryAllByRole('group')
     .filter(
       (element) =>
         element.textContent?.includes(OFFLINE) || element.textContent?.includes(UNREACHABLE),
     );
+
+function renderConnection(ui: ReactNode) {
+  return render(
+    <ConnectionNoticeProvider>
+      {ui}
+      <NoticeAnnouncer />
+    </ConnectionNoticeProvider>,
+  );
+}
 
 let onLine: MockInstance<() => boolean>;
 function browserOffline(offline: boolean) {
@@ -37,6 +48,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   useReachability.setState({ apiReachable: true, reconnecting: false });
   // The claim is module state: no test may leave it held.
@@ -45,7 +57,7 @@ afterEach(() => {
 
 describe('the loaded editor’s connection banner', () => {
   it('claims the banner while mounted and draws nothing while the connection is fine', () => {
-    const view = render(<EditorConnectionBanner />);
+    const view = renderConnection(<EditorConnectionBanner />);
     expect(isConnectionBannerClaimed()).toBe(true);
     expect(banners()).toHaveLength(0);
     view.unmount();
@@ -53,7 +65,7 @@ describe('the loaded editor’s connection banner', () => {
   });
 
   it('says exactly what the shell banner says, for browser offline and for an unreachable API', () => {
-    render(<EditorConnectionBanner />);
+    renderConnection(<EditorConnectionBanner />);
     browserOffline(true);
     const [offline] = banners();
     expect(banners()).toHaveLength(1);
@@ -61,9 +73,13 @@ describe('the loaded editor’s connection banner', () => {
       'You are offline' +
         'The app keeps working with what it has; saving, running, and live updates resume when you reconnect.',
     );
-    // The shell's own component for the same status renders the same text and markup.
-    const shell = render(<OfflineBanner />);
-    expect(shell.container.firstElementChild!.outerHTML).toBe(offline!.outerHTML);
+    // Both placements use the same shared warning contract; generated accessible IDs differ.
+    const shell = renderConnection(<OfflineBanner />);
+    const shellOffline = within(shell.container).getByRole('group', { name: OFFLINE });
+    expect(shellOffline).toHaveTextContent(offline!.textContent);
+    expect(shellOffline.className).toBe(offline!.className);
+    expect(shellOffline).toHaveAttribute('data-notice', 'warning');
+    expect(within(shellOffline).getByRole('button', { name: 'Dismiss notice' })).toBeEnabled();
     shell.unmount();
 
     // The browser is online again but the API cannot be reached: the other wording, one banner.
@@ -75,13 +91,17 @@ describe('the loaded editor’s connection banner', () => {
       'Cannot reach the GraphGoblin API' +
         'The app keeps working with what it has; saving, running, and live updates resume when the API is reachable again.',
     );
-    const shellApi = render(<OfflineBanner apiUnreachable />);
-    expect(shellApi.container.firstElementChild!.outerHTML).toBe(unreachable!.outerHTML);
+    const shellApi = renderConnection(<OfflineBanner />);
+    const shellUnreachable = within(shellApi.container).getByRole('group', { name: UNREACHABLE });
+    expect(shellUnreachable).toHaveTextContent(unreachable!.textContent);
+    expect(shellUnreachable.className).toBe(unreachable!.className);
+    expect(shellUnreachable).toHaveAttribute('data-notice', 'warning');
+    expect(within(shellUnreachable).getByRole('button', { name: 'Dismiss notice' })).toBeEnabled();
     shellApi.unmount();
   });
 
   it('reports the browser offline before the API unreachable, and clears on recovery', () => {
-    render(<EditorConnectionBanner />);
+    renderConnection(<EditorConnectionBanner />);
     act(() => markApiUnreachable());
     browserOffline(true);
     expect(banners()).toHaveLength(1);
@@ -97,7 +117,7 @@ describe('the loaded editor’s connection banner', () => {
 
   it('releases the claim when it unmounts with a banner showing', () => {
     browserOffline(true);
-    const view = render(<EditorConnectionBanner />);
+    const view = renderConnection(<EditorConnectionBanner />);
     expect(banners()).toHaveLength(1);
     expect(isConnectionBannerClaimed()).toBe(true);
     view.unmount();
@@ -107,7 +127,7 @@ describe('the loaded editor’s connection banner', () => {
 
   it('draws one banner and leaves one claim under strict mode', () => {
     browserOffline(true);
-    const view = render(
+    const view = renderConnection(
       <StrictMode>
         <EditorConnectionBanner />
       </StrictMode>,
@@ -116,6 +136,113 @@ describe('the loaded editor’s connection banner', () => {
     expect(isConnectionBannerClaimed()).toBe(true);
     view.unmount();
     expect(isConnectionBannerClaimed()).toBe(false);
+  });
+
+  it('keeps the warning until X, retains useful context and closes silently without changing connectivity', async () => {
+    vi.useFakeTimers();
+    browserOffline(true);
+    renderConnection(<EditorConnectionBanner />);
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(banners()).toHaveLength(1);
+    const state = useReachability.getState();
+    const notice = banners()[0]!;
+    const close = within(notice).getByRole('button', { name: 'Dismiss notice' });
+    close.focus();
+    act(() => close.click());
+    expect(banners()).toHaveLength(0);
+    expect(document.querySelector('[data-notice-channel="polite"]')).toBeEmptyDOMElement();
+    expect(useReachability.getState()).toBe(state);
+    expect(navigator.onLine).toBe(false);
+    const details = screen.getByText('Connection details');
+    expect(details).toHaveFocus();
+    act(() => details.click());
+    expect(details.parentElement).toHaveAttribute('open');
+    expect(details.parentElement).toHaveTextContent('The browser is offline.');
+    expect(details.parentElement).toHaveTextContent(
+      'saving, running, and live updates resume when you reconnect.',
+    );
+    expect(screen.queryByText(/notice dismissed/i)).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it('shares dismissal across overlapping claimants and strict-mode replay', () => {
+    browserOffline(true);
+    const view = render(
+      <StrictMode>
+        <ConnectionNoticeProvider>
+          <EditorConnectionBanner key="a" />
+          <EditorConnectionBanner key="b" />
+          <NoticeAnnouncer />
+        </ConnectionNoticeProvider>
+      </StrictMode>,
+    );
+    expect(banners()).toHaveLength(1);
+    expect(document.querySelectorAll('[data-notice-channel="polite"] > p')).toHaveLength(1);
+    expect(screen.getAllByText('Connection details')).toHaveLength(1);
+    act(() => within(banners()[0]!).getByRole('button', { name: 'Dismiss notice' }).click());
+    expect(banners()).toHaveLength(0);
+    view.rerender(
+      <StrictMode>
+        <ConnectionNoticeProvider>
+          <EditorConnectionBanner key="b" />
+          <NoticeAnnouncer />
+        </ConnectionNoticeProvider>
+      </StrictMode>,
+    );
+    expect(isConnectionBannerClaimed()).toBe(true);
+    expect(banners()).toHaveLength(0);
+    expect(screen.getAllByText('Connection details')).toHaveLength(1);
+    view.unmount();
+    expect(isConnectionBannerClaimed()).toBe(false);
+  });
+
+  it('keeps API and browser episodes distinct and does not mistake store setters for recovery', () => {
+    renderConnection(<EditorConnectionBanner />);
+    act(() => markApiUnreachable());
+    act(() => within(banners()[0]!).getByRole('button', { name: 'Dismiss notice' }).click());
+    browserOffline(true);
+    expect(banners()).toHaveLength(1);
+    expect(banners()[0]).toHaveTextContent(OFFLINE);
+    act(() => within(banners()[0]!).getByRole('button', { name: 'Dismiss notice' }).click());
+    browserOffline(false);
+    expect(banners()).toHaveLength(0);
+    act(() => useReachability.setState({ apiReachable: true }));
+    act(() => useReachability.setState({ apiReachable: false }));
+    expect(banners()).toHaveLength(0);
+    act(() => markApiReachable());
+    act(() => markApiUnreachable());
+    expect(banners()).toHaveLength(1);
+    expect(banners()[0]).toHaveTextContent(UNREACHABLE);
+  });
+
+  it('keeps a dismissed outage closed when an editor error returns placement to the shell', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    browserOffline(true);
+    function Bomb({ armed }: { armed: boolean }) {
+      if (armed) throw new Error('canvas failed');
+      return null;
+    }
+    function Frame() {
+      const claimed = useConnectionBannerClaimed();
+      const [armed, setArmed] = useState(false);
+      return (
+        <>
+          {claimed ? null : <OfflineBanner />}
+          <button onClick={() => setArmed(true)}>break</button>
+          <ErrorBoundary>
+            <EditorConnectionBanner />
+            <Bomb armed={armed} />
+          </ErrorBoundary>
+        </>
+      );
+    }
+    renderConnection(<Frame />);
+    act(() => within(banners()[0]!).getByRole('button', { name: 'Dismiss notice' }).click());
+    act(() => screen.getByRole('button', { name: 'break' }).click());
+    expect(screen.getByText('This screen failed to render')).toBeInTheDocument();
+    expect(isConnectionBannerClaimed()).toBe(false);
+    expect(banners()).toHaveLength(0);
+    expect(screen.getByText('Connection details')).toBeInTheDocument();
   });
 
   it('releases the claim when a failed render is caught by the screen’s error boundary', () => {
@@ -142,7 +269,7 @@ describe('the loaded editor’s connection banner', () => {
       // What the app shell does: it shows its own banner when no screen holds the claim.
       return claimed ? null : <OfflineBanner />;
     }
-    render(
+    renderConnection(
       <>
         <Shell />
         <Screen />
@@ -197,7 +324,7 @@ describe('claims across routes', () => {
   it('moves the one banner between the shell and the editor as the route enters and leaves it', async () => {
     const user = userEvent.setup();
     browserOffline(true);
-    render(
+    renderConnection(
       <MemoryRouter initialEntries={['/loops']}>
         <App />
       </MemoryRouter>,
@@ -230,5 +357,39 @@ describe('claims across routes', () => {
     expect(banners()[0]!.closest('section')).toHaveAccessibleName('editor a');
     cleanup();
     expect(isConnectionBannerClaimed()).toBe(false);
+  });
+
+  it('preserves announcement identity and dismissal across routes, then admits a new browser outage', async () => {
+    const user = userEvent.setup();
+    browserOffline(true);
+    renderConnection(
+      <MemoryRouter initialEntries={['/loops']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const announcement = document.querySelector('[data-notice-channel="polite"] > p');
+    expect(announcement).toHaveTextContent(OFFLINE);
+    await user.click(screen.getByRole('button', { name: 'editor a' }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-notice-channel="polite"] > p')).toBe(announcement),
+    );
+    expect(banners()).toHaveLength(1);
+    await user.click(within(banners()[0]!).getByRole('button', { name: 'Dismiss notice' }));
+    for (const route of ['editor b', 'loops', 'editor a']) {
+      await user.click(screen.getByRole('button', { name: route }));
+      expect(banners()).toHaveLength(0);
+      expect(document.querySelector('[data-notice-channel="polite"]')).toBeEmptyDOMElement();
+      expect(screen.getByText('Connection details')).toBeInTheDocument();
+    }
+    browserOffline(false);
+    expect(screen.queryByText('Connection details')).not.toBeInTheDocument();
+    browserOffline(true);
+    expect(banners()).toHaveLength(1);
+    await waitFor(() =>
+      expect(document.querySelector('[data-notice-channel="polite"] > p')).toHaveTextContent(
+        OFFLINE,
+      ),
+    );
+    expect(document.querySelector('[data-notice-channel="polite"] > p')).not.toBe(announcement);
   });
 });

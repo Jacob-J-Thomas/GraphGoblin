@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FormChange } from '../forms/changes.js';
 import { COALESCE_MS, HISTORY_LIMIT } from './history.js';
 import { newLoopDefinition, validateDraft } from './model.js';
-import { useEditorStore } from './store.js';
+import { useEditorStore, type EditorState } from './store.js';
 
 const store = () => useEditorStore.getState();
 
@@ -263,15 +263,45 @@ describe('removing a connection by its id (#207)', () => {
           edgeIds: ['e1'],
         });
       const before = store();
-      store().removeEdge('e1');
+      // Loaded without a refusal, the notice has no occurrence yet.
+      expect(before.connectionOccurrence).toBeUndefined();
       const message =
         'More than one connection uses the ID "e1", so the editor cannot tell which one you mean. To repair it, remove a Decision route one of them starts from (its review should list just that connection), add the route back and draw its connection again, until one keeps the ID. Otherwise, or without a pointer, correct the ID with PUT /loops/{id}/draft.';
+      /** The notice occurrence each refusal holds, oldest first. */
+      const occurrences: EditorState['connectionOccurrence'][] = [];
+      /**
+       * Refuse `e1` again: the notice holds `message` as an occurrence of its own, even after a
+       * refusal in the same words (#626), and nothing else changes. The refusal's occurrence is a
+       * new opaque handle for its notice: present, and never one an earlier refusal held.
+       */
+      const refuse = () => {
+        const prior = store();
+        store().removeEdge('e1');
+        const after = store();
+        expect(after.connectionErrorId).not.toBe(prior.connectionErrorId);
+        const occurrence = after.connectionOccurrence;
+        expect(occurrence).toBeDefined();
+        expect(occurrences).not.toContain(occurrence);
+        occurrences.push(occurrence);
+        // Every other property is exactly as it was before the refusal.
+        expect(after).toEqual({
+          ...prior,
+          connectionError: message,
+          connectionErrorId: expect.any(Number),
+          connectionOccurrence: occurrence,
+        });
+      };
+      refuse();
+      // Refused again while the notice still holds the same words: another occurrence, and
+      // still nothing else changes.
+      refuse();
       // Only the notice changed: both records, the row ownership, history, revision and save
       // state are the very ones loaded.
-      expect(store()).toEqual({ ...before, connectionError: message });
       expect(store().definition).toBe(definition);
       expect(store().decisionRoutes).toBe(before.decisionRoutes);
       expect(store().past).toBe(before.past);
+      expect(store().future).toBe(before.future);
+      expect(store().generation).toBe(before.generation);
       expect(store()).toMatchObject({
         revision: 0,
         savedRevision: 0,

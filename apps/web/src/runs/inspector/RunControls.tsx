@@ -1,7 +1,7 @@
 import { runs, type GraphGoblinClient, type RunSnapshot } from '@graphgoblin/api-client';
 import { isTerminal } from '@graphgoblin/domain';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { isCurrentCredential } from '../../api/api-key.js';
 import { useApi } from '../../api/context.js';
@@ -12,9 +12,17 @@ import {
 } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
 import { Icon } from '../../components/icons/index.js';
-import { Button, Checkbox, Dialog, HelpText, Select } from '../../components/ui/index.js';
+import {
+  Button,
+  Checkbox,
+  createNoticeOccurrence,
+  Dialog,
+  Notice,
+  Select,
+  type NoticeOccurrence,
+} from '../../components/ui/index.js';
 import { ReplayConsequences } from './ReplayConsequences.js';
-import { errorMessage } from '../../lib/utils.js';
+import { errorMessage, isOfflineError } from '../../lib/utils.js';
 
 /**
  * Whether the inspector may send a write for the run it shows (#416). The inspector issues a new
@@ -134,15 +142,16 @@ export function expiredReviewFocus(
 }
 
 /**
- * Buttons whose label wraps onto further lines, growing the button, where a narrow viewport or
- * enlarged text cannot hold it on one line, instead of cutting it short (#563). A value in the
- * label that has no break of its own, such as a 64-character node ID, breaks anywhere. A label that
- * fits is the same one-line button: the minimum height is the size's own height.
+ * Where keyboard focus goes when a chosen command takes effect (#269). Its control disables while
+ * the command is sent, and the updated run may then remove it or keep it disabled. If that control
+ * held focus, focus moves first, before anything disables, to `anchor`. The anchor is a stable,
+ * non-interactive element such as the run heading, so focus never falls to the page body or onto
+ * another command. Focus anywhere else is the reader's own and is left alone, then and after the
+ * command settles.
  */
-export const WRAPPING_LABEL = {
-  sm: 'h-auto min-h-8 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
-  md: 'h-auto min-h-9 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
-} as const;
+export function handOffFocus(control: HTMLElement, anchor: HTMLElement | null): void {
+  if (anchor && control === document.activeElement) anchor.focus();
+}
 
 /** Everything a command sends, frozen when it is chosen: a refetch can replace these options. */
 type Command =
@@ -165,13 +174,25 @@ const COMMAND_NAME: Record<Command['kind'], string> = {
   replay: 'Replay',
 };
 
+/** Closing optional prose moves only focus held by that prose, never the operation or review. */
+function focusAfterCommandNotice(content: HTMLElement | null, target: HTMLElement | null): void {
+  if (content?.closest('[data-notice]')?.contains(document.activeElement)) target?.focus();
+}
+
 /** Recovery decisions and their explanations always come from the server. */
 export function RunControls({
   run,
   availability = OPEN_GATE,
+  focusAnchor,
 }: {
   run: RunSnapshot;
   availability?: WriteGate;
+  /**
+   * A stable, non-interactive element of the view (the inspector's run heading). It takes focus
+   * from a chosen command's control before that control disables or disappears (#269). Without
+   * one, the controls' own feedback line takes it.
+   */
+  focusAnchor?: RefObject<HTMLElement | null>;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
@@ -186,6 +207,14 @@ export function RunControls({
   // A command sent under an earlier accepted credential that settled under a later one (#562):
   // only that it was requested is shown, never its IDs, error text or new run.
   const [requested, setRequested] = useState<Command>();
+  // Each explicit command owns one opaque occurrence. This local weak association retains that
+  // handle through modal/page handoffs without changing the captured Command or its mutation.
+  const [commandOccurrences] = useState(() => new WeakMap<Command, NoticeOccurrence>());
+  const [reviewOccurrence, setReviewOccurrence] = useState(createNoticeOccurrence);
+  const controlNoticeRef = useRef<HTMLSpanElement>(null);
+  const pageFailureRef = useRef<HTMLSpanElement>(null);
+  const modalFailureRef = useRef<HTMLSpanElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const refresh = (runId: string) =>
@@ -241,13 +270,41 @@ export function RunControls({
     : expiry.closed
       ? reviewClosedByKey('Replay...')
       : undefined;
+  const failureOccurrence = command ? commandOccurrences.get(command) : undefined;
+  const noticeOccurrence = requested ? commandOccurrences.get(requested) : reviewOccurrence;
+  const notSent = action.error instanceof CredentialChangedError || failure === NOT_SENT;
+  const uncertain = failure !== undefined && isOfflineError(action.error);
+  const failureRecovery =
+    failure === undefined
+      ? undefined
+      : action.error instanceof CredentialChangedError && command
+        ? 'Nothing was sent. Choose ' +
+          COMMAND_NAME[command.kind] +
+          ' again with the current API key.'
+        : failure === NOT_SENT
+          ? 'Nothing was sent. Read the run again before retrying.'
+          : uncertain
+            ? "The command's outcome could not be confirmed. Check Runs before trying again."
+            : undefined;
+  // Necessary current-key guidance remains ordinary content after the optional notice closes.
+  // It never includes an earlier key's error, IDs or new-run link.
+  const noticeRecovery = requested
+    ? COMMAND_NAME[requested.kind] +
+      ' was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.'
+    : expiry.closed
+      ? 'The Replay review closed because the API key changed. Nothing was sent. Open Replay... again with the current key.'
+      : undefined;
+  const guidance = noticeRecovery ?? (!open ? failureRecovery : undefined);
   // A second pointer click stays in the same intent even if a fast retry already failed again.
   // Use the browser's click count instead of introducing a debounce window; keyboard clicks are 0.
   // Nothing is queued once the gate the command captured is spent.
-  const send = (command: Command, clickCount = 0) => {
+  // If the chosen control (`from`) held focus, focus moves to the anchor just before it disables (#269).
+  const send = (command: Command, clickCount = 0, from?: HTMLElement) => {
     if (clickCount > 1 || !command.gate.open()) return;
     setRequested(undefined);
     expiry.clear();
+    commandOccurrences.set(command, createNoticeOccurrence());
+    if (from) handOffFocus(from, focusAnchor?.current ?? statusRef.current);
     action.mutate(command);
   };
   return (
@@ -256,8 +313,10 @@ export function RunControls({
         {!isTerminal(run.status) && run.status !== 'paused' ? (
           <Button
             variant="outline"
-            className={WRAPPING_LABEL.md}
-            onClick={() => send({ kind: 'pause', runId: run.id, gate: availability })}
+            wrap
+            onClick={(event) =>
+              send({ kind: 'pause', runId: run.id, gate: availability }, 0, event.currentTarget)
+            }
             disabled={action.isPending || unavailable}
           >
             <Icon name="paused" /> Pause
@@ -265,7 +324,7 @@ export function RunControls({
         ) : null}
         <Button
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           onClick={(event) =>
             send(
               {
@@ -275,6 +334,7 @@ export function RunControls({
                 observedSeq: run.recovery.observedSeq,
               },
               event.detail,
+              event.currentTarget,
             )
           }
           disabled={action.isPending || !resume.allowed || unavailable}
@@ -285,8 +345,10 @@ export function RunControls({
         {!isTerminal(run.status) ? (
           <Button
             variant="destructive"
-            className={WRAPPING_LABEL.md}
-            onClick={() => send({ kind: 'cancel', runId: run.id, gate: availability })}
+            wrap
+            onClick={(event) =>
+              send({ kind: 'cancel', runId: run.id, gate: availability }, 0, event.currentTarget)
+            }
             disabled={action.isPending || unavailable}
           >
             <Icon name="cancelled" /> Cancel run
@@ -295,12 +357,13 @@ export function RunControls({
         <Button
           ref={triggerRef}
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           onClick={() => {
             if (!availability.open()) return;
             action.reset();
             setRequested(undefined);
             expiry.clear();
+            setReviewOccurrence(createNoticeOccurrence());
             setReplaySeq(run.recovery.observedSeq);
             setConsent(false);
             setNodeId(
@@ -326,14 +389,44 @@ export function RunControls({
           </>
         ) : null}
       </p>
-      {/* Always present, so a polite announcement is heard; it takes no space while empty. */}
-      <p ref={statusRef} role="status" tabIndex={-1} className="text-sm empty:absolute">
-        {notice}
+      {/* A stable, non-live return target survives optional prose and an unsettled command. */}
+      <p
+        ref={statusRef}
+        data-run-command-feedback=""
+        tabIndex={-1}
+        className={guidance ? 'text-sm wrap-anywhere text-muted' : 'sr-only'}
+      >
+        {guidance ?? 'Run command feedback'}
       </p>
-      {failure !== undefined && !open ? (
-        <HelpText tone="bad" role="alert">
-          {failure}
-        </HelpText>
+      {notice !== undefined && noticeOccurrence !== undefined ? (
+        <Notice
+          kind="warning"
+          occurrence={noticeOccurrence}
+          aria-label="Run command notice"
+          onClose={() =>
+            focusAfterCommandNotice(
+              controlNoticeRef.current,
+              triggerRef.current?.disabled ? statusRef.current : triggerRef.current,
+            )
+          }
+        >
+          <span ref={controlNoticeRef}>{notice}</span>
+        </Notice>
+      ) : null}
+      {failure !== undefined && failureOccurrence !== undefined && !open ? (
+        <Notice
+          kind={notSent || uncertain ? 'warning' : 'error'}
+          occurrence={failureOccurrence}
+          aria-label="Run command failure"
+          onClose={() =>
+            focusAfterCommandNotice(
+              pageFailureRef.current,
+              triggerRef.current?.disabled ? statusRef.current : triggerRef.current,
+            )
+          }
+        >
+          <span ref={pageFailureRef}>{failure}</span>
+        </Notice>
       ) : null}
       <Dialog
         open={open}
@@ -347,7 +440,7 @@ export function RunControls({
         footer={
           <>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={
                 action.isPending ||
                 unavailable ||
@@ -371,8 +464,9 @@ export function RunControls({
               Create replay run
             </Button>
             <Button
+              ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={action.isPending}
               onClick={() => setReview(undefined)}
             >
@@ -422,10 +516,18 @@ export function RunControls({
             Open existing replay {selected.action.replayRunId}
           </Link>
         ) : null}
-        {failure !== undefined && open ? (
-          <HelpText tone="bad" role="alert">
-            {failure}
-          </HelpText>
+        {failure !== undefined && failureOccurrence !== undefined && open ? (
+          <>
+            <Notice
+              kind={notSent || uncertain ? 'warning' : 'error'}
+              occurrence={failureOccurrence}
+              aria-label="Run command failure"
+              onClose={() => focusAfterCommandNotice(modalFailureRef.current, cancelRef.current)}
+            >
+              <span ref={modalFailureRef}>{failure}</span>
+            </Notice>
+            {failureRecovery ? <p className="text-sm text-muted">{failureRecovery}</p> : null}
+          </>
         ) : null}
       </Dialog>
     </div>

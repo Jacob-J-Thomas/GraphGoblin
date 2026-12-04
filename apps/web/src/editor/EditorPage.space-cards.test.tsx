@@ -1,10 +1,11 @@
 import type { LoopDefinitionInput } from '@graphgoblin/contracts';
 import { kitchenSinkLoop } from '@graphgoblin/contracts/testing';
-import { screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FakeApi } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
+import { NoticeAnnouncer } from '../components/ui/notice-announcer.js';
 import { loadLocalDraft } from '../drafts/local-drafts.js';
 import { sameValue } from './history.js';
 import { useEditorStore } from './store.js';
@@ -23,6 +24,7 @@ describe('Space cards in the editor (#208)', () => {
     const loop = api.addLoop(kitchenSinkLoop());
     const loaded = api.draftToken(loop.id);
     const saves = () => api.callsTo('PUT', `/loops/${loop.id}/draft`);
+    render(<NoticeAnnouncer />);
     renderApp(`/loops/${loop.id}/edit`, api);
     await screen.findByRole('heading', { name: 'kitchen-sink' });
     const original = useEditorStore.getState().definition!;
@@ -65,16 +67,34 @@ describe('Space cards in the editor (#208)', () => {
     const api = new FakeApi();
     const loop = api.addLoop(kitchenSinkLoop());
     const saves = () => api.callsTo('PUT', `/loops/${loop.id}/draft`);
+    render(<NoticeAnnouncer />);
     renderApp(`/loops/${loop.id}/edit`, api);
     await screen.findByRole('heading', { name: 'kitchen-sink' });
     const state = useEditorStore.getState();
     const device = await loadLocalDraft(loop.id);
+    const channel = document.querySelector<HTMLElement>('[data-notice-channel="polite"]');
+    expect(channel).toBeInTheDocument();
+    const offer = `${state.definition!.nodes.length} cards are stacked in one spot`;
+    await waitFor(() => expect(channel).toHaveTextContent(offer));
+    const priorAnnouncements = [...channel!.children];
+    const suggestion = priorAnnouncements.find((node) => node.textContent === offer);
+    expect(suggestion).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Dismiss suggestion' }));
     expect(screen.queryByRole('button', { name: 'Space cards' })).toBeNull();
+    expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Space cards result' })).toBeNull();
+    expect(channel).toBeInTheDocument();
+    expect(channel).not.toHaveTextContent(offer);
+    expect(channel).not.toHaveTextContent('Suggestion dismissed.');
+    expect([...channel!.children]).toEqual(
+      priorAnnouncements.filter((node) => node !== suggestion),
+    );
     expect(screen.getByTestId('canvas')).toHaveFocus();
     // Nothing for Undo to take back, and nothing for autosave to send, also once its delay passed.
-    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
+    const historyGroup = screen.getByRole('group', { name: 'History, nothing to undo or redo' });
+    expect(historyGroup.querySelectorAll('[data-history-slot]')).toHaveLength(2);
+    expect(historyGroup.querySelectorAll('button')).toHaveLength(0);
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DELAY_MS + 200));
     expect(useEditorStore.getState()).toBe(state);
     expect(saves()).toHaveLength(0);

@@ -292,6 +292,8 @@ pnpm start
 
 Run one API process per data directory and SQLite database file. The API takes `<data-directory>/graphgoblin.lock` and `<database-file>.graphgoblin.lock` before opening the database, applying migrations, or recovering runs. If its PID is still alive, a second start exits 1 with `another GraphGoblin process holds <path>`, even on a different port or with another `GG_DATA_DIR` pointing at the same external database. Directory junction/symlink aliases resolve to the same ownership path; a database with multiple hard links is refused. A dead PID's lock, or one naming this process's own PID without an in-process hold, is replaced automatically; a malformed lock or an owner whose death cannot be verified is refused. Stop the API before `--create-api-key` or a confirmed reset, which take the same writer locks. Read-only `--preflight` can run alongside a server. Keep the same `GG_DATA_DIR` with an external `GG_DB_URL` so the database and its master key/artifacts stay together.
 
+Both ownership records are written and closed before they become visible. Interrupted writes can leave ignored `<lock>.<UUID>.tmp` staging files, which do not block a later start. Windows can attempt an exclusive native move after a hard-link failure; neither publication method overwrites an existing destination. On other platforms, the data directory and the database's directory must support hard links. If publication is refused for missing hard-link support, use storage that permits hard links or move the stopped store there, then update `GG_DATA_DIR` and any external `GG_DB_URL`, preserving the database's association with its master key and artifacts. This operational requirement also applies when upgrading an existing store; support depends on the actual filesystem and mount configuration, including container mounts. An unreadable older record remains protected when its owner cannot be proven dead; the refusal identifies the path and missing evidence, without requiring you to delete files. See [atomic ownership publication](../decisions/ADR-0093-atomic-store-owner-publication.md).
+
 `pnpm --filter @graphgoblin/api start` is equivalent. The start scripts run the built entry point. Its source and runtime paths are:
 
 ```text
@@ -388,6 +390,28 @@ Under the configured data directory, the API creates these files and directories
 ```
 
 SQLite holds definitions, versions, runs, events, settings, encrypted secrets, API-key hashes, and trigger state. Artifacts hold transcripts and other stored payloads. Temporary workspaces live under the data directory; fixed workspaces can live elsewhere. The master-key file is created on first start unless you supply `GG_MASTER_KEY`; preserve it with the database. See [Back up and restore](06-settings-and-secrets.md#back-up-and-restore).
+
+## Set up the Goblin microphone
+
+[Install Goblin and pair it](08-offline-upgrade.md#install-goblin-and-pair-a-device) in the app you
+intend to use. After the first successful pairing, Goblin offers a short optional microphone
+setup. Select **Check microphone** and answer the normal browser permission prompt if it appears.
+The initial choice is **System default**. Choose another available input if needed, then select
+**Check microphone** again. Speak and watch the **Local input level** meter. A zero level can mean
+silence. Permission or movement alone does not confirm useful speech or gateway voice readiness.
+
+The check stays local: no audio is saved, sent or played, and it sends no message or starts any
+loop. It ends after at most 30 seconds of active checking. **Stop check**, **Done**, **Not now**,
+Close or Escape end it sooner. **Not now** leaves text chat available. To check later, open the
+sliders **Settings** control in Goblin and use **Microphone on this device**. Its **Gateway**
+section still contains connection, address and sign-out controls.
+
+Existing pairing and browser permission are reused where they remain available. Normal paired
+launches do not repeat the offer. Microphone permission belongs to this client at the actual
+Goblin origin and is separate from gateway connection and voice-service setup. You can check
+local input even when gateway voice is unavailable. This check does not enable hands-free
+listening or override mute. For blocked access or a lost input, see
+[Microphone setup](07-troubleshooting.md#goblin-microphone-setup).
 
 ## Stop and restart safely
 

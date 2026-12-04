@@ -612,7 +612,7 @@ test.describe('desktop 1280 x 900', () => {
 
       // Fit, flips, pans and a zoom wrote nothing and made no history.
       expect(writes, 'saves from camera moves').toHaveLength(0);
-      await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await expect(undoButton(page)).toHaveCount(0);
 
       // The acceptance click, with no pan or zoom after the reproduced Fit.
       await fitView(page);
@@ -719,10 +719,17 @@ test.describe('desktop 1280 x 900', () => {
 
     // One history entry: one Undo brings the manual route back and leaves nothing to undo.
     const undone = draftSaved(page, loopId);
-    await undoButton(page).click();
+    const undoBox = (await undoButton(page).boundingBox())!;
+    const undoAt = { x: undoBox.x + undoBox.width / 2, y: undoBox.y + undoBox.height / 2 };
+    await page.mouse.click(undoAt.x, undoAt.y);
     expect((await undone).status()).toBe(200);
     await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
-    await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+    // Undo went with its one step and Redo came in its own slot: a second trusted press where
+    // Undo was meets the empty slot and redoes nothing (#629).
+    await expect(undoButton(page)).toHaveCount(0);
+    await expect(page.locator('[data-history="redo"]')).toBeVisible();
+    await page.mouse.click(undoAt.x, undoAt.y);
+    await page.waitForTimeout(1_000);
     expect((await stored(request, loopId)).edges.find((item) => item.id === EDGE)?.ui).toEqual({
       route,
     });
@@ -844,7 +851,7 @@ test.describe('coarse pointer 1024 x 768', () => {
     expectBeside(geometry, 'above');
     expectReachable(geometry, true);
     expect(writes, 'saves from camera moves').toHaveLength(0);
-    await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(undoButton(page)).toHaveCount(0);
 
     await fitView(page);
     geometry = await stage('acceptance');
@@ -926,7 +933,7 @@ test.describe('narrow 320 x 800', () => {
       expectBeside(geometry, 'below');
       expectReachable(geometry, false);
       expect(writes, 'saves from camera moves').toHaveLength(0);
-      await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await expect(undoButton(page)).toHaveCount(0);
       const [right, , left] = await automaticRoute(page);
       await removeAndUndo(page, request, loopId, geometry, false);
 

@@ -46,6 +46,8 @@ export const DEVICE_CHAT_ROUTES = new Set([
   'GET /chat/turns/:id',
   'POST /chat/turns/:id/cancel',
   'POST /chat/audio',
+  // Dictation (#623) is admitted only where this device can already send voice messages.
+  'POST /chat/audio/transcribe',
   'GET /chat/audio/requests/:uploadId',
   'DELETE /chat/audio/:id',
 ]);
@@ -132,67 +134,102 @@ export function hasScope(scopes: AuthContext['scopes'], scope: string): boolean 
   return scope.endsWith(':read') && scopes.includes(`${scope.slice(0, -':read'.length)}:write`);
 }
 
+/** Why the presented credential cannot act on this request. */
+export interface AuthRefusal {
+  status: 401 | 403;
+  code: 'UNAUTHORIZED' | 'FORBIDDEN';
+  detail: string;
+}
+/** A key refusal still carries the context that the hook attaches before refusing. */
+type Authorization = { auth: AuthContext } | { auth?: AuthContext; refusal: AuthRefusal };
+const unauthorized = (detail: string): AuthRefusal => ({
+  status: 401,
+  code: 'UNAUTHORIZED',
+  detail,
+});
+const forbidden = (detail: string): AuthRefusal => ({ status: 403, code: 'FORBIDDEN', detail });
+const principal = ({ ownerId, actor, deviceId }: AuthContext): string =>
+  JSON.stringify([ownerId, actor, deviceId]);
+
 /**
  * Local trusted mode plus API keys (docs/07). Without a key and with `requireApiKey` off, the
  * request acts as the local owner. A presented key must resolve, or the request is rejected even
  * in local mode so a wrong key never silently falls back to local access. A key must also hold
- * the route's scope (`requiredScope`); that is checked here, before the body is parsed or any
- * data is read, so every route, read or write, is covered by one policy.
+ * the route's scope (`requiredScope`). It reads only the request line and headers, so the hook
+ * checks it before the body is parsed or any data is read, and every route, read or write, is
+ * covered by one policy. A route may apply it again to the same request (`reauthorize`).
  */
+async function authorize(container: Container, request: FastifyRequest): Promise<Authorization> {
+  const route = `${request.method} ${request.routeOptions.url ?? ''}`;
+  const header = request.headers.authorization;
+  const match = header ? /^Bearer\s+(.+)$/i.exec(header) : undefined;
+  const token = match?.[1]?.trim();
+  if (token?.startsWith('ggd_')) {
+    const identity = /^ggd_[A-Za-z0-9_-]{43}$/.test(token)
+      ? await container.repos.chat.authenticateDevice(
+          createHash('sha256').update(token).digest('hex'),
+        )
+      : undefined;
+    if (!identity) return { refusal: unauthorized('the device credential is invalid or revoked') };
+    if (!DEVICE_CHAT_ROUTES.has(route))
+      return { refusal: forbidden('device credentials cannot access this route') };
+    return {
+      auth: {
+        ownerId: identity.ownerId,
+        actor: { kind: 'system', id: `chat-device:${identity.device.id}` },
+        scopes: [],
+        deviceId: identity.device.id,
+      },
+    };
+  }
+  const publicRoute = isPublic(request.url) || route === 'POST /chat/pairings/claim';
+  if (publicRoute && !header)
+    return { auth: { ownerId: LOCAL_OWNER, actor: { kind: 'system', id: 'public' }, scopes: [] } };
+  if (header) {
+    const record = token ? await container.repos.apiKeys.authenticate(token) : undefined;
+    if (!record) return { refusal: unauthorized('the API key is missing, malformed, or revoked') };
+    const auth: AuthContext = {
+      ownerId: record.ownerId,
+      actor: { kind: 'api-key', id: record.id },
+      scopes: record.scopes,
+    };
+    if (OWNER_CHAT_ROUTES.has(route) && !hasScope(record.scopes, '*'))
+      return { auth, refusal: forbidden('this operation requires a wildcard owner key') };
+    if (publicRoute) return { auth };
+    const scope = requiredScope(request.method, request.routeOptions.url);
+    if (scope && !hasScope(record.scopes, scope))
+      return { auth, refusal: forbidden(`this key lacks the "${scope}" scope`) };
+    return { auth };
+  }
+  if (container.config.requireApiKey) return { refusal: unauthorized('an API key is required') };
+  return { auth: { ownerId: LOCAL_OWNER, actor: { kind: 'user', id: LOCAL_OWNER }, scopes: '*' } };
+}
+
+/**
+ * Applies the same policy again to an already admitted request, for a route that must not act on
+ * authority that ended while its body arrived. It refuses unless the presented credential still
+ * passes and still names the principal admitted for this request.
+ */
+export async function reauthorize(
+  container: Container,
+  request: FastifyRequest,
+): Promise<AuthRefusal | undefined> {
+  const current = await authorize(container, request);
+  if ('refusal' in current) return current.refusal;
+  return principal(current.auth) === principal(request.auth)
+    ? undefined
+    : unauthorized('the credential changed during this request');
+}
+
+/** Authorizes every request before its body is parsed; every chat response is no-store. */
 export function registerAuth(app: FastifyInstance, container: Container): void {
   app.decorateRequest('auth', null as unknown as AuthContext);
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     if ((request.url.split('?')[0] ?? '').startsWith('/chat/'))
       reply.header('cache-control', 'no-store');
-    const route = `${request.method} ${request.routeOptions.url ?? ''}`;
-    const header = request.headers.authorization;
-    const match = header ? /^Bearer\s+(.+)$/i.exec(header) : undefined;
-    const token = match?.[1]?.trim();
-    if (token?.startsWith('ggd_')) {
-      const identity = /^ggd_[A-Za-z0-9_-]{43}$/.test(token)
-        ? await container.repos.chat.authenticateDevice(
-            createHash('sha256').update(token).digest('hex'),
-          )
-        : undefined;
-      if (!identity)
-        return problem(reply, 401, 'UNAUTHORIZED', 'the device credential is invalid or revoked');
-      if (!DEVICE_CHAT_ROUTES.has(route))
-        return problem(reply, 403, 'FORBIDDEN', 'device credentials cannot access this route');
-      request.auth = {
-        ownerId: identity.ownerId,
-        actor: { kind: 'system', id: `chat-device:${identity.device.id}` },
-        scopes: [],
-        deviceId: identity.device.id,
-      };
-      return;
-    }
-    const publicRoute = isPublic(request.url) || route === 'POST /chat/pairings/claim';
-    if (publicRoute && !header) {
-      request.auth = { ownerId: LOCAL_OWNER, actor: { kind: 'system', id: 'public' }, scopes: [] };
-      return;
-    }
-    if (header) {
-      const record = token ? await container.repos.apiKeys.authenticate(token) : undefined;
-      if (!record) {
-        return problem(reply, 401, 'UNAUTHORIZED', 'the API key is missing, malformed, or revoked');
-      }
-      request.auth = {
-        ownerId: record.ownerId,
-        actor: { kind: 'api-key', id: record.id },
-        scopes: record.scopes,
-      };
-      if (OWNER_CHAT_ROUTES.has(route) && !hasScope(record.scopes, '*'))
-        return problem(reply, 403, 'FORBIDDEN', 'this operation requires a wildcard owner key');
-      if (publicRoute) return;
-      const scope = requiredScope(request.method, request.routeOptions.url);
-      if (scope && !hasScope(record.scopes, scope)) {
-        return problem(reply, 403, 'FORBIDDEN', `this key lacks the "${scope}" scope`);
-      }
-      return;
-    }
-    if (container.config.requireApiKey) {
-      return problem(reply, 401, 'UNAUTHORIZED', 'an API key is required');
-    }
-    request.auth = { ownerId: LOCAL_OWNER, actor: { kind: 'user', id: LOCAL_OWNER }, scopes: '*' };
+    const result = await authorize(container, request);
+    if (result.auth) request.auth = result.auth;
+    if ('refusal' in result)
+      return problem(reply, result.refusal.status, result.refusal.code, result.refusal.detail);
   });
 }

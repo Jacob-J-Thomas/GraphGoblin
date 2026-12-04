@@ -39,6 +39,7 @@ import { LABEL_CHARACTER_WIDTH, LABEL_HEIGHT, LABEL_PADDING } from './routing-la
 import { roundedPath } from './routing.js';
 import { followEdgeLabel } from './edge-label-placement.js';
 import { edgeLabelText } from './edge-label-text.js';
+import { VOICE_STEP_MESSAGE } from './chat-protection.js';
 import { edgeRemovalRefusal, edgeRouteRefusal, useEditorStore } from './store.js';
 
 export interface OrthogonalEdgeData extends Record<string, unknown> {
@@ -389,6 +390,11 @@ const coarsePointer = () => coarseQuery()?.matches ?? false;
 const fineOnServer = () => false;
 /** Keys a toolbar button keeps from the edge and the canvas: they act on the button alone. */
 const TOOLBAR_KEYS = ['Enter', ' ', 'Delete', 'Backspace'];
+/**
+ * What a protected Chat voice step's connection still offers while Remove connection is refused
+ * (#629): its route, which the segment handles move.
+ */
+const VOICE_ROUTE_ALTERNATIVE = 'You can still move its route with the segment handles.';
 
 /**
  * The toolbar as it was when Reset route was clicked (#207). The second press of a double click
@@ -622,7 +628,14 @@ function RouteHandles({
     s.definition ? edgeRouteRefusal(s.definition, edgeId) : undefined,
   );
   const noteId = useId();
+  // A protected voice step's refusal shows in the same note (#629), in place of a tooltip only a
+  // pointer finds: Remove connection stays disabled and is described by it, with what still works.
+  // Reset route and the handles stay available, so only the shared id's note describes them.
+  const noteText =
+    routeRefusal ??
+    (refusal === VOICE_STEP_MESSAGE ? `${refusal} ${VOICE_ROUTE_ALTERNATIVE}` : refusal);
   const described = routeRefusal ? noteId : undefined;
+  const removeDescribed = noteText ? noteId : undefined;
   const paneWidth = useStore(paneWidthOf);
   const paneHeight = useStore(paneHeightOf);
   const flowStore = useStoreApi();
@@ -638,6 +651,15 @@ function RouteHandles({
       if (document.activeElement === element) focusFallback(rowRef.current);
     };
   }, []);
+  // Remove connection disabled while focused (#269), its connection now a protected voice step's,
+  // hands focus to the row, as a Reset route that disappears does: the row's keys activate nothing
+  // and Escape returns to the connection.
+  const removeRef = useRef<HTMLButtonElement>(null);
+  const removeDisabled = !!refusal && !routeRefusal;
+  useLayoutEffect(() => {
+    if (removeDisabled && document.activeElement === removeRef.current)
+      focusFallback(rowRef.current);
+  }, [removeDisabled]);
   const [rowSize] = useState(createSizeStore);
   const row = useSyncExternalStore(rowSize.subscribe, rowSize.get, rowSize.get);
   useLayoutEffect(() => {
@@ -675,7 +697,7 @@ function RouteHandles({
   const rowTop = toolbar.edge === 'bottom' ? toolbar.y - frameHeight : toolbar.y;
   // The note stays readable on a narrow pane, or with the label near its top: it is placed from the
   // pane's size, the viewport, which it follows only while it shows, and the controls' place.
-  const transform = useStore(routeRefusal ? transformOf : noTransformOf);
+  const transform = useStore(noteText ? transformOf : noTransformOf);
   const placement = notePlacement(
     anchor,
     transform,
@@ -688,7 +710,7 @@ function RouteHandles({
     },
   );
   // On the far side of the controls it shares their frame; on the other side of the label, its own.
-  const noteFar = !!routeRefusal && placement.below === toolbar.below && toolbar.step !== 'clamp';
+  const noteFar = !!noteText && placement.below === toolbar.below && toolbar.step !== 'clamp';
   // From a mouse pan's first move, or a mouse node drag's start, until its release settles, d3 may
   // cancel the next click (#207). Reset route and Remove connection then say they are unavailable,
   // keeping their hit target and focus (aria-disabled, not disabled), and their handlers refuse on
@@ -737,19 +759,19 @@ function RouteHandles({
   };
 
   const scale = `scale(${1 / zoom})`;
-  // The shared id's note (#481): one element, on the far side of the controls or, without room
+  // The note (#481, #629): one element, on the far side of the controls or, without room
   // there, on the other side of the label. Pointer presses on it neither pan nor drag. In the
   // controls' frame, which moves with their sideways shift, it moves back by that shift.
-  const note = routeRefusal ? (
+  const note = noteText ? (
     <p
       id={noteId}
-      className="gg-route-note nodrag nopan rounded-md border border-l-4 border-status-warn-border bg-status-warn-bg px-2.5 py-1.5 text-xs leading-snug text-default wrap-anywhere"
+      className={`gg-route-note nodrag nopan rounded-md border px-2.5 py-1.5 text-xs leading-snug text-default wrap-anywhere ${routeRefusal ? 'border-l-4 border-status-warn-border bg-status-warn-bg' : 'border-default bg-surface-raised'}`}
       style={{
         width: placement.width,
         transform: `translateX(${placement.shift - (noteFar ? toolbar.shift : 0)}px)`,
       }}
     >
-      {routeRefusal}
+      {noteText}
     </p>
   ) : null;
   const frameWidth = noteFar ? 2 * TOOLBAR_WIDTH : TOOLBAR_WIDTH;
@@ -914,13 +936,13 @@ function RouteHandles({
                 size="sm"
                 variant="outline"
                 className="nodrag nopan nokey pointer-coarse:h-11"
-                // A protected voice step stays disabled with its own reason (#207). A shared id is
-                // unavailable, focusable and described by the note above (#481).
-                disabled={!!refusal && !routeRefusal}
+                // A protected voice step stays disabled, described by its note (#207, #629). A
+                // shared id is unavailable, focusable and described by the note above (#481).
+                ref={removeRef}
+                disabled={removeDisabled}
                 aria-disabled={routeRefusal || removeSettling ? true : undefined}
-                aria-describedby={described}
+                aria-describedby={removeDescribed}
                 data-gesture={removeSettling}
-                title={routeRefusal ? undefined : refusal}
                 onClick={(event) => {
                   // The edge wrapper would select this (now removed) edge again on the same click.
                   event.stopPropagation();

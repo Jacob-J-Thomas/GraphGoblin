@@ -293,6 +293,8 @@ for (const theme of ['dark', 'light']) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`/app/loops/${id}/edit`);
         const dialog = await openNode(page, 'approve');
+        // Its scrolling body: the modal also hosts the notice announcer as a direct child (#626).
+        const dialogBody = dialog.locator(':scope > div:not([data-notice-announcer])');
         const expectedWidth =
           width < 768
             ? width
@@ -304,7 +306,7 @@ for (const theme of ['dark', 'light']) {
           expect((await dialog.boundingBox())!.y + (await dialog.boundingBox())!.height).toBe(900);
         for (const tab of ['Settings', 'Context']) {
           await dialog.getByRole('tab', { name: new RegExp(`^${tab}\\b`) }).click();
-          await dialog.locator(':scope > div').evaluate((body) => (body.scrollTop = 0));
+          await dialogBody.evaluate((body) => (body.scrollTop = 0));
           if (width === 1440)
             await dialog.screenshot({
               path: info.outputPath(`${theme}-${nodeName}-${width}-${tab}-collapsed.png`),
@@ -342,7 +344,7 @@ for (const theme of ['dark', 'light']) {
             return failures;
           });
           expect(failures, `${theme} ${width} ${tab}`).toEqual([]);
-          await dialog.locator(':scope > div').evaluate((body) => (body.scrollTop = 0));
+          await dialogBody.evaluate((body) => (body.scrollTop = 0));
           await dialog.screenshot({
             path: info.outputPath(`${theme}-${nodeName}-${width}-${tab}.png`),
           });
