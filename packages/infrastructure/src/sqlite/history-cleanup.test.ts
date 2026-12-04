@@ -130,7 +130,12 @@ it('backfills only live unused template obligations and restores them on Resume'
   const terminal = await seed('historical-terminal', undefined, version);
   const active = await seed('historical-live', undefined, version);
   await repo.transition(active, ['succeeded'], { status: 'waiting' });
-  for (const statement of RESOURCE_OWNERSHIP_REWIND_SQL) await handle.client.execute(statement);
+  // This test replays only resource ownership, then exercises today's RunRepository. Keep
+  // unrelated current schemas (including Chat) instead of leaving a half-migrated runtime.
+  for (const statement of RESOURCE_OWNERSHIP_REWIND_SQL.filter(
+    (statement) => statement.includes('workspace_') || statement.includes('run_resource'),
+  ))
+    await handle.client.execute(statement);
   const migration = readMigrationFiles({
     migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)),
   }).find((entry) =>
