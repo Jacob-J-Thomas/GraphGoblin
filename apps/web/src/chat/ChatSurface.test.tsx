@@ -1,5 +1,12 @@
 import { webcrypto } from 'node:crypto';
-import type { ChatSession, ChatTurn, VoiceTranscription } from '@graphgoblin/contracts';
+import type {
+  ChatPendingInput,
+  ChatQueue,
+  ChatRequest,
+  ChatSession,
+  ChatTurn,
+  VoiceTranscription,
+} from '@graphgoblin/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +22,15 @@ import {
   MICROPHONE_DEVICE_KEY,
   type MicrophoneCaptureLease,
 } from './microphone.js';
-import { conversation, mockChatClient, session, turn } from './__fixtures__/chat.js';
+import {
+  conversation,
+  holdToken,
+  mockChatClient,
+  pendingInput,
+  removedInput,
+  session,
+  turn,
+} from './__fixtures__/chat.js';
 const media = vi.hoisted(() => {
   const busy = (status: RecordingState['status']) =>
     status === 'requesting' || status === 'recording' || status === 'finalizing';
@@ -664,23 +679,26 @@ describe('shared composer', () => {
     fireEvent.change(textarea, { target: { value: '' } });
     expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
   });
-  it('uses calm active state with cancellation consequences and accessible blocked explanation', async () => {
+  it('keeps Send available to queue behind an active request and explains Stop consequences', async () => {
     const client = mockChatClient();
+    const active = { ...turn, runStatus: 'running' as const, response: undefined };
     client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
-    client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
+    client.turns.mockResolvedValue([active]);
+    client.request.mockResolvedValue(active);
     await load(client, { owner: true });
-    expect(screen.getByText(/Waiting for the current reply/)).toBeVisible();
-    // Nothing typed: no Send, while the reason still explains the unavailable microphone.
+    expect(screen.getByText('Working…')).toBeVisible();
+    // Nothing typed: no Send, and the microphone keeps only its own voice reason (#707).
     expect(sendAction()).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Record voice message' })).toHaveAttribute(
       'aria-describedby',
-      'chat-send-reason',
+      'chat-audio-reason',
     );
+    expect(document.getElementById('chat-send-reason')).toBeNull();
     fireEvent.change(messageBox(), { target: { value: 'Something else' } });
     const send = sendAction()!;
-    expect(send).toHaveAttribute('aria-disabled', 'true');
-    expect(send).toHaveAttribute('aria-describedby', 'chat-send-reason');
-    fireEvent.click(send);
+    // An active request no longer blocks Send: the next message waits behind it instead.
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    expect(send).not.toHaveAttribute('aria-describedby');
     expect(client.send).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
@@ -1471,31 +1489,34 @@ describe('root browser review regressions', () => {
 });
 
 describe('final Fable source follow-ups', () => {
-  it('N2 keeps Stop available when a focus refresh brings in an active turn during capture', async () => {
+  it('N2 keeps Done and a queueing Send available when a focus refresh brings in an active turn during capture', async () => {
     const client = mockChatClient();
     client.session.mockResolvedValue(audioReady);
     client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
     await load(client);
     const recorder = media.drafts.get(`${key}/${conversation.id}`)!;
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
-    client.turns.mockResolvedValue([{ ...turn, runStatus: 'running', response: undefined }]);
+    const active = { ...turn, runStatus: 'running' as const, response: undefined };
+    client.turns.mockResolvedValue([active]);
+    client.request.mockResolvedValue(active);
     fireEvent.focus(window);
     await screen.findByRole('button', { name: 'Cancel request' });
     const stop = doneButton();
     expect(stop).toHaveAttribute('aria-disabled', 'false');
     expect(stop).not.toHaveAttribute('aria-describedby');
     expect(screen.getByRole('button', { name: 'Discard recording' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Send message' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    // An active request no longer blocks this capture: Send would queue it behind that request.
+    const send = screen.getByRole('button', { name: 'Send message' });
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    expect(send).not.toHaveAttribute('aria-describedby');
     fireEvent.click(stop);
     expect(await screen.findByRole('list', { name: 'Voice recordings' })).toBeVisible();
     expect(recorder.stop).toHaveBeenCalledOnce();
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
     const mic = screen.getByRole('button', { name: 'Add more voice' });
-    expect(mic).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(mic);
+    expect(mic).toHaveAttribute('aria-disabled', 'false');
+    expect(mic).not.toHaveAttribute('aria-describedby');
+    expect(sendAction()).toHaveAttribute('aria-disabled', 'false');
     expect(recorder.start).toHaveBeenCalledOnce();
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
@@ -2868,5 +2889,597 @@ describe('Goblin navigation through the shared controller', () => {
     expect(client.discardAudio).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
     expect(JSON.parse(sessionStorage.getItem(`${key}.voice-upload`)!)).toMatchObject({ audio });
+  });
+});
+
+describe('#707 waiting messages in the shared surface', () => {
+  const ulid = (n: number) => `01J${String(100 + n).padStart(23, '0')}`;
+  const running: ChatTurn = { ...turn, runStatus: 'running', response: undefined };
+  const failed: ChatTurn = {
+    ...turn,
+    runStatus: 'failed',
+    response: undefined,
+    error: { code: 'HARNESS_FAILED', message: 'Provider unavailable.' },
+  };
+  const waiting = (n: number, input: ChatPendingInput['input']): ChatPendingInput => ({
+    ...pendingInput,
+    id: ulid(n),
+    requestId: `6f1c2b0a-8d3e-4b5f-9a7c-${String(n).padStart(12, '0')}`,
+    position: n,
+    input,
+  });
+  const removeButtons = () => screen.queryAllByRole('button', { name: /^Remove waiting/ });
+  const removeNames = () => removeButtons().map((button) => button.getAttribute('aria-label'));
+  /**
+   * One conversation's gateway. Every read reflects what Send, Remove, Continue and Stop did, so
+   * background polling never contradicts a step, and nothing here admits on its own.
+   */
+  function gateway(
+    client: ReturnType<typeof mockChatClient>,
+    initial: { turns?: ChatTurn[]; items?: ChatPendingInput[]; hold?: ChatQueue['hold'] } = {},
+  ) {
+    const state: { turns: ChatTurn[]; items: ChatPendingInput[]; hold: ChatQueue['hold'] } = {
+      turns: [...(initial.turns ?? [running])],
+      items: [...(initial.items ?? [])],
+      hold: initial.hold,
+    };
+    let position = Math.max(0, ...state.items.map((item) => item.position));
+    client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
+    client.turns.mockImplementation(() => Promise.resolve([...state.turns]));
+    client.queue.mockImplementation(() =>
+      Promise.resolve({ items: [...state.items], ...(state.hold ? { hold: state.hold } : {}) }),
+    );
+    client.request.mockImplementation((_conversationId, requestId) => {
+      const known: ChatRequest | undefined =
+        state.turns.find((item) => item.requestId === requestId) ??
+        state.items.find((item) => item.requestId === requestId);
+      return known
+        ? Promise.resolve(known)
+        : Promise.reject(new ChatApiError(404, 'NOT_FOUND', 'Not admitted.'));
+    });
+    client.send.mockImplementation((conversationId, request) => {
+      position++;
+      const item: ChatPendingInput = {
+        ...pendingInput,
+        id: ulid(position),
+        conversationId,
+        requestId: request.requestId,
+        position,
+        input: request.input,
+      };
+      state.items.push(item);
+      return Promise.resolve(item);
+    });
+    client.removeRequest.mockImplementation((conversationId, requestId) => {
+      const item = state.items.find((entry) => entry.requestId === requestId);
+      if (!item) return Promise.reject(new ChatApiError(404, 'NOT_FOUND', 'Not waiting.'));
+      state.items = state.items.filter((entry) => entry !== item);
+      return Promise.resolve({
+        ...removedInput,
+        id: item.id,
+        conversationId,
+        requestId,
+        position: item.position,
+        createdAt: item.createdAt,
+      });
+    });
+    /** The gateway's own admission of the head message once nothing runs and no hold stands. */
+    const admitHead = (ended: Partial<ChatTurn>): ChatTurn => {
+      const [head, ...rest] = state.items;
+      if (!head) throw new Error('Nothing is waiting.');
+      const next: ChatTurn = {
+        ...turn,
+        id: ulid(50 + state.turns.length),
+        runId: ulid(80 + state.turns.length),
+        turn: state.turns.length + 1,
+        requestId: head.requestId,
+        input: head.input,
+        createdAt: head.createdAt,
+        runStatus: 'running',
+        response: undefined,
+      };
+      state.turns = [
+        ...state.turns.map((item) => (item.runStatus === 'running' ? { ...item, ...ended } : item)),
+        next,
+      ];
+      state.items = rest;
+      state.hold = undefined;
+      return next;
+    };
+    return { state, admitHead };
+  }
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
+  it.each([
+    { owner: true, surface: 'owner' },
+    { owner: false, surface: 'Goblin' },
+  ] as const)(
+    'queues an Enter from $surface Chat behind the running request and shows it unsent until admitted',
+    async ({ owner }) => {
+      const client = mockChatClient();
+      const gate = gateway(client);
+      await load(client, { owner });
+      expect(await screen.findByText('Working…')).toBeVisible();
+      const user = userEvent.setup();
+      await user.click(messageBox());
+      await user.keyboard('Second{Shift>}{Enter}{/Shift}line');
+      expect(messageBox()).toHaveValue('Second\nline');
+      expect(client.send).not.toHaveBeenCalled();
+      await user.keyboard('{Enter}');
+      const remove = await screen.findByRole('button', {
+        name: 'Remove waiting message: Second line',
+      });
+      expect(client.send).toHaveBeenCalledOnce();
+      expect(client.send.mock.calls[0]!.slice(0, 2)).toEqual([
+        conversation.id,
+        { requestId: expect.any(String), input: { kind: 'text', text: 'Second\nline' } },
+      ]);
+      // The receipt hands the text to the gateway: the composer empties and keeps focus.
+      expect(messageBox()).toHaveValue('');
+      await waitFor(() => expect(messageBox()).toHaveFocus());
+      expect(remove).toHaveAttribute('aria-disabled', 'false');
+      expect(remove).toHaveAccessibleDescription(/^Waiting\. Not sent to the chat loop yet\./);
+      const row = remove.closest('li')!;
+      expect(within(row).getByText('Second line')).toBeVisible();
+      // Waiting is not running: no run link or progress, and no claimed transcript state.
+      expect(within(row).queryByRole('link')).not.toBeInTheDocument();
+      expect(within(row).queryByText(/Working|Starting|No transcript/)).not.toBeInTheDocument();
+      expect(screen.queryAllByRole('link', { name: 'Open run' })).toHaveLength(owner ? 1 : 0);
+      expect(screen.getByRole('button', { name: 'Cancel request' })).toBeVisible();
+      // Only the gateway admits it, after the running request ends; the row becomes that turn.
+      gate.admitHead({ runStatus: 'succeeded', response: turn.response });
+      fireEvent.focus(window);
+      await waitFor(() => expect(removeButtons()).toHaveLength(0));
+      expect(screen.getAllByText('Second line')).toHaveLength(1);
+      expect(screen.getByText(turn.response!.reply)).toBeVisible();
+      expect(screen.getByText('Working…')).toBeVisible();
+      expect(screen.queryAllByRole('link', { name: 'Open run' })).toHaveLength(owner ? 2 : 0);
+      expect(messageBox()).toHaveFocus();
+      expect(client.send).toHaveBeenCalledOnce();
+      expect(client.cancel).not.toHaveBeenCalled();
+    },
+  );
+
+  it('hands a finalized voice message to the gateway as waiting and keeps its server audio', async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    gateway(client);
+    await load(client);
+    expect(await screen.findByText('Working…')).toBeVisible();
+    const recorder = media.drafts.get(`${key}/${conversation.id}`)!;
+    const user = userEvent.setup();
+    await recordClip(user);
+    fireEvent.change(messageBox(), { target: { value: 'Spoken while busy' } });
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    const remove = await screen.findByRole('button', {
+      name: 'Remove waiting message: Spoken while busy',
+    });
+    expect(client.upload).toHaveBeenCalledOnce();
+    expect(client.send).toHaveBeenCalledOnce();
+    expect(client.send.mock.calls[0]![1].input).toEqual({
+      kind: 'audio',
+      audioId: '01J00000000000000000000006',
+      caption: 'Spoken while busy',
+    });
+    const row = remove.closest('li')!;
+    expect(within(row).getByText('Spoken while busy')).toBeVisible();
+    expect(within(row).getByText('Kept on the gateway. Not transcribed yet.')).toBeVisible();
+    expect(
+      within(row).queryByText(/No transcript|Transcription failed|Recording not confirmed/),
+    ).not.toBeInTheDocument();
+    // The gateway owns the content now: only the local draft retires, never the server audio.
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument(),
+    );
+    expect(recorder.discard).toHaveBeenCalled();
+    expect(client.discardAudio).not.toHaveBeenCalled();
+    expect(messageBox()).toHaveValue('');
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Record voice message' })).toBeVisible();
+    expect(screen.getByText('Working…')).toBeVisible();
+  });
+
+  it('removes middle, last and head waiting messages inline, keeping order, the hold and keyboard focus', async () => {
+    const client = mockChatClient();
+    const alpha = waiting(1, { kind: 'text', text: 'Alpha' });
+    const spoken = waiting(2, { kind: 'audio', audioId: ulid(9) });
+    const gamma = waiting(3, { kind: 'text', text: 'Gamma' });
+    gateway(client, {
+      turns: [failed],
+      items: [alpha, spoken, gamma],
+      hold: { token: holdToken, reason: 'failure' },
+    });
+    await load(client);
+    const proceed = await screen.findByRole('button', { name: 'Continue queue' });
+    expect(proceed).toHaveAccessibleDescription(
+      'The last request failed. Waiting messages stay unsent until you continue. It won’t be retried.',
+    );
+    expect(removeNames()).toEqual([
+      'Remove waiting message: Alpha',
+      'Remove waiting voice message',
+      'Remove waiting message: Gamma',
+    ]);
+    for (const button of removeButtons())
+      expect(button).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Remove waiting voice message' }).focus();
+    await user.keyboard('{Enter}');
+    const gammaRemove = screen.getByRole('button', { name: 'Remove waiting message: Gamma' });
+    await waitFor(() => expect(gammaRemove).toHaveFocus());
+    expect(removeNames()).toEqual(['Remove waiting message: Alpha', 'Remove waiting message: Gamma']);
+    expect(screen.getByText('Removed. That message was not sent.')).toHaveAttribute(
+      'role',
+      'status',
+    );
+    // The hold stays: removing one message never releases the rest.
+    expect(screen.getByRole('button', { name: 'Continue queue' })).toBe(proceed);
+    for (const button of removeButtons())
+      expect(button).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    await user.keyboard('{Enter}');
+    const alphaRemove = screen.getByRole('button', { name: 'Remove waiting message: Alpha' });
+    await waitFor(() => expect(alphaRemove).toHaveFocus());
+    expect(removeNames()).toEqual(['Remove waiting message: Alpha']);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(removeButtons()).toHaveLength(0));
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Continue queue' })).not.toBeInTheDocument();
+    expect(
+      client.removeRequest.mock.calls.map(([conversationId, requestId]) => [
+        conversationId,
+        requestId,
+      ]),
+    ).toEqual([
+      [conversation.id, spoken.requestId],
+      [conversation.id, gamma.requestId],
+      [conversation.id, alpha.requestId],
+    ]);
+    expect(screen.getByText(/The chat loop failed: Provider unavailable/)).toBeVisible();
+    expect(client.continueQueue).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.cancel).not.toHaveBeenCalled();
+  });
+
+  it('keeps a removal in flight truthful, ignores repeats and shows Stop when admission wins', async () => {
+    const client = mockChatClient();
+    const gate = gateway(client, { items: [waiting(1, { kind: 'text', text: 'Maybe remove me' })] });
+    let answer!: (receipt: ChatRequest) => void;
+    client.removeRequest.mockImplementation(
+      () =>
+        new Promise<ChatRequest>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await load(client, { owner: true });
+    const remove = await screen.findByRole('button', {
+      name: 'Remove waiting message: Maybe remove me',
+    });
+    const user = userEvent.setup();
+    await user.click(remove);
+    await waitFor(() => expect(remove).toHaveAttribute('aria-disabled', 'true'));
+    expect(remove).toHaveAccessibleDescription(/^Removing…/);
+    await user.click(remove);
+    expect(client.removeRequest).toHaveBeenCalledOnce();
+    // Until the gateway answers, the content stays and nothing claims it was removed or sent.
+    expect(screen.getByText('Maybe remove me')).toBeVisible();
+    expect(screen.queryByText('Removed. That message was not sent.')).not.toBeInTheDocument();
+    const admitted = gate.admitHead({ runStatus: 'succeeded', response: turn.response });
+    await act(async () => {
+      answer(admitted);
+      await Promise.resolve();
+    });
+    expect(
+      await screen.findByText(
+        'That message had already gone to the chat loop, so it was not removed.',
+      ),
+    ).toHaveAttribute('role', 'status');
+    expect(removeButtons()).toHaveLength(0);
+    expect(screen.getAllByText('Maybe remove me')).toHaveLength(1);
+    expect(screen.getByText('Working…')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Cancel request' })).toBeVisible();
+    expect(client.cancel).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('continues the shown hold once from the keyboard, returns focus to the message box and never retries the failed request', async () => {
+    const client = mockChatClient();
+    const gate = gateway(client, {
+      turns: [failed],
+      items: [waiting(1, { kind: 'text', text: 'Next after failure' })],
+      hold: { token: holdToken, reason: 'failure' },
+    });
+    let answer!: (queue: ChatQueue) => void;
+    client.continueQueue.mockImplementation(
+      () =>
+        new Promise<ChatQueue>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await load(client);
+    const proceed = await screen.findByRole('button', { name: 'Continue queue' });
+    const remove = screen.getByRole('button', { name: 'Remove waiting message: Next after failure' });
+    expect(remove).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    expect(proceed).toHaveAttribute('aria-disabled', 'false');
+    const user = userEvent.setup();
+    proceed.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(proceed).toHaveAttribute('aria-disabled', 'true'));
+    await user.keyboard('{Enter}');
+    expect(client.continueQueue).toHaveBeenCalledOnce();
+    expect(client.continueQueue.mock.calls[0]!.slice(0, 2)).toEqual([conversation.id, holdToken]);
+    expect(remove).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    gate.admitHead({});
+    await act(async () => {
+      answer({ items: [] });
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Continue queue' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    await waitFor(() => expect(removeButtons()).toHaveLength(0));
+    expect(screen.getByText('Next after failure')).toBeVisible();
+    expect(screen.getByText('Working…')).toBeVisible();
+    expect(screen.getByText(/The chat loop failed: Provider unavailable/)).toBeVisible();
+    expect(await screen.findByText('Queue continued.')).toHaveAttribute('role', 'status');
+    expect(client.continueQueue).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(client.cancel).not.toHaveBeenCalled();
+  });
+
+  it('Stop names the waiting consequence, stops only the running request and holds the rest', async () => {
+    const client = mockChatClient();
+    const gate = gateway(client, {
+      items: [waiting(1, { kind: 'text', text: 'Waits behind Stop' })],
+    });
+    client.cancel.mockImplementation((turnId) => {
+      gate.state.turns = gate.state.turns.map((item) =>
+        item.id === turnId ? { ...item, runStatus: 'cancelled' as const } : item,
+      );
+      gate.state.hold = { token: holdToken, reason: 'stopped' };
+      return Promise.resolve(gate.state.turns.find((item) => item.id === turnId)!);
+    });
+    await load(client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel request' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(
+      within(dialog).getByText(
+        'Stops this request if it’s still running. Anything it already did stays done. Waiting messages stay unsent until you continue the queue.',
+      ),
+    ).toBeVisible();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    expect(
+      await screen.findByText('Cancelled. Anything the chat loop already did stays done.'),
+    ).toBeVisible();
+    const proceed = await screen.findByRole('button', { name: 'Continue queue' });
+    expect(proceed).toHaveAccessibleDescription(
+      'Stopped. Waiting messages stay unsent until you continue. The stopped request won’t restart.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Remove waiting message: Waits behind Stop' }),
+    ).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    expect(client.cancel).toHaveBeenCalledOnce();
+    expect(client.cancel.mock.calls[0]![0]).toBe(turn.id);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument(),
+    );
+    expect(client.continueQueue).not.toHaveBeenCalled();
+    expect(client.removeRequest).not.toHaveBeenCalled();
+  });
+
+  it('closes a Stop confirmation whose request ended, so it can never stop the admitted next one', async () => {
+    const client = mockChatClient();
+    const gate = gateway(client, { items: [waiting(1, { kind: 'text', text: 'Admitted next' })] });
+    await load(client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel request' }));
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    gate.admitHead({ runStatus: 'succeeded', response: turn.response });
+    fireEvent.focus(window);
+    expect(await screen.findByText(turn.response!.reply)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(removeButtons()).toHaveLength(0);
+    expect(screen.getByText('Admitted next')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Cancel request' })).toBeVisible();
+    expect(client.cancel).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unacknowledged send apart from waiting rows until a read proves the gateway holds it', async () => {
+    const client = mockChatClient();
+    gateway(client);
+    const record = client.send.getMockImplementation()!;
+    client.send.mockImplementationOnce(async (conversationId, request) => {
+      await record(conversationId, request);
+      throw new Error('Lost acknowledgement');
+    });
+    await load(client);
+    expect(await screen.findByText('Working…')).toBeVisible();
+    fireEvent.change(messageBox(), { target: { value: 'Did it arrive?' } });
+    fireEvent.keyDown(messageBox(), { key: 'Enter' });
+    expect(await screen.findByRole('button', { name: 'Check status' })).toBeVisible();
+    expect(screen.getByText(/This message has not been confirmed/)).toBeVisible();
+    // Uncertain is not waiting: no inline Remove and no Waiting status until the gateway says so.
+    expect(removeButtons()).toHaveLength(0);
+    expect(screen.queryByText(/Not sent to the chat loop/)).not.toBeInTheDocument();
+    expect(sendAction()).toHaveAttribute('aria-disabled', 'true');
+    expect(messageBox()).toHaveValue('Did it arrive?');
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    const remove = await screen.findByRole('button', {
+      name: 'Remove waiting message: Did it arrive?',
+    });
+    expect(remove).toHaveAccessibleDescription(/^Waiting\. Not sent to the chat loop yet\./);
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/This message has not been confirmed/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Did it arrive?')).toHaveLength(1);
+    expect(messageBox()).toHaveValue('');
+    expect(client.send).toHaveBeenCalledOnce();
+    expect(client.request).toHaveBeenCalledWith(
+      conversation.id,
+      client.send.mock.calls[0]![1].requestId,
+      expect.anything(),
+    );
+  });
+
+  it('keeps refused, held and disconnected waiting rows distinct and explains unavailable actions', async () => {
+    const client = mockChatClient();
+    const refused: ChatPendingInput = {
+      ...waiting(1, { kind: 'text', text: 'Refused first' }),
+      error: {
+        code: 'CHAT_ALLOWANCE_EXHAUSTED',
+        message: 'The provider allowance is used up. Nothing was sent.',
+      },
+    };
+    gateway(client, {
+      turns: [{ ...turn }],
+      items: [refused, waiting(2, { kind: 'text', text: 'Held second' })],
+      hold: { token: holdToken, reason: 'unavailable' },
+    });
+    await load(client);
+    const proceed = await screen.findByRole('button', { name: 'Continue queue' });
+    const first = screen.getByRole('button', { name: 'Remove waiting message: Refused first' });
+    const second = screen.getByRole('button', { name: 'Remove waiting message: Held second' });
+    expect(first).toHaveAccessibleDescription(/^Not sent to the chat loop\./);
+    expect(screen.getByText('The provider allowance is used up. Nothing was sent.')).toBeVisible();
+    expect(second).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    expect(proceed).toHaveAccessibleDescription(
+      'A waiting message couldn’t be sent. Fix the problem, then continue.',
+    );
+    expect(proceed).toHaveAttribute('aria-disabled', 'false');
+    fireEvent(window, new Event('offline'));
+    for (const button of [first, second]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveAccessibleDescription(
+        /^Not sent to the chat loop when last checked\..*You’re offline\. Reconnect to send\./,
+      );
+    }
+    expect(proceed).toHaveAttribute('aria-disabled', 'true');
+    expect(proceed).toHaveAccessibleDescription(
+      /^A waiting message couldn’t be sent\. Fix the problem, then continue\. You’re offline\. Reconnect to send\./,
+    );
+    fireEvent.click(first);
+    fireEvent.click(proceed);
+    expect(client.removeRequest).not.toHaveBeenCalled();
+    expect(client.continueQueue).not.toHaveBeenCalled();
+    expect(screen.getByText('Refused first')).toBeVisible();
+    expect(screen.getByText('Held second')).toBeVisible();
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(first).toHaveAccessibleDescription(/^Not sent to the chat loop\./));
+    expect(second).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
+    expect(proceed).toHaveAttribute('aria-disabled', 'false');
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new message on confirmed allowance exhaustion while busy, keeping the draft and adding nothing waiting', async () => {
+    const client = mockChatClient();
+    gateway(client);
+    client.send.mockRejectedValue(
+      new ChatApiError(429, 'CHAT_ALLOWANCE_EXHAUSTED', 'The provider allowance is used up.'),
+    );
+    await load(client);
+    expect(await screen.findByText('Working…')).toBeVisible();
+    fireEvent.change(messageBox(), { target: { value: 'Over the allowance' } });
+    fireEvent.keyDown(messageBox(), { key: 'Enter' });
+    expect(await screen.findByRole('group', { name: 'Chat needs attention' })).toHaveTextContent(
+      'The provider allowance is used up.',
+    );
+    expect(messageBox()).toHaveValue('Over the allowance');
+    await waitFor(() => expect(messageBox()).toHaveFocus());
+    expect(removeButtons()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument();
+    expect(screen.getByText('Working…')).toBeVisible();
+    expect(client.send).toHaveBeenCalledOnce();
+  });
+
+  it('keeps waiting messages with their conversation and drops a removal answer that arrives after switching', async () => {
+    const client = mockChatClient();
+    const other = { ...conversation, id: ulid(40), lastTurn: 1, title: 'Second' };
+    const queued = waiting(1, { kind: 'text', text: 'Stays with First' });
+    let firstItems = [queued];
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First' },
+      other,
+    ]);
+    client.turns.mockImplementation((id) => Promise.resolve([{ ...turn, conversationId: id }]));
+    client.queue.mockImplementation((id) =>
+      Promise.resolve({ items: id === conversation.id ? [...firstItems] : [] }),
+    );
+    let answer!: (receipt: ChatRequest) => void;
+    client.removeRequest.mockImplementation(
+      () =>
+        new Promise<ChatRequest>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await load(client);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Remove waiting message: Stays with First' }),
+    );
+    expect(client.removeRequest.mock.calls[0]!.slice(0, 2)).toEqual([
+      conversation.id,
+      queued.requestId,
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Second / }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Second / })).toHaveAttribute(
+        'aria-current',
+        'page',
+      ),
+    );
+    await waitFor(() => expect(screen.queryByText('Stays with First')).not.toBeInTheDocument());
+    expect(removeButtons()).toHaveLength(0);
+    firstItems = [];
+    await act(async () => {
+      answer({ ...removedInput, id: queued.id, requestId: queued.requestId });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Removed. That message was not sent.')).not.toBeInTheDocument();
+    expect(removeButtons()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^First / }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^First / })).toHaveAttribute(
+        'aria-current',
+        'page',
+      ),
+    );
+    await waitFor(() =>
+      expect(client.queue).toHaveBeenLastCalledWith(conversation.id, expect.anything()),
+    );
+    expect(screen.queryByText('Stays with First')).not.toBeInTheDocument();
+    expect(client.removeRequest).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('retires only the frozen sent text when its waiting receipt arrives, never newer typing', async () => {
+    const client = mockChatClient();
+    gateway(client);
+    const record = client.send.getMockImplementation()!;
+    let deliver!: () => void;
+    client.send.mockImplementationOnce(
+      (conversationId, request) =>
+        new Promise<ChatRequest>((resolve) => {
+          deliver = () => resolve(record(conversationId, request));
+        }),
+    );
+    await load(client);
+    expect(await screen.findByText('Working…')).toBeVisible();
+    fireEvent.change(messageBox(), { target: { value: 'Frozen words' } });
+    fireEvent.keyDown(messageBox(), { key: 'Enter' });
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    // No optimistic waiting row: only the gateway's receipt makes it waiting.
+    expect(removeButtons()).toHaveLength(0);
+    fireEvent.change(messageBox(), { target: { value: 'Newer words' } });
+    await act(async () => {
+      deliver();
+      await Promise.resolve();
+    });
+    expect(
+      await screen.findByRole('button', { name: 'Remove waiting message: Frozen words' }),
+    ).toBeVisible();
+    expect(messageBox()).toHaveValue('Newer words');
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual({
+      draft: 'Newer words',
+      conversationId: conversation.id,
+    });
+    expect(client.send).toHaveBeenCalledOnce();
   });
 });
