@@ -477,9 +477,11 @@ The `coverage` job (**Coverage**, 30-minute job budget) runs:
 
 1. Install with a frozen lockfile.
 2. Build every package and app (`pnpm build`), the same full build as Repository checks, so every suite sees the original built inputs.
-3. Install Chromium for the tooling browser measurements (`pnpm --filter @graphgoblin/web exec playwright install --with-deps chromium`).
+3. Install the locked Chromium build for the tooling browser measurements (`pnpm --filter @graphgoblin/web exec playwright install chromium`) and verify real headless startup and shutdown.
 4. Unit tests with coverage thresholds, with one package at a time (`pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task`). Output streams with task prefixes so a timeout retains the active suite's available output. The step has a 25-minute cap inside the job budget.
 5. Upload the package `coverage-summary.json` files as the `coverage` artifact after every outcome (a warning when none exist), and write the coverage step's outcome and the number of retained summaries to the job summary. Summaries from a failed, cancelled or timed-out step are partial and never establish a passing gate.
+
+Coverage relies on Chromium's shared libraries already present on GitHub's hosted `ubuntu-latest` image (#794). It downloads the browser pinned by the frozen Playwright dependency without installing OS packages. The smoke uses the tooling measurement's `dependency('@playwright/test', 'web')` helper with Node's `--experimental-import-meta-resolve` flag and launches the same default Chromium executable with `headless: true`. It prints success only after `browser.close()` completes. A missing executable or shared library, or a failed launch or close, fails the step and Coverage; there is no alternate browser or skipped smoke. The separate Browser job retains its Edge installation with OS dependencies.
 
 The workload is unchanged: the same packages, tests, thresholds, worker settings and serial order, with no sharding, retry or remote cache.
 
