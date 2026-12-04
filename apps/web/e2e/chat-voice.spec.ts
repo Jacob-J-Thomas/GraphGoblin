@@ -271,6 +271,19 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
     });
     try {
       await page.goto(`${url}/app/chat`);
+      // Record is gated until this document's PWA update guard holds its shared Web Lock lease
+      // (registerPwa starts startChatUpdateGuard('/app/')); granting it clears the local gate.
+      // Wait read-only for that native lease before the first Record; no lock is changed.
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const scope = new URL('/app/', window.location.origin).href;
+            const name = `graphgoblin-chat-update-v1:${scope}`;
+            const { held = [] } = await navigator.locks.query();
+            return held.some((lock) => lock.name === name && lock.mode === 'shared');
+          }),
+        )
+        .toBe(true);
       const message = page.getByRole('textbox', { name: 'Message', exact: true });
       await message.fill('Typed fixture caption');
       await page.getByRole('button', { name: 'Record voice message', exact: true }).click();
@@ -357,6 +370,31 @@ for (const submit of ['Send button', 'textarea Enter'] as const) {
       });
       expect(harness['started']).toHaveLength(1);
       await expect(page.getByRole('list', { name: 'Voice recordings' })).toHaveCount(0);
+      // #679: the sent bubble shows the recorded (fixture) transcript directly, the caption once,
+      // and no disclosure, title or player: the chat API returns no sent audio.
+      const spoken =
+        'Public JFK sample (fake STT): ' +
+        JSON.stringify({
+          bytes: uploaded.bytes.length,
+          frames: complete.frames,
+          sha256: uploaded.digest,
+        });
+      const bubble = page
+        .getByRole('list', { name: 'Conversation', exact: true })
+        .locator(':scope > li > article')
+        .first();
+      const expectTranscriptBubble = async () => {
+        await expect(bubble.getByText(spoken, { exact: true })).toBeVisible();
+        await expect(bubble.getByText('Typed fixture caption')).toHaveCount(1);
+        await expect(bubble.locator('details, summary, audio')).toHaveCount(0);
+        await expect(bubble.getByText(/^(Transcript|Voice message)$/)).toHaveCount(0);
+      };
+      await expectTranscriptBubble();
+      // A reload reads it from the gateway's history; nothing is uploaded or submitted again.
+      await page.reload();
+      await expectTranscriptBubble();
+      expect(uploads).toBe(1);
+      expect(turns).toBe(1);
       await testInfo.attach('public-audio-capture-evidence', {
         contentType: 'application/json',
         body: JSON.stringify(

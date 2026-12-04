@@ -1,4 +1,5 @@
 import { webcrypto } from 'node:crypto';
+import type { ChatTurn } from '@graphgoblin/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -533,10 +534,11 @@ describe('thread recovery and reading intent', () => {
       },
     ]);
     await load(client);
-    fireEvent.click(screen.getByText('Transcript'));
     expect(screen.getByText('Caption')).toBeVisible();
     expect(screen.getByText('Spoken words')).toBeVisible();
     expect(screen.queryByText('Caption\n\nSpoken words')).not.toBeInTheDocument();
+    // #679: shown without a click; no disclosure or title remains.
+    expect(screen.queryByText(/^(Transcript|Voice message)$/)).not.toBeInTheDocument();
   });
   it('does GET-only recovery before an explicit retry and keeps newer text intact', async () => {
     sessionStorage.setItem(
@@ -725,7 +727,6 @@ describe('safe per-turn context and transcription disclosure', () => {
         },
       ]);
       await load(client);
-      fireEvent.click(screen.getByText('Transcript'));
       expect(
         screen.getByText(
           route === 'local' ? 'Transcribed on this gateway' : 'Transcribed by OpenAI',
@@ -1570,6 +1571,213 @@ describe('shared notice ownership in Chat', () => {
     expect(screen.queryByRole('group', { name: 'Chat needs attention' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel request' })).toBeVisible();
     expect(client.cancel).toHaveBeenCalledOnce();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('#679 voice transcripts in sent bubbles', () => {
+  const voice = (text?: string): ChatTurn['input'] => ({
+    kind: 'audio',
+    audioId: turn.id,
+    ...(text === undefined ? {} : { caption: text }),
+  });
+  function sentBubble() {
+    const bubble = screen
+      .getByRole('list', { name: 'Conversation' })
+      .querySelector<HTMLElement>('li > article');
+    if (!bubble) throw new Error('No sent bubble.');
+    return bubble;
+  }
+  async function show(shown: ChatTurn) {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1 }]);
+    client.turns.mockResolvedValue([shown]);
+    // An active turn is also read directly; that read returns the same projection.
+    client.request.mockResolvedValue(shown);
+    await load(client);
+    return client;
+  }
+
+  it.each([
+    ['voice-only', undefined, 'Spoken words', ['Spoken words']],
+    ['preset-composed', 'Caption', 'Caption\n\nSpoken words', ['Caption', 'Spoken words']],
+    ['separately captioned', 'Caption', 'Spoken words', ['Caption', 'Spoken words']],
+    ['caption-only', 'Same words', 'Same words', ['Same words']],
+    ['caption plus a blank rest', 'Caption', 'Caption\n\n  ', ['Caption']],
+  ] as const)(
+    'shows a %s transcript without a click, once, with no title or disclosure',
+    async (_, text, inputTranscript, shown) => {
+      await show({ ...turn, input: voice(text), inputTranscript });
+      const bubble = sentBubble();
+      for (const words of shown) expect(within(bubble).getByText(words)).toBeVisible();
+      const first = within(bubble).getByText(shown[0]);
+      expect(first.querySelector('.sr-only')).toHaveTextContent('You:');
+      if (text) expect(bubble.textContent?.split(text)).toHaveLength(2);
+      expect(bubble.querySelector('details, summary, audio')).toBeNull();
+      expect(within(bubble).queryByText(/^(Transcript|Voice message)$/)).not.toBeInTheDocument();
+      expect(
+        within(bubble).queryByText(/No transcript|Transcription failed/),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('keeps a multiline transcript as literal plain text with its exact whitespace', async () => {
+    const spoken = '  First line\n\n\tSecond <b>not bold</b> & **not strong** `not code`  \nLast  ';
+    await show({ ...turn, input: voice(), inputTranscript: spoken });
+    const bubble = sentBubble();
+    const paragraph = bubble.querySelector('p');
+    expect(paragraph).toBeVisible();
+    expect(paragraph?.textContent).toBe(`You: ${spoken}`);
+    expect(paragraph).toHaveClass('whitespace-pre-wrap', 'wrap-anywhere');
+    expect(bubble.querySelector('b, strong, em, code, a')).toBeNull();
+  });
+
+  it.each(['queued', 'running', 'waiting', 'paused'] as const)(
+    'gives an admitted %s voice turn one short state, not an empty bubble',
+    async (runStatus) => {
+      await show({ ...turn, input: voice('Caption'), runStatus, response: undefined });
+      const bubble = sentBubble();
+      expect(within(bubble).getByText('Caption')).toBeVisible();
+      const status = within(bubble).getByText('No transcript yet.');
+      expect(status).toBeVisible();
+      // Conversation context: neither a live region nor a closable notice.
+      expect(status.closest('[role], [aria-live], [data-notice]')).toBeNull();
+      expect(within(bubble).queryByRole('button')).not.toBeInTheDocument();
+      expect(within(bubble).queryByText(/Voice message|available|failed/)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each<{ name: string; outcome: Partial<ChatTurn>; state: string; loop?: RegExp }>([
+    {
+      name: 'a successful custom loop',
+      outcome: { runStatus: 'succeeded' },
+      state: 'No transcript available.',
+    },
+    {
+      name: 'a cancelled turn',
+      outcome: { runStatus: 'cancelled', response: undefined },
+      state: 'No transcript available.',
+      loop: /^Cancelled\./,
+    },
+    {
+      name: 'an exhausted turn',
+      outcome: { runStatus: 'exhausted', response: undefined },
+      state: 'No transcript available.',
+      loop: /hit a limit before replying/,
+    },
+    {
+      name: 'an unrelated loop failure',
+      outcome: {
+        runStatus: 'failed',
+        response: undefined,
+        error: { code: 'HARNESS_FAILED', message: 'Provider unavailable.' },
+      },
+      state: 'No transcript available.',
+      loop: /The chat loop failed: Provider unavailable\./,
+    },
+    {
+      name: 'a known transcription failure',
+      outcome: {
+        runStatus: 'failed',
+        response: undefined,
+        error: { code: 'CHAT_AUDIO_NORMALIZATION_INVALID', message: 'No valid transcript.' },
+      },
+      state: 'Transcription failed.',
+      loop: /The chat loop failed: No valid transcript\./,
+    },
+  ])('states $name truthfully, without endless progress', async ({ outcome, state, loop }) => {
+    await show({ ...turn, input: voice(), ...outcome });
+    const bubble = sentBubble();
+    expect(within(bubble).getByText(state)).toBeVisible();
+    expect(within(bubble).queryByText('No transcript yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Working…|Queued|Waiting on|Paused on)/)).not.toBeInTheDocument();
+    if (loop) {
+      const line = screen.getByText(loop);
+      expect(line).toBeVisible();
+      expect(bubble).not.toContainElement(line);
+    } else expect(screen.getByText(turn.response!.reply)).toBeVisible();
+  });
+
+  it.each([undefined, 'Kept caption'])(
+    'says an unconfirmed voice send is unconfirmed, never transcribing (caption %s)',
+    async (text) => {
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          draft: '',
+          pending: {
+            conversationId: conversation.id,
+            request: { requestId: turn.requestId, input: voice(text) },
+          },
+        }),
+      );
+      const client = mockChatClient();
+      client.request.mockRejectedValue(new ChatApiError(404, 'NOT_FOUND', 'Not admitted.'));
+      await load(client);
+      const status = screen.getByText('Recording not confirmed yet.');
+      expect(status).toBeVisible();
+      // Its own unconfirmed bubble: the caption, if any, then one state and nothing else.
+      const bubble = status.closest('article');
+      if (!bubble) throw new Error('No unconfirmed bubble.');
+      expect(bubble.textContent).toBe(`${text ?? ''}Recording not confirmed yet.`);
+      if (text) expect(within(bubble).getByText(text)).toBeVisible();
+      expect(bubble.querySelector('details, summary, audio')).toBeNull();
+      expect(
+        within(bubble).queryByText(/No transcript|Transcription failed|Voice message/),
+      ).not.toBeInTheDocument();
+      // No admitted bubble anywhere claims a transcript state for it.
+      expect(screen.queryByText(/No transcript|Transcription failed/)).not.toBeInTheDocument();
+      // The device's voice eligibility guidance stays in the composer, outside the bubble.
+      const guidance = screen.getByText(
+        'Voice messages are off for this device. The gateway owner can set them up.',
+      );
+      expect(bubble).not.toContainElement(guidance);
+      expect(client.send).not.toHaveBeenCalled();
+      expect(client.upload).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows a transcript that a later read brings, then the reply', async () => {
+    const active: ChatTurn = {
+      ...turn,
+      input: voice(),
+      runStatus: 'running',
+      response: undefined,
+    };
+    const client = await show(active);
+    expect(within(sentBubble()).getByText('No transcript yet.')).toBeVisible();
+    expect(screen.getByText('Working…')).toBeVisible();
+    const transcribed: ChatTurn = { ...active, inputTranscript: 'Words that arrived later' };
+    client.request.mockResolvedValue(transcribed);
+    client.turns.mockResolvedValue([transcribed]);
+    fireEvent.focus(window);
+    expect(await within(sentBubble()).findByText('Words that arrived later')).toBeVisible();
+    expect(screen.queryByText('No transcript yet.')).not.toBeInTheDocument();
+    // A transcript can precede the reply; ongoing work stays in the composer, not the bubble.
+    expect(screen.getByText('Working…')).toBeVisible();
+    const finished: ChatTurn = {
+      ...transcribed,
+      runStatus: 'succeeded',
+      response: turn.response,
+    };
+    client.request.mockResolvedValue(finished);
+    client.turns.mockResolvedValue([finished]);
+    fireEvent.focus(window);
+    expect(await screen.findByText(turn.response!.reply)).toBeVisible();
+    expect(screen.queryByText('Working…')).not.toBeInTheDocument();
+    expect(within(sentBubble()).getByText('Words that arrived later')).toBeVisible();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps draft playback and invents no player for a sent voice bubble', async () => {
+    const client = await show({ ...turn, input: voice(), inputTranscript: 'Sent words' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
+    expect(screen.getByLabelText('Play recording 1')).toHaveAttribute('src', 'blob:preview');
+    expect(within(sentBubble()).getByText('Sent words')).toBeVisible();
+    expect(sentBubble().querySelector('audio')).toBeNull();
+    expect(client.upload).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
   });
 });
