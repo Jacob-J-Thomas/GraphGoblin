@@ -567,8 +567,13 @@ for (const surface of ['owner', 'goblin'] as const)
       'Remove waiting message: Second while busy with a second line',
       'Remove waiting message: Third while busy',
     ]);
-    await expect(chat.getByRole('listitem').filter({ has: third }).getByRole('link')).toHaveCount(0);
-    expect(gateway.log.posts).toEqual(['Second while busy\nwith a second line', 'Third while busy']);
+    await expect(chat.getByRole('listitem').filter({ has: third }).getByRole('link')).toHaveCount(
+      0,
+    );
+    expect(gateway.log.posts).toEqual([
+      'Second while busy\nwith a second line',
+      'Third while busy',
+    ]);
     expect(gateway.turns).toHaveLength(1);
     await expect(working).toBeVisible();
 

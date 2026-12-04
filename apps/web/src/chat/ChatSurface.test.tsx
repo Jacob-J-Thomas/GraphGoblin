@@ -3108,7 +3108,10 @@ describe('#707 waiting messages in the shared surface', () => {
     await user.keyboard('{Enter}');
     const gammaRemove = screen.getByRole('button', { name: 'Remove waiting message: Gamma' });
     await waitFor(() => expect(gammaRemove).toHaveFocus());
-    expect(removeNames()).toEqual(['Remove waiting message: Alpha', 'Remove waiting message: Gamma']);
+    expect(removeNames()).toEqual([
+      'Remove waiting message: Alpha',
+      'Remove waiting message: Gamma',
+    ]);
     expect(screen.getByText('Removed. That message was not sent.')).toHaveAttribute(
       'role',
       'status',
@@ -3143,7 +3146,9 @@ describe('#707 waiting messages in the shared surface', () => {
 
   it('keeps a removal in flight truthful, ignores repeats and shows Stop when admission wins', async () => {
     const client = mockChatClient();
-    const gate = gateway(client, { items: [waiting(1, { kind: 'text', text: 'Maybe remove me' })] });
+    const gate = gateway(client, {
+      items: [waiting(1, { kind: 'text', text: 'Maybe remove me' })],
+    });
     let answer!: (receipt: ChatRequest) => void;
     client.removeRequest.mockImplementation(
       () =>
@@ -3198,7 +3203,9 @@ describe('#707 waiting messages in the shared surface', () => {
     );
     await load(client);
     const proceed = await screen.findByRole('button', { name: 'Continue queue' });
-    const remove = screen.getByRole('button', { name: 'Remove waiting message: Next after failure' });
+    const remove = screen.getByRole('button', {
+      name: 'Remove waiting message: Next after failure',
+    });
     expect(remove).toHaveAccessibleDescription(/^Held\. Not sent to the chat loop\./);
     expect(proceed).toHaveAttribute('aria-disabled', 'false');
     const user = userEvent.setup();
