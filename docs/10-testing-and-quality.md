@@ -488,7 +488,7 @@ The `repository-checks` job (**Repository checks**, 30-minute job budget) runs:
 
 1. Install with a frozen lockfile.
 2. Build every package and app (`pnpm build`).
-3. Reset, recovery, atomic owner publication, Chat restart, wait restart, prompt restart, webhook retry and current-format migration acceptance (`pnpm test:reset`, `pnpm test:recovery-process`, `pnpm test:owner-publication`, `pnpm test:chat-restart`, `pnpm test:wait-restart`, `pnpm test:prompt-restart`, `pnpm test:webhook-retry`, `pnpm test:upgrade`).
+3. Reset, recovery, atomic owner publication, Chat restart, durable conversation queue restart, wait restart, prompt restart, webhook retry and current-format migration acceptance (`pnpm test:reset`, `pnpm test:recovery-process`, `pnpm test:owner-publication`, `pnpm test:chat-restart`, `pnpm test:chat-queue-restart`, `pnpm test:wait-restart`, `pnpm test:prompt-restart`, `pnpm test:webhook-retry`, `pnpm test:upgrade`). The queue check uses a built disposable API, real SQLite, scripted inference and dynamic loopback ports to verify lost pending acknowledgements, Stop holds, removal tombstones and exactly-once FIFO admission across process restarts.
 4. Typecheck every TypeScript package, test files included (`pnpm typecheck`; `tooling` is JavaScript and is covered by lint and its coverage gate).
 5. Lint and formatting (`pnpm lint`, which runs the Turbo lint pipeline and then `pnpm check:notices`, and `pnpm format:check`).
 6. Declared workspace layer rules (`pnpm check:layers`).

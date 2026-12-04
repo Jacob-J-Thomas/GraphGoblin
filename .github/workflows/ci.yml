@@ -533,6 +533,10 @@ jobs:
       - name: Chat restart acceptance
         run: pnpm test:chat-restart
 
+      - name: Conversation queue restart acceptance
+        timeout-minutes: 3
+        run: pnpm test:chat-queue-restart
+
       - name: Wait restart acceptance
         run: pnpm test:wait-restart
 
