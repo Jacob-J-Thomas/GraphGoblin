@@ -2,6 +2,9 @@ import {
   ChatSendRequestSchema,
   UlidSchema,
   type ChatConversation,
+  type ChatPendingInput,
+  type ChatQueue,
+  type ChatRequest,
   type ChatSendInput,
   type ChatSendRequest,
   type ChatSession,
@@ -39,9 +42,45 @@ export interface ChatState {
   historyPollingStopped: boolean;
   pendingChecked: boolean;
   checking: boolean;
+  /**
+   * Server-owned unsent messages of the shown conversation in FIFO order (#707). None has a run.
+   * `pending` above stays this client's own unacknowledged request, which only a receipt retires.
+   */
+  queue: ChatPendingInput[];
+  /** Set after a failure, Stop or refused admission; only an explicit Continue releases it. */
+  hold: NonNullable<ChatQueue['hold']> | undefined;
+  /** A removal in flight, or one whose outcome the gateway has not confirmed. */
+  removals: Readonly<Record<string, 'removing' | 'unconfirmed'>>;
+  /** Removal is final: a stale read can never bring these back as waiting. */
+  removedRequestIds: string[];
+  continuing: boolean;
+  queueError: string | undefined;
 }
+const emptyQueue = (): Pick<
+  ChatState,
+  'queue' | 'hold' | 'removals' | 'removedRequestIds' | 'continuing' | 'queueError'
+> => ({
+  queue: [],
+  hold: undefined,
+  removals: {},
+  removedRequestIds: [],
+  continuing: false,
+  queueError: undefined,
+});
 export const isActiveTurn = (turn: ChatTurn): boolean =>
   ['queued', 'running', 'waiting', 'paused'].includes(turn.runStatus);
+/** Waiting messages and active turns can still change; removed and finished ones cannot. */
+const isUnsettled = (receipt: ChatRequest): boolean =>
+  'state' in receipt ? receipt.state === 'pending' : isActiveTurn(receipt);
+const withoutRemoval = (removals: ChatState['removals'], requestId: string) =>
+  Object.fromEntries(Object.entries(removals).filter(([key]) => key !== requestId));
+/** A refusal made before the gateway acted. Anything else may have taken effect. */
+const definiteRefusal = (error: unknown): error is ChatApiError =>
+  error instanceof ChatApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![408, 410].includes(error.status);
+type QueueOutcome = 'removed' | 'admitted' | 'pending';
 const message = (error: unknown) =>
   error instanceof ChatApiError
     ? error.message
@@ -119,6 +158,7 @@ export class ChatController {
       historyPollingStopped: false,
       pendingChecked: false,
       checking: false,
+      ...emptyQueue(),
     };
     if (
       saved.pending &&
@@ -191,6 +231,12 @@ export class ChatController {
       recoveryNotice: notice,
       cancellingTurnId: undefined,
       error: this.pausedPolls.size ? this.state.error : undefined,
+      ...(requestId
+        ? {
+            queue: this.state.queue.filter((item) => item.requestId !== requestId),
+            removals: withoutRemoval(this.state.removals, requestId),
+          }
+        : {}),
     });
     clearTimeout(this.timer);
     try {
@@ -274,11 +320,51 @@ export class ChatController {
     if (generation !== this.generation || !this.state.online || this.state.authenticationFailed)
       return;
     this.scheduleReadiness(generation);
-    if (this.pollTargets(false).length)
+    const active = this.pollTargets(false).length > 0;
+    // A held queue changes only by explicit action, possibly on another client: watch it slowly.
+    if (active || this.watchesQueue())
       this.timer = setTimeout(
         () => void this.poll(generation),
-        Math.min(1000 * 2 ** this.failures, 15_000),
+        Math.min((active || !this.state.hold ? 1000 : 5000) * 2 ** this.failures, 15_000),
       );
+  }
+  /** Waiting messages dispatch on the gateway without any client; keep the shown queue current. */
+  private watchesQueue(): boolean {
+    return (
+      Boolean(this.state.conversationId) &&
+      !this.state.historyPollingStopped &&
+      (this.state.queue.length > 0 || this.hasActiveTurn())
+    );
+  }
+  /** One authoritative read. Admission and removal are final, so a stale row never returns. */
+  private applyQueue(conversationId: string, queue: ChatQueue): void {
+    if (this.state.conversationId !== conversationId) return;
+    const pending = this.state.pending;
+    // The gateway already owns a request whose acknowledgement this client lost.
+    const owned =
+      pending?.conversationId === conversationId
+        ? queue.items.find((item) => item.requestId === pending.request.requestId)
+        : undefined;
+    if (owned) this.accept(owned, false);
+    const admitted = new Set(this.state.turns.map((turn) => turn.requestId));
+    const items = queue.items
+      .filter(
+        (item) =>
+          item.conversationId === conversationId &&
+          !admitted.has(item.requestId) &&
+          !this.state.removedRequestIds.includes(item.requestId),
+      )
+      .sort((a, b) => a.position - b.position);
+    this.set({
+      queue: items,
+      hold: queue.hold,
+      removals: Object.fromEntries(
+        Object.entries(this.state.removals).filter(
+          ([requestId, phase]) =>
+            phase === 'removing' || items.some((item) => item.requestId === requestId),
+        ),
+      ),
+    });
   }
   private scheduleReadiness(generation: number): void {
     clearTimeout(this.readinessTimer);
@@ -346,7 +432,8 @@ export class ChatController {
     );
     if (ordinary.length) this.pollOffset = (this.pollOffset + count) % ordinary.length;
     const targets = pending ? [pending, ...selected] : selected;
-    if (!targets.length) return;
+    const queueConversationId = this.watchesQueue() ? this.state.conversationId : undefined;
+    if (!targets.length && !queueConversationId) return;
     const sequence = ++this.readSequence;
     const current = () => generation === this.generation && sequence === this.readSequence;
     let transition = false;
@@ -370,7 +457,7 @@ export class ChatController {
           );
           const wasPending = this.state.pending?.request.requestId === target.requestId;
           transition ||=
-            !isActiveTurn(result.value) &&
+            !isUnsettled(result.value) &&
             (Boolean(previous && isActiveTurn(previous)) || wasPending);
           this.accept(result.value, false);
         } else if (isKnownGone(result.reason)) {
@@ -398,6 +485,29 @@ export class ChatController {
               this.holdUncertain(target, result.reason);
             else this.fail(result.reason);
           }
+          if (this.state.authenticationFailed) return;
+        }
+      }
+    }
+    if (queueConversationId && this.state.conversationId === queueConversationId) {
+      try {
+        const queue = await this.client.queue(queueConversationId, this.abort?.signal);
+        if (!current()) return;
+        // A message that left the queue was admitted or removed; only a full read shows which.
+        if (
+          this.state.queue.some(
+            (item) => !queue.items.some((next) => next.requestId === item.requestId),
+          )
+        )
+          transition = true;
+        else this.applyQueue(queueConversationId, queue);
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof ChatApiError && error.status === 410) transition = true;
+        else {
+          failure = error;
+          transient = true;
+          this.fail(error);
           if (this.state.authenticationFailed) return;
         }
       }
@@ -490,6 +600,9 @@ export class ChatController {
         }
       }
       if (conversationId) {
+        // Queue before turns: an admission between the two reads shows as a turn, never vanishes.
+        const queue = await this.client.queue(conversationId, this.abort?.signal);
+        if (!current()) return;
         const turns = await this.client.turns(conversationId, this.abort?.signal);
         if (!current()) return;
         const knownUncertain = this.state.turns.filter((turn) =>
@@ -505,7 +618,8 @@ export class ChatController {
             ? { cancellingTurnId: undefined }
             : {}),
         });
-      }
+        this.applyQueue(conversationId, queue);
+      } else this.set(emptyQueue());
       this.failures = 0;
       this.set({
         loading: false,
@@ -547,6 +661,7 @@ export class ChatController {
       recoveryNotice: undefined,
       retiredRequestIds: [],
       historyPollingStopped: false,
+      ...emptyQueue(),
     });
     try {
       this.persist();
@@ -571,6 +686,7 @@ export class ChatController {
       error: undefined,
       retiredRequestIds: [],
       historyPollingStopped: false,
+      ...emptyQueue(),
     });
     try {
       this.persist();
@@ -579,22 +695,51 @@ export class ChatController {
     }
     return Promise.resolve();
   };
-  private accept(turn: ChatTurn, invalidateRead = true): void {
+  /**
+   * One receipt for one identity. A waiting receipt makes the gateway the owner of the content
+   * (the frozen draft retires) without inventing a run; an admitted turn replaces its waiting row;
+   * a removed tombstone drops only that row. Late receipts for another conversation never land.
+   */
+  private accept(receipt: ChatRequest, invalidateRead = true): void {
     if (invalidateRead) ++this.readSequence;
-    if (this.state.cancellingTurnId === turn.id && !isActiveTurn(turn))
+    const phase = 'state' in receipt ? receipt.state : undefined;
+    const unsettled = isUnsettled(receipt);
+    if (!phase && this.state.cancellingTurnId === receipt.id && !unsettled)
       this.set({ cancellingTurnId: undefined });
-    const turns = this.state.turns.filter((item) => item.id !== turn.id);
-    const matchesPending = this.state.pending?.request.requestId === turn.requestId;
-    const retainPending = matchesPending && this.state.retryBlocked && isActiveTurn(turn);
+    const matchesPending =
+      this.state.pending?.conversationId === receipt.conversationId &&
+      this.state.pending.request.requestId === receipt.requestId;
+    const retainPending = matchesPending && !phase && this.state.retryBlocked && unsettled;
     const clearDraft =
       matchesPending &&
       !retainPending &&
+      phase !== 'removed' &&
       this.pendingDraftRevision?.revision === this.draftRevision;
     if (matchesPending && !retainPending) {
       this.pendingDraftRevision = undefined;
       this.refusedRequest = undefined;
     }
-    if (!isActiveTurn(turn)) this.pausedPolls.delete(identityKey(turn));
+    if (phase || !unsettled) this.pausedPolls.delete(identityKey(receipt));
+    const shown = receipt.conversationId === this.state.conversationId;
+    const removedRequestIds =
+      phase === 'removed' && !this.state.removedRequestIds.includes(receipt.requestId)
+        ? [...this.state.removedRequestIds, receipt.requestId]
+        : this.state.removedRequestIds;
+    const turns =
+      'state' in receipt || !shown
+        ? this.state.turns
+        : [...this.state.turns.filter((item) => item.id !== receipt.id), receipt].sort(
+            (a, b) => a.turn - b.turn,
+          );
+    const queue = this.state.queue.filter((item) => item.requestId !== receipt.requestId);
+    if (
+      'state' in receipt &&
+      receipt.state === 'pending' &&
+      shown &&
+      !turns.some((turn) => turn.requestId === receipt.requestId) &&
+      !removedRequestIds.includes(receipt.requestId)
+    )
+      queue.push(receipt);
     this.set({
       retryBlocked:
         this.pausedPolls.size > 0 ||
@@ -604,8 +749,24 @@ export class ChatController {
       pending: matchesPending && !retainPending ? undefined : this.state.pending,
       ...(clearDraft ? { draft: '' } : {}),
       ...(matchesPending ? { pendingChecked: false } : {}),
-      turns: [...turns, turn].sort((a, b) => a.turn - b.turn),
-      error: this.pausedPolls.size > 0 || retainPending ? this.state.error : undefined,
+      ...(matchesPending && phase === 'removed'
+        ? {
+            recoveryNotice:
+              'This message was removed before it reached the chat loop. It was not sent.',
+          }
+        : {}),
+      turns,
+      queue: queue.sort((a, b) => a.position - b.position),
+      removals:
+        phase === 'pending'
+          ? this.state.removals
+          : withoutRemoval(this.state.removals, receipt.requestId),
+      removedRequestIds,
+      // A queue receipt says nothing about an unrelated failure; keep that until it resolves.
+      error:
+        (phase && !matchesPending) || this.pausedPolls.size > 0 || retainPending
+          ? this.state.error
+          : undefined,
     });
     try {
       this.persist();
@@ -625,8 +786,7 @@ export class ChatController {
       this.state.retryBlocked ||
       this.state.sending ||
       this.state.pending ||
-      this.state.authenticationFailed ||
-      this.hasActiveTurn()
+      this.state.authenticationFailed
     )
       return;
     const ready =
@@ -758,6 +918,8 @@ export class ChatController {
     if (!this.state.online || this.state.authenticationFailed) return;
     const previous = this.state.turns.find((turn) => turn.id === turnId);
     if (previous && this.pausedPolls.has(identityKey(previous))) return;
+    // Stop targets exactly this turn; one already known to have finished is never sent.
+    if (previous && !isActiveTurn(previous)) return;
     if (this.state.cancellingTurnId) return;
     this.set({ cancellingTurnId: turnId, error: undefined });
     try {
@@ -776,6 +938,171 @@ export class ChatController {
         else this.fail(error);
         await this.refresh();
       } else this.fail(error);
+    }
+  };
+  private async settleRemoval(receipt: ChatRequest): Promise<QueueOutcome> {
+    this.accept(receipt);
+    if ('state' in receipt && receipt.state === 'pending') {
+      // Neither removed nor sent: say so rather than guess.
+      this.set({
+        removals: withoutRemoval(this.state.removals, receipt.requestId),
+        queueError: 'This message wasn’t removed. It is still waiting and has not been sent.',
+      });
+      this.schedule(this.generation);
+      return 'pending';
+    }
+    this.set({ queueError: undefined });
+    if ('state' in receipt) {
+      this.schedule(this.generation);
+      return 'removed';
+    }
+    await this.refresh();
+    return 'admitted';
+  }
+  /**
+   * Inline Remove of one waiting message. The gateway serializes it with admission: removed drops
+   * only that row (order and any hold stay); an admitted turn stays running with Stop and is never
+   * cancelled here. An unconfirmed outcome is recovered by GET only, never assumed.
+   */
+  removeRequest = async (requestId: string): Promise<QueueOutcome | undefined> => {
+    const conversationId = this.state.conversationId;
+    if (
+      !conversationId ||
+      !this.state.online ||
+      this.state.authenticationFailed ||
+      this.state.removals[requestId] === 'removing' ||
+      !this.state.queue.some((item) => item.requestId === requestId)
+    )
+      return undefined;
+    const generation = this.generation;
+    const current = () =>
+      generation === this.generation && this.state.conversationId === conversationId;
+    this.set({
+      removals: { ...this.state.removals, [requestId]: 'removing' },
+      queueError: undefined,
+    });
+    try {
+      const receipt = await this.client.removeRequest(
+        conversationId,
+        requestId,
+        this.abort?.signal,
+      );
+      if (!current()) return undefined;
+      return await this.settleRemoval(receipt);
+    } catch (error) {
+      if (!current()) return undefined;
+      const settled = () => this.set({ removals: withoutRemoval(this.state.removals, requestId) });
+      if (error instanceof ChatApiError && [401, 403].includes(error.status)) {
+        settled();
+        this.fail(error);
+        return undefined;
+      }
+      if (isKnownGone(error)) {
+        settled();
+        this.retireRequest(error, requestId);
+        await this.refresh();
+        return undefined;
+      }
+      if (definiteRefusal(error)) {
+        settled();
+        this.set({ queueError: `Couldn’t remove this message. ${error.message.slice(0, 500)}` });
+        this.schedule(this.generation);
+        return undefined;
+      }
+      // The removal may have landed. Keep the row and its content; ask the gateway what happened.
+      this.set({
+        removals: { ...this.state.removals, [requestId]: 'unconfirmed' },
+        queueError: 'The gateway didn’t confirm removing this message. Checking what happened…',
+      });
+      try {
+        const receipt = await this.client.request(conversationId, requestId, this.abort?.signal);
+        if (!current()) return undefined;
+        return await this.settleRemoval(receipt);
+      } catch (recovery) {
+        if (!current()) return undefined;
+        if (recovery instanceof ChatApiError && [401, 403].includes(recovery.status))
+          this.fail(recovery);
+        else if (isKnownGone(recovery)) {
+          this.retireRequest(recovery, requestId);
+          await this.refresh();
+          return undefined;
+        } else
+          this.set({
+            queueError:
+              'Couldn’t confirm whether this message was removed. It stays here until the gateway says what happened.',
+          });
+        this.schedule(this.generation);
+        return undefined;
+      }
+    }
+  };
+  /**
+   * Explicit Continue for the hold this client showed. The token is compare-and-set, so a stale or
+   * repeated Continue releases nothing later. It never retries or resumes the terminal request.
+   */
+  continueQueue = async (holdToken: string): Promise<boolean> => {
+    const conversationId = this.state.conversationId;
+    if (
+      !conversationId ||
+      this.state.hold?.token !== holdToken ||
+      !this.state.queue.length ||
+      this.state.continuing ||
+      !this.state.online ||
+      this.state.authenticationFailed
+    )
+      return false;
+    const generation = this.generation;
+    const current = () =>
+      generation === this.generation && this.state.conversationId === conversationId;
+    this.set({ continuing: true, queueError: undefined });
+    try {
+      const queue = await this.client.continueQueue(conversationId, holdToken, this.abort?.signal);
+      if (!current()) return false;
+      // A read that started before this answer may still show the released hold.
+      ++this.readSequence;
+      this.set({ continuing: false });
+      if (
+        this.state.queue.some(
+          (item) => !queue.items.some((next) => next.requestId === item.requestId),
+        )
+      )
+        this.set({ hold: queue.hold });
+      else this.applyQueue(conversationId, queue);
+      await this.refresh();
+      return queue.hold?.token !== holdToken;
+    } catch (error) {
+      if (!current()) return false;
+      this.set({ continuing: false });
+      if (error instanceof ChatApiError && [401, 403].includes(error.status)) {
+        this.fail(error);
+        return false;
+      }
+      if (isKnownGone(error)) {
+        this.retireRequest(error);
+        await this.refresh();
+        return false;
+      }
+      if (definiteRefusal(error)) {
+        this.set({ queueError: `Couldn’t continue the queue. ${error.message.slice(0, 500)}` });
+        ++this.readSequence;
+        await this.refresh();
+        return false;
+      }
+      this.set({
+        queueError: 'The gateway didn’t confirm continuing the queue. Checking what happened…',
+      });
+      ++this.readSequence;
+      await this.refresh();
+      if (!current()) return false;
+      if (this.state.hold?.token !== holdToken) {
+        this.set({ queueError: undefined });
+        return true;
+      }
+      this.set({
+        queueError:
+          'Couldn’t confirm that the queue continued. Your waiting messages are kept; continue again when you’re ready.',
+      });
+      return false;
     }
   };
 }
