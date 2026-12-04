@@ -4,6 +4,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Chat and Goblin accept additional messages into a durable conversation FIFO (#707), with
+  truthful pending receipts, inline removal and explicit Continue after failure or Stop. Native
+  admission, removal and targeted cancellation preserve one active turn and durable holds while
+  other conversations and scheduled runs proceed independently. **Upgrade:** apply the additive
+  schema migration on gateway startup and update clients for pending/removed request receipts
+  and the queue endpoints. No store reset or stored-content correction is required.
+
 - The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`
   prop, breaking a value with no break of its own anywhere; without it a button keeps its
   one-line label ending in an ellipsis (#668). The run controls and their reviews, the history

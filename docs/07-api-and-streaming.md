@@ -883,6 +883,32 @@ Artifact downloads resolve only exact canonical `artifact:<lowercase kind>/<64 l
 
 Workspace protection resolves configured fixed directories and recorded retained uses through native filesystem realpath, including junction/short-name aliases and aliases above missing descendants. Equal, enclosed or enclosing physical directories protect the owned workspace. Unknown resolution, non-directory ancestors and bounded-proof exhaustion keep it. Physical workspace references are recorded with use/definition changes and refreshed in bounded batches outside database locks. The final indexed reference and ownership recheck shares a short transaction with quarantine rename and durable generation recording. Thousands of retained workspace users do not force a global refusal; larger refresh sweeps continue across passes and defer staging until complete. Unknown resolution keeps resources, and alias changes after observation remain an external filesystem race described in ADR-0060. Inventory and entry-by-entry unlink happen outside the database lock and publication gate; new publications at the original path have separate ownership. No new event-write work is added. Both history and resource traversal wrap within a pass. `no-eligible` requires a concluding absence proof for approvals and potentially removable pending resources; bounded or unknown work keeps `pressure`. `preservedResources` counts all pending resources kept, including deferred work, independently of cursor position. The initial capacity sample precedes listening, but cleanup starts only after the listener is accepting requests. A failed capacity attempt records its new attempt time and empty volumes. Only live template runs without a recorded directory use carry a future-use obligation; terminal unused template history does not block workspace cleanup, including after migration. Literal templates are scoped to their known physical directory; unresolved dynamic templates remain conservatively unknown until use or termination. The configured data directory itself may be aliased; managed resource operations use its once-resolved physical root and still reject links inside it.
 
+## Conversation FIFO (#707)
+
+`POST /chat/conversations/{id}/turns` accepts the existing UUID and canonical text/audio input
+and returns 202 `ChatRequest`: either a run-less `ChatPendingInput`, an actual admitted `ChatTurn`,
+or the removed tombstone for an identical previously withdrawn request. Only the admitted turn
+has `runId`, `turn` and `runStatus`. Pending `position` is the monotonic conversation FIFO order,
+not an admitted turn number. `GET /chat/conversations/{id}/requests/{requestId}` is the read-only
+receipt lookup, including lost acknowledgements; changed input under a UUID conflicts.
+
+`GET /chat/conversations/{id}/queue` returns `{items, hold?}`. Pending items include immutable
+input and an optional safe admission error. A hold has a UUID `token` and a `reason` of `failure`,
+`stopped` or `unavailable`. `POST /chat/conversations/{id}/queue/continue` takes `{holdToken}` and
+releases only that exact observed generation once the targeted active turn has ended. Its response
+is the current queue. Continue never resumes/retries the failed or cancelled request.
+
+`DELETE /chat/conversations/{id}/requests/{requestId}` returns the removed receipt if withdrawal
+wins atomic admission, or the admitted turn if admission wins. Removal never cancels a native run,
+renumbers input, or clears a hold. `POST /chat/turns/{id}/cancel` still names exactly that turn;
+a stale Stop cannot cancel or hold the next request. A successful Stop atomically holds this
+conversation before its cancellation can let later input start.
+
+All queue routes use the existing exact owner/device/conversation boundary. A device gains no
+management or native recovery capability. Native admission rechecks stored sender authorization,
+revocation, workflow and allowance. Accepted audio stays reserved until admission or removal.
+Other conversations and independent/scheduled runs do not join this queue.
+
 ## Chat repair APIs (ADR-0068)
 
 `GET /chat/pairings/readiness` is owner-only and reports whether enrollment is ready for this

@@ -81,7 +81,8 @@ path. A narrow verified native replay can retain a source's immutable audio payl
 same owner/loop, deep payload equality and surviving audio metadata; caller-supplied replay fields
 cannot grant this authority. Such owner replay forks do not create chat-turn identities.
 
-One nonterminal linked turn blocks new chat admission. Authorized owners retain ordinary native
+One nonterminal linked turn blocks another native chat turn; additional input waits in the durable
+conversation FIFO described below. Authorized owners retain ordinary native
 Resume recovery, which can change earlier outcomes; transcript order follows durable turn counters
 rather than completion time. There is no automatic replay of an old response.
 
@@ -94,8 +95,9 @@ recovery remains a read-only identity lookup; it does not create or schedule a r
 
 The browser persists the request identity/input before sending. Uncertain acknowledgement, reload
 and reconnect trigger GET lookups only. An explicit user retry retains that identity. Startup
-recovers the same admitted native run under its existing effect/recovery rules; it never creates
-a fresh run from a pending chat intent. Offline drafts remain unsent. Service workers precache
+recovers the same admitted native run under its existing effect/recovery rules; it never replaces
+that admitted run. Accepted server-side pending input is admitted only through the queue boundary
+below. Offline browser drafts remain unsent. Service workers precache
 shell assets only, never store chat/management responses or credentials and never queue or replay
 mutations. No Background Sync is introduced.
 The active timer performs only canonical request GETs: prioritize the held pending identity,
@@ -213,3 +215,15 @@ Install-first pairing accounts for the separate browser/Home Screen storage desc
 See [Frontend and PWA](../09-frontend-and-pwa.md#native-chat-and-the-goblin-pwa-443),
 [Harness integration](../06-harness-integration.md#native-chat-workflow-integration-443) and
 [Offline and upgrade](../guide/08-offline-upgrade.md).
+
+## Conversation queue amendment (#707, approved 2026-12-03)
+
+The one-active-native-turn rule above remains. Ordinary additional typed or finalized voice input is now persisted separately in `chat_pending_inputs`, with immutable canonical input, the original actor, request hash and a monotonically increasing per-conversation position. A pending receipt has no native run ID. Normal native admission atomically rechecks the exact pending head, ownership, credentials, device revocation, published boundary, readiness and the conversation hold, then creates the native run/turn and retires that pending record. The ordinary published workflow and executor are unchanged. Audio is reserved by the pending identity until admission/removal; its original upload expiry cannot silently delete accepted input.
+
+Request recovery is read-only and returns either the pending receipt, the actual admitted turn, or an intentionally removed tombstone. Same identity/different body conflicts. Native history-deletion tombstones remain authoritative. FIFO positions and native turn counters are separate: removing input never renumbers either. Removal and native admission share SQLite's transaction boundary: removal first makes admission impossible; admission first returns the real turn and never implies cancellation.
+
+Native cancellation claims and failed/cancelled/exhausted terminal transitions persist a conversation hold in the same transaction. Only the linked current conversation turn participates; unrelated native runs, other conversations and schedules keep running. Stop always names the original turn ID, including when a newer request starts before a stale click arrives. Terminal success with an invalid response also holds. Minimal inline pending status, Remove and explicit Continue queue are shared by Chat and Goblin. Continue compares the observed hold UUID and clears only that generation; it never resumes a terminal run. It cannot clear Stop while the targeted native turn remains active. New failures create new hold generations, so an old Continue cannot release later work.
+
+The API lifecycle scans bounded fair pages of eligible conversations, independently of connected clients, and recovers pending identities after startup. Native admission still serializes overlapping sends/pollers and retains exactly-once request receipts; a poller has no second execution engine. A changed workflow, access failure or readiness refusal retains unsent content with a safe inline error and a durable unavailable hold until Continue. New submissions are checked for confirmed allowance exhaustion before persistence, and normal admission rechecks before dispatch. Quota-waiting native runs stay active and block only their own conversation; original-session quota recovery is not a queued-message retry.
+
+The migration adds only schema. Existing definitions, histories, admitted identities and device bindings are unchanged. This delivery does not implement the intended Create Goblin/Add device model, select a PWA runtime or change owner data.

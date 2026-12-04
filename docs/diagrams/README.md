@@ -100,6 +100,11 @@ Follow the numbered steps. A trigger fires (1), the run is admitted with its def
 - `packages/engine/src/run-manager.ts`, `packages/engine/src/handler.ts`, `packages/engine/src/handlers/`, `packages/engine/src/run-deadline.ts`, `packages/engine/src/run-recovery.ts`
 - `packages/infrastructure/src/sqlite/admission.ts`, `packages/infrastructure/src/sqlite/events.ts`, `apps/api/src/triggers/`, `apps/api/src/sse.ts`, `apps/api/src/shutdown.ts`
 
+The Chat labels also show the #707 boundary: durable unsent input precedes native admission;
+Remove races admission atomically; Stop or failure holds only that conversation until Continue.
+Continue sends the next eligible message and does not perform native Resume. Independent runs
+and schedules stay outside the conversation FIFO.
+
 **Update it when** admission, version pinning, the executor loop, a node kind or its result, the event log or its projections, the SSE contract, or a failure or recovery rule changes.
 
 <!-- diagram-03:end -->
