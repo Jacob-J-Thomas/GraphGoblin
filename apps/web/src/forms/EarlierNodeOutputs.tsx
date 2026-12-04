@@ -1,6 +1,13 @@
 import type { LoopDefinitionInput, NodeInput } from '@graphgoblin/contracts';
 import { createContext, use, useState } from 'react';
-import { Button, Disclosure, HelpText } from '../components/ui/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  Disclosure,
+  HelpText,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import type { PreviewKind } from './preview.js';
 
 /** Only node-dialog fields receive this context; loop settings and owner settings do not. */
@@ -101,7 +108,11 @@ export function EarlierNodeOutputs({
   path?: string | undefined;
 }) {
   const context = use(NodeOutputsContext);
-  const [status, setStatus] = useState('');
+  const [copyResult, setCopyResult] = useState<{
+    occurrence: NoticeOccurrence;
+    ok: boolean;
+    message: string;
+  }>();
   if (!context || path === undefined || !usesRunThread(context.node, path, kind)) return null;
   const rows = earlierNodes(context.definition, context.node.id).flatMap((node) => {
     const note = outputNote(node);
@@ -109,20 +120,25 @@ export function EarlierNodeOutputs({
   });
   if (!rows.length) return null;
   const copy = async (reference: string) => {
-    setStatus('');
+    const occurrence = createNoticeOccurrence();
+    setCopyResult(undefined);
     try {
       await navigator.clipboard.writeText(reference);
-      // Named, so a second copy is announced and an older announcement stays true.
-      setStatus(`Copied ${reference}`);
+      setCopyResult({ occurrence, ok: true, message: `Copied ${reference}` });
     } catch {
-      setStatus('Copy failed. Select the reference and copy it manually.');
+      setCopyResult({
+        occurrence,
+        ok: false,
+        message: 'Copy failed. Select the reference and copy it manually.',
+      });
     }
   };
   return (
     <Disclosure label={`Earlier node outputs (${rows.length})`} variant="row" className="mt-2">
       <HelpText>
         Nodes that can run before this one. A branch may not run, and a previous visit has no value
-        the first time through. Renaming a node doesn't update references you've already typed.
+        the first time through. Renaming a node doesn't update references you've already typed. You
+        can also select a reference and copy it manually.
       </HelpText>
       <ul className="grid min-w-0 gap-3">
         {rows.map(({ node, note, reference }) => (
@@ -146,9 +162,26 @@ export function EarlierNodeOutputs({
           </li>
         ))}
       </ul>
-      <p role="status" aria-live="polite" className="text-sm">
-        {status}
-      </p>
+      {copyResult ? (
+        copyResult.ok ? (
+          <Notice
+            occurrence={copyResult.occurrence}
+            kind="report"
+            tone="good"
+            aria-label="Reference copy result"
+          >
+            {copyResult.message}
+          </Notice>
+        ) : (
+          <Notice
+            occurrence={copyResult.occurrence}
+            kind="error"
+            aria-label="Reference copy result"
+          >
+            {copyResult.message}
+          </Notice>
+        )
+      ) : null}
     </Disclosure>
   );
 }

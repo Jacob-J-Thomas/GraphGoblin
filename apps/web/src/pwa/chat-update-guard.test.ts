@@ -252,6 +252,35 @@ describe('chat update guard', () => {
     });
   });
 
+  it('starts where randomUUID, Web Locks and service workers are absent, as on a plain-HTTP LAN address', async () => {
+    // A non-secure context keeps getRandomValues but withholds randomUUID, locks and workers (#678).
+    const real = globalThis.crypto;
+    const getRandomValues = vi.fn((bytes: Uint8Array<ArrayBuffer>) => real.getRandomValues(bytes));
+    vi.stubGlobal('crypto', { getRandomValues });
+    cleanup.push(setNavigator('locks', undefined));
+    cleanup.push(setNavigator('serviceWorker', undefined));
+    const guard = startChatUpdateGuard('/app/', vi.fn());
+    cleanup.push(guard.dispose);
+    // Normal actions are not held behind a lease this browser cannot take.
+    expect(getChatUpdateLocked()).toBe(false);
+    await flush();
+    expect(getChatUpdateLocked()).toBe(false);
+    // Update refusals are unchanged, and an unsupported browser never starts an attempt.
+    expect(await guard.apply(undefined)).toEqual({
+      accepted: false,
+      reason: CHAT_UPDATE_UNSUPPORTED_REASON,
+    });
+    drafts.dirty = true;
+    expect(await guard.apply(undefined)).toEqual({
+      accepted: false,
+      reason: CHAT_UPDATE_DIRTY_REASON,
+    });
+    // The local owner tag is one v4 identifier from 16 bytes of getRandomValues, drawn once at
+    // startup. There is no weaker fallback.
+    expect(getRandomValues).toHaveBeenCalledTimes(1);
+    expect(getRandomValues.mock.calls[0]?.[0]).toHaveLength(16);
+  });
+
   it('fails closed if session recovery state cannot be inspected', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('storage unavailable');

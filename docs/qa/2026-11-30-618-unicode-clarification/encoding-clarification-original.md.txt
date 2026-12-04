@@ -1,0 +1,15 @@
+# #618 C07 encoding clarification
+
+Read-only evidence addendum, 2026-11-30 UTC. This gives no new overall QA verdict and changes no acceptance criterion, candidate, original report or original result.
+
+The QA-generated adapted runner contains an encoding error. The sealed drivers/run-v2.mjs has raw byte E9 at zero-based offset 23262 and fails strict UTF-8 decoding there. Its SHA-256 remains 52cabe4af15d950b36e55490df7cc7b697f0dd442b15d65e43b3c7d757f40c01. The earlier sealed drivers/run.mjs is valid UTF-8 and has C3 A9 for intended U+00E9 at this fixture. The original runner bytes, adapted runner bytes and both prior manifests remain unchanged.
+
+The exact observed component in sealed C07-special.json is `C07 special [q] ' caf\uFFFD & $`, where the escape here denotes the single U+FFFD REPLACEMENT CHARACTER. It is not the six literal characters backslash-u-F-F-F-D. Its UTF-8 bytes are EF BF BD. The worker's configuration, helper source/destination paths and final filesystem inventory all agree on this value. observations.json lists every component codepoint and the hashes of those complete original evidence files. This establishes the recorded path independently of any later display or diagnostic decoding.
+
+The native helper actually returned GG_MOVE:OK for that recorded U+FFFD path. Staging and final device/inode match, final link count is one, the worker exited zero, and both release calls reported removed. Those observations remain the existing sealed execution evidence; none was rerun for this clarification.
+
+The plan/report's generic non-ASCII path statement remains supported specifically by observed U+FFFD, along with the planned space, quote, brackets, ampersand and dollar sign. The intended U+00E9 accented-letter path is NOT ESTABLISHED by this C07 case. The evidence must not be described as an executed accented-e fixture or broad Unicode, code-page or normalization qualification. The apparent replacement during source decoding is an inference consistent with the byte defect and recorded path, not a newly executed decoder experiment.
+
+All 171 files in the prior corrective packet were verified against original manifest SHA-256 134649de2131a886a051e11c6c603d2b38c434297b9a6b4157925f0cab64fde8 before this addendum was sealed. The prior report SHA-256 remains cf9c105d5de0817ff63b1643187451231719282921eef7575cae3ae1d5a83cd5. The opaque run-v2-fixture-slice.bin is an exact 43-byte excerpt starting at zero-based source offset 23241, not corrected or executable source.
+
+No GraphGoblin, Node or native helper execution, build, install, test/retest, source edit, candidate change or new overall verdict occurred. Existing physical-filesystem/platform limits and zero formal-scan consumption are unchanged. Root owns review and publication of this clarification with the original packet.

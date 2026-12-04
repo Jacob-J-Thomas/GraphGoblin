@@ -1,0 +1,104 @@
+# Independent native Windows QA for #698
+
+**PASS for the bounded functional acceptance. Publication cleanup advised.**
+
+Named independent QA owner: `/root/qa698_windows`, 2026-12-03. Live issue
+`Jacob-J-Thomas/GraphGoblin#698` and its three comments were read. Source:
+`fb649233953263cc9894b21752debba63fbf40dc`. Author candidate manifest:
+`a3cd35381a58242ff59869dba95b6a14a5b306e901b2c5d578895378e1971717`.
+This report and citations use paths relative to this independent packet root.
+
+## Source and evidence check
+
+All 33 candidate payloads and the exact 34-file inventory matched the author
+manifest. All 26 copied repository source/asset files matched the specified Git
+objects; the four dependency versions match that commit's lock. The independently
+copied input closure contains 444 files / 13,742,608 bytes. Both public builders
+compiled successfully with pinned Windows Node v22.23.4. All executable JavaScript,
+declarations and maps in the author's compiled archive matched the independent
+compilation. The 444 input hashes and original 33 payload hashes remained unchanged
+after native execution. See `source-verification.json` and `final-verification.json`.
+
+## Native functional check
+
+The unmodified public commands were `node apps/plugin-codex/dist/cli.js --out ...
+--mcp-entry ...` and the corresponding Claude command. Only inert regular MCP
+files, disposable outputs, ordinary FileStream handles and narrowly scoped Windows
+DACLs were used. No mocked fault, installed plugin, account, service or owner
+setting changed. No admin action, dependency install, heavy suite, external access,
+formal scan or GitHub write occurred.
+
+| Builder | Case | Observed native result | Preservation and recovery |
+| --- | --- | --- | --- |
+| Codex | Held incumbent | exit 1, EPERM rename output to previous | incumbent and sentinel unchanged; released rebuild exit 0 |
+| Codex | Denied create | exit 1, EPERM opening staged marketplace.json | output absent; staging cleaned; exact ACL restored; rebuild exit 0 |
+| Codex | Primary plus cleanup | exit 1, EPERM rename then EBUSY unlink | primary first; unpublished staging explained and retained; incumbent unchanged; move aside and rebuild exit 0 |
+| Claude | Held incumbent | exit 1, EPERM rename output to previous | incumbent and sentinel unchanged; released rebuild exit 0 |
+| Claude | Denied create | exit 1, EPERM opening staged plugin.json | output absent; staging cleaned; exact ACL restored; rebuild exit 0 |
+| Claude | Primary plus cleanup | exit 1, AggregateError with EPERM rename then EBUSY unlink | both errors and unpublished staging explained; incumbent unchanged; move aside and rebuild exit 0 |
+
+Each recovery published the new MCP path and a complete ownership marker whose
+file hashes match actual output. Independently reread before/refusal records,
+current sentinels/output/markers, raw native diagnostics, and retained staging
+bytes all agree. See `episode02/result.json`, each `episode02/<builder>-<case>/`
+tree, and `final-verification.json`.
+
+Only three newly created empty owned `denied-parent` leaves received restrictions,
+including the first episode. Two ordinary preparation passes established stable
+full SDDL before each deny. The standalone `restore-owned-leaf.ps1` ran in `finally`;
+a separate post-run read confirmed exact prepared SDDL in all three leaves. See
+`post-run-permissions.json` and each `permission.json` / `restored.json` pair.
+
+## Budget, first failure and closure check
+
+The coordinator granted a fresh 20-call QA cap. Episode 1 remains **FAIL**, with
+5 calls, because the first harness asserted Job activity immediately after the
+fifth root signaled: exit 0 but active count 1. Its recovery output and restoration
+were valid observations; no complete closure verdict was inferred. This does not
+establish a product defect or the exact identity of the transient active process.
+
+The separately authorized concrete correction adds a fixed maximum five-second
+drain before requiring the same zero-active oracle. The original script/results
+remain unchanged (`correction.json`). Fresh episode 2 passed all six cases in
+8.434 seconds using 14 calls. **Cumulative independent use is 19/20; author use
+remains frozen at 35/36.** No D02 campaign, source copy or expired epoch was adopted.
+
+All final-episode roots signaled, every final Job query had active count zero, and
+all 19 process objects, Job handles and any staged file handles have disposal
+receipts. No public call timed out or was terminated. Jobs were assigned immediately
+after each root started, rather than using suspended process creation; this is
+observed Job/root closure, not proof about hypothetical pre-assignment descendants.
+See `episode02/*.json`, `*.json.closure` and `final-verification.json`.
+
+## Publication artifact check
+
+The current author packet contains host-specific user paths and local Windows
+SIDs, including inside `raw/episodes.zip`. These are personal machine identifiers,
+not evidence of exposed credentials. The bounded lexical check found no credential
+token-pattern matches; it is not a formal security scan. See
+`publication-inspection.json` for exact affected artifact names and counts.
+
+Neither archive contains a dependency or installed-plugin tree. `compiled-builders.zip`
+is only 45,346 compressed bytes / 132,759 expanded bytes, but 81,621 expanded bytes
+are disposable `.tsbuildinfo`; the whole compiled archive is reproducible and
+unnecessary for the smallest publication. `episodes.zip` is 196,448 compressed
+bytes / 362,985 expanded bytes and contains fixtures/evidence, not third-party
+compiled dependencies.
+
+Smallest reproducible public packet: a readable result page; one parameterized
+preparation/build helper bound to the source commit, four dependency versions and
+runtime digest; one self-contained native harness plus standalone restorer; and a
+compact derived result/command/diagnostic/hash packet retaining both failures and
+successes. Use explicit placeholders for host paths and SIDs in a separately
+identified public derivative. Preserve immutable originals privately with their
+original hashes; never silently rewrite raw evidence. Omit compiled builders,
+build caches, copied dependencies, duplicate helper versions and regenerated
+fixture output from the derivative. Preserve provenance links/hashes for the full
+original packet and the read-only inconclusive author observation.
+
+## Remaining delivery gates
+
+No functional blocker found for this issue's bounded native acceptance. This QA
+does not run or replace ordinary controlled-fault coverage, `check:qa`, Claude
+review, fresh Astra audit, current CI, signed merge or closure authority. Keep
+#464 closed and retain all earlier failures. No further native call is needed.

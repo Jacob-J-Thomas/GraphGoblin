@@ -1,5 +1,43 @@
 # Troubleshoot
 
+## Goblin microphone setup
+
+Open Goblin's sliders **Settings** control and find **Microphone on this device**. Checking is
+local and remains available when the gateway voice service is unavailable. A successful local
+capture does not establish gateway voice readiness. A gateway outage is not a reason to pair
+again or reset microphone permission. Text chat and unsent drafts remain available when you
+close setup. The check never changes deliberate mute or starts hands-free listening.
+
+- **Permission unknown:** the browser could not report permission. This is not denial. Select
+  **Check microphone** when ready. Only this action requests access.
+- **Access blocked / permission denied:** review the microphone permission for the exact origin
+  shown in Goblin. Chrome uses **Settings → Privacy and security → Site settings → Microphone**.
+  Edge provides microphone access under site permissions. If access stays blocked on Windows 11,
+  review **Settings → Privacy & security → Microphone**, including applicable app and desktop
+  access. Browser policy may also restrict changes. Goblin cannot inspect these settings or tell
+  from a generic browser error whether the browser, policy or OS blocked the request. Do not
+  assume the installed app has a separate OS toggle from its hosting browser. See
+  [Chrome microphone help](https://support.google.com/chrome/answer/2693767) and
+  [Windows microphone permissions](https://support.microsoft.com/en-us/windows/privacy/turn-on-app-permissions-for-your-microphone-in-windows).
+- **Selected microphone unavailable:** reconnect it or choose an available input (or **System
+  default**), then check again. A saved missing choice stays selected until you change it. Hidden
+  device names alone do not prove disconnection.
+- **Could not open / busy:** check the device and other applications using it. Finish any Goblin
+  recording or check before retrying. An unanswered browser request can keep capture reserved
+  even after setup closes. Resolve that request before retrying. Closing or reloading the document
+  ends its browser-owned request, but preserve unsent work first.
+- **Interrupted / hidden / check ended:** input, permission, audio context or device changes can
+  end a check, as can hiding the app. A check also ends after 30 seconds. Return, inspect the
+  selected input and explicitly check again. Reconnection never resumes capture automatically.
+- **Level stays at zero:** speak into the selected microphone and check its hardware controls.
+  Zero can be silence. Granted permission is not proof of useful signal. The local meter does not
+  test transcription or play audio back.
+
+Closing a result notice hides only that notice. The current state and applicable recovery remain.
+Automated synthetic-browser evidence is separate from physical microphone, installed-app,
+sleep/device-loss and OS privacy qualification. macOS qualification remains with its existing
+owner. These steps do not claim a verified Mac permission path.
+
 ## Windows launcher
 
 "Windows could not start an isolated launcher check" means the configured runtime could not be

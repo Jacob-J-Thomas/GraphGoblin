@@ -4,7 +4,13 @@ import { runs } from '@graphgoblin/api-client';
 import type { DeletionPreview } from '@graphgoblin/contracts';
 import { useApi } from '../api/context.js';
 import { CredentialChangedError, sendUnder } from '../api/credential-dispatch.js';
-import { Alert, Button, Dialog } from '../components/ui/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  Dialog,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { errorMessage, isOfflineError } from '../lib/utils.js';
 import {
   crossed,
@@ -16,7 +22,6 @@ import {
   sameCredential,
   sendWrite,
   useClosedByKey,
-  WRAPPING_LABEL,
   type WriteGate,
 } from './inspector/RunControls.js';
 
@@ -35,7 +40,7 @@ export type HistoryResult =
 /** A confirmation as sent, with the review it was sent from, and what happened to it. */
 interface Sent {
   /** This confirmation's identity: a later one replaces it, and its late answer is dropped. */
-  readonly ticket: object;
+  readonly ticket: NoticeOccurrence;
   readonly owner: object;
   readonly review: HistoryReview;
   /** The browser itself has dismissed the review it was sent from. */
@@ -55,11 +60,18 @@ export interface HistoryConfirmation {
   /** It still holds the review controls: the browser has not dismissed its review. */
   readonly holding: boolean;
   /**
-   * This owner's latest settled confirmation, until a new review or a dismissal clears it.
+   * This owner's latest settled confirmation, until a new review or review dismissal clears it.
+   * Closing only its optional notice leaves this outcome intact.
    * `crossed`: it settled under a later accepted credential than it was sent under (#562).
    */
   readonly settled:
-    | { readonly review: HistoryReview; readonly result: HistoryResult; readonly crossed: boolean }
+    | {
+        readonly review: HistoryReview;
+        readonly result: HistoryResult;
+        readonly crossed: boolean;
+        /** The sent confirmation owns its notice across controls and modal presentations. */
+        readonly occurrence: NoticeOccurrence;
+      }
     | undefined;
   /** Send the confirmation `review` asks for; it must be open, current and previewed. */
   readonly confirm: (review: HistoryReview) => void;
@@ -101,11 +113,12 @@ export function useHistoryConfirmation({
       review: own.review,
       result: own.result,
       crossed: own.crossed === true,
+      occurrence: own.ticket,
     },
     confirm: (review) => {
       const { preview } = review;
       if (!preview || pending || review.gate !== availability || !review.gate.open()) return;
-      const ticket = {};
+      const ticket = createNoticeOccurrence();
       setSent({ ticket, owner, review, released: false });
       const send = async () => {
         try {
@@ -146,11 +159,33 @@ export function useHistoryConfirmation({
 const UNCERTAIN =
   'The change may or may not have been saved: the GraphGoblin API could not be reached. Review the history again once connected.';
 
+const UNCERTAIN_RECOVERY =
+  'The change may or may not have been saved. Review the history again once connected before trying again.';
+const CROSSED_RECOVERY =
+  "The earlier request's outcome is not shown under the current API key. Check Runs before trying again.";
+const NOT_SENT_RECOVERY = 'Nothing was sent. Choose the action again with the current API key.';
+const CLOSED_REVIEW_RECOVERY = 'Open a new review with the current API key.';
+
 const CONFIRM_NAME = { mark: 'Confirm delete-ready selection', withdraw: 'Confirm withdrawal' };
 const TRIGGER_NAME = {
   mark: 'Review delete-ready history',
   withdraw: 'Withdraw delete-ready mark',
 };
+
+interface HistoryNotice {
+  readonly text: string;
+  readonly kind: 'warning' | 'error';
+  readonly occurrence: NoticeOccurrence;
+  /** Necessary context remains outside the optional notice, including after it is dismissed. */
+  readonly recovery?: string;
+}
+
+type HistoryReport = Omit<HistoryNotice, 'kind'> & { readonly kind: 'report' };
+
+/** A close moves only focus held by the disappearing notice, never an unrelated control. */
+function focusAfterNoticeClose(content: HTMLElement | null, target: HTMLElement | null): void {
+  if (content?.closest('[data-notice]')?.contains(document.activeElement)) target?.focus();
+}
 
 /**
  * Where a settled confirmation is reported: its failure in the review it was sent from while that
@@ -162,27 +197,58 @@ function report(
   settled: HistoryConfirmation['settled'],
   active: HistoryReview | undefined,
   availability: WriteGate,
-): { review?: string; controls?: string } {
+): { review?: HistoryNotice; controls?: HistoryNotice | HistoryReport } {
   if (!settled) return {};
-  const { review, result } = settled;
+  const { review, result, occurrence } = settled;
   const name = CONFIRM_NAME[review.action];
   if (!result.saved && result.error instanceof CredentialChangedError)
-    return { controls: notSentByKey(name) };
-  if (settled.crossed) return { controls: requestedBeforeKey(name) };
+    return {
+      controls: {
+        text: notSentByKey(name),
+        kind: 'warning',
+        occurrence,
+        recovery: NOT_SENT_RECOVERY,
+      },
+    };
+  if (settled.crossed)
+    return {
+      controls: {
+        text: requestedBeforeKey(name),
+        kind: 'warning',
+        occurrence,
+        recovery: CROSSED_RECOVERY,
+      },
+    };
   if (!sameCredential(review.gate, availability)) return {};
   if (result.saved) {
     const count = review.ids.length;
     const noun = count === 1 ? 'run' : 'runs';
     return {
-      controls:
-        review.action === 'mark'
-          ? `${count} ${noun} marked delete-ready.`
-          : `Deletion approval withdrawn for ${count} ${noun}.`,
+      controls: {
+        text:
+          review.action === 'mark'
+            ? `${count} ${noun} marked delete-ready.`
+            : `Deletion approval withdrawn for ${count} ${noun}.`,
+        kind: 'report',
+        occurrence,
+      },
     };
   }
   const reason = errorMessage(result.error);
-  if (review === active) return { review: reason };
-  return { controls: isOfflineError(result.error) ? UNCERTAIN : `Not saved: ${reason}` };
+  const offline = isOfflineError(result.error);
+  const failure: HistoryNotice = {
+    text: reason,
+    kind: offline ? 'warning' : 'error',
+    occurrence,
+    ...(offline ? { recovery: UNCERTAIN_RECOVERY } : {}),
+  };
+  if (review === active) return { review: failure };
+  return {
+    controls: {
+      ...failure,
+      text: offline ? UNCERTAIN : `Not saved: ${reason}`,
+    },
+  };
 }
 
 /** Freeze the explicit IDs at review time: polling and new history cannot extend consent. */
@@ -197,9 +263,15 @@ export function HistoryEligibilityControls({
   const client = useApi();
   const { availability } = confirmation;
   const [review, setReview] = useState<HistoryReview>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<HistoryNotice>();
+  const [reviewOccurrence, setReviewOccurrence] = useState(createNoticeOccurrence);
+  const [closedOccurrence, setClosedOccurrence] = useState(createNoticeOccurrence);
   const selectionRef = useRef<HTMLSpanElement>(null);
   const reportRef = useRef<HTMLSpanElement>(null);
+  const controlNoticeRef = useRef<HTMLSpanElement>(null);
+  const blockedNoticeRef = useRef<HTMLSpanElement>(null);
+  const errorNoticeRef = useRef<HTMLSpanElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const markRef = useRef<HTMLButtonElement>(null);
   const withdrawRef = useRef<HTMLButtonElement>(null);
   const generationRef = useRef(0);
@@ -213,6 +285,16 @@ export function HistoryEligibilityControls({
   const closed =
     expiry.closed && review ? reviewClosedByKey(TRIGGER_NAME[review.action]) : undefined;
   const shownError = error ?? reported.review;
+  const controlsNotice =
+    reported.controls ??
+    (closed
+      ? {
+          text: closed,
+          kind: 'warning' as const,
+          occurrence: closedOccurrence,
+          recovery: CLOSED_REVIEW_RECOVERY,
+        }
+      : undefined);
   const unavailable = availability.blocked !== undefined;
   // A sent confirmation keeps its review, open or expired by an outage, until it settles: no
   // replacement review opens over it, so its outcome is still reported here (#416). Withholding
@@ -231,6 +313,9 @@ export function HistoryEligibilityControls({
     if (held || !gate.open()) return;
     const request = ++generationRef.current;
     const ids = [...runIds];
+    const occurrence = createNoticeOccurrence();
+    setReviewOccurrence(occurrence);
+    setClosedOccurrence(createNoticeOccurrence());
     setReview({ ids, action, gate });
     setError(undefined);
     expiry.clear();
@@ -243,7 +328,8 @@ export function HistoryEligibilityControls({
       if (generationRef.current === request && gate.open())
         setReview({ ids, action, gate, preview });
     } catch (failure) {
-      if (generationRef.current === request) setError(errorMessage(failure));
+      if (generationRef.current === request)
+        setError({ text: errorMessage(failure), kind: 'error', occurrence });
     }
   };
   const blocked =
@@ -255,7 +341,7 @@ export function HistoryEligibilityControls({
           ref={markRef}
           size="sm"
           variant="outline"
-          className={WRAPPING_LABEL.sm}
+          wrap
           disabled={!runIds.length || runIds.length > 500 || unavailable || held}
           onClick={() => void begin('mark')}
         >
@@ -265,7 +351,7 @@ export function HistoryEligibilityControls({
           ref={withdrawRef}
           size="sm"
           variant="ghost"
-          className={WRAPPING_LABEL.sm}
+          wrap
           disabled={!runIds.length || runIds.length > 500 || unavailable || held}
           onClick={() => void begin('withdraw')}
         >
@@ -280,16 +366,29 @@ export function HistoryEligibilityControls({
         >
           {runIds.length} selected
         </span>
-        <span
-          ref={reportRef}
-          tabIndex={-1}
-          className="text-sm text-muted"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {reported.controls ?? closed}
+        {/* A non-live fallback remains focusable after the optional outcome notice disappears. */}
+        <span ref={reportRef} tabIndex={-1} className="sr-only">
+          History selection feedback
         </span>
       </div>
+      {controlsNotice ? (
+        <>
+          <Notice
+            {...(controlsNotice.kind === 'report'
+              ? ({ kind: 'report', tone: 'good' } as const)
+              : { kind: controlsNotice.kind })}
+            occurrence={controlsNotice.occurrence}
+            aria-label="History result"
+            className="mt-2"
+            onClose={() => focusAfterNoticeClose(controlNoticeRef.current, selectionRef.current)}
+          >
+            <span ref={controlNoticeRef}>{controlsNotice.text}</span>
+          </Notice>
+          {controlsNotice.recovery ? (
+            <p className="mt-2 text-sm text-muted">{controlsNotice.recovery}</p>
+          ) : null}
+        </>
+      ) : null}
       <Dialog
         open={active !== undefined}
         returnFocus={() =>
@@ -314,15 +413,16 @@ export function HistoryEligibilityControls({
         footer={
           <>
             <Button
+              ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={confirmation.pending}
               onClick={dismiss}
             >
               Cancel
             </Button>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={
                 confirmation.pending ||
                 unavailable ||
@@ -373,12 +473,32 @@ export function HistoryEligibilityControls({
             <p role="status">Checking selected history…</p>
           ) : null}
           {blocked ? (
-            <Alert>
-              No history will be marked. Resolve every protected record and review the selection
-              again.
-            </Alert>
+            <>
+              <Notice
+                kind="warning"
+                occurrence={reviewOccurrence}
+                aria-label="Protected history"
+                onClose={() => focusAfterNoticeClose(blockedNoticeRef.current, cancelRef.current)}
+              >
+                <span ref={blockedNoticeRef}>No history will be marked.</span>
+              </Notice>
+              <p>Resolve every protected record and review the selection again.</p>
+            </>
           ) : null}
-          {shownError !== undefined ? <Alert>{shownError} Cancel and review again.</Alert> : null}
+          {shownError !== undefined ? (
+            <>
+              <Notice
+                kind={shownError.kind}
+                occurrence={shownError.occurrence}
+                aria-label="History review error"
+                onClose={() => focusAfterNoticeClose(errorNoticeRef.current, cancelRef.current)}
+              >
+                <span ref={errorNoticeRef}>{shownError.text}</span>
+              </Notice>
+              {shownError.recovery ? <p>{shownError.recovery}</p> : null}
+              <p>Cancel and review again.</p>
+            </>
+          ) : null}
         </div>
       </Dialog>
     </>

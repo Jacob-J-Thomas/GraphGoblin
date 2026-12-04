@@ -16,7 +16,13 @@ import {
   RequiredNote,
 } from '../../components/ui/index.js';
 import { cn, formatDateTime } from '../../lib/utils.js';
-import { LIST_ROW, MutationError, SECRETS_SECTION, useInvalidate } from '../shared.js';
+import {
+  LIST_ROW,
+  MutationError,
+  SECRETS_SECTION,
+  useInvalidate,
+  useMutationOccurrence,
+} from '../shared.js';
 
 /** The API's rule for secret names (PUT /secrets/{name}). */
 const SECRET_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
@@ -41,7 +47,9 @@ export function SecretsSection() {
   const classifiers = useClassifierModels();
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
+  const setOccurrence = useMutationOccurrence();
   const set = useMutation({
+    onMutate: setOccurrence.begin,
     mutationFn: () => secrets.set(client, name, value),
     onSuccess: () => {
       setValue('');
@@ -109,7 +117,7 @@ export function SecretsSection() {
             Set secret
           </Button>
         </form>
-        <MutationError error={set.error} />
+        <MutationError error={set.error} occurrence={setOccurrence.occurrence} />
         <QueryState query={query} what="Secrets">
           {(items) => (
             <ul className="text-sm">

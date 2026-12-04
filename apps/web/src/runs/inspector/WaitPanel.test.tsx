@@ -1,13 +1,19 @@
-import type { RunRecord } from '@graphgoblin/contracts';
-import { screen, waitFor, within } from '@testing-library/react';
+import { WaitSpecSchema, type RunRecord, type WaitSpec } from '@graphgoblin/contracts';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
-import { FakeApi, runRecord } from '../../__fixtures__/fake-api.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeApi, problem, runRecord } from '../../__fixtures__/fake-api.js';
 import { renderWith } from '../../__fixtures__/render.js';
-import { Button } from '../../components/ui/index.js';
+import { Button, NoticeAnnouncer, REPORT_NOTICE_MS } from '../../components/ui/index.js';
 import { currentCredential, useApiKeyStore } from '../../api/api-key.js';
-import { NOT_SENT, notSentByKey, requestedBeforeKey, type WriteGate } from './RunControls.js';
+import {
+  NOT_SENT,
+  notSentByKey,
+  OPEN_GATE,
+  requestedBeforeKey,
+  type WriteGate,
+} from './RunControls.js';
 import { WaitPanel } from './WaitPanel.js';
 
 const noteSchema = { type: 'object', properties: { note: { type: 'string' } } };
@@ -27,6 +33,32 @@ const waiting = (startedSeq: number, lastEventSeq = 5): RunRecord =>
     },
   });
 
+// These are actual WaitKindSchema members and WaitSpec fields, validated in each test.
+const durableWaits = [
+  {
+    waitId: 'timer-9',
+    nodeId: 'clock',
+    kind: 'timer',
+    until: '2026-12-03T12:00:00.000Z',
+    startedSeq: 9,
+  },
+  {
+    waitId: 'heartbeat-9',
+    nodeId: 'pulse',
+    kind: 'heartbeat',
+    until: '2026-12-03T12:01:00.000Z',
+    beat: 2,
+    startedSeq: 9,
+  },
+  {
+    waitId: 'child-9',
+    nodeId: 'launch',
+    kind: 'child',
+    childRunId: '01ARZ3NDEKTSV4RRFFQ69G5FAX',
+    startedSeq: 9,
+  },
+] satisfies WaitSpec[];
+
 /** The run as the inspector refetches it: the same wait again, then the next wait. */
 function Harness({ runs, availability }: { runs: RunRecord[]; availability?: WriteGate }) {
   const [index, setIndex] = useState(0);
@@ -37,6 +69,81 @@ function Harness({ runs, availability }: { runs: RunRecord[]; availability?: Wri
     </>
   );
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** Visible text only: the shared announcer's copy of a notice's words is left out (#626). */
+const VISIBLE = { ignore: 'script, style, [data-notice-announcer] *' };
+
+/** One channel of the shared notice announcer: what a screen reader is told about notices. */
+function spoken(politeness: 'polite' | 'assertive'): HTMLElement {
+  const channel = document.querySelector<HTMLElement>(
+    `[data-notice-announcer] [data-notice-channel="${politeness}"]`,
+  );
+  if (!channel) throw new Error('No notice announcer is mounted.');
+  return channel;
+}
+
+/** The announcement that channel holds for exactly `words`, if any. */
+function said(politeness: 'polite' | 'assertive', words: string): Element | undefined {
+  return [...spoken(politeness).children].find((node) => node.textContent === words);
+}
+
+/** Required guidance is readable without becoming a second notice or live announcement. */
+function expectUncertainOutcome(action = 'Submit input'): HTMLElement {
+  const context = screen.getByText(
+    `${action} outcome is not shown under the current API key. Check Runs before trying again.`,
+  );
+  expect(context).toBeVisible();
+  expect(context.closest('[data-notice], [aria-live], [role="alert"], [role="status"]')).toBeNull();
+  return context;
+}
+
+/** The whole current wait, including a deadline when supplied and the recorded node. */
+function expectDurableWait(wait: WaitSpec): HTMLElement {
+  const context = screen.getByText(`Waiting for ${wait.kind}`, { exact: false });
+  const until = wait.until ? ` until ${new Date(wait.until).toLocaleString()}` : '';
+  expect(context).toHaveTextContent(`Waiting for ${wait.kind}${until} at ${wait.nodeId}.`);
+  expect(context).toBeVisible();
+  expect(context.closest('[data-notice], [aria-live], [role="alert"], [role="status"]')).toBeNull();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  return context;
+}
+
+/** How many writes the panel sent; reads by the app's providers are left out. */
+const writes = (api: FakeApi) => api.calls.filter((call) => call.method !== 'GET').length;
+
+/** Move the faked report clock on. */
+function advance(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+it.each(durableWaits)('keeps the complete $kind wait beyond report time (#626)', (spec) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const api = new FakeApi();
+  const wait = WaitSpecSchema.parse(spec);
+  const run = runRecord({ status: 'waiting', waiting: wait, lastEventSeq: wait.startedSeq });
+  renderWith(
+    <>
+      <WaitPanel run={run} />
+      <NoticeAnnouncer />
+    </>,
+    '/',
+    api,
+  );
+  const context = expectDurableWait(wait);
+  expect(screen.queryByRole('button', { name: 'Dismiss notice' })).not.toBeInTheDocument();
+  advance(10 * REPORT_NOTICE_MS);
+  expect(expectDurableWait(wait)).toBe(context);
+  expect(spoken('polite')).toBeEmptyDOMElement();
+  expect(spoken('assertive')).toBeEmptyDOMElement();
+  expect(writes(api)).toBe(0);
+  expect(run.waiting).toEqual(wait);
+});
 
 describe('WaitPanel', () => {
   it('keeps the form for the same wait, and starts a fresh one for the next wait', async () => {
@@ -247,7 +354,7 @@ it('does not send a queued answer whose gate expired before dispatch, and says s
     // The connection is lost while the answer waits to be sent.
     open = false;
     release();
-    expect(await screen.findByText(NOT_SENT)).toBeInTheDocument();
+    expect(await screen.findByText(NOT_SENT, VISIBLE)).toBeInTheDocument();
     expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(0);
     expect(screen.getByLabelText('note')).toHaveValue('answer');
   } finally {
@@ -302,7 +409,7 @@ describe('answers follow the accepted API key they were chosen under (#562)', ()
     useApiKeyStore.getState().save('gg_B');
     renderWith(<WaitPanel run={signalRun} availability={gate} />, '/', api);
     await user.click(screen.getByRole('button', { name: 'Send signal' }));
-    expect(await screen.findByText(notSentByKey('Send signal'))).toBeInTheDocument();
+    expect(await screen.findByText(notSentByKey('Send signal'), VISIBLE)).toBeInTheDocument();
     expect(api.callsTo('POST', `/runs/${signalRun.id}/signals/go`)).toHaveLength(0);
   });
 
@@ -322,18 +429,215 @@ describe('answers follow the accepted API key they were chosen under (#562)', ()
     const gate = keyedGate();
     const { waiting: _wait, ...rest } = run;
     const moved: RunRecord = { ...rest, status: 'running' };
-    renderWith(<Harness runs={[run, moved]} availability={gate} />, '/', api);
+    renderWith(
+      <>
+        <Harness runs={[run, moved]} availability={gate} />
+        <NoticeAnnouncer />
+      </>,
+      '/',
+      api,
+    );
     await user.type(screen.getByLabelText('note'), 'sent as A');
     await user.click(screen.getByRole('button', { name: 'Submit input' }));
     await waitFor(() => expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1));
     useApiKeyStore.getState().save('gg_B');
     answer(Response.json({ run: { ...run, status: 'running' } }));
-    expect(await screen.findByText(requestedBeforeKey('Submit input'))).toBeInTheDocument();
+    expect(
+      await screen.findByText(requestedBeforeKey('Submit input'), VISIBLE),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(said('polite', requestedBeforeKey('Submit input'))).toBeDefined());
+    const report = said('polite', requestedBeforeKey('Submit input'));
     // The run read again no longer waits; the report stays.
     await user.click(screen.getByRole('button', { name: 'Refetch' }));
     expect(screen.queryByLabelText('note')).not.toBeInTheDocument();
-    expect(screen.getByText(requestedBeforeKey('Submit input'))).toBeInTheDocument();
+    expect(screen.getByText(requestedBeforeKey('Submit input'), VISIBLE)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // It moved with the run as the same report, so it is not announced again (#626).
+    await waitFor(() => expect(said('polite', requestedBeforeKey('Submit input'))).toBe(report));
+  });
+
+  /** Answer under key A that settles once the key is B: no old-key outcome is exposed. */
+  async function requestAcrossKeys(
+    user: ReturnType<typeof userEvent.setup>,
+    shown: RunRecord[],
+    response?: Response,
+  ) {
+    useApiKeyStore.getState().save('gg_A');
+    const api = new FakeApi();
+    let answer!: (response: Response) => void;
+    api.override(
+      'POST /runs/:id/input',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const gate = keyedGate();
+    renderWith(
+      <>
+        <Harness runs={shown} availability={gate} />
+        <NoticeAnnouncer />
+      </>,
+      '/',
+      api,
+    );
+    await user.type(screen.getByLabelText('note'), 'sent as A');
+    await user.click(screen.getByRole('button', { name: 'Submit input' }));
+    await waitFor(() => expect(api.callsTo('POST', `/runs/${shown[0]!.id}/input`)).toHaveLength(1));
+    useApiKeyStore.getState().save('gg_B');
+    answer(response ?? Response.json({ run: { ...shown[0]!, status: 'running' } }));
+    const report = await screen.findByRole('group', { name: 'Submit input requested' });
+    expect(report).toHaveAttribute('data-notice', 'report');
+    expect(report).toHaveTextContent(requestedBeforeKey('Submit input'));
+    expectUncertainOutcome();
+    expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+    await waitFor(() => expect(said('polite', requestedBeforeKey('Submit input'))).toBeDefined());
+    expect(spoken('polite').children).toHaveLength(1);
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    return { api, report };
+  }
+
+  it('clears a requested report after its time, paused while hovered, keeping the wait (#626)', async () => {
+    // Only the report's clock is faked, and it moves with real time, so the answer still settles.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const user = userEvent.setup({
+      advanceTimers: (ms) => {
+        vi.advanceTimersByTime(ms);
+      },
+    });
+    const run = waiting(3);
+    const { waiting: _wait, ...rest } = run;
+    const { api, report } = await requestAcrossKeys(user, [run, { ...rest, status: 'running' }]);
+    const context = expectUncertainOutcome();
+    const words = context.textContent;
+    const sent = writes(api);
+    advance(REPORT_NOTICE_MS / 2);
+    fireEvent.mouseEnter(report);
+    advance(10 * REPORT_NOTICE_MS);
+    expect(report).toBeInTheDocument();
+    fireEvent.mouseLeave(report);
+    advance(REPORT_NOTICE_MS / 2 + 1_000);
+    expect(screen.queryByRole('group', { name: 'Submit input requested' })).toBeNull();
+    expect(said('polite', requestedBeforeKey('Submit input'))).toBeUndefined();
+    // The wait, its node, its prompt and the draft stay, and nothing more was sent.
+    expect(screen.getByText('At ask')).toBeInTheDocument();
+    expect(screen.getByLabelText('Prompt')).toHaveTextContent('Why?');
+    expect(screen.getByLabelText('note')).toHaveValue('sent as A');
+    expect(screen.getByRole('button', { name: 'Submit input' })).toBeEnabled();
+    expect(expectUncertainOutcome()).toBe(context);
+    expect(context).toHaveTextContent(words);
+    expect(writes(api)).toBe(sent);
+    await user.click(screen.getByRole('button', { name: 'Refetch' }));
+    expect(screen.queryByLabelText('note')).not.toBeInTheDocument();
+    expectUncertainOutcome();
+    expect(screen.queryByRole('group', { name: 'Submit input requested' })).toBeNull();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(writes(api)).toBe(sent);
+  });
+
+  it('keeps a closed requested report closed once the run moves on, sending nothing (#626)', async () => {
+    const user = userEvent.setup();
+    const run = waiting(3);
+    const { waiting: _wait, ...rest } = run;
+    const { api, report } = await requestAcrossKeys(user, [run, { ...rest, status: 'running' }]);
+    const context = expectUncertainOutcome();
+    const words = context.textContent;
+    const sent = writes(api);
+    await user.click(within(report).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByText(requestedBeforeKey('Submit input'))).toBeNull();
+    expect(expectUncertainOutcome()).toBe(context);
+    expect(context).toHaveTextContent(words);
+    expect(screen.getByLabelText('note')).toHaveValue('sent as A');
+    await user.click(screen.getByRole('button', { name: 'Refetch' }));
+    expect(screen.queryByLabelText('note')).not.toBeInTheDocument();
+    expect(screen.queryByText(requestedBeforeKey('Submit input'))).toBeNull();
+    expect(said('polite', requestedBeforeKey('Submit input'))).toBeUndefined();
+    expectUncertainOutcome();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(writes(api)).toBe(sent);
+  });
+
+  describe.each(['close', 'expire'] as const)('when the requested report can %s', (ending) => {
+    it.each(durableWaits)(
+      'keeps $kind context and crossed-key guidance through branch changes (#626)',
+      async (spec) => {
+        vi.useFakeTimers({
+          shouldAdvanceTime: true,
+          toFake: ['setTimeout', 'clearTimeout', 'Date'],
+        });
+        const user = userEvent.setup({
+          advanceTimers: (ms) => {
+            vi.advanceTimersByTime(ms);
+          },
+        });
+        const run = waiting(3);
+        const wait = WaitSpecSchema.parse(spec);
+        const parked = { ...run, waiting: wait, lastEventSeq: wait.startedSeq };
+        const { waiting: _wait, ...rest } = run;
+        const { api } = await requestAcrossKeys(user, [
+          run,
+          parked,
+          { ...rest, status: 'running' },
+          parked,
+        ]);
+        const sent = writes(api);
+        const announcement = said('polite', requestedBeforeKey('Submit input'));
+        advance(REPORT_NOTICE_MS / 2);
+        await user.click(screen.getByRole('button', { name: 'Refetch' }));
+        const context = expectDurableWait(wait);
+        expectUncertainOutcome();
+        await waitFor(() =>
+          expect(said('polite', requestedBeforeKey('Submit input'))).toBe(announcement),
+        );
+        const report = screen.getByRole('group', { name: 'Submit input requested' });
+        if (ending === 'close')
+          await user.click(within(report).getByRole('button', { name: 'Dismiss notice' }));
+        else advance(REPORT_NOTICE_MS / 2 + 1_000);
+        // Moving a report keeps its remaining time; either ending removes only that report.
+        expect(screen.queryByRole('group', { name: 'Submit input requested' })).toBeNull();
+        expect(expectDurableWait(wait)).toBe(context);
+        expectUncertainOutcome();
+        advance(10 * REPORT_NOTICE_MS);
+        expect(expectDurableWait(wait)).toBe(context);
+        expectUncertainOutcome();
+        expect(spoken('polite')).toBeEmptyDOMElement();
+        expect(spoken('assertive')).toBeEmptyDOMElement();
+        expect(writes(api)).toBe(sent);
+
+        // Running and another presentation of the same durable wait never reopen the report.
+        await user.click(screen.getByRole('button', { name: 'Refetch' }));
+        expect(screen.queryByText(`Waiting for ${wait.kind}`, { exact: false })).toBeNull();
+        expectUncertainOutcome();
+        await user.click(screen.getByRole('button', { name: 'Refetch' }));
+        expectDurableWait(wait);
+        expectUncertainOutcome();
+        expect(screen.queryByRole('group', { name: 'Submit input requested' })).toBeNull();
+        expect(spoken('polite')).toBeEmptyDOMElement();
+        expect(spoken('assertive')).toBeEmptyDOMElement();
+        expect(writes(api)).toBe(sent);
+      },
+    );
+  });
+
+  it('keeps an old-key failure private after the requested report closes (#626)', async () => {
+    const user = userEvent.setup();
+    const privateError = 'Private previous-key details for run 01ARZ3NDEKTSV4RRFFQ69G5FAX';
+    const { api, report } = await requestAcrossKeys(
+      user,
+      [waiting(3)],
+      problem(409, 'OLD_KEY_PRIVATE', privateError),
+    );
+    const sent = writes(api);
+    expect(document.body).not.toHaveTextContent(privateError);
+    expect(screen.queryByRole('group', { name: 'Submit input failed' })).toBeNull();
+    await user.click(within(report).getByRole('button', { name: 'Dismiss notice' }));
+    expectUncertainOutcome();
+    expect(document.body).not.toHaveTextContent(/OLD_KEY_PRIVATE|01ARZ3NDEKTSV4RRFFQ69G5FAX/);
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(writes(api)).toBe(sent);
   });
 });
 
@@ -346,4 +650,66 @@ it('lays its prompt and form out in one shrinkable column whose text breaks anyw
   expect(column.className).toContain('wrap-anywhere');
   expect(within(column).getAllByText('Why?').length).toBeGreaterThan(0);
   expect(within(column).getByText('At ask')).toBeInTheDocument();
+});
+
+/** The inspector's gate as its connection drops and the run is read again. */
+function OutageHarness({ run }: { run: RunRecord }) {
+  const [gate, setGate] = useState<WriteGate>(OPEN_GATE);
+  return (
+    <>
+      <Button onClick={() => setGate(offline)}>Lose connection</Button>
+      <Button onClick={() => setGate(OPEN_GATE)}>Read again</Button>
+      <WaitPanel run={run} availability={gate} />
+      <NoticeAnnouncer />
+    </>
+  );
+}
+
+it('closes a failure silently, keeping the draft and the outage, and shows it again for a new submit (#626)', async () => {
+  const user = userEvent.setup();
+  const api = new FakeApi();
+  const run = waiting(3);
+  const words = 'This wait was already answered. (WAIT_ANSWERED)';
+  api.override('POST /runs/:id/input', () =>
+    problem(409, 'WAIT_ANSWERED', 'This wait was already answered.'),
+  );
+  const inputs = () => api.callsTo('POST', `/runs/${run.id}/input`);
+  renderWith(<OutageHarness run={run} />, '/', api);
+  await user.type(screen.getByLabelText('note'), 'kept draft');
+  await user.click(screen.getByRole('button', { name: 'Submit input' }));
+  const failure = await screen.findByRole('group', { name: 'Submit input failed' });
+  expect(failure).toHaveAttribute('data-notice', 'error');
+  expect(failure).toHaveTextContent(words);
+  // The visible group is no live region: its words go through the one shared announcer.
+  expect(failure.closest('[aria-live], [role="alert"], [role="status"]')).toBeNull();
+  expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+  await waitFor(() => expect(said('assertive', words)).toBeDefined());
+  const first = said('assertive', words);
+
+  // Closed during an outage: nothing is sent, reset or announced, and sending stays blocked.
+  await user.click(screen.getByRole('button', { name: 'Lose connection' }));
+  expect(screen.getByRole('button', { name: 'Submit input' })).toBeDisabled();
+  const sent = writes(api);
+  await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+  expect(screen.queryByRole('group', { name: 'Submit input failed' })).toBeNull();
+  expect(screen.queryByText(/already answered|dismissed/i)).toBeNull();
+  expect(said('assertive', words)).toBeUndefined();
+  const note = screen.getByLabelText('note');
+  expect(note).toHaveValue('kept draft');
+  expect(screen.getByRole('button', { name: 'Submit input' })).toBeDisabled();
+  await user.type(note, '{Enter}');
+  expect(writes(api)).toBe(sent);
+
+  // Read again, the same answer's failure stays closed. A new submit is a new failure: shown and
+  // announced again with the same words, for the same captured wait and draft.
+  await user.click(screen.getByRole('button', { name: 'Read again' }));
+  expect(screen.queryByRole('group', { name: 'Submit input failed' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Submit input' }));
+  await waitFor(() => expect(inputs()).toHaveLength(2));
+  expect(await screen.findByRole('group', { name: 'Submit input failed' })).toHaveTextContent(
+    words,
+  );
+  await waitFor(() => expect(said('assertive', words)).toBeDefined());
+  expect(said('assertive', words)).not.toBe(first);
+  expect(inputs()[1]!.body).toEqual({ waitId: '3', input: { note: 'kept draft' } });
 });

@@ -1,0 +1,86 @@
+import {resolve} from 'node:path';
+import {control,expect,test} from '<subject>/apps/web/e2e/fixtures.js';
+
+async function open(page,request,audience){
+ await page.addInitScript(()=>{
+  window.qaMicCalls=0;
+  navigator.mediaDevices.getUserMedia=async()=>{window.qaMicCalls++;throw new Error('Physical input prohibited in this text-only QA');};
+ });
+ const instance=await control(request,'/apps',{requireApiKey:true,env:{GG_GOBLIN_DIST:resolve('dist-goblin')}});
+ const url=String(instance.url);const ownerHeaders={authorization:`Bearer ${instance.token}`};
+ if(audience==='owner'){
+  await page.addInitScript(key=>localStorage.setItem('graphgoblin-api-key',key),String(instance.token));
+  await page.goto(`${url}/app/chat`);
+ }else{
+  const created=await request.post(`${url}/chat/pairings`,{headers:ownerHeaders,data:{}});
+  expect(created.status()).toBe(201);const pairing=await created.json();
+  await page.goto(pairing.url);
+  await page.getByRole('button',{name:'Pair this browser instead',exact:true}).click();
+  await page.getByLabel('Device name',{exact:true}).fill('Synthetic Send QA client');
+  await page.getByRole('button',{name:'Pair this browser',exact:true}).click();
+  await page.getByRole('dialog',{name:'Set up your microphone'}).getByRole('button',{name:'Not now',exact:true}).click();
+ }
+ const token=audience==='owner'?String(instance.token):await page.evaluate(()=>JSON.parse(localStorage.getItem('graphgoblin.goblin.device.v1')).deviceToken);
+ await expect.poll(()=>page.evaluate(async audience=>{
+  const scope=audience==='owner'?'/app/':'/goblin/';const {held=[]}=await navigator.locks.query();
+  return held.some(x=>x.name===`graphgoblin-chat-update-v1:${new URL(scope,location.origin).href}`&&x.mode==='shared');
+ },audience)).toBe(true);
+ return {instance,url,headers:{authorization:`Bearer ${token}`}};
+}
+
+for(const audience of ['owner','goblin']){
+ test(`#623 ${audience} empty Send stays absent, real submission removes focused Send and repeats do nothing`,async({page,request},info)=>{
+  await page.setViewportSize({width:320,height:640});
+  const app=await open(page,request,audience);
+  const text=`Synthetic ${audience} Send correction`;
+  const reply=`Synthetic ${audience} Send reply`;
+  await control(request,'/harness/script',{instanceId:app.instance.instanceId,turns:[{matchPrompt:text,finalText:reply}]});
+  const message=page.getByRole('textbox',{name:'Message',exact:true});
+  const send=page.getByRole('button',{name:'Send message',exact:true});
+  await expect(message).toHaveValue('');await expect(send).toHaveCount(0);
+  await page.screenshot({path:info.outputPath(`${audience}-empty-composer.png`),fullPage:true});
+  await message.fill(' \n\t ');await expect(send).toHaveCount(0);await expect(message).toBeFocused();
+  await message.fill('Erase this draft');await expect(send).toHaveAttribute('aria-disabled','false');
+  await message.focus();await page.keyboard.press('Tab');await expect(send).toBeFocused();
+  await message.fill('');await expect(send).toHaveCount(0);await expect(message).toBeFocused();
+  await message.fill(text);await expect(send).toHaveAttribute('aria-disabled','false');
+  let release=()=>{};const gate=new Promise<void>(done=>{release=done;});
+  let seen=()=>{};const admitted=new Promise<void>(done=>{seen=done;});
+  let turnPosts=0;const postPaths=[];let submitted;
+  page.on('request',r=>{if(r.method()==='POST')postPaths.push(new URL(r.url()).pathname);});
+  await page.route(url=>url.pathname.startsWith('/chat/conversations/')&&url.pathname.endsWith('/turns'),async route=>{
+   if(route.request().method()!=='POST')return route.fallback();
+   turnPosts++;submitted=route.request().postDataJSON();
+   const response=await route.fetch();seen();await gate;await route.fulfill({response});
+  });
+  try{
+   await message.focus();await page.keyboard.press('Tab');await expect(send).toBeFocused();
+   const point=await send.boundingBox();
+   await page.keyboard.press('Enter');await admitted;
+   await expect(send).toHaveAttribute('aria-disabled','true');
+   for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+   await page.mouse.click(point.x+point.width/2,point.y+point.height/2);
+   await page.mouse.click(point.x+point.width/2,point.y+point.height/2);
+   expect(turnPosts).toBe(1);
+   await page.screenshot({path:info.outputPath(`${audience}-held-send.png`),fullPage:true});
+   release();
+   await expect(page.locator('[data-chat-reply]')).toContainText(reply);
+   await expect(send).toHaveCount(0);await expect(message).toHaveValue('');await expect(message).toBeFocused();
+   await message.press('Enter');await message.press('Enter');
+   await page.mouse.click(point.x+point.width/2,point.y+point.height/2);
+   await page.mouse.click(point.x+point.width/2,point.y+point.height/2);
+   await expect(message).toBeFocused();expect(turnPosts).toBe(1);
+   expect(await page.evaluate(()=>window.qaMicCalls)).toBe(0);
+   const conversations=await (await request.get(`${app.url}/chat/conversations`,{headers:app.headers})).json();
+   expect(conversations.items).toHaveLength(1);
+   const history=await (await request.get(`${app.url}/chat/conversations/${conversations.items[0].id}/turns`,{headers:app.headers})).json();
+   expect(history.items).toHaveLength(1);
+   expect(history.items[0].input).toEqual({kind:'text',text});
+   const harness=await control(request,'/harness/requests',{instanceId:app.instance.instanceId});
+   expect(harness.started).toHaveLength(1);
+   expect(postPaths.filter(x=>x.includes('/audio'))).toEqual([]);
+   await page.screenshot({path:info.outputPath(`${audience}-submitted-send-absent.png`),fullPage:true});
+   await info.attach('send-correction-evidence',{contentType:'application/json',body:JSON.stringify({audience,emptySendCount:0,afterWhitespaceSendCount:0,afterErasingSendCount:0,finalSendCount:0,turnPosts,storedTurns:history.items.length,harnessStarted:harness.started.length,submittedInput:submitted.input,postPaths,microphoneCalls:0,focusAfterRemoval:'Message',repeatedKeyboardPresses:5,repeatedPointerClicks:4})});
+  }finally{release();}
+ });
+}

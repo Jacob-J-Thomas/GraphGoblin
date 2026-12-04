@@ -1,0 +1,30 @@
+# Independent functional QA — #669 / PR #790
+
+**Result: PASS for the four bounded issue criteria; no functional blocker found.** This is functional QA, not the separate code-review or merge decision.
+
+Tested head: `b47df375109105cbdfb563d2dd3f3f2d9d7bce86`; base: `fd3cc0beaf15c623691c986edb5169f689c75545`. Live GitHub evidence was refreshed on 2026-12-03. [Issue #669](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/669) and [PR #790](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/790) define the assessed scope.
+
+## Hosted native evidence
+
+[Run 47147284647, attempt 1](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47147284647) and its [Windows launcher job](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47147284647/job/144398720387) are completed/success. The native TAP result is **57 passed, 0 failed, 0 skipped**. Evidence finalization reports `complete`, `valid`, 602 records and no missing requirements; artifact `windows-launcher-1` was uploaded (ID `15748102194`).
+
+The job ran Windows Server 2025, Node **22.23.5**, and merge commit `f847ee2fe1a40c4d13e591efc4a958a21cbbc86e`. Its GitHub Git-commit record has exactly the stated base/head parents and tree `ad8bd05be4761984ac8f18d36ebf01afd6dfc416`, which matches the head's locally verified tree. Thus the native job tested the requested source tree. The separate hosted Coverage job also passed `windows-launcher-evidence.test.mjs` (46 tests).
+
+| Issue criterion | Actual passing native evidence | Independent behavior check | Outcome |
+| --- | --- | --- | --- |
+| Enrollment timeouts receive `helper-timeout`, with a test | `a descendant holding the helper pipes is collected and the enrollment check refused` passed; the exact source asserts the enrollment timeout sentence, measured allowance/counts and collected descendant | Enrollment, identity and ownership timeout examples all return `helper-timeout`; unknown text stays `unclassified`. Hosted classifier test includes enrollment. | Pass |
+| Printed summary accepts the closed measured refusal | `a failed ownership helper reports its exit code and byte counts, never its output` passed, asserting exit 7 and measured stdout/stderr counts | `publicCommandOutput` retains measured enrollment/ownership refusals and the legacy sentence, suppresses a modified format and arbitrary output, and drops a private second line. The acceptance reporter calls this exported function for stderr. | Pass |
+| Finite oversized response has valid enrollment JSON plus padding; canary goes to stderr | `output pressure: flooded stderr still succeeds and oversized stdout is refused by counts only` passed, including >262144 stdout bytes, exact stderr canary count, no leaked canary, and refusal within 10 seconds | Exact fixture source writes valid enrollment followed only by 300000 spaces; the free-store response remains valid and separate. A 300235-byte representative response parses successfully. The native `FlatStringObject` parser consumes trailing JSON whitespace without another response-size cap. | Pass; guard-removal sensitivity is source-supported, not mutation-tested here |
+| Every native command has an explicit closed evidence mode, with classifier tests | `native case-only target comparison preserves object identity` and `expired window deadline refuses a late spawn` passed; their source executes `--enrollment-checks` and `--handoff-checks`. Installer/reinstall native cases passed and exercise `--enroll-install`. | All 9 launcher and 17 NativeChecks named modes match their dispatch source and validate as typed child records; arguments are absent from those records. Profile proxy and ordinary fallback behavior also pass. Hosted tests cover command mapping and recorder schema survival. | Pass |
+
+## Classifier behavior
+
+Only ordinary, pure exported-function examples ran locally, in an isolated `qa669-hosted` copy under **Node 22.23.4**: **100 assertions passed**. Both copied source files match their exact Git blob IDs. The checks cover six diagnostic examples, eleven public-output examples, all 26 named native modes and typed-record validation, three fallbacks, and valid padded enrollment JSON. No child process, native helper, build, browser or network was invoked by that example script.
+
+The first local schema example omitted the required `child` identifier; correcting that QA fixture produced the passing result above. No product source was edited.
+
+## Limits retained
+
+The earlier local native campaign remains **blocked before execution** after the automated safeguard flag; its grant remains suspended and this QA did not retry or substitute that campaign. Native evidence comes from the repository's existing hosted Windows suite using disposable fixtures, not the owner's installed app, microphone, physical restart or PWA platform qualification. The uploaded typed artifact's individual mode records were not separately downloaded/inspected; the native execution mapping above comes from the job log and exact test source, supplemented by the passing hosted recorder tests. No guard was removed and no new native probes were run. Review, publication, deployment and merge remain outside this QA.
+
+Local audit inputs: `669-publication/terminal-ci.json`, `669-publication/native-windows.log`, `669-publication/final-hosted-coverage.log`; local ordinary-example script/result: `qa669-hosted/classifier-examples.mjs` and `qa669-hosted/classifier-examples-result.json`.

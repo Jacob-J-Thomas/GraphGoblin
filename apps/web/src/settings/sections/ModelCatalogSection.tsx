@@ -31,6 +31,10 @@ import {
   EnableSwitch,
   EFFORTS,
   MutationError,
+  mutationErrorMessage,
+  SettingsFeedbackNotice,
+  useMutationOccurrence,
+  type SettingsFeedback,
   restoreVanishedToggleFocus,
   type CatalogEntry,
   type MutationMessages,
@@ -49,7 +53,9 @@ function ModelForm({ initial, onDone }: { initial?: CatalogEntry; onDone: () => 
   const [displayName, setDisplayName] = useState(initial?.displayName ?? '');
   const [efforts, setEfforts] = useState<Effort[]>(initial?.efforts ?? ['low', 'medium', 'high']);
   const [defaultEffort, setDefaultEffort] = useState<Effort>(initial?.defaultEffort ?? 'low');
+  const saveOccurrence = useMutationOccurrence();
   const save = useMutation({
+    onMutate: saveOccurrence.begin,
     mutationFn: () =>
       modelCatalog.upsert(client, initial?.harness ?? 'codex', model, {
         displayName: displayName || model,
@@ -134,7 +140,11 @@ function ModelForm({ initial, onDone }: { initial?: CatalogEntry; onDone: () => 
         <Button size="sm" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <MutationError error={save.error} messages={CATALOG_MESSAGES} announce />
+        <MutationError
+          error={save.error}
+          occurrence={saveOccurrence.occurrence}
+          messages={CATALOG_MESSAGES}
+        />
       </div>
     </form>
   );
@@ -147,7 +157,7 @@ export function ModelCatalogSection() {
   const query = useModelCatalog();
   const preflightQuery = usePreflight();
   const [editing, setEditing] = useState<string | undefined>();
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<SettingsFeedback>();
   const headingRef = useRef<HTMLSpanElement>(null);
   const hasLocalModels = query.data?.some((entry) => entry.source === 'litellm') ?? false;
   return (
@@ -169,13 +179,7 @@ export function ModelCatalogSection() {
         ) : null
       }
     >
-      <div
-        role="status"
-        aria-atomic="true"
-        className={notice ? 'px-5 py-3 text-sm text-status-bad-fg' : 'sr-only'}
-      >
-        {notice}
-      </div>
+      <SettingsFeedbackNotice feedback={notice} className="mx-5 my-3" />
       {hasLocalModels && editing === 'new' ? (
         <div className="border-b border-default p-5">
           <ModelForm onDone={() => setEditing(undefined)} />
@@ -230,7 +234,7 @@ export function ModelCatalogSection() {
                             messages={CATALOG_MESSAGES}
                             onToggle={async (enabled) => {
                               // A new toggle replaces the previous vanished-model notice.
-                              setNotice('');
+                              setNotice(undefined);
                               const updated = await modelCatalog.setEnabled(
                                 client,
                                 entry.harness,
@@ -247,11 +251,16 @@ export function ModelCatalogSection() {
                               await refreshCatalogState(queryClient);
                             }}
                             onError={async (error, failure) => {
-                              if (!(error instanceof GraphGoblinApiError) || error.status !== 404)
-                                return;
-                              setNotice(
-                                `${entry.displayName}: ${CATALOG_MESSAGES['MODEL_NOT_FOUND']}`,
-                              );
+                              const vanished =
+                                error instanceof GraphGoblinApiError && error.status === 404;
+                              setNotice({
+                                occurrence: failure.occurrence,
+                                kind: 'error',
+                                message: vanished
+                                  ? `${entry.displayName}: ${CATALOG_MESSAGES['MODEL_NOT_FOUND']}`
+                                  : mutationErrorMessage(error, CATALOG_MESSAGES),
+                              });
+                              if (!vanished) return;
                               const refresh = refreshCatalogState(queryClient);
                               restoreVanishedToggleFocus(
                                 failure,

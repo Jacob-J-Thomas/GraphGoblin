@@ -145,7 +145,7 @@ for (const finalChoice of ['repeat', 'done'] as const) {
     );
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
     await control(request, '/harness/script', {
       instanceId,
       turns: Array.from({ length: 3 }, () => ({ finalText: 'synthetic work' })),
@@ -263,7 +263,7 @@ for (const shape of ['suppressed', 'quiet'] as const) {
     await expect(page.getByText('Ready to publish')).toBeVisible();
     await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
 
     const started = await request.post(url + '/loops/' + loop.id + '/runs', {
       data: { input: {} },

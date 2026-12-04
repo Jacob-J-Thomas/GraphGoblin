@@ -1,0 +1,32 @@
+# Independent QA for #794
+
+Local result: **PASS**. Hosted Linux qualification remains **pending**.
+
+Source: `5acad32e941166dd2f4aa89d1ccf189107ddd444`. Baseline: `0385290690c855a1c26c829cef37f6e7cb5bb841`. Scope: the committed Coverage Chromium step and its testing documentation, checked against the live issue requirements.
+
+## Executed behavior
+
+The exact committed Bash step ran under installed Node v22.23.4 and GNU bash, version 5.2.37(1)-release (x86_64-pc-msys) with an isolated temporary fixture and a newly constructed environment. The unmodified production `tooling/perf/common.mjs` resolved the web Playwright package. Deliberately conflicting root and API packages make an incorrect lookup fail. No provider credentials, live browser, network, real package installation, owner store, or product-checkout mutation was used.
+
+| Case | Actual exit | Result |
+| --- | --- | --- |
+| success | 0 | Pass |
+| install-failure | 47 | Pass |
+| missing-dependency | 1 | Pass |
+| missing-executable | 1 | Pass |
+| missing-library | 1 | Pass |
+| close-failure | 1 | Pass |
+
+Success records installation, web-package loading, `launch({ headless: true })`, and completed close before the success message. Every failure omits the success message; failed installation prevents Node execution, failed launch prevents close, and rejected close fails the step. Exact traces, sanitized diagnostics, source hashes and environment key names are retained in [checks.json](checks.json).
+
+## Preserved contracts
+
+Replacing only the new Chromium step with its baseline version restores the complete original workflow byte for byte after newline normalization. Thus all other jobs, the 30-minute Coverage budget, 25-minute coverage cap, mandatory serial test command, coverage upload and Gates behavior remain unchanged. The browser measurement implementation and dependency helper also match baseline bytes. The new step has no skip condition, error suppression, alternate browser/channel, or fallback executable.
+
+## Required hosted proof
+
+These are deterministic package and executable stubs, not real browser qualification. Current-head hosted Linux CI must still prove the locked Chromium download, real headless startup and shutdown, available shared libraries, mandatory tooling browser measurements, coverage thresholds, job timing and artifact retention. A modeled launch rejection establishes error propagation only.
+
+## Reproduction
+
+Run the standard-library [harness.py](harness.py) with `--repo`, `--git`, `--node`, `--bash`, `--out`, `--source` and `--base`. Supply an existing supported Node 22 and Bash; all dependency behavior is supplied inside temporary fixtures. [source-step.sh](source-step.sh) preserves the extracted committed commands. No source edits, staging, commits, publication, or installation are performed by this QA harness.

@@ -21,6 +21,14 @@ async function describeLoop(page: Page, text: string): Promise<void> {
   await page.getByLabel('Description').fill(text);
 }
 
+/** The visible conflict decision, by its title; its words also reach the live channel (#626). */
+const conflictNotice = (page: Page) =>
+  page.getByRole('group', { name: 'The draft changed on the server' });
+
+/** A visible notice holding `text`, not the live channel's copy of its words (#626). */
+const shownNotice = (page: Page, text: string) =>
+  page.locator('[data-notice]').filter({ hasText: text });
+
 test('two tabs editing one draft: the stale tab is asked to reload or overwrite', async ({
   context,
   request,
@@ -47,13 +55,13 @@ test('two tabs editing one draft: the stale tab is asked to reload or overwrite'
 
   // Tab B, still on the copy it loaded, is refused and asked; nothing is overwritten.
   await describeLoop(b, 'from tab B');
-  await expect(b.getByText('The draft changed on the server')).toBeVisible();
+  await expect(conflictNotice(b)).toBeVisible();
   await expect(b.getByTestId('save-state')).toHaveText('Draft changed elsewhere');
   expect(await serverDescription(request, loopId)).toBe('from tab A');
 
   // Reload: tab B shows tab A's draft.
   await b.getByRole('button', { name: 'Reload server draft' }).click();
-  await expect(b.getByText('The draft changed on the server')).toBeHidden();
+  await expect(conflictNotice(b)).toBeHidden();
   await showLoopPanel(b);
   await expect(b.getByLabel('Description')).toHaveValue('from tab A');
 
@@ -63,7 +71,7 @@ test('two tabs editing one draft: the stale tab is asked to reload or overwrite'
     .poll(() => serverDescription(request, loopId), { timeout: 30_000 })
     .toBe('tab A again');
   await describeLoop(b, 'tab B wins');
-  await expect(b.getByText('The draft changed on the server')).toBeVisible();
+  await expect(conflictNotice(b)).toBeVisible();
   await b.getByRole('button', { name: 'Overwrite with this copy' }).click();
   await expect
     .poll(() => serverDescription(request, loopId), { timeout: 30_000 })
@@ -72,7 +80,7 @@ test('two tabs editing one draft: the stale tab is asked to reload or overwrite'
 
   // Tab A is now the stale one.
   await describeLoop(a, 'tab A late');
-  await expect(a.getByText('The draft changed on the server')).toBeVisible();
+  await expect(conflictNotice(a)).toBeVisible();
   expect(await serverDescription(request, loopId)).toBe('tab B wins');
 });
 
@@ -128,14 +136,17 @@ test('a restored-draft notice stays dismissed through edits and returns after a 
   await expect(page.getByRole('heading', { name: 'server copy' })).toBeVisible();
   await page.getByRole('button', { name: "Use this device's copy instead" }).click();
   await expect(page.getByRole('heading', { name: 'older local copy' })).toBeVisible();
-  const restoredNotice = page.getByText('Restored unsaved changes from this device.');
+  const restoredNotice = shownNotice(page, 'Restored unsaved changes from this device.');
   await expect(restoredNotice).toBeVisible();
   await expect(page.getByTestId('save-state')).toHaveText('Offline: saved on this device');
 
   const dismissButtons = page.getByRole('button', { name: 'Dismiss notice' });
-  await dismissButtons.nth(0).click();
+  await restoredNotice.getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(restoredNotice).toBeHidden();
-  await expect(page.getByText('Notice dismissed')).toBeAttached();
+  // Closing only withdraws the report's words from the live channel (#626).
+  await expect(
+    page.locator('[data-notice-channel]').getByText('Restored unsaved changes from this device.'),
+  ).toHaveCount(0);
   await expect(dismissButtons).toHaveCount(1);
   await expect(dismissButtons).toBeFocused();
   await dismissButtons.click();
@@ -152,7 +163,7 @@ test('a restored-draft notice stays dismissed through edits and returns after a 
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'older local copy' })).toBeVisible();
-  await expect(page.getByText('Restored unsaved changes from this device.')).toBeVisible();
+  await expect(restoredNotice).toBeVisible();
 });
 
 test('an older version’s open connection blocks device drafts: the editor says so until it closes (review F2)', async ({
@@ -185,15 +196,17 @@ test('an older version’s open connection blocks device drafts: the editor says
   const page = await context.newPage();
   await page.goto(`/app/loops/${loopId}/edit`);
   await expect(page.getByRole('heading', { name: 'qa blocked storage' })).toBeVisible();
-  await expect(page.getByText('Changes are not kept on this device')).toBeVisible();
-  await expect(page.getByText(/Close other GraphGoblin tabs and windows\./)).toBeVisible();
+  const blocked = page.getByRole('group', { name: 'Changes are not kept on this device' });
+  await expect(blocked).toBeVisible();
+  await expect(blocked.getByText(/Close other GraphGoblin tabs and windows\./)).toBeVisible();
 
   // A schema-invalid edit (a subloop without its loop) cannot go to the server, and the device
   // refuses it: the editor says it is in this window only.
   await page.getByRole('button', { name: 'Add Subloop node' }).click();
   await expect(page.getByTestId('save-state')).toHaveText('Kept in this window only');
   await expect(
-    page.getByText(
+    shownNotice(
+      page,
       'Fix the schema errors to save to the server. Changes are kept in this window only.',
     ),
   ).toBeVisible();
@@ -201,9 +214,9 @@ test('an older version’s open connection blocks device drafts: the editor says
   // Closing the old tab releases its real connection without evaluating in an inactive renderer.
   // Wait for that public browser operation, then observe the completed upgrade in the editor.
   await older.close();
-  await expect(page.getByText('Changes are not kept on this device')).toBeHidden();
+  await expect(blocked).toBeHidden();
   await expect(page.getByTestId('save-state')).toHaveText('Saved on this device only');
   await page.reload();
-  await expect(page.getByText('Restored unsaved changes from this device.')).toBeVisible();
+  await expect(shownNotice(page, 'Restored unsaved changes from this device.')).toBeVisible();
   await expect(page.locator('.react-flow__node[data-id="subloop"]')).toBeVisible();
 });

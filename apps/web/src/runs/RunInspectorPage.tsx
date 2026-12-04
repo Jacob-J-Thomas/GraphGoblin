@@ -19,7 +19,14 @@ import { Link, useParams } from 'react-router';
 import { keys, useLoopVersion, useRun, useRunThread } from '../api/queries.js';
 import { Page } from '../components/layout/index.js';
 import { OfflineState, QueryState, RunStatusBadge } from '../components/status.js';
-import { Alert, Badge, BoundedValue, Card } from '../components/ui/index.js';
+import {
+  Badge,
+  BoundedValue,
+  Card,
+  createNoticeOccurrence,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { ProgressDrawer } from './inspector/ProgressDrawer.js';
 import { EvaluationDetails } from './inspector/EvaluationDetails.js';
 import { RunControls, type WriteGate } from './inspector/RunControls.js';
@@ -50,6 +57,63 @@ import { describeEvent, exitReturnSummary, lastGateSummary, nodeName } from './p
 const META_LINK = 'touch-target font-medium text-link underline-offset-[3px] hover:underline';
 
 type Observation = Awaited<ReturnType<typeof runs.observation>>;
+
+/**
+ * A page-owned failure episode, independent of its optional presentation. Withholding a run
+ * section, a pending read or another failed poll does not recover it. Only the caller's actual
+ * recovery (or another visit/selection) retires it. A recorded failure's sequence can identify a
+ * later failure even when no intervening running record was shown. The initial record cursor
+ * bounds the episode while its first observation is pending: learning an already-covered failure
+ * only identifies it, but a later failure is new. Error objects and words are never identity.
+ * An idle handle starts no work; keeping one ready makes every presentation's owner definite.
+ */
+function useInspectorNotice(
+  owner: object,
+  active: boolean,
+  recovered: boolean,
+  eventSeq?: number,
+  recordSeq?: number,
+): NoticeOccurrence {
+  const [episode, setEpisode] = useState<{
+    owner: object;
+    active: boolean;
+    occurrence: NoticeOccurrence;
+    eventSeq: number | undefined;
+    recordSeq: number | undefined;
+  }>(() => ({
+    owner,
+    active: false,
+    occurrence: createNoticeOccurrence(),
+    eventSeq: undefined,
+    recordSeq: undefined,
+  }));
+  let next = episode;
+  if (episode.owner !== owner || (recovered && episode.active)) {
+    next = {
+      owner,
+      active: false,
+      occurrence: createNoticeOccurrence(),
+      eventSeq: undefined,
+      recordSeq: undefined,
+    };
+  }
+  if (active) {
+    const previousSeq = Math.max(next.eventSeq ?? 0, next.recordSeq ?? 0);
+    if (!next.active || (eventSeq !== undefined && eventSeq > previousSeq)) {
+      next = {
+        owner,
+        active: true,
+        occurrence: next.active ? createNoticeOccurrence() : next.occurrence,
+        eventSeq,
+        recordSeq,
+      };
+    } else if (eventSeq !== undefined && next.eventSeq === undefined) {
+      next = { ...next, eventSeq };
+    }
+  }
+  if (next !== episode) setEpisode(next);
+  return next.occurrence;
+}
 
 /**
  * Whether an observation may later be kept on screen through an outage (#416): every field the
@@ -301,8 +365,8 @@ export function RunInspectorPage() {
   // reconnect, A→B→A or another API key (#562). The credential is checked live as well: a store
   // change reaches `open` before React commits the replacement gate, and every write compares it
   // again where the key to send is read.
-  const latestGate = useRef<WriteGate | undefined>(undefined);
-  const shownVisit = useRef<object | undefined>(undefined);
+  const latestGateRef = useRef<WriteGate | undefined>(undefined);
+  const shownVisitRef = useRef<object | undefined>(undefined);
   const visit = useMemo(() => ({ runId }), [runId]);
   const generation = useApiKeyStore((state) => state.generation);
   const rejected = useApiKeyStore((state) => state.rejected);
@@ -312,11 +376,11 @@ export function RunInspectorPage() {
     const self: WriteGate = {
       blocked,
       credential,
-      shown: () => shownVisit.current === visit,
+      shown: () => shownVisitRef.current === visit,
       open: () => {
         if (
           blocked !== undefined ||
-          latestGate.current !== self ||
+          latestGateRef.current !== self ||
           !isCurrentCredential(credential) ||
           !onlineManager.isOnline()
         )
@@ -339,7 +403,7 @@ export function RunInspectorPage() {
   // one can open: once a loss has been shown, a receipt replaced later (a removed query, another
   // credential generation) that starts again without that loss cannot reopen an earlier choice.
   // The receipt checks still cover the time before the loss is committed.
-  const latestSessionGate = useRef<WriteGate | undefined>(undefined);
+  const latestSessionGateRef = useRef<WriteGate | undefined>(undefined);
   const sessionGate = useMemo<WriteGate>(() => {
     const key = keys.observation(runId);
     const since = observationBoundary;
@@ -350,7 +414,7 @@ export function RunInspectorPage() {
       credential: gate.credential,
       shown: gate.shown,
       open: () => {
-        if (evidenceBlocked !== undefined || latestSessionGate.current !== self || !gate.open())
+        if (evidenceBlocked !== undefined || latestSessionGateRef.current !== self || !gate.open())
           return false;
         const read = getInspectorRead(header.registry, key);
         if (read.loss > since) return false;
@@ -360,17 +424,17 @@ export function RunInspectorPage() {
     return self;
   }, [gate, header.registry, observationBoundary, observationFresh, runId]);
   useLayoutEffect(() => {
-    latestGate.current = gate;
-    shownVisit.current = visit;
+    latestGateRef.current = gate;
+    shownVisitRef.current = visit;
     return () => {
-      latestGate.current = undefined;
-      shownVisit.current = undefined;
+      latestGateRef.current = undefined;
+      shownVisitRef.current = undefined;
     };
   }, [gate, visit]);
   useLayoutEffect(() => {
-    latestSessionGate.current = sessionGate;
+    latestSessionGateRef.current = sessionGate;
     return () => {
-      latestSessionGate.current = undefined;
+      latestSessionGateRef.current = undefined;
     };
   }, [sessionGate]);
   // The choice belongs to this visit, not to the run section that presents it: while the section
@@ -392,7 +456,7 @@ export function RunInspectorPage() {
   // At most one otherwise-unserved read per outage boundary: the shared probe already rereads a
   // failed query, a read in flight is joined, and one started before the loss settles first (it
   // cannot qualify). The observation is read again only where Start fresh session needs it.
-  const reread = useRef('');
+  const rereadRef = useRef('');
   const needsEvidence =
     run?.status === 'failed' && run.failure?.code === 'HARNESS_SESSION_MISSING' && fresh;
   useEffect(() => {
@@ -407,8 +471,8 @@ export function RunInspectorPage() {
       : evidenceDue
         ? { key: keys.observation(runId), ticket: `${runId}:observation:${observationBoundary}` }
         : undefined;
-    if (!target || reread.current === target.ticket) return;
-    reread.current = target.ticket;
+    if (!target || rereadRef.current === target.ticket) return;
+    rereadRef.current = target.ticket;
     void queryClient.refetchQueries(
       { queryKey: target.key, exact: true, type: 'active' },
       { cancelRefetch: false },
@@ -491,6 +555,46 @@ export function RunInspectorPage() {
     : undefined;
   const returnSummary = outage ? undefined : exitReturns;
 
+  // Presentation lifetimes live above the conditional run section. None of these hooks changes
+  // a read, its receipt or a write gate. A reconnect attempt is still the same outage.
+  const outageNotice = useInspectorNotice(visit, outage, presented && !outage);
+  const failureEvent = observed?.lifecycle;
+  const failureNotice = useInspectorNotice(
+    visit,
+    presented && run.status === 'failed' && run.failure !== undefined,
+    presented && !outage && run.status !== 'failed',
+    failureEvent?.type === 'run.failed' &&
+      failureEvent.runId === runId &&
+      run !== undefined &&
+      failureEvent.seq <= run.lastEventSeq
+      ? failureEvent.seq
+      : undefined,
+    run?.lastEventSeq,
+  );
+  const evidenceNotice = useInspectorNotice(
+    visit,
+    observation.isError,
+    observation.isSuccess && observation.fetchStatus === 'idle',
+  );
+  // Following the current thread keeps its own episode while a historical selection is shown.
+  // A changed selection is a new read context, even if it later fails with identical words.
+  const selectionOwner = useMemo(() => ({ visit, selectedSeq }), [visit, selectedSeq]);
+  const currentThreadNotice = useInspectorNotice(
+    visit,
+    threadQuery.isError,
+    threadQuery.isSuccess && threadQuery.fetchStatus === 'idle',
+  );
+  const selectedThreadNotice = useInspectorNotice(
+    selectionOwner,
+    selectedThread.isError,
+    selectedThread.isSuccess && selectedThread.fetchStatus === 'idle',
+  );
+  const comparisonNotice = useInspectorNotice(
+    selectionOwner,
+    beforeThread.isError,
+    beforeThread.isSuccess && beforeThread.fetchStatus === 'idle',
+  );
+
   return (
     // One column that shrinks with the viewport: one long unbreakable value cannot widen every
     // section of the page (#563).
@@ -550,29 +654,59 @@ export function RunInspectorPage() {
             </div>
           </header>
           {outage ? (
-            <Alert tone="warn" title="Last observed, may be out of date">
-              {blocked} The run below is the last one this browser read. Changes to it stay
-              unavailable until it is read again.
-            </Alert>
+            <>
+              <Notice kind="warning" occurrence={outageNotice} title="Run connection lost">
+                The run below is the last one this browser read. Changes to it stay unavailable
+                until it is read again.
+              </Notice>
+              {/* Availability is durable context, including after the optional warning closes. */}
+              <p className="text-sm text-muted">
+                <strong>Last observed, may be out of date</strong>. {blocked} Changes to this run
+                stay unavailable until it is read again.
+              </p>
+            </>
           ) : null}
           {run.status === 'failed' && run.failure ? (
-            <Alert title={`Failed: ${run.failure.code}`}>
-              {run.failure.code === 'SCRIPT_OUTCOME_UNCERTAIN' ? (
-                <p>
-                  The previous script attempt may already have produced its effect. Resume runs the
-                  script again and may repeat that effect.
-                </p>
-              ) : run.failure.code === 'SCRIPT_START_FAILED' ? (
-                <p>The script process did not start. Resume tries to start it again.</p>
-              ) : (
-                run.failure.message
-              )}
-              {run.recovery.resume.allowed ? ' (resumable)' : ''}
-              <FailedChildLink details={run.failure.details} />
-            </Alert>
+            <>
+              <Notice kind="error" occurrence={failureNotice} title="Run failed">
+                {run.failure.code}: {run.failure.message}
+              </Notice>
+              {/* The recorded outcome, its meaning and recovery links are never dismissible. */}
+              <Card title={`Failed: ${run.failure.code}`} bodyClassName="min-w-0 wrap-anywhere">
+                {run.failure.code === 'SCRIPT_OUTCOME_UNCERTAIN' ? (
+                  <>
+                    <p>{run.failure.message}</p>
+                    <p>
+                      The previous script attempt may already have produced its effect. Resume runs
+                      the script again and may repeat that effect.
+                    </p>
+                  </>
+                ) : run.failure.code === 'SCRIPT_START_FAILED' ? (
+                  <>
+                    <p>{run.failure.message}</p>
+                    <p>The script process did not start. Resume tries to start it again.</p>
+                  </>
+                ) : (
+                  run.failure.message
+                )}
+                {run.recovery.resume.allowed ? ' (resumable)' : ''}
+                <FailedChildLink details={run.failure.details} />
+              </Card>
+            </>
           ) : null}
           {observation.error ? (
-            <Alert>Run evidence could not be read: {observation.error.message}</Alert>
+            <>
+              <Notice
+                kind="error"
+                occurrence={evidenceNotice}
+                aria-label="Run evidence could not be read"
+              >
+                Run evidence could not be read: {observation.error.message}
+              </Notice>
+              <p className="text-sm text-muted">
+                Run evidence is unavailable. Any evidence still shown is from an earlier read.
+              </p>
+            </>
           ) : null}
           <SessionRecoveryControls run={run} events={recovery} recovery={sessionRecovery} />
           {latestExit ? (
@@ -690,7 +824,21 @@ export function RunInspectorPage() {
           />
           {threadError &&
           !(threadError instanceof GraphGoblinApiError && threadError.status === 404) ? (
-            <Alert>Thread read failed: {threadError.message}</Alert>
+            <Notice
+              kind="error"
+              occurrence={currentThreadShown ? currentThreadNotice : selectedThreadNotice}
+              aria-label="Thread read failed"
+            >
+              Thread read failed: {threadError.message}
+            </Notice>
+          ) : null}
+          {threadError ? (
+            <p className="text-sm text-muted">
+              {currentThreadShown
+                ? 'The current thread could not be read.'
+                : `The thread at event ${selectedSeq} could not be read.`}{' '}
+              {shownThread ? 'The displayed thread keeps its own last-read label.' : null}
+            </p>
           ) : null}
           {selectedSeq !== undefined && (selectedThread.isFetching || shownSeq !== selectedSeq) ? (
             <p className="text-sm text-muted" aria-live="polite">
@@ -698,7 +846,19 @@ export function RunInspectorPage() {
             </p>
           ) : null}
           {beforeThread.error ? (
-            <Alert>Patch comparison could not be read: {beforeThread.error.message}</Alert>
+            <>
+              <Notice
+                kind="error"
+                occurrence={comparisonNotice}
+                aria-label="Patch comparison could not be read"
+              >
+                Patch comparison could not be read: {beforeThread.error.message}
+              </Notice>
+              <p className="text-sm text-muted">
+                The preceding thread for event {selectedSeq} could not be read. Any comparison still
+                shown uses the last successful read.
+              </p>
+            </>
           ) : null}
           {shownThread ? (
             <ThreadViewer

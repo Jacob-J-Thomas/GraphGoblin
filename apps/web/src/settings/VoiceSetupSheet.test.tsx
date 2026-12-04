@@ -5,11 +5,13 @@ import {
   type VoiceSetup,
 } from '@graphgoblin/contracts';
 import { fakeUlid, minimalLoop } from '@graphgoblin/contracts/testing';
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi, problem, TS } from '../__fixtures__/fake-api.js';
 import { renderWith } from '../__fixtures__/render.js';
+import { NoticeAnnouncer, REPORT_NOTICE_MS } from '../components/ui/index.js';
+import { voiceSetupKey } from './voice-client.js';
 import { VoiceSetupSheet } from './VoiceSetupSheet.js';
 import { VoiceSection } from './sections/VoiceSection.js';
 
@@ -221,11 +223,13 @@ describe('owner voice setup', () => {
     await user.click(screen.getByRole('button', { name: 'Preview selected changes' }));
     await waitFor(() =>
       expect(
-        screen.queryByRole('alert')?.textContent ??
+        screen.queryByRole('group', { name: /Voice (setup|loop) problem/ })?.textContent ??
           api.callsTo('POST', '/chat/voice/preview').length,
       ).toBe(1),
     );
-    expect(screen.queryByRole('alert')?.textContent).toBeUndefined();
+    expect(
+      screen.queryByRole('group', { name: /Voice (setup|loop) problem/ })?.textContent,
+    ).toBeUndefined();
     await screen.findByText('Preview 1 loop draft');
     expect(api.callsTo('POST', '/chat/voice/stage')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Stage selected drafts' }));
@@ -353,9 +357,9 @@ describe('owner voice setup', () => {
     await screen.findByRole('radio', { name: /On this gateway/ });
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Save and test' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The local voice engine is unavailable.',
-    );
+    expect(
+      await screen.findByRole('group', { name: /Voice (setup|loop) problem/ }),
+    ).toHaveTextContent('The local voice engine is unavailable.');
     expect(screen.queryByText(/private\/owner/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Check setup again' }));
     await waitFor(() => expect(api.callsTo('GET', '/chat/voice/config').length).toBeGreaterThan(1));
@@ -370,7 +374,9 @@ describe('owner voice setup', () => {
     const review = await screen.findByRole('button', { name: 'Review voice step in editor' });
     await user.click(review);
     await waitFor(() => expect(api.callsTo('POST', '/chat/voice/preview')).toHaveLength(1));
-    expect(screen.queryByRole('alert')?.textContent).toBeUndefined();
+    expect(
+      screen.queryByRole('group', { name: /Voice (setup|loop) problem/ })?.textContent,
+    ).toBeUndefined();
     await waitFor(() =>
       expect(screen.getByTestId('location')).toHaveTextContent(`/loops/${customized}/edit`),
     );
@@ -422,7 +428,9 @@ describe('owner voice setup', () => {
     await screen.findByText('Preview 1 loop draft');
     api.override('POST /chat/voice/stage', () => problem(409, 'VOICE_DRAFT_STALE'));
     await user.click(screen.getByRole('button', { name: 'Stage selected drafts' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('changed. Check again');
+    expect(
+      await screen.findByRole('group', { name: /Voice (setup|loop) problem/ }),
+    ).toHaveTextContent('changed. Check again');
     await user.click(screen.getByRole('button', { name: 'Check loops again' }));
     expect(api.callsTo('POST', '/chat/voice/stage')).toHaveLength(1);
     expect(api.calls.filter((call) => call.path.endsWith('/publish'))).toHaveLength(0);
@@ -532,7 +540,9 @@ describe('owner voice setup', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Gateway chat' }));
     api.override('POST /chat/voice/preview', () => problem(409, 'VOICE_PREVIEW_INVALID'));
     await user.click(screen.getByRole('button', { name: 'Preview selected changes' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('cannot safely edit this loop');
+    expect(
+      await screen.findByRole('group', { name: /Voice (setup|loop) problem/ }),
+    ).toHaveTextContent('cannot safely edit this loop');
     const editor = screen.getByRole('link', { name: 'Review Gateway chat in the editor' });
     expect(editor).toHaveAttribute('href', `/loops/${gateway}/edit`);
     await user.click(editor);
@@ -551,10 +561,10 @@ describe('owner voice setup', () => {
       problem(409, 'VOICE_PRESET_PROMPT_UNSUPPORTED', 'private runtime detail'),
     );
     await user.click(await screen.findByRole('button', { name: 'Review voice step in editor' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'raw input can miss voice transcripts',
-    );
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(
+      await screen.findByRole('group', { name: /Voice (setup|loop) problem/ }),
+    ).toHaveTextContent('raw input can miss voice transcripts');
+    expect(screen.getByRole('group', { name: /Voice (setup|loop) problem/ })).toHaveTextContent(
       'make it read normalized text before adding voice',
     );
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
@@ -683,4 +693,514 @@ describe('owner voice setup', () => {
       expect(screen.queryByText(/Transcription route:/)).not.toBeInTheDocument();
     },
   );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Controlled modal membership only; this is not native browser or assistive-technology proof. */
+function modelModalMembership() {
+  const matches = Element.prototype.matches;
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+    this: Element,
+    selector: string,
+  ) {
+    if (selector === ':modal')
+      return (
+        this instanceof HTMLDialogElement && this.open && this.getAttribute('aria-modal') === 'true'
+      );
+    return matches.call(this, selector);
+  });
+}
+
+function writes(api: FakeApi) {
+  return api.calls.filter((call) => call.method !== 'GET');
+}
+
+async function continueToTest(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole('button', { name: 'Continue' });
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+}
+
+describe('voice notice ownership and durable results', () => {
+  it('closes a failed attempt without any request or reset, keeps safe keyboard focus, and admits new identical feedback', async () => {
+    const { api, user, queryClient } = setup();
+    api.override('PUT /chat/voice/config', () =>
+      problem(503, 'VOICE_LOCAL_UNAVAILABLE', '/private/owner/path stderr and provider-key'),
+    );
+    await continueToTest(user);
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    const failure = await screen.findByRole('group', { name: 'Voice setup problem' });
+    expect(failure).toHaveTextContent('The local voice engine is unavailable.');
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: voiceSetupKey })).toBe(0));
+    const calls = [...api.calls];
+    const saved = sessionStorage.getItem('graphgoblin.voice-operation.v1');
+    const close = within(failure).getByRole('button', { name: 'Dismiss notice' });
+    expect(close).toHaveClass('col-start-3');
+    act(() => close.focus());
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('group', { name: 'Voice setup problem' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check setup again' })).toHaveFocus();
+    expect(api.calls).toEqual(calls);
+    expect(sessionStorage.getItem('graphgoblin.voice-operation.v1')).toBe(saved);
+    expect(screen.queryByText(/dismissed|private\/owner|stderr|provider-key/i)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    expect(await screen.findByRole('group', { name: 'Voice setup problem' })).toHaveTextContent(
+      'The local voice engine is unavailable.',
+    );
+    expect(api.callsTo('PUT', '/chat/voice/config')).toHaveLength(2);
+    expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(0);
+    expect(api.callsTo('POST', '/chat/voice/install')).toHaveLength(0);
+    expect(api.calls.filter((call) => call.path.endsWith('/publish'))).toHaveLength(0);
+  });
+
+  it.each(['VOICE_OPERATION_INTERRUPTED', 'VOICE_CLOUD_OUTCOME_UNCERTAIN'])(
+    'retains provider-account guidance and same-operation dismissal for %s through reads and steps',
+    async (code) => {
+      const { api, user, operations, queryClient } = setup({
+        secrets: [{ name: 'voice.openai.test', compatible: true }],
+      });
+      let operationId = '';
+      api.override('POST /chat/voice/probe', (call) => {
+        operationId = (call.body as { operationId: string }).operationId;
+        const operation: VoiceOperation = { operationId, kind: 'probe', state: 'failed', code };
+        operations.set(operationId, operation);
+        return Response.json(operation, { status: 202 });
+      });
+      await screen.findByRole('radio', { name: /Cloud provider/ });
+      await user.click(screen.getByRole('radio', { name: /Cloud provider/ }));
+      await continueToTest(user);
+      await user.click(screen.getByRole('checkbox', { name: /Use an OpenAI key/ }));
+      await user.click(screen.getByRole('checkbox', { name: /Upload the included/ }));
+      await user.click(screen.getByRole('button', { name: 'Save and test' }));
+      const failure = await screen.findByRole('group', { name: 'Voice setup problem' });
+      const requests = [...api.calls];
+      const saved = sessionStorage.getItem('graphgoblin.voice-operation.v1');
+      await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+      expect(api.calls).toEqual(requests);
+      expect(sessionStorage.getItem('graphgoblin.voice-operation.v1')).toBe(saved);
+      expect(
+        screen.getByText(/The outcome is uncertain. Review your provider account and billing/),
+      ).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Check setup again' })).toBeEnabled();
+      expect(screen.getByRole('checkbox', { name: /Upload the included/ })).toBeChecked();
+      expect(api.callsTo('POST', '/chat/voice/probe')[0]?.body).toEqual({
+        operationId,
+        route: 'cloud',
+        expectedConfigRevision: 1,
+        cloudUploadAcknowledged: true,
+      });
+      await user.click(screen.getByRole('button', { name: 'Choose another route' }));
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: ['voice-operation', 'probe', operationId] });
+        await queryClient.refetchQueries({ queryKey: voiceSetupKey });
+      });
+      expect(screen.queryByRole('group', { name: 'Voice setup problem' })).toBeNull();
+      expect(api.callsTo('GET', `/chat/voice/probes/${operationId}`).length).toBeGreaterThan(1);
+      expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(1);
+      expect(api.callsTo('PUT', '/chat/voice/config')).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: 'Review loops' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Save and test' }));
+      expect(await screen.findByRole('group', { name: 'Voice setup problem' })).toBeVisible();
+      expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(2);
+      const ids = api
+        .callsTo('POST', '/chat/voice/probe')
+        .map((call) => (call.body as { operationId: string }).operationId);
+      expect(new Set(ids).size).toBe(2);
+    },
+  );
+
+  it('keeps a retired operation uncertain and recoverable after closing its read failure', async () => {
+    const { api, user } = setup();
+    let operationId = '';
+    api.override('POST /chat/voice/probe', (call) => {
+      operationId = (call.body as { operationId: string }).operationId;
+      throw new Error('lost acknowledgement');
+    });
+    api.override('GET /chat/voice/probes/:id', () => problem(410, 'VOICE_OPERATION_RETIRED'));
+    await continueToTest(user);
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    await screen.findByRole('button', { name: 'Check what happened' });
+    const failure = screen.getByRole('group', { name: 'Voice setup problem' });
+    const stored = sessionStorage.getItem('graphgoblin.voice-operation.v1');
+    expect(stored).toContain(operationId);
+    const before = [...api.calls];
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    expect(
+      screen.getByText(
+        /Detailed results are no longer available. Check Voice settings and your provider account and billing/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Save and test' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Start a new check' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Check what happened' }));
+    await waitFor(() =>
+      expect(api.callsTo('GET', `/chat/voice/probes/${operationId}`)).toHaveLength(2),
+    );
+    expect(screen.queryByRole('group', { name: 'Voice setup problem' })).toBeNull();
+    expect(sessionStorage.getItem('graphgoblin.voice-operation.v1')).toBe(stored);
+    expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(1);
+  });
+
+  it('preserves the explicit not-found reset and never uses dismissal to clear the stored operation', async () => {
+    const { api, user } = setup();
+    api.override('POST /chat/voice/probe', () => {
+      throw new Error('lost acknowledgement');
+    });
+    await continueToTest(user);
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    const reset = await screen.findByRole('button', { name: 'Start a new check' });
+    const stored = sessionStorage.getItem('graphgoblin.voice-operation.v1');
+    expect(stored).not.toBeNull();
+    await user.click(
+      within(screen.getByRole('group', { name: 'Voice setup problem' })).getByRole('button', {
+        name: 'Dismiss notice',
+      }),
+    );
+    expect(sessionStorage.getItem('graphgoblin.voice-operation.v1')).toBe(stored);
+    expect(screen.getByRole('button', { name: 'Save and test' })).toBeDisabled();
+    const before = [...api.calls];
+    await user.click(reset);
+    expect(sessionStorage.getItem('graphgoblin.voice-operation.v1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save and test' })).toBeEnabled();
+    expect(api.calls).toEqual(before);
+    expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(1);
+  });
+
+  it('keeps installation recovery available and the same dismissed failure across step and read changes', async () => {
+    const { api, user, queryClient } = setup({
+      local: {
+        available: false,
+        installSupported: true,
+        downloadBytes: 75_000_000,
+        message: 'Install model',
+      },
+      install: { state: 'failed', phase: 'download', downloadedBytes: 10 },
+    });
+    await continueToTest(user);
+    const failure = screen.getByRole('group', { name: 'Local installation problem' });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    act(() => {
+      vi.advanceTimersByTime(REPORT_NOTICE_MS * 2);
+    });
+    expect(failure).toBeVisible();
+    fireEvent.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    vi.useRealTimers();
+    expect(
+      screen.getByText('Try Install local voice again or choose Cloud provider.'),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Install local voice' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Choose another route' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: voiceSetupKey });
+    });
+    expect(screen.queryByRole('group', { name: 'Local installation problem' })).toBeNull();
+    expect(writes(api)).toHaveLength(0);
+    expect(
+      screen.getByText('Try Install local voice again or choose Cloud provider.'),
+    ).toBeVisible();
+  });
+
+  it('expires only the shared report clock, retaining sample data and explicit loop review', async () => {
+    const { api, user, unmount } = setup();
+    await continueToTest(user);
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    const report = await screen.findByRole('group', { name: 'Voice operation result' });
+    // Pause the real report clock before replacing timers. Resuming it below schedules only
+    // the remaining notice lifetime on the fake clock; userEvent and query delivery stay real.
+    fireEvent.mouseEnter(report);
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const before = [...api.calls];
+    act(() => {
+      vi.advanceTimersByTime(REPORT_NOTICE_MS * 2);
+    });
+    expect(report).toBeVisible();
+    fireEvent.mouseLeave(report);
+    const close = within(report).getByRole('button', { name: 'Dismiss notice' });
+    act(() => close.focus());
+    act(() => {
+      vi.advanceTimersByTime(REPORT_NOTICE_MS * 2);
+    });
+    expect(report).toBeVisible();
+    act(() => screen.getByRole('button', { name: 'Review loops' }).focus());
+    const heading = screen.getByRole('heading', { name: 'Set up voice' });
+    fireEvent.pointerDown(heading, { button: 0 });
+    fireEvent.mouseDown(heading, { button: 0 });
+    act(() => {
+      vi.advanceTimersByTime(REPORT_NOTICE_MS);
+    });
+    expect(report).toBeVisible();
+    fireEvent.pointerUp(heading, { button: 0 });
+    fireEvent.mouseUp(heading, { button: 0 });
+    fireEvent.click(heading);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('group', { name: 'Voice operation result' })).toBeNull();
+    expect(screen.getByText('Sample test passed')).toBeVisible();
+    expect(screen.getByText('The voice connection is working.')).toBeVisible();
+    expect(screen.getByText(/Sample check: 1.5 s; OS-reported free memory: 4.0 GiB/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review loops' })).toBeEnabled();
+    expect(api.calls).toEqual(before);
+    expect(api.callsTo('POST', '/chat/voice/preview')).toHaveLength(0);
+    expect(api.callsTo('POST', '/chat/voice/stage')).toHaveLength(0);
+    unmount();
+  });
+
+  it('closes sample and staging reports while keeping transcripts, staged drafts, editor links and publication separate', async () => {
+    const { api, user } = setup();
+    await localTest(user);
+    const result = await screen.findByRole('group', { name: 'Voice operation result' });
+    const before = [...api.calls];
+    await user.click(within(result).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    expect(screen.getByText('The voice connection is working.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Review loops' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Gateway chat' }));
+    await user.click(screen.getByRole('button', { name: 'Preview selected changes' }));
+    await user.click(await screen.findByRole('button', { name: 'Stage selected drafts' }));
+    const staged = await screen.findByRole('group', { name: 'Voice staging result' });
+    const after = [...api.calls];
+    await user.click(within(staged).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(after);
+    expect(screen.getByText('Draft staged. Review and publish in the editor.')).toBeVisible();
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Open loop editor' })
+        .some((link) => link.getAttribute('href') === `/loops/${gateway}/edit`),
+    ).toBe(true);
+    expect(api.callsTo('POST', '/chat/voice/stage')).toHaveLength(1);
+    expect(api.calls.filter((call) => call.path.endsWith('/publish'))).toHaveLength(0);
+  });
+
+  it('keeps manual prompt recovery and its exact loop link after closing a refusal, and shows a fresh identical refusal', async () => {
+    const { api, user } = setup();
+    await localTest(user);
+    await user.click(screen.getByRole('button', { name: 'Review loops' }));
+    const review = await screen.findByRole('button', { name: 'Review voice step in editor' });
+    api.override('POST /chat/voice/preview', () =>
+      problem(409, 'VOICE_PRESET_PROMPT_UNSUPPORTED', 'private stderr'),
+    );
+    await user.click(review);
+    const failure = await screen.findByRole('group', { name: 'Voice loop problem' });
+    const before = [...api.calls];
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    expect(screen.getByText(/Its respond prompt must read normalized text/)).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Review Kitchen device in the editor' }),
+    ).toHaveAttribute('href', `/loops/${customized}/edit`);
+    expect(screen.getByRole('button', { name: 'Check loops again' })).toBeEnabled();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+    await user.click(review);
+    expect(await screen.findByRole('group', { name: 'Voice loop problem' })).toHaveTextContent(
+      'raw input can miss voice transcripts',
+    );
+    expect(api.callsTo('POST', '/chat/voice/preview')).toHaveLength(2);
+    expect(api.callsTo('POST', '/chat/voice/stage')).toHaveLength(0);
+    expect(screen.queryByText(/private stderr/)).toBeNull();
+  });
+
+  it('hands one failed-read occurrence to the active modal and keeps dismissal across background reads and reopening', async () => {
+    modelModalMembership();
+    const api = new FakeApi();
+    api.override('GET /chat/voice/config', () => problem(503, 'VOICE_LOCAL_UNAVAILABLE'));
+    const { queryClient } = renderWith(
+      <>
+        <VoiceSection />
+        <NoticeAnnouncer />
+      </>,
+      '/',
+      api,
+    );
+    const user = userEvent.setup();
+    const summary = await screen.findByRole('group', { name: 'Voice setup load problem' });
+    const host = document.querySelector('[data-notice-announcer]');
+    const channel = document.querySelector('[data-notice-channel="assertive"]');
+    await waitFor(() => expect(channel?.childElementCount).toBe(1));
+    const spoken = channel?.firstElementChild;
+    await user.click(screen.getByRole('button', { name: 'Set up voice' }));
+    const modal = screen.getByRole('dialog', { name: 'Set up voice' });
+    await waitFor(() => expect(modal).toContainElement(host as HTMLElement));
+    const failure = await within(modal).findByRole('group', { name: 'Voice setup load problem' });
+    expect(summary).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-notice]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+    await waitFor(() => expect(channel?.firstElementChild).toBe(spoken));
+    const before = [...api.calls];
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    expect(channel).toBeEmptyDOMElement();
+    expect(within(modal).getByRole('button', { name: 'Check setup again' })).toBeEnabled();
+    await user.click(within(modal).getByRole('button', { name: 'Close' }));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: voiceSetupKey });
+    });
+    expect(screen.queryByRole('group', { name: 'Voice setup load problem' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Set up voice' }));
+    await screen.findByRole('button', { name: 'Check setup again' });
+    expect(screen.queryByRole('group', { name: 'Voice setup load problem' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Check setup again' }));
+    expect(
+      await within(modal).findByRole('group', { name: 'Voice setup load problem' }),
+    ).toHaveTextContent('The local voice engine is unavailable.');
+    await waitFor(() => expect(channel?.childElementCount).toBe(1));
+    expect(channel?.firstElementChild).not.toBe(spoken);
+    expect(writes(api)).toHaveLength(0);
+  });
+
+  it('retains every staged loop after partial failure and never stages it twice when explicitly retrying', async () => {
+    const { api, user } = setup();
+    api.override('GET /chat/voice/loops', () =>
+      Response.json({
+        items: [
+          {
+            loopId: gateway,
+            definitionHash: hash,
+            published: true,
+            hasNormalizer: false,
+            classification: 'standard',
+            label: 'Gateway chat',
+          },
+          {
+            loopId: customized,
+            definitionHash: hash,
+            published: true,
+            hasNormalizer: false,
+            classification: 'standard',
+            label: 'Kitchen device',
+          },
+        ],
+      }),
+    );
+    let failSecond = true;
+    api.override('POST /chat/voice/stage', (call) => {
+      const body = call.body as { loopId: string };
+      if (body.loopId === customized && failSecond) return problem(409, 'VOICE_DRAFT_STALE');
+      return Response.json({
+        loopId: body.loopId,
+        draftHash: 'c'.repeat(16),
+        editorUrl: `/loops/${body.loopId}/edit`,
+      });
+    });
+    await localTest(user);
+    await user.click(screen.getByRole('button', { name: 'Review loops' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Gateway chat' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Kitchen device' }));
+    await user.click(screen.getByRole('button', { name: 'Preview selected changes' }));
+    await user.click(await screen.findByRole('button', { name: 'Stage selected drafts' }));
+    const failure = await screen.findByRole('group', { name: 'Voice loop problem' });
+    expect(screen.getAllByText('Draft staged. Review and publish in the editor.')).toHaveLength(1);
+    expect(screen.getByText('Preview 2 loop drafts')).toBeVisible();
+    const before = [...api.calls];
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    expect(screen.getAllByText('Draft staged. Review and publish in the editor.')).toHaveLength(1);
+    failSecond = false;
+    await user.click(screen.getByRole('button', { name: 'Stage selected drafts' }));
+    await screen.findByRole('group', { name: 'Voice staging result' });
+    expect(screen.getAllByText('Draft staged. Review and publish in the editor.')).toHaveLength(2);
+    expect(api.callsTo('POST', '/chat/voice/stage').map((call) => call.body)).toEqual([
+      {
+        loopId: gateway,
+        expectedDraftHash: hash,
+        expectedConfigRevision: 1,
+        expectedPreviewHash: 'b'.repeat(16),
+      },
+      {
+        loopId: customized,
+        expectedDraftHash: hash,
+        expectedConfigRevision: 1,
+        expectedPreviewHash: 'b'.repeat(16),
+      },
+      {
+        loopId: customized,
+        expectedDraftHash: hash,
+        expectedConfigRevision: 1,
+        expectedPreviewHash: 'b'.repeat(16),
+      },
+    ]);
+    expect(api.calls.filter((call) => call.path.endsWith('/publish'))).toHaveLength(0);
+  });
+
+  it('retains the remembered-operation admission boundary if storage refuses the operation identity', async () => {
+    const { api, user } = setup();
+    await continueToTest(user);
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage unavailable with private path');
+    });
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    const failure = await screen.findByRole('group', { name: 'Voice setup problem' });
+    expect(write).toHaveBeenCalledOnce();
+    expect(api.callsTo('PUT', '/chat/voice/config')).toHaveLength(1);
+    expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(0);
+    expect(api.callsTo('POST', '/chat/voice/install')).toHaveLength(0);
+    const before = [...api.calls];
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    expect(write).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/private path/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check setup again' })).toBeEnabled();
+  });
+
+  it('keeps a dismissed loop-read episode closed for background reads and opens a new explicit failed check', async () => {
+    const { api, user, queryClient } = setup();
+    api.override('GET /chat/voice/loops', () => problem(503, 'UNAVAILABLE', 'private path'));
+    await localTest(user);
+    await user.click(screen.getByRole('button', { name: 'Review loops' }));
+    const failure = await screen.findByRole('group', { name: 'Voice loops load problem' });
+    const before = [...api.calls];
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(api.calls).toEqual(before);
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['voice-loops'] });
+    });
+    expect(screen.queryByRole('group', { name: 'Voice loops load problem' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Check loops again' }));
+    expect(await screen.findByRole('group', { name: 'Voice loops load problem' })).toBeVisible();
+    expect(api.callsTo('GET', '/chat/voice/loops')).toHaveLength(3);
+    expect(api.callsTo('POST', '/chat/voice/preview')).toHaveLength(0);
+    expect(api.callsTo('POST', '/chat/voice/stage')).toHaveLength(0);
+    expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(1);
+    expect(screen.queryByText(/private path/)).toBeNull();
+  });
+
+  it('does not revive dismissed lost-ack feedback after a running result and a later failed read of the same operation', async () => {
+    const { api, user, queryClient } = setup();
+    let operationId = '';
+    api.override('POST /chat/voice/probe', (call) => {
+      operationId = (call.body as { operationId: string }).operationId;
+      throw new Error('lost acknowledgement');
+    });
+    api.override('GET /chat/voice/probes/:id', () => problem(503, 'OFFLINE'));
+    await continueToTest(user);
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+    await screen.findByRole('button', { name: 'Check what happened' });
+    const failure = screen.getByRole('group', { name: 'Voice setup problem' });
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    const stored = sessionStorage.getItem('graphgoblin.voice-operation.v1');
+    api.override('GET /chat/voice/probes/:id', () =>
+      Response.json({ operationId, kind: 'probe', state: 'running' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Check what happened' }));
+    await screen.findByText('Testing the sample…');
+    api.override('GET /chat/voice/probes/:id', () => problem(503, 'OFFLINE'));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['voice-operation', 'probe', operationId] });
+    });
+    expect(screen.queryByRole('group', { name: 'Voice setup problem' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Check what happened' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save and test' })).toBeDisabled();
+    expect(sessionStorage.getItem('graphgoblin.voice-operation.v1')).toBe(stored);
+    expect(api.callsTo('POST', '/chat/voice/probe')).toHaveLength(1);
+    expect(api.callsTo('PUT', '/chat/voice/config')).toHaveLength(1);
+    expect(api.callsTo('GET', `/chat/voice/probes/${operationId}`).length).toBeGreaterThanOrEqual(
+      3,
+    );
+  });
 });

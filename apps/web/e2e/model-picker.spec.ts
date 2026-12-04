@@ -80,7 +80,7 @@ for (const requestedEffort of ['none', 'medium']) {
     await effort.selectOption(requestedEffort);
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
     const stored = (await (await request.get(`/loops/${loop.id}`)).json()) as {
       current: { definition: unknown };
     };
@@ -144,7 +144,7 @@ for (const theme of ['dark', 'light']) {
     await expect(effort).toHaveValue('high');
     await closeNode(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByText('Published version 1.')).toBeVisible();
+    await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
     const read = await request.get(`/loops/${loop.id}`);
     const stored = (await read.json()) as { current: { definition: unknown } };
     const config = LoopDefinitionSchema.parse(stored.current.definition).nodes.find(
@@ -336,7 +336,7 @@ test('the decision LLM uses an explicit harness model and rejects unsupported ef
   await expect(effort).toHaveValue('high');
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   const read = await request.get(`/loops/${loop.id}`);
   const stored = (await read.json()) as { current: { definition: unknown } };
   expect(
@@ -465,7 +465,7 @@ test('explicit Claude to Codex switch persists the owner default and sends the e
   await expect(dialog.getByLabel('Effort', { exact: true })).toHaveValue('high');
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   await page.reload();
   const reopened = await openNode(page, 'infer');
   await openAdvanced(reopened);

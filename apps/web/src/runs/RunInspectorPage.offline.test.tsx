@@ -9,7 +9,7 @@ import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { event, FakeApi, problem, queuedFields } from '../__fixtures__/fake-api.js';
 import { renderApp, type Rendered } from '../__fixtures__/render.js';
 import { API_KEY_STORAGE, useApiKeyStore } from '../api/api-key.js';
@@ -17,6 +17,7 @@ import { createAppClient } from '../api/context.js';
 import { keys } from '../api/queries.js';
 import { App } from '../app/App.js';
 import { Providers } from '../app/bootstrap.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { useReachability } from '../lib/reachability.js';
 import { errorMessage } from '../lib/utils.js';
 import { NOT_SENT, notSentByKey, requestedBeforeKey } from './inspector/RunControls.js';
@@ -739,7 +740,9 @@ describe('run inspector through an outage (#416)', () => {
         await act(() =>
           view.queryClient.refetchQueries({ queryKey: keys.observation(run.id), exact: true }),
         );
-        expect(await screen.findByText(evidenceError)).toBeVisible();
+        const notice = await screen.findByRole('group', { name: 'Run evidence could not be read' });
+        expect(notice).toBeVisible();
+        expect(notice).toHaveTextContent(evidenceError);
         expect(screen.getByText('Reading the run evidence again.')).toBeVisible();
         expect(start()).toBeDisabled();
         expect(screen.queryByText(STALE)).toBeNull();
@@ -789,7 +792,9 @@ describe('run inspector through an outage (#416)', () => {
         expect(observationGets().length).toBeGreaterThan(getsBefore);
         expect(view.queryClient.getQueryData(keys.observation(run.id))).toEqual(evidence);
         await waitFor(() => {
-          expect(screen.queryByText(evidenceError)).toBeNull();
+          expect(
+            screen.queryByRole('group', { name: 'Run evidence could not be read' }),
+          ).toBeNull();
           expect(screen.queryByText('Reading the run evidence again.')).toBeNull();
         });
         expect(screen.queryByText(STALE)).toBeNull();
@@ -917,7 +922,9 @@ describe('run inspector through an outage (#416)', () => {
       await act(() =>
         view.queryClient.refetchQueries({ queryKey: keys.observation(run.id), exact: true }),
       );
-      expect(await screen.findByText(evidenceError)).toBeVisible();
+      const notice = await screen.findByRole('group', { name: 'Run evidence could not be read' });
+      expect(notice).toBeVisible();
+      expect(notice).toHaveTextContent(evidenceError);
       expect(screen.getByText('Reading the run evidence again.')).toBeVisible();
       expect(start()).toBeDisabled();
       expect(screen.queryByText(STALE)).toBeNull();
@@ -962,7 +969,7 @@ describe('run inspector through an outage (#416)', () => {
       await openRun(run.id);
       await waitFor(() => {
         expect(screen.queryByText(unconfirmed)).toBeNull();
-        expect(screen.queryByText(evidenceError)).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Run evidence could not be read' })).toBeNull();
         expect(screen.queryByText('Reading the run evidence again.')).toBeNull();
       });
       expect(header()).not.toBe(originalHeader);
@@ -1376,7 +1383,9 @@ describe('run inspector through an outage (#416)', () => {
             await Promise.resolve();
           });
           const header = screen.getByRole('heading', { name: 'Run ' + run.id }).closest('header')!;
-          const outcome = await within(header).findByRole('alert');
+          const outcome = await within(header).findByRole('group', {
+            name: 'Script recovery failure',
+          });
           expect(outcome).toBeVisible();
           expect(outcome).toHaveTextContent(/^The GraphGoblin API cannot be reached\.$/);
           await waitFor(() => expect(button('Recover script')).toBeEnabled());
@@ -1452,6 +1461,12 @@ describe('run inspector through an outage (#416)', () => {
         expect(replacement).not.toBe(originalRecover);
         expect(replacement).toBeDisabled();
         expect(within(header()).queryByRole('alert')).toBeNull();
+        expect(
+          within(header()).queryByRole('group', { name: 'Script recovery notice' }),
+        ).toBeNull();
+        expect(
+          within(header()).queryByRole('group', { name: 'Script recovery failure' }),
+        ).toBeNull();
         await user.click(replacement);
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(resumes()).toHaveLength(1);
@@ -1466,10 +1481,16 @@ describe('run inspector through an outage (#416)', () => {
           });
           expect(await within(header()).findByText(requested)).toBeVisible();
           expect(within(header()).queryByRole('alert')).toBeNull();
+          expect(
+            within(header()).queryByRole('group', { name: 'Script recovery failure' }),
+          ).toBeNull();
           expect(screen.queryByText('The GraphGoblin API cannot be reached.')).toBeNull();
           await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
           expect(within(header()).getByText(requested)).toBeVisible();
           expect(within(header()).queryByRole('alert')).toBeNull();
+          expect(
+            within(header()).queryByRole('group', { name: 'Script recovery failure' }),
+          ).toBeNull();
           // A new explicit choice, made only now, sends once more with the same consent.
           api.override('POST /runs/:id/resume', (call) => api.builtIn(call));
           await waitFor(() => expect(recover()).toBeEnabled());
@@ -1490,6 +1511,9 @@ describe('run inspector through an outage (#416)', () => {
           );
           expect(within(header()).getByText(requested)).toBeVisible();
           expect(within(header()).queryByRole('alert')).toBeNull();
+          expect(
+            within(header()).queryByRole('group', { name: 'Script recovery failure' }),
+          ).toBeNull();
           expect(resumes()).toHaveLength(1);
         }
         expect(posts(api)).toHaveLength(settle === 'succeeds' ? 1 : 2);
@@ -1643,6 +1667,12 @@ describe('run inspector through an outage (#416)', () => {
         });
         if (script) expect(mutations.getAll().map(({ state }) => state.status)).toEqual(['error']);
         expect(within(header(b.id)).queryByRole('alert')).toBeNull();
+        expect(
+          within(header(b.id)).queryByRole('group', { name: 'Script recovery failure' }),
+        ).toBeNull();
+        expect(
+          within(header(b.id)).queryByRole('group', { name: 'Script recovery notice' }),
+        ).toBeNull();
         expect(screen.queryByText(UNCERTAIN)).toBeNull();
         expect(launcher()).toBeEnabled();
 
@@ -1830,4 +1860,276 @@ describe('run inspector through an outage (#416)', () => {
       }
     },
   );
+});
+
+describe('page notice ownership through outages (#626)', () => {
+  beforeEach(() => {
+    // renderApp shares Providers, but the real app mounts its announcer separately at bootstrap.
+    render(<NoticeAnnouncer />);
+    expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+  });
+
+  it('keeps a closed outage warning closed through failed reads and reconnect attempts while the stale label, draft and write gates remain', async () => {
+    const api = new FakeApi();
+    const run = waitingRun(api);
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    try {
+      await openRun(run.id);
+      await waitFor(() => expect(api.callsTo('GET', '/runs/' + run.id)).toHaveLength(2));
+      await user.type(await screen.findByLabelText('note'), 'kept across dismissal');
+      await loseRunRead(view, run.id);
+      const warning = await screen.findByRole('group', { name: 'Run connection lost' });
+      expect(warning).toHaveAttribute('data-notice', 'warning');
+      const state = view.queryClient.getQueryState(keys.run(run.id));
+      const calls = api.calls.length;
+      await user.click(within(warning).getByRole('button', { name: 'Dismiss notice' }));
+      expect(api.calls).toHaveLength(calls);
+      expect(view.queryClient.getQueryState(keys.run(run.id))).toBe(state);
+      expect(screen.queryByRole('group', { name: 'Run connection lost' })).toBeNull();
+      expect(screen.getByText(STALE)).toBeVisible();
+      expect(
+        screen.getByText(/The GraphGoblin API cannot be reached; reconnecting\./),
+      ).toBeVisible();
+      expect(screen.getByLabelText('note')).toHaveValue('kept across dismissal');
+      for (const name of ['Submit input', /Pause/, /Cancel run/, 'Review delete-ready history']) {
+        expect(button(name)).toBeDisabled();
+      }
+      expect(posts(api)).toHaveLength(0);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByTestId('location')).toHaveTextContent('/runs/' + run.id);
+      expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+        'Run connection lost',
+      );
+      await runRead(view, run.id);
+      expect(screen.queryByRole('group', { name: 'Run connection lost' })).toBeNull();
+
+      // Even a later browser loss in this unrecovered episode is not a new warning.
+      act(() => onlineManager.setOnline(false));
+      expect(screen.getByText(STALE)).toBeVisible();
+      expect(screen.queryByRole('group', { name: 'Run connection lost' })).toBeNull();
+      // Restore a held real run handler, then reconnect. The old failed read remains unavailable.
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      api.override('GET /runs/:id', async (call) => {
+        await pending;
+        return api.builtIn(call);
+      });
+      try {
+        act(() => onlineManager.setOnline(true));
+        await waitFor(() =>
+          expect(view.queryClient.getQueryState(keys.run(run.id))?.fetchStatus).toBe('fetching'),
+        );
+        expect(screen.getByText(STALE)).toBeVisible();
+        expect(screen.queryByRole('group', { name: 'Run connection lost' })).toBeNull();
+        expect(button('Submit input')).toBeDisabled();
+        release();
+        await waitFor(() => expect(screen.queryByText(STALE)).toBeNull());
+      } finally {
+        release();
+      }
+      expect(screen.getByLabelText('note')).toHaveValue('kept across dismissal');
+      expect(button('Submit input')).toBeEnabled();
+      // Only recovery followed by another failure creates a new warning, even with the same words.
+      await loseRunRead(view, run.id);
+      expect(await screen.findByRole('group', { name: 'Run connection lost' })).toBeVisible();
+      expect(posts(api)).toHaveLength(0);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('retains failure dismissal while the run section is withheld and remounted under another accepted key', async () => {
+    useApiKeyStore.getState().save('gg_first_key');
+    const api = new FakeApi();
+    const run = uncertainScriptRun(api);
+    const reads = heldRunReads(api);
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    try {
+      const notice = await screen.findByRole('group', { name: 'Run failed' });
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      await browserOutage();
+      expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+      const original = await withholdForAnotherKey(api, run.id, reads);
+      expect(screen.queryByRole('region', { name: 'Failed: SCRIPT_OUTCOME_UNCERTAIN' })).toBeNull();
+      reads.release();
+      await openRun(run.id);
+      const header = screen.getByRole('heading', { name: 'Run ' + run.id }).closest('header')!;
+      expect(header).not.toBe(original);
+      expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+      const details = screen.getByRole('region', { name: 'Failed: SCRIPT_OUTCOME_UNCERTAIN' });
+      expect(details).toHaveTextContent('uncertain');
+      expect(details).toHaveTextContent('may repeat that effect');
+      await waitFor(() => expect(button('Recover script')).toBeEnabled());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(posts(api)).toHaveLength(0);
+      expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent('Run failed');
+    } finally {
+      reads.release();
+      view.unmount();
+    }
+  });
+
+  it('distinguishes a later recorded failure from delivery audits without treating an ahead-of-record observation as that record', async () => {
+    const api = new FakeApi();
+    const run = uncertainScriptRun(api, { finalizedAt: '2026-10-02T12:00:00.000Z' });
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const evidenceRead = () =>
+      act(() =>
+        view.queryClient.refetchQueries({ queryKey: keys.observation(run.id), exact: true }),
+      );
+    try {
+      const notice = await screen.findByRole('group', { name: 'Run failed' });
+      await waitFor(() =>
+        expect(view.queryClient.getQueryState(keys.observation(run.id))?.status).toBe('success'),
+      );
+      await waitFor(() => expect(api.callsTo('GET', '/runs/' + run.id).length).toBeGreaterThan(1));
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      api.events
+        .get(run.id)!
+        .push(event(run.id, 4, 'return.delivered', { channel: { kind: 'log' } }));
+      api.runs.set(run.id, { ...run, lastEventSeq: 4 });
+      await runRead(view, run.id);
+      await evidenceRead();
+      expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+
+      // The run resumes and fails elsewhere with identical words, between this view's reads.
+      api.events
+        .get(run.id)!
+        .push(
+          event(run.id, 5, 'run.resumed', { actor: { kind: 'user', id: 'local' } }),
+          event(run.id, 6, 'run.failed', { failure: run.failure! }),
+        );
+      await evidenceRead();
+      // The observation is ahead; the failure section still belongs to the old run record.
+      expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+      expect(
+        screen.getByRole('region', { name: 'Failed: SCRIPT_OUTCOME_UNCERTAIN' }),
+      ).toBeVisible();
+      api.runs.set(run.id, { ...run, lastEventSeq: 6 });
+      await runRead(view, run.id);
+      expect(await screen.findByRole('group', { name: 'Run failed' })).toHaveTextContent(
+        'SCRIPT_OUTCOME_UNCERTAIN: uncertain',
+      );
+      expect(posts(api)).toHaveLength(0);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('does not expose a script outcome from an older credential after the page failure notice closes', async () => {
+    useApiKeyStore.getState().save('gg_first_key');
+    const api = new FakeApi();
+    const run = uncertainScriptRun(api);
+    let answer!: (response: Response) => void;
+    api.override(
+      'POST /runs/:id/resume',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const resumes = () => api.callsTo('POST', '/runs/' + run.id + '/resume');
+    try {
+      const notice = await screen.findByRole('group', { name: 'Run failed' });
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      expect(posts(api)).toHaveLength(0);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await user.click(button('Recover script'));
+      await resumeInReview(user);
+      await waitFor(() => expect(resumes()).toHaveLength(1));
+      expect(resumes()[0]!.headers.get('authorization')).toBe('Bearer gg_first_key');
+      expect(resumes()[0]!.body).toEqual({ observedSeq: 3, retryUncertainScript: true });
+      localStorage.setItem(API_KEY_STORAGE, 'gg_second_key');
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key: API_KEY_STORAGE }));
+      });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await act(async () => {
+        answer(problem(409, 'PRIVATE_REFUSAL', 'private older-credential result'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      const requested = await screen.findByRole('group', { name: 'Script recovery notice' });
+      expect(within(requested).getByText(requestedBeforeKey('Resume'))).toBeVisible();
+      await waitFor(() => {
+        const announcements = document.querySelectorAll('[data-notice-channel="polite"] > p');
+        expect(
+          [...announcements].filter((node) => node.textContent === requestedBeforeKey('Resume')),
+        ).toHaveLength(1);
+      });
+      expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+      expect(document.body).not.toHaveTextContent('private older-credential result');
+      expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+        'private older-credential result',
+      );
+      expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+      expect(resumes()).toHaveLength(1);
+      expect(posts(api)).toHaveLength(1);
+    } finally {
+      answer?.(problem(409, 'PRIVATE_REFUSAL', 'private older-credential result'));
+      view.unmount();
+    }
+  });
+
+  it('keeps a dismissed unsent command and its required reread guidance through outage recovery, then sends only a fresh explicit choice', async () => {
+    const api = new FakeApi();
+    const run = startedRun(api);
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const mutations = heldMutations(view);
+    try {
+      await openRun(run.id);
+      await runRead(view, run.id);
+      await waitFor(() => expect(button(/Pause/)).toBeEnabled());
+      await user.click(button(/Pause/));
+      await waitFor(() => expect(mutations.state.queued).toBe(true));
+      await loseApi(view, run.id);
+      mutations.release();
+      const failure = await screen.findByRole('group', { name: 'Run command failure' });
+      expect(failure).toHaveTextContent(NOT_SENT);
+      expect(failure).toHaveAttribute('data-notice', 'warning');
+      const announcer = document.querySelector('[data-notice-announcer]');
+      await waitFor(() => expect(announcer).toHaveTextContent(NOT_SENT));
+      await waitFor(() =>
+        expect(view.queryClient.getQueryState(keys.run(run.id))?.fetchStatus).toBe('idle'),
+      );
+      const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+      expect(outcome?.status).toBe('error');
+      const calls = api.calls.length;
+      await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+      expect(api.calls).toHaveLength(calls);
+      expect(posts(api)).toHaveLength(0);
+      expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+      expect(screen.queryByRole('group', { name: 'Run command failure' })).toBeNull();
+      expect(announcer).not.toHaveTextContent(NOT_SENT);
+      const feedback = document.querySelector('[data-run-command-feedback]');
+      expect(feedback).toHaveTextContent('Nothing was sent. Read the run again before retrying.');
+      expect(feedback).toHaveFocus();
+      expect(button(/Pause/)).toBeDisabled();
+      expect(screen.getByText(STALE)).toBeVisible();
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      await restoreApi(view, run.id);
+      expect(screen.queryByRole('group', { name: 'Run command failure' })).toBeNull();
+      expect(feedback).toHaveTextContent('Nothing was sent. Read the run again before retrying.');
+      expect(posts(api)).toHaveLength(0);
+      expect(button(/Pause/)).toBeEnabled();
+      await user.click(button(/Pause/));
+      await waitFor(() =>
+        expect(api.callsTo('POST', '/runs/' + run.id + '/pause')).toHaveLength(1),
+      );
+      expect(posts(api)).toHaveLength(1);
+      expect(feedback).not.toHaveTextContent('Nothing was sent.');
+      expect(screen.getByTestId('location')).toHaveTextContent('/runs/' + run.id);
+    } finally {
+      mutations.release();
+      view.unmount();
+    }
+  });
 });

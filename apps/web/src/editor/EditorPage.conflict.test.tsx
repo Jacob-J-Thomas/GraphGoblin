@@ -11,6 +11,8 @@ import { draftConflict } from './useAutosave.js';
 
 const SAVE_WAIT = { timeout: 4000 };
 const TITLE = 'The draft changed on the server';
+/** Text inside an error notice: an answer to the conflict that fails is a notice of its own. */
+const IN_ERROR_NOTICE = { selector: '[data-notice="error"] *' };
 
 /** Open the editor, let another tab save, then edit here so the next save meets a 409. */
 async function openConflict(api: FakeApi, loopId: string, elsewhere = 'saved elsewhere') {
@@ -52,6 +54,11 @@ describe('draft conflicts (If-Match)', () => {
     const loop = api.addLoop(newLoopDefinition('mine'));
     await openConflict(api, loop.id);
     expect(screen.getByTestId('save-state')).toHaveTextContent('Draft changed elsewhere');
+    // A decision: its two answers are the only way it goes, so it has no × to close it.
+    const decision = screen.getByRole('group', { name: TITLE });
+    expect(decision).toHaveAttribute('data-notice', 'decision');
+    expect(within(decision).queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
+    expect(within(decision).getAllByRole('button')).toHaveLength(2);
     // Nothing was overwritten, and later edits wait for a choice instead of retrying.
     expect(api.draftToken(loop.id)).toBeDefined();
     const puts = api.callsTo('PUT', `/loops/${loop.id}/draft`).length;
@@ -59,6 +66,7 @@ describe('draft conflicts (If-Match)', () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(api.callsTo('PUT', `/loops/${loop.id}/draft`)).toHaveLength(puts);
     expect((await loadLocalDraft(loop.id))?.synced).toBe(false);
+    expect(decision).toBeInTheDocument();
 
     // Publishing explains the conflict instead of publishing either copy.
     await user.click(screen.getByRole('button', { name: 'Publish' }));
@@ -111,7 +119,15 @@ describe('draft conflicts (If-Match)', () => {
 
     api.override('GET /loops/:id', () => problem(500, 'INTERNAL_ERROR', 'down'));
     await user.click(screen.getByRole('button', { name: 'Reload server draft' }));
-    expect(await screen.findByText(/down/)).toBeInTheDocument();
+    const message = await screen.findByText(/down/, IN_ERROR_NOTICE);
+    // The failure is an error notice of its own. Closing it removes it only: the conflict and both
+    // answers stay, and the next attempt's failure is shown again.
+    const failure = message.closest<HTMLElement>('[data-notice]')!;
+    await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+    expect(failure).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: TITLE })).toHaveAttribute('data-notice', 'decision');
+    await user.click(screen.getByRole('button', { name: 'Reload server draft' }));
+    expect(await screen.findByText(/down/, IN_ERROR_NOTICE)).toBeInTheDocument();
   });
 
   it('answers a conflict from inside an open node editor', async () => {

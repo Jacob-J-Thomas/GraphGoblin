@@ -10,6 +10,7 @@ import {
   ChatSessionSchema,
   ChatTurnSchema,
   UlidSchema,
+  VoiceTranscriptionSchema,
 } from '@graphgoblin/contracts';
 import { ChatAudioStoreError } from '@graphgoblin/infrastructure/fs';
 import { z } from 'zod';
@@ -19,6 +20,7 @@ import type { FastifyRequest } from 'fastify';
 import { ChatError } from '../chat/errors.js';
 import { normalizeChatMediaType, validateCanonicalChatWav } from '../chat/media.js';
 import { ChatService, chatScope } from '../chat/service.js';
+import { reauthorize } from '../plugins/auth.js';
 import { problem } from '../plugins/errors.js';
 import { FixedWindowRateLimiter } from '../triggers/rate-limit.js';
 import { registerChatPairingRoutes } from './chat-pairing.js';
@@ -26,12 +28,40 @@ export { pairingBaseUrl } from './chat-pairing.js';
 
 const IdParams = z.strictObject({ id: UlidSchema });
 const EmptyBody = z.strictObject({}).default({});
+const TRANSCRIBE_ROUTE = 'POST /chat/audio/transcribe';
+
+/**
+ * Buffers one bounded dictation body in memory; it is never stored as a chat upload. A chunked
+ * body has no content-length to refuse early, so reading stops at the shared audio limit and that
+ * client may see the connection close instead of the 413.
+ */
+async function readDictationAudio(body: Readable): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for await (const chunk of body as AsyncIterable<Uint8Array>) {
+      bytes += chunk.byteLength;
+      if (bytes > CHAT_MAX_AUDIO_BYTES)
+        throw new ChatError('CHAT_AUDIO_TOO_LARGE', 413, 'audio must be at most 10 MiB');
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    if (error instanceof ChatError) throw error;
+    // The request stream fails only when the upload did not complete; nothing was dispatched.
+    throw new ChatError('VOICE_TRANSCRIPTION_CANCELLED', 499, 'Transcription was cancelled.');
+  }
+  if (!bytes) throw new ChatError('CHAT_AUDIO_EMPTY', 400, 'audio must contain at least one byte');
+  return Buffer.concat(chunks, bytes);
+}
+
 export function registerChatRoutes(app: ApiInstance, container: Container): void {
   const { chat } = container.repos;
   const service = new ChatService(container);
   registerChatPairingRoutes(app, container);
   const sends = new FixedWindowRateLimiter(container.ports.clock, 30);
   const uploads = new FixedWindowRateLimiter(container.ports.clock, 6);
+  // Dictation has its own budget at the upload limit, so voice-message admission is unchanged.
+  const transcriptions = new FixedWindowRateLimiter(container.ports.clock, 6);
   const reservations = new WeakMap<
     FastifyRequest,
     {
@@ -66,6 +96,19 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
       if (contentLength > CHAT_MAX_AUDIO_BYTES)
         throw new ChatError('CHAT_AUDIO_TOO_LARGE', 413, 'audio must be at most 10 MiB');
       decisions = [uploads.hit(`${request.auth.ownerId}:${chatScope(request.auth).audienceKey}`)];
+    } else if (route === TRANSCRIBE_ROUTE) {
+      // Refused before any bytes are read; only canonical WAV can be transcribed.
+      if (normalizeChatMediaType(request.headers['content-type']) !== 'audio/wav')
+        throw new ChatError(
+          'CHAT_MEDIA_UNSUPPORTED',
+          415,
+          'dictation requires canonical WAV audio',
+        );
+      if (Number(request.headers['content-length']) > CHAT_MAX_AUDIO_BYTES)
+        throw new ChatError('CHAT_AUDIO_TOO_LARGE', 413, 'audio must be at most 10 MiB');
+      decisions = [
+        transcriptions.hit(`${request.auth.ownerId}:${chatScope(request.auth).audienceKey}`),
+      ];
     }
     const denied = decisions.find((decision) => !decision.allowed);
     if (denied) {
@@ -77,6 +120,8 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
         'too many chat requests; retry after the indicated delay',
       );
     }
+    // Admit dictation before reading bytes, only where this audience's voice messages are ready.
+    if (route === TRANSCRIBE_ROUTE) await service.assertDictationReady(request.auth);
     if (route === 'POST /chat/audio') {
       const { readiness } = await service.readiness(request.auth);
       if (!readiness.audio.ready)
@@ -363,6 +408,46 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
           );
         }
         throw error;
+      }
+    },
+  );
+
+  app.post(
+    '/chat/audio/transcribe',
+    {
+      bodyLimit: CHAT_MAX_AUDIO_BYTES,
+      schema: {
+        tags: ['chat'],
+        summary: 'Transcribe one dictation recording without starting a chat turn',
+        description:
+          'Raw audio/wav body: one canonical 16 kHz mono PCM16 WAV of at most 120 seconds ' +
+          'and 10 MiB. Admitted only while session.voice.ready is true; the credential and that ' +
+          'readiness are checked again after the body arrives, before dispatch. The recording ' +
+          'goes to the configured route that voice messages use, pinned once and never retried. ' +
+          'Stores no conversation, turn, run, upload or transcript.',
+        response: { 200: VoiceTranscriptionSchema },
+      },
+    },
+    async (request, reply) => {
+      // Closing the request cancels transcription, including a client that left during admission.
+      const controller = new AbortController();
+      const cancel = (): void => {
+        if (!reply.raw.writableFinished) controller.abort();
+      };
+      reply.raw.once('close', cancel);
+      if (reply.raw.destroyed) controller.abort();
+      try {
+        if (!(request.body instanceof Readable))
+          throw new ChatError('CHAT_MEDIA_UNSUPPORTED', 415, 'upload raw audio bytes');
+        const audio = await readDictationAudio(request.body);
+        // Admission preceded the body: re-check the credential and this audience's guided voice
+        // readiness before dispatch, without charging the dictation budget again.
+        const refusal = await reauthorize(container, request);
+        if (refusal) throw new ChatError(refusal.code, refusal.status, refusal.detail);
+        await service.assertDictationReady(request.auth);
+        return await service.transcribe(request.auth, audio, controller.signal);
+      } finally {
+        reply.raw.off('close', cancel);
       }
     },
   );

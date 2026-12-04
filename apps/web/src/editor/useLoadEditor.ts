@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLoop } from '../api/queries.js';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/notice.js';
 import {
   cachedLocalDraft,
   clearArchivedDraft,
   clearActiveLocalDraft,
   clearSetAsideDraft,
+  deviceStorageProblem,
   isCurrentDeviceDraft,
   loadArchivedDrafts,
   loadLocalDraft,
@@ -13,6 +15,7 @@ import {
   saveArchivedDraft,
   saveLocalDraft,
   saveSetAsideDraft,
+  subscribeDeviceStorage,
   type LocalDraft,
 } from '../drafts/local-drafts.js';
 import { useEditorStore, type EditorState } from './store.js';
@@ -21,6 +24,18 @@ import { errorMessage, isOfflineError } from '../lib/utils.js';
 /** A stored device copy and the IndexedDB key it lives under. */
 export interface DeviceCopy extends LocalDraft {
   source: 'active' | 'set-aside' | 'archive';
+}
+
+/** The same stored record and metadata, as used by exact-copy discard; no display-text key. */
+function sameStoredCopy(a: LocalDraft, b: LocalDraft): boolean {
+  return (
+    a.loopId === b.loopId &&
+    a.savedAt === b.savedAt &&
+    a.synced === b.synced &&
+    a.baseToken === b.baseToken &&
+    JSON.stringify(a.definition) === JSON.stringify(b.definition) &&
+    JSON.stringify(a.decisionRoutes) === JSON.stringify(b.decisionRoutes)
+  );
 }
 
 async function preserveOriginal(draft: LocalDraft): Promise<void> {
@@ -51,15 +66,92 @@ function untouched(initial: EditorState | undefined, state: EditorState): boolea
  */
 export function useLoadEditor(loopId: string) {
   const query = useLoop(loopId, 'always');
-  const [restoredGeneration, setRestoredGeneration] = useState<number>();
-  const [setAside, setSetAside] = useState<LocalDraft | undefined>();
+  const [restoredNotice, setRestoredNotice] = useState<{
+    generation: number;
+    occurrence: NoticeOccurrence;
+  }>();
+  const restoredGeneration = restoredNotice?.generation;
+  const setRestoredGeneration = useCallback((generation: number) => {
+    setRestoredNotice({ generation, occurrence: createNoticeOccurrence() });
+  }, []);
+  const [setAsideNotice, setSetAsideNotice] = useState<{
+    copy: LocalDraft;
+    occurrence: NoticeOccurrence;
+  }>();
+  const [setAside, setSetAsideValue] = useState<LocalDraft | undefined>();
+  const setSetAside = useCallback((copy: LocalDraft | undefined) => {
+    setSetAsideValue(copy);
+    // Restore temporarily hides the choice before its exact-copy clear settles. Keep the handle
+    // through that gap so a failed clear cannot replay the same retained backup as a new choice.
+    if (copy)
+      setSetAsideNotice((previous) => ({
+        copy,
+        occurrence:
+          previous && sameStoredCopy(previous.copy, copy)
+            ? previous.occurrence
+            : createNoticeOccurrence(),
+      }));
+  }, []);
   const [setAsideIsLate, setSetAsideIsLate] = useState(false);
   const [unsupportedCopies, setUnsupportedCopies] = useState<DeviceCopy[]>([]);
   const [backups, setBackups] = useState<DeviceCopy[]>([]);
   const [preservationFailures, setPreservationFailures] = useState<DeviceCopy[]>([]);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [ready, setReady] = useState(false);
-  const [recoveryError, setRecoveryError] = useState<string>();
+  const [recoveryError, setRecoveryErrorValue] = useState<string>();
+  const [recoveryOccurrence, setRecoveryOccurrence] = useState<NoticeOccurrence>();
+  const setRecoveryError = (message: string | undefined) => {
+    setRecoveryErrorValue(message);
+    if (message) setRecoveryOccurrence(createNoticeOccurrence());
+  };
+  const [deviceReadOccurrence, setDeviceReadOccurrence] = useState<NoticeOccurrence>();
+  const [unsupportedOccurrence, setUnsupportedOccurrence] = useState<NoticeOccurrence>();
+  const [preservationOccurrence, setPreservationOccurrence] = useState<NoticeOccurrence>();
+  const [copyOccurrences, setCopyOccurrences] = useState(() => ({
+    read: new Map<DeviceCopy, NoticeOccurrence>(),
+    preservation: new Map<DeviceCopy, NoticeOccurrence>(),
+  }));
+  // Sidecars only: stored records, export bytes and exact-copy action arguments stay unchanged.
+  // A successful read replaces the read inventory; a failed read leaves it in place.
+  const rememberCopyOccurrences = useCallback(
+    (copies: DeviceCopy[], channel: 'read' | 'preservation') => {
+      setCopyOccurrences((previous) => {
+        const known = [...previous.read, ...previous.preservation];
+        const next =
+          channel === 'read'
+            ? new Map<DeviceCopy, NoticeOccurrence>()
+            : new Map(previous.preservation);
+        for (const copy of copies) {
+          const existing = known.find(
+            ([stored]) => stored.source === copy.source && sameStoredCopy(stored, copy),
+          );
+          next.set(copy, existing?.[1] ?? createNoticeOccurrence());
+        }
+        return { ...previous, [channel]: next };
+      });
+    },
+    [],
+  );
+  const [storageOccurrence, setStorageOccurrence] = useState<NoticeOccurrence | undefined>(() =>
+    deviceStorageProblem() ? createNoticeOccurrence() : undefined,
+  );
+  useEffect(() => {
+    // Storage publishes confirmed state changes, not render/poll object replacement. An ongoing
+    // failure keeps its handle even if its explanation changes. A reported successful operation
+    // ends that condition; a later failure then owns a new occurrence.
+    const observe = () => {
+      const unavailable = deviceStorageProblem() !== undefined;
+      setStorageOccurrence((previous) =>
+        unavailable ? (previous ?? createNoticeOccurrence()) : undefined,
+      );
+    };
+    const unsubscribe = subscribeDeviceStorage(observe);
+    observe();
+    return unsubscribe;
+  }, []);
+  const loadFailureRef = useRef<
+    { loopId: string; generation: number; occurrence: NoticeOccurrence } | undefined
+  >(undefined);
   // A failed inspection permits server reconciliation, but cannot authorize device mirrors.
   const [deviceInspected, setDeviceInspected] = useState(false);
   const [deviceWritable, setDeviceWritable] = useState(false);
@@ -84,15 +176,21 @@ export function useLoadEditor(loopId: string) {
       if (!local.synced) setRestoredGeneration(displayed.current.generation);
       setReady(true);
     },
-    [loopId],
+    [loopId, setRestoredGeneration],
   );
 
-  const blockPreservation = useCallback((draft: LocalDraft, source: DeviceCopy['source']) => {
-    setPreservationFailures((copies) => [...copies, { ...draft, source }]);
-    setDeviceInspected(true);
-    setDeviceWritable(true);
-    setReady(true);
-  }, []);
+  const blockPreservation = useCallback(
+    (draft: LocalDraft, source: DeviceCopy['source']) => {
+      const copy = { ...draft, source };
+      setPreservationFailures((copies) => [...copies, copy]);
+      rememberCopyOccurrences([copy], 'preservation');
+      setPreservationOccurrence((previous) => previous ?? createNoticeOccurrence());
+      setDeviceInspected(true);
+      setDeviceWritable(true);
+      setReady(true);
+    },
+    [rememberCopyOccurrences],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +215,12 @@ export function useLoadEditor(loopId: string) {
           ...storedArchive.map((draft) => ({ ...draft, source: 'archive' as const })),
         ];
         const unsupported = copies.filter((copy) => !isCurrentDeviceDraft(copy));
+        rememberCopyOccurrences(copies, 'read');
+        setUnsupportedOccurrence((previous) =>
+          unsupported.some((copy) => copy.source !== 'archive')
+            ? (previous ?? createNoticeOccurrence())
+            : undefined,
+        );
         setUnsupportedCopies(unsupported);
         setBackups(
           copies.filter((copy) => copy.source === 'archive' && isCurrentDeviceDraft(copy)),
@@ -132,6 +236,7 @@ export function useLoadEditor(loopId: string) {
         const local = storedLocal;
         const earlierSetAside = storedSetAside;
         setSetAside(earlierSetAside);
+        if (!earlierSetAside) setSetAsideNotice(undefined);
         setSetAsideIsLate(false);
         // A write made during the read wins, even if the read returned an older durable copy.
         const latest = cachedLocalDraft(loopId);
@@ -172,6 +277,7 @@ export function useLoadEditor(loopId: string) {
         // Direct mirrors must wait until a retry inspects and preserves the unread active copy.
         if (!cancelled) {
           setDeviceReadError(errorMessage(error));
+          setDeviceReadOccurrence(createNoticeOccurrence());
           setDeviceInspected(true);
           setDeviceWritable(false);
         }
@@ -180,21 +286,41 @@ export function useLoadEditor(loopId: string) {
       cancelled = true;
       alive.current = false;
     };
-  }, [loopId, loadAttempt, showDevice, blockPreservation]);
+  }, [loopId, loadAttempt, showDevice, blockPreservation, rememberCopyOccurrences, setSetAside]);
 
   useEffect(() => () => useEditorStore.getState().reset(), [loopId]);
 
   useEffect(() => {
+    const currentLoad = useEditorStore.getState();
+    // Polls, refocus/reconnect failures and fetching gaps are still the same read failure.
+    // Only a different editor load or a completed successful read after mount ends it.
+    if (
+      loadFailureRef.current &&
+      (loadFailureRef.current.loopId !== loopId ||
+        loadFailureRef.current.generation !== currentLoad.generation ||
+        (query.isSuccess && !query.isFetching && query.isFetchedAfterMount))
+    )
+      loadFailureRef.current = undefined;
     if (reconciled.current || unsupportedBlocked || preservationBlocked) return;
     // A cached query may be stale; wait for its active read, including a later offline recovery.
     if (!query.isSuccess || query.isFetching || !query.isFetchedAfterMount) {
-      if (query.isError && ready)
+      if (query.isError && ready) {
+        if (!loadFailureRef.current)
+          loadFailureRef.current = {
+            loopId,
+            generation: currentLoad.generation,
+            occurrence: createNoticeOccurrence(),
+          };
         useEditorStore
           .getState()
           .setSaveState(
             isOfflineError(query.error) ? 'offline' : 'error',
             errorMessage(query.error),
+            undefined,
+            undefined,
+            loadFailureRef.current.occurrence,
           );
+      }
       return;
     }
     const server = query.data.draft?.definition ?? query.data.current?.definition;
@@ -287,6 +413,7 @@ export function useLoadEditor(loopId: string) {
     query.isSuccess,
     query.isError,
     query.error,
+    query.errorUpdateCount,
     query.isFetching,
     query.isFetchedAfterMount,
     deviceInspected,
@@ -294,6 +421,7 @@ export function useLoadEditor(loopId: string) {
     unsupportedBlocked,
     preservationBlocked,
     setAside,
+    setSetAside,
     blockPreservation,
   ]);
 
@@ -323,7 +451,10 @@ export function useLoadEditor(loopId: string) {
         });
         setRestoredGeneration(useEditorStore.getState().generation);
         await clearSetAsideDraft(loopId, restoredCopy);
-        if (alive.current) setSetAside(undefined);
+        if (alive.current) {
+          setSetAside(undefined);
+          setSetAsideNotice(undefined);
+        }
       } else if (now.loopId !== loopId) {
         // Navigation is safe: the persisted active copy will be found on the next visit.
         await clearSetAsideDraft(loopId, restoredCopy);
@@ -341,7 +472,10 @@ export function useLoadEditor(loopId: string) {
     setRecoveryError(undefined);
     try {
       await clearSetAsideDraft(loopId, setAside);
-      if (alive.current) setSetAside(undefined);
+      if (alive.current) {
+        setSetAside(undefined);
+        setSetAsideNotice(undefined);
+      }
     } catch {
       if (alive.current)
         setRecoveryError(
@@ -368,6 +502,14 @@ export function useLoadEditor(loopId: string) {
       setUnsupportedCopies(unsupported);
       setBackups(others(backups));
       setPreservationFailures(blocking(failures) ? failures : []);
+      setCopyOccurrences((previous) => ({
+        read: new Map([...previous.read].filter(([item]) => item !== copy)),
+        preservation: new Map(
+          [...previous.preservation].filter(([item]) => blocking(failures) && item !== copy),
+        ),
+      }));
+      if (!blocking(unsupported)) setUnsupportedOccurrence(undefined);
+      if (!blocking(failures)) setPreservationOccurrence(undefined);
       if (
         (blocking(unsupportedCopies) || preservationBlocked) &&
         !blocking(unsupported) &&
@@ -390,6 +532,15 @@ export function useLoadEditor(loopId: string) {
   return {
     query,
     restoredGeneration,
+    restoredOccurrence: restoredNotice?.occurrence,
+    setAsideOccurrence: setAsideNotice?.occurrence,
+    recoveryOccurrence,
+    deviceReadOccurrence,
+    storageOccurrence,
+    unsupportedOccurrence,
+    preservationOccurrence,
+    copyOccurrence: (copy: DeviceCopy) =>
+      copyOccurrences.preservation.get(copy) ?? copyOccurrences.read.get(copy),
     ready,
     serverReconciled,
     deviceInspected,

@@ -1,11 +1,19 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultScheduler, notifyManager } from '@tanstack/react-query';
 import { CODEX_PLUGIN_OBSERVABILITY_NOTICE } from '@graphgoblin/domain';
 import { FakeApi, problem, TS } from '../__fixtures__/fake-api.js';
-import { renderApp } from '../__fixtures__/render.js';
+import { renderApp, renderWith } from '../__fixtures__/render.js';
+import { App } from '../app/App.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { useApiKeyStore } from '../api/api-key.js';
+import {
+  COMPOSITION_MODE_STORAGE_KEY,
+  currentCompositionMode,
+  DEFAULT_COMPOSITION_MODE,
+  setCompositionMode,
+} from '../lib/composition-mode.js';
 
 /** Every element whose whole text is the shared Codex notice (its commands are inner code). */
 const codexNotices = (scope: HTMLElement) =>
@@ -16,6 +24,22 @@ const codexNotices = (scope: HTMLElement) =>
         (child) => child.textContent === CODEX_PLUGIN_OBSERVABILITY_NOTICE,
       ),
   );
+
+/**
+ * The failed attempt's shared error Notice (#626) inside the open confirmation, found from the
+ * confirm button's name (`Confirm <action> <name>`): a group named `Could not <action> “<name>”.`
+ * that is not itself a live region; its words reach readers through the shared announcer.
+ */
+async function confirmationFailure(confirmation: string): Promise<HTMLElement> {
+  const [, action, name] = /^Confirm (\S+) (.+)$/.exec(confirmation) ?? [];
+  if (!action || !name) throw new Error(`Not a confirmation: ${confirmation}`);
+  const notice = await within(screen.getByRole('alertdialog')).findByRole('group', {
+    name: `Could not ${action} “${name}”.`,
+  });
+  expect(notice).toHaveAttribute('data-notice', 'error');
+  expect(notice.closest('[aria-live], [role="alert"], [role="status"]')).toBeNull();
+  return notice;
+}
 
 function seeded(source: 'harness' | 'litellm' = 'harness'): FakeApi {
   const api = new FakeApi();
@@ -72,6 +96,122 @@ function seeded(source: 'harness' | 'litellm' = 'harness'): FakeApi {
   ];
   return api;
 }
+
+describe('Chat input composition mode (#623)', () => {
+  afterEach(() => {
+    // A choice storage refused outlives its test otherwise: remember the default, then forget it.
+    act(() => {
+      setCompositionMode(DEFAULT_COMPOSITION_MODE);
+    });
+    localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+  });
+
+  it('offers Voice message and Dictation in a card of its own, Voice message by default', async () => {
+    renderApp('/settings', seeded());
+    const section = await screen.findByRole('region', { name: 'Chat input' });
+    const group = within(section).getByRole('radiogroup', { name: 'Microphone' });
+    expect(group).toHaveAccessibleDescription(
+      /Voice message is the default.*Voice setup below.*remembered in this browser/,
+    );
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toHaveAccessibleName('Voice message');
+    expect(radios[1]).toHaveAccessibleName('Dictation');
+    expect(radios[0]).toBeChecked();
+    expect(radios[1]).not.toBeChecked();
+    for (const radio of radios) expect(radio).toHaveAttribute('name', 'composition-mode');
+    // A browser preference, apart from the gateway owner's voice setup and provider routing.
+    expect(section).not.toContainElement(
+      screen.getByRole('button', { name: /^(Set up|Manage) voice$/ }),
+    );
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('switches at once from a click or the arrow keys, and remembers it only in this browser', async () => {
+    const api = seeded();
+    const { queryClient } = renderApp('/settings', api);
+    const user = userEvent.setup();
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    const dictation = screen.getByRole('radio', { name: 'Dictation' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const before = api.calls.length;
+
+    await user.click(dictation);
+    expect(dictation).toBeChecked();
+    expect(voice).not.toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('dictation');
+    expect(currentCompositionMode()).toBe('dictation');
+
+    dictation.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(voice).toBeChecked();
+    expect(voice).toHaveFocus();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('voice-message');
+    expect(currentCompositionMode()).toBe('voice-message');
+
+    // Nothing is written to the gateway: no settings or voice setup change.
+    expect(api.calls.slice(before).filter((call) => call.method !== 'GET')).toEqual([]);
+    expect(api.callsTo('PUT', '/settings')).toHaveLength(0);
+  });
+
+  it('shows the mode remembered in this browser, and Voice message for a value it does not know', async () => {
+    localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'dictation');
+    const first = renderApp('/settings', seeded());
+    expect(await screen.findByRole('radio', { name: 'Dictation' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Voice message' })).not.toBeChecked();
+    first.unmount();
+
+    localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'browser-speech');
+    renderApp('/settings', seeded());
+    expect(await screen.findByRole('radio', { name: 'Voice message' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Dictation' })).not.toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('browser-speech');
+  });
+
+  it('keeps the chosen mode for this page when storage refuses to remember it', async () => {
+    const first = renderApp('/settings', seeded());
+    const user = userEvent.setup();
+    const dictation = await screen.findByRole('radio', { name: 'Dictation' });
+    await waitFor(() => expect(first.queryClient.isFetching()).toBe(0));
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    try {
+      await user.click(dictation);
+      expect(dictation).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Voice message' })).not.toBeChecked();
+      expect(currentCompositionMode()).toBe('dictation');
+    } finally {
+      refused.mockRestore();
+    }
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBeNull();
+
+    // The live choice outlives this render; once storage works again, the next one is remembered.
+    first.unmount();
+    renderApp('/settings', seeded());
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    expect(screen.getByRole('radio', { name: 'Dictation' })).toBeChecked();
+    await user.click(voice);
+    expect(voice).toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('voice-message');
+  });
+
+  it('follows a mode chosen in another tab of this browser', async () => {
+    renderApp('/settings', seeded());
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    const dictation = screen.getByRole('radio', { name: 'Dictation' });
+    act(() => {
+      localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'dictation');
+      window.dispatchEvent(new StorageEvent('storage', { key: COMPOSITION_MODE_STORAGE_KEY }));
+    });
+    expect(dictation).toBeChecked();
+    act(() => {
+      localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+      window.dispatchEvent(new StorageEvent('storage', { key: COMPOSITION_MODE_STORAGE_KEY }));
+    });
+    expect(voice).toBeChecked();
+  });
+});
 
 describe('SettingsPage', () => {
   it.each([
@@ -222,7 +362,7 @@ describe('SettingsPage', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: label }));
       await user.click(screen.getByRole('button', { name: confirmation }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Already removed.');
+      expect(await confirmationFailure(confirmation)).toHaveTextContent('Already removed.');
       await user.click(screen.getByRole('button', { name: 'Keep' }));
       await waitFor(() => expect(screen.getByRole('button', { name: label })).toHaveFocus());
       await act(() => Promise.resolve(finish()));
@@ -286,10 +426,8 @@ describe('SettingsPage', () => {
     await user.type(within(add).getByLabelText('Model id'), 'gpt-7');
     await user.click(within(add).getByRole('button', { name: 'Save model' }));
     expect(
-      await screen.findByText(
-        /LiteLLM is not configured. Adding local models is not available yet./,
-      ),
-    ).toBeInTheDocument();
+      await within(add).findByRole('group', { name: 'Settings operation failed' }),
+    ).toHaveTextContent('LiteLLM is not configured. Adding local models is not available yet.');
     expect(api.callsTo('PUT', '/model-catalog/codex/gpt-7')[0]?.body).toMatchObject({
       source: 'litellm',
     });
@@ -332,9 +470,13 @@ describe('SettingsPage', () => {
     renderApp('/settings', api);
     await user.click(await screen.findByRole('button', { name: 'Edit gpt-6-luna' }));
     await user.click(screen.getByRole('button', { name: 'Save model' }));
-    expect(await screen.findByText(/defaultEffort must be one of efforts/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('group', { name: 'Settings operation failed' }),
+    ).toHaveTextContent('defaultEffort must be one of efforts');
     await user.click(screen.getByRole('switch', { name: 'Enable Luna' }));
-    expect(await screen.findByText(/No permission to change this model./)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('group', { name: 'Settings operation result' }),
+    ).toHaveTextContent('No permission to change this model.');
   });
 
   it('shows only enable switches for harness models and keeps Defaults in sync', async () => {
@@ -402,9 +544,9 @@ describe('SettingsPage', () => {
     const add = screen.getByRole('form', { name: 'Add model' });
     await user.type(within(add).getByLabelText('Model id'), 'local');
     await user.click(within(add).getByRole('button', { name: 'Save model' }));
-    expect(await within(add).findByRole('alert')).toHaveTextContent(
-      'LiteLLM is not configured. Adding local models is not available yet.',
-    );
+    expect(
+      await within(add).findByRole('group', { name: 'Settings operation failed' }),
+    ).toHaveTextContent('LiteLLM is not configured. Adding local models is not available yet.');
     await user.click(within(add).getByRole('button', { name: 'Cancel' }));
     await user.click(within(local).getByRole('button', { name: 'Delete gpt-6-sol' }));
     await user.click(screen.getByRole('button', { name: 'Confirm delete gpt-6-sol' }));
@@ -436,9 +578,9 @@ describe('SettingsPage', () => {
       await act(() => Promise.resolve(finish()));
       await waitFor(() => expect(enabled).not.toBeInTheDocument());
       const catalog = screen.getByRole('region', { name: 'Model catalog' });
-      expect(within(catalog).getAllByRole('status')[0]).toHaveTextContent(
-        'Luna: This model is no longer in the catalog.',
-      );
+      expect(
+        within(catalog).getByRole('group', { name: 'Settings operation result' }),
+      ).toHaveTextContent('Luna: This model is no longer in the catalog.');
       expect(catalog).not.toHaveTextContent('Refresh Settings');
       expect(api.callsTo('GET', '/model-catalog')).toHaveLength(2);
       await waitFor(() =>
@@ -482,10 +624,10 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('heading', { name: 'Model catalog' })).toHaveFocus(),
     );
     const catalog = screen.getByRole('region', { name: 'Model catalog' });
-    const notice = within(catalog).getAllByRole('status')[0]!;
+    const notice = within(catalog).getByRole('group', { name: 'Settings operation result' });
     expect(notice).toHaveTextContent('Luna: This model is no longer in the catalog.');
     await user.click(screen.getByRole('switch', { name: 'Enable Sol' }));
-    await waitFor(() => expect(notice).toBeEmptyDOMElement());
+    await waitFor(() => expect(notice).not.toBeInTheDocument());
   });
 
   it('keeps the model catalog description hidden until the catalog is loaded', async () => {
@@ -1011,7 +1153,7 @@ describe('SettingsPage', () => {
       expect(api.callsTo('DELETE', path)).toHaveLength(0);
       await user.click(trigger);
       await user.click(screen.getByRole('button', { name: confirmLabel }));
-      expect(await screen.findByRole('alert')).toHaveTextContent(
+      expect(await confirmationFailure(confirmLabel)).toHaveTextContent(
         'The item was already removed. (NOT_FOUND)',
       );
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
@@ -1163,5 +1305,208 @@ describe('Codex catalog rows and readiness', () => {
     ).toBeInTheDocument();
     expect(codexNotices(catalog)).toHaveLength(0);
     expect(codexNotices(screen.getByRole('region', { name: 'Defaults' }))).toHaveLength(0);
+  });
+});
+
+function renderSettingsWithNotices(api: FakeApi) {
+  return renderWith(
+    <>
+      <NoticeAnnouncer />
+      <App />
+    </>,
+    '/settings',
+    api,
+  );
+}
+
+describe('Settings optional operation feedback', () => {
+  it('closes an API-key creation failure without clearing its label or changing the accepted browser key', async () => {
+    const api = seeded();
+    useApiKeyStore.getState().save('gg_private_browser_key');
+    const generation = useApiKeyStore.getState().generation;
+    api.override('POST /api-keys', () => problem(403, 'FORBIDDEN', 'Cannot create keys.'));
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = screen.getByRole('region', { name: 'API keys' });
+    const label = within(section).getByLabelText('Label');
+    await user.type(label, 'ci');
+    await user.click(within(section).getByRole('button', { name: 'Create key' }));
+    const notice = await within(section).findByRole('group', { name: 'Settings operation failed' });
+    expect(notice).toHaveTextContent('Cannot create keys. (FORBIDDEN)');
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+      'gg_private_browser_key',
+    );
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(label).toHaveValue('ci');
+    expect(useApiKeyStore.getState().key).toBe('gg_private_browser_key');
+    expect(useApiKeyStore.getState().generation).toBe(generation);
+    expect(api.callsTo('POST', '/api-keys')).toHaveLength(1);
+    expect(api.callsTo('POST', '/api-keys')[0]?.body).toEqual({ label: 'ci', scopes: ['*'] });
+    expect(screen.queryByTestId('new-api-key')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+      'Cannot create keys.',
+    );
+  });
+
+  it('keeps secret input and invalid-name recovery when a failed write is closed, and reports a new explicit attempt', async () => {
+    const api = seeded();
+    api.override('PUT /secrets/:name', () => problem(403, 'FORBIDDEN', 'The write was refused.'));
+    const { queryClient } = renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    await user.type(name, 'private-key');
+    await user.type(value, 'secret-value-never-announced');
+    await user.click(within(section).getByRole('button', { name: 'Set secret' }));
+    const notice = await within(section).findByRole('group', { name: 'Settings operation failed' });
+    expect(notice).toHaveTextContent('The write was refused. (FORBIDDEN)');
+    expect(notice).not.toHaveTextContent('secret-value-never-announced');
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+      'secret-value-never-announced',
+    );
+    await user.type(name, ' ');
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(value).toHaveValue('secret-value-never-announced');
+    expect(name).toHaveValue('private-key ');
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription(
+      'A letter, then letters, digits, _ . or - (up to 128).',
+    );
+    expect(within(section).getByRole('button', { name: 'Set secret' })).toBeDisabled();
+    expect(api.callsTo('PUT', '/secrets/private-key')).toHaveLength(1);
+    expect(api.callsTo('PUT', '/secrets/private-key')[0]?.body).toEqual({
+      value: 'secret-value-never-announced',
+    });
+    expect(api.callsTo('DELETE', '/secrets/private-key')).toHaveLength(0);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['secrets'] }));
+    expect(
+      within(section).queryByRole('group', { name: 'Settings operation failed' }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+      'The write was refused.',
+    );
+    await user.clear(name);
+    await user.type(name, 'private-key');
+    await user.click(within(section).getByRole('button', { name: 'Set secret' }));
+    expect(
+      await within(section).findByRole('group', { name: 'Settings operation failed' }),
+    ).toHaveTextContent('The write was refused. (FORBIDDEN)');
+    expect(api.callsTo('PUT', '/secrets/private-key')).toHaveLength(2);
+    expect(value).toHaveValue('secret-value-never-announced');
+  });
+
+  it('closes a defaults failure without accepting the attempted effort or changing other defaults', async () => {
+    const api = seeded();
+    const saved = {
+      byHarness: { codex: { model: 'gpt-6-luna', effort: 'low' }, claude: { effort: 'high' } },
+    };
+    api.settingsValues = { defaults: saved };
+    api.override('PUT /settings', () => problem(403, 'FORBIDDEN', 'Cannot change defaults.'));
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const effort = await screen.findByLabelText('Default effort');
+    await waitFor(() => expect(effort).toHaveValue('low'));
+    await user.selectOptions(effort, 'high');
+    const section = screen.getByRole('region', { name: 'Defaults' });
+    const notice = await within(section).findByRole('group', { name: 'Settings operation failed' });
+    expect(notice).toHaveTextContent('Cannot change defaults. (FORBIDDEN)');
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(effort).toHaveValue('low');
+    expect(api.settingsValues['defaults']).toEqual(saved);
+    expect(api.callsTo('PUT', '/settings')).toHaveLength(1);
+    expect(api.callsTo('PUT', '/settings')[0]?.body).toEqual({
+      defaults: {
+        byHarness: { codex: { model: 'gpt-6-luna', effort: 'high' }, claude: { effort: 'high' } },
+      },
+    });
+    expect(api.callsTo('DELETE', '/settings/defaults')).toHaveLength(0);
+  });
+
+  it('keeps a vanished-row event closed through list removal and remount, with one shared announcement per attempt', async () => {
+    const api = seeded();
+    const originalRows = [...api.catalog];
+    api.override('PATCH /model-catalog/:harness/:model', () => problem(404, 'MODEL_NOT_FOUND'));
+    const { queryClient } = renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole('switch', { name: 'Enable Luna' });
+    await user.click(toggle);
+    const section = screen.getByRole('region', { name: 'Model catalog' });
+    const notice = await within(section).findByRole('group', { name: 'Settings operation result' });
+    const words = 'Luna: This model is no longer in the catalog.';
+    expect(notice).toHaveTextContent(words);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-busy', 'false'));
+    const announcements = () =>
+      [...document.querySelectorAll('[data-notice-channel] p')].filter(
+        (node) => node.textContent === words,
+      );
+    await waitFor(() => expect(announcements()).toHaveLength(1));
+    const spoken = announcements()[0];
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    const reads = api.callsTo('GET', '/model-catalog').length;
+    expect(announcements()).toHaveLength(0);
+    expect(api.callsTo('PATCH', '/model-catalog/codex/gpt-6-luna')).toHaveLength(1);
+    // The section owns the attempt while the table loses and later regains the same row.
+    api.catalog = [];
+    await act(() => queryClient.invalidateQueries({ queryKey: ['model-catalog'] }));
+    await waitFor(() =>
+      expect(screen.queryByRole('switch', { name: 'Enable Luna' })).not.toBeInTheDocument(),
+    );
+    api.catalog = originalRows;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['model-catalog'] }));
+    const remounted = await screen.findByRole('switch', { name: 'Enable Luna' });
+    expect(
+      within(section).queryByRole('group', { name: 'Settings operation result' }),
+    ).not.toBeInTheDocument();
+    expect(announcements()).toHaveLength(0);
+    expect(api.callsTo('GET', '/model-catalog')).toHaveLength(reads + 2);
+    await user.click(remounted);
+    expect(
+      await within(section).findByRole('group', { name: 'Settings operation result' }),
+    ).toHaveTextContent(words);
+    await waitFor(() => expect(announcements()).toHaveLength(1));
+    expect(announcements()[0]).not.toBe(spoken);
+    expect(api.callsTo('PATCH', '/model-catalog/codex/gpt-6-luna')).toHaveLength(2);
+  });
+
+  it('closes an Ollama refresh report without losing configured connection or discovery facts', async () => {
+    const api = seeded();
+    api.ollamaConnection = {
+      connection: { enabled: true, baseUrl: 'http://127.0.0.1:11434', revision: 1 },
+      discovery: { state: 'ready', lastSuccessAt: TS },
+    };
+    api.override('POST /model-catalog/refresh', () =>
+      Response.json(api.ollamaConnection.discovery),
+    );
+    const { queryClient } = renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const refresh = await screen.findByRole('button', { name: 'Refresh Ollama models' });
+    await waitFor(() => expect(refresh).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(refresh);
+    const section = screen.getByRole('region', { name: 'Ollama' });
+    const notice = await within(section).findByRole('group', { name: 'Settings operation result' });
+    expect(notice).toHaveAttribute('data-notice', 'report');
+    expect(notice).toHaveTextContent('Ollama models refreshed.');
+    await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'));
+    const writes = api.calls.filter((call) => call.method !== 'GET').length;
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(document.getElementById('ollama-status')).toHaveTextContent(
+      'On · http://127.0.0.1:11434 · Models refreshed',
+    );
+    expect(api.ollamaConnection.connection).toEqual({
+      enabled: true,
+      baseUrl: 'http://127.0.0.1:11434',
+      revision: 1,
+    });
+    expect(api.calls.filter((call) => call.method !== 'GET')).toHaveLength(writes);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['ollama-connection'] }));
+    expect(
+      within(section).queryByRole('group', { name: 'Settings operation result' }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+      'Ollama models refreshed.',
+    );
+    expect(api.callsTo('POST', '/model-catalog/refresh')).toHaveLength(1);
   });
 });
