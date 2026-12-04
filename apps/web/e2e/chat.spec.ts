@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import type {
   ChatConversation,
@@ -472,6 +473,15 @@ function queueGateway() {
   };
 }
 
+/** Capture and display attempts on the queue tests' pages; neither is approved there (#707). */
+let mediaAttempts: { capture: number; display: number } | undefined;
+
+test.afterEach(() => {
+  const attempts = mediaAttempts;
+  mediaAttempts = undefined;
+  if (attempts) expect(attempts).toEqual({ capture: 0, display: 0 });
+});
+
 for (const surface of ['owner', 'goblin'] as const)
   test(`${surface === 'owner' ? 'Owner Chat' : 'Goblin'} keeps messages waiting behind one running request and holds them until Continue queue`, async ({
     page,
@@ -479,12 +489,55 @@ for (const surface of ['owner', 'goblin'] as const)
     request,
   }, testInfo) => {
     test.setTimeout(120_000);
-    const instance = await control(request, '/apps', { requireApiKey: true });
+    const instance = await control(request, '/apps', {
+      requireApiKey: true,
+      env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
+    });
     const url = String(instance['url']);
     const token = String(instance['token']);
     const gateway = queueGateway();
     await gateway.install(context);
     await context.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);
+    // Capture is not approved here: every page refuses media before navigation, never natively.
+    const attempts = { capture: 0, display: 0 };
+    mediaAttempts = attempts;
+    await context.exposeFunction('graphgoblinMediaAttempt', (kind: 'capture' | 'display') => {
+      attempts[kind]++;
+    });
+    await context.addInitScript(() => {
+      if (!window.isSecureContext) return;
+      const report = (kind: 'capture' | 'display') => {
+        const exposed = window as unknown as {
+          graphgoblinMediaAttempt?: (attempt: 'capture' | 'display') => Promise<void>;
+        };
+        void exposed.graphgoblinMediaAttempt?.(kind);
+      };
+      const refuse = (kind: 'capture' | 'display') => () => {
+        report(kind);
+        return Promise.reject(
+          new DOMException('Media capture is not approved in this test.', 'NotAllowedError'),
+        );
+      };
+      navigator.mediaDevices.enumerateDevices = () => Promise.resolve([]);
+      navigator.mediaDevices.getUserMedia = refuse('capture');
+      navigator.mediaDevices.getDisplayMedia = refuse('display');
+    });
+    // The disposable API's FakeClock is fixed. Each page takes its time before navigating, so a
+    // pairing link is not already expired, and declines only the optional microphone setup.
+    const loops = (await (
+      await request.get(`${url}/loops`, { headers: { authorization: `Bearer ${token}` } })
+    ).json()) as { items: { createdAt: string }[] };
+    const clockAt = new Date(loops.items[0]!.createdAt);
+    const prepare = async (target: Page) => {
+      await target.clock.setFixedTime(clockAt);
+      await target.addLocatorHandler(
+        target
+          .getByRole('dialog', { name: 'Set up your microphone', exact: true })
+          .getByRole('button', { name: 'Not now', exact: true }),
+        (notNow) => notNow.click(),
+      );
+    };
+    await prepare(page);
     const dialogs: string[] = [];
     const watch = (target: Page) =>
       target.on('dialog', (dialog) => {
@@ -507,6 +560,10 @@ for (const surface of ['owner', 'goblin'] as const)
       paired.hash = '';
       home = paired.href;
       await page.goto(link!);
+      // A pairing link is not enrollment consent: this browser pairs only when asked to.
+      await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+      await page.getByLabel('Device name', { exact: true }).fill('Queue test browser');
+      await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
     } else await page.goto(home);
     const surfaceOf = (target: Page) => {
       const chat = target.getByRole('region', {
@@ -628,6 +685,7 @@ for (const surface of ['owner', 'goblin'] as const)
     // A second client sees the same held queue; the same token from both releases it once.
     const other = await context.newPage();
     watch(other);
+    await prepare(other);
     await other.goto(home);
     const elsewhere = surfaceOf(other);
     await expect(elsewhere.waiting('Third while busy')).toBeVisible();
