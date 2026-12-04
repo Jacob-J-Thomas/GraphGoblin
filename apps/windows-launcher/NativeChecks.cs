@@ -247,20 +247,23 @@ public static class NativeChecks
         string[] outcomes = { invalidOutcome, invalidOutcome, invalidOutcome, "exited with code 17", invalidOutcome, "timed out" };
         long[] stdoutCounts = { 1, 262145, 16, 0, -1, 0 }; // -1: anything beyond the 256 KiB cap
         for (int i = 0; i < scripts.Length; i++) {
+            // Allow finite refusals the existing 3-second budget so hosted process startup does
+            // not mask their protocol outcome. Continuous-output probes keep the 1.2-second cap.
+            int allowance = i < 4 ? 3000 : 1200;
             var clock = Stopwatch.StartNew();
-            try { run(scripts[i], 1200); throw new Exception("Invalid helper succeeded."); }
+            try { run(scripts[i], allowance); throw new Exception("Invalid helper succeeded."); }
             catch (LauncherFailure refused) {
                 Check(refused.Code == codes[i], "Unexpected closed helper outcome at case " + i + ": " + refused.Code);
                 Check(!Program.Present(refused, "gateway", @"C:\fixture\launcher.json").Contains("PRIVATE_CANARY"), "Helper output reached presentation.");
                 Check(!Encoding.UTF8.GetString(LauncherLog.Build(DateTime.UtcNow, 1, refused, "gateway", @"C:\fixture\launcher.json")).Contains("PRIVATE_CANARY"), "Helper output reached the bounded log.");
                 if (i == 3) Check(refused.ChildExit == 17, "Natural nonzero status was lost.");
                 var seen = System.Text.RegularExpressions.Regex.Match(refused.Observation ?? "",
-                    @"\A\(identity check (.+) after (\d+) ms of its 1200 ms allowance; stdout (\d+) bytes, stderr (\d+) bytes\)\z");
+                    @"\A\(identity check (.+) after (\d+) ms of its " + allowance.ToString(System.Globalization.CultureInfo.InvariantCulture) + @" ms allowance; stdout (\d+) bytes, stderr (\d+) bytes\)\z");
                 Check(seen.Success && refused.Message.Contains(refused.Observation) && seen.Groups[1].Value == outcomes[i],
                     "A helper failure lacks its measured stage, outcome or allowance at case " + i + ".");
                 long elapsed = long.Parse(seen.Groups[2].Value), stdoutBytes = long.Parse(seen.Groups[3].Value), stderrBytes = long.Parse(seen.Groups[4].Value);
                 Check(stdoutCounts[i] >= 0 ? stdoutBytes == stdoutCounts[i] : stdoutBytes > HelperProcess.OutputBytes, "The stdout byte count is wrong at case " + i + ": " + stdoutBytes);
-                if (i == 5) Check(elapsed >= 1200 && stderrBytes > 0, "A timeout lost its elapsed time or stderr count.");
+                if (i == 5) Check(elapsed >= allowance && stderrBytes > 0, "A timeout lost its elapsed time or stderr count.");
             }
             Check(clock.ElapsedMilliseconds < 4500, "A helper exceeded work plus shared cleanup allowance.");
         }
