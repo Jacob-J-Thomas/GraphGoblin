@@ -1,0 +1,39 @@
+# Independent artifact QA: approved vision uptake (#624 / #625)
+
+**PASS with the file-operability limit below.** No blocking defect found in the bounded documentation candidate. This is independent artifact QA, not a formal review scan, owner acceptance, CI, merge approval or ticket closeout.
+
+Candidate: `3b240a3ba2456a4158fe7e8ac170fdcdcc51f53e`; base: `9413bec42` (full identities and exact-byte SHA-256 input hashes in [checks.json](checks.json)). Exactly four tracked files differ: root `AGENTS.md`, root `README.md`, `docs/01-vision-and-scope.md`, and `docs/15-issue-workflow.md`. Public GitHub snapshots are retained in [live-issues.json](live-issues.json).
+
+## Approved wording and acceptance criteria
+
+- All three paragraphs in the canonical Purpose section exactly match the current owner-approved wording in [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624). The shared uptake directions in live #624 and [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625) agree.
+- README and AGENTS retain MCP as the recommended agent route, human observability, Goblins' full consumer/power-user scope, canonical vision/workflow links, and the future Create Goblin / Add device distinction. The repository has one active general agent-instruction entry point, root `AGENTS.md`; similarly named files under `docs/qa` are historical evidence snapshots. The documentation index already links the canonical vision and active workflow. Consumer plugin instructions remain consistent with MCP draft authoring and run/inspection capabilities.
+- The workflow carries relevant promises through refinement/planning, implementation, independent review and QA in existing records. Its worked example tests independent Goblins A/B, template isolation, two devices reaching A through one gateway, unchanged loop/history/schedule identities, retry, revocation, authorization and local microphone permission. Material conflicts return to the owner with alternatives. Consolidation must preserve this guidance and entry-point links.
+- Removing the new vision-guidance section restores the base workflow exactly: existing prerequisites, gates, routing and review cap remain intact. This documentation does not implement pairing or complete unrelated #624/#625 work.
+
+## Product code claims
+
+| Claim | Independent source observation |
+| --- | --- |
+| Shipped pairing copies the gateway's published loop | `packages/infrastructure/src/sqlite/chat.ts:273-351` selects the gateway binding and current published version, uses `structuredClone(version.definition)`, inserts a separate loop/version, and binds it to `device:<id>`. This supports the candidate's explicit gap statement. |
+| Device access differs from Goblin ownership | The same repository stores device token hashes and owner-scoped bindings; authentication rejects revoked devices, and revocation targets one owner/device. It does not yet offer the new selected-existing-Goblin join model. Gateway-owned shared Goblin state and independent template provisioning are clearly labeled intended behavior, consistent with live open [#718](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/718) and [#685](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/685). Plan approval does not establish shipment. |
+| MCP supports design, runs and inspection | `apps/mcp/src/draft-tools.ts` registers create/read/validate/save draft tools; `server.ts` enables them conditionally. `config.ts:86-87` restricts `--draft-tools` to stdio. `tools.ts` registers describe/start/wait/get/events and run control. The candidate does not promise MCP publication or HTTP draft authoring. |
+| Claude Code adapter has shipped | `packages/infrastructure/src/claude/harness.ts:225` implements `HarnessPort`; `apps/api/src/container.ts:391-393` composes `ClaudeHarness`. The old release roadmap is explicitly labeled historical rather than presenting Claude as unshipped. |
+
+These are source observations at the immutable candidate, not fresh runtime acceptance or native-platform qualification. No application was started.
+
+## Links and editable diagram agreement
+
+The independent offline checker validated **81 relative links/anchors** across the four changed docs, documentation index and diagram index. Added external issue links resolve to the live fetched #624/#625/#718/#685 resources. No browser-rendered layout claim is made.
+
+All **six** diagram files are byte-identical to the base. Each SVG and embedded draw.io XML parses; cell IDs and edge endpoints are valid. All **288** embedded model labels occur in visible SVG text across **376** cells. An in-memory model edit, XML serialization/reparse, restore and equality check passes for every diagram. This establishes structural and visible/model agreement without modifying any diagram; it does not establish native editor behavior or a comprehensive new architecture audit.
+
+**Historical evidence is distinct.** `642-application/drawio-route-detection.json` was detection-only. Later retained `642-diagram-application/render-verification.json`, export launch receipt and PNG receipt record an actual draw.io export of diagram 6. Its retained SVG is byte- and model-identical to current `06-aidlc-delivery.drawio.svg`, SHA-256 `680797fe64ee2e760c0f2b624cca20059bad6f8562a2fe1c17454d084afa23d8`; the PNG exit code was 0, while the SVG process exit code was not retained. This is historical mechanical export evidence for diagram 6, not this agent's independent native edit roundtrip of all six.
+
+**Remaining file-operability limit:** no fresh native draw.io open/edit/export was run because this QA scope forbids app launch and owner-profile interaction. draw.io is present at the previously documented executable path. A separate controlled offline test of untouched copies of all six files, with isolated application settings and outputs, could supply native file-operability evidence; no installation or redesign is indicated by these checks. The owner's November 30 diagram visual/content approval and December 3 vision wording approval remain completed and are not reopened by this technical limit.
+
+## Reproduction and remaining gates
+
+Run `python work/visionQA/verify.py` from the candidate repository root. [verify.py](verify.py) uses Python's standard library and read-only Git operations, asserts the exact head, and writes only `work/visionQA/checks.json`. Input hashes include the public issue snapshot, verifier, changed docs, source evidence and historical receipts. No pnpm, build, browser, application/native editor, runtime pairing test, publication or owner-data access occurred.
+
+The unchanged issue template still says `aidlc-ready` cannot coexist with `human-in-the-loop`; live #624 already records this historical mismatch. It is a nonblocking baseline observation outside this bounded patch. Required formal review/current-head CI, delivery tracking on both tickets and any remaining independent native diagram operability evidence remain separate delivery responsibilities.
