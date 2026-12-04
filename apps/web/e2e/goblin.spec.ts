@@ -126,6 +126,10 @@ for (const viewport of [
     const label = `Layout ${viewport.width}x${viewport.height}`;
     await page.getByLabel('Device name', { exact: true }).fill(label);
     await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Set up your microphone' })
+      .getByRole('button', { name: 'Not now' })
+      .click();
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     const noticeText = `Paired as ${label}.`;
     const deviceNotice = page.getByRole('group', { name: 'Device notice', exact: true });
@@ -181,6 +185,10 @@ test('a consumed code is refused without implicit Enter retries, then an explici
   await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
   await page.getByLabel('Device name', { exact: true }).fill('First code consumer');
   await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Set up your microphone' })
+    .getByRole('button', { name: 'Not now' })
+    .click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
 
   const secondContext = await browser.newContext({ viewport: { width: 360, height: 740 } });
@@ -263,6 +271,10 @@ test('a consumed code is refused without implicit Enter retries, then an explici
     const fresh = (await generated.json()) as ChatPairingCreated;
     await code.fill(fresh.code);
     await second.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+    await second
+      .getByRole('dialog', { name: 'Set up your microphone' })
+      .getByRole('button', { name: 'Not now' })
+      .click();
     await expect(second.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     await expect(
       second
@@ -350,6 +362,10 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
   await expect(page.getByLabel('Device name', { exact: true })).toBeFocused();
   await page.getByLabel('Device name', { exact: true }).fill('Browser peripheral');
   await page.getByRole('button', { name: 'Pair this browser' }).click();
+  await page
+    .getByRole('dialog', { name: 'Set up your microphone' })
+    .getByRole('button', { name: 'Not now' })
+    .click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -362,7 +378,9 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
   await expect(page.locator('[data-chat-reply] b')).toHaveCount(0);
   const credential = await page.evaluate(
     () =>
-      JSON.parse(localStorage.getItem('graphgoblin.goblin.device.v1')!) as { deviceToken: string },
+      JSON.parse(localStorage.getItem('graphgoblin.goblin.device.v1')!) as {
+        deviceToken: string;
+      },
   );
   const deviceHeaders = { authorization: `Bearer ${credential.deviceToken}` };
   const conversations = (await (
@@ -454,7 +472,7 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
     'false',
   );
   expect(mutations).toHaveLength(baseline);
-  await page.getByRole('button', { name: 'Gateway', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await captureDialogMatrix(page, testInfo, 'gateway', 'dialog');
   await page.getByRole('button', { name: 'Sign out on this device' }).click();
   await captureDialogMatrix(page, testInfo, 'sign-out', 'alertdialog');
@@ -577,13 +595,20 @@ test('same-Mac loopback pairing without PUBLIC_URL generates, claims, chats, and
   });
   try {
     await expect(
-      goblin.getByRole('heading', { name: 'Install Goblin, then pair in the app', exact: true }),
+      goblin.getByRole('heading', {
+        name: 'Install Goblin, then pair in the app',
+        exact: true,
+      }),
     ).toBeVisible();
     expect(new URL(goblin.url()).hash).toBe('');
     expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(0);
     await goblin.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
     await goblin.getByLabel('Device name', { exact: true }).fill('Same-Mac browser');
     await goblin.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+    await goblin
+      .getByRole('dialog', { name: 'Set up your microphone' })
+      .getByRole('button', { name: 'Not now' })
+      .click();
     await expect(goblin.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
     await expect(goblin.getByRole('navigation')).toHaveCount(0);
@@ -701,6 +726,10 @@ test('emulated Home Screen context pairs in separate browser storage and revocat
     await app.getByLabel('Pairing code').fill(gatewayApp.pairing.code);
     await app.getByLabel('Device name', { exact: true }).fill('Emulated Home Screen');
     await app.getByRole('button', { name: 'Pair', exact: true }).click();
+    await app
+      .getByRole('dialog', { name: 'Set up your microphone' })
+      .getByRole('button', { name: 'Not now', exact: true })
+      .click();
     await expect(app.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     expect(
       await page.evaluate(() => localStorage.getItem('graphgoblin.goblin.device.v1')),
@@ -713,7 +742,7 @@ test('emulated Home Screen context pairs in separate browser storage and revocat
       headers: gatewayApp.headers,
       data: {},
     });
-    await app.getByRole('button', { name: 'Gateway', exact: true }).click();
+    await app.getByRole('button', { name: 'Settings', exact: true }).click();
     await app.getByRole('button', { name: 'Check connection' }).click();
     await expect(
       app.getByRole('heading', { name: 'This device no longer has access' }),

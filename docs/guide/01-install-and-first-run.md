@@ -391,6 +391,28 @@ Under the configured data directory, the API creates these files and directories
 
 SQLite holds definitions, versions, runs, events, settings, encrypted secrets, API-key hashes, and trigger state. Artifacts hold transcripts and other stored payloads. Temporary workspaces live under the data directory; fixed workspaces can live elsewhere. The master-key file is created on first start unless you supply `GG_MASTER_KEY`; preserve it with the database. See [Back up and restore](06-settings-and-secrets.md#back-up-and-restore).
 
+## Set up the Goblin microphone
+
+[Install Goblin and pair it](08-offline-upgrade.md#install-goblin-and-pair-a-device) in the app you
+intend to use. After the first successful pairing, Goblin offers a short optional microphone
+setup. Select **Check microphone** and answer the normal browser permission prompt if it appears.
+The initial choice is **System default**. Choose another available input if needed, then select
+**Check microphone** again. Speak and watch the **Local input level** meter. A zero level can mean
+silence. Permission or movement alone does not confirm useful speech or gateway voice readiness.
+
+The check stays local: no audio is saved, sent or played, and it sends no message or starts any
+loop. It ends after at most 30 seconds of active checking. **Stop check**, **Done**, **Not now**,
+Close or Escape end it sooner. **Not now** leaves text chat available. To check later, open the
+sliders **Settings** control in Goblin and use **Microphone on this device**. Its **Gateway**
+section still contains connection, address and sign-out controls.
+
+Existing pairing and browser permission are reused where they remain available. Normal paired
+launches do not repeat the offer. Microphone permission belongs to this client at the actual
+Goblin origin and is separate from gateway connection and voice-service setup. You can check
+local input even when gateway voice is unavailable. This check does not enable hands-free
+listening or override mute. For blocked access or a lost input, see
+[Microphone setup](07-troubleshooting.md#goblin-microphone-setup).
+
 ## Stop and restart safely
 
 Press **Ctrl+C** once in the API terminal (or send SIGTERM) to start a normal drain ([ADR-0049](../decisions/ADR-0049-deliberate-shutdown.md)). The gateway stops starting independent work but keeps HTTP, the browser app and the inspector open, and lets running work, including Codex and Claude turns, scripts and the children they start, reach its result. Queued independent runs, waits and paused runs stay recorded for the next start. When nothing is left running, the gateway closes its streams and HTTP, closes SQLite, releases its lock and exits. Meanwhile every open browser page shows the drain, links the active runs and offers **Keep waiting**, which sets no timer, and **Force stop**, which asks for confirmation. After the grace period (five minutes by default, `GG_SHUTDOWN_GRACE_MS`) the log and the pages say that the grace has elapsed; nothing is interrupted until you choose. A later Ctrl+C, at least one second after the first, forces too. Force interrupts the active work and records it as `RUN_INTERRUPTED_BY_STOP`, which is never resumed automatically. If force cannot confirm that a process stopped, the gateway stays in `force-failed` and holds its lock until you choose **Force exit** or press Ctrl+C again. See [Gateway is draining](07-troubleshooting.md#gateway-is-draining-224). Let the process exit before starting another API or creating a key against the same data directory. After an abrupt exit, the next start replaces the lock only if its recorded PID is dead.

@@ -202,10 +202,28 @@ async function expectAligned(
 }
 
 /** One surface without a selector, then beside a long one, then New chat in the tightest case. */
-async function checkSurface(page: Page, chat: Locator, placement: Placement): Promise<void> {
+async function checkSurface(
+  page: Page,
+  chat: Locator,
+  placement: Placement,
+  scopePath: '/app/' | '/goblin/',
+): Promise<void> {
   const newChat = chat.getByRole('button', { name: 'New chat', exact: true });
   const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });
   const empty = chat.getByRole('heading', { name: 'What’s the move?', exact: true });
+  // The enabled button does not imply that the startup update guard has acquired its lease.
+  // Like chat-voice.spec.ts, observe the browser's shared lease before this document's first
+  // send. Each surface uses its own scope. This query neither acquires nor changes a lock.
+  await expect
+    .poll(() =>
+      page.evaluate(async (path) => {
+        const scope = new URL(path, window.location.origin).href;
+        const name = `graphgoblin-chat-update-v1:${scope}`;
+        const { held = [] } = await navigator.locks.query();
+        return held.some((lock) => lock.name === name && lock.mode === 'shared');
+      }, scopePath),
+    )
+    .toBe(true);
   await send(chat, 'First layout message', REPLIES[0]);
   for (const layout of LAYOUTS) {
     await applyLayout(page, layout);
@@ -241,7 +259,12 @@ test('owner Chat keeps New chat at the header right edge above a full-width sele
   await page.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);
   await useLongTitles(page);
   await page.goto(`${String(instance['url'])}/app/chat`);
-  await checkSurface(page, page.getByRole('region', { name: 'Chat', exact: true }), 'header');
+  await checkSurface(
+    page,
+    page.getByRole('region', { name: 'Chat', exact: true }),
+    'header',
+    '/app/',
+  );
 });
 
 test('Goblin keeps New chat at the row right edge beside a long conversation selector', async ({
@@ -268,5 +291,14 @@ test('Goblin keeps New chat at the row right edge beside a long conversation sel
   await page.getByLabel('Pairing code', { exact: true }).fill(pairing.code);
   await page.getByLabel('Device name', { exact: true }).fill('Layout check device');
   await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
-  await checkSurface(page, page.getByRole('region', { name: 'Goblin chat', exact: true }), 'row');
+  await page
+    .getByRole('dialog', { name: 'Set up your microphone', exact: true })
+    .getByRole('button', { name: 'Not now', exact: true })
+    .click();
+  await checkSurface(
+    page,
+    page.getByRole('region', { name: 'Goblin chat', exact: true }),
+    'row',
+    '/goblin/',
+  );
 });

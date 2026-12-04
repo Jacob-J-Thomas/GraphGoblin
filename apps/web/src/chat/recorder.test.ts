@@ -15,8 +15,12 @@ import {
   supportedChatAudioType,
 } from './recorder.js';
 import { lockChatUpdate, unlockChatUpdate } from '../pwa/chat-update-guard.js';
+import { MicrophoneController, MICROPHONE_DEVICE_KEY } from './microphone.js';
 
 class Track extends EventTarget {
+  readyState = 'live';
+  enabled = true;
+  muted = false;
   stop = vi.fn();
 }
 class Context extends EventTarget {
@@ -32,6 +36,11 @@ class Context extends EventTarget {
   resume = Context.resumeAudio;
   source = { connect: vi.fn(), disconnect: vi.fn() };
   createMediaStreamSource = vi.fn(() => this.source);
+  createAnalyser = vi.fn(() => ({
+    fftSize: 256,
+    getFloatTimeDomainData: (samples: Float32Array) => samples.fill(0),
+    disconnect: vi.fn(),
+  }));
   constructor() {
     super();
     Context.instances.push(this);
@@ -119,6 +128,12 @@ class Offline {
   }
 }
 const recorders: ChatRecorder[] = [];
+const microphoneChecks: MicrophoneController[] = [];
+function microphoneCheck() {
+  const value = new MicrophoneController();
+  microphoneChecks.push(value);
+  return value;
+}
 let track: Track;
 let getUserMedia: ReturnType<typeof vi.fn<() => Promise<MediaStream>>>;
 function recorder(maxBytes?: number) {
@@ -147,12 +162,20 @@ async function settleSetup() {
 }
 beforeEach(() => {
   track = new Track();
-  const stream = { getTracks: () => [track] } as unknown as MediaStream;
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+  } as unknown as MediaStream;
   getUserMedia = vi.fn<() => Promise<MediaStream>>().mockResolvedValue(stream);
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
   vi.stubGlobal('AudioContext', Context);
   vi.stubGlobal('AudioWorkletNode', Node);
   vi.stubGlobal('OfflineAudioContext', Offline);
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn(() => 1),
+  );
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:worklet'), revokeObjectURL: vi.fn() });
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   Context.rate = 16_000;
@@ -166,10 +189,16 @@ beforeEach(() => {
   Offline.pending = false;
   Offline.render = undefined;
   Offline.instances = [];
+  localStorage.removeItem(MICROPHONE_DEVICE_KEY);
 });
 afterEach(() => {
   for (const value of recorders) value.discard();
   recorders.length = 0;
+  for (const check of microphoneChecks) {
+    check.selectDevice('');
+    check.dispose();
+  }
+  microphoneChecks.length = 0;
   Offline.render?.();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -921,5 +950,149 @@ describe('bounded PCM voice drafts', () => {
       blob: undefined,
     });
     expect((await value.freeze())!.segments).toHaveLength(1);
+  });
+
+  it('applies the Goblin selected device only on a new explicit Start and preserves unsent segments', async () => {
+    const check = microphoneCheck();
+    check.selectDevice('desk');
+    const value = recorder();
+    await value.start('goblin');
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'desk' } },
+      video: false,
+    });
+    latest().chunk([0.25]);
+    check.selectDevice('headset');
+    expect(value.getSnapshot().status).toBe('recording');
+    expect(track.stop).not.toHaveBeenCalled();
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    await value.stop();
+    const saved = value.getSnapshot().segments[0]!;
+    await value.start('goblin');
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'headset' } },
+      video: false,
+    });
+    expect(value.getSnapshot().segments[0]).toBe(saved);
+    latest().chunk([-0.5]);
+    await value.stop();
+    expect((await value.freeze())!.segments).toHaveLength(2);
+  });
+
+  it('keeps setup and recording exclusive in both directions without stopping either owner', async () => {
+    const check = microphoneCheck();
+    const value = recorder();
+    await check.start();
+    expect(check.getSnapshot().status).toBe('active');
+    await value.start();
+    expect(value.getSnapshot()).toMatchObject({ status: 'idle', errorRecovery: 'wait' });
+    expect(check.getSnapshot().status).toBe('active');
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(track.stop).not.toHaveBeenCalled();
+    check.stop();
+    await value.start();
+    latest().chunk([1]);
+    await check.start();
+    expect(check.getSnapshot().error!.kind).toBe('busy');
+    expect(value.getSnapshot().status).toBe('recording');
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    Node.automatic = false;
+    const stopping = value.stop();
+    await check.start();
+    expect(check.getSnapshot().error!.kind).toBe('busy');
+    latest().emit({ type: 'stopped', sequence: 1, frames: 1 });
+    await stopping;
+    await check.start();
+    expect(check.getSnapshot().status).toBe('active');
+    expect(value.getSnapshot().segments).toHaveLength(1);
+  });
+
+  it('holds cancelled recorder permission against setup until late stream cleanup finishes', async () => {
+    let allow!: (value: MediaStream) => void;
+    getUserMedia.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          allow = done;
+        }),
+    );
+    const value = recorder();
+    const starting = value.start();
+    await value.stop();
+    await starting;
+    const check = microphoneCheck();
+    await check.start();
+    expect(check.getSnapshot().error!.kind).toBe('busy');
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    allow({ getTracks: () => [track] } as unknown as MediaStream);
+    await settleSetup();
+    expect(track.stop).toHaveBeenCalledOnce();
+    await check.start();
+    expect(check.getSnapshot().status).toBe('active');
+  });
+
+  it('releases failed setup to recording and reports an unavailable exact device without dropping a draft', async () => {
+    const check = microphoneCheck();
+    getUserMedia.mockRejectedValueOnce(new DOMException('unavailable', 'NotReadableError'));
+    await check.start();
+    expect(check.getSnapshot().status).toBe('error');
+    const value = recorder();
+    await segment(value);
+    const saved = value.getSnapshot().segments[0]!;
+    check.selectDevice('missing');
+    getUserMedia.mockRejectedValueOnce(new DOMException('deviceId', 'OverconstrainedError'));
+    await value.start('goblin');
+    expect(value.getSnapshot()).toMatchObject({ status: 'ready', errorRecovery: 'retry' });
+    expect(value.getSnapshot().error).toMatch(/selected microphone is unavailable/);
+    expect(value.getSnapshot().segments[0]).toBe(saved);
+    await check.start();
+    expect(check.getSnapshot().status).toBe('active');
+  });
+
+  it('records owner Chat from the system default without reading, changing or naming the Goblin choice', async () => {
+    localStorage.setItem(MICROPHONE_DEVICE_KEY, 'unplugged-headset');
+    const stream = {
+      getTracks: () => [track],
+      getAudioTracks: () => [track],
+    } as unknown as MediaStream;
+    // Like a browser, the fake refuses an exact constraint for a device that is not connected.
+    getUserMedia.mockImplementation((...args: unknown[]) => {
+      const audio = (args[0] as MediaStreamConstraints | undefined)?.audio;
+      return typeof audio === 'object' && audio.deviceId
+        ? Promise.reject(new DOMException('deviceId', 'OverconstrainedError'))
+        : Promise.resolve(stream);
+    });
+    const reads = vi.spyOn(Storage.prototype, 'getItem');
+    const owner = recorder();
+    const other = recorder();
+    await owner.start('owner');
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      audio: { channelCount: 1, sampleRate: 16_000 },
+      video: false,
+    });
+    expect(owner.getSnapshot()).toMatchObject({ status: 'recording', error: undefined });
+    await other.start('owner');
+    expect(other.getSnapshot()).toMatchObject({
+      errorRecovery: 'wait',
+      error:
+        'Finish the other recording first. An unanswered microphone request may still be pending.',
+    });
+    await other.start('goblin');
+    expect(other.getSnapshot().error).toMatch(/other recording or microphone check/);
+    expect(reads).not.toHaveBeenCalledWith(MICROPHONE_DEVICE_KEY);
+    latest().chunk([0.5]);
+    await owner.stop();
+    expect(owner.getSnapshot().segments).toHaveLength(1);
+    await other.start('goblin');
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'unplugged-headset' } },
+      video: false,
+    });
+    expect(other.getSnapshot().error).toMatch(/choose a microphone in Settings/);
+    getUserMedia.mockRejectedValueOnce(new DOMException('constraint', 'OverconstrainedError'));
+    await owner.start('owner');
+    expect(owner.getSnapshot()).toMatchObject({ status: 'ready', errorRecovery: 'retry' });
+    expect(owner.getSnapshot().error).not.toMatch(/Settings|microphone check|choose/);
+    expect(owner.getSnapshot().segments).toHaveLength(1);
+    expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe('unplugged-headset');
   });
 });
