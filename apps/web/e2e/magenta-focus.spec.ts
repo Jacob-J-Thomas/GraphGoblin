@@ -20,12 +20,14 @@ const colours = {
     edge: 'rgb(226, 84, 186)',
     fill: 'rgb(44, 11, 34)',
     text: 'rgb(245, 181, 228)',
+    inverseRaised: 'rgb(43, 39, 35)',
   },
   light: {
     focus: 'rgb(215, 65, 173)',
     edge: 'rgb(204, 46, 159)',
     fill: 'rgb(253, 240, 250)',
     text: 'rgb(109, 21, 85)',
+    inverseRaised: 'rgb(51, 48, 43)',
   },
 };
 
@@ -313,6 +315,20 @@ for (const theme of themes) {
             .first()
             .evaluate((element) => getComputedStyle(element, '::after').backgroundColor),
         ).toBe('rgb(226, 84, 186)');
+        if (width < 640) {
+          // The narrow menu draws that marker on its raised inverse surface, the 3:1 pair in
+          // tooling/scripts/design-contrast.pairs.json.
+          const marker = selectedLink.locator('span').first();
+          const backdrop = () =>
+            marker.evaluate((element) => {
+              for (let node: Element | null = element; node; node = node.parentElement) {
+                const fill = getComputedStyle(node).backgroundColor;
+                if (!/^rgba\(.*,\s*0\)$/.test(fill)) return fill;
+              }
+              return 'none';
+            });
+          await expect.poll(backdrop).toBe(colours[theme].inverseRaised);
+        }
         await page.emulateMedia({ forcedColors: 'active' });
         await expect(face).toHaveCSS('outline-style', 'solid');
         expect(
@@ -381,6 +397,13 @@ for (const theme of themes) {
     await expect(editor.locator('.cm-searchMatch')).toHaveCount(2);
     await expect(editor.locator('.cm-searchMatch')).toHaveText(['magenta', 'magenta']);
     await expectFocus(search, theme);
+    // Search options are selection controls: magenta, not the green action accent.
+    const options = editor.locator('.cm-search input[type=checkbox]');
+    const accents = await options.evaluateAll((boxes) =>
+      boxes.map((box) => getComputedStyle(box).accentColor),
+    );
+    expect(accents.length).toBeGreaterThan(0);
+    expect(new Set(accents)).toEqual(new Set([colours[theme].edge]));
     await search.press('Enter');
     await expect(editor.locator('.cm-searchMatch-selected').first()).toHaveCSS(
       'background-color',
@@ -453,6 +476,100 @@ for (const theme of themes) {
     );
     await keyboardFocus(page, row);
     await expectFocus(row, theme);
+  });
+
+  test(`editor keeps a retained selection visible in ${theme}`, async ({ page, request }) => {
+    await useTheme(page, theme);
+    const definition = approvalLoop(uniqueLoopName('magenta active line'));
+    const loopId = await publishLoop(request, {
+      ...definition,
+      nodes: definition.nodes.map((node) =>
+        node.id === 'approve'
+          ? { ...node, kind: 'inference', config: { prompt: { template: 'replace this' } } }
+          : node,
+      ),
+    });
+    await page.goto(`/app/loops/${loopId}/edit`);
+    const dialog = await openNode(page, 'approve');
+    await dialog.getByRole('tab', { name: /^Context/ }).click();
+    // #699 QA protocol: two lines, then 'bravo' selected by keyboard on the active first line.
+    const seed = dialog.locator('.cm-content').filter({ hasText: 'replace this' });
+    await seed.click();
+    await seed.press('ControlOrMeta+A');
+    await page.keyboard.type('alpha bravo charlie');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('second line');
+    const content = dialog.locator('.cm-content').filter({ hasText: 'alpha bravo charlie' });
+    await expect(content.locator('.cm-line')).toHaveText(['alpha bravo charlie', 'second line']);
+    const editor = content.locator('xpath=ancestor::div[contains(@class,"cm-editor")]');
+    await page.keyboard.press('ControlOrMeta+Home');
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press('ArrowRight');
+    for (let step = 0; step < 5; step += 1) await page.keyboard.press('Shift+ArrowRight');
+
+    /**
+     * Lines and their tokens are drawn above CodeMirror's selection layer, so none of them may
+     * fill the selected word. The drawn selection must also line up with the word itself.
+     */
+    const retained = () =>
+      editor.evaluate((root) => {
+        const line = root.querySelector('.cm-content > .cm-line');
+        const drawn = root.querySelector('.cm-selectionLayer .cm-selectionBackground');
+        if (!line || !drawn) return null;
+        const word = document.createRange();
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        let at = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const end = at + (node.nodeValue?.length ?? 0);
+          if (at <= 6 && 6 < end) word.setStart(node, 6 - at);
+          if (at < 11 && 11 <= end) word.setEnd(node, 11 - at);
+          at = end;
+        }
+        const painted = [
+          ...[...line.querySelectorAll('*')].filter((element) => word.intersectsNode(element)),
+          line,
+          line.parentElement,
+        ].flatMap((element) => {
+          if (!element) return [];
+          const style = getComputedStyle(element);
+          const clear =
+            /^rgba\(.*,\s*0\)$/.test(style.backgroundColor) && style.backgroundImage === 'none';
+          return clear ? [] : [`${element.className}: ${style.backgroundColor}`];
+        });
+        const text = word.getBoundingClientRect();
+        const box = drawn.getBoundingClientRect();
+        const ink = getComputedStyle(word.startContainer.parentElement ?? line).color;
+        return {
+          word: word.toString(),
+          active: line.classList.contains('cm-activeLine'),
+          painted,
+          left: Math.abs(box.left - text.left) <= 1.5,
+          right: Math.abs(box.right - text.right) <= 1.5,
+          covered: text.height > 0 && box.top <= text.top + 1 && box.bottom >= text.bottom - 1,
+          distinct: ink !== getComputedStyle(drawn).backgroundColor,
+        };
+      });
+    const visible = {
+      word: 'bravo',
+      active: true,
+      painted: [],
+      left: true,
+      right: true,
+      covered: true,
+      distinct: true,
+    };
+    await expect(editor).toHaveClass(/cm-focused/);
+    await expect.poll(retained).toEqual(visible);
+    // Leaving the editor keeps the selection drawn; only the gutter marks the active line.
+    await page.keyboard.press('Tab');
+    await expect(editor).not.toHaveClass(/cm-focused/);
+    const selection = editor.locator('.cm-selectionBackground');
+    await expect(selection).toHaveCount(1);
+    await expect(selection).toHaveCSS('background-color', colours[theme].fill);
+    await expect(editor.locator('.cm-activeLineGutter').first()).toHaveCSS(
+      'background-color',
+      colours[theme].fill,
+    );
+    await expect.poll(retained).toEqual(visible);
   });
 }
 
