@@ -445,16 +445,11 @@ export function ChatSurface({
         controller.subscribe,
         (current) => Boolean(current.queueError),
         (current) =>
-          !current.queueError &&
-          !current.continuing &&
-          Object.keys(current.removals).length === 0,
+          !current.queueError && !current.continuing && Object.keys(current.removals).length === 0,
       ),
     [controller],
   );
-  const queueErrorOccurrence = useSyncExternalStore(
-    queueErrors.subscribe,
-    queueErrors.getSnapshot,
-  );
+  const queueErrorOccurrence = useSyncExternalStore(queueErrors.subscribe, queueErrors.getSnapshot);
   const refreshChat = () => {
     const current = controller.getSnapshot();
     return current.online && !current.authenticationFailed
