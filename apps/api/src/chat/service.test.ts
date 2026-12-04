@@ -195,6 +195,7 @@ describe('admission uncertainty and counter recovery', () => {
     await expect(service.send(auth, conversation.id, request)).resolves.toMatchObject({
       state: 'pending',
     });
+    await service.remove(auth, conversation.id, request.requestId);
     start.mockRejectedValueOnce(new ChatRepositoryError('CHAT_AUDIO_EXPIRED', 'audio expired'));
     const second = await freshConversation();
     await expect(service.send(auth, second.id, request)).resolves.toMatchObject({
