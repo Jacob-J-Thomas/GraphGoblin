@@ -1,0 +1,276 @@
+{
+  "issue": 618,
+  "base": "c910c30f1cc91b7c52915bc4c25d9e45d4853fa4",
+  "branch": "codex/618-atomic-store-ownership",
+  "status": "implementation-ready-for-independent-gates",
+  "formal_scans_used": 0,
+  "formal_scan_cap": 3,
+  "source_byte_semantics": "SHA-256 of final working-tree bytes; all source files use LF; raw packet paths are -text",
+  "source_files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "0788e46659d6caa96d002a46ff6f4c6d218bb3052e561dbb5d59634677f943a2",
+      "bytes": 19152
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "c84147fb92ebb5878da34ea6f6ae1a95a4760a45853323650aeaab9c75b26e63",
+      "bytes": 20021
+    },
+    {
+      "path": ".prettierignore",
+      "sha256": "b864fdfa8b030c5fb07bbb90d363d63deab60a63611631a5da1b4a27f6088002",
+      "bytes": 7021
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "6e9b2821b13b9982e4df3d16382eafe3bbdc3316fd885422f84e9f36067b31f8",
+      "bytes": 238067
+    },
+    {
+      "path": "package.json",
+      "sha256": "7de7c5a659ebe400b8f2ac8782ac0c40bf3c147e2e4da1da4143697a11023aaa",
+      "bytes": 3485
+    },
+    {
+      "path": "apps/api/src/data-dir-lock.ts",
+      "sha256": "526bc712a88a10cdfc8e9b1bc157f6ec2f2a2828bcd01f70d779e5d10411fb47",
+      "bytes": 37201
+    },
+    {
+      "path": "apps/api/src/data-dir-lock-failures.test.ts",
+      "sha256": "36c449d9365f505de8b80e40cee8552aaba749a8928afaf82816943b1e2b20d5",
+      "bytes": 64304
+    },
+    {
+      "path": "apps/api/src/data-dir-lock-publication.test.ts",
+      "sha256": "7207c61e4d2a2a55ac900d879f90767e05dd4c92cc5f0dd7d28adf63d7d8ce35",
+      "bytes": 8441
+    },
+    {
+      "path": "apps/api/src/owner-record-publication.ts",
+      "sha256": "cfbcef182a20f4373fbec3e89deecf91020feffb32851c61e4c4a3e7e9b1ebd4",
+      "bytes": 3769
+    },
+    {
+      "path": "apps/api/src/owner-record-publication.test.ts",
+      "sha256": "bde4353b8c2f8aa1830c0574f1fc3d8530f66e1077248d7e0ff27b4aabbb336f",
+      "bytes": 5274
+    },
+    {
+      "path": "apps/api/scripts/owner-publication.integration.mjs",
+      "sha256": "9a7b23d4ccbac61d60712947e12b3cff6a3e87c73e5cf6c27e97dbe560fa6899",
+      "bytes": 12373
+    },
+    {
+      "path": "docs/11-security-and-distribution.md",
+      "sha256": "5e96dc5294fbb8310372ae85d06543887c4482ddc39ab7a28322333d29a3642d",
+      "bytes": 57374
+    },
+    {
+      "path": "docs/guide/01-install-and-first-run.md",
+      "sha256": "6238fa5b25445cc323047080dc6529f4cbd8d3a425b31a3a83ab2af7a7c3143c",
+      "bytes": 31971
+    },
+    {
+      "path": "docs/decisions/ADR-0093-atomic-store-owner-publication.md",
+      "sha256": "7b29726b617a07594b41ad5502ab221c0e42ed13d04a98d437ade485f298de54",
+      "bytes": 6231
+    }
+  ],
+  "evidence_files": [
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/implementation-original.md.txt",
+      "sha256": "347f01e856e7ae1b54239876bf36b705a9d983488b58cea4d8839de6783457b1",
+      "bytes": 5561
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/affected-systems.log",
+      "sha256": "87d6c76d3be5e52d3be7f445bcfa342a067493ff8e7be0e157a0005312f363a0",
+      "bytes": 212
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/api-build.log",
+      "sha256": "774656d42ff08abe5196015c59815c71cf366654600fe4c2c8a68adb0af7cac2",
+      "bytes": 69
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/api-lint-final.log",
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc",
+      "bytes": 12
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/api-lint.log",
+      "sha256": "82906009e6a6c17b0f19701b050e592e02a121396b6f43116e685ea4a27cd677",
+      "bytes": 2050
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/api-typecheck-candidate.log",
+      "sha256": "46ca657a6855acabd4eeb66cde5accdb13936c536eb583d174a9b2b3a35479ca",
+      "bytes": 54
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/api-typecheck-final.log",
+      "sha256": "46ca657a6855acabd4eeb66cde5accdb13936c536eb583d174a9b2b3a35479ca",
+      "bytes": 54
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/api-typecheck.log",
+      "sha256": "46ca657a6855acabd4eeb66cde5accdb13936c536eb583d174a9b2b3a35479ca",
+      "bytes": 54
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/check-deps.log",
+      "sha256": "03422cb6810cd2dcb2b898948a8dee8da143964d76230e3c657991cda2330050",
+      "bytes": 389
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/check-diagrams.log",
+      "sha256": "1e5dc138544aedc0f9d1cbfc74eb7e529c0f53fe012d6317ec0860fd44b49d95",
+      "bytes": 120
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/check-docs.log",
+      "sha256": "b2a516576c58ab69199d7ec52c9b000e0b45d816662f2115d2d97b8732c1c57f",
+      "bytes": 153
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/check-layers.log",
+      "sha256": "45aad4760f307e105b85b466c4e8bc7ca6162020b1356de2f2257d5d7b909f6c",
+      "bytes": 58
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/environment.json",
+      "sha256": "0ff6a05471c4f3297f3d5a9b6833cf4fb05f38009ad10479481252bc00e776b3",
+      "bytes": 475
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/failing-before.log",
+      "sha256": "fce2054c4265f4ce44b997ad6b52ac5c5b540b6cf01cbbd978126fa36eec6a22",
+      "bytes": 3697
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/fault-adaptation.log",
+      "sha256": "89f1e89c22600716dc602c9efc110dd4a447fa2872f6c08e5c77767285f46037",
+      "bytes": 207
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/format-candidate.log",
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "bytes": 68
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/format-final.log",
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "bytes": 68
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/initial-after.log",
+      "sha256": "8d26e0994226e8957131e4df6739405e21ab902386aa4f859835bda90e3e0ce2",
+      "bytes": 18198
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/lint-candidate-delta.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/native-events-final.jsonl",
+      "sha256": "357f2729dffd1e68935866a4889834521b327d9774906e03c059c0e7916e217a",
+      "bytes": 17465
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/native-events.jsonl",
+      "sha256": "7eeaf9d1a4c4398e514d36c8344ada0f973bde7b481c7aa1192302869b8e566c",
+      "bytes": 17466
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/native-process-final.log",
+      "sha256": "7563e639ca2eeca16a2a3c013a82cae4fdeedd11d213fae79396abaa227ece70",
+      "bytes": 1025
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/native-process.log",
+      "sha256": "147f35553b1011163d66f23bf071139a12d3562e3dd96c5acb27f458a31e44e0",
+      "bytes": 936
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/publication-faults.log",
+      "sha256": "759879151fef00de1c7663a132bf29890e46a6aa4619b34bd3b5eb3007b02e04",
+      "bytes": 207
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/touched-coverage-final-summary.json",
+      "sha256": "5dbd25bf61cea31dd20db3a2081b3981b81f95e1f72707e19ba801dc7c1b0b9e",
+      "bytes": 965
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/touched-coverage-final.log",
+      "sha256": "563f0619713fd8c6da5380d91b11fee06550aeb89c8929fd74da6bcec0747436",
+      "bytes": 581
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/touched-coverage-summary.json",
+      "sha256": "5dbd25bf61cea31dd20db3a2081b3981b81f95e1f72707e19ba801dc7c1b0b9e",
+      "bytes": 965
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/raw/touched-coverage.log",
+      "sha256": "05b6daabcd02440784e3ef3cff05b69c9538f19e8fff7cca917895e9deb50526",
+      "bytes": 581
+    },
+    {
+      "path": "docs/qa/2026-11-29-atomic-store-ownership/README.md",
+      "sha256": "ff7354d22508ceeb5ea5a2890e0ae9118874314ed88767ca9d598484ede6a197",
+      "bytes": 9009
+    }
+  ],
+  "results": {
+    "focused_tests": {
+      "passed": 175,
+      "files": 4
+    },
+    "affected_systems": {
+      "passed": 465,
+      "skipped": 22,
+      "files": 21
+    },
+    "scoped_coverage": {
+      "scope": [
+        "apps/api/src/data-dir-lock.ts",
+        "apps/api/src/owner-record-publication.ts"
+      ],
+      "lines": 93.38,
+      "branches": 90.3,
+      "whole_package_gate": false
+    },
+    "native": {
+      "platform": "Windows 11 Pro build 26300",
+      "runtime": "Node v22.23.4",
+      "pnpm": "12.8.1",
+      "filesystem": "NTFS",
+      "capability_fault": "simulated ENOTSUP for hard links only",
+      "fallback_operation": "actual MoveFileExW(flags=0)",
+      "primitive_probes": 2,
+      "contention_trials": 12,
+      "contenders_per_trial": 5,
+      "successful_owners_each_trial": 1,
+      "real_process_termination_cases": 4
+    }
+  },
+  "pending": [
+    "independent Claude review",
+    "separate independent QA",
+    "whole-repository configured gates and current hosted CI",
+    "fresh Astra MAX final audit",
+    "root publication and merge disposition"
+  ],
+  "not_claimed": [
+    "physical FAT/exFAT/network qualification",
+    "native macOS acceptance on this Windows host",
+    "power-loss durability",
+    "unknown legacy-owner reclamation without independent proof",
+    "owner acceptance",
+    "deployment"
+  ]
+}

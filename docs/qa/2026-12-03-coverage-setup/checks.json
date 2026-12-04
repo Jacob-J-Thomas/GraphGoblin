@@ -1,0 +1,349 @@
+{
+  "issue": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/794",
+  "source_sha": "5acad32e941166dd2f4aa89d1ccf189107ddd444",
+  "base_sha": "0385290690c855a1c26c829cef37f6e7cb5bb841",
+  "generated_utc": "2026-12-04T01:25:35.107404+00:00",
+  "evidence_tier": "Real installed Bash and Node executing extracted committed step; deterministic pnpm and Playwright package stubs",
+  "toolchain": {
+    "node": "v22.23.4",
+    "bash": "GNU bash, version 5.2.37(1)-release (x86_64-pc-msys)",
+    "host": "Windows",
+    "bash_invocation": "bash --noprofile --norc -e step.sh"
+  },
+  "environment": {
+    "construction": "New allowlist; ambient environment is not copied",
+    "keys": [
+      "HOME",
+      "LANG",
+      "LC_ALL",
+      "PATH",
+      "QA_INSTALLED",
+      "QA_MODE",
+      "QA_TRACE",
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "USERPROFILE",
+      "WINDIR"
+    ],
+    "provider_credentials_used": false,
+    "network_used": false,
+    "live_browser_used": false,
+    "package_installs_performed": false
+  },
+  "source_sha256": {
+    ".github/workflows/ci.yml": "cede11689d0af54e0eb29896eb5e9ed2629f376956aaa2551e8dbde34ade1b33",
+    "tooling/perf/common.mjs": "77c3754cb0e24ac7f8b2d17a95aaf63a1d2a181714ef5214938e1fe9bd3d0e72",
+    "tooling/perf/browser.mjs": "07c44898a0256ad7762ba4235142bd0e7f2c47445754fdfe0ba4e0a9c1ce3272",
+    "docs/10-testing-and-quality.md": "0f1ff92b76af095c98b31a831b8ad35ee7006966a511b412d2d76d714fab4087"
+  },
+  "harness_sha256": "e90445136d61e35592a1880b24dc8ef62b826f2a0ac078ba361da2d47f691340",
+  "extracted_step_sha256": "8e96743b48139f957055b3f710ed11a69ee06f180b6893f6b547dda8c083644c",
+  "static_checks": [
+    {
+      "name": "bounded product diff",
+      "passed": true,
+      "detail": [
+        ".github/workflows/ci.yml",
+        "docs/10-testing-and-quality.md"
+      ]
+    },
+    {
+      "name": "all other workflow bytes unchanged",
+      "passed": true,
+      "detail": "Replacing only the Chromium step restores the entire baseline workflow."
+    },
+    {
+      "name": "measurement helper unchanged",
+      "passed": true,
+      "detail": "The exact production dependency helper is copied into each isolated fixture."
+    },
+    {
+      "name": "measurement implementation unchanged",
+      "passed": true,
+      "detail": "Mandatory measurement implementation and workload are unchanged."
+    },
+    {
+      "name": "identical measurement dependency lookup",
+      "passed": true,
+      "detail": "Both resolve @playwright/test relative to apps/web/package.json."
+    },
+    {
+      "name": "unconditional failure propagation",
+      "passed": true,
+      "detail": "No skip, catch, alternate channel/executable, or ignored error exists in the new step."
+    },
+    {
+      "name": "runner and budget preserved",
+      "passed": true,
+      "detail": "Coverage remains 30 minutes with the unchanged mandatory serial coverage command capped at 25 minutes."
+    },
+    {
+      "name": "browser selection matches Linux measurements",
+      "passed": true,
+      "detail": "Coverage on Linux uses default Chromium without the separate Browser job's Edge channel."
+    }
+  ],
+  "cases": [
+    {
+      "name": "success",
+      "passed": true,
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "events": [
+        {
+          "event": "install"
+        },
+        {
+          "event": "web-package",
+          "environmentKeys": [
+            "EXEPATH",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "MSYSTEM",
+            "PATH",
+            "PLINK_PROTOCOL",
+            "PWD",
+            "QA_INSTALLED",
+            "QA_MODE",
+            "QA_TRACE",
+            "SHLVL",
+            "SYSTEMROOT",
+            "TEMP",
+            "TERM",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR",
+            "_"
+          ]
+        },
+        {
+          "event": "launch",
+          "options": {
+            "headless": true
+          }
+        },
+        {
+          "event": "close-start"
+        },
+        {
+          "event": "close-complete"
+        }
+      ],
+      "expected_events": [
+        "install",
+        "web-package",
+        "launch",
+        "close-start",
+        "close-complete"
+      ],
+      "credential_environment_absent": true,
+      "launch_options_correct": true,
+      "stdout": "Coverage Chromium headless startup and shutdown passed.\n",
+      "stderr": ""
+    },
+    {
+      "name": "install-failure",
+      "passed": true,
+      "exit_code": 47,
+      "expected_exit_code": 47,
+      "events": [
+        {
+          "event": "install"
+        }
+      ],
+      "expected_events": [
+        "install"
+      ],
+      "credential_environment_absent": true,
+      "launch_options_correct": true,
+      "stdout": "",
+      "stderr": "QA_INSTALL_FAILED\n"
+    },
+    {
+      "name": "missing-dependency",
+      "passed": true,
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "events": [
+        {
+          "event": "install"
+        }
+      ],
+      "expected_events": [
+        "install"
+      ],
+      "credential_environment_absent": true,
+      "launch_options_correct": true,
+      "stdout": "",
+      "stderr": "node:internal/modules/package_json_reader:314\n  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);\n        ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package '@playwright/test' imported from <fixture>\\apps\\web\\package.json\n    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)\n    at packageResolve (node:internal/modules/esm/resolve:772:81)\n    at moduleResolve (node:internal/modules/esm/resolve:859:18)\n    at defaultResolve (node:internal/modules/esm/resolve:989:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)\n    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:783:38)\n    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:806:52)\n    at Object.resolve (node:internal/modules/esm/initialize_import_meta:35:25)\n    at dependency (<fixture>/tooling/perf/common.mjs:8:17)\n    at <fixture>/[eval1]:2:28 {\n  code: 'ERR_MODULE_NOT_FOUND'\n}\n\nNode.js v22.23.4\n"
+    },
+    {
+      "name": "missing-executable",
+      "passed": true,
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "events": [
+        {
+          "event": "install"
+        },
+        {
+          "event": "web-package",
+          "environmentKeys": [
+            "EXEPATH",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "MSYSTEM",
+            "PATH",
+            "PLINK_PROTOCOL",
+            "PWD",
+            "QA_INSTALLED",
+            "QA_MODE",
+            "QA_TRACE",
+            "SHLVL",
+            "SYSTEMROOT",
+            "TEMP",
+            "TERM",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR",
+            "_"
+          ]
+        },
+        {
+          "event": "launch",
+          "options": {
+            "headless": true
+          }
+        }
+      ],
+      "expected_events": [
+        "install",
+        "web-package",
+        "launch"
+      ],
+      "credential_environment_absent": true,
+      "launch_options_correct": true,
+      "stdout": "",
+      "stderr": "<fixture>/apps/web/node_modules/@playwright/test/index.mjs:8\n    if (process.env.QA_MODE === 'missing-executable') throw new Error('QA_MISSING_EXECUTABLE');\n                                                            ^\n\nError: QA_MISSING_EXECUTABLE\n    at Object.launch (<fixture>/apps/web/node_modules/@playwright/test/index.mjs:8:61)\n    at <fixture>/[eval1]:3:32\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n\nNode.js v22.23.4\n"
+    },
+    {
+      "name": "missing-library",
+      "passed": true,
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "events": [
+        {
+          "event": "install"
+        },
+        {
+          "event": "web-package",
+          "environmentKeys": [
+            "EXEPATH",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "MSYSTEM",
+            "PATH",
+            "PLINK_PROTOCOL",
+            "PWD",
+            "QA_INSTALLED",
+            "QA_MODE",
+            "QA_TRACE",
+            "SHLVL",
+            "SYSTEMROOT",
+            "TEMP",
+            "TERM",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR",
+            "_"
+          ]
+        },
+        {
+          "event": "launch",
+          "options": {
+            "headless": true
+          }
+        }
+      ],
+      "expected_events": [
+        "install",
+        "web-package",
+        "launch"
+      ],
+      "credential_environment_absent": true,
+      "launch_options_correct": true,
+      "stdout": "",
+      "stderr": "<fixture>/apps/web/node_modules/@playwright/test/index.mjs:9\n    if (process.env.QA_MODE === 'missing-library') throw new Error('QA_MISSING_SHARED_LIBRARY');\n                                                         ^\n\nError: QA_MISSING_SHARED_LIBRARY\n    at Object.launch (<fixture>/apps/web/node_modules/@playwright/test/index.mjs:9:58)\n    at <fixture>/[eval1]:3:32\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n\nNode.js v22.23.4\n"
+    },
+    {
+      "name": "close-failure",
+      "passed": true,
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "events": [
+        {
+          "event": "install"
+        },
+        {
+          "event": "web-package",
+          "environmentKeys": [
+            "EXEPATH",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "MSYSTEM",
+            "PATH",
+            "PLINK_PROTOCOL",
+            "PWD",
+            "QA_INSTALLED",
+            "QA_MODE",
+            "QA_TRACE",
+            "SHLVL",
+            "SYSTEMROOT",
+            "TEMP",
+            "TERM",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR",
+            "_"
+          ]
+        },
+        {
+          "event": "launch",
+          "options": {
+            "headless": true
+          }
+        },
+        {
+          "event": "close-start"
+        }
+      ],
+      "expected_events": [
+        "install",
+        "web-package",
+        "launch",
+        "close-start"
+      ],
+      "credential_environment_absent": true,
+      "launch_options_correct": true,
+      "stdout": "",
+      "stderr": "<fixture>/apps/web/node_modules/@playwright/test/index.mjs:13\n        if (process.env.QA_MODE === 'close-failure') throw new Error('QA_CLOSE_FAILED');\n                                                           ^\n\nError: QA_CLOSE_FAILED\n    at Object.close (<fixture>/apps/web/node_modules/@playwright/test/index.mjs:13:60)\n    at <fixture>/[eval1]:4:15\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n\nNode.js v22.23.4\n"
+    }
+  ],
+  "local_result": "pass",
+  "hosted_linux_result": "pending",
+  "hosted_linux_required": [
+    "Real Chromium headless startup and completed shutdown on current head",
+    "All mandatory Coverage tooling browser measurements and package thresholds",
+    "Coverage 30-minute job / 25-minute test-step budgets and normal artifact retention"
+  ],
+  "limitations": [
+    "Browser APIs and pnpm are deterministic stubs; this is not installed-browser or hosted-image qualification.",
+    "Shared-library availability, real browser executable, real downloads and hosted timings require current hosted Linux CI.",
+    "A missing executable/library is represented by a launch rejection, not an actual missing platform library."
+  ]
+}
