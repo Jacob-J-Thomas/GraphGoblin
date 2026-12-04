@@ -31,6 +31,8 @@ Neither current adapter substantiates complete GraphGoblin-only plugin exclusion
 
 Help/schema do not prove tool registration, runtime suppression, entitlement, descendant enforcement or resume behavior. Claude persisted-goal parity is unqualified; per-item skills/hooks/instructions remain limited. Keep the [unresolved list](../research/2026-12-04-harness-controls/README.md#unresolved-supported-interface-questions) explicit. Return required unavailable controls to the owner with concrete alternatives/consequences. Missing evidence is inconclusive, not permission to narrow requirements.
 
+Claude's documented [`skillOverrides` selector](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings) provides name-based visibility states for non-plugin skills, including `off`; it is not absent merely because installed behavior is unqualified. The matrix retains its alias/plugin limits and [settings precedence](https://code.claude.com/docs/en/settings#settings-precedence). Documented [`--settings` session input](https://code.claude.com/docs/en/cli-reference) does not override managed policy. No installed enforcement, safe-mode interaction or resume behavior is established, and this research applies no settings.
+
 ## Alternatives and consequences
 
 - **Keep current restrictions.** Implemented and separately qualified; they remain active until an approved change lands. They do not satisfy configured defaults across both harnesses.

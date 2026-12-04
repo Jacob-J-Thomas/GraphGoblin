@@ -148,6 +148,33 @@ test('schema projection retains ownership and candidate controls without calling
   for (const value of Object.values(schemas)) assert.match(value.sha256, /^[a-f0-9]{64}$/);
 });
 
+test('Claude skill selector coverage preserves documented scope without claiming runtime qualification', () => {
+  const row = read('capability-matrix.v1.json').rows.find((entry) => entry.id === 'claude-skills');
+  const selector = row.documentedSelector;
+  assert.equal(selector.setting, 'skillOverrides');
+  assert.equal(selector.selector, 'skill-name');
+  assert.deepEqual(selector.states, ['on', 'name-only', 'user-invocable-only', 'off']);
+  assert.equal(selector.omittedDefault, 'on');
+  assert.match(selector.offEffect, /invocation refused/);
+  assert.equal(selector.pluginSkillsAffected, false);
+  assert.match(selector.ordinarySettingsAliases, /names only/);
+  assert.match(selector.managedOrSessionSettingsAliases, /only restrict/);
+  assert.equal(selector.managedCanonicalNameWins, true);
+  assert.deepEqual(selector.settingsPrecedence, [
+    'managed',
+    '--settings',
+    'project-local',
+    'project',
+    'user',
+  ]);
+  assert.equal(selector.qualification, 'documentation-only');
+  assert.equal(selector.installedRuntimeTested, false);
+  assert.ok(row.sources.includes('claude-skills-overrides'));
+  assert.ok(row.sources.includes('claude-settings'));
+  assert.match(row.sessionEffect, /remain unqualified/);
+  assert.match(row.interface, /--settings/);
+});
+
 test('new local Markdown links point to existing repository files', () => {
   const research = fileURLToPath(new URL('.', import.meta.url));
   const paths = [

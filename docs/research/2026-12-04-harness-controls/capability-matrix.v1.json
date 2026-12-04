@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "712-static-1",
+  "revision": "712-static-2",
   "asOf": "2026-12-04",
   "status": "research; replacement policy proposed for owner review",
   "versions": { "codex": "0.160.0", "claude": "2.1.332", "node": "22.23.4" },
@@ -179,15 +179,29 @@
       "id": "claude-skills",
       "harness": "claude",
       "category": "skills",
-      "interface": "--disable-slash-commands; skill frontmatter invocation controls",
-      "granularity": "All skills/commands switch; per-skill frontmatter changes author content and is not an arbitrary session picker.",
+      "interface": "skillOverrides name-based settings selector; --settings session input; --disable-slash-commands; frontmatter invocation controls",
+      "granularity": "Documented per-name visibility states for non-plugin skills, plus all-skills/commands suppression. Frontmatter editing is a separate authoring control.",
       "observedDefault": "Help advertises the group switch; no skills loaded for this research.",
       "shippedGraphGoblin": "Only CLI-proven builtin skills admitted under safe mode.",
       "proposedDefault": "Inherit configured skills subject to owning plugin exclusion.",
-      "identity": "Source path and namespaced command; shared plugin owns its packaged skill and MCP children.",
-      "sessionEffect": "Skill edits can be picked up natively; proposed policy changes use fresh sessions to avoid retained instructions.",
-      "limitation": "disable-model-invocation limits automatic invocation, not manual use or a capability exclusion. No non-mutating per-skill selector qualified.",
-      "sources": ["claude-skills"]
+      "identity": "skillOverrides keys use skill names, with source-dependent alias handling. Plugin skills require separate plugin policy and retain owning-plugin identity.",
+      "sessionEffect": "--settings is documented session input; installed enforcement, loading under safe mode, reload and resume effects remain unqualified. Proposed policy changes use fresh sessions.",
+      "limitation": "Documented selector is not installed-binary/runtime evidence. Plugin skills are excluded; ordinary settings do not resolve bundled aliases. Managed settings retain precedence. Frontmatter invocation restrictions are distinct.",
+      "documentedSelector": {
+        "setting": "skillOverrides",
+        "selector": "skill-name",
+        "states": ["on", "name-only", "user-invocable-only", "off"],
+        "omittedDefault": "on",
+        "offEffect": "Hidden from model/menu/advertised command lists; full-name invocation refused",
+        "pluginSkillsAffected": false,
+        "ordinarySettingsAliases": "User/project/local match skill names only",
+        "managedOrSessionSettingsAliases": "Managed or --settings aliases can only restrict visibility",
+        "managedCanonicalNameWins": true,
+        "settingsPrecedence": ["managed", "--settings", "project-local", "project", "user"],
+        "qualification": "documentation-only",
+        "installedRuntimeTested": false
+      },
+      "sources": ["claude-skills-overrides", "claude-cli", "claude-settings"]
     },
     {
       "id": "claude-mcp",
