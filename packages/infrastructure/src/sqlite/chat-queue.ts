@@ -53,9 +53,11 @@ export async function holdChatQueueForRun(
   tx: SqliteTransaction,
   runId: string,
   reason: 'failure' | 'stopped',
+  successfulResult?: string | null,
 ): Promise<void> {
   const [turn] = await tx.select().from(chatTurns).where(eq(chatTurns.runId, runId));
   if (!turn) return; // Independent and scheduled runs never participate in conversation admission.
+  if (successfulResult !== undefined && validChatResult(successfulResult)) return;
   await tx
     .update(chatConversations)
     .set({ queueHoldToken: randomUUID(), queueHoldReason: reason, queueHeldTurnId: turn.id })
@@ -70,7 +72,7 @@ export async function holdChatQueueForRun(
     );
 }
 
-export function validChatResult(result: string | null): boolean {
+function validChatResult(result: string | null): boolean {
   try {
     return ChatLoopResponseSchema.safeParse(result === null ? undefined : JSON.parse(result))
       .success;

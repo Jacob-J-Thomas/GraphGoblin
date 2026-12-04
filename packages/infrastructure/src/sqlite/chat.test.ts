@@ -578,7 +578,8 @@ describe('durable chat identities', () => {
       expect(await events.read(frozen.run.id)).toHaveLength(1);
     } finally {
       durable.close();
-      await rm(dir, { recursive: true, force: true });
+      expect(dir.startsWith(join(tmpdir(), 'gg-chat-restart-'))).toBe(true);
+      await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
     }
   });
 });

@@ -5,6 +5,7 @@ export const RESOURCE_OWNERSHIP_REWIND_SQL = [
   'DROP TABLE ollama_connection',
   'DROP TABLE chat_audio_uploads',
   'DROP TABLE chat_audio',
+  'DROP TABLE chat_pending_inputs',
   'DROP TABLE chat_turns',
   'DROP TABLE chat_conversations',
   'DROP TABLE chat_pairings',

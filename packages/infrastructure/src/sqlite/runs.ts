@@ -7,7 +7,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'driz
 import type { Database } from './db.js';
 import { loopVersions, loops, runs } from './schema.js';
 import { deleteRuns } from './delete-runs.js';
-import { holdChatQueueForRun, validChatResult } from './chat-queue.js';
+import { holdChatQueueForRun } from './chat-queue.js';
 
 import {
   rawRunColumns,
@@ -145,10 +145,14 @@ export class SqliteRunRepository implements RunRepository {
       if (
         changes.status &&
         changes.status !== current.status &&
-        (['failed', 'cancelled', 'exhausted'].includes(changes.status) ||
-          (changes.status === 'succeeded' && !validChatResult(updated.result)))
+        ['succeeded', 'failed', 'cancelled', 'exhausted'].includes(changes.status)
       )
-        await holdChatQueueForRun(tx, runId, 'failure');
+        await holdChatQueueForRun(
+          tx,
+          runId,
+          'failure',
+          changes.status === 'succeeded' ? updated.result : undefined,
+        );
       return decodeRunRecord(updated);
     });
   }
@@ -190,10 +194,14 @@ export class SqliteRunRepository implements RunRepository {
         updated &&
         changes.status &&
         changes.status !== current.status &&
-        (['failed', 'cancelled', 'exhausted'].includes(changes.status) ||
-          (changes.status === 'succeeded' && !validChatResult(updated.result)))
+        ['succeeded', 'failed', 'cancelled', 'exhausted'].includes(changes.status)
       )
-        await holdChatQueueForRun(tx, runId, 'failure');
+        await holdChatQueueForRun(
+          tx,
+          runId,
+          'failure',
+          changes.status === 'succeeded' ? updated.result : undefined,
+        );
       return updated ? decodeRunRecord(updated) : undefined;
     });
   }
