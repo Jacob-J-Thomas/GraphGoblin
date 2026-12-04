@@ -1,0 +1,403 @@
+{
+  "subject": "78cfe929f63d5b634f8b5e158b82fc1a99fa9031",
+  "issue": 800,
+  "affectedPr": 778,
+  "kind": "independent touched-systems QA",
+  "startedAt": "2026-12-04T07:41:41.691Z",
+  "runtime": {
+    "executable": "<NODE22>/node.exe",
+    "version": "v22.23.4",
+    "platform": "win32"
+  },
+  "isolation": {
+    "packet": "<QA_PACKET>",
+    "credentials": "none supplied",
+    "profiles": "fresh synthetic home only",
+    "network": "no network-capable test modules or commands",
+    "stores": "none opened",
+    "ownerEnvironment": "not inherited",
+    "nativeAttempts": 1,
+    "retries": 0,
+    "environmentKeys": [
+      "SystemRoot",
+      "WINDIR",
+      "ComSpec",
+      "PATH",
+      "TEMP",
+      "TMP",
+      "USERPROFILE",
+      "HOME",
+      "APPDATA",
+      "LOCALAPPDATA",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_GLOBAL"
+    ]
+  },
+  "checks": [
+    {
+      "id": "supported-runtime-and-source-binding",
+      "pass": true,
+      "unchangedProduction": true,
+      "exactRelativeImportBinding": true,
+      "compilerVersion": "6.0.3"
+    },
+    {
+      "id": "synthetic-worker-timeout-absent",
+      "pass": true,
+      "expectedCode": "ETIMEDOUT",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-timeout-existing",
+      "pass": true,
+      "expectedCode": "ETIMEDOUT",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-helper-error-absent",
+      "pass": true,
+      "expectedCode": "EIO",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-helper-error-existing",
+      "pass": true,
+      "expectedCode": "EIO",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-missing-source-absent",
+      "pass": true,
+      "expectedCode": "ENOENT",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-missing-source-existing",
+      "pass": true,
+      "expectedCode": "ENOENT",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-access-denied-absent",
+      "pass": true,
+      "expectedCode": "EACCES",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-access-denied-existing",
+      "pass": true,
+      "expectedCode": "EACCES",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-busy-absent",
+      "pass": true,
+      "expectedCode": "EBUSY",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-busy-existing",
+      "pass": true,
+      "expectedCode": "EBUSY",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-cross-device-absent",
+      "pass": true,
+      "expectedCode": "EXDEV",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-cross-device-existing",
+      "pass": true,
+      "expectedCode": "EXDEV",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-unknown-native-absent",
+      "pass": true,
+      "expectedCode": "EIO",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-unknown-native-existing",
+      "pass": true,
+      "expectedCode": "EIO",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-invalid-output-absent",
+      "pass": true,
+      "expectedCode": "EIO",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "synthetic-worker-invalid-output-existing",
+      "pass": true,
+      "expectedCode": "EIO",
+      "exitCode": 1,
+      "publicationStage": true,
+      "firstFailurePreserved": true,
+      "helperCalls": 1,
+      "diagnosticReads": 0,
+      "payloadLeaked": false,
+      "productionCallerBound": true
+    },
+    {
+      "id": "actual-parent-timeout",
+      "pass": true,
+      "expectedCode": "ETIMEDOUT",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-helper-error",
+      "pass": true,
+      "expectedCode": "EIO",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-missing-source",
+      "pass": true,
+      "expectedCode": "ENOENT",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-access-denied",
+      "pass": true,
+      "expectedCode": "EACCES",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-busy",
+      "pass": true,
+      "expectedCode": "EBUSY",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-cross-device",
+      "pass": true,
+      "expectedCode": "EXDEV",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-unknown-native",
+      "pass": true,
+      "expectedCode": "EIO",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "actual-parent-invalid-output",
+      "pass": true,
+      "expectedCode": "EIO",
+      "expectedNonzeroExit": true,
+      "throughOriginalParent": true,
+      "firstFailurePreserved": true,
+      "payloadLeaked": false
+    },
+    {
+      "id": "native-original-named-test-one-cold-attempt",
+      "pass": true,
+      "nativeAttempts": 1,
+      "retries": 0,
+      "exitCode": 0,
+      "actualMoveFileExW": true,
+      "absent": {
+        "method": "moved",
+        "samePhysicalIdentity": true,
+        "exactBytes": true,
+        "stagingRemoved": true
+      },
+      "existing": {
+        "code": "EEXIST",
+        "foreignBytesPreserved": true,
+        "stagingTokenRetained": true
+      },
+      "evidenceFrom": "initial-loader-attempt/results.json",
+      "reusedWithoutRerun": true
+    },
+    {
+      "id": "sealed-source-and-candidate-unchanged-after-execution",
+      "pass": true,
+      "exactSubjectBytes": true,
+      "noCheckoutWrites": true
+    }
+  ],
+  "harnessCorrection": {
+    "priorAttempt": "initial-loader-attempt/results.json",
+    "cause": "Windows --import received absolute D: path rather than file URL; all 24 synthetic cases stopped before candidate execution",
+    "corrected": "file URL for every injection preload",
+    "syntheticOnly": true,
+    "nativeRerun": false
+  },
+  "binding": {
+    "sourceObject": "78cfe929f63d5b634f8b5e158b82fc1a99fa9031:apps/api/src/owner-record-publication.ts",
+    "candidateObject": "78cfe929f63d5b634f8b5e158b82fc1a99fa9031:apps/api/scripts/owner-publication.integration.mjs",
+    "sourceSha256": "aa4179c04e5690a61477e8f2a0ea40c6ead699a303f825709ed1cd3d7fc9dd1e",
+    "candidateSha256": "217e4065725cea51cc288f72e4482573be80bb90f98a0904309121e94a9a47a9",
+    "productionUnchangedFromParent": true,
+    "copiedCandidateSha256": "217e4065725cea51cc288f72e4482573be80bb90f98a0904309121e94a9a47a9",
+    "importedModule": "<QA_PACKET>\\sandbox\\apps\\api\\dist\\owner-record-publication.js",
+    "emittedSha256": "22bd05a21515d26b5e78efb299010c3413cb208a8bd9efee72b55908214f277e",
+    "compilerPath": "<CHECKOUT>/node_modules/typescript/lib/typescript.js",
+    "compilerVersion": "6.0.3",
+    "compilerSha256": "569177652966bd528c319171c7dd22860dbf72bde116cbc4f644f1d02bb12e39",
+    "compilerOptions": {
+      "target": 9,
+      "module": 199,
+      "moduleResolution": 99,
+      "verbatimModuleSyntax": true,
+      "isolatedModules": true,
+      "esModuleInterop": true,
+      "sourceMap": true,
+      "newLine": 1
+    },
+    "compilerFileName": "owner-record-publication.mts",
+    "esmReason": "apps/api/package.json has type module; .mts explicitly preserves that mode in isolated transpileModule",
+    "minimalAssets": [
+      "apps/api/scripts/owner-publication.integration.mjs",
+      "apps/api/dist/package.json",
+      "apps/api/dist/owner-record-publication.js",
+      "apps/api/dist/owner-record-publication.js.map"
+    ]
+  },
+  "finishedAt": "2026-12-04T07:41:45.407Z",
+  "pass": true,
+  "counts": {
+    "total": 27,
+    "passed": 27,
+    "failed": 0
+  },
+  "limits": [
+    "Synthetic helper failures establish deterministic reporting behavior, not an actual five-second host timeout.",
+    "Actual MoveFileExW evidence covers fresh isolated files on this Windows filesystem only; no FAT, exFAT, network filesystem or macOS qualification.",
+    "Only the original named publication test ran; contention, termination, launcher and full CI suites were outside this narrow QA.",
+    "No formal scan, merge, owner-store test or deployment was performed."
+  ],
+  "publication": {
+    "hostPathsSanitized": true,
+    "evidenceExecutionsAdded": 0,
+    "executedHarnessOriginalSha256": "a4caffa9f7cf880f82d3110d2a94618d06d837d624add1a26ed6efdde5ef14b3",
+    "executedHarnessRedactedSha256": "fa1553ee898d5e5b9353623a1b8a1f75097dec1ac2dd9fb1fc5f409b520b2834",
+    "portableHarnessSha256": "62086b9b2d5210296eb29402e16ce14b8c9441fff19916283f62e2dcbcc0c1ca",
+    "portableHarnessExecuted": false,
+    "exactNativeLogs": [
+      "logs/native-events.jsonl",
+      "logs/native-original-named-test.stdout.txt",
+      "logs/native-original-named-test.stderr.txt"
+    ],
+    "reproduction": "The supplied harness is a parameterized adaptation, not the exact executed artifact. Use the same immutable source SHA, Node 22.22.2 or later on major 22, TypeScript 6.0.3 and Git. Supply absolute tool/checkout paths and a fresh output directory. A new reproduction intentionally makes one new native attempt. No replay was performed while packaging.",
+    "sourceToDeliveredDigests": "provenance.json",
+    "deliveredArtifactDigests": "manifest.sha256"
+  }
+}
