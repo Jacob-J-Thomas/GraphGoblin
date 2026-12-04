@@ -3489,4 +3489,142 @@ describe('#707 waiting messages in the shared surface', () => {
     });
     expect(client.send).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { owner: true, surface: 'owner' },
+    { owner: false, surface: 'Goblin' },
+  ] as const)(
+    'gives each newly shown $surface hold one status event with the same words, and none for polls or renders of it',
+    async ({ owner }) => {
+      const held =
+        'Waiting messages are held. Nothing more goes to the chat loop until you continue the queue.';
+      // Holds after Continue on another client: identities only, never shown or announced.
+      const second = '1c9e7a52-3b4d-4f6e-8a0b-2c4d6e8f0a1b';
+      const third = '5d7f9b13-6c8e-4a2b-9d4f-7e1a3c5b7d9f';
+      const alpha = waiting(1, { kind: 'text', text: 'Alpha' });
+      const beta = waiting(2, { kind: 'text', text: 'Beta' });
+      const gamma = waiting(3, { kind: 'text', text: 'Gamma' });
+      const client = mockChatClient();
+      const gate = gateway(client, {
+        turns: [failed],
+        items: [alpha, beta, gamma],
+        hold: { token: holdToken, reason: 'failure' },
+      });
+      /** The gateway ends this admitted request in failure and holds the rest under a new token. */
+      const failWithHold = (requestId: string, token: string) => {
+        gate.state.turns = gate.state.turns.map((item) =>
+          item.requestId === requestId
+            ? { ...item, runStatus: 'failed' as const, error: failed.error }
+            : item,
+        );
+        gate.state.hold = { token, reason: 'failure' };
+      };
+      const live = (text: string) =>
+        screen.getByText(text, { selector: '[role="status"][aria-live="polite"]' });
+      const additions = (records: MutationRecord[]) =>
+        records.flatMap((record) => [...record.addedNodes].map((node) => node.textContent));
+      const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      const view = await load(client, { owner });
+      expect(await screen.findByRole('button', { name: 'Continue queue' })).toBeVisible();
+      const region = live(held);
+      const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+      fireEvent.change(textarea, { target: { value: 'Draft stays' } });
+      textarea.focus();
+      textarea.setSelectionRange(2, 7);
+      const observer = new MutationObserver(() => undefined);
+      observer.observe(region, { childList: true, characterData: true, subtree: true });
+      try {
+        const first = region.firstChild;
+        // Another client continues; its next request fails at once and a new hold stands. This
+        // client goes straight from one hold to the next, with the very same words.
+        gate.admitHead({});
+        failWithHold(alpha.requestId, second);
+        fireEvent.focus(window);
+        await waitFor(() =>
+          expect(removeNames()).toEqual([
+            'Remove waiting message: Beta',
+            'Remove waiting message: Gamma',
+          ]),
+        );
+        expect(live(held)).toBe(region);
+        expect(region.textContent).toBe(held);
+        expect(region.firstChild).not.toBe(first);
+        expect(additions(observer.takeRecords())).toEqual([held]);
+        const shown = region.firstChild;
+        const proceed = screen.getByRole('button', { name: 'Continue queue' });
+        expect(proceed).toHaveAccessibleDescription(
+          'The last request failed. Waiting messages stay unsent until you continue. It won’t be retried.',
+        );
+        for (const token of [holdToken, second, third])
+          expect(document.body.textContent).not.toContain(token);
+        expect(textarea).toHaveFocus();
+        expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([2, 7]);
+        expect(textarea).toHaveValue('Draft stays');
+        // Polls and renders of that same hold change nothing in the live region.
+        const turnReads = client.turns.mock.calls.length;
+        fireEvent.focus(window);
+        await waitFor(() => expect(client.turns.mock.calls.length).toBeGreaterThan(turnReads));
+        await settle();
+        view.rerender(
+          <ChatSurface
+            client={client}
+            storageKey={key}
+            owner={owner}
+            headerActions={<span>Same hold</span>}
+          />,
+        );
+        await settle();
+        expect(observer.takeRecords()).toEqual([]);
+        expect(region.firstChild).toBe(shown);
+        expect(live(held)).toBe(region);
+        // That hold is released on another client: the release itself announces nothing.
+        gate.admitHead({});
+        fireEvent.focus(window);
+        expect(await screen.findByText('Working…')).toBeVisible();
+        await waitFor(() =>
+          expect(screen.queryByRole('button', { name: 'Continue queue' })).not.toBeInTheDocument(),
+        );
+        expect(removeNames()).toEqual(['Remove waiting message: Gamma']);
+        expect(observer.takeRecords()).toEqual([]);
+        expect(region.firstChild).toBe(shown);
+        // A later failure holds again with identical words: one more event, exactly once.
+        failWithHold(beta.requestId, third);
+        fireEvent.focus(window);
+        expect(await screen.findByRole('button', { name: 'Continue queue' })).toBeVisible();
+        expect(live(held)).toBe(region);
+        expect(region.textContent).toBe(held);
+        expect(additions(observer.takeRecords())).toEqual([held]);
+        expect(region.firstChild).not.toBe(shown);
+        const reshown = region.firstChild;
+        const pollReads = client.turns.mock.calls.length;
+        fireEvent.focus(window);
+        await waitFor(() => expect(client.turns.mock.calls.length).toBeGreaterThan(pollReads));
+        await settle();
+        expect(observer.takeRecords()).toEqual([]);
+        expect(region.firstChild).toBe(reshown);
+        for (const token of [holdToken, second, third])
+          expect(document.body.textContent).not.toContain(token);
+        expect(textarea).toHaveFocus();
+        expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([2, 7]);
+        expect(textarea).toHaveValue('Draft stays');
+        // Other statuses still update the same node in place; emptying the held queue repeats
+        // nothing about the hold.
+        await userEvent
+          .setup()
+          .click(screen.getByRole('button', { name: 'Remove waiting message: Gamma' }));
+        expect(await screen.findByText('Removed. That message was not sent.')).toBe(region);
+        expect(observer.takeRecords().map((record) => record.type)).toEqual(['characterData']);
+        expect(region.firstChild).toBe(reshown);
+        await waitFor(() => expect(textarea).toHaveFocus());
+        expect(textarea).toHaveValue('Draft stays');
+        expect(removeButtons()).toHaveLength(0);
+        expect(client.removeRequest).toHaveBeenCalledOnce();
+        expect(client.continueQueue).not.toHaveBeenCalled();
+        expect(client.send).not.toHaveBeenCalled();
+        expect(client.cancel).not.toHaveBeenCalled();
+      } finally {
+        observer.disconnect();
+      }
+    },
+  );
 });

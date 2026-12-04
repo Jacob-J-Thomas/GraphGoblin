@@ -1,5 +1,6 @@
 import type { ChatPendingInput, ChatSendInput, ChatTurn } from '@graphgoblin/contracts';
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -523,7 +524,10 @@ export function ChatSurface({
   const [uploading, setUploading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [newReply, setNewReply] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcementText, setAnnouncement] = useState('');
+  // Bumped only for a newly shown queue hold (below): its words then get a new text node in the
+  // one stable live region, so identical words still change the region and are announced.
+  const [announcementOccurrence, setAnnouncementOccurrence] = useState(0);
   const [clock, setClock] = useState(() => Date.now());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -1196,12 +1200,21 @@ export function ChatSurface({
     focusComposer();
   }, [showContinue, focusComposer]);
   const heldToken = showContinue ? state.hold?.token : undefined;
-  useEffect(() => {
-    if (heldToken)
+  // Each newly shown hold is one status event, even when its words match the current status: a
+  // Continue on another client can end in another hold. The token is only compared, never shown
+  // or announced. This adjusts state while rendering instead of in an effect; later polls and
+  // renders of the same shown hold leave the live region untouched.
+  const [shownHold, setShownHold] = useState<string>();
+  if (heldToken !== shownHold) {
+    setShownHold(heldToken);
+    if (heldToken) {
       setAnnouncement(
         'Waiting messages are held. Nothing more goes to the chat loop until you continue the queue.',
       );
-  }, [heldToken]);
+      setAnnouncementOccurrence((occurrence) => occurrence + 1);
+    }
+  }
+  const announcement = <Fragment key={announcementOccurrence}>{announcementText}</Fragment>;
   const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
     <ChatSurfaceFrame
