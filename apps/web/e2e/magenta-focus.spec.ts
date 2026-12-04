@@ -461,10 +461,9 @@ for (const theme of themes) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (navigator.mediaDevices) {
-      navigator.mediaDevices.getUserMedia = async () => {
-        throw new Error('Media capture is disabled in appearance tests');
-      };
-      navigator.mediaDevices.enumerateDevices = async () => [];
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new Error('Media capture is disabled in appearance tests'));
+      navigator.mediaDevices.enumerateDevices = () => Promise.resolve([]);
     }
   });
 });
