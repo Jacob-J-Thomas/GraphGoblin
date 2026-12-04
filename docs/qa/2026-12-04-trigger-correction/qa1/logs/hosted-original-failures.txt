@@ -1,0 +1,54 @@
+2921:2026-12-04T07:58:57.6552123Z @graphgoblin/web:test:coverage: [31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2922:2026-12-04T07:58:57.6552487Z @graphgoblin/web:test:coverage: 
+2923:2026-12-04T07:58:57.6553727Z @graphgoblin/web:test:coverage: [41m[1m FAIL [22m[49m src/forms/SchemaForm.test.tsx[2m > [22mSchemaForm[2m > [22mretains the selected body-signature branch while its secret is incomplete
+2924:2026-12-04T07:58:57.6559856Z @graphgoblin/web:test:coverage: [31m[1mError[22m: [2mexpect([22m[31melement[31m[2m).toHaveDisplayValue()[22m
+2925:2026-12-04T07:58:57.6560384Z @graphgoblin/web:test:coverage: 
+2926:2026-12-04T07:58:57.6560816Z @graphgoblin/web:test:coverage: Expected element to have display value:
+2927:2026-12-04T07:58:57.6561278Z @graphgoblin/web:test:coverage: [32m  webhook[31m
+2928:2026-12-04T07:58:57.6561612Z @graphgoblin/web:test:coverage: Received:
+2929:2026-12-04T07:58:57.6561968Z @graphgoblin/web:test:coverage: [31m  Array [
+2930:2026-12-04T07:58:57.6562354Z @graphgoblin/web:test:coverage:     "webhook (inactive)",
+2931:2026-12-04T07:58:57.6562740Z @graphgoblin/web:test:coverage:   ][31m[39m
+2932:2026-12-04T07:58:57.6570263Z @graphgoblin/web:test:coverage: [36m [2m❯[22m src/forms/SchemaForm.test.tsx:[2m477:18[22m[39m
+2933:2026-12-04T07:58:57.6655404Z @graphgoblin/web:test:coverage:     [90m475|[39m
+2934:2026-12-04T07:58:57.6656360Z @graphgoblin/web:test:coverage:     [90m476|[39m     const type = screen.getByLabelText('Type');
+2935:2026-12-04T07:58:57.6657283Z @graphgoblin/web:test:coverage:     [90m477|[39m     expect(type).toHaveDisplayValue('webhook');
+2936:2026-12-04T07:58:57.6658182Z @graphgoblin/web:test:coverage:     [90m   |[39m                  [31m^[39m
+2937:2026-12-04T07:58:57.6659405Z @graphgoblin/web:test:coverage:     [90m478|[39m     expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMA…
+2938:2026-12-04T07:58:57.6660572Z @graphgoblin/web:test:coverage:     [90m479|[39m     expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDoc…
+2939:2026-12-04T07:58:57.6661339Z @graphgoblin/web:test:coverage: 
+2940:2026-12-04T07:58:57.6662041Z @graphgoblin/web:test:coverage: [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+2941:2026-12-04T07:58:57.6662593Z @graphgoblin/web:test:coverage: 
+2942:2026-12-04T07:58:57.6664413Z @graphgoblin/web:test:coverage: [41m[1m FAIL [22m[49m src/editor/TriggerEditor.test.tsx[2m > [22mtrigger authoring[2m > [22mstarts with five types, shows only their fields, and keeps signing under Webhook
+2943:2026-12-04T07:58:57.6666044Z @graphgoblin/web:test:coverage: [31m[1mAssertionError[22m: expected [ 'Manual', 'Cron', …(7) ] to deeply equal [ 'Manual', 'Cron', 'Poll', …(2) ][39m
+2944:2026-12-04T07:58:57.6666837Z @graphgoblin/web:test:coverage: 
+2945:2026-12-04T07:58:57.6667387Z @graphgoblin/web:test:coverage: [32m- Expected[39m
+2946:2026-12-04T07:58:57.6667979Z @graphgoblin/web:test:coverage: [31m+ Received[39m
+2947:2026-12-04T07:58:57.6668456Z @graphgoblin/web:test:coverage: 
+2948:2026-12-04T07:58:57.6669087Z @graphgoblin/web:test:coverage: [2m  [[22m
+2949:2026-12-04T07:58:57.6669668Z @graphgoblin/web:test:coverage: [2m    "Manual",[22m
+2950:2026-12-04T07:58:57.6670257Z @graphgoblin/web:test:coverage: [2m    "Cron",[22m
+2951:2026-12-04T07:58:57.6670900Z @graphgoblin/web:test:coverage: [31m+   "Cron (inactive)",[39m
+2952:2026-12-04T07:58:57.6671514Z @graphgoblin/web:test:coverage: [2m    "Poll",[22m
+2953:2026-12-04T07:58:57.6672119Z @graphgoblin/web:test:coverage: [31m+   "Poll (inactive)",[39m
+2954:2026-12-04T07:58:57.6672725Z @graphgoblin/web:test:coverage: [2m    "Event",[22m
+2955:2026-12-04T07:58:57.6673365Z @graphgoblin/web:test:coverage: [31m+   "Event (inactive)",[39m
+2956:2026-12-04T07:58:57.6673993Z @graphgoblin/web:test:coverage: [2m    "Webhook",[22m
+2957:2026-12-04T07:58:57.6674901Z @graphgoblin/web:test:coverage: [31m+   "Webhook (inactive)",[39m
+2958:2026-12-04T07:58:57.6675522Z @graphgoblin/web:test:coverage: [2m  ][22m
+2959:2026-12-04T07:58:57.6675969Z @graphgoblin/web:test:coverage: 
+2960:2026-12-04T07:58:57.6676734Z @graphgoblin/web:test:coverage: [36m [2m❯[22m src/editor/TriggerEditor.test.tsx:[2m85:7[22m[39m
+2961:2026-12-04T07:58:57.6700383Z @graphgoblin/web:test:coverage:     [90m 83|[39m         .getAllByRole('option')
+2962:2026-12-04T07:58:57.6701281Z @graphgoblin/web:test:coverage:     [90m 84|[39m         .map((option) => option.textContent),
+2963:2026-12-04T07:58:57.6702399Z @graphgoblin/web:test:coverage:     [90m 85|[39m     ).toEqual(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);
+2964:2026-12-04T07:58:57.6703246Z @graphgoblin/web:test:coverage:     [90m   |[39m       [31m^[39m
+2965:2026-12-04T07:58:57.6704202Z @graphgoblin/web:test:coverage:     [90m 86|[39m     expect(type).toHaveAccessibleDescription('Start a run yourself fro…
+2966:2026-12-04T07:58:57.6705285Z @graphgoblin/web:test:coverage:     [90m 87|[39m     expect(within(dialog).getByLabelText('Input schema')).toBeVisible(…
+2967:2026-12-04T07:58:57.6705992Z @graphgoblin/web:test:coverage: 
+2968:2026-12-04T07:58:57.6706689Z @graphgoblin/web:test:coverage: [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+2969:2026-12-04T07:58:57.6707261Z @graphgoblin/web:test:coverage: 
+2970:2026-12-04T07:58:57.6707706Z @graphgoblin/web:test:coverage: 
+2971:2026-12-04T07:58:57.6717975Z @graphgoblin/web:test:coverage: [2m Test Files [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m241 passed[39m[22m[90m (243)[39m
+2972:2026-12-04T07:58:57.6751902Z @graphgoblin/web:test:coverage: [2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m3691 passed[39m[22m[90m (3693)[39m
+2973:2026-12-04T07:58:57.6759812Z @graphgoblin/web:test:coverage: [2m   Start at [22m 07:50:08
+2974:2026-12-04T07:58:57.6760339Z @graphgoblin/web:test:coverage: [2m   Duration [22m 529.32s[2m (tests 75%, environment 13%, setup 5%, import 5%, transform 1%)[22m
