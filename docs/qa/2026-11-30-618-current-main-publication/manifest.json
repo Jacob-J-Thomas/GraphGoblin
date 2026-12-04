@@ -1,0 +1,157 @@
+{
+  "issue": 618,
+  "pullRequest": 750,
+  "preIntegrationHead": "fb287b1501a3ea06b5ab4fd1194939ac5ed5b041",
+  "exactTarget": "5a92e0f165694ecc08462331b7d1ee5b1e63446f",
+  "mergeBase": "920cf13e136ca3b4232500a7962a3b060a59f872",
+  "integrationReason": "authorized signed current main #642/#665 plus exact QA/failure evidence publication; not a fabricated CI rerun",
+  "formalScansUsed": 0,
+  "preservation": {
+    "sourceSideExactBlobs": 210,
+    "targetSideExactBlobs": 275,
+    "onlyOverlap": {
+      "path": "docs/decisions/README.md",
+      "resolution": "automatic clean merge; exact target bytes followed by exact source-only ADR0093 appended entry",
+      "sourceAdditionSha256": "9430468cc6bb1472e72292cd7f76e70c6aeee8825b87a8d80d525c6bba943452",
+      "mergedSha256": "659312d3eeb90624d5ddea1a3bf5e7ba506465962de5e09983e301415da142cb",
+      "adr0083": "exact corrected main entry retained",
+      "adr0093": "exact source entry retained"
+    },
+    "binding": {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/source-target-binding.json",
+      "bytes": 92846,
+      "sha256": "f9d84625db72ecbfe558f6251a0fabeeee19ebaefc1f773a8aaef3a75c0e79d7"
+    },
+    "ciWorkflowUnchangedFromTestedHead": true,
+    "macWitnessObjectsUnchanged": [
+      {
+        "path": "apps/macos-launcher",
+        "oldAndTargetGitObject": "856d88ae892a3850cab3364ceca30ba596c4923c"
+      },
+      {
+        "path": "tooling/scripts/macos-launcher-coverage.acceptance.mjs",
+        "oldAndTargetGitObject": "e3ecf9c1a225e31a16fd69f5386937058fdcbe91"
+      },
+      {
+        "path": "tooling/scripts/macos-launcher.acceptance.mjs",
+        "oldAndTargetGitObject": "af1312de69a10d1d1d0b3c90c22d97bfcc8875bd"
+      }
+    ]
+  },
+  "independentWorkflowQa": {
+    "testedHead": "fb287b1501a3ea06b5ab4fd1194939ac5ed5b041",
+    "testedTarget": "920cf13e136ca3b4232500a7962a3b060a59f872",
+    "focusedTests": 44,
+    "yamlMatrixCases": 17,
+    "verdict": "original bounded workflow QA PASS; no new execution or formal review",
+    "archivePayloadPinsVerified": 25,
+    "originalTracking": "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/750#issuecomment-7269788152",
+    "rootReceipt": {
+      "head": "fb287b1501a3ea06b5ab4fd1194939ac5ed5b041",
+      "target": "920cf13e136ca3b4232500a7962a3b060a59f872",
+      "verdict": "PASS boundedworkflowonly; fullCIblockedbyseparateMacfailure",
+      "verified_files": 25,
+      "report_sha256": "cb060475d859063447708768d676a3cb443d0d9afb92ee2bab834ad35c10c821",
+      "manifest_sha256": "3f49968a367df7458e76d482799046c76c2efdf8f8ece0600b62790964507d29",
+      "zip_sha256": "b6e97b3ce21e6b66df83be9c4536c6a15976ea5f2060de3c6a42b5e48a350f95",
+      "formal_scan": false
+    }
+  },
+  "originalMacFailure": {
+    "run": 46358665653,
+    "job": 141648581136,
+    "artifact": 15349402893,
+    "otherJobsPassed": 6,
+    "gate": "FAILED; retained without repair, waiver or retry claim",
+    "witness": "LoopbackTests.swift58 pre-engine refusal ambiguous rather than refused; codes72/75",
+    "cause": "unproven; unchanged source does not prove host cause",
+    "existingOwnership": "Mac issue456",
+    "originalTracking": [
+      "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/750#issuecomment-7269657633",
+      "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/456#issuecomment-7269657977"
+    ],
+    "artifactSha256": "1de7ad89252dd22646496944882a75f8f5fc81ec71c8cde5c34278f6e42c5a0a",
+    "jobLogSha256": "e8f80b748a09d009bb17020876aab7c3327582f40a869c88001901614b4b094a",
+    "swiftStdoutSha256": "048b7ec0d483ea2491afae9488856f279c7d1e72adb2caa2d31d8234fd49299c"
+  },
+  "validation": {
+    "scopedReaderAndIndexFormat": "passed",
+    "diffCheck": "passed",
+    "runtimeNativeBuildHeavyTests": "not run;605 owns host venue",
+    "rootIndependentCheckQa": "required after publication",
+    "rootIndependentCommittedByteVerification": "required before push",
+    "currentExactHeadCiAndExistingDeliveryGates": "remain required"
+  },
+  "files": [
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/.gitattributes",
+      "bytes": 196,
+      "sha256": "fab80b89263bdaf1d4068c97032c45ac815c69624ee57281fd3f5b2fe085b96d"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/README.md",
+      "bytes": 4506,
+      "sha256": "cf7497c63199ea93da4c4cef2b83098b2b3c77f72382acc19b406c64048f112d"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/integration-original.md.txt",
+      "bytes": 3493,
+      "sha256": "cf37aec757e1b8825255c8c4c63a9452e3b4e6645e89df2bf325860d5d18a669"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/mac-failure/618-macos-failure-141648581136.log",
+      "bytes": 117629,
+      "sha256": "e8f80b748a09d009bb17020876aab7c3327582f40a869c88001901614b4b094a"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/mac-failure/618-macos-failure-46358665653.zip",
+      "bytes": 122492,
+      "sha256": "1de7ad89252dd22646496944882a75f8f5fc81ec71c8cde5c34278f6e42c5a0a"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/mac-failure/618-macos-failure-swift.stdout",
+      "bytes": 66902,
+      "sha256": "048b7ec0d483ea2491afae9488856f279c7d1e72adb2caa2d31d8234fd49299c"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/mac-failure/disposition-original.json",
+      "bytes": 1937,
+      "sha256": "a36bd9bdab16fa6bfdb22679cfa335d0af6877f4a4d5bc8e92f92b9b3acf63d7"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/source-target-binding.json",
+      "bytes": 92846,
+      "sha256": "f9d84625db72ecbfe558f6251a0fabeeee19ebaefc1f773a8aaef3a75c0e79d7"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/workflow-qa/evidence.zip",
+      "bytes": 251372,
+      "sha256": "b6e97b3ce21e6b66df83be9c4536c6a15976ea5f2060de3c6a42b5e48a350f95"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/workflow-qa/manifest.json",
+      "bytes": 4944,
+      "sha256": "3f49968a367df7458e76d482799046c76c2efdf8f8ece0600b62790964507d29"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/workflow-qa/qa-supplement-original.md.txt",
+      "bytes": 7792,
+      "sha256": "cb060475d859063447708768d676a3cb443d0d9afb92ee2bab834ad35c10c821"
+    },
+    {
+      "path": "docs/qa/2026-11-30-618-current-main-publication/workflow-qa/root-verification.json",
+      "bytes": 507,
+      "sha256": "b8f3a6d289f3336ea5a56923ed77c2b8bf90f55c9335ff31c92d5a4771c71f64"
+    }
+  ],
+  "notPerformed": [
+    "manual runtime/CI/test edits beyond target merge",
+    "Mac fix/restart/rerun",
+    "provider invocation",
+    "formal scan",
+    "push",
+    "remote merge",
+    "installation",
+    "deployment"
+  ]
+}

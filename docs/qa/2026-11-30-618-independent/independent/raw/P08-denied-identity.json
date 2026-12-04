@@ -1,0 +1,68 @@
+{
+  "config": {
+    "snapshot": "G:/ggq/gg-618-qa/GraphGoblin",
+    "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P08-denied-identity",
+    "foreignPid": 80340,
+    "fault": {
+      "denyForeignIdentity": true
+    }
+  },
+  "pid": 79600,
+  "messages": [
+    {
+      "type": "ready",
+      "pid": 79600,
+      "target": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P08-denied-identity\\graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "foreign-identity-denied",
+      "time": "2026-11-30T04:08:21.611Z",
+      "pid": 80340
+    },
+    {
+      "type": "trace",
+      "event": "unlink",
+      "time": "2026-11-30T04:08:21.613Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P08-denied-identity/graphgoblin.lock.reclaim/d2620eaa-9f0e-4bb1-b4aa-b388400b55d2.json"
+    },
+    {
+      "type": "trace",
+      "event": "rmdir",
+      "time": "2026-11-30T04:08:21.614Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P08-denied-identity/graphgoblin.lock.reclaim"
+    },
+    {
+      "type": "result",
+      "status": "error",
+      "error": {
+        "name": "StoreOwnershipRefusedError",
+        "message": "Store ownership could not be verified (PowerShell process identity query could not start or complete (EACCES)): C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P08-denied-identity\\graphgoblin.lock; inspect the owner record and running GraphGoblin processes; resolve the ownership uncertainty before retrying"
+      },
+      "primarySameInjected": false,
+      "trace": [
+        {
+          "event": "foreign-identity-denied",
+          "time": "2026-11-30T04:08:21.611Z",
+          "pid": 80340
+        },
+        {
+          "event": "unlink",
+          "time": "2026-11-30T04:08:21.613Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P08-denied-identity/graphgoblin.lock.reclaim/d2620eaa-9f0e-4bb1-b4aa-b388400b55d2.json"
+        },
+        {
+          "event": "rmdir",
+          "time": "2026-11-30T04:08:21.614Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P08-denied-identity/graphgoblin.lock.reclaim"
+        }
+      ]
+    }
+  ],
+  "stdout": "",
+  "stderr": "",
+  "exit": {
+    "code": 0,
+    "signal": null
+  }
+}

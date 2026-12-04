@@ -390,6 +390,8 @@ remains the named, focusable exact JSON view.
   its own in a label (a 64-character node ID) breaks anywhere; a label that fits is the same
   one-line button. A dialog's footer is the row of its actions, so the Replay, script recovery and
   delete-ready reviews wrap theirs onto further rows inside the dialog.
+  The shared `Button` offers this as its boolean `wrap` prop (#668), which these buttons and
+  `JsonSchemaForm`'s submit button use; a button without it keeps its one-line label and ellipsis.
 - **Selected event and execution context.** Their titles, disclosure labels and values wrap
   anywhere, so a 16-digit sequence ("Exact recorded event #123456789012345", "Thread at event
   123456789012345") or a narrow disclosure stays inside its column.
@@ -410,7 +412,10 @@ for input with and without an input schema (every box inside its card), the New 
 longest type, native copy of the ID, the menu, the Replay review, the mark and withdraw
 delete-ready reviews (both actions inside the dialog and reached by real clicks), a missing
 session's **Start fresh session** with a 64-character node ID, the Tab order and Timeline keys,
-and the
+every wrapping button on its own (#668: the Timeline's six paging buttons, the Replay review's
+footer, **Recover script** and its review on a real uncertain-script run, and a short **Start
+fresh session**, each present with a box that is not empty and, wherever its label fits on one
+line in either build, held to the build before within 0.5 px in every cell), and the
 shared header on Chat, Loops, the editor, Runs, Events, Settings and the inspector, comparing each
 layout intended to be unchanged with the build before the change within 0.5 px.
 
@@ -535,7 +540,12 @@ browser's normal prompt is used when needed. A granted permission is reused, and
 permission query remains unknown. No completed-setup or listening flag is stored. The origin-local
 `graphgoblin.microphone.device.v1` preference stores only the next input choice: empty means system
 default, and a physical choice uses exact device constraints. A missing saved choice is retained,
-with reconnect/select/retry guidance. It never silently becomes another physical input.
+with reconnect/select/retry guidance. It never silently becomes another physical input. Only
+Goblin's manual recorder applies this choice. Owner Chat (`/app/chat`) shares the gateway origin
+but has no picker: `ChatSurface` passes its surface to `ChatRecorder.start`, so owner recording
+always uses the system default and never reads, changes or clears the Goblin choice. Its busy and
+failure text names no microphone choice, Settings picker or microphone check. `chat/recorder.test.ts`
+covers both surfaces; `chat/ChatSurface.test.tsx` mounts owner Chat with an unavailable saved choice.
 
 The bounded local RMS meter reads the selected stream and never saves, sends or plays audio. Its
 changing values are not live announcements. Permission granted, a zero level, or meter movement
@@ -1731,7 +1741,7 @@ state, is a report. Closing one, or a report's time running out, sends no action
 no polling and leaves the token and any offered choice as they were. One occurrence is one
 validated phase entry (its phase and control token) or one new failed read, and each action
 message is its own, so a poll of the same entry does not reopen closed prose, while a new entry,
-failure or message is shown and announced anew. The heading (**Gateway stopped** once a stop is
+failure or message is shown and announced anew. The heading (**Gateway stopped or disconnected** after a lost connection or once a stop is
 confirmed), the last observed state, the work lists, the recovery instructions (including
 **Last shutdown action: …** after a refused or unknown action), **Check gateway state** and the
 line "No shutdown action will be retried automatically." stay outside the notices; the
@@ -1739,7 +1749,8 @@ last-action line stays until another choice is sent or the state is checked agai
 
 Observation polls every ten seconds while the gateway is running and every two seconds
 once a shutdown phase is observed, with no automatic retry on focus or reconnect.
-The stopped phase and observation errors stop this polling; ready/exiting continue to
+The stopped phase and observation errors stop this polling, and once a stop is observed no
+later error or closing 503 resumes it; ready/exiting continue to
 observe HTTP closure. One narrow exception permits a single further read-only GET at
 the same two-second cadence: an exact Fastify closing-listener 503 body, following a
 validated non-running snapshot with a control token and no intervening observation
@@ -1749,8 +1760,10 @@ other observation error stops it. Only a newly validated snapshot restores ordin
 observation. An explicit **Check gateway state** performs a read, and the app's reachability
 probe refetches it after a transport failure once the API answers.
 A key without `system:read` (401/403) shows no shutdown section while the gateway runs.
-A lost connection after any healthy snapshot, including a quick drain between polls, says
-**Gateway stopped or disconnected**, preserving the distinction between an observed
+A confirmed stop, and a lost connection after any healthy snapshot (including a quick drain
+between polls), share one final heading whichever read ends observation:
+**Gateway stopped or disconnected**. After its notice clears or closes, the confirmed-stop
+detail, or the last observed state and closed-connection detail, keep the distinction between an observed
 phase and a lost connection. Existing application connectivity recovery retains its
 bounded backoff. Actions are never automatically retried; a lost action response
 reports an unknown outcome. A 409 replaces the displayed snapshot with the returned

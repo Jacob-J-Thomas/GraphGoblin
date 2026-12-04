@@ -60,7 +60,7 @@ describe('gateway shutdown notice', () => {
     ['drain-failed', 'Gateway drain failed'],
     ['force-failed', 'Force stop failed'],
     ['ready', 'Gateway is stopping'],
-    ['stopped', 'Gateway stopped'],
+    ['stopped', 'Gateway stopped or disconnected'],
     ['exiting', 'Gateway is exiting after failed cleanup'],
   ] as const)('explains phase %s', async (phase, title) => {
     const current = state(phase);
@@ -531,6 +531,15 @@ describe('one closing-listener status observation', () => {
     ).toBeVisible();
   });
 
+  it('never resumes polling after an observed stop for a later closing 503', async () => {
+    const view = await mount(state('stopped'));
+    await observe(view, closing);
+    expect(reads(view)).toBe(2);
+    await advance(6000);
+    expect(reads(view)).toBe(2);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+  });
+
   it('does not qualify a closing body without a prior snapshot', async () => {
     const api = new FakeApi();
     api.override('GET /system/shutdown', closing);
@@ -831,7 +840,7 @@ describe('shared shutdown presentation and durable context', () => {
     const reads = view.api.callsTo('GET', '/system/shutdown').length;
     await advance(6001);
     expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Gateway stopped' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Gateway stopped or disconnected' })).toBeVisible();
     expect(within(region()).getByText(/gateway confirmed that it stopped/)).toBeVisible();
     expect(
       within(region()).getByText(/No shutdown action will be retried automatically/),
@@ -893,6 +902,53 @@ describe('shared shutdown presentation and durable context', () => {
     expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(1);
   });
 
+  it.each([
+    ['confirmed stop', 'expires'],
+    ['confirmed stop', 'closes'],
+    ['lost connection', 'closes'],
+  ] as const)(
+    'keeps one final heading after a %s notice %s, with distinct durable detail',
+    async (outcome, ending) => {
+      const stopped = outcome === 'confirmed stop';
+      const name = stopped ? 'Gateway confirmed stopped' : 'Shutdown connection closed';
+      const heading = { name: 'Gateway stopped or disconnected' };
+      const view = await mount(state('ready'));
+      // Whichever read ends observation, a stop or a closed listener, gives the same heading.
+      if (stopped) view.change(state('stopped'));
+      else
+        view.api.override('GET /system/shutdown', () => {
+          throw new TypeError('listener closed');
+        });
+      await refresh(view);
+      expect(screen.getByRole('heading', heading)).toBeVisible();
+      expect(notice(name)).toHaveAttribute('data-notice', stopped ? 'report' : 'warning');
+      const reads = view.api.callsTo('GET', '/system/shutdown').length;
+      if (!stopped) {
+        await advance(6001);
+        expect(notice(name)).toBeVisible();
+      }
+      if (ending === 'closes') await close(name);
+      await advance(6001);
+      expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', heading)).toBeVisible();
+      expect(
+        within(region()).getByText(
+          stopped
+            ? /gateway confirmed that it stopped/
+            : /connection closed; the gateway may have stopped/,
+        ),
+      ).toBeVisible();
+      expect(
+        within(region()).queryByText(stopped ? /may have stopped/ : /confirmed that it stopped/),
+      ).not.toBeInTheDocument();
+      expect(view.queryClient.getQueryData<State>(['gateway-shutdown'])?.phase).toBe(
+        stopped ? 'stopped' : 'ready',
+      );
+      expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(reads);
+      expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+    },
+  );
+
   it('pauses a report while hovered or focused without changing its durable result', async () => {
     const view = await mount(state('stopped'));
     const report = notice('Gateway confirmed stopped');
@@ -904,11 +960,11 @@ describe('shared shutdown presentation and durable context', () => {
     fireEvent.mouseLeave(report);
     await advance(10_000);
     expect(report).toBeVisible();
-    act(() => screen.getByRole('heading', { name: 'Gateway stopped' }).focus());
+    act(() => screen.getByRole('heading', { name: 'Gateway stopped or disconnected' }).focus());
     await advance(6001);
     expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
     expect(view.queryClient.getQueryData(['gateway-shutdown'])).toBe(snapshot);
-    expect(screen.getByRole('heading', { name: 'Gateway stopped' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Gateway stopped or disconnected' })).toHaveFocus();
   });
 
   it('shows a new same-text failure only after another explicit shutdown action', async () => {

@@ -1,0 +1,53 @@
+# #623 dictation microphone correction: independent QA
+
+**Qualified PASS for the corrected local rehearsal.** The pre-correction Goblin dictation failure is preserved; the corrected production boundary and mounted chain pass. This is independent follow-through QA, not a formal review scan or native/platform acceptance.
+
+## Identities and source bounds
+
+Both tested head IDs below are **local rehearsal identities only**. Publication must bind the evidence to the published product tree and confirm the relevant source blobs; this report does not claim either rehearsal is a published #623 PR head.
+
+| Rehearsal | Commit | Tree |
+| --- | --- | --- |
+| Pre-correction | `ac2163f3f7915e69029465e95fcf07a5ddc84b8d` | `40b70c7342cae839188a89b8d6cba34a917fabc4` |
+| Corrected | `674a9438131e7d863083d38e66315908ea8624f6` | `55ab0fe2550a1cd79f9cb4c37329612f1f8b9fbd` |
+
+The correction changes `ChatSurface.tsx`, `useDictation.ts`, and maintained component tests. The real Chat surface computes its owner/Goblin recording surface once and passes it for both voice and dictation. `DictationSession.start(surface)` passes that explicit surface into the shared recorder. The recorder itself, microphone preference/lease, composition-mode store, and owner/Goblin app composition roots are unchanged between these rehearsals. Source blob linkage is retained in `results.json`.
+
+## Preserved pre-correction comparison
+
+At the pre-correction rehearsal, all **192** maintained ChatSurface/recorder tests and TypeScript passed. A separate real `DictationSession` + `ChatRecorder` probe passed **2 of 3** cases and failed Goblin dictation:
+
+| Case with saved missing exact headset | Before | Corrected |
+| --- | --- | --- |
+| Owner dictation | System default; records. PASS. | System default; records. PASS. |
+| Goblin voice | Exact saved input; refuses unavailable input. PASS. | Exact saved input; refuses. PASS. |
+| Goblin dictation | **System default; enters recording. FAIL.** | Exact saved input; refuses, stays idle. PASS. |
+
+The original failure was that unchanged dictation called `recorder.start()` without a surface, which adopted the corrected recorder's owner default and silently ignored Goblin's saved exact input. The historical assessment remains **qualified PASS for #672, HOLD for #623 without its correction**, preserved in the separate downstream report.
+
+For the corrected independent boundary test, only two calls changed: the owner session now calls `start('owner')`, and the Goblin session calls `start('goblin')`, matching the new required API. Assertions were not removed or relaxed. Both original and adapted test bytes are included as `pre-correction-boundary.test.ts.txt` and `boundary.test.ts.txt`.
+
+## Maintained suites and TypeScript
+
+On the corrected rehearsal, Node **v22.23.4** directly ran existing Vitest **v5.0.3**, using the repository web configuration. **194/194 maintained tests passed** across `ChatSurface.test.tsx` and `recorder.test.ts`. Direct `tsc --noEmit -p tsconfig.json` exited **0**, with no diagnostics.
+
+The two new maintained mounted cases pass an actual surface through the real dictation hook/session and bridge the mocked recorder to a real recorder's Start. They establish the selected-device request and refusal, while intentionally holding the default permission request open. They do not alone establish completed PCM capture or transcription. The independent mounted tests below supply that additional controlled evidence.
+
+## Independent real boundary and mounted chain
+
+**7/7 independent checks passed:** the three minimally adapted boundary cases above and four newly authored mounted cases. The mounted tests replace no production component, dictation hook/session, recorder, capture lease or composition-mode store. They mount the real `ChatSurface` with the owner boolean supplied by the actual app composition roots. Gateway responses, transcription and media APIs are controlled; PCM worklet messages are synthetic.
+
+| Mounted case | Observed behavior |
+| --- | --- |
+| M1: owner success | Voice and dictation both request the system default despite a saved missing Goblin headset. Done finalizes PCM, transcribes once and inserts editable text. The exact same unsent voice-segment object and Goblin preference survive. |
+| M2: Goblin unavailable choice | After keeping a voice clip, dictation requests the newly missing saved input exactly, reports the selected-microphone problem, makes no default fallback request and retains the existing clip and saved choice. No transcription occurs. |
+| M3: Goblin success | Voice and dictation both request the available saved input exactly. Done transcribes once into editable text. The exact same unsent voice-segment object and saved choice survive. |
+| M4: owner failure | A controlled default-input constraint failure produces applicable device/retry guidance without a nonexistent owner picker or microphone-check instruction. Its unsent voice clip and Goblin preference survive. |
+
+Every mounted case confirms no upload, send, or conversation creation. Successful dictation uses only the controlled transcription response; this is no claim about real speech recognition quality or provider behavior. The source is `mounted.test.tsx.txt`; sanitized actual media requests, errors and case outcomes are in `results.json`. Unmodified raw runner logs remain local because they embed local paths.
+
+## Restoration and limitations
+
+The isolated copy was returned to its exact original branch **`codex/626-confirmed-heading`**, HEAD **`7f7341a097cc2219b339a0ae2a688756764c9ab4`**, verified clean after removing both temporary independent tests. No maintained source was edited, no owner checkout was accessed, and nothing was published. No pnpm command, native microphone, live provider, application port, or persistent owner session was used.
+
+This supports the bounded #623 surface-routing correction in the tested local product tree. It does not complete installed/native #672 or #720 qualification, macOS work, OS privacy checks, signal continuity, sleep/wake, browser reuse, or Edge isolation. The publication product-tree binding, normal delivery gates, owner acceptance and deployment remain separate.

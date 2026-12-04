@@ -2,11 +2,29 @@
 
 ## Purpose (Decided)
 
-GraphGoblin lets an AI engineer draw a loop on a canvas, run it, watch it, and hand it to other systems. A loop composes agent-harness sessions, scripts, decisions, and waits into one repeatable process around a shared context thread. The backend is a gateway. It stores loops, runs them, exposes their state as a stream, and lets other applications and agent harnesses start, control, and cancel runs.
+**GraphGoblin** lets agents design, run, inspect, and revise repeatable workflows through MCP. Agents delegate inference to loops whose decision rules and programmatic checks enforce the required steps and output formats. People can see what ran, understand the decisions, and change the workflow.
+
+**Goblins** put those capabilities to work out of the box. Each new Goblin starts with its own editable copy of the default system loop. Pairing another device gives you access to that same Goblin. Creating another Goblin gives you a separate loop to customize.
+
+**Create Goblin** provisions one independent loop from the canonical template on the GraphGoblin gateway. **Add device** pairs the client installation with that existing gateway, which can run on another device, and grants access to the selected Goblin. Pairing alone creates no gateway, Goblin, loop copy, history copy or duplicate schedule. Edits to that Goblin’s loop apply across its paired devices. Other Goblins remain independent.
+
+A loop composes agent-harness sessions, scripts, decisions, and waits into one repeatable process around a shared context thread. The backend is a gateway. It stores loops, runs them, exposes their state as a stream, and lets other applications and agent harnesses start, control, and cancel runs.
 
 ## Who it is for (Decided)
 
-AI engineers building repeatable agentic processes. Software-delivery loops such as issue triage, implementation, review, and QA are the first examples. The core stays general. A loop that researches a topic nightly, curates a dataset, or drives a non-code tool is equally valid.
+AI engineers building repeatable agentic processes. Software-delivery loops such as issue triage, implementation, review, and QA are the first examples. The core stays general. A loop that researches a topic nightly, curates a dataset, or drives a non-code tool is equally valid. Agents are the main users and reach GraphGoblin through the MCP server, the recommended route for building and running loops. People use the web app to inspect runs and make small changes. Goblin clients are full consumer and power-user apps that use all of GraphGoblin out of the box.
+
+## Shipped and intended Goblin behavior
+
+The owner approved the product vision above in [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624) on 2026-12-03. Parts of the Goblin model are not shipped yet.
+
+- **Shipped.** The gateway, the MCP server, the web app, native Chat and paired Goblin clients are available on `main`. Agents can already design, run and inspect loops through MCP.
+- **Gap.** Shipped pairing predates the Create Goblin and Add device split. [Pairing a new device](../packages/infrastructure/src/sqlite/chat.ts) copies the gateway's published loop definition and binds the copy to that device. A second device cannot yet join an existing Goblin.
+- **Intended in [#718](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/718).** Create Goblin gives each new Goblin independent identities and its own editable copy of the canonical template. Edits to the gateway's own loop and later template changes leave it unchanged. Add device pairs a device with the selected existing Goblin through its gateway. Existing client loops, bindings and history are kept as they are.
+- **Intended in [#685](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/685).** GraphGoblin guides Create Goblin and Add device with installation and pairing steps for the target device. A client-only installation connects to an existing gateway without starting a second one. It also covers same-machine, home-network and explicitly configured remote connections.
+- **Intended ownership.** Both issues separate Goblin ownership from device access. The gateway owns each Goblin's loop, history and schedules and runs its triggers. Each paired device has its own credentials, and revoking one device leaves the others paired. A device reaches only the Goblins it was granted. Local permissions such as microphone consent stay on the device.
+
+Issue work applies this vision through the active [15 - Issue workflow](15-issue-workflow.md).
 
 ## Mental model: a loop is a function (Decided)
 
@@ -34,6 +52,8 @@ Loops must not rely only on side effects. A loop that produces something declare
 8. **Clean design over backward compatibility, until release.** The product has no production users yet (owner decision, 2026-10-04). Contracts, storage, and APIs change to their clean shape without compatibility layers, deprecated input paths, or tolerant parsing of old data. A schema change within the current format is an ordinary migration that keeps stored data; stored content a change makes invalid is corrected by hand from the CHANGELOG upgrade note, never by a data migration ([ADR-0062](decisions/ADR-0062-stored-data-corrected-by-hand-before-1.0.md)); a change of format refuses older stores, exports and device drafts clearly, and the owner starts fresh with an explicit reset ([ADR-0042](decisions/ADR-0042-explicit-resets-replace-conversion.md)). The CHANGELOG upgrade notes say what else to update. This stance is revisited when the product ships.
 
 ## 1.0 scope (Decided)
+
+This section and the post-1.0 roadmap record the original release plan. Some items, including the Claude Code adapter, have since shipped. See the [README](../README.md) for current capabilities.
 
 In scope:
 
