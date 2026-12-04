@@ -167,23 +167,27 @@ describe('Undo and Redo pressed state', () => {
   beforeEach(() => store().load('L1', newLoopDefinition('a')));
   afterEach(() => store().reset());
   const store = () => useEditorStore.getState();
+  /** One step each way, so both buttons show: Undo move start and Redo edit loop description. */
+  const bothWays = () =>
+    act(() => {
+      store().moveNode('start', { x: 40, y: 80 });
+      store().updateMeta({ description: 'about' });
+      store().undo();
+    });
 
-  it('does not move when pressed, enabled or not, while the shared ghost style still does', async () => {
-    act(() => store().moveNode('start', { x: 40, y: 80 }));
+  it('does not move when pressed, while the shared ghost style still does', async () => {
+    bothWays();
     render(<UndoRedo apple={false} />);
     const undo = screen.getByRole('button', { name: 'Undo move start' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
-    expect(undo).not.toHaveAttribute('aria-disabled');
-    expect(redo).toHaveAttribute('aria-disabled', 'true');
+    const redo = screen.getByRole('button', { name: 'Redo edit loop description' });
+    // Shown only with a step to take (#629), so neither is ever `aria-disabled`.
+    for (const button of [undo, redo]) expect(button).not.toHaveAttribute('aria-disabled');
 
     const rules = await stylesheetFor([...classesOf(undo), ...classesOf(redo)]);
-    for (const [button, ariaDisabled] of [
-      [undo, false],
-      [redo, true],
-    ] as const) {
+    for (const button of [undo, redo]) {
       const classes = classesOf(button);
-      const rest = { pressed: false, ariaDisabled };
-      const pressed = { pressed: true, ariaDisabled };
+      const rest = { pressed: false, ariaDisabled: false };
+      const pressed = { pressed: true, ariaDisabled: false };
       // At rest nothing translates; pressed, the single winning declaration is `none`, and it is
       // !important, so no stylesheet order or specificity of the ghost style can override it.
       expect(winner(rules, classes, 'translate', rest)).toBeUndefined();
@@ -219,24 +223,24 @@ describe('Undo and Redo pressed state', () => {
     ).toMatchObject({ value: '1px' });
   });
 
-  it('shows the press as a strong border on an enabled button only, without changing its size', async () => {
-    act(() => store().moveNode('start', { x: 40, y: 80 }));
+  it('shows the press as a strong border, without changing its size', async () => {
+    bothWays();
     render(<UndoRedo apple={false} />);
     const undo = screen.getByRole('button', { name: 'Undo move start' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
+    const redo = screen.getByRole('button', { name: 'Redo edit loop description' });
     const rules = await stylesheetFor([...classesOf(undo), ...classesOf(redo)]);
-    const border = (button: HTMLElement, pressed: boolean, ariaDisabled: boolean) =>
-      winner(rules, classesOf(button), 'border-color', { pressed, ariaDisabled })?.value;
-    expect(border(undo, false, false)).toBe('transparent');
-    expect(border(undo, true, false)).toBe('var(--border-color-strong)');
-    // Nothing to do: it keeps its muted look, so it does not look pressable.
-    expect(border(redo, false, true)).toBe('transparent');
-    expect(border(redo, true, true)).toBe('transparent');
+    const border = (button: HTMLElement, pressed: boolean) =>
+      winner(rules, classesOf(button), 'border-color', { pressed, ariaDisabled: false })?.value;
+    for (const button of [undo, redo]) {
+      expect(border(button, false)).toBe('transparent');
+      expect(border(button, true)).toBe('var(--border-color-strong)');
+    }
   });
 
   it('keeps the 32 px and 44 px sizes, and the focus ring, of the shared icon button', () => {
+    bothWays();
     render(<UndoRedo apple={false} />);
-    for (const name of ['Undo', 'Redo']) {
+    for (const name of ['Undo move start', 'Redo edit loop description']) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveClass('size-8', 'pointer-coarse:size-11');
       expect(button).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-focus');

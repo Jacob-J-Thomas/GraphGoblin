@@ -1,5 +1,14 @@
 import type { LoopDefinition } from '@graphgoblin/contracts';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   Button,
   Card,
@@ -23,16 +32,22 @@ const STREAM_LABEL: Record<StreamStatus, string> = {
 export const TIMELINE_ROWS = 80;
 
 /**
- * A paging control that stays focusable while it cannot act (`aria-disabled`, not `disabled`), so
- * activating it never drops keyboard focus to the page when it disables itself (#186).
+ * A paging control that stays focusable while busy (`aria-disabled`, not `disabled`), so
+ * activating it never drops keyboard focus to the page when it disables itself (#186). One that
+ * can do nothing while idle is hidden in place, keeping its slot (#629); the Timeline moves any
+ * focus it held (#269).
  */
 function PagingButton({
   off,
+  hide = false,
   onActivate,
   children,
   type = 'button',
+  ref,
 }: {
   off: boolean;
+  hide?: boolean;
+  ref?: Ref<HTMLButtonElement> | undefined;
   onActivate?: () => void;
   children: string;
   type?: 'button' | 'submit';
@@ -42,9 +57,15 @@ function PagingButton({
       size="sm"
       type={type}
       wrap
-      aria-disabled={off ? true : undefined}
+      ref={ref}
+      // Hidden, it keeps its slot and leaves the Tab order and accessibility tree; a click that
+      // still lands there does nothing.
+      className={hide ? 'invisible' : undefined}
+      tabIndex={hide ? -1 : undefined}
+      aria-hidden={hide ? true : undefined}
+      aria-disabled={off && !hide ? true : undefined}
       onClick={(event) => {
-        if (off) event.preventDefault();
+        if (off || hide) event.preventDefault();
         else onActivate?.();
       }}
     >
@@ -52,6 +73,42 @@ function PagingButton({
     </Button>
   );
 }
+/** Focus to hand on from an element hidden while it held focus, to what remains (#269). */
+interface Handoff {
+  from: HTMLElement;
+  to: RefObject<HTMLElement | null>;
+}
+
+/**
+ * The ref of an element hidden in place, recording a handoff if it hides holding focus (#269). A
+ * browser drops focus from an element its style hides at its next style update, which can come
+ * before any layout effect reads where focus was. React 19 runs a replaced ref's cleanup in its
+ * mutation phase, before it applies the hide, so the cleanup of the ref the element had while
+ * shown still sees focus there. The ref is replaced only as `hidden` turns, so an element that
+ * stays shown records nothing, nor does one the reader left before it hid. Its node also fills
+ * `selfRef`, for an element that is itself a handoff's target.
+ */
+function useHandoff(
+  hidden: boolean,
+  handoffRef: RefObject<Handoff | undefined>,
+  toRef: RefObject<HTMLElement | null>,
+  selfRef?: RefObject<HTMLElement | null>,
+) {
+  return useCallback(
+    (node: HTMLElement | null) => {
+      if (selfRef) selfRef.current = node;
+      const shown = hidden ? null : node;
+      return shown
+        ? () => {
+            if (shown.contains(document.activeElement))
+              handoffRef.current = { from: shown, to: toRef };
+          }
+        : undefined;
+    },
+    [hidden, handoffRef, toRef, selfRef],
+  );
+}
+
 export function Timeline({
   events,
   status,
@@ -113,6 +170,9 @@ export function Timeline({
   const streamError =
     reportedError !== undefined && episode?.error === reportedError ? episode : undefined;
   const listRef = useRef<HTMLOListElement>(null);
+  const followingRef = useRef<HTMLElement>(null);
+  const handoffRef = useRef<Handoff | undefined>(undefined);
+  const windowRef = useRef<HTMLSpanElement>(null);
   const focusRef = useRef<number | undefined>(undefined);
   const readerScrollingRef = useRef(false);
   useEffect(() => {
@@ -138,6 +198,7 @@ export function Timeline({
   // Tab and Shift+Tab leave the list in one step; arrows, Page Up/Down and Home/End move within.
   const mounted = (seq: number | undefined) => shown.some((event) => event.seq === seq);
   const tabStop = mounted(active) ? active : mounted(selected) ? selected : shown.at(-1)?.seq;
+  const seekable = events.length > 0 || total > 0;
   const windowText = events.length
     ? `Showing events ${shown[0]?.seq}–${shown.at(-1)?.seq} of the retained window.`
     : 'No events loaded.';
@@ -145,13 +206,33 @@ export function Timeline({
   // (`#` and every digit), so rows stay aligned without capping or truncating any number (#420).
   const seqWidth = shown.reduce((widest, event) => Math.max(widest, String(event.seq).length), 1);
   const seqColumn = { '--timeline-seq': `${seqWidth + 1}ch` } as CSSProperties;
+  // #269: where each element hidden in place hands the focus it holds as it hides.
+  const noPrevious = start === 0;
+  const noNext = end >= events.length;
+  const olderRef = useHandoff(!hasOlder, handoffRef, windowRef);
+  const previousRef = useHandoff(noPrevious, handoffRef, windowRef);
+  const nextRef = useHandoff(noNext, handoffRef, windowRef);
+  const newerRef = useHandoff(!hasNewer, handoffRef, windowRef);
+  const followRef = useHandoff(following, handoffRef, followingRef);
+  const stateRef = useHandoff(!following, handoffRef, windowRef, followingRef);
+  const seekRef = useHandoff(!seekable, handoffRef, windowRef);
   useLayoutEffect(() => {
+    const handoff = handoffRef.current;
+    handoffRef.current = undefined;
     if (focusRef.current !== undefined) {
       listRef.current
         ?.querySelector<HTMLButtonElement>(`button[data-seq="${focusRef.current}"]`)
         ?.focus();
       focusRef.current = undefined;
     }
+    // #269: an action hidden while it held focus hands it to what remains in its place, never to
+    // another action, so a repeated key activates nothing: Follow live to the following state,
+    // any other (or that state, once paused) to the window text. Its ref saw focus there before
+    // the hide applied (useHandoff), though a browser may since have dropped it to the page.
+    // Focus a row took in this commit stays, as does focus moved away before the hide.
+    const held = document.activeElement;
+    if (handoff && (held === null || held === document.body || handoff.from.contains(held)))
+      handoff.to.current?.focus();
     if (following && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   });
   function move(index: number) {
@@ -192,8 +273,12 @@ export function Timeline({
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 px-4 pt-3 text-xs text-muted">
+        {/* Every action keeps its slot, so none moves under the pointer (#629): one that can do
+            nothing while idle is hidden in place; one that could act waits, shown, while busy. */}
         <PagingButton
-          off={!hasOlder || busy}
+          ref={olderRef}
+          hide={!hasOlder}
+          off={busy}
           onActivate={() => {
             onPause?.();
             setAnchor(0);
@@ -203,16 +288,20 @@ export function Timeline({
           Load older
         </PagingButton>
         <PagingButton
-          off={start === 0 || busy}
+          ref={previousRef}
+          hide={noPrevious}
+          off={busy}
           onActivate={() => move(Math.max(0, start - TIMELINE_ROWS))}
         >
           Previous rows
         </PagingButton>
-        <PagingButton off={end >= events.length || busy} onActivate={() => move(end)}>
+        <PagingButton ref={nextRef} hide={noNext} off={busy} onActivate={() => move(end)}>
           Next rows
         </PagingButton>
         <PagingButton
-          off={!hasNewer || busy}
+          ref={newerRef}
+          hide={!hasNewer}
+          off={busy}
           onActivate={() => {
             setAnchor(undefined);
             onNewer?.();
@@ -220,16 +309,31 @@ export function Timeline({
         >
           Load newer
         </PagingButton>
-        <PagingButton
-          off={following || busy}
-          onActivate={() => {
-            setAnchor(undefined);
-            onLive?.();
-          }}
-        >
-          Follow live
-        </PagingButton>
-        <span className="wrap-anywhere">{windowText}</span>
+        {/* Follow live and the following state share one slot, sized to the wider of them. */}
+        <span className="grid items-center *:col-start-1 *:row-start-1">
+          <PagingButton
+            ref={followRef}
+            hide={following}
+            off={busy}
+            onActivate={() => {
+              setAnchor(undefined);
+              onLive?.();
+            }}
+          >
+            Follow live
+          </PagingButton>
+          <span
+            ref={stateRef}
+            tabIndex={-1}
+            aria-hidden={following ? undefined : true}
+            className={following ? undefined : 'invisible'}
+          >
+            Following live
+          </span>
+        </span>
+        <span ref={windowRef} tabIndex={-1} className="wrap-anywhere">
+          {windowText}
+        </span>
         {/* Announces what the reader changes (pausing, browsing, returning live), never each live
             append, which would repeat several times a second while following (#186). */}
         <span className="sr-only" aria-live="polite">
@@ -237,6 +341,9 @@ export function Timeline({
         </span>
       </div>
       <form
+        // With no event at all there is nothing to seek (#629).
+        ref={seekRef}
+        hidden={!seekable}
         className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm"
         onSubmit={(event) => {
           event.preventDefault();

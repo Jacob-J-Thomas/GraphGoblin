@@ -1,0 +1,2494 @@
+{
+  "sourceCommit": "d9f3db2b40e570577a7a7265ee4ec7b0141a0cf0",
+  "method": "Production TypeScript and TSX under apps/web/src. Explicit JSX disabled and aria-disabled attributes, plus object property assignments. Static inventory only. Runtime state, spread-only component usage, CSS-only and native controls require further review.",
+  "filesInspected": 262,
+  "filesWithControls": 47,
+  "controls": [
+    {
+      "file": "apps/web/src/api/ApiKeyPanel.tsx",
+      "line": 116,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!value.trim()}",
+      "label": "Use key",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 310,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{disabled}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1013,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}",
+      "label": "New chat",
+      "title": null,
+      "describedBy": null,
+      "action": "{newConversation}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1059,
+      "tag": "Select",
+      "attribute": "disabled",
+      "condition": "{unresolved || Boolean(uploadState.saved)}",
+      "label": "{!state.conversationId ? <option value=\"\">New chat</option> : null} {state.conversations.map((conversation) => ( <option key={conversation.id} value={conversation.id}> {conversation.title ?? 'Conversation'} ·{' '} {new Date(conversation.createdAt).toLocaleDateString()} </option> ))}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1125,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{state.sending || state.checking || !state.online}",
+      "label": "Check status",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void refreshChat()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1134,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{\n                  state.sending || !state.online || state.authenticationFailed || state.retryBlocked\n                }",
+      "label": "Retry same message",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void chatErrors.run(() => controller.retryPending())}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1156,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{uploadState.phase === 'checking' || !state.online}",
+      "label": "Check upload status",
+      "title": null,
+      "describedBy": null,
+      "action": "{() =>\n                void uploadErrors.run(() =>\n                  uploadController.check(recorder.getSnapshot().segments.length > 0),\n                )\n              }",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1193,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!canSend}",
+      "label": "Try again",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void send()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1253,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{state.cancellingTurnId === activeTurn.id}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1294,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{unresolved || state.retryBlocked}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1312,
+      "tag": "Segment",
+      "attribute": "disabled",
+      "condition": "{captureBusy || unresolved}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1330,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{unresolved}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1361,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{unresolved}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1389,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{recording.status === 'finalizing'}",
+      "label": "\"Done recording\"",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void toggleRecording().catch(recordingFailed)}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1407,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{false}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1447,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{dictation.phase !== 'recording'}",
+      "label": "\"Done dictating\"",
+      "title": null,
+      "describedBy": "\"chat-dictation-status\"",
+      "action": "{() => void dictation.finish()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1460,
+      "tag": "button",
+      "attribute": "aria-disabled",
+      "condition": "{\n                    Boolean(activeTurn) ||\n                    unresolved ||\n                    (dictating ? Boolean(dictationBlocked) : serverOnlyVoice) ||\n                    (unavailableVoice && !(owner && voiceOff))\n                  }",
+      "label": "{ dictating ? 'Dictate message' : recording.segments.length ? 'Add more voice' : 'Record voice message' }",
+      "title": null,
+      "describedBy": "{\n                    activeTurn\n                      ? 'chat-send-reason'\n                      : !dictating && serverOnlyVoice\n                        ? 'chat-voice-draft-reason'\n                        : audioReason\n                          ? 'chat-audio-reason'\n                          : dictating && dictationReason\n                            ? 'chat-dictation-reason'\n                            : dictating && dictationBlocked && blocked\n                              ? 'chat-send-reason'\n                              : undefined\n                  }",
+      "action": "{startMicrophone}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1526,
+      "tag": "button",
+      "attribute": "aria-disabled",
+      "condition": "{!canSend}",
+      "label": "\"Send message\"",
+      "title": null,
+      "describedBy": "{sendReason}",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1643,
+      "tag": "ConfirmAction",
+      "attribute": "disabled",
+      "condition": "{unresolved || state.retryBlocked}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/DevicesPage.tsx",
+      "line": 391,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "Cancel",
+      "title": null,
+      "describedBy": null,
+      "action": "{onClose}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/chat/DevicesPage.tsx",
+      "line": 394,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "{busy ? 'Saving…' : 'Save'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void save()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/HistoryState.tsx",
+      "line": 59,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{isFetchingNextPage}",
+      "label": "{isFetchingNextPage ? 'Loading more\\u2026' : 'Load more'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                if (isFetchingNextPage) return;\n                userAppendRef.current = true;\n                void query.fetchNextPage();\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/loop-name-conflict.tsx",
+      "line": 124,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{blank}",
+      "label": "{pending ? pendingLabel : submitLabel}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/loop-name-conflict.tsx",
+      "line": 125,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{pending || undefined}",
+      "label": "{pending ? pendingLabel : submitLabel}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/loop-name-conflict.tsx",
+      "line": 132,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{pending || undefined}",
+      "label": "Cancel",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n          if (!pending) onCancel();\n        }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/ui/choice-group.tsx",
+      "line": 145,
+      "tag": "fieldset",
+      "attribute": "disabled",
+      "condition": "{disabled}",
+      "label": "",
+      "title": null,
+      "describedBy": "{describedBy || undefined}",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.tsx",
+      "line": 166,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{disabled}",
+      "label": "{accessibleName ?? `${verb} ${name}`}",
+      "title": null,
+      "describedBy": "{describedBy}",
+      "action": "{() => {\n          setFailureNotice(undefined);\n          setOpen(true);\n        }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.tsx",
+      "line": 259,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{pending}",
+      "label": "{ action === 'sign-out' ? 'Sign out' : action === 'cancel-request' ? 'Cancel request' : `Confirm ${action} ${name}` }",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void confirm()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.tsx",
+      "line": 282,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{pending}",
+      "label": "{action === 'cancel-request' ? 'Keep running' : 'Keep'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{dismiss}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/components/ui/file-picker.tsx",
+      "line": 39,
+      "tag": "input",
+      "attribute": "disabled",
+      "condition": "{disabled}",
+      "label": "",
+      "title": null,
+      "describedBy": "{cn(nameId, describedBy)}",
+      "action": null,
+      "hasSpread": true
+    },
+    {
+      "file": "apps/web/src/components/ui/notice.tsx",
+      "line": 661,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{props.closeGate?.unavailable || undefined}",
+      "label": "{props.closeLabel ?? 'Dismiss notice'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{(event) => {\n                if (props.closeGate?.unavailable || props.closeGate?.canClose() === false) return;\n                state.close(owner, event);\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/ClaudePolicyField.tsx",
+      "line": 86,
+      "tag": "option",
+      "attribute": "disabled",
+      "condition": "true",
+      "label": "Current policy: {sandbox} / {approval} {' '} {unavailable ? '(saved; not verified)' : '(unsupported; saved)'}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/ClaudePolicyField.tsx",
+      "line": 139,
+      "tag": "Select",
+      "attribute": "disabled",
+      "condition": "true",
+      "label": "{value !== 'never' ? <option value={value}>{value} (unsupported; saved)</option> : null}",
+      "title": null,
+      "describedBy": "{helpId}",
+      "action": null,
+      "hasSpread": true
+    },
+    {
+      "file": "apps/web/src/editor/ConflictNotice.tsx",
+      "line": 45,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{resolve.busy}",
+      "label": "Reload server draft",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void resolve.reload()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/ConflictNotice.tsx",
+      "line": 53,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{resolve.busy}",
+      "label": "Overwrite with this copy",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void resolve.overwrite()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/EditorToolbar.tsx",
+      "line": 40,
+      "tag": "span",
+      "attribute": "aria-disabled",
+      "condition": "\"true\"",
+      "label": "Open in Runs",
+      "title": "{NOT_PUBLISHED}",
+      "describedBy": "{hintId}",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/EditorToolbar.tsx",
+      "line": 189,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{publishing || publishBlockedReason !== undefined}",
+      "label": "{publishing ? 'Publishing…' : 'Publish'}",
+      "title": "{\n              publishBlockedReason ??\n              (errors > 0 ? `${errors} validation error(s) will block publishing` : undefined)\n            }",
+      "describedBy": null,
+      "action": "{onPublish}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/NameConflictNotice.tsx",
+      "line": 84,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{conflict.retrying || undefined}",
+      "label": "{conflict.retrying ? 'Trying again…' : 'Try again'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n              if (!conflict.retrying) onRetry();\n            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/NodeEditorDialog.tsx",
+      "line": 543,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{protectedVoice}",
+      "label": "Delete node",
+      "title": null,
+      "describedBy": "{protectedVoice ? deleteHelpId : undefined}",
+      "action": "{() => removeNode(node.id)}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/NodeEditorDialog.tsx",
+      "line": 749,
+      "tag": "fieldset",
+      "attribute": "disabled",
+      "condition": "{activeReview !== undefined || protectedCheck}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/OrthogonalEdge.tsx",
+      "line": 814,
+      "tag": "g",
+      "attribute": "aria-disabled",
+      "condition": "{routeRefusal ? true : undefined}",
+      "label": "{`Route segment ${i + 1} of ${segments.length}, ${vertical ? 'vertical' : 'horizontal'}`}",
+      "title": null,
+      "describedBy": "{described}",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/OrthogonalEdge.tsx",
+      "line": 882,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{routeRefusal || settling ? true : undefined}",
+      "label": "Reset route",
+      "title": null,
+      "describedBy": "{described}",
+      "action": "{(event) => {\n                    // As Remove connection's: the edge wrapper would select this edge again, which\n                    // with Control or Meta held toggles it off and takes the hold with it.\n                    event.stopPropagation();\n                    if (routeRefusal || settling || !manual) return;\n                    // The place the press found, in the view it found it in (#479).\n                    const view = flowStore.getState();\n                    setHold({\n                      at: labelAt,\n                      crossing,\n                      reset: points,\n                      placed: toolbar,\n                      view: { transform: view.transform, width: view.width, height: view.height },\n                    });\n                    // Focus before the edit removes this button. Keyboard repeats land on a\n                    // noninteractive group. Pointer presses keep the existing connection focus.\n                    // A stale-selection refusal can still move focus on to Undo.\n                    if (event.detail > 0) edgeElement()?.focus();\n                    else if (document.activeElement === event.currentTarget)\n                      focusFallback(rowRef.current);\n                    editing.reset(edgeId);\n                  }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/OrthogonalEdge.tsx",
+      "line": 942,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{removeDisabled}",
+      "label": "Remove connection",
+      "title": null,
+      "describedBy": "{removeDescribed}",
+      "action": "{(event) => {\n                  // The edge wrapper would select this (now removed) edge again on the same click.\n                  event.stopPropagation();\n                  // A later click of a double or triple click (the browser's count above one) goes\n                  // on from the press before it, which may have selected this connection and so\n                  // drawn this button under the pointer (#207). It removes nothing and leaves focus\n                  // on the connection, as that press did. Enter, Space and element.click() report\n                  // 0, and a separate click 1: both go on to remove.\n                  if (event.detail > 1) {\n                    edgeElement()?.focus();\n                    return;\n                  }\n                  if (routeRefusal || settling) return;\n                  editing.remove(edgeId);\n                }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/OrthogonalEdge.tsx",
+      "line": 943,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{routeRefusal || removeSettling ? true : undefined}",
+      "label": "Remove connection",
+      "title": null,
+      "describedBy": "{removeDescribed}",
+      "action": "{(event) => {\n                  // The edge wrapper would select this (now removed) edge again on the same click.\n                  event.stopPropagation();\n                  // A later click of a double or triple click (the browser's count above one) goes\n                  // on from the press before it, which may have selected this connection and so\n                  // drawn this button under the pointer (#207). It removes nothing and leaves focus\n                  // on the connection, as that press did. Enter, Space and element.click() report\n                  // 0, and a separate click 1: both go on to remove.\n                  if (event.detail > 1) {\n                    edgeElement()?.focus();\n                    return;\n                  }\n                  if (routeRefusal || settling) return;\n                  editing.remove(edgeId);\n                }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/SpaceCardsOffer.tsx",
+      "line": 80,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{settling ? true : undefined}",
+      "label": "Space cards",
+      "title": null,
+      "describedBy": "{helpId}",
+      "action": "{guarded(onSpace)}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/SystemChatAudio.tsx",
+      "line": 151,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{Boolean(reason)}",
+      "label": "Add voice steps",
+      "title": null,
+      "describedBy": "{reason ? 'voice-setup-reason' : undefined}",
+      "action": "{apply}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/SystemChatAudio.tsx",
+      "line": 381,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{!target}",
+      "label": "Turn off voice messages",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                  if (target) disable(continuation.source, continuation.expected, target);\n                }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/TriggerPresets.tsx",
+      "line": 198,
+      "tag": "fieldset",
+      "attribute": "disabled",
+      "condition": "{activePreview !== undefined}",
+      "label": "{preset ? ( <div className=\"grid gap-3 sm:grid-cols-2\"> <FieldGroup> <Label htmlFor={`${id}-owner`} required> Repository owner </Label> <Input id={`${id}-owner`} required maxLength={39} pattern={'[A-Za-z0-9](?:[A-Za-z0-9\\\\-]{0,37}[A-Za-z0-9])?'} value={setup.owner} onChange={(event) => update('owner', event.target.value)} placeholder=\"octo-team\" /> <HelpText>Enter the owner name only.</HelpText> </FieldGroup> <FieldGroup> <Label htmlFor={`${id}-repository`} required> Repository </Label> <Input id={`${id}-repository`} required maxLength={100} pattern={'[A-Za-z0-9_.\\\\-]{1,100}'} value={setup.repository} onChange={(event) => update('repository', event.target.value)} placeholder=\"service-repo\" /> <HelpText> Enter one repository name; the preset builds the repository check. </HelpText> </FieldGroup> {needsLabel ? ( <FieldGroup> <Label htmlFor={`${id}-label`} required> Issue label </Label> <Input id={`${id}-label`} required maxLength={255} value={setup.label} onChange={(event) => update('label', event.target.value)} placeholder=\"ready\" /> <HelpText> {preset === 'issues-poll' ? 'The label name is encoded safely in the gh query.' : 'The label name is encoded safely in the event-check decision.'} </HelpText> </FieldGroup> ) : null} {needsBase ? ( <FieldGroup> <Label htmlFor={`${id}-base`} required> Pull request base branch </Label> <Input id={`${id}-base`} required maxLength={255} value={setup.baseBranch} onChange={(event) => update('baseBranch', event.target.value)} placeholder=\"main\" /> <HelpText>The decision checks the signed pull request body.</HelpText> </FieldGroup> ) : null} {needsSecret ? ( <FieldGroup> <Label htmlFor={`${id}-secret`} required> Signing secret name </Label> <Input id={`${id}-secret`} required maxLength={128} value={setup.secretRef} onChange={(event) => update('secretRef', event.target.value)} placeholder=\"github-repo-hook\" /> <HelpText>Use a secret already stored in GraphGoblin Settings.</HelpText> </FieldGroup> ) : null} </div> ) : null} {preset && preset !== 'issues-poll' ? ( <p className=\"rounded-md border border-default bg-surface px-3 py-2 text-xs text-muted\"> The signature authenticates the exact request body. GitHub event and delivery headers are unsigned hints; the delivery ID is only a business dedupe key. Exact replay suppression uses the raw body independently of that ID. </p> ) : null} {preset === 'issues-poll' ? ( <p className=\"rounded-md border border-default bg-surface px-3 py-2 text-xs text-muted\"> This read-only poll uses an already-installed, authenticated local <code>gh</code>{' '} command. It rejects output over 200 issues or 64 KiB, then admits up to 5 unseen items per poll by default; all bounds and expressions remain editable in the trigger fields. </p> ) : null} {preset ? ( <div> <Button ref={previewButtonRef} type=\"submit\" size=\"sm\" disabled={!canApply}> Preview GitHub preset </Button> </div> ) : null}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/TriggerPresets.tsx",
+      "line": 331,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!canApply}",
+      "label": "Preview GitHub preset",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/TriggerPresets.tsx",
+      "line": 455,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{activePreview.replacement.issues.some(\n                    (issue) => issue.severity === 'error',\n                  )}",
+      "label": "Apply GitHub preset",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                    const problem = onApply(activePreview.replacement);\n                    setRefusal(refusalOf(problem));\n                    if (!problem) setPreview(undefined);\n                  }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/ValidationIndicator.tsx",
+      "line": 203,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{blocked}",
+      "label": "Remove edge {edge.id}",
+      "title": null,
+      "describedBy": "{blocked ? reasonId : undefined}",
+      "action": "{() => {\n                  if (removeStrandedEdge(edge)) onRemoved();\n                }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/editor/VoicePreviewNotice.tsx",
+      "line": 208,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{Boolean(blocked) || busy}",
+      "label": "{busy ? 'Applying voice draft…' : 'Apply reviewed voice draft'}",
+      "title": null,
+      "describedBy": "{blocked ? reasonId : undefined}",
+      "action": "{() => void apply()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/events/EventsPage.tsx",
+      "line": 169,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{busy}",
+      "label": "Refresh",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n              if (!busy) query.refresh();\n            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/JsonSchemaForm.tsx",
+      "line": 641,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "{submitLabel}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/cron/control.tsx",
+      "line": 125,
+      "tag": "option",
+      "attribute": "disabled",
+      "condition": "true",
+      "label": "Choose a schedule…",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/fields/json.tsx",
+      "line": 319,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{invalidText}",
+      "label": "Apply JSON",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => apply()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/fields/model.tsx",
+      "line": 643,
+      "tag": "option",
+      "attribute": "disabled",
+      "condition": "true",
+      "label": "{value} {` (${status ?? 'saved'})`}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/fields/model.tsx",
+      "line": 649,
+      "tag": "option",
+      "attribute": "disabled",
+      "condition": "true",
+      "label": "{kind === 'model' && entry ? `${entry.displayName} (${value})` : value} {` (${status ?? (modelLookupUnknown ? (query.isFetching ? 'checking model catalog' : 'model support unknown') : supportUnknown ? 'effort support unknown' : 'not supported by this model')})`}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/fields/model.tsx",
+      "line": 677,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{query.isFetching}",
+      "label": "Retry model catalog",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void query.refetch()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/fields/model.tsx",
+      "line": 689,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{preflightQuery.isFetching}",
+      "label": "{`Retry ${harnessName} preflight`}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void preflightQuery.refetch()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/forms/fields/structure.tsx",
+      "line": 548,
+      "tag": "AddButton",
+      "attribute": "disabled",
+      "condition": "{!canAdd}",
+      "label": "Add {label.toLowerCase()}",
+      "title": null,
+      "describedBy": "{canAdd ? undefined : group.ids.rule}",
+      "action": "{add}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinApp.tsx",
+      "line": 525,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!online}",
+      "label": "Check connection",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                      explicitCheckRef.current = true;\n                      setConnection('checking');\n                      setCheckCount((count) => count + 1);\n                    }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinChatNavigation.tsx",
+      "line": 118,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{newChatDisabled}",
+      "label": "New chat",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n              onNewChat();\n              setDrawerOpen(false);\n            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinChatNavigation.tsx",
+      "line": 141,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{selectionDisabled}",
+      "label": "{`${conversation.title ?? 'Conversation'} · ${new Date(conversation.createdAt).toLocaleDateString()}`}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                  onSelectConversation(conversation.id);\n                  setDrawerOpen(false);\n                }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/PairScreen.tsx",
+      "line": 419,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "Paste a different code",
+      "title": null,
+      "describedBy": null,
+      "action": "{newCode}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/PairScreen.tsx",
+      "line": 500,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "Use a new code",
+      "title": null,
+      "describedBy": null,
+      "action": "{newCode}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/PairScreen.tsx",
+      "line": 506,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy || !online}",
+      "label": "{busy ? 'Pairing…' : 'Retry pairing'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                  void pair();\n                }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/PairScreen.tsx",
+      "line": 520,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy || !online}",
+      "label": "{busy ? 'Pairing…' : outcome === 'unconfirmed' ? 'Retry pairing' : !standalone ? 'Pair this browser' : 'Pair'}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/goblin/PairScreen.tsx",
+      "line": 532,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "Use a new code",
+      "title": null,
+      "describedBy": null,
+      "action": "{newCode}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.tsx",
+      "line": 112,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!name.trim() || create.isPending}",
+      "label": "Create",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.tsx",
+      "line": 564,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{exporting}",
+      "label": "{`Export ${loop.name}`}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => onExport(loop)}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.tsx",
+      "line": 256,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{pendingTemplateId !== undefined || undefined}",
+      "label": "{pending ? createdDrafts[templateId] ? 'Opening draft…' : 'Creating draft…' : `Use ${entry.manifest.title}`}",
+      "title": null,
+      "describedBy": "{describedBy}",
+      "action": "{() => {\n                              if (actionInFlightRef.current) return;\n                              const createdLoopId = createdDrafts[templateId];\n                              if (createdLoopId) {\n                                void openCreatedDraft(templateId, createdLoopId);\n                              } else {\n                                void createDraft(entry);\n                              }\n                            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/pwa/UpdateToast.tsx",
+      "line": 72,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{applying}",
+      "label": "{applying ? 'Checking…' : 'Update'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{confirm}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/pwa/UpdateToast.tsx",
+      "line": 75,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{applying}",
+      "label": "Later",
+      "title": null,
+      "describedBy": null,
+      "action": "{dismiss}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/HistoryEligibility.tsx",
+      "line": 357,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!runIds.length || tooMany || unavailable || held}",
+      "label": "Review delete-ready history",
+      "title": null,
+      "describedBy": "{guidance ? guidanceId : undefined}",
+      "action": "{() => void begin('mark')}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/HistoryEligibility.tsx",
+      "line": 368,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!runIds.length || tooMany || unavailable || held}",
+      "label": "Withdraw delete-ready mark",
+      "title": null,
+      "describedBy": "{guidance ? guidanceId : undefined}",
+      "action": "{() => void begin('withdraw')}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/HistoryEligibility.tsx",
+      "line": 438,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{confirmation.pending}",
+      "label": "Cancel",
+      "title": null,
+      "describedBy": null,
+      "action": "{dismiss}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/HistoryEligibility.tsx",
+      "line": 445,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{\n                confirmation.pending ||\n                unavailable ||\n                !active?.preview ||\n                Boolean(blocked) ||\n                shownError !== undefined\n              }",
+      "label": "{confirmation.pending ? 'Saving…' : active?.action === 'mark' ? 'Confirm delete-ready selection' : 'Confirm withdrawal'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                if (active) confirmation.confirm(active);\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "line": 320,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{action.isPending || unavailable}",
+      "label": "Pause",
+      "title": null,
+      "describedBy": null,
+      "action": "{(event) =>\n              send({ kind: 'pause', runId: run.id, gate: availability }, 0, event.currentTarget)\n            }",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "line": 340,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{action.isPending || !resume.allowed || unavailable}",
+      "label": "Resume",
+      "title": null,
+      "describedBy": "{`resume-reason-${run.id}`}",
+      "action": "{(event) =>\n            send(\n              {\n                kind: 'resume',\n                runId: run.id,\n                gate: availability,\n                observedSeq: run.recovery.observedSeq,\n              },\n              event.detail,\n              event.currentTarget,\n            )\n          }",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "line": 352,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{action.isPending || unavailable}",
+      "label": "Cancel run",
+      "title": null,
+      "describedBy": null,
+      "action": "{(event) =>\n              send({ kind: 'cancel', runId: run.id, gate: availability }, 0, event.currentTarget)\n            }",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "line": 374,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{action.isPending || unavailable}",
+      "label": "Replay...",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n            if (!availability.open()) return;\n            action.reset();\n            setRequested(undefined);\n            expiry.clear();\n            setReviewOccurrence(createNoticeOccurrence());\n            setReplaySeq(run.recovery.observedSeq);\n            setConsent(false);\n            setNodeId(\n              replay.find((node) => node.action.allowed)?.nodeId ?? replay[0]?.nodeId ?? '',\n            );\n            setReview(availability);\n          }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "line": 444,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{\n                action.isPending ||\n                unavailable ||\n                !(selected?.action.allowed || (needsConsent && consent))\n              }",
+      "label": "Create replay run",
+      "title": null,
+      "describedBy": null,
+      "action": "{(event) => {\n                if (!review) return;\n                send(\n                  {\n                    kind: 'replay',\n                    runId: run.id,\n                    gate: review,\n                    nodeId,\n                    observedSeq: replaySeq,\n                    consent,\n                  },\n                  event.detail,\n                );\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "line": 470,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{action.isPending}",
+      "label": "Cancel",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => setReview(undefined)}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ScriptRecovery.tsx",
+      "line": 268,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{unavailable || retry.pending}",
+      "label": "Recover script",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n            if (retry.pending || !availability.open()) return;\n            if (!nodeId) return;\n            const nextReview = {\n              gate: availability,\n              runId: run.id,\n              nodeId,\n              observedSeq: run.recovery.observedSeq,\n            };\n            retry.reset(nextReview);\n            expiry.clear();\n            setReview(nextReview);\n          }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ScriptRecovery.tsx",
+      "line": 345,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{retry.pending || unavailable || !canResume}",
+      "label": "Resume",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => send('resume')}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ScriptRecovery.tsx",
+      "line": 353,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{\n                retry.pending ||\n                unavailable ||\n                !run.recovery.replay.some(\n                  (node) =>\n                    node.nodeId === nodeId &&\n                    !node.action.allowed &&\n                    node.action.code === 'SCRIPT_CONSENT_REQUIRED',\n                )\n              }",
+      "label": "Replay",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => send('replay')}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ScriptRecovery.tsx",
+      "line": 371,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{retry.pending}",
+      "label": "Cancel",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => setReview(undefined)}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/SessionRecoveryControls.tsx",
+      "line": 262,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!recovery.answerable || recovery.pending || recovery.blocked !== undefined}",
+      "label": "Start fresh session for {nodeId}",
+      "title": null,
+      "describedBy": null,
+      "action": "{(event) => {\n              const control = event.currentTarget;\n              recovery.choose(() =>\n                handOffFocus(control, focusAnchor?.current ?? statusRef.current),\n              );\n            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/runs/inspector/Timeline.tsx",
+      "line": 66,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{off && !hide ? true : undefined}",
+      "label": "{children}",
+      "title": null,
+      "describedBy": null,
+      "action": "{(event) => {\n        if (off || hide) event.preventDefault();\n        else onActivate?.();\n      }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 544,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "Install local voice",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                        if (busyRef.current || busy) return;\n                        busyRef.current = true;\n                        setAttempt(createNoticeOccurrence());\n                        setInstallFailure({\n                          state: view.install.state,\n                          occurrence: createNoticeOccurrence(),\n                        });\n                        install.mutate();\n                      }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 597,
+      "tag": "Checkbox",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 612,
+      "tag": "button",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "set up OpenAI first",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                      setRoute('cloud');\n                      setEdited(true);\n                      setProblem('');\n                    }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 634,
+      "tag": "Checkbox",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 656,
+      "tag": "Checkbox",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 673,
+      "tag": "Select",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "{compatibleSecrets.map((secret) => ( <option key={secret.name} value={secret.name}> {secret.name} </option> ))}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 699,
+      "tag": "Input",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 735,
+      "tag": "Checkbox",
+      "attribute": "disabled",
+      "condition": "{busy}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 746,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!canTest}",
+      "label": "{test.isPending ? 'Testing sample…' : 'Save and test'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                if (busyRef.current || !canTest) return;\n                busyRef.current = true;\n                setAttempt(createNoticeOccurrence());\n                setProblem('');\n                setEdited(false);\n                test.mutate();\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 761,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{test.isPending}",
+      "label": "Choose another route",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                setStep('route');\n                setEdited(true);\n                setProblem('');\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 851,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{busy || !cloudAcknowledged}",
+      "label": "{fallbackTest.isPending ? 'Starting cloud sample…' : cloudChecked ? 'Retest cloud fallback' : 'Test cloud fallback'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                if (busyRef.current || busy || !cloudAcknowledged) return;\n                busyRef.current = true;\n                setAttempt(createNoticeOccurrence());\n                setProblem('');\n                fallbackTest.mutate();\n              }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 1034,
+      "tag": "Checkbox",
+      "attribute": "disabled",
+      "condition": "{\n                    item.classification !== 'standard' || preview.isPending || stage.isPending\n                  }",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 1070,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{customize.isPending}",
+      "label": "Review voice step in editor",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n                    setLoopAttempt({ kind: 'customize', occurrence: createNoticeOccurrence() });\n                    customize.mutate(item);\n                  }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 1093,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!selected.length || preview.isPending || stage.isPending}",
+      "label": "{preview.isPending ? 'Preparing preview…' : 'Preview selected changes'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n          stage.reset();\n          setLoopAttempt({ kind: 'preview', occurrence: createNoticeOccurrence() });\n          preview.mutate(\n            (query.data ?? []).filter(\n              (item) => selected.includes(item.loopId) && item.classification === 'standard',\n            ),\n          );\n        }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "line": 1130,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{stage.isPending}",
+      "label": "{stage.isPending ? 'Staging drafts…' : 'Stage selected drafts'}",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => {\n              setLoopAttempt({ kind: 'stage', occurrence: createNoticeOccurrence() });\n              setStageResult(undefined);\n              stage.mutate();\n            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/ApiKeysSection.tsx",
+      "line": 108,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!label || create.isPending}",
+      "label": "Create key",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/ClassifierModelForm.tsx",
+      "line": 336,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{save.isPending}",
+      "label": "{save.isPending ? 'Saving…' : 'Save classifier'}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/ClassifierModelsSection.tsx",
+      "line": 164,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{!catalogReady}",
+      "label": "Add classifier",
+      "title": null,
+      "describedBy": "{catalogReady ? undefined : addHintId}",
+      "action": "{() => {\n              if (catalogReady) openForm(ADDING);\n            }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/DefaultsSection.tsx",
+      "line": 283,
+      "tag": "Select",
+      "attribute": "disabled",
+      "condition": "{save.isPending}",
+      "label": "{selectedModel && !availableEntries.some((entry) => entry.model === selectedModel) ? ( <option value={selectedModel}>{savedOption}</option> ) : null} {availableEntries.map((entry) => ( <option key={entry.model} value={entry.model}> {entry.displayName} </option> ))}",
+      "title": null,
+      "describedBy": "{help ? helpId : undefined}",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/DefaultsSection.tsx",
+      "line": 309,
+      "tag": "Select",
+      "attribute": "disabled",
+      "condition": "{save.isPending}",
+      "label": "{keptUnsupported ? ( <option value={selectedEffort} disabled> {`${selectedEffort} (${effortProblem ? 'not supported by this model' : 'unavailable'})`} </option> ) : null} {effortOptions.map((value) => ( <option key={value} value={value}> {effortOptionLabel(value)} </option> ))}",
+      "title": null,
+      "describedBy": "{effortDescription || undefined}",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/DefaultsSection.tsx",
+      "line": 320,
+      "tag": "option",
+      "attribute": "disabled",
+      "condition": "true",
+      "label": "{`${selectedEffort} (${effortProblem ? 'not supported by this model' : 'unavailable'})`}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/ModelCatalogSection.tsx",
+      "line": 93,
+      "tag": "Input",
+      "attribute": "disabled",
+      "condition": "{Boolean(initial)}",
+      "label": "",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/ModelCatalogSection.tsx",
+      "line": 137,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!model || save.isPending}",
+      "label": "Save model",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/OllamaModelsSection.tsx",
+      "line": 206,
+      "tag": "Checkbox",
+      "attribute": "disabled",
+      "condition": "{save.isPending}",
+      "label": "",
+      "title": null,
+      "describedBy": "\"ollama-enabled-help\"",
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/OllamaModelsSection.tsx",
+      "line": 223,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{save.isPending}",
+      "label": "{save.isPending ? 'Saving…' : 'Save connection'}",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/OllamaModelsSection.tsx",
+      "line": 293,
+      "tag": "Button",
+      "attribute": "aria-disabled",
+      "condition": "{!canRefresh}",
+      "label": "Refresh Ollama models",
+      "title": null,
+      "describedBy": "\"ollama-status ollama-refresh-help\"",
+      "action": "{() => {\n            if (!canRefresh || refreshBusyRef.current) return;\n            refreshBusyRef.current = true;\n            setNotice(undefined);\n            refresh.mutate();\n          }}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/PreflightSection.tsx",
+      "line": 103,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{query.isFetching}",
+      "label": "Retry preflight",
+      "title": null,
+      "describedBy": null,
+      "action": "{() => void query.refetch()}",
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/sections/SecretsSection.tsx",
+      "line": 115,
+      "tag": "Button",
+      "attribute": "disabled",
+      "condition": "{!name || nameInvalid || !value || set.isPending}",
+      "label": "Set secret",
+      "title": null,
+      "describedBy": null,
+      "action": null,
+      "hasSpread": false
+    },
+    {
+      "file": "apps/web/src/settings/shared.tsx",
+      "line": 159,
+      "tag": "Switch",
+      "attribute": "aria-disabled",
+      "condition": "{toggle.isPending}",
+      "label": "{`Enable ${name}`}",
+      "title": null,
+      "describedBy": "{describedBy.join(' ')}",
+      "action": null,
+      "hasSpread": false
+    }
+  ],
+  "indirect": [
+    {
+      "file": "apps/web/src/forms/fields/json.tsx",
+      "line": 443,
+      "property": "disabled",
+      "expression": "!open"
+    }
+  ],
+  "inspected": [
+    {
+      "file": "apps/web/src/__fixtures__/advanced.ts",
+      "blob": "f11a39d6ff19852b4f6907a48a20470658402c9a"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/codemirror.ts",
+      "blob": "6c19a8afc7aec8bab1081cc210009d56c085b96e"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/device-drafts.ts",
+      "blob": "a67e4fc93283acfdb8e47b08cf71a0d9470f4df9"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/dialog.ts",
+      "blob": "83a8690cd90b72211cbad99a896e1b431dd22717"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/fake-api.ts",
+      "blob": "0ed47faaf47ee22a41415f13acfdcccd39ab1dbb"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/node-editor.tsx",
+      "blob": "647f8663045f43cfe283710452d4ad69b70b85a2"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/render.tsx",
+      "blob": "a89e6a37738d6500245d6a15e7b9fc8faa0f081e"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/routing.ts",
+      "blob": "262f2bee0956e758773567f717f9ccc85990e396"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/setup.ts",
+      "blob": "e124c0b44b9941c7bf3cc1f58a963a14f753ac11"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/triggers.ts",
+      "blob": "26d504933b13251619ce8ab663854fd88fcaf899"
+    },
+    {
+      "file": "apps/web/src/__fixtures__/user.ts",
+      "blob": "eb9950c04d2f4cf5fe93190e0f072dc965071352"
+    },
+    {
+      "file": "apps/web/src/api/ApiKeyPanel.tsx",
+      "blob": "adad348a487711dfff795184d934a56480a592e6"
+    },
+    {
+      "file": "apps/web/src/api/api-key.ts",
+      "blob": "1c44693ff4cd571be437b8ad249df96a5ca20b12"
+    },
+    {
+      "file": "apps/web/src/api/context.tsx",
+      "blob": "2179cf2602def189e0ee0dad62f43620302b4af1"
+    },
+    {
+      "file": "apps/web/src/api/credential-dispatch.ts",
+      "blob": "d35f879b7475110e08c8a629fb8ecf37d58693a0"
+    },
+    {
+      "file": "apps/web/src/api/ollama.ts",
+      "blob": "7e7b4f9a0c561bac734b4ad0842b947c13f7d85a"
+    },
+    {
+      "file": "apps/web/src/api/prefixes.ts",
+      "blob": "d156417b64166a7a43fcb99786368100e1bf0a6c"
+    },
+    {
+      "file": "apps/web/src/api/queries.ts",
+      "blob": "d84d50f9cdf9f9b20da14a57e179d6d13efcf64d"
+    },
+    {
+      "file": "apps/web/src/api/readiness.ts",
+      "blob": "50e2e98b30db17f7a5b220327d8a15761443d84c"
+    },
+    {
+      "file": "apps/web/src/app/App.tsx",
+      "blob": "639a709faee1fdbe3f478e01483be1115f7602c1"
+    },
+    {
+      "file": "apps/web/src/app/ChatDevicesPage.tsx",
+      "blob": "a1643adea8fb2de0fde784b1b696a71a80e84692"
+    },
+    {
+      "file": "apps/web/src/app/ChatPage.tsx",
+      "blob": "15504081d2c37aa2908d648ed821948445fdf6fd"
+    },
+    {
+      "file": "apps/web/src/app/OwnerChatSummary.tsx",
+      "blob": "4e66e2ddde13deda0bccfe733d52dcd69155de08"
+    },
+    {
+      "file": "apps/web/src/app/ShutdownNotice.tsx",
+      "blob": "495cdc8c9b16f40aad58e5f66cb877434df57488"
+    },
+    {
+      "file": "apps/web/src/app/StorageNotice.tsx",
+      "blob": "d02525db1d382fa452c191fb9f48295f69ed149a"
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.tsx",
+      "blob": "47123fddb1bdc48a9fdf5c0a2aba78678ed378b1"
+    },
+    {
+      "file": "apps/web/src/app/useOwnerChatClient.ts",
+      "blob": "a2563bae45ea5f9369c9648b96ee66a8d5b78c18"
+    },
+    {
+      "file": "apps/web/src/chat/ChatInputSection.tsx",
+      "blob": "976ea713bd61a4bb4b83a0508c76da9ab55d9bdd"
+    },
+    {
+      "file": "apps/web/src/chat/ChatMarkdown.tsx",
+      "blob": "0b57016b345170cf3d99cae551cc962c46640c93"
+    },
+    {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "blob": "6dcb39028eeb1a9d1a9907a00f5f72e4f12e6773"
+    },
+    {
+      "file": "apps/web/src/chat/DevicesPage.tsx",
+      "blob": "3c02b3677a7d3212920d0d6bd8a628b6bb29c709"
+    },
+    {
+      "file": "apps/web/src/chat/PairingQr.tsx",
+      "blob": "fc7b79a52f44dee6006a763d8983cf571125bef7"
+    },
+    {
+      "file": "apps/web/src/chat/__fixtures__/chat.ts",
+      "blob": "47f2a00d165ba75d6088c088590d273803d02cf5"
+    },
+    {
+      "file": "apps/web/src/chat/audio-draft-upload.ts",
+      "blob": "56b063dd1eb05ee9df009c9214fd7e26ddffbc8f"
+    },
+    {
+      "file": "apps/web/src/chat/client.ts",
+      "blob": "a3a1eadfce1e6614c04d7bb3b43918e9e1227832"
+    },
+    {
+      "file": "apps/web/src/chat/controller.ts",
+      "blob": "8d87e551d596561502da4053029274edc043c323"
+    },
+    {
+      "file": "apps/web/src/chat/microphone.ts",
+      "blob": "cab992175546f96ee7306b9af118bab796a7792f"
+    },
+    {
+      "file": "apps/web/src/chat/pcm-worklet.ts",
+      "blob": "2809a51bb3d4822a76da48c11d7c5085f4ba3c4a"
+    },
+    {
+      "file": "apps/web/src/chat/pcm.ts",
+      "blob": "41c180bbcfd673ba178b51b5d006b0a61961eb48"
+    },
+    {
+      "file": "apps/web/src/chat/recorder.ts",
+      "blob": "879d4347d12f092122e40e143fe1bd97c6749082"
+    },
+    {
+      "file": "apps/web/src/chat/useDictation.ts",
+      "blob": "1a1a4e48804eeada00cb4f3043119fc051d3aae1"
+    },
+    {
+      "file": "apps/web/src/components/ErrorBoundary.tsx",
+      "blob": "21d8de608d5c4e5e10cfabfdb527ba5d88f4df35"
+    },
+    {
+      "file": "apps/web/src/components/HistoryState.tsx",
+      "blob": "a557caf7477b4a2f05960388b63221987e9a2073"
+    },
+    {
+      "file": "apps/web/src/components/icons/Logo.tsx",
+      "blob": "e7fdf2f7de3940c5c64e79ee68aa6382db825619"
+    },
+    {
+      "file": "apps/web/src/components/icons/icon.tsx",
+      "blob": "613a0db0c5f31dbe3702af93cc2302487e852f21"
+    },
+    {
+      "file": "apps/web/src/components/icons/index.ts",
+      "blob": "bfe97b35ae1e412f23f280779587e3f277332908"
+    },
+    {
+      "file": "apps/web/src/components/icons/kind-icon.tsx",
+      "blob": "ed05969b186ea9ec30bcb372d5a1abb10914da8d"
+    },
+    {
+      "file": "apps/web/src/components/icons/status-icon.tsx",
+      "blob": "c203fe4374a7d9ea8afe44493c898d80365deaa0"
+    },
+    {
+      "file": "apps/web/src/components/layout/AppShell.tsx",
+      "blob": "ca64e9839f68c154f03cba363be211f7a78fbd9a"
+    },
+    {
+      "file": "apps/web/src/components/layout/MainNav.tsx",
+      "blob": "f9969b028828b313bb3852d2b631344a6e41e47e"
+    },
+    {
+      "file": "apps/web/src/components/layout/PageHeader.tsx",
+      "blob": "f58daee12597b0c74e278cc0f95088dccf1cdb15"
+    },
+    {
+      "file": "apps/web/src/components/layout/connection-banner.ts",
+      "blob": "f9a6002c538b17a39f08129eb93308cddeba284c"
+    },
+    {
+      "file": "apps/web/src/components/layout/index.ts",
+      "blob": "5adbed02a572b33c06df867006d734c308759342"
+    },
+    {
+      "file": "apps/web/src/components/loop-name-conflict.tsx",
+      "blob": "ea14313f4993779603f2fe2a941932afa2968108"
+    },
+    {
+      "file": "apps/web/src/components/status.tsx",
+      "blob": "7ec798334ed5c5c4fc4b8a8962040812938112a6"
+    },
+    {
+      "file": "apps/web/src/components/ui/badge.tsx",
+      "blob": "df3abc4df47196f15083baf78931bf3f0a8d2d6f"
+    },
+    {
+      "file": "apps/web/src/components/ui/bounded-value.tsx",
+      "blob": "bcf91d7f50b0301983c35befdcc3acd79e78e5ee"
+    },
+    {
+      "file": "apps/web/src/components/ui/button.tsx",
+      "blob": "7235fdab7322c465936ba559ece67a6b38599457"
+    },
+    {
+      "file": "apps/web/src/components/ui/card.tsx",
+      "blob": "8d3d07d9d9e3d35a0d4e57138cc5eab68921f845"
+    },
+    {
+      "file": "apps/web/src/components/ui/choice-group.tsx",
+      "blob": "f38600c8c44222962955c72fb23abbd8802e2024"
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.tsx",
+      "blob": "83be403a25975e0a39babc33dfc4de41cb838045"
+    },
+    {
+      "file": "apps/web/src/components/ui/dialog.tsx",
+      "blob": "b69f6339d39b64cfa8b4d6a01fd3437ad335844c"
+    },
+    {
+      "file": "apps/web/src/components/ui/disclosure.tsx",
+      "blob": "54b9f7db292ecd3ca9c73337b14cdfe91160ea33"
+    },
+    {
+      "file": "apps/web/src/components/ui/ellipsis.tsx",
+      "blob": "37f3628aab7df8a22d08fc2f6286cde523c9201e"
+    },
+    {
+      "file": "apps/web/src/components/ui/field.tsx",
+      "blob": "c98ca4665cba5a1a98d42285a240604b286340ac"
+    },
+    {
+      "file": "apps/web/src/components/ui/fieldset.tsx",
+      "blob": "9976c4ab37c552c8be3f49e964993489a8774f94"
+    },
+    {
+      "file": "apps/web/src/components/ui/file-picker.tsx",
+      "blob": "6e4ef429a882c237ccf71c3f9a7422c63446d156"
+    },
+    {
+      "file": "apps/web/src/components/ui/index.ts",
+      "blob": "af1826275ae3383926ae1b85a06521998bf66374"
+    },
+    {
+      "file": "apps/web/src/components/ui/notice-announcer.tsx",
+      "blob": "7675636848ce84da2bfe07cedbc478baf05f9b97"
+    },
+    {
+      "file": "apps/web/src/components/ui/notice.tsx",
+      "blob": "86e72657e415519c709bf47413d8f008792aeccd"
+    },
+    {
+      "file": "apps/web/src/components/ui/popover.tsx",
+      "blob": "3be1f0d9605e8077731f1598a182f58467de39b6"
+    },
+    {
+      "file": "apps/web/src/components/ui/segmented-control.tsx",
+      "blob": "1196527cdc5cff1bf5e9717016cae13822098cab"
+    },
+    {
+      "file": "apps/web/src/components/ui/side-panel.tsx",
+      "blob": "fb53b4d565ff1a4fafbdb60b65d930689ba6119c"
+    },
+    {
+      "file": "apps/web/src/components/ui/switch.tsx",
+      "blob": "a6cc3ebfe3edda342a9446d2ee01a9ad1f94dd69"
+    },
+    {
+      "file": "apps/web/src/components/ui/table.tsx",
+      "blob": "1bd33a87723bcd387448de24964574887c6301d5"
+    },
+    {
+      "file": "apps/web/src/components/ui/tabs.tsx",
+      "blob": "5d3bb94544fcdf69cba4fc31de8388b9f82ccd2c"
+    },
+    {
+      "file": "apps/web/src/drafts/local-drafts.ts",
+      "blob": "7309fb37cd15a3b0e57ce4ef199136ab4cf7883d"
+    },
+    {
+      "file": "apps/web/src/e2e-support/worker.ts",
+      "blob": "142d94344dd3f69f14d3d4edf0896d0fac05a114"
+    },
+    {
+      "file": "apps/web/src/editor/Canvas.tsx",
+      "blob": "1ae6f28cc065e011d24f2644e8619a001de221ba"
+    },
+    {
+      "file": "apps/web/src/editor/ClassifierField.tsx",
+      "blob": "e266a3719f377ecda47b8f6e3cde908d6616ae5a"
+    },
+    {
+      "file": "apps/web/src/editor/ClaudePolicyField.tsx",
+      "blob": "5c6b67977a302eb9ec02e8aaf49f1247b36277b1"
+    },
+    {
+      "file": "apps/web/src/editor/ConflictNotice.tsx",
+      "blob": "0f960755b2d1c0f2877a095243160921cf7af740"
+    },
+    {
+      "file": "apps/web/src/editor/DecisionAnswerPicker.tsx",
+      "blob": "2af5c52a23f6be76eb742a50377e649147b3b994"
+    },
+    {
+      "file": "apps/web/src/editor/DecisionGateFields.tsx",
+      "blob": "2a761ecad985887e43aa8ad015bebd56b4e06279"
+    },
+    {
+      "file": "apps/web/src/editor/DecisionKindPicker.tsx",
+      "blob": "d4eacd46e222157b3d917cd6d6a5625ccde9b120"
+    },
+    {
+      "file": "apps/web/src/editor/DecisionTruthThresholdField.tsx",
+      "blob": "ae13dc8235c43741770888a8a13d1ab5b4ab0ffe"
+    },
+    {
+      "file": "apps/web/src/editor/DeviceCopyNotices.tsx",
+      "blob": "7b94cf1806903a618444801f3e8f527ef0762afe"
+    },
+    {
+      "file": "apps/web/src/editor/EditorConnectionBanner.tsx",
+      "blob": "7a3952f303e18693617293a21c0e04f545b60541"
+    },
+    {
+      "file": "apps/web/src/editor/EditorPage.tsx",
+      "blob": "324582f5c18db8fab3824ae6f8771b9613d57214"
+    },
+    {
+      "file": "apps/web/src/editor/EditorToolbar.tsx",
+      "blob": "5174b79dedc9f14ec03e49035f687079401c27c7"
+    },
+    {
+      "file": "apps/web/src/editor/ExecutionLimitField.tsx",
+      "blob": "d8be8a0f887fcd89b0ea57e7c066617ddcc5592a"
+    },
+    {
+      "file": "apps/web/src/editor/ExitFields.tsx",
+      "blob": "eb92f2465a351a341eb4197860606ce6a1c961a6"
+    },
+    {
+      "file": "apps/web/src/editor/ForwardEdge.tsx",
+      "blob": "a3a61fc89cdd3e3e73d0c2cbb77dad257681bc6f"
+    },
+    {
+      "file": "apps/web/src/editor/HarnessField.tsx",
+      "blob": "8fef265116711b72ade82df8792974a13ed22f1b"
+    },
+    {
+      "file": "apps/web/src/editor/IssueBadge.tsx",
+      "blob": "787db4bb6bf870349489de20985e995b3b062020"
+    },
+    {
+      "file": "apps/web/src/editor/IssuePopover.tsx",
+      "blob": "6b83157d86af0c43bd60d49673ea6f4156142108"
+    },
+    {
+      "file": "apps/web/src/editor/KindChip.tsx",
+      "blob": "d9d99b24d048c2d7ad43d903bf663dcc71ff1516"
+    },
+    {
+      "file": "apps/web/src/editor/LoopPanel.tsx",
+      "blob": "c16973277f64b566ea350ab801fc7b10416b1012"
+    },
+    {
+      "file": "apps/web/src/editor/LoopSettingsPanel.tsx",
+      "blob": "06f78f5ceb5ca19951bba7ccce8acfeefef41dee"
+    },
+    {
+      "file": "apps/web/src/editor/NameConflictNotice.tsx",
+      "blob": "4bdcdb200c06410d2d918a892332ee0cf5dca457"
+    },
+    {
+      "file": "apps/web/src/editor/NodeCard.tsx",
+      "blob": "120ff3fa3fcbcc29a44b8cd757ac35dd882360fc"
+    },
+    {
+      "file": "apps/web/src/editor/NodeEditorDialog.tsx",
+      "blob": "0fc30bd2519abb45d6cad96a9dd79e9b3632aee9"
+    },
+    {
+      "file": "apps/web/src/editor/OllamaPolicyFields.tsx",
+      "blob": "b74a1dfcdb638346e5b7ff16701495bde563c7fd"
+    },
+    {
+      "file": "apps/web/src/editor/OrthogonalEdge.tsx",
+      "blob": "c56f874c925976fea5555a849e4dcf0a0064efa7"
+    },
+    {
+      "file": "apps/web/src/editor/Palette.tsx",
+      "blob": "371c665148c8b092bc67a221c735e052201db43e"
+    },
+    {
+      "file": "apps/web/src/editor/RenameNotice.tsx",
+      "blob": "bff9ebac71c21213c179e9ec780467c1635be82c"
+    },
+    {
+      "file": "apps/web/src/editor/SessionPicker.tsx",
+      "blob": "53ffd8a89b6f1e79b22e362dad80d07f0414f1ea"
+    },
+    {
+      "file": "apps/web/src/editor/SpaceCardsOffer.tsx",
+      "blob": "e400482c5d42de25fc5227e27f112423c7945ff7"
+    },
+    {
+      "file": "apps/web/src/editor/SubloopPicker.tsx",
+      "blob": "e5d59e82a7f1592b04dfe062d66319a4ffd44910"
+    },
+    {
+      "file": "apps/web/src/editor/SystemChatAudio.tsx",
+      "blob": "e5d28f58f0953ab502bbb97d4392ddf0a1765a52"
+    },
+    {
+      "file": "apps/web/src/editor/SystemChatFields.tsx",
+      "blob": "f14daabcdfa3df48efc4f28bad86b58ea3f3c07e"
+    },
+    {
+      "file": "apps/web/src/editor/SystemLoopNotice.tsx",
+      "blob": "f89a32e952d417b49ba2adcf00f1e59e809a50e1"
+    },
+    {
+      "file": "apps/web/src/editor/TriggerPresets.tsx",
+      "blob": "4779b700c6421454765cda91ab6736e3d33ab6b3"
+    },
+    {
+      "file": "apps/web/src/editor/TriggerTypePicker.tsx",
+      "blob": "61d89c304718dc2002b1ff683860709799c736aa"
+    },
+    {
+      "file": "apps/web/src/editor/UndoRedo.tsx",
+      "blob": "8b7b2f2c9ccfdc35a0a5f3fafdf3a001b43c5c23"
+    },
+    {
+      "file": "apps/web/src/editor/ValidationIndicator.tsx",
+      "blob": "080c69c8cc073bb3231eea1c3295ca20b3ccd4ec"
+    },
+    {
+      "file": "apps/web/src/editor/VoicePreviewNotice.tsx",
+      "blob": "e82a56c7c6adac92555297c4a8a97875d65fa222"
+    },
+    {
+      "file": "apps/web/src/editor/WebhookReceiver.tsx",
+      "blob": "f7d9a9b2dc255edf573b854c80c2d4c9b87a783e"
+    },
+    {
+      "file": "apps/web/src/editor/canvas-focus.ts",
+      "blob": "0335f8967d851606df8dd3876f7b9d1db97b0414"
+    },
+    {
+      "file": "apps/web/src/editor/chat-audio.ts",
+      "blob": "1adfc4fe133e2e3089fd5b1ab1c5face07e5c974"
+    },
+    {
+      "file": "apps/web/src/editor/chat-protection.ts",
+      "blob": "7f0a2192e67fc21293799ccc44411d01b867dd88"
+    },
+    {
+      "file": "apps/web/src/editor/decision-authoring.ts",
+      "blob": "a11adf7d406d2004c4eb6ecbc835251501029690"
+    },
+    {
+      "file": "apps/web/src/editor/decision-gates.ts",
+      "blob": "cb65c00e15ea17d37ef0878192cab10b78a70ff5"
+    },
+    {
+      "file": "apps/web/src/editor/decision-route-edges.ts",
+      "blob": "7b5dbbc8cf417361110617162ca7ebb77919ebff"
+    },
+    {
+      "file": "apps/web/src/editor/edge-label-placement.ts",
+      "blob": "e1922f0a8721bbdf4f5a59c7a6c467901da75d10"
+    },
+    {
+      "file": "apps/web/src/editor/edge-label-text.ts",
+      "blob": "6af32b9bef52302e003fb704c549f66e16fc0c27"
+    },
+    {
+      "file": "apps/web/src/editor/effort-issues.ts",
+      "blob": "8d64f19cb95e9c59efa98e25895c83d065adc0cb"
+    },
+    {
+      "file": "apps/web/src/editor/field-controls.ts",
+      "blob": "3b430c7387fd40d0a9be8b61a387d3dba8f427a5"
+    },
+    {
+      "file": "apps/web/src/editor/focus-field.ts",
+      "blob": "09b9dd16e0374405e5816143fb689fc511179fe7"
+    },
+    {
+      "file": "apps/web/src/editor/github-fragment.ts",
+      "blob": "c32c92a3da0ebbddaaf37f29363027b41ee8675a"
+    },
+    {
+      "file": "apps/web/src/editor/history.ts",
+      "blob": "96fbdeb4017dc69346a597c807006f420186dca6"
+    },
+    {
+      "file": "apps/web/src/editor/loop-back-edges.ts",
+      "blob": "65e26f59fb249c303cc857a7b02d3e97be9cabe5"
+    },
+    {
+      "file": "apps/web/src/editor/manual-route.ts",
+      "blob": "6fca51c18d3ed7e44e209aab15a731d09003b41c"
+    },
+    {
+      "file": "apps/web/src/editor/model.ts",
+      "blob": "ed1b83505fb6e0712b0223e290523f4c4a986cce"
+    },
+    {
+      "file": "apps/web/src/editor/node-placement.ts",
+      "blob": "6f5d78fdbf0799c102d246b7b0fa5573b643fdb9"
+    },
+    {
+      "file": "apps/web/src/editor/ollama-policy.ts",
+      "blob": "ea5d03fca660ffc43bc4dff077d24a457be7be9e"
+    },
+    {
+      "file": "apps/web/src/editor/pointer-press.ts",
+      "blob": "6c41c93c864007332c9bbc454c68743d7c58f2b7"
+    },
+    {
+      "file": "apps/web/src/editor/port-targets.ts",
+      "blob": "848d5c4acc8339ce41f90775351fa7d2891a9781"
+    },
+    {
+      "file": "apps/web/src/editor/route-channels.ts",
+      "blob": "ebf33c2d29d0d058e814dbdc4ef16093da3267ef"
+    },
+    {
+      "file": "apps/web/src/editor/route-editing.ts",
+      "blob": "71f023e8bb38a979dc8ce4aa8eaa4272c640388e"
+    },
+    {
+      "file": "apps/web/src/editor/routing-geometry.ts",
+      "blob": "c6bd7754264d95b878521b7888f8c9e1ef4ecff9"
+    },
+    {
+      "file": "apps/web/src/editor/routing-labels.ts",
+      "blob": "add5ff4c1fb15dd8be0bdfdb84d7bd9e88d46d90"
+    },
+    {
+      "file": "apps/web/src/editor/routing-search.ts",
+      "blob": "e0a3495475db6199b9c405438ff700318294700f"
+    },
+    {
+      "file": "apps/web/src/editor/routing.ts",
+      "blob": "124b1634568402e48642a5d87cab1f90c773b1d1"
+    },
+    {
+      "file": "apps/web/src/editor/save-status.ts",
+      "blob": "ef29912e0580ed3ca4185d1110679cf1a6ba120b"
+    },
+    {
+      "file": "apps/web/src/editor/space-cards.ts",
+      "blob": "629b45cfc5858358d31a0a0ab03891b43c4fa288"
+    },
+    {
+      "file": "apps/web/src/editor/store.ts",
+      "blob": "c9fd997f1c4d675b7427d4178c77ad35c2e92569"
+    },
+    {
+      "file": "apps/web/src/editor/stranded-edges.ts",
+      "blob": "63af7279323f1dad78449d01eb29e5d071dab71d"
+    },
+    {
+      "file": "apps/web/src/editor/trigger-field-labels.ts",
+      "blob": "794ebc4dda3bfb20b21c29021d45aa7133de18aa"
+    },
+    {
+      "file": "apps/web/src/editor/trigger-presets.ts",
+      "blob": "b5effb92bb77892e1a43fb9db4ec2ab3571ed9d1"
+    },
+    {
+      "file": "apps/web/src/editor/useAutosave.ts",
+      "blob": "8a7fc6f5ec7ae3be75358e535fb36f59fb19a3c5"
+    },
+    {
+      "file": "apps/web/src/editor/useLoadEditor.ts",
+      "blob": "39fe988fec9b5d85b5c2df9bb9d2aa13cf09a428"
+    },
+    {
+      "file": "apps/web/src/editor/usePublish.ts",
+      "blob": "c24cebe6896663d433d707d5c8487ccd769be632"
+    },
+    {
+      "file": "apps/web/src/editor/useResolveConflict.ts",
+      "blob": "a68d593ad8b1792d52cec5eae1eee58364585191"
+    },
+    {
+      "file": "apps/web/src/editor/useRouting.ts",
+      "blob": "7765f25dcb68b4434c0541d369ac5ed55aca0aa1"
+    },
+    {
+      "file": "apps/web/src/editor/useUndoShortcuts.ts",
+      "blob": "61d08cfefcbf47aca0b0a97c7421579c89df6f29"
+    },
+    {
+      "file": "apps/web/src/editor/viewport-gesture.ts",
+      "blob": "1718984ea577aae747323f625fdc3b4f2422e29d"
+    },
+    {
+      "file": "apps/web/src/events/EventsPage.tsx",
+      "blob": "5946750dbc82e446f61aec1b02ad98f556d2e777"
+    },
+    {
+      "file": "apps/web/src/forms/CodeEditor.tsx",
+      "blob": "10012d64ddce325c526e66ecd5dd10eca49e840e"
+    },
+    {
+      "file": "apps/web/src/forms/CodeField.tsx",
+      "blob": "bcbc49a643cc05604b5bd67c4560d0aff62300fe"
+    },
+    {
+      "file": "apps/web/src/forms/EarlierNodeOutputs.tsx",
+      "blob": "825bb27b2bbf75a04897eb7e63499c9e8375de8c"
+    },
+    {
+      "file": "apps/web/src/forms/JsonSchemaForm.tsx",
+      "blob": "8248a325d1664bc295ccbfbb24e8f97abfe8d4ef"
+    },
+    {
+      "file": "apps/web/src/forms/SchemaForm.tsx",
+      "blob": "f0a1ac81369f59bd8f019c3381b80f189b15c8d7"
+    },
+    {
+      "file": "apps/web/src/forms/changes.ts",
+      "blob": "79eb1c0c34ba0b8b9084e0ce616bcc1d61327f6b"
+    },
+    {
+      "file": "apps/web/src/forms/cron/control.tsx",
+      "blob": "df7c91c5c9de2ebf8c9b7e555d5cb33eb1513120"
+    },
+    {
+      "file": "apps/web/src/forms/cron/model.ts",
+      "blob": "5eda3580c4832435385d21710c77ef0511fbaaa2"
+    },
+    {
+      "file": "apps/web/src/forms/disclosures.ts",
+      "blob": "1ce0f8c6b0a5c76465bdf1da9a61b58d76c5a4b5"
+    },
+    {
+      "file": "apps/web/src/forms/edit-review.ts",
+      "blob": "04a7143a4208fc7b0df546ebbecdb1ac811507b8"
+    },
+    {
+      "file": "apps/web/src/forms/fields.tsx",
+      "blob": "3bbb71226d7cc5116920dec1e578ab3608d86331"
+    },
+    {
+      "file": "apps/web/src/forms/fields/choice.tsx",
+      "blob": "3da6b77eb36784db704414c40a0856e5459f3ff0"
+    },
+    {
+      "file": "apps/web/src/forms/fields/collection.tsx",
+      "blob": "f1079a064246ceaddd0828ebc32b856f05d764fc"
+    },
+    {
+      "file": "apps/web/src/forms/fields/json.tsx",
+      "blob": "b3a888d1610db9554024bca690c49af2bf2b15fa"
+    },
+    {
+      "file": "apps/web/src/forms/fields/model.tsx",
+      "blob": "c8d8d4d38f20d94a6bf0391ab1e4f41db7963a4c"
+    },
+    {
+      "file": "apps/web/src/forms/fields/shared.tsx",
+      "blob": "28dd17e0677aca1aa1c1af8b06694dae8d4812d3"
+    },
+    {
+      "file": "apps/web/src/forms/fields/structure.tsx",
+      "blob": "004409357034c64ff0cb1d2c89c1124ceaeb6608"
+    },
+    {
+      "file": "apps/web/src/forms/fields/suggestions.tsx",
+      "blob": "551636325fd3b8ac62afb5586fbc2be7d8beb4b3"
+    },
+    {
+      "file": "apps/web/src/forms/fields/text.tsx",
+      "blob": "86ec5f8eb171cd5358c83f9ad8dab08a6b0d7e4e"
+    },
+    {
+      "file": "apps/web/src/forms/introspect.ts",
+      "blob": "978856a322215200e1eb69ad1e9f8a7b6db6d573"
+    },
+    {
+      "file": "apps/web/src/forms/layout.ts",
+      "blob": "3acf6fe11107df44974fe671881dea77a07a4752"
+    },
+    {
+      "file": "apps/web/src/forms/parse-errors.ts",
+      "blob": "39e1661ef12a8a0187c8499fc4035cde682a5d4a"
+    },
+    {
+      "file": "apps/web/src/forms/preview.ts",
+      "blob": "ac2675339f1b7f1620869869bd0305ff1bc77503"
+    },
+    {
+      "file": "apps/web/src/forms/repair.ts",
+      "blob": "f464bb37821a9c24f0085bc8c1e264b3551f4a25"
+    },
+    {
+      "file": "apps/web/src/forms/sections.tsx",
+      "blob": "7f524cbea542873e95451291d02998f39240d5dd"
+    },
+    {
+      "file": "apps/web/src/forms/setup-instructions.ts",
+      "blob": "4d65831a96fa000284c70d68d655406165d7e718"
+    },
+    {
+      "file": "apps/web/src/forms/unset.ts",
+      "blob": "e5eadebad281754271bebd3fc8cb0fcf3fb97b1a"
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinApp.tsx",
+      "blob": "e4bcfbfa6fb6f373fec782c8060b938af1133755"
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinChatNavigation.tsx",
+      "blob": "74038ad5c6f0a1d47bbedd63131b1f6c138e8dc7"
+    },
+    {
+      "file": "apps/web/src/goblin/MicrophoneSetup.tsx",
+      "blob": "edb4321f2381081340ab77fd4e7af28747ada87a"
+    },
+    {
+      "file": "apps/web/src/goblin/PairScreen.tsx",
+      "blob": "a628521d8f5028bcfc9b418b80c999870747e5c4"
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.tsx",
+      "blob": "62d08aaa1d53b4e8a6a2a2dfb6bdd8be6065daf1"
+    },
+    {
+      "file": "apps/web/src/goblin/connection.ts",
+      "blob": "c55af380d1693bd9d413286aa7a9df725a3390e5"
+    },
+    {
+      "file": "apps/web/src/goblin/credentials.ts",
+      "blob": "6f320225bd1b0d08dcd892af523b4d28e1ad5672"
+    },
+    {
+      "file": "apps/web/src/goblin/main.tsx",
+      "blob": "7676a941bfa013fc41e854e5b7b9ec65d489ffaf"
+    },
+    {
+      "file": "apps/web/src/goblin/standalone.ts",
+      "blob": "38fe804b593fe86059b5643ab982f13da3d75ffa"
+    },
+    {
+      "file": "apps/web/src/goblin/useInstall.ts",
+      "blob": "4ab4782808990f065b0a1ccb9b66dfc49ea95869"
+    },
+    {
+      "file": "apps/web/src/lib/composition-mode.ts",
+      "blob": "861ffdf3cf64aeb4a62ee76b4d235473396c4a5a"
+    },
+    {
+      "file": "apps/web/src/lib/focus.ts",
+      "blob": "b1fbb2d63525050e75c7ebf14149d4a950088975"
+    },
+    {
+      "file": "apps/web/src/lib/font.ts",
+      "blob": "a126fa77a7f2ed29e833693a1ddd9c072f3c23a9"
+    },
+    {
+      "file": "apps/web/src/lib/loop-names.ts",
+      "blob": "bbf41efd154b409e573f1ef664f65c6f95596593"
+    },
+    {
+      "file": "apps/web/src/lib/online.ts",
+      "blob": "3974e12853072d35bca902d42e237c6e329bc187"
+    },
+    {
+      "file": "apps/web/src/lib/reachability.ts",
+      "blob": "02df50f34cc474221e599352f78d774cca2acce7"
+    },
+    {
+      "file": "apps/web/src/lib/request-id.ts",
+      "blob": "d2f4726e70e1231b592c2fe9797fa4865fce3eb0"
+    },
+    {
+      "file": "apps/web/src/lib/theme.ts",
+      "blob": "c85080a8bec833fbd69cfae343cf7b9cfd5a8a1e"
+    },
+    {
+      "file": "apps/web/src/lib/utils.ts",
+      "blob": "0a4bf1e158285eade2ff0577bb685f0d4a5e7957"
+    },
+    {
+      "file": "apps/web/src/lib/variants.ts",
+      "blob": "bf866de84d5cd7324c2db1e2b35a0cf04c7a90fb"
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.tsx",
+      "blob": "8be9e14c4432b1c8bc425201c62316af243569e1"
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.tsx",
+      "blob": "00930c313776c5aae2fdc4a96ba21080e9a3bf5b"
+    },
+    {
+      "file": "apps/web/src/main.tsx",
+      "blob": "5c47f6ed7193fdc5fae2226a49058e3f41102d28"
+    },
+    {
+      "file": "apps/web/src/pwa/UpdateToast.tsx",
+      "blob": "942ebee06e882b9026f49b7aea5998d7bd920e8d"
+    },
+    {
+      "file": "apps/web/src/pwa/__fixtures__/update.ts",
+      "blob": "f382f949d84202e036d4110084b3a5575a429c3c"
+    },
+    {
+      "file": "apps/web/src/pwa/chat-update-guard.ts",
+      "blob": "b951edb5030d9d10d130f8172ee7e5ca7442c30d"
+    },
+    {
+      "file": "apps/web/src/pwa/chat-update-lock.ts",
+      "blob": "48415dde57c5645f7772e1751005440b5375c56b"
+    },
+    {
+      "file": "apps/web/src/pwa/register.ts",
+      "blob": "be52c028bcd554dd5dc9ac3df8300380a68ac9f1"
+    },
+    {
+      "file": "apps/web/src/pwa/store.ts",
+      "blob": "112e07bb95755b6a9ec69cc0f01180c014e138b4"
+    },
+    {
+      "file": "apps/web/src/runs/HistoryEligibility.tsx",
+      "blob": "fe759d13ba885dc0177f261c2b5f185efc297967"
+    },
+    {
+      "file": "apps/web/src/runs/RunInspectorPage.tsx",
+      "blob": "e5a744cc950acfc08bee8c619d29cda4a9c4fe29"
+    },
+    {
+      "file": "apps/web/src/runs/RunsPage.tsx",
+      "blob": "5bfcf676086b6d2ee73c2716102209a2b472abe2"
+    },
+    {
+      "file": "apps/web/src/runs/event-store.ts",
+      "blob": "3448976b9a894cda91cf9e3cc875aa5c6ad00d0b"
+    },
+    {
+      "file": "apps/web/src/runs/follow-run-attempts.ts",
+      "blob": "e4834992d04fd320d8456678459cf778ba21b61d"
+    },
+    {
+      "file": "apps/web/src/runs/inspector-read-provenance.ts",
+      "blob": "47c0be9382436d5fa0a0bf3048f2b872de3c5821"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/DeliveryPanel.tsx",
+      "blob": "6e3a0182160e67af065ea0d924a0b93a80cf80dc"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/EvaluationDetails.tsx",
+      "blob": "dad1938ce696f6532f665eec892f232f4d8f3ce9"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ExecutionEvidence.tsx",
+      "blob": "10b354a971c738276f36d7c2dfc841373a696215"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ProgressDrawer.tsx",
+      "blob": "98b84091c6782db1b934dd2cbd5caad22c920a81"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ReplayConsequences.tsx",
+      "blob": "414a6fddf3c74c7b817945da8228defc78621f57"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunControls.tsx",
+      "blob": "edfe08ade0d2a9d3c7b8801c8184f3fec3db1d4c"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/RunLimits.tsx",
+      "blob": "e428dd6d2f186fb821340a4ce581d51b927c0f7f"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ScriptRecovery.tsx",
+      "blob": "24f053c837ec2a3cecfe8998d5078d7f0c685004"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/SessionRecoveryControls.tsx",
+      "blob": "f9baa6575b65f79279d3be93836394458b380f0f"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/ThreadViewer.tsx",
+      "blob": "872949c3e594c529e7505a44619985d62973cac6"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/Timeline.tsx",
+      "blob": "b16d052a02770910705ed019b2bb829854e6f7fb"
+    },
+    {
+      "file": "apps/web/src/runs/inspector/WaitPanel.tsx",
+      "blob": "4f4cc6cb34988cce658c578705bc396ca673626e"
+    },
+    {
+      "file": "apps/web/src/runs/live-refresh.ts",
+      "blob": "a43bb770beb33487e0b1ba343e7e8abb7ab17940"
+    },
+    {
+      "file": "apps/web/src/runs/new/NewRunPage.tsx",
+      "blob": "41c9eb32e3998e2c49f89d04ac9dfc7e39eb3639"
+    },
+    {
+      "file": "apps/web/src/runs/new/RunLauncher.tsx",
+      "blob": "23f7f9a8051caf63022cd9a84b9f0fbd2f1caf97"
+    },
+    {
+      "file": "apps/web/src/runs/new/paths.ts",
+      "blob": "c75818d5def60cf07f8509b0bc4f5e045933ae8d"
+    },
+    {
+      "file": "apps/web/src/runs/projections.ts",
+      "blob": "909c4be4bf734f7e5c8cd51126ad7051ceece08b"
+    },
+    {
+      "file": "apps/web/src/runs/run-header-status.ts",
+      "blob": "d66bd4c35ebf5a9dff48eb332bee7e8e72ee00af"
+    },
+    {
+      "file": "apps/web/src/runs/run-header-store.tsx",
+      "blob": "b55b2f01b3f80717d51626b6d87e7095029f4ca9"
+    },
+    {
+      "file": "apps/web/src/runs/useLiveRefresh.ts",
+      "blob": "5bd6e9e9f9222ca7417c348387056b95ff1f24ca"
+    },
+    {
+      "file": "apps/web/src/runs/useRunEvents.ts",
+      "blob": "d52f209be9cc9ad9ba69c57134b5a34005269296"
+    },
+    {
+      "file": "apps/web/src/runs/useRunHeaderStatus.ts",
+      "blob": "685478ec0f6920ff0d9a367f20ee91d262a21e18"
+    },
+    {
+      "file": "apps/web/src/runs/useRunHistory.ts",
+      "blob": "d62af039995cbd059b366501242574e2766ee5f3"
+    },
+    {
+      "file": "apps/web/src/settings/SettingsPage.tsx",
+      "blob": "85d2d4df0f782b5ac35f5abe9b8617649aa7a13a"
+    },
+    {
+      "file": "apps/web/src/settings/VoiceSetupSheet.tsx",
+      "blob": "4d233d9497e921af9ebfddab56208e16a9787545"
+    },
+    {
+      "file": "apps/web/src/settings/classifier-form.ts",
+      "blob": "4636c8e666b8ffecfd045eb85f3d8011102ff836"
+    },
+    {
+      "file": "apps/web/src/settings/sections/ApiKeysSection.tsx",
+      "blob": "be4aef2d05d10bb470fa39ad4e791bff7c1b6c4d"
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.tsx",
+      "blob": "cf8d6d386823735a26ac958595c8700894c34b3a"
+    },
+    {
+      "file": "apps/web/src/settings/sections/ClassifierModelForm.tsx",
+      "blob": "79a2d3115bb0539324ca38fe9feab4decb2b8d8a"
+    },
+    {
+      "file": "apps/web/src/settings/sections/ClassifierModelsSection.tsx",
+      "blob": "197ac3053a7e1e47f32ba5ace762720e586c627e"
+    },
+    {
+      "file": "apps/web/src/settings/sections/DefaultsSection.tsx",
+      "blob": "ec381a75792fc66b9cf3e5d5764e993e9ed4aa41"
+    },
+    {
+      "file": "apps/web/src/settings/sections/ExecutionDefaultsSection.tsx",
+      "blob": "aca52a0f3c64e6a3fa2f2298719842e78abff408"
+    },
+    {
+      "file": "apps/web/src/settings/sections/ModelCatalogSection.tsx",
+      "blob": "1fb98c9160d3e1e9592480ff7ccb76482ebf2c17"
+    },
+    {
+      "file": "apps/web/src/settings/sections/OllamaModelsSection.tsx",
+      "blob": "eca7adf86ad0430ebfec6fe6782bf22b73572c02"
+    },
+    {
+      "file": "apps/web/src/settings/sections/PreflightSection.tsx",
+      "blob": "2faec77509a19950e42dd846436d0249ffac4922"
+    },
+    {
+      "file": "apps/web/src/settings/sections/SecretsSection.tsx",
+      "blob": "3dd548f13c34e6f7b8dae1a2b9b2260f8d79d795"
+    },
+    {
+      "file": "apps/web/src/settings/sections/VoiceSection.tsx",
+      "blob": "850f98cb83d6b3e9e0b659feace135b6a4d77c60"
+    },
+    {
+      "file": "apps/web/src/settings/shared.tsx",
+      "blob": "d0263cb9f820eee2e071f7f6a2891d9e55f09916"
+    },
+    {
+      "file": "apps/web/src/settings/voice-client.ts",
+      "blob": "c68b5e34a14e7f33c2fecf0f84acf5c08b98f9ed"
+    },
+    {
+      "file": "apps/web/src/settings/voice-operation.ts",
+      "blob": "7dcb51ef09233b06b96ce89b34af78d487327c99"
+    },
+    {
+      "file": "apps/web/src/styles/code-theme.ts",
+      "blob": "118347faf6776bb5646c8eb7d45cdf0ca96a755e"
+    },
+    {
+      "file": "apps/web/src/styles/palette.ts",
+      "blob": "a2d955311d0154f3c284a2ca0821bef40f7b6217"
+    }
+  ]
+}

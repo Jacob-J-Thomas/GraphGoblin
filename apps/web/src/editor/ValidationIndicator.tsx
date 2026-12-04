@@ -1,7 +1,7 @@
 import type { LoopDefinitionInput } from '@graphgoblin/contracts';
 import { useId, useRef } from 'react';
 import { Icon } from '../components/icons/index.js';
-import { Button, Popover } from '../components/ui/index.js';
+import { Button, HelpText, Popover } from '../components/ui/index.js';
 import { cn } from '../lib/utils.js';
 import { isProtectedVoiceEdge, VOICE_STEP_MESSAGE } from './chat-protection.js';
 import {
@@ -166,9 +166,9 @@ export function ValidationIndicator({
 
 /**
  * The open popover's "Connections the canvas cannot draw" group (#207): each such stored edge by its
- * id and stored ends, with its one Remove edge, disabled with the voice-step message for a protected
- * Chat edge. Read from the draft only while the popover is open, since every edge's source card is
- * checked for its port. Nothing when there are none.
+ * id and stored ends, with its one Remove edge. A protected Chat edge's stays disabled, described by
+ * the voice-step message shown under it (#629). Read from the draft only while the popover is open,
+ * since every edge's source card is checked for its port. Nothing when there are none.
  */
 function StrandedEdges({
   definition,
@@ -187,8 +187,9 @@ function StrandedEdges({
         Connections the canvas cannot draw
       </p>
       <ul className="grid gap-1">
-        {stranded.map((edge) => {
+        {stranded.map((edge, index) => {
           const blocked = isProtectedVoiceEdge(definition, system, edge);
+          const reasonId = `${groupId}-reason-${index}`;
           return (
             <li key={edge.id} className="grid justify-items-start gap-1">
               <span className="px-2 text-sm leading-snug text-default">
@@ -200,13 +201,18 @@ function StrandedEdges({
                 variant="outline"
                 className="ml-2"
                 disabled={blocked}
-                title={blocked ? VOICE_STEP_MESSAGE : undefined}
+                aria-describedby={blocked ? reasonId : undefined}
                 onClick={() => {
                   if (removeStrandedEdge(edge)) onRemoved();
                 }}
               >
                 Remove edge {edge.id}
               </Button>
+              {blocked ? (
+                <HelpText id={reasonId} className="px-2">
+                  {VOICE_STEP_MESSAGE}
+                </HelpText>
+              ) : null}
             </li>
           );
         })}

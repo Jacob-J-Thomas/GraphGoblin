@@ -1,0 +1,41 @@
+# #620 / #609 / #629 independent compatibility QA
+
+**All nine planned compatibility checks passed.** The corrected run-control focus behavior survived the combined outage and credential guards. A separate pointer-submit focus observation is retained below for the next narrow #629 follow-up.
+
+## Exact binding and source
+
+Tested detached, clean candidate `b2c6df503fbd4cb185522210aa65a3ff25515183`, tree `bdde698df795beacd61d38a36ca980de72ab2fe2`, from the isolated complete stack. The supplied `combined-guards-1` receipt named this head and a passing uncached 12-task build; its build-log SHA was verified. This QA agent did not rebuild. The 28 web assets were frozen before served start and hash-verified unchanged afterward. Checkout HEAD, clean Git status and referenced source bytes were verified after execution.
+
+RunControls differs from the previous focus candidate: its new SHA-256 is `3ed560034d85ae93371bcddd8d8bfd92a7694fb3234f2a295fc66dd2366c04a2`. The prior `10bff71` RunControls SHA and current hash are recorded in `source-comparison.json`. This evidence was executed on the combined bytes, not inherited from the earlier build. Exact RunControls, Timeline, SessionRecoveryControls, HistoryEligibility, inspector, credential dispatch, fixture and WaitPanel source snapshots are included.
+
+Actual Edge 158.0.4370.45 on Windows, Node 22.23.4, one worker, zero retries: **9 passed in 27.0 seconds**, with no harness correction or product failure in the planned assertions.
+
+## Focus and paging — seven checks
+
+| Check | Actual passing result |
+| --- | --- |
+| Follow live | Two activation cycles focus the visible Following live state; Enter/Space repeats send no write and reactivation works. |
+| Pause / intentional Resume | The visible Run heading owns focus before disable and after refresh; repeats send no extra command. Exactly one Pause and one intentional Resume; Pause reactivates. |
+| Cancel | The visible Run heading retains focus; one Cancel, no repeat command or replay dialog. |
+| Fresh-session recovery | The visible Run heading retains focus; exactly one recovery write and one fresh-session choice; fake-harness run succeeds. |
+| Delayed Pause with outward focus | Event sequence retains deliberate focus when the held request is released. One write. |
+| Delayed fresh-session choice with outward focus | The same deliberate field focus survives successful recovery. One write. |
+| Bounded paging | One older-history read; busy duplicate blocked; outward field focus retained; causal boundary event receives focus, and Next rows reactivates. Zero writes. |
+
+## Outage guard
+
+The fixture API listener was refused while the reader's typed answer held focus. All four run commands were withheld, the answer and its focus remained, and Submit input was disabled. An implicit form submission attempted during the outage sent zero writes. After the listener returned, a fresh run read restored controls and preserved the answer. One deliberate pointer Submit input then completed the run with exactly one input write.
+
+## Credential guard
+
+A disposable authenticated fixture supplied actor A and actor B. A real second tab changed the browser's stored fixture key while Replay review was open. The old review closed with “Nothing was sent,” and produced zero run writes. A successful run read under actor B restored a fresh choice. A deliberately reopened/cancelled review sent nothing; a subsequent keyboard Cancel was accepted exactly once as actor-b and handed focus to the run heading. Repeated Enter/Space sent nothing else. Evidence contains actor labels, not plaintext fixture tokens. The second tab used Runs, with no Settings change.
+
+## Additional observation retained for follow-up
+
+After the outage case's final **pointer** `submit.click()` completed and the separate wait-input form disappeared, the terminal focus receipt is BODY. The test established typed-field focus during the outage; it did not capture or assert the immediately preceding focus owner at that final click. This is not evidence of a keyboard Submit loss, and focus after submitting that separate form was not one of the nine planned acceptance assertions. The raw BODY receipt and source are preserved. The parent is routing minimal wait-form compatibility behavior under #629; a fresh keyboard Wait input / Send signal and outward-focus check belongs to that corrected candidate. No repeat was run here.
+
+## Evidence boundary and release
+
+Only disposable local API/store/browser fixtures and fake harness turns were used. All nine cases recorded zero microphone calls. No owner apps, devices, settings, real credentials, providers, clipboard, product/fixture source edits, Git writes or publication were used. Fixture application ports were ephemeral and avoided 4747/4748; no listener remained on the observed ports after teardown. The heavy slot was released before sealing.
+
+The supplied build/coverage/static receipt is separate from these independently executed browser results. This report qualifies the named compatibility interactions; it is not formal review, full-stack acceptance, CI qualification, merge or deployment. Original negative and corrected-focus packets remain unchanged. `case-results.json` preserves actual focus, requests and actor-label receipts; `result1.json` and `run1.log` retain the single suite's raw results.

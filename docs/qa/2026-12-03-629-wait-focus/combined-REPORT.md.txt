@@ -1,0 +1,33 @@
+# #629 wait-form focus — integrated compatibility QA
+
+**PASS: 13/13 targeted actual-browser scenarios.** The twelve wait-form checks passed again on the integrated stack. The added historical outage/raw-JSON pointer Submit case also ends on the visible run heading, with one intended input write and no hidden or duplicate write.
+
+## Exact source and served build
+
+Clean detached candidate `a5d2a97d0b45d1cdc5b84febb3fc389f32de4815`, tree `97743e5cdca4e6a1be000e7a3d93401fb9c88eb3`. The supplied `wait-integration-v1/results.json` named this head and passing type, lint, notice, build and unit stages. This agent did not rebuild or rerun those supplied checks.
+
+All 28 supplied web assets were frozen before serving and hash-verified afterward. Built sourcemap contents for WaitPanel, RunControls and RunInspectorPage exactly match the candidate source SHA-256 values. Runtime HEAD, clean Git status and referenced source bytes were also verified after execution. Binding, source snapshots and the supplied receipt are included.
+
+One actual Edge 158.0.4370.45 suite on Windows/Node 22.23.4: **13 passed in 23.1 seconds**, one worker, zero retries or harness corrections.
+
+## Twelve repeated wait scenarios
+
+| Group | Cases | Actual passing result |
+| --- | --- | --- |
+| Keyboard and pointer answers | 5 | Input-field Enter, input-button Enter, signal-button Enter and both pointer paths focus the exact visible Run h1 before pending disable and retain it after form removal. Repeated Enter/Space sends nothing else. Each answer uses its observed waitId and expected payload. |
+| Invalid drafts | 2 | Invalid input retains its typed value, linked error and field focus; invalid signal JSON retains its draft and activating-button focus. Zero writes. |
+| Blocked forms | 2 | Input and signal drafts/focus survive offline and reconnect. Refused implicit-form attempts send nothing. Input also exercises native field Enter while blocked. |
+| Pending answers with outward focus | 2 | After the immediate heading handoff, deliberate Event sequence focus survives release and completion of each held answer. Exactly one write per case. |
+| External answer | 1 | A fixture/API answer removes the input form while the reader focuses elsewhere. That focus is retained; zero browser run writes. The one external setup write is identified separately. |
+
+## Historical outage and raw-JSON pointer path
+
+The reader's raw JSON textarea held `{"approved":true}` and focus before the listener was refused. During the outage, run commands were withheld, Submit input was disabled, the draft/focus remained, and explicit implicit-form submission sent zero writes. A fresh read after reconnection restored the controls without losing the answer.
+
+Immediately before the final pointer click, the raw textarea was explicitly verified focused and its receipt was captured. Pointer Submit input then focused the visible exact Run h1, which stayed focused after successful completion removed the form. Repeated Enter/Space caused no duplicate. The sole browser write was the original-waitId input `{"approved":true}`. The raw receipt therefore establishes the corrected endpoint for the earlier pointer BODY observation; no inference about its former pre-click focus is needed.
+
+## Containment, release and scope
+
+All cases used disposable auth-free API/store/browser fixtures and finite wait/exit loops. Every case recorded zero microphone calls. No real credential, provider, device, clipboard, owner app or Settings was used. This agent made no new build, product/fixture edit, Git write, publication or formal scan. The observed ephemeral application port avoided 4747/4748 and was closed after teardown. Heavy capacity was released before sealing.
+
+These are fresh integrated results, separate from the standalone `c09baa1` packet. Original negative, corrected-focus and earlier compatibility evidence remains unchanged. The report qualifies the named interactions; it is not formal review, full-stack acceptance, CI qualification, merge or deployment. `case-results.json` retains actual requests, benign payloads, focused elements and outcomes; `result1.json` and `run1.log` retain the single native suite.
