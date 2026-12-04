@@ -2089,10 +2089,22 @@ test(
     for (const path of ['apps/api/dist', 'apps/web/dist', 'apps/web/dist-goblin'])
       await cp(join(root, path), join(repo, path), { recursive: true });
     await copyFile(join(root, 'package.json'), join(repo, 'package.json'));
-    const dependencyLink = join(repo, 'apps/api/node_modules');
-    await symlink(join(root, 'apps/api/node_modules'), dependencyLink, 'junction');
-    // Unlink only this fixture's junction, never recurse into workspace dependencies.
-    t.after(() => unlink(dependencyLink));
+    await copyFile(join(root, 'apps/api/package.json'), join(repo, 'apps/api/package.json'));
+    // Preserve both package-local dependencies and the workspace fallback. A valid pnpm layout
+    // may satisfy an API dependency from the root; linking only apps/api/node_modules loses it.
+    for (const path of ['node_modules', 'apps/api/node_modules']) {
+      let target;
+      try {
+        target = await realpath(join(root, path));
+      } catch (error) {
+        if (path !== 'node_modules' && error.code === 'ENOENT') continue;
+        throw error;
+      }
+      const dependencyLink = join(repo, path);
+      await symlink(target, dependencyLink, 'junction');
+      // Unlink only this fixture's junction, never recurse into workspace dependencies.
+      t.after(() => unlink(dependencyLink));
+    }
     const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
     const exe = join(base, 'GraphGoblin.exe');
     const checks = join(base, 'NativeChecks.exe');
@@ -3531,6 +3543,92 @@ function sameFile(current, original) {
   );
 }
 
+/** Closed observations from this fixture's files, never raw log records or error text. */
+async function startupObservation(start) {
+  const observation = {};
+  observation.leases = await Promise.all(
+    gatewayLeases(start.config).map((path) =>
+      lstat(path).then(
+        () => 'present',
+        (error) => (error.code === 'ENOENT' ? 'absent' : 'unavailable'),
+      ),
+    ),
+  );
+  let contents;
+  try {
+    contents = await readFile(join(dirname(start.path), 'gateway.log'), 'utf8');
+  } catch (error) {
+    return { ...observation, log: error.code === 'ENOENT' ? 'absent' : 'unavailable' };
+  }
+  try {
+    const records = logRecords(contents);
+    const failure = records.findLast(
+      (record) =>
+        record.msg === 'GraphGoblin startup failed' ||
+        record.msg === 'GraphGoblin application import failed',
+    );
+    const stages = ['configuration', 'store', 'recovery', 'http', 'bind', 'import'];
+    const causes =
+      /^(?:module-not-found|native-module-failed|module-load-failed|invalid-configuration|store-held|store-ownership-unverified|store-refused|defaults-refused|process-identity-unavailable|key-source-unavailable|store-unavailable|recovery-failed|http-setup-failed|port-in-use|port-denied|bind-failed|unexpected)$/;
+    return {
+      ...observation,
+      log: 'present',
+      listening: records.some((record) => record.msg === 'GraphGoblin API listening'),
+      stage: failure
+        ? stages.includes(failure.stage)
+          ? failure.stage
+          : 'unrecognized'
+        : 'not-recorded',
+      cause: failure
+        ? typeof failure.cause === 'string' && causes.test(failure.cause)
+          ? failure.cause
+          : 'unrecognized'
+        : 'not-recorded',
+    };
+  } catch {
+    return { ...observation, log: 'unparseable' };
+  }
+}
+
+test('failed cold-start diagnostics keep only closed categories and lease states', async () => {
+  await mkdir(join(root, '.tmp'), { recursive: true });
+  const directory = await mkdtemp(join(root, '.tmp', 'startup-observation-'));
+  const start = { config: { DataDir: directory }, path: join(directory, 'launcher.json') };
+  assert.deepEqual(await startupObservation(start), {
+    leases: ['absent', 'absent'],
+    log: 'absent',
+  });
+  for (const path of gatewayLeases(start.config)) await writeFile(path, 'fixture lease');
+  const log = join(directory, 'gateway.log');
+  const record = {
+    msg: 'GraphGoblin startup failed',
+    stage: 'store',
+    cause: 'process-identity-unavailable',
+    detail: 'PRIVATE_DIAGNOSTIC_CANARY',
+  };
+  await writeFile(log, JSON.stringify(record) + '\n');
+  assert.deepEqual(await startupObservation(start), {
+    leases: ['present', 'present'],
+    log: 'present',
+    listening: false,
+    stage: 'store',
+    cause: 'process-identity-unavailable',
+  });
+  await writeFile(
+    log,
+    JSON.stringify({ ...record, stage: record.detail, cause: record.detail }) + '\n',
+  );
+  const unknown = await startupObservation(start);
+  assert.equal(unknown.stage, 'unrecognized');
+  assert.equal(unknown.cause, 'unrecognized');
+  assert.ok(!JSON.stringify(unknown).includes(record.detail));
+  await writeFile(log, '{"partial":');
+  assert.deepEqual(await startupObservation(start), {
+    leases: ['present', 'present'],
+    log: 'unparseable',
+  });
+});
+
 async function checkLauncherAlias(exe, sandbox, repo, kind, linkType) {
   const fixture = await privateDirectory(await mkdtemp(join(sandbox, `${kind}-`)));
   const alias = join(fixture, 'checkout alias-α');
@@ -3696,6 +3794,7 @@ async function checkLauncherAlias(exe, sandbox, repo, kind, linkType) {
         assert.deepEqual(await readdir(wrongDataDir), []);
       } catch (error) {
         roundFailure = error;
+        observation.startup = await startupObservation(start);
       }
       try {
         observation.release = await releaseAliasGateway(start, digest, owner, {
