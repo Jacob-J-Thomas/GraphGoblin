@@ -454,35 +454,43 @@ describe('SchemaForm', () => {
     expect(last(spy)).toMatchObject({ type: 'cron', expression: '0 2 * * *', enabled: false });
   });
 
-  it('retains the selected body-signature branch while its secret is incomplete', async () => {
-    const user = userEvent.setup();
-    const spy = vi.fn();
-    render(
-      <Harness
-        schema={NodeConfigSchemas.trigger}
-        initial={{
-          type: 'webhook',
-          authentication: {
-            type: 'hmac-sha256',
-            message: 'body',
-            header: 'x-hub-signature-256',
-            secretRef: '',
-          },
-        }}
-        spy={spy}
-      />,
-    );
+  it.each([undefined, true, false])(
+    'retains the selected body-signature branch while its secret is incomplete (enabled=%s)',
+    async (enabled) => {
+      const user = userEvent.setup();
+      const spy = vi.fn();
+      render(
+        <Harness
+          schema={NodeConfigSchemas.trigger}
+          initial={{
+            type: 'webhook',
+            ...(enabled === undefined ? {} : { enabled }),
+            authentication: {
+              type: 'hmac-sha256',
+              message: 'body',
+              header: 'x-hub-signature-256',
+              secretRef: '',
+            },
+          }}
+          spy={spy}
+        />,
+      );
 
-    const type = screen.getByLabelText('Type');
-    expect(type).toHaveDisplayValue('webhook');
-    expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMAC');
-    expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText('Secret ref'), 'github-key');
-    expect(last(spy)).toMatchObject({
-      type: 'webhook',
-      authentication: { type: 'hmac-sha256', message: 'body', secretRef: 'github-key' },
-    });
-  });
+      const type = screen.getByLabelText('Type');
+      expect(type).toHaveDisplayValue(enabled === false ? 'webhook (inactive)' : 'webhook');
+      expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMAC');
+      expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDocument();
+      if (enabled !== false) expect(screen.getByLabelText('Enabled')).toBeChecked();
+      expect(spy).not.toHaveBeenCalled();
+      await user.type(screen.getByLabelText('Secret ref'), 'github-key');
+      expect(last(spy)).toMatchObject({
+        type: 'webhook',
+        authentication: { type: 'hmac-sha256', message: 'body', secretRef: 'github-key' },
+      });
+      if (enabled === undefined) expect(last(spy)['enabled']).not.toBe(false);
+      else expect(last(spy)).toHaveProperty('enabled', enabled);
+    },
+  );
 
   it('keeps an unknown stored signing scheme visible in raw form data without coercing it', () => {
     const spy = vi.fn();
@@ -497,6 +505,7 @@ describe('SchemaForm', () => {
       />,
     );
 
+    expect(screen.getByLabelText('Type')).toHaveDisplayValue('webhook');
     expect(screen.getByTestId('value')).toHaveTextContent('"type":"custom-hmac"');
     expect(spy).not.toHaveBeenCalled();
     setCode('Dedupe key', 'id');

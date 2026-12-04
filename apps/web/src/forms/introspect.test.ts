@@ -212,6 +212,39 @@ describe('introspect', () => {
     ).toBe(2);
   });
 
+  it.each([undefined, true, false])(
+    'requires an explicit inactive marker while webhook fields are incomplete: %s',
+    (enabled) => {
+      const trigger = shapeOf(NodeConfigSchemas.trigger);
+      if (trigger.kind !== 'union') throw new Error('Expected trigger union');
+      const input = {
+        type: 'webhook',
+        ...(enabled === undefined ? {} : { enabled }),
+        authentication: { type: 'hmac-sha256', message: 'body', secretRef: '' },
+      };
+      const before = structuredClone(input);
+      for (const discriminator of [trigger.discriminator, undefined]) {
+        const index = matchOption(trigger.options, input, discriminator);
+        expect(optionLabel(trigger.options[index]!, 'type')).toBe(
+          enabled === false ? 'webhook (inactive)' : 'webhook',
+        );
+      }
+      expect(input).toEqual(before);
+    },
+  );
+
+  it('keeps defaulted literal selectors eligible without an authored value', () => {
+    const options = [
+      z.object({ type: z.literal('job'), enabled: z.literal(false), text: z.string().min(1) }),
+      z.object({
+        type: z.literal('job'),
+        enabled: z.literal(true).default(true),
+        text: z.string().min(1),
+      }),
+    ];
+    expect(matchOption(options, { type: 'job', text: '' }, 'type')).toBe(1);
+  });
+
   it('humanizes keys and strips the unset sentinel', () => {
     expect(humanize('maxIterations')).toBe('Max iterations');
     expect(humanize('on-timeout')).toBe('On timeout');

@@ -74,7 +74,7 @@ it.each([
 });
 
 describe('trigger authoring', () => {
-  it('starts with five types, shows only their fields, and keeps signing under Webhook', async () => {
+  it('offers all nine trigger choices, shows only their fields, and keeps signing under Webhook', async () => {
     const user = userEvent.setup();
     const dialog = await openTrigger();
     const type = within(dialog).getByLabelText('Trigger type');
@@ -82,7 +82,17 @@ describe('trigger authoring', () => {
       within(type)
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);
+    ).toEqual([
+      'Manual',
+      'Cron',
+      'Cron (inactive)',
+      'Poll',
+      'Poll (inactive)',
+      'Event',
+      'Event (inactive)',
+      'Webhook',
+      'Webhook (inactive)',
+    ]);
     expect(type).toHaveAccessibleDescription('Start a run yourself from the web app, API or MCP.');
     expect(within(dialog).getByLabelText('Input schema')).toBeVisible();
     expect(dialog.querySelector('[data-field="exposeTo"]')).toBeVisible();

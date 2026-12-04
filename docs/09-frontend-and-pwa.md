@@ -448,8 +448,11 @@ blocks publication/admission, so incomplete exit/wiring edits do not lose autosa
 New system-loop definitions also include inactive cron, webhook, event and poll entries.
 The trigger picker exposes explicit inactive choices for unfinished configuration; configured
 entries retain their Enabled control. Automatic entries join the same ordinary response workflow
-and preserve its response envelope. Saved-task routing metadata never selects origin-chat
-messages or a provider session ([ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md)).
+and preserve its response envelope. An unfinished required field does not classify a configured
+entry as inactive: its inactive choice needs the explicit `enabled: false` marker. Omitted
+`enabled` retains the configured schema's default without rewriting the authored input.
+Saved-task routing metadata never selects origin-chat messages or a provider session
+([ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md)).
 System loops cannot be deleted (`SYSTEM_LOOP_PROTECTED`). Exporting or cloning a
 definition creates an ordinary loop without its server-owned system binding. See
 [ADR-0065](decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md).
