@@ -1,0 +1,42 @@
+// Existing project-pinned headless shell only. This script never installs or downloads.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+assert.match(process.version, /^v22\./);
+for (const key of ['QA_SOURCE_ROOT', 'QA_WORK_ROOT', 'QA_BROWSER_EXECUTABLE', 'PLAYWRIGHT_BROWSERS_PATH']) if (!process.env[key]) throw new Error(`Explicit ${key} required`);
+const source = resolve(process.env.QA_SOURCE_ROOT); const work = resolve(process.env.QA_WORK_ROOT);
+const executable = resolve(process.env.QA_BROWSER_EXECUTABLE);
+const executableSha256 = createHash('sha256').update(await readFile(executable)).digest('hex');
+assert.equal(executableSha256, 'addfa79abb060e1e514e155ed745d4bf96140bca402735958bb4e223aea0b98c');
+const require = createRequire(join(source, 'apps/web/package.json'));
+const playwright = require('@playwright/test/package.json'); assert.equal(playwright.version, '1.63.0');
+const testPackage = require.resolve('@playwright/test/package.json');
+const testRequire = createRequire(testPackage);
+const playwrightRequire = createRequire(testRequire.resolve('playwright/package.json'));
+const browsers = JSON.parse(await readFile(join(dirname(playwrightRequire.resolve('playwright-core/package.json')), 'browsers.json')));
+const required = browsers.browsers.find((browser) => browser.name === 'chromium-headless-shell');
+assert.equal(required.revision, '1243'); assert.equal(required.browserVersion, '153.0.8010.12');
+for (const name of ['home', 'appdata', 'localappdata', 'temp']) await mkdir(join(work, name), { recursive: true });
+const home = join(work, 'home');
+const env = {
+  XDG_CONFIG_HOME: join(work, 'appdata'), XDG_CACHE_HOME: join(work, 'localappdata'), TURBO_CONFIG_DIR_PATH: join(work, 'appdata'),
+  HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2), SystemDrive: '<LOCAL_DRIVE>', USERNAME: 'isolated-qa',
+  SystemRoot: '<LOCAL_PATH>', WINDIR: '<LOCAL_PATH>', ComSpec: '<LOCAL_PATH>', PATHEXT: '.COM;.EXE;.BAT;.CMD',
+  PATH: dirname(process.execPath) + ';<LOCAL_PATH>', USERPROFILE: home, HOME: home,
+  APPDATA: join(work, 'appdata'), LOCALAPPDATA: join(work, 'localappdata'), TEMP: join(work, 'temp'), TMP: join(work, 'temp'),
+  ProgramFiles: '<LOCAL_PATH>', 'ProgramFiles(x86)': '<LOCAL_PATH>', ProgramData: join(work, 'localappdata'),
+  CI: 'true', NO_COLOR: '1', DO_NOT_TRACK: '1',
+  QA_SOURCE_ROOT: source, QA_WORK_ROOT: work, QA_BROWSER_EXECUTABLE: executable,
+  PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
+};
+await writeFile(join(work, 'pinned-browser-provenance.json'), JSON.stringify({ runtime: process.version, playwright: playwright.version, required, executableSha256, environmentKeys: Object.keys(env).sort(), engine: 'Chromium headless shell; not installed Edge/PWA/native platform qualification' }, null, 2) + '\n');
+const child = spawn(process.execPath, [join(dirname(testPackage), 'cli.js'), 'test', '--config', fileURLToPath(new URL('./playwright.queue.config.mjs', import.meta.url))], { cwd: source, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+let output = ''; child.stdout.on('data', (bytes) => { output += bytes; process.stdout.write(bytes); }); child.stderr.on('data', (bytes) => { output += bytes; process.stderr.write(bytes); });
+const code = await new Promise((done, reject) => { child.once('error', reject); child.once('close', done); });
+await writeFile(join(work, 'pinned-browser.raw.log'), output);
+process.exitCode = code;

@@ -1,0 +1,56 @@
+- banner:
+  - text: GraphGoblin
+  - navigation "Main":
+    - link "Chat":
+      - /url: /app/chat
+    - link "Loops":
+      - /url: /app/loops
+    - link "Runs":
+      - /url: /app/runs
+    - link "Events":
+      - /url: /app/events
+    - link "Settings":
+      - /url: /app/settings
+- region "Chat":
+  - heading "Chat" [level=1]
+  - link "Devices":
+    - /url: /app/chat/devices
+  - button "New chat"
+  - paragraph:
+    - text: Answered by
+    - link "Gateway chat":
+      - /url: /app/loops/01M918SWK6VQMX1QT1WSNTA43K/edit
+    - text: "· Model: codex (inherits current Settings or process defaults) ·"
+    - link "Open loop":
+      - /url: /app/loops/01M918SWK6VQMX1QT1WSNTA43K/edit
+    - text: ·
+    - link "Model settings":
+      - /url: /app/settings#model-defaults
+  - list "Conversation":
+    - listitem:
+      - article:
+        - paragraph: "You: First [slow]"
+        - paragraph:
+          - time: 01:34 PM
+      - paragraph:
+        - text: "Problem: Cancelled. Anything the chat loop already did stays done."
+        - link "Open run":
+          - /url: /app/runs/01M918SYJ2NYQEC6G8GD7W8GG1
+    - listitem:
+      - article:
+        - paragraph: "You: Queued second second line"
+        - paragraph:
+          - time: 01:34 PM
+      - article:
+        - text: "Reply:"
+        - paragraph: Synthetic fixture reply
+        - button "Copy reply"
+        - time: 01:34 PM
+        - link "Open run":
+          - /url: /app/runs/01M918T2B8ZPZEJ80NKSDKY0SJ
+  - button "Record voice message"
+  - text: Message
+  - textbox "Message":
+    - /placeholder: Tell the goblin…
+  - button "Voice settings"
+  - status: "Reply: Synthetic fixture reply"

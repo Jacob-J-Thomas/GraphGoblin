@@ -1,0 +1,23 @@
+// Root-supplied qa699-v2 environment precedent: sanitize the Node/driver and browser together.
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+const work = resolve(process.env.QA_WORK_ROOT);
+for (const name of ['home', 'appdata', 'localappdata', 'temp']) await mkdir(join(work, name), { recursive: true });
+const home = join(work, 'home');
+const env = {
+  XDG_CONFIG_HOME: join(work, 'appdata'), XDG_CACHE_HOME: join(work, 'localappdata'), TURBO_CONFIG_DIR_PATH: join(work, 'appdata'),
+  HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2), SystemDrive: '<LOCAL_DRIVE>', USERNAME: 'isolated-qa',
+  SystemRoot: '<LOCAL_PATH>', WINDIR: '<LOCAL_PATH>', ComSpec: '<LOCAL_PATH>', PATHEXT: '.COM;.EXE;.BAT;.CMD',
+  PATH: dirname(process.execPath) + ';<LOCAL_PATH>', USERPROFILE: home, HOME: home,
+  APPDATA: join(work, 'appdata'), LOCALAPPDATA: join(work, 'localappdata'), TEMP: join(work, 'temp'), TMP: join(work, 'temp'),
+  ProgramFiles: '<LOCAL_PATH>', 'ProgramFiles(x86)': '<LOCAL_PATH>', ProgramData: join(work, 'localappdata'),
+  CI: 'true', NO_COLOR: '1', DO_NOT_TRACK: '1', TURBO_TELEMETRY_DISABLED: '1',
+  QA_SOURCE_ROOT: process.env.QA_SOURCE_ROOT, QA_WORK_ROOT: work, QA_OUTPUT_DIR: process.env.QA_OUTPUT_DIR,
+  QA_BROWSER_EXECUTABLE: process.env.QA_BROWSER_EXECUTABLE, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
+};
+const child = spawn(process.execPath, [fileURLToPath(new URL('./served-browser.mjs', import.meta.url))], { env, windowsHide: true, stdio: 'inherit' });
+const code = await new Promise((done, reject) => { child.once('error', reject); child.once('close', done); });
+process.exitCode = code;

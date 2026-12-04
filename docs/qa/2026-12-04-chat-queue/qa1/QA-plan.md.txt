@@ -1,0 +1,38 @@
+# Independent queue QA for #707
+
+Execution is gated on the author's immutable candidate, build provenance, scoped process cleanup and release of the shared heavy-test slot. This protocol was prepared before that release. No result below is a claim of a passing check.
+
+## Evidence boundaries
+
+- Use a disposable sibling source tree and an empty test store/profile. Never change production source, the author's checkout, user services or user data.
+- Use Node 22 and existing installed dependencies. Do not install packages or change the lockfile.
+- Bind only dynamically allocated loopback ports and refuse 4747 and 4748. Retain process/port ownership and cleanup receipts.
+- Use generated disposable credentials, fake inference and synthetic audio only. No real provider, account authentication, native device or clipboard access.
+- Before every browser page navigates, replace enumeration, audio/video capture and display capture with inert test implementations. All contexts and pages receive the guard.
+- Preserve the first failure. Make only corrections justified by its evidence and recheck the affected behavior; do not blindly retry suites or conduct a formal review scan.
+- Public evidence contains no credentials, private environment, personal paths or user data. Seal raw bytes with SHA-256 after formatting reader-facing Markdown.
+
+## Acceptance matrix
+
+| ID  | System                             | Positive and negative behavior                                                                                                                                                                                                                                    |
+| --- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q01 | Contracts and generated interfaces | Pending receipts have no run/turn; admitted receipts have real identity; removed receipts contain no content; generated API/client describes every queue route and shape. Reject invalid bodies.                                                                  |
+| Q02 | Public API and scope               | FIFO and one active native turn. Duplicate same-body submission/recovery does not repeat a run; different body conflicts. Reject unauthorized, foreign and revoked audience actions without leaking data.                                                         |
+| Q03 | Persistence and native execution   | Real API, real SQLite and native Script subprocesses preserve pending identities, content, order and holds over process restart. Lost acknowledgement recovers identity; uncertain Script work is not replayed.                                                   |
+| Q04 | Failure and continuation           | Terminal failure holds only this conversation. No client/restart releases it. Continue sends the next eligible message once and never resumes/retries the terminal run. Stale/double hold tokens cannot release a later generation.                               |
+| Q05 | Stop and races                     | Stop targets the original active request and holds its queue. Completion/Stop race is truthful. Stale Stop cannot cancel the next request. Other conversations, independent runs of the same loop and scheduled work continue.                                    |
+| Q06 | Removal and races                  | Remove head/middle/last only, preserving order and hold. Duplicate/uncertain removal does not resurrect content. Removal wins means no dispatch; admission wins returns the actual turn and never cancels it.                                                     |
+| Q07 | Allowance and availability         | Confirmed exhausted allowance refuses new input. A readiness/quota/access change before handoff preserves accepted content with an unavailable hold. No provider retry or replacement session bypass.                                                             |
+| Q08 | Synthetic audio                    | Finalized voice/caption queues with original medium/content and upload ownership. Accepted audio survives its original expiry. Removal, revocation, recovery and conversation switching do not leak, lose or reroute input.                                       |
+| Q09 | Served owner and Goblin            | Actual built surfaces against the disposable live gateway, with two clients per audience. Inline Waiting/Held changes to real admission once; pending rows offer no run inspector. Reload/reconnect sees authoritative content and hold.                          |
+| Q10 | Accessibility and composition      | Enter submits, Shift+Enter adds newline. Remove/Continue focus lands on the next available action or composer. Accessible names/status remain truthful. Check 320 px and enlarged multiline draft without horizontal overflow; preserve composer/dictation scope. |
+| Q11 | Architecture documentation         | ADR-0065 and editable diagram 03 agree with queue/native admission, removal, Stop/failure hold, explicit Continue and independence. Product intent for Create Goblin/Add device stays distinct from shipped pairing.                                              |
+| Q12 | Cleanup and portability            | Only owned children and browser profile close. Test listeners are absent afterward. Public packet retains scripts, observations, limits and raw hashes.                                                                                                           |
+
+## Repeated queue hold announcements
+
+Q13: Leave the original client watching a failure hold. Continue from another client and cause another failure before a successful reply. Observe the original client's hold UUID, visible prose, status DOM content and live-region mutations when the held prose is identical. Record only observed DOM/accessibility behavior; do not claim an actual assistive-technology announcement without observing it. Preserve any React warning about state updates in effects. This is a focused check, not a full-coverage rerun.
+
+## Required reporting
+
+Record the immutable source SHA, source base, build/input hashes, runtime version, command, result, evidence path and test scope for each executed check. Existing unit tests are supporting component evidence. A mocked browser queue does not establish live gateway behavior. Synthetic media does not establish native microphone, wake/speech, OS privacy, device-loss, sleep, installation or macOS qualification.

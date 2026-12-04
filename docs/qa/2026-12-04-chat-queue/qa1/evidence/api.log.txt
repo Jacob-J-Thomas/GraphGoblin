@@ -1,0 +1,37 @@
+
+ RUN  v5.0.3 <qa-root>/source/apps/api
+
+ ✓ src/chat.test.ts (26 tests) 10829ms
+   ✓ off-turn dictation transcription route (11)
+     ✓ returns the configured transcript as editable text and persists no turn, run or upload 1429ms
+   ✓ native workflow chat (4)
+     ✓ seeds one real published loop, admits once, and returns the exact native response and history 541ms
+     ✓ keeps active turns single-file and cancels only through native run commands 2220ms
+   ✓ isolated device authorization and enrollment (5)
+     ✓ clones once per claim, separates audiences, protects management, and revokes every request 338ms
+   ✓ workflow audio transport and projection (5)
+     ✓ keeps finalized voice and its caption unsent behind text, then admits the same audio once 1690ms
+     ✓ preserves bytes for a real Script normalizer, exposes its actual transcript, and consumes once 715ms
+     ✓ stops malformed normalization before inference and suppresses an assistant response 329ms
+     ✓ releases upload reservations on storage/stream errors and applies audience limits before reading a body 363ms
+ ✓ src/chat/service.test.ts (25 tests) 6432ms
+   ✓ durable native result projection (2)
+     ✓ treats tombstones/missing history as gone and rejects noncanonical successful values or missing pins 1358ms
+     ✓ builds most recent whole valid pairs, enforces the character bound, and omits deleted/invalid history 302ms
+   ✓ admission uncertainty and counter recovery (6)
+     ✓ recovers a duplicate that commits between its early lookup and the context snapshot 533ms
+   ✓ off-turn dictation admission and owner dispatch (#623) (11)
+     ✓ anchors the refusal in the actual voice-message helper: the built-in normalizer runs only without arguments 394ms
+ ✓ src/chat-queue.test.ts (7 tests) 8763ms
+   ✓ conversation FIFO through public Chat API (#707) (6)
+     ✓ queues two messages, recovers receipts read-only, and hands off once in FIFO order 1944ms
+     ✓ holds failure and Stop, retains unsent messages, and never retries the failed request on Continue 3036ms
+     ✓ removes exactly one unsent row; repeated removal or send cannot resurrect it; an admitted removal never cancels 2237ms
+     ✓ refuses new quota-exhausted input and holds an already accepted head when allowance changes before admission 504ms
+   ✓ keeps scheduled work and an independent run of the same loop outside a held conversation 753ms
+
+ Test Files  3 passed (3)
+      Tests  58 passed (58)
+   Start at  13:03:49
+   Duration  35.90s (tests 74%, import 17%, transform 9%)
+
