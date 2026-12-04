@@ -26,10 +26,7 @@ const missing = new ChatApiError(404, 'NOT_FOUND', 'Not found.');
 const running: ChatTurn = { ...turn, runStatus: 'running', response: undefined };
 const laterHoldToken = '0f6e5d4c-3b2a-4c1d-9e8f-7a6b5c4d3e2f';
 /** A server-owned waiting message (#707): a FIFO position only, never a run or turn number. */
-const queued = (
-  position: number,
-  overrides: Partial<ChatPendingInput> = {},
-): ChatPendingInput => ({
+const queued = (position: number, overrides: Partial<ChatPendingInput> = {}): ChatPendingInput => ({
   ...pendingInput,
   id: String(position + 200).padStart(26, '0'),
   requestId: `00000000-0000-4000-9000-${String(position).padStart(12, '0')}`,
