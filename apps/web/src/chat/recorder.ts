@@ -47,6 +47,11 @@ export interface RecordingState {
   error: string | undefined;
   errorRecovery?: 'retry' | 'send-or-remove' | 'other-draft' | 'wait' | 'unsupported' | undefined;
 }
+/**
+ * The Chat surface starting a capture (#672). Only Goblin has the local microphone picker and
+ * setup check, so only a Goblin Start applies the stored choice or names those controls.
+ */
+export type RecordingSurface = 'owner' | 'goblin';
 export function supportedChatAudioType(type: string): boolean {
   return type.split(';')[0]!.trim().toLowerCase() === 'audio/wav';
 }
@@ -265,7 +270,8 @@ export class ChatRecorder {
       );
     } else this.failCapture(capture, 'Voice capture returned invalid audio. Record again.');
   }
-  start = async (): Promise<void> => {
+  /** Owner Chat, and any caller that does not name Goblin, records from the system default. */
+  start = async (surface: RecordingSurface = 'owner'): Promise<void> => {
     if (
       ['requesting', 'recording', 'finalizing'].includes(this.state.status) ||
       this.frozen ||
@@ -330,19 +336,22 @@ export class ChatRecorder {
       });
       return;
     }
+    // Owner Chat has no picker: it never reads, changes or clears Goblin's origin-wide choice.
+    const goblin = surface === 'goblin';
     const lease = claimMicrophoneCapture();
     if (!lease) {
       this.set({
-        error:
-          'Finish the other recording or microphone check first. An unanswered microphone request may still be pending.',
+        error: goblin
+          ? 'Finish the other recording or microphone check first. An unanswered microphone request may still be pending.'
+          : 'Finish the other recording first. An unanswered microphone request may still be pending.',
         errorRecovery: 'wait',
       });
       return;
     }
     const generation = ++this.generation;
     this.captureLease = lease;
-    // A preference change applies only to a new explicit Start, never to an active capture.
-    const deviceId = selectedMicrophoneDevice();
+    // A Goblin preference change applies only to a new explicit Start, never to an active capture.
+    const deviceId = goblin ? selectedMicrophoneDevice() : '';
     this.failedFinalization = false;
     this.set({
       status: 'requesting',
@@ -543,7 +552,7 @@ export class ChatRecorder {
           ? 'Microphone access was blocked. Check browser site settings and operating-system microphone privacy settings, then try again.'
           : error instanceof DOMException && error.name === 'NotFoundError'
             ? 'No microphone found.'
-            : error instanceof DOMException && error.name === 'OverconstrainedError'
+            : goblin && error instanceof DOMException && error.name === 'OverconstrainedError'
               ? 'The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.'
               : unsupported
                 ? "Voice recording isn't supported in this browser; text still works."

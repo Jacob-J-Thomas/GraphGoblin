@@ -952,11 +952,11 @@ describe('bounded PCM voice drafts', () => {
     expect((await value.freeze())!.segments).toHaveLength(1);
   });
 
-  it('applies the selected device only on a new explicit Start and preserves unsent segments', async () => {
+  it('applies the Goblin selected device only on a new explicit Start and preserves unsent segments', async () => {
     const check = microphoneCheck();
     check.selectDevice('desk');
     const value = recorder();
-    await value.start();
+    await value.start('goblin');
     expect(getUserMedia).toHaveBeenLastCalledWith({
       audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'desk' } },
       video: false,
@@ -968,7 +968,7 @@ describe('bounded PCM voice drafts', () => {
     expect(getUserMedia).toHaveBeenCalledOnce();
     await value.stop();
     const saved = value.getSnapshot().segments[0]!;
-    await value.start();
+    await value.start('goblin');
     expect(getUserMedia).toHaveBeenLastCalledWith({
       audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'headset' } },
       video: false,
@@ -1040,11 +1040,59 @@ describe('bounded PCM voice drafts', () => {
     const saved = value.getSnapshot().segments[0]!;
     check.selectDevice('missing');
     getUserMedia.mockRejectedValueOnce(new DOMException('deviceId', 'OverconstrainedError'));
-    await value.start();
+    await value.start('goblin');
     expect(value.getSnapshot()).toMatchObject({ status: 'ready', errorRecovery: 'retry' });
     expect(value.getSnapshot().error).toMatch(/selected microphone is unavailable/);
     expect(value.getSnapshot().segments[0]).toBe(saved);
     await check.start();
     expect(check.getSnapshot().status).toBe('active');
+  });
+
+  it('records owner Chat from the system default without reading, changing or naming the Goblin choice', async () => {
+    localStorage.setItem(MICROPHONE_DEVICE_KEY, 'unplugged-headset');
+    const stream = {
+      getTracks: () => [track],
+      getAudioTracks: () => [track],
+    } as unknown as MediaStream;
+    // Like a browser, the fake refuses an exact constraint for a device that is not connected.
+    getUserMedia.mockImplementation((...args: unknown[]) => {
+      const audio = (args[0] as MediaStreamConstraints | undefined)?.audio;
+      return typeof audio === 'object' && audio.deviceId
+        ? Promise.reject(new DOMException('deviceId', 'OverconstrainedError'))
+        : Promise.resolve(stream);
+    });
+    const reads = vi.spyOn(Storage.prototype, 'getItem');
+    const owner = recorder();
+    const other = recorder();
+    await owner.start('owner');
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      audio: { channelCount: 1, sampleRate: 16_000 },
+      video: false,
+    });
+    expect(owner.getSnapshot()).toMatchObject({ status: 'recording', error: undefined });
+    await other.start('owner');
+    expect(other.getSnapshot()).toMatchObject({
+      errorRecovery: 'wait',
+      error:
+        'Finish the other recording first. An unanswered microphone request may still be pending.',
+    });
+    await other.start('goblin');
+    expect(other.getSnapshot().error).toMatch(/other recording or microphone check/);
+    expect(reads).not.toHaveBeenCalledWith(MICROPHONE_DEVICE_KEY);
+    latest().chunk([0.5]);
+    await owner.stop();
+    expect(owner.getSnapshot().segments).toHaveLength(1);
+    await other.start('goblin');
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'unplugged-headset' } },
+      video: false,
+    });
+    expect(other.getSnapshot().error).toMatch(/choose a microphone in Settings/);
+    getUserMedia.mockRejectedValueOnce(new DOMException('constraint', 'OverconstrainedError'));
+    await owner.start('owner');
+    expect(owner.getSnapshot()).toMatchObject({ status: 'ready', errorRecovery: 'retry' });
+    expect(owner.getSnapshot().error).not.toMatch(/Settings|microphone check|choose/);
+    expect(owner.getSnapshot().segments).toHaveLength(1);
+    expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe('unplugged-headset');
   });
 });

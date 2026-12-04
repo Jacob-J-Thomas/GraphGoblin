@@ -370,16 +370,20 @@ process.stdout.write(mode==='--store-state'?free:enrollment);`,
 
     // A valid line padded beyond the 256 KiB stdout cap: refused without deadlock or content.
     const oversized = await fixture('stdout oversized', {
-      helper: `${prelude}fs.writeSync(1,enrollment+' '.repeat(300000)+${JSON.stringify(canary)});`,
+      helper: `${prelude}if(mode==='--store-state')process.stdout.write(free);
+else{fs.writeSync(2,${JSON.stringify(canary)});fs.writeSync(1,enrollment+' '.repeat(300000));}`,
     });
     const refused = await click(oversized);
     const seen = await assertHelperRefusal(refused, oversized, 'helper-invalid');
     assert.match(
       firstLine(refused.stderr),
-      /^The read-only launcher check returned an invalid or oversized response \(enrollment check returned invalid or oversized output after \d+ ms of its 15000 ms allowance; stdout \d+ bytes, stderr 0 bytes\)\. No gateway was started\.$/,
+      new RegExp(
+        `^The read-only launcher check returned an invalid or oversized response \\(enrollment check returned invalid or oversized output after \\d+ ms of its 15000 ms allowance; stdout \\d+ bytes, stderr ${canary.length} bytes\\)\\. No gateway was started\\.$`,
+      ),
     );
-    const written = Buffer.byteLength(enrollmentLine(oversized.dataDir)) + 300_000 + canary.length;
+    const written = Buffer.byteLength(enrollmentLine(oversized.dataDir)) + 300_000;
     assert.ok(seen.stdout > 262_144 && seen.stdout <= written, `stdout ${seen.stdout}`);
+    assert.equal(seen.stderr, Buffer.byteLength(canary));
     assert.ok(refused.elapsed < 10_000, `elapsed ${refused.elapsed}`);
   },
 );

@@ -1,0 +1,232 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatPage } from '../app/ChatPage.js';
+import { GoblinApp } from '../goblin/GoblinApp.js';
+import { beginPairing, completePairing, GOBLIN_CHAT_STORAGE_KEY } from '../goblin/credentials.js';
+import { useApiKeyStore } from '../api/api-key.js';
+import { mockChatClient, session } from './__fixtures__/chat.js';
+import { MICROPHONE_DEVICE_KEY } from './microphone.js';
+import { getConversationRecorder } from './recorder.js';
+
+// Real mounted app shells, ChatSurface, recorder, microphone controller and capture lease.
+// Only gateway transport/summary and browser media APIs are controlled.
+const data = vi.hoisted(() => ({ client: undefined as ReturnType<typeof mockChatClient> | undefined }));
+vi.mock('../app/useOwnerChatClient.js', () => ({ useOwnerChatClient: () => data.client }));
+vi.mock('../app/OwnerChatSummary.js', () => ({ OwnerChatSummary: () => <span>Controlled gateway summary</span> }));
+vi.mock('./client.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./client.js')>(),
+  createChatClient: () => data.client,
+}));
+
+class SyntheticTrack extends EventTarget {
+  readyState = 'live'; enabled = true; muted = false;
+  stop = vi.fn(() => { this.readyState = 'ended'; });
+}
+class SyntheticContext extends EventTarget {
+  static instances: SyntheticContext[] = [];
+  sampleRate = 16_000; state = 'running'; destination = {};
+  audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
+  resume = vi.fn().mockResolvedValue(undefined);
+  close = vi.fn().mockResolvedValue(undefined);
+  source = { connect: vi.fn(), disconnect: vi.fn() };
+  createMediaStreamSource = vi.fn(() => this.source);
+  createAnalyser = vi.fn(() => ({ fftSize: 256, getFloatTimeDomainData: (s: Float32Array) => s.fill(0.125), disconnect: vi.fn() }));
+  constructor() { super(); SyntheticContext.instances.push(this); }
+}
+class SyntheticWorklet {
+  static instances: SyntheticWorklet[] = [];
+  onprocessorerror: (() => void) | null = null;
+  sequence = 0; frames = 0;
+  connect = vi.fn(); disconnect = vi.fn();
+  port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    close: vi.fn(),
+    postMessage: vi.fn((message: { type: string }) => {
+      if (message.type === 'stop') queueMicrotask(() => this.emit({ type: 'stopped', sequence: this.sequence, frames: this.frames }));
+    }),
+  };
+  constructor() { SyntheticWorklet.instances.push(this); }
+  emit(value: unknown) { this.port.onmessage?.({ data: value } as MessageEvent<unknown>); }
+  chunk() {
+    const samples = new Float32Array(160).fill(0.125);
+    this.frames += samples.length;
+    this.emit({ type: 'chunk', sequence: ++this.sequence, samples: samples.buffer });
+  }
+}
+let capture: ReturnType<typeof vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>>;
+let tracks: SyntheticTrack[];
+const ownerKey = 'graphgoblin.owner.chat.v1';
+const missing = 'synthetic-missing-headset';
+const deviceId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+function stream() {
+  const track = new SyntheticTrack(); tracks.push(track);
+  return { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+}
+function rawCase(id: string, evidence: Record<string, unknown>) { console.info(`QA775 ${JSON.stringify({ id, ...evidence })}`); }
+function unchangedDraftAndTransport(caption: string) {
+  expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(caption);
+  expect(data.client?.send).not.toHaveBeenCalled();
+  expect(data.client?.upload).not.toHaveBeenCalled();
+  expect(data.client?.createConversation).not.toHaveBeenCalled();
+}
+async function mountOwner() {
+  useApiKeyStore.setState({ key: undefined, rejected: false });
+  const view = render(<MemoryRouter><ChatPage /></MemoryRouter>);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Record voice message' })).toHaveAttribute('aria-disabled', 'false'));
+  return view;
+}
+async function mountGoblin() {
+  completePairing(beginPairing('SyntheticCaseCode', 'Synthetic QA browser'), { deviceId, label: 'Synthetic QA browser' });
+  data.client?.session.mockResolvedValue({ ...session, audience: { kind: 'device', deviceId }, readiness: { text: { ready: true }, audio: { ready: true } } });
+  const view = render(<GoblinApp initialCode="" />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Record voice message' })).toHaveAttribute('aria-disabled', 'false'));
+  return view;
+}
+async function startRecording() {
+  fireEvent.click(screen.getByRole('button', { name: /^(Record voice message|Add more voice)$/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Stop recording' })).toHaveAttribute('aria-pressed', 'true'));
+}
+async function saveSegment() {
+  act(() => SyntheticWorklet.instances.at(-1)!.chunk());
+  fireEvent.click(screen.getByRole('button', { name: 'Stop recording' }));
+  await screen.findByRole('list', { name: 'Voice recordings' });
+}
+beforeEach(() => {
+  tracks = []; SyntheticWorklet.instances = []; SyntheticContext.instances = [];
+  data.client = mockChatClient();
+  data.client.session.mockResolvedValue({ ...session, readiness: { text: { ready: true }, audio: { ready: true } } });
+  capture = vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>().mockImplementation(async (constraints) => {
+    const audio = constraints.audio;
+    if (audio && typeof audio === 'object' && typeof audio.deviceId === 'object' && 'exact' in audio.deviceId && audio.deviceId.exact === missing)
+      throw new DOMException('Synthetic missing input', 'OverconstrainedError');
+    return stream();
+  });
+  vi.stubGlobal('navigator', {
+    onLine: true, userAgent: 'Synthetic Chromium QA', platform: 'Win32', maxTouchPoints: 0,
+    mediaDevices: Object.assign(new EventTarget(), { getUserMedia: capture, enumerateDevices: vi.fn().mockResolvedValue([
+      { kind: 'audioinput', deviceId: 'synthetic-a', label: 'Synthetic A' },
+      { kind: 'audioinput', deviceId: 'synthetic-b', label: 'Synthetic B' },
+    ]) }),
+    permissions: { query: vi.fn().mockResolvedValue(Object.assign(new EventTarget(), { state: 'granted' })) },
+  });
+  vi.stubGlobal('AudioContext', SyntheticContext);
+  vi.stubGlobal('AudioWorkletNode', SyntheticWorklet);
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const OriginalURL = URL;
+  vi.stubGlobal('URL', class extends OriginalURL {
+    static createObjectURL = vi.fn(() => 'blob:synthetic-qa775');
+    static revokeObjectURL = vi.fn();
+  });
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('QA forbids network'))));
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  localStorage.setItem(MICROPHONE_DEVICE_KEY, missing);
+});
+afterEach(async () => {
+  cleanup();
+  await act(async () => {
+    getConversationRecorder(`${ownerKey}/new`).discard();
+    getConversationRecorder(`${GOBLIN_CHAT_STORAGE_KEY}/new`).discard();
+  });
+  vi.unstubAllGlobals(); vi.restoreAllMocks();
+});
+
+describe('Independent F1 mounted owner and Goblin qualification', () => {
+  it('O1 owner records system default despite Goblin stored missing headset, preserving choice and draft', async () => {
+    await mountOwner();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'owner caption stays' } });
+    await startRecording();
+    expect(capture).toHaveBeenCalledExactlyOnceWith({ audio: { channelCount: 1, sampleRate: 16_000 }, video: false });
+    expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe(missing);
+    await saveSegment();
+    unchangedDraftAndTransport('owner caption stays');
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+    rawCase('O1', { constraints: capture.mock.calls.map(([c]) => c), savedChoice: localStorage.getItem(MICROPHONE_DEVICE_KEY), segments: 1, sent: 0 });
+  });
+
+  it('G1 Goblin preserves unavailable exact choice and points to its real microphone Settings', async () => {
+    await mountGoblin();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'goblin caption stays' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }));
+    const error = await screen.findByText(/selected microphone is unavailable/i);
+    expect(error).toHaveTextContent(/Settings/);
+    expect(capture).toHaveBeenCalledExactlyOnceWith({ audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: missing } }, video: false });
+    const problem = error.textContent;
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Microphone' })).toHaveValue(missing));
+    expect(within(dialog).getByRole('heading', { name: 'Microphone on this device' })).toBeVisible();
+    expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe(missing);
+    unchangedDraftAndTransport('goblin caption stays');
+    rawCase('G1', { constraints: capture.mock.calls.map(([c]) => c), problem, selected: missing, noFallback: capture.mock.calls.length === 1 });
+  });
+
+  it('O2 an actual owner constraint failure gives applicable guidance without invented device picker', async () => {
+    capture.mockRejectedValue(new DOMException('Synthetic default constraint failure', 'OverconstrainedError'));
+    await mountOwner();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'failure caption stays' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }));
+    const notice = await screen.findByLabelText('Voice needs attention');
+    expect(notice).not.toHaveTextContent(/selected microphone|choose a microphone in Settings|microphone check/i);
+    expect(capture.mock.calls[0]?.[0]).toEqual({ audio: { channelCount: 1, sampleRate: 16_000 }, video: false });
+    expect(screen.getByRole('button', { name: 'Record again' })).toBeVisible();
+    unchangedDraftAndTransport('failure caption stays');
+    rawCase('O2', { constraints: capture.mock.calls.map(([c]) => c), problem: notice.textContent, retry: true });
+  });
+
+  it('G2 changing Goblin selection preserves active source and kept audio, affecting only next explicit Start', async () => {
+    localStorage.setItem(MICROPHONE_DEVICE_KEY, 'synthetic-a');
+    await mountGoblin();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'kept caption' } });
+    await startRecording();
+    const firstTrack = tracks[0]!;
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    const picker = within(dialog).getByRole('combobox', { name: 'Microphone' });
+    await waitFor(() => expect(within(picker).getByRole('option', { name: 'Synthetic B' })).toBeInTheDocument());
+    fireEvent.change(picker, { target: { value: 'synthetic-b' } });
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(firstTrack.stop).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await saveSegment();
+    expect(firstTrack.stop).toHaveBeenCalledOnce();
+    await startRecording();
+    expect(capture.mock.calls.map(([c]) => c)).toEqual([
+      { audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'synthetic-a' } }, video: false },
+      { audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'synthetic-b' } }, video: false },
+    ]);
+    await saveSegment();
+    expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(2);
+    unchangedDraftAndTransport('kept caption');
+    rawCase('G2', { constraints: capture.mock.calls.map(([c]) => c), savedChoice: localStorage.getItem(MICROPHONE_DEVICE_KEY), segments: 2, sent: 0 });
+  });
+
+  it('L1 closed Goblin pending check retains lease; owner retry waits safely then captures default', async () => {
+    let resolve!: (stream: MediaStream) => void;
+    capture.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    const goblin = await mountGoblin();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check microphone' }));
+    expect(capture).toHaveBeenCalledOnce();
+    goblin.unmount();
+    await mountOwner();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'lease caption' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }));
+    const notice = await screen.findByLabelText('Voice needs attention');
+    expect(notice).toHaveTextContent(/pending|other|finish|wait/i);
+    expect(notice).not.toHaveTextContent(/microphone check/i);
+    expect(capture).toHaveBeenCalledOnce();
+    const waitingProblem = notice.textContent;
+    const late = stream();
+    await act(async () => { resolve(late); await Promise.resolve(); });
+    await waitFor(() => expect(tracks[0]?.stop).toHaveBeenCalledOnce());
+    await startRecording();
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(capture.mock.calls[1]?.[0]).toEqual({ audio: { channelCount: 1, sampleRate: 16_000 }, video: false });
+    await saveSegment();
+    unchangedDraftAndTransport('lease caption');
+    expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe(missing);
+    rawCase('L1', { constraints: capture.mock.calls.map(([c]) => c), waitingProblem, lateTrackStopped: tracks[0]?.stop.mock.calls.length, sent: 0 });
+  });
+});
