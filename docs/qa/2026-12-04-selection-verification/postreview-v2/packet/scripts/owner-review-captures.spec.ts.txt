@@ -1,0 +1,57 @@
+import { control, expect, test } from '<qa-workspace>/GraphGoblin/apps/web/e2e/fixtures.js';
+
+test.beforeEach(async ({ context, page }) => {
+  const pool = process.env.GG_QA_POOL!.split(',');
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return url.hostname === '127.0.0.1' && pool.includes(url.port) ? route.continue() : route.abort('blockedbyclient');
+  });
+  await page.addInitScript(() => {
+    (window as any).qaCaptureCalls = 0;
+    if (navigator.mediaDevices) {
+      navigator.mediaDevices.getUserMedia = async () => { (window as any).qaCaptureCalls++; throw new Error('Native capture prohibited'); };
+      navigator.mediaDevices.enumerateDevices = async () => [];
+    }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('Clipboard inert'); } } });
+  });
+  const offer = page.getByRole('dialog', { name: 'Set up your microphone', exact: true });
+  await page.addLocatorHandler(offer, () => offer.getByRole('button', { name: 'Not now', exact: true }).click());
+});
+
+async function ready(page, path) {
+  await expect.poll(() => page.evaluate(async scope => (await navigator.locks.query()).held?.some(lock => lock.name === `graphgoblin-chat-update-v1:${new URL(scope, location.origin).href}` && lock.mode === 'shared'), path)).toBe(true);
+}
+async function capture(page, info, name) {
+  await page.evaluate(async () => { await document.fonts.ready; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); });
+  await page.screenshot({ path: info.outputPath(name), fullPage: false });
+}
+for (const theme of ['dark', 'light']) test(`owner review ${theme} whole-view screenshots`, async ({ page, request }, info) => {
+  await page.addInitScript(theme => localStorage.setItem('graphgoblin-theme', theme), theme);
+  const app = await control(request, '/apps', { requireApiKey: true, env: { GG_GOBLIN_DIST: process.env.GG_QA_GOBLIN_DIST } });
+  const url = String(app.url), headers = { authorization: `Bearer ${app.token}` };
+  await page.addInitScript(key => localStorage.setItem('graphgoblin-api-key', key), String(app.token));
+  await control(request, '/harness/script', { instanceId: app.instanceId, turns: [{ finalText: 'This controlled visual review reply keeps **Markdown** and a selectable sentence.' }, { finalText: 'The same Goblin is ready for a controlled visual review. This reply keeps `inline code`.' }] });
+  await page.goto(url + '/app/chat'); await ready(page, '/app/');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Show the shared selection treatment.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.locator('[data-chat-reply]')).toContainText('This controlled visual review reply');
+  await capture(page, info, 'owner-chat-desktop-whole.png');
+  await page.setViewportSize({ width: 360, height: 900 }); await capture(page, info, 'owner-chat-narrow-whole.png');
+  await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto(url + '/app/settings');
+  await expect(page.getByRole('radiogroup', { name: 'Theme', exact: true })).toBeVisible();
+  await capture(page, info, 'shared-selectors-desktop-whole.png');
+  await page.setViewportSize({ width: 360, height: 900 }); await capture(page, info, 'shared-selectors-narrow-whole.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const paired = await request.post(url + '/chat/pairings', { headers, data: {} }); expect(paired.status()).toBe(201);
+  await page.goto((await paired.json()).url);
+  await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+  await page.getByLabel('Device name', { exact: true }).fill('Visual review fixture');
+  await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  await expect(page.getByTestId('goblin-status')).toContainText('Connected'); await ready(page, '/goblin/');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Show the corrected conversation selection.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.locator('[data-chat-reply]')).toContainText('The same Goblin is ready');
+  await capture(page, info, 'paired-goblin-desktop-whole.png');
+  await page.setViewportSize({ width: 360, height: 900 }); await capture(page, info, 'paired-goblin-narrow-whole.png');
+  expect(await page.evaluate(() => (window as any).qaCaptureCalls)).toBe(0);
+});
