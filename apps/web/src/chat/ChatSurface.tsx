@@ -1503,7 +1503,7 @@ export function ChatSurface({
                 maxLength={state.session?.limits.maxTextCharacters ?? 16_000}
                 value={state.draft}
                 placeholder="Tell the goblin…"
-                className="min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-[11px] text-lg leading-[22px] outline-none placeholder:text-subtle"
+                className="min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-[11px] text-lg leading-[1.375rem] outline-none placeholder:text-subtle"
                 onChange={(event) => controller.setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (
