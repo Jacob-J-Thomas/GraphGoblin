@@ -429,13 +429,21 @@ exhausted or malformed run stays visible as its actual state or a bounded error.
 turns remain visible; owners can open the native run inspector to intervene. Chat cancellation
 uses native run cancellation. The peripheral has no pause, resume, replay, signal or input API.
 
-The conversation row under the title holds the conversation selector, shown when there is another
-conversation to return to, and in Goblin the **New chat** button; owner Chat keeps New chat with
-its page header actions, right-aligned even when they wrap. The selector takes the row's remaining
-width and New chat stays at the right edge of the chat column from 320 px, in both themes and with
-200% text. When enlarged text leaves the selector less than 10rem beside it, New chat moves under
-the selector, still at the right edge, rather than squeezing it. Browser geometry for both
-surfaces is checked by `e2e/chat-new-alignment.spec.ts` (#677).
+Owner Chat keeps **New chat** with its page header actions, right-aligned even when they wrap.
+Its conversation selector spans the row below the title and is shown when there is another
+conversation to return to (#677).
+
+Goblin uses one persistent, collapsible sidebar at desktop widths (1024 px and wider), with
+**New chat** right-aligned above the real recent conversation list (#680). The selected conversation
+is identified in the list and its title appears above the main chat. Long titles wrap. Below that
+breakpoint, **Open chats** opens an accessible modal drawer: keyboard focus stays inside it, Escape
+closes it, and closing or selecting a conversation returns focus to the opener. The transcript and
+composer remain in the main pane, retaining their input and reading behavior through collapse and
+responsive changes. New chat keeps its existing visibility and availability rules; unresolved
+submissions, saved uploads and blocked recovery prevent conversation changes. Ordinary active turns
+still allow selection of another conversation while New chat remains unavailable. Browser geometry
+and interaction for both surfaces are checked from 320 px, in both themes and with 200% text by
+`e2e/chat-new-alignment.spec.ts`.
 
 The gateway owns one seeded **system chat loop**. Loops groups system loops separately and the
 editor identifies the gateway or device association. The workflow is editable: prompts, harness,
@@ -501,7 +509,8 @@ unsent data; it does not revoke the server device.
 once per minute; every request still authenticates and checks revocation.
 
 Goblin has its own manifest, installation identity and service-worker scope at `/goblin/`, with
-the name **Goblin**. Its shell has no management navigation or owner-key panel. A connection screen
+the name **Goblin**. Its shell has no management navigation or owner-key panel. Its only link to the management app
+is in Settings and opens this device's row on the gateway's Devices page (#680). A connection screen
 can navigate to another gateway, requiring HTTPS except on loopback. It then pairs at that
 gateway's origin; it does not forward credentials across origins. Both entry points share chat
 components in `apps/web/src/chat/` and render safe Markdown without raw HTML or unsafe link schemes.
@@ -511,8 +520,9 @@ components in `apps/web/src/chat/` and render safe Markdown without raw HTML or 
 After a successful first pairing, Goblin offers optional **Set up your microphone**. **Not now**,
 **Done**, Close and Escape return to text chat without changing pairing, drafts or deliberate
 mute. Ordinary launches with a valid saved pairing do not repeat the offer. The existing sliders
-control is **Settings**: it contains the same local microphone component and retains connection,
-address, installation and sign-out controls in its **Gateway** section.
+control is **Settings**: it opens with **This device** and its chat-loop link (#680, below), then
+contains the same local microphone component and keeps connection, address, installation and
+sign-out controls in its **Gateway** section.
 
 Only an explicit **Check microphone** or **Retry microphone** action requests capture and audio
 activation. Mount, focus, permission observation, device changes and selection never do. The
@@ -546,6 +556,28 @@ request or loop start. Component and browser scenarios use controlled media/perm
 fixtures. They do not establish physical microphone continuity, OS privacy behavior, installed
 PWA lifecycle, Windows acceptance or macOS qualification. Those remain separately evidenced
 platform checks under #720 and the existing Mac owner boundary.
+
+### Goblin Settings and the device's chat loop (#680)
+
+The Goblin header holds the Goblin mark, the connection status and the 44 px **Settings** button
+with `aria-haspopup="dialog"`, and no gateway address or **Install** button. It wraps at 320 px with
+100% and 200% text. **Settings** opens in the shared `Dialog` and returns focus to that button when
+it closes. It starts with **This device**: the gateway's label for this device, a short explanation
+and the link **Find this device’s chat loop on the gateway**. Optional microphone setup (#672)
+follows, then **Gateway** with status, address, installation and **Sign out on this device** and
+its confirmation. The link is shown only while Settings is open and the browser is online. Offline,
+"Reconnect to open the gateway’s Devices page." replaces it. The first-pairing microphone offer
+shows only microphone setup. A revoked or signed-out device has its own screen and no Settings.
+
+The link targets `/app/chat/devices#device-<deviceId>` with the URL-encoded `deviceId` saved at
+pairing and has `target="_blank"` and `rel="noopener noreferrer"`. Enter or a click opens the
+Devices page in a new tab with no opener and no referrer. The Goblin tab keeps its URL, chat,
+unsent draft, credential and open Settings, with focus on the link. The new tab does not receive
+that draft, which is per-tab session storage, though both tabs share the origin's local storage.
+The navigation sends no `Authorization` header. The Devices page authenticates only with an owner
+key and shows **API key required** without one. With one, it reveals this device's row and focuses
+its existing **Open chat loop** link. Goblin gains no new authority. Regression:
+`goblin/GoblinApp.test.tsx` and Edge `e2e/goblin.spec.ts`.
 
 ### Turn history, uncertain sends and offline use
 

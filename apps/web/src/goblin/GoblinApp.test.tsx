@@ -79,6 +79,7 @@ describe('standalone Goblin shell', () => {
     await waitFor(() =>
       expect(within(offer).getByTestId('microphone-permission')).toHaveTextContent('granted'),
     );
+    expect(within(offer).queryByRole('region', { name: 'This device' })).not.toBeInTheDocument();
     expect(capture).not.toHaveBeenCalled();
     const credential = readDeviceRecord();
     sessionStorage.setItem(GOBLIN_CHAT_STORAGE_KEY, 'unsent text');
@@ -92,6 +93,18 @@ describe('standalone Goblin shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const settings = screen.getByRole('dialog', { name: 'Settings' });
     expect(within(settings).getByRole('heading', { name: 'Gateway' })).toBeVisible();
+    const loopEntry = within(settings).getByRole('link', {
+      name: 'Find this device’s chat loop on the gateway',
+    });
+    expect(loopEntry).toHaveAttribute(
+      'href',
+      `/app/chat/devices#device-${encodeURIComponent(deviceId)}`,
+    );
+    expect(
+      loopEntry.compareDocumentPosition(
+        within(settings).getByRole('heading', { name: 'Microphone on this device' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(
       within(settings).getByRole('heading', { name: 'Microphone on this device' }),
     ).toBeVisible();
@@ -240,6 +253,75 @@ describe('standalone Goblin shell', () => {
     expect(surfaces.mock.lastCall?.[0]).toMatchObject({ sessionRefreshKey: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.getByRole('dialog', { hidden: true })).not.toHaveAttribute('open');
+  });
+
+  it('keeps the header to status and Settings and hands off to this device’s owner Devices row', async () => {
+    const device = pair();
+    sessionStorage.setItem(GOBLIN_CHAT_STORAGE_KEY, 'kept draft');
+    localStorage.setItem('graphgoblin-api-key', 'owner-secret');
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(session()));
+    render(<GoblinApp initialCode="" />);
+    await screen.findByText('Connected');
+    const prompt = vi.fn(() => Promise.resolve());
+    fireEvent(
+      window,
+      Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }),
+    );
+    const header = screen.getByRole('banner');
+    const trigger = within(header).getByRole('button', { name: 'Settings' });
+    expect(within(header).getAllByRole('button')).toHaveLength(1);
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveClass('size-11');
+    expect(within(header).getByTestId('goblin-status')).toHaveTextContent('Connected');
+    expect(window.location.host).not.toBe('');
+    expect(header.textContent).not.toContain(window.location.host);
+    expect(document.querySelector('a[href^="/app/"]')).toBeNull();
+    fireEvent.click(trigger);
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    const entryName = 'Find this device’s chat loop on the gateway';
+    const region = within(settings).getByRole('region', { name: 'This device' });
+    expect(within(region).getByText('Kitchen tablet')).toBeVisible();
+    const entry = within(region).getByRole('link', { name: entryName });
+    const href = `/app/chat/devices#device-${encodeURIComponent(device.deviceId)}`;
+    expect(entry).toHaveAttribute('href', href);
+    expect(entry).toHaveAttribute('target', '_blank');
+    expect(entry).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(entry).toHaveAccessibleDescription(/in a new tab, so this chat stays open/);
+    expect(href).not.toContain(device.deviceToken);
+    expect(href).not.toContain('owner-secret');
+    expect(new URL(href, window.location.origin).search).toBe('');
+    const gatewayHeading = within(settings).getByRole('heading', { name: 'Gateway' });
+    expect(
+      entry.compareDocumentPosition(gatewayHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(settings).getAllByRole('button', { name: /Install/ })).toHaveLength(1);
+    expect(within(settings).getByRole('button', { name: 'Sign out on this device' })).toBeVisible();
+    entry.focus();
+    expect(entry).toHaveFocus();
+    fireEvent.click(within(settings).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(document.querySelector('a[href^="/app/"]')).toBeNull();
+    fireEvent.click(trigger);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    expect(within(settings).queryByRole('link', { name: entryName })).not.toBeInTheDocument();
+    expect(
+      within(settings).getByText('Reconnect to open the gateway’s Devices page.'),
+    ).toBeVisible();
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    expect(within(settings).getByRole('link', { name: entryName })).toBeVisible();
+    await waitFor(() => expect(fetcher.mock.calls.length).toBeGreaterThan(1));
+    online.mockRestore();
+    expect(readDeviceRecord()).toEqual(device);
+    expect(sessionStorage.getItem(GOBLIN_CHAT_STORAGE_KEY)).toBe('kept draft');
+    expect(localStorage.getItem('graphgoblin-api-key')).toBe('owner-secret');
+    expect(prompt).not.toHaveBeenCalled();
+    expect(
+      fetcher.mock.calls.every(([url, init]) => url === '/chat/session' && init?.method === 'GET'),
+    ).toBe(true);
   });
 
   it('signs out locally after confirmation, clears its own unsent state, and makes no revoke request', async () => {
@@ -409,10 +491,15 @@ describe('standalone Goblin shell', () => {
       window,
       Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    expect(
+      within(screen.getByRole('banner')).queryByRole('button', { name: /Install/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Install Goblin' }));
     expect(
       await screen.findByText('Use your browser’s install option to install Goblin.'),
     ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent(
       window,
       Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }),

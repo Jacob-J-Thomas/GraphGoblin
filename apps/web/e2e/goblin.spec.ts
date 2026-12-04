@@ -58,6 +58,95 @@ async function settleLayout(page: Page): Promise<void> {
   });
 }
 
+const LONG_REPLY_PARAGRAPHS = 40;
+/** Several screens long at every checked size, so the view can rest in the reply's middle. */
+const LONG_REPLY = Array.from(
+  { length: LONG_REPLY_PARAGRAPHS },
+  (_, index) =>
+    `Long reply paragraph ${index + 1}: these lines stay readable beside a short draft.`,
+).join('\n\n');
+
+/** As in chat-new-alignment.spec (#775): a first send waits for the update guard's shared lease. */
+async function waitForGoblinChatReadiness(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const scope = new URL('/goblin/', window.location.origin).href;
+        const name = `graphgoblin-chat-update-v1:${scope}`;
+        const { held = [] } = await navigator.locks.query();
+        return held.some((lock) => lock.name === name && lock.mode === 'shared');
+      }),
+    )
+    .toBe(true);
+}
+
+/**
+ * Rest the middle of the long reply in the middle of the view, then measure the band between
+ * whatever still covers the top (a stuck header) and the sticky composer. The band is judged by
+ * the reply's own line height and by hit-testing the reply itself, never by a pixel size taken
+ * from one machine.
+ */
+async function expectReadingSpace(page: Page, label: string) {
+  const chat = page.getByRole('region', { name: 'Goblin chat', exact: true });
+  await chat.evaluate((section) => {
+    const reply = section.querySelector('[data-chat-reply]')!.getBoundingClientRect();
+    const top = window.scrollY + reply.top + reply.height / 2 - window.innerHeight / 2;
+    window.scrollTo({ top, behavior: 'instant' });
+  });
+  await settleLayout(page);
+  const reading = await chat.evaluate((section) => {
+    const box = (element: Element | null) => {
+      if (!element) return null;
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const reply = section.querySelector('[data-chat-reply]')!;
+    const replyBox = box(reply)!;
+    const header = box(document.querySelector('header'))!;
+    const composer = box(section.querySelector('form'))!;
+    const text = getComputedStyle(reply.querySelector('p') ?? reply);
+    const line = Number.parseFloat(text.lineHeight) || Number.parseFloat(text.fontSize) * 1.2;
+    // A header that scrolled away covers nothing; a stuck one covers down to its bottom edge.
+    const top = Math.max(0, header.bottom);
+    const bottom = Math.min(window.innerHeight, composer.top);
+    const x = (Math.max(0, replyBox.left) + Math.min(window.innerWidth, replyBox.right)) / 2;
+    return {
+      scrollTop: document.scrollingElement!.scrollTop,
+      viewportHeight: window.innerHeight,
+      line,
+      top,
+      bottom,
+      // Half a line inside each edge of the band, and its middle, must land on the reply.
+      hits: [top + line / 2, (top + bottom) / 2, bottom - line / 2].map((y) =>
+        reply.contains(document.elementFromPoint(x, y)),
+      ),
+      header,
+      composer,
+      reply: replyBox,
+      sidebar: box(document.querySelector('aside[aria-label="Chats"]')),
+    };
+  });
+  expect(reading.scrollTop, `${label}: inside the conversation`).toBeGreaterThan(0);
+  expect(
+    reading.reply.top <= reading.top && reading.reply.bottom >= reading.bottom,
+    `${label}: the reply spans the band`,
+  ).toBe(true);
+  // Reading needs context rather than a sliver: at least three of the reply's own lines.
+  expect(
+    reading.bottom - reading.top,
+    `${label}: unobscured transcript between header and composer`,
+  ).toBeGreaterThanOrEqual(3 * reading.line);
+  expect(reading.hits, `${label}: nothing covers the reply in that band`).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  expect(reading.composer.bottom, `${label}: whole composer in view`).toBeLessThanOrEqual(
+    reading.viewportHeight + 1,
+  );
+  return { label, ...reading };
+}
+
 async function emptyGoblinGeometry(page: Page, noticeText?: string) {
   const chat = page.getByRole('region', { name: 'Goblin chat', exact: true });
   await expect(chat.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
@@ -368,7 +457,9 @@ test('Goblin pairs explicitly, executes a native turn, keeps API data out of its
     .click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
-  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Conversations', exact: true })).toBeVisible();
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Actual native turn');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -611,7 +702,11 @@ test('same-Mac loopback pairing without PUBLIC_URL generates, claims, chats, and
       .click();
     await expect(goblin.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
-    await expect(goblin.getByRole('navigation')).toHaveCount(0);
+    await expect(goblin.getByRole('navigation')).toHaveCount(1);
+    await expect(
+      goblin.getByRole('navigation', { name: 'Conversations', exact: true }),
+    ).toBeVisible();
+    await expect(goblin.locator('a[href^="/app/"]')).toHaveCount(0);
     await goblin
       .getByRole('textbox', { name: 'Message', exact: true })
       .fill('Same-Mac loopback request');
@@ -771,4 +866,243 @@ test('emulated Home Screen context pairs in separate browser storage and revocat
   } finally {
     await installed.close();
   }
+});
+
+test('Goblin Settings opens this device’s owner Devices row in a separate tab and keeps the chat and draft', async ({
+  page,
+  context,
+  request,
+}, testInfo) => {
+  const gatewayApp = await gateway(request);
+  await control(request, '/harness/script', {
+    instanceId: gatewayApp.instanceId,
+    turns: [{ finalText: LONG_REPLY }],
+  });
+  const mutations: string[] = [];
+  context.on('request', (sent) => {
+    const path = new URL(sent.url()).pathname;
+    if (path.startsWith('/chat/') && sent.method() !== 'GET')
+      mutations.push(`${sent.method()} ${path}`);
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(gatewayApp.pairing.url!);
+  await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+  await page.getByLabel('Device name', { exact: true }).fill('Owner handoff device');
+  await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  const offer = page.getByRole('dialog', { name: 'Set up your microphone' });
+  await expect(offer.getByRole('button', { name: 'Not now', exact: true })).toBeVisible();
+  // The first-pairing offer keeps its own content; the handoff belongs to open Settings only.
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  await offer.getByRole('button', { name: 'Not now', exact: true }).click();
+  await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+  const devices = (await (
+    await request.get(`${gatewayApp.url}/chat/devices`, { headers: gatewayApp.headers })
+  ).json()) as { items: ChatDevice[] };
+  expect(devices.items).toHaveLength(1);
+  // Read only the device ID from the saved record, for the two identity comparisons.
+  const readDeviceId = () =>
+    page.evaluate(() => {
+      const saved = localStorage.getItem('graphgoblin.goblin.device.v1');
+      if (saved === null) return null;
+      return (JSON.parse(saved) as { deviceId?: string }).deviceId ?? null;
+    });
+  const deviceId = await readDeviceId();
+  expect(deviceId).toBe(devices.items[0]!.id);
+  const destination = `/app/chat/devices#device-${encodeURIComponent(deviceId!)}`;
+  const entryName = 'Find this device’s chat loop on the gateway';
+  const draft = 'Unsent draft kept beside the owner handoff';
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  // A real long conversation first; the reading checks below rest in the middle of its reply.
+  await waitForGoblinChatReadiness(page);
+  await message.fill('Send the long layout reply');
+  const sendMessage = page.getByRole('button', { name: 'Send message', exact: true });
+  await expect(sendMessage).toHaveAttribute('aria-disabled', 'false');
+  await sendMessage.click();
+  await expect(page.locator('[data-chat-reply]')).toContainText(
+    `Long reply paragraph ${LONG_REPLY_PARAGRAPHS}:`,
+  );
+  await message.fill(draft);
+  await expect
+    .poll(
+      async () =>
+        (await page.evaluate(() => sessionStorage.getItem('graphgoblin.goblin.chat.v1'))) ?? '',
+    )
+    .toContain(draft);
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('button')).toHaveCount(1);
+  await expect(header).not.toContainText(new URL(gatewayApp.url).host);
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  const readings: object[] = [];
+  for (const text of [100, 200]) {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await settleLayout(page);
+    const geometry = await page.evaluate(() => {
+      const banner = document.querySelector('header')!;
+      const box = (element: Element) => {
+        const { left, right, width, height } = element.getBoundingClientRect();
+        return { left, right, width, height };
+      };
+      return {
+        overflow: banner.scrollWidth - banner.clientWidth,
+        children: [...banner.children].filter((child) => child.id !== 'goblin-heading').map(box),
+        settings: box(document.getElementById('goblin-settings')!),
+      };
+    });
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    for (const child of geometry.children) {
+      expect(child.left).toBeGreaterThanOrEqual(-0.5);
+      expect(child.right).toBeLessThanOrEqual(320.5);
+    }
+    expect(geometry.settings.width).toBeGreaterThanOrEqual(44);
+    expect(geometry.settings.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+    await page.screenshot({ path: testInfo.outputPath(`owner-handoff-header-320-${text}.png`) });
+    // The long conversation with its short draft keeps readable transcript lines mid-reply.
+    readings.push(await expectReadingSpace(page, `320x640 ${text}% text`));
+    await page.screenshot({ path: testInfo.outputPath(`owner-handoff-reading-320-${text}.png`) });
+    // From the draft, Settings stays a few Shift+Tab presses back and comes fully into view.
+    const settingsControl = page.getByRole('button', { name: 'Settings', exact: true });
+    await message.focus();
+    for (let presses = 0; presses < 10; presses++) {
+      if (await settingsControl.evaluate((element) => element === document.activeElement)) break;
+      await page.keyboard.press('Shift+Tab');
+    }
+    await expect(settingsControl).toBeFocused();
+    await expect(settingsControl).toBeInViewport({ ratio: 1 });
+    if (text === 200) {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      const narrow = page
+        .getByRole('dialog', { name: 'Settings', exact: true })
+        .getByRole('link', { name: entryName, exact: true });
+      await narrow.scrollIntoViewIfNeeded();
+      const box = (await narrow.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(-0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(320.5);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: testInfo.outputPath('owner-handoff-settings-320-200.png') });
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeHidden();
+    }
+  }
+  // Desktop keeps its sticky header, and the sidebar's measured offset keeps it just below.
+  for (const text of [100, 200]) {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await settleLayout(page);
+    const reading = await expectReadingSpace(page, `1280x860 ${text}% text`);
+    expect(
+      Math.abs(reading.header.top),
+      `${reading.label}: header stays at the top`,
+    ).toBeLessThanOrEqual(1);
+    expect(reading.sidebar, `${reading.label}: sidebar`).not.toBeNull();
+    expect(
+      Math.abs(reading.sidebar!.top - reading.header.bottom),
+      `${reading.label}: sidebar sticks right below the header`,
+    ).toBeLessThanOrEqual(1);
+    readings.push(reading);
+  }
+  await testInfo.attach('reading-space-geometry', {
+    contentType: 'application/json',
+    body: JSON.stringify(readings, null, 2),
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const settingsButton = page.getByRole('button', { name: 'Settings', exact: true });
+  await settingsButton.focus();
+  await page.keyboard.press('Enter');
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(settings).toBeVisible();
+  const identity = settings.getByRole('region', { name: 'This device', exact: true });
+  await expect(identity.getByText('Owner handoff device', { exact: true })).toBeVisible();
+  const entry = identity.getByRole('link', { name: entryName, exact: true });
+  await expect(entry).toHaveAttribute('href', destination);
+  await expect(entry).toHaveAttribute('target', '_blank');
+  await expect(entry).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(entry).toHaveAccessibleDescription(/in a new tab, so this chat stays open/);
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(1);
+  const entryBox = (await entry.boundingBox())!;
+  const microphoneBox = (await settings
+    .getByRole('heading', { name: 'Microphone on this device', exact: true })
+    .boundingBox())!;
+  const gatewayBox = (await settings
+    .getByRole('heading', { name: 'Gateway', exact: true })
+    .boundingBox())!;
+  expect(entryBox.y).toBeLessThan(microphoneBox.y);
+  expect(microphoneBox.y).toBeLessThan(gatewayBox.y);
+  for (let presses = 0; presses < 10; presses++) {
+    if (await entry.evaluate((element) => element === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(entry).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('owner-handoff-settings-1280.png') });
+  const sent = mutations.length;
+  const gatewayOrigin = new URL(gatewayApp.url).origin;
+  // Both waits are registered on the context before Enter, so the new tab's document navigation
+  // is observed from its first request.
+  const [owner, navigation] = await Promise.all([
+    context.waitForEvent('page'),
+    context.waitForEvent('request', {
+      predicate: (candidate) => {
+        const url = new URL(candidate.url());
+        return (
+          url.origin === gatewayOrigin &&
+          url.pathname === '/app/chat/devices' &&
+          candidate.isNavigationRequest() &&
+          candidate.resourceType() === 'document'
+        );
+      },
+    }),
+    page.keyboard.press('Enter'),
+  ]);
+  try {
+    // The observed request is the top-level document of the tab the link opened.
+    expect(navigation.frame() === owner.mainFrame()).toBe(true);
+    const requested = new URL(navigation.url());
+    expect({ pathname: requested.pathname, search: requested.search }).toEqual({
+      pathname: '/app/chat/devices',
+      search: '',
+    });
+    // Presence only, so a failure never prints the header's value.
+    const sentAuthorization = (await navigation.headerValue('authorization')) !== null;
+    expect(sentAuthorization).toBe(false);
+    const navigationResponse = await navigation.response();
+    expect(navigationResponse).not.toBeNull();
+    expect(navigationResponse!.ok()).toBe(true);
+    await expect(owner).toHaveURL(`${gatewayApp.url}${destination}`);
+    expect(
+      await owner.evaluate(() => ({
+        opener: window.opener === null,
+        referrer: document.referrer,
+        draft: sessionStorage.getItem('graphgoblin.goblin.chat.v1'),
+      })),
+    ).toEqual({ opener: true, referrer: '', draft: null });
+    // Shared origin storage holds the device credential, and the owner app still asks for a key.
+    await expect(
+      owner.getByRole('heading', { name: 'API key required', exact: true }),
+    ).toBeVisible();
+  } finally {
+    await owner.close();
+  }
+  await page.bringToFront();
+  expect(new URL(page.url()).pathname).toBe('/goblin/');
+  await expect(settings).toBeVisible();
+  await expect(entry).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(settingsButton).toBeFocused();
+  await expect(message).toHaveValue(draft);
+  expect(await page.evaluate(() => sessionStorage.getItem('graphgoblin.goblin.chat.v1'))).toContain(
+    draft,
+  );
+  expect(await readDeviceId()).toBe(deviceId);
+  await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
+  expect(mutations).toHaveLength(sent);
+  expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
 });

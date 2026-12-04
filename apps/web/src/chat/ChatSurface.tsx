@@ -11,6 +11,10 @@ import {
 } from 'react';
 import { Icon } from '../components/icons/index.js';
 import { GoblinMark } from '../components/icons/Logo.js';
+import {
+  GoblinChatNavigation,
+  type GoblinChatNavigationProps,
+} from '../goblin/GoblinChatNavigation.js';
 import { PageHeader } from '../components/layout/index.js';
 import {
   Button,
@@ -42,6 +46,25 @@ export interface ChatSurfaceProps {
   ownerSummary?: (systemLoopId: string) => ReactNode;
   onSetupVoice?: () => void;
   sessionRefreshKey?: number;
+}
+/** Keep approved composer/status JSX owned by ChatSurface while choosing its audience layout. */
+function ChatSurfaceFrame({
+  owner,
+  children,
+  ...navigation
+}: GoblinChatNavigationProps & { owner: boolean }) {
+  return owner ? (
+    <section
+      aria-label="Chat"
+      className="mx-auto flex w-full max-w-[calc(47.5rem+2*var(--space-page))] min-w-0 flex-1 flex-col px-page pt-page"
+    >
+      {children}
+    </section>
+  ) : (
+    <section aria-label="Goblin chat" className="flex w-full min-w-0 flex-1 flex-col">
+      <GoblinChatNavigation {...navigation}>{children}</GoblinChatNavigation>
+    </section>
+  );
 }
 const time = (value: string) =>
   new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -750,9 +773,17 @@ export function ChatSurface({
   };
   const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
-    <section
-      aria-label={owner ? 'Chat' : 'Goblin chat'}
-      className="mx-auto flex w-full max-w-[calc(47.5rem+2*var(--space-page))] min-w-0 flex-1 flex-col px-page pt-page"
+    <ChatSurfaceFrame
+      owner={owner}
+      conversations={state.conversations}
+      selectedConversationId={state.conversationId}
+      showNewChat={state.turns.length > 0}
+      newChatDisabled={
+        Boolean(activeTurn) || unresolved || Boolean(uploadState.saved) || state.retryBlocked
+      }
+      selectionDisabled={unresolved || Boolean(uploadState.saved) || state.retryBlocked}
+      onNewChat={newConversation}
+      onSelectConversation={selectConversation}
     >
       {owner ? (
         <PageHeader
@@ -800,44 +831,35 @@ export function ChatSurface({
           )}
         </p>
       ) : null}
-      {/* The selector takes the remaining width and New chat keeps the right edge (#677). */}
-      <div className="mt-4 flex flex-wrap items-end gap-2">
-        {state.conversations.length > 1 ||
-        (state.conversations.length > 0 && !state.conversationId) ? (
-          <FieldGroup className="grow basis-40">
-            <Label htmlFor="chat-conversation" className="sr-only">
-              Conversation
-            </Label>
-            <Select
-              id="chat-conversation"
-              value={state.conversationId ?? ''}
-              disabled={unresolved || Boolean(uploadState.saved)}
-              onChange={(event) => {
-                selectConversation(event.target.value);
-              }}
-            >
-              {!state.conversationId ? <option value="">New chat</option> : null}
-              {state.conversations.map((conversation) => (
-                <option key={conversation.id} value={conversation.id}>
-                  {conversation.title ?? 'Conversation'} ·{' '}
-                  {new Date(conversation.createdAt).toLocaleDateString()}
-                </option>
-              ))}
-            </Select>
-          </FieldGroup>
-        ) : null}
-        {!owner && state.turns.length ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto"
-            disabled={Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}
-            onClick={newConversation}
-          >
-            New chat
-          </Button>
-        ) : null}
-      </div>
+      {/* Owner Chat retains its full-width selector below the header (#677). */}
+      {owner ? (
+        <div className="mt-4 flex flex-wrap items-end gap-2">
+          {state.conversations.length > 1 ||
+          (state.conversations.length > 0 && !state.conversationId) ? (
+            <FieldGroup className="grow basis-40">
+              <Label htmlFor="chat-conversation" className="sr-only">
+                Conversation
+              </Label>
+              <Select
+                id="chat-conversation"
+                value={state.conversationId ?? ''}
+                disabled={unresolved || Boolean(uploadState.saved)}
+                onChange={(event) => {
+                  selectConversation(event.target.value);
+                }}
+              >
+                {!state.conversationId ? <option value="">New chat</option> : null}
+                {state.conversations.map((conversation) => (
+                  <option key={conversation.id} value={conversation.id}>
+                    {conversation.title ?? 'Conversation'} ·{' '}
+                    {new Date(conversation.createdAt).toLocaleDateString()}
+                  </option>
+                ))}
+              </Select>
+            </FieldGroup>
+          ) : null}
+        </div>
+      ) : null}
       {!state.session && !state.loading ? (
         <p className="my-auto py-16 text-center text-sm text-muted">
           Your conversation loads when {owner ? 'GraphGoblin' : 'Goblin'} can reach the gateway.
@@ -1324,6 +1346,6 @@ export function ChatSurface({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-    </section>
+    </ChatSurfaceFrame>
   );
 }

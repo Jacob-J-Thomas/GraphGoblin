@@ -355,15 +355,11 @@ describe('shared composer', () => {
     const view = await load(client);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
     await userEvent.setup().click(screen.getByRole('button', { name: 'Stop recording' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
-      target: { value: other.id },
-    });
+    fireEvent.click(screen.getByRole('button', { name: /^Other conversation / }));
     await waitFor(() =>
       expect(screen.queryByRole('list', { name: 'Voice recordings' })).not.toBeInTheDocument(),
     );
-    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
-      target: { value: conversation.id },
-    });
+    fireEvent.click(screen.getByRole('button', { name: /^First conversation / }));
     expect(await screen.findByRole('list', { name: 'Voice recordings' })).toBeVisible();
     const before = client.session.mock.calls.length;
     view.rerender(<ChatSurface client={client} storageKey={key} sessionRefreshKey={1} />);
@@ -1373,15 +1369,11 @@ describe('shared notice ownership in Chat', () => {
     expect(screen.getByRole('group', { name: 'Voice recovery' })).toBeVisible();
     act(() => recorder.set({ totalDurationMs: 1000 }));
     expect(screen.queryByRole('group', { name: 'Voice needs attention' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
-      target: { value: other.id },
-    });
+    fireEvent.click(screen.getByRole('button', { name: /^Other / }));
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Record again' })).not.toBeInTheDocument(),
     );
-    fireEvent.change(screen.getByRole('combobox', { name: 'Conversation' }), {
-      target: { value: conversation.id },
-    });
+    fireEvent.click(screen.getByRole('button', { name: /^First / }));
     expect(await screen.findByRole('button', { name: 'Record again' })).toBeVisible();
     expect(screen.queryByRole('group', { name: 'Voice needs attention' })).not.toBeInTheDocument();
     recorder.start.mockImplementationOnce(() => {
@@ -1867,5 +1859,169 @@ describe('#679 voice transcripts in sent bubbles', () => {
     expect(sentBubble().querySelector('audio')).toBeNull();
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('Goblin navigation through the shared controller', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+  });
+
+  it('returns to the only saved chat after New chat without creating a conversation or losing its draft', async () => {
+    const client = mockChatClient();
+    client.conversations.mockResolvedValue([{ ...conversation, lastTurn: 1, title: 'Saved chat' }]);
+    client.turns.mockResolvedValue([turn]);
+    await load(client);
+    const message = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.change(message, { target: { value: 'Keep this draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(await screen.findByRole('heading', { name: 'What’s the move?' })).toBeVisible();
+    expect(message).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+    const saved = screen.getByRole('button', { name: /^Saved chat/ });
+    expect(saved).not.toHaveAttribute('aria-current');
+    fireEvent.click(saved);
+    expect(await screen.findByText(turn.response!.reply)).toBeVisible();
+    expect(message).toHaveValue('Keep this draft');
+    expect(saved).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { name: 'Saved chat' })).toBeVisible();
+    expect(client.createConversation).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('selects the actual conversation, restores each draft and sends using the selected ID', async () => {
+    const client = mockChatClient();
+    const other = { ...conversation, id: turn.id, lastTurn: 1, title: 'Second' };
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First' },
+      other,
+    ]);
+    client.turns.mockImplementation((id) =>
+      Promise.resolve([
+        {
+          ...turn,
+          conversationId: id,
+          response: {
+            protocol: 'graphgoblin.chat.v1',
+            reply: id === other.id ? 'Second reply' : 'First reply',
+          },
+        },
+      ]),
+    );
+    await load(client);
+    const message = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.change(message, { target: { value: 'First draft' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Second / }));
+    expect(await screen.findByText('Second reply')).toBeVisible();
+    expect(message).toHaveValue('');
+    fireEvent.change(message, { target: { value: 'Second draft' } });
+    fireEvent.click(screen.getByRole('button', { name: /^First / }));
+    expect(await screen.findByText('First reply')).toBeVisible();
+    expect(message).toHaveValue('First draft');
+    fireEvent.click(screen.getByRole('button', { name: /^Second / }));
+    expect(await screen.findByText('Second reply')).toBeVisible();
+    expect(message).toHaveValue('Second draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+    expect(client.send.mock.calls[0]![0]).toBe(other.id);
+    expect(client.send.mock.calls[0]![1].input).toEqual({ kind: 'text', text: 'Second draft' });
+  });
+
+  it('allows selection during an active turn while keeping New chat unavailable', async () => {
+    const client = mockChatClient();
+    const other = { ...conversation, id: turn.id, lastTurn: 1, title: 'Second' };
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First' },
+      other,
+    ]);
+    const active = { ...turn, runStatus: 'running' as const, response: undefined };
+    client.turns.mockImplementation((id) =>
+      Promise.resolve(id === conversation.id ? [active] : []),
+    );
+    client.request.mockResolvedValue(active);
+    await load(client);
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    const next = screen.getByRole('button', { name: /^Second / });
+    expect(next).toBeEnabled();
+    fireEvent.click(next);
+    await waitFor(() => expect(next).toHaveAttribute('aria-current', 'page'));
+    expect(screen.getByRole('heading', { name: 'Second' })).toBeVisible();
+    expect(client.cancel).not.toHaveBeenCalled();
+    expect(client.createConversation).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 410])(
+    'keeps pending identity, input and recovery controls when navigation is blocked (%s)',
+    async (status) => {
+      const pending = {
+        conversationId: conversation.id,
+        request: {
+          requestId: '745ec2dc-143f-45b6-893d-80a657ad811b',
+          input: { kind: 'text', text: 'Unacknowledged' },
+        },
+      };
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ conversationId: conversation.id, draft: 'Keep next draft', pending }),
+      );
+      const client = mockChatClient();
+      client.conversations.mockResolvedValue([
+        { ...conversation, lastTurn: 1, title: 'First' },
+        { ...conversation, id: turn.id, lastTurn: 1, title: 'Second' },
+      ]);
+      client.turns.mockResolvedValue([turn]);
+      client.request.mockRejectedValue(
+        new ChatApiError(status, 'UNCONFIRMED', 'Outcome is uncertain.'),
+      );
+      await load(client);
+      const next = screen.getByRole('button', { name: /^Second / });
+      const fresh = screen.getByRole('button', { name: 'New chat' });
+      expect(next).toBeDisabled();
+      expect(fresh).toBeDisabled();
+      fireEvent.click(next);
+      fireEvent.click(fresh);
+      expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep next draft');
+      expect(screen.getByRole('heading', { name: 'First' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Check status' })).toBeVisible();
+      expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ pending });
+      expect(client.createConversation).not.toHaveBeenCalled();
+      expect(client.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a recovered upload attached to its current conversation until explicit resolution', async () => {
+    const audio = { id: turn.id, bytes: 50, mimeType: 'audio/wav', expiresAt: turn.createdAt };
+    sessionStorage.setItem(
+      `${key}.voice-upload`,
+      JSON.stringify({
+        uploadId: turn.requestId,
+        sha256: 'a'.repeat(64),
+        caption: 'Kept',
+        audio,
+      }),
+    );
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    client.audioStatus.mockResolvedValue({ state: 'ready', audio });
+    client.conversations.mockResolvedValue([
+      { ...conversation, lastTurn: 1, title: 'First' },
+      { ...conversation, id: turn.id, lastTurn: 1, title: 'Second' },
+    ]);
+    client.turns.mockResolvedValue([turn]);
+    await load(client);
+    expect(await screen.findByText('Voice recording ready on the gateway.')).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Second / })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard voice' })).toBeEnabled();
+    expect(client.discardAudio).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem(`${key}.voice-upload`)!)).toMatchObject({ audio });
   });
 });
