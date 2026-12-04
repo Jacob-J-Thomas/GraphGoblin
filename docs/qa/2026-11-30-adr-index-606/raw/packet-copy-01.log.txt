@@ -1,0 +1,3 @@
+COMMAND: Copy-Item -LiteralPath (Join-Path $source '*') -Destination $raw -Force
+OBSERVED: PowerShell treated the wildcard as a literal path because -LiteralPath disables wildcard expansion; it reported that the path ending in raw\* did not exist. No files were copied. This was packet-preparation tooling only, not an implementation or product check.
+CORRECTION: Enumerate source files with Get-ChildItem and copy them through the pipeline.

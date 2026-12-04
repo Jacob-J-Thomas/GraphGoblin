@@ -1,0 +1,53 @@
+{
+  "config": {
+    "snapshot": "G:/ggq/gg-618-qa/GraphGoblin",
+    "path": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P06-dead-race"
+  },
+  "pid": 80528,
+  "messages": [
+    {
+      "type": "ready",
+      "pid": 80528,
+      "target": "C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P06-dead-race\\graphgoblin.lock"
+    },
+    {
+      "type": "trace",
+      "event": "unlink",
+      "time": "2026-11-30T04:08:15.318Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P06-dead-race/graphgoblin.lock.reclaim.c654416d-f698-49d1-8e69-2780e76d7adc.tmp/c654416d-f698-49d1-8e69-2780e76d7adc.json"
+    },
+    {
+      "type": "trace",
+      "event": "rmdir",
+      "time": "2026-11-30T04:08:15.320Z",
+      "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P06-dead-race/graphgoblin.lock.reclaim.c654416d-f698-49d1-8e69-2780e76d7adc.tmp"
+    },
+    {
+      "type": "result",
+      "status": "error",
+      "error": {
+        "name": "StoreOwnershipRefusedError",
+        "message": "another GraphGoblin process holds C:\\Users\\98jak\\Documents\\Codex\\2026-11-29\\begin-graphgoblin-implementation-using-this-handoff\\work\\qa618-execution\\fixtures\\P06-dead-race\\graphgoblin.lock.reclaim; check its port/configuration; wait for the owning process to finish or stop it before retrying"
+      },
+      "primarySameInjected": false,
+      "trace": [
+        {
+          "event": "unlink",
+          "time": "2026-11-30T04:08:15.318Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P06-dead-race/graphgoblin.lock.reclaim.c654416d-f698-49d1-8e69-2780e76d7adc.tmp/c654416d-f698-49d1-8e69-2780e76d7adc.json"
+        },
+        {
+          "event": "rmdir",
+          "time": "2026-11-30T04:08:15.320Z",
+          "path": "C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution/fixtures/P06-dead-race/graphgoblin.lock.reclaim.c654416d-f698-49d1-8e69-2780e76d7adc.tmp"
+        }
+      ]
+    }
+  ],
+  "stdout": "",
+  "stderr": "",
+  "exit": {
+    "code": 0,
+    "signal": null
+  }
+}

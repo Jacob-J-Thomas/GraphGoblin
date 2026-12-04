@@ -1,0 +1,10 @@
+# Harness recovery
+
+Independent browser checks are disposable, outside the product checkout. No product source was changed. Original logs, traces, screenshots, results and harness versions are retained; their hashes are in [raw failure hashes](evidence/raw-failure-hashes.json).
+
+The first external collection attempt lacked ESM package metadata; adding `type: module` in the disposable QA folder fixed collection. One targeted command was refused by Windows command parsing before collection; its regular expression was replaced with a shell-safe character class. Neither attempt exercised product behavior.
+
+- An exact expected capture constraint omitted video:false; corrected the expectation to include the explicit no-video request.
+- A broad Microphone label matched both the device select and the new input-mode radiogroup on Settings. Scoped it to the combobox; recovery and cleanup passed.
+
+The final passing cases ran with Playwright retries disabled. Manual targeted reruns after the documented harness corrections are disclosed above; they are not evidence of a product failure or a no-retry first-pass claim.

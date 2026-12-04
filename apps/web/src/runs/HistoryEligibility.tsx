@@ -22,7 +22,6 @@ import {
   sameCredential,
   sendWrite,
   useClosedByKey,
-  WRAPPING_LABEL,
   type WriteGate,
 } from './inspector/RunControls.js';
 
@@ -342,7 +341,7 @@ export function HistoryEligibilityControls({
           ref={markRef}
           size="sm"
           variant="outline"
-          className={WRAPPING_LABEL.sm}
+          wrap
           disabled={!runIds.length || runIds.length > 500 || unavailable || held}
           onClick={() => void begin('mark')}
         >
@@ -352,7 +351,7 @@ export function HistoryEligibilityControls({
           ref={withdrawRef}
           size="sm"
           variant="ghost"
-          className={WRAPPING_LABEL.sm}
+          wrap
           disabled={!runIds.length || runIds.length > 500 || unavailable || held}
           onClick={() => void begin('withdraw')}
         >
@@ -416,14 +415,14 @@ export function HistoryEligibilityControls({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={confirmation.pending}
               onClick={dismiss}
             >
               Cancel
             </Button>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={
                 confirmation.pending ||
                 unavailable ||

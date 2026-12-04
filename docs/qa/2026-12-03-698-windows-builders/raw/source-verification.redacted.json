@@ -1,0 +1,41 @@
+{
+  "sourceId": "independent/source-verification.json",
+  "originalSha256": "b7b4d6bcec3440937673c140acd4cb9dafe04f85db4c5a3ac4cd3b276b7835ad",
+  "data": {
+    "source": "fb649233953263cc9894b21752debba63fbf40dc",
+    "packetManifest": "a3cd35381a58242ff59869dba95b6a14a5b306e901b2c5d578895378e1971717",
+    "packetPayloads": 33,
+    "exactManifestInventory": true,
+    "repositoryFilesComparedWithGitObject": 26,
+    "totalInputBytes": 13742608,
+    "runtime": {
+      "path": "<NODE_EXE>",
+      "sha256": "dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f"
+    },
+    "builds": [
+      {
+        "builder": "codex",
+        "exitCode": 0,
+        "elapsedSeconds": 3.9939222000029986,
+        "arguments": [
+          "<NODE_EXE>",
+          "<QA_ROOT>\\inputs\\node_modules\\typescript\\bin\\tsc",
+          "-b",
+          "<QA_ROOT>\\inputs\\apps\\plugin-codex\\tsconfig.build.json"
+        ]
+      },
+      {
+        "builder": "claude",
+        "exitCode": 0,
+        "elapsedSeconds": 0.9524875999995857,
+        "arguments": [
+          "<NODE_EXE>",
+          "<QA_ROOT>\\inputs\\node_modules\\typescript\\bin\\tsc",
+          "-b",
+          "<QA_ROOT>\\inputs\\apps\\plugin-claude\\tsconfig.build.json"
+        ]
+      }
+    ],
+    "elapsedSeconds": 8.32258329999604
+  }
+}

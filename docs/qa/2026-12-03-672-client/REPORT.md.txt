@@ -1,0 +1,24 @@
+# #672 independent functional QA
+
+PASS for controlled functional checks. Full installed-client/native acceptance remains incomplete.
+
+Tested cumulative commit: `2e411510f92395ec116a1a7356b914fc65f96a32`. Original intake PR #775 head: `94a3024a30b2e649f2e3eb9726f13eae5284f3fa`. This is independent GPT-6.1 Sol functional QA, not a formal review or merge/acceptance approval.
+
+## Observed result
+
+The production analyser received a local, silent oscillator stream. A controlled amplitude change changed the meter. Device selection stopped capture without reopening it; a simulated busy device gave an applicable retry; explicit retry recovered; closing stopped both successful streams. Setup emitted zero POST requests. The gateway voice service was unavailable in that fixture while local setup remained usable. Maintained checks also passed denial, interruption, late-result cleanup, Not now, Settings, paired reload and nested-dialog focus.
+
+5 issue-relevant distinct browser scenarios passed. The shared selection passed 344 web, 113 API and 8 contract tests, and the build passed. These are shared counts, not additive issue totals. Edge 158.0.4370.45, Windows, Node 22.23.4; fresh synthetic state and ephemeral loopback servers. No physical microphone, personal store, live provider or protected ports 4747/4748 were used. Owned test processes were closed.
+
+## Source linkage
+
+Unchanged original production blobs: `apps/web/src/chat/microphone.ts`, `apps/web/src/components/ui/dialog.tsx`, `apps/web/src/goblin/MicrophoneSetup.tsx`. Other listed files contain cumulative changes. See [source linkage](source-linkage.json). Tests establish this cumulative behavior; unchanged blobs give source linkage to the earlier PR, not original-head execution. The `same-Mac` browser case name refers to loopback URL behavior on this Windows run and supplies no native macOS evidence.
+
+## Limits and pending observations
+
+- Actual installed-PWA origin/lifecycle, native Windows permission/privacy prompts, real microphone/device continuity and wake/sleep/device-loss behavior were not exercised. They require the separately consented qualification session; absent evidence is inconclusive.
+- The existing Mac owner retains macOS qualification. Synthetic refusal and event tests do not establish OS behavior, and #682 hands-free listening is not completed by this setup slice.
+
+## Evidence and recovery
+
+See [browser results](evidence/browser-results.json), [selected unit results](evidence/selected-unit-results.json), [shared suite counts](evidence/shared-focused-suites.json), screenshots and JSON measurements in `evidence/`, and [harness recovery](HARNESS-RECOVERY.md). Hosted PR checks are historical support; this packet does not relabel them as a fresh current-head CI run. Review, current-target CI, final audit, signed merge and deployment remain separate.

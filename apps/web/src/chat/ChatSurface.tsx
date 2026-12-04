@@ -813,7 +813,8 @@ export function ChatSurface({
     dictation.clearError();
     invalidateUploadedDraft();
     recorder.thaw();
-    await recordingErrors.run(() => recorder.start());
+    // Only Goblin has the microphone picker; owner Chat always uses the system default (#672).
+    await recordingErrors.run(() => recorder.start(owner ? 'owner' : 'goblin'));
     textareaRef.current?.focus();
   };
   const recordingFailed = (error: unknown) =>
