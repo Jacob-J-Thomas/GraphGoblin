@@ -15,15 +15,6 @@
  */
 export const NOTICE_EXCEPTIONS = Object.freeze([
   {
-    name: 'chat-copy-reply-button',
-    file: 'apps/web/src/chat/ChatMarkdown.tsx',
-    owner: 'CopyReply',
-    identity: 'v1:2c7849367582defab89046a8d24cca641b9950668bd91990e343175c875750e6',
-    category: 'domain-control',
-    purpose:
-      'Copy reply action that writes this reply text to the clipboard; its Copied label belongs to the control, and copy feedback is tracked by #678.',
-  },
-  {
     name: 'chat-send-reason-progress',
     file: 'apps/web/src/chat/ChatSurface.tsx',
     owner: 'ChatSurface',
@@ -567,7 +558,7 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
     name: 'timeline-event-row',
     file: 'apps/web/src/runs/inspector/Timeline.tsx',
     owner: 'Timeline',
-    identity: 'v1:dc41c0517b34e64d5de9aa7276fefc8e7d6475efe029619c2f8433b20466a752',
+    identity: 'v1:508d1aee0b72b608fceb1187f53372c8794756399f7394c6c383518faf3201a3',
     category: 'domain-control',
     purpose:
       'Timeline row button that selects an event, with one Tab stop for the list and arrow, page and Home or End movement between rows.',

@@ -52,6 +52,15 @@ interface Wrapped {
   clipped: boolean;
 }
 
+/**
+ * A button that wraps its label hidden in place because it can do nothing (#629): the slot it
+ * keeps, measured as it would show, and how it leaves the accessibility tree and the Tab order.
+ */
+interface Reserved extends Wrapped {
+  ariaHidden: boolean;
+  tabIndex: number;
+}
+
 interface Metrics {
   viewport: { width: number; height: number };
   rootFontSize: number;
@@ -62,6 +71,8 @@ interface Metrics {
   boxes: Record<string, Box>;
   /** Every shown button that wraps its label, keyed `wrap:` and its label (#668). */
   wrapping: Record<string, Wrapped>;
+  /** Every button that wraps its label hidden in place, its slot kept (#629), keyed alike. */
+  reserved: Record<string, Reserved>;
   timeline: { scrollWidth: number; clientWidth: number; tabStops: number } | null;
   runId: { text: string; lines: number } | null;
 }
@@ -89,7 +100,10 @@ const BREAKPOINTS: Layout[] = [
 ];
 const layoutName = ({ width, text }: Layout) => `${width}px-${text}pct`;
 
-/** The Timeline's six paging buttons, which every inspector shows; their labels wrap (#668). */
+/**
+ * The Timeline's six paging buttons, laid out in every inspector with events; one that can do
+ * nothing is hidden in its slot (#629). Their labels wrap (#668).
+ */
 const PAGING = [
   'Load older',
   'Previous rows',
@@ -98,6 +112,13 @@ const PAGING = [
   'Follow live',
   'Go to event',
 ];
+/**
+ * The matrix selects a row from a sparse live tail starting above sequence 1. The inspector
+ * can seek older events and resume following. All rows fit one window at the newest end.
+ * Short histories starting at 1 are already following and cannot seek older events.
+ */
+const IDLE_PAGING = ['Previous rows', 'Next rows', 'Load newer'];
+const IDLE_FOLLOWING = ['Load older', ...IDLE_PAGING, 'Follow live'];
 /** A finished run's buttons that wrap their labels: run controls, history and paging (#668). */
 const FINISHED_WRAPPING = [
   'Resume',
@@ -374,9 +395,13 @@ function collect(page: Page, root?: string): Promise<Metrics> {
     // Every shown button that wraps its label (#668): the button keeps one line, its label may
     // wrap. Keyed by its label, with the lines the label takes and whether it is cut short.
     const wrapping: Metrics['wrapping'] = {};
+    // One hidden in place (#629) is measured the same way, as the slot it keeps.
+    const reserved: Metrics['reserved'] = {};
     for (const button of scope.querySelectorAll('button')) {
       const label = button.querySelector(':scope > span');
-      if (!label || !shown(button) || visuallyHidden(button)) continue;
+      if (!label || !button.getClientRects().length || visuallyHidden(button)) continue;
+      // Laid out but not shown: hidden in place, its slot kept (#629).
+      const kept = !shown(button);
       if (getComputedStyle(button).whiteSpace !== 'nowrap') continue;
       if (getComputedStyle(label).whiteSpace === 'nowrap') continue;
       const tops = new Set<number>();
@@ -385,12 +410,19 @@ function collect(page: Page, root?: string): Promise<Metrics> {
       for (const rect of range.getClientRects()) if (rect.width > 0) tops.add(Math.round(rect.top));
       const name = `wrap:${clean(button.textContent)}`;
       let key = name;
-      for (let n = 2; key in wrapping; n++) key = `${name} #${n}`;
-      wrapping[key] = {
+      for (let n = 2; key in (kept ? reserved : wrapping); n++) key = `${name} #${n}`;
+      const measured = {
         box: box(button.getBoundingClientRect()),
         lines: tops.size,
         clipped: label.scrollWidth > label.clientWidth,
       };
+      if (kept)
+        reserved[key] = {
+          ...measured,
+          ariaHidden: button.getAttribute('aria-hidden') === 'true',
+          tabIndex: button.tabIndex,
+        };
+      else wrapping[key] = measured;
     }
 
     let lines = 0;
@@ -414,6 +446,7 @@ function collect(page: Page, root?: string): Promise<Metrics> {
       focusable,
       boxes,
       wrapping,
+      reserved,
       timeline:
         list instanceof HTMLElement
           ? {
@@ -484,7 +517,10 @@ function baselineOf(info: TestInfo, file: string): string | undefined {
 interface Comparison {
   intended: Layout['intended'];
   differences: { key: string; before?: Box; after?: Box }[];
-  /** Wrapping buttons that moved or were measured in one build only; a `held` one fails. */
+  /**
+   * Wrapping buttons that moved, were measured in one build only or turned between shown and
+   * hidden in place (#629); a `held` one fails.
+   */
   wrapping: { key: string; held: boolean; before?: Wrapped; after?: Wrapped }[];
   focusOrderUnchanged: boolean;
 }
@@ -492,7 +528,10 @@ interface Comparison {
 /**
  * Records this run's cells, then holds unchanged cells to the baseline run of the same test. A
  * button that wraps its label (#668) is held in every cell where its label fits on one line, uncut,
- * in either build, and in every unchanged cell; one measured in only one build always fails.
+ * in either build, and in every unchanged cell; one measured in only one build always fails. One
+ * hidden in place (#629) is held as the slot it keeps. A paging button shown in the baseline may
+ * be hidden here, in the same slot, and so leave the baseline's Tab order; any other turn between
+ * shown and hidden fails.
  */
 async function compareWithBaseline(
   info: TestInfo,
@@ -507,11 +546,21 @@ async function compareWithBaseline(
   const baseline = JSON.parse(await readFile(file, 'utf8')) as typeof cells;
   const edges = ['left', 'top', 'right', 'bottom'] as const;
   const moved = (a: Box, b: Box) => edges.some((edge) => Math.abs(a[edge] - b[edge]) > 0.5);
+  // A button hidden in place (#629) is compared as the slot it keeps.
+  const hiddenIn = (m: Metrics, key: string) => !(key in m.wrapping) && key in m.reserved;
+  // The baseline's Tab order less the paging buttons this build hides in place (#629), which
+  // leave it; every other stop keeps its place and name.
+  const order = (base: Metrics, now: Metrics) =>
+    base.focusable.filter(
+      (stop) =>
+        !PAGING.some((label) => stop === `button:${label}` && hiddenIn(now, `wrap:${label}`)),
+    );
   const report: Record<string, Comparison> = {};
   for (const [name, { layout, metrics }] of Object.entries(cells)) {
     const before = baseline[name]?.metrics;
     expect(before, `baseline cell ${name}`).toBeDefined();
     expect(before!.wrapping, `baseline wrapping buttons of ${name}`).toBeDefined();
+    expect(before!.reserved, `baseline reserved slots of ${name}`).toBeDefined();
     const differences: Comparison['differences'] = [];
     for (const key of new Set([...Object.keys(before!.boxes), ...Object.keys(metrics.boxes)])) {
       const a = before!.boxes[key];
@@ -520,20 +569,30 @@ async function compareWithBaseline(
         differences.push({ key, ...(a ? { before: a } : {}), ...(b ? { after: b } : {}) });
     }
     const wrapping: Comparison['wrapping'] = [];
-    const keys = new Set([...Object.keys(before!.wrapping), ...Object.keys(metrics.wrapping)]);
+    const keys = new Set(
+      [before!, metrics].flatMap((m) => [...Object.keys(m.wrapping), ...Object.keys(m.reserved)]),
+    );
     for (const key of keys) {
-      const a = before!.wrapping[key];
-      const b = metrics.wrapping[key];
-      if (a && b && !moved(a.box, b.box)) continue;
+      const a = before!.wrapping[key] ?? before!.reserved[key];
+      const b = metrics.wrapping[key] ?? metrics.reserved[key];
+      const turned = hiddenIn(before!, key) !== hiddenIn(metrics, key);
+      if (a && b && !turned && !moved(a.box, b.box)) continue;
+      // #629: the Timeline hides a paging button that can do nothing in the slot it had shown.
+      const hid = turned && hiddenIn(metrics, key) && PAGING.includes(key.slice('wrap:'.length));
       const fits = [a, b].some((c) => c !== undefined && c.lines === 1 && !c.clipped);
-      const held = !a || !b || fits || layout.intended === 'unchanged';
+      const held =
+        !a ||
+        !b ||
+        (turned && !hid) ||
+        (moved(a.box, b.box) && (fits || layout.intended === 'unchanged'));
       wrapping.push({ key, held, ...(a ? { before: a } : {}), ...(b ? { after: b } : {}) });
     }
     report[name] = {
       intended: layout.intended,
       differences,
       wrapping,
-      focusOrderUnchanged: JSON.stringify(before!.focusable) === JSON.stringify(metrics.focusable),
+      focusOrderUnchanged:
+        JSON.stringify(order(before!, metrics)) === JSON.stringify(metrics.focusable),
     };
   }
   const path = info.outputPath('baseline-comparison.json');
@@ -544,7 +603,7 @@ async function compareWithBaseline(
     const { differences, wrapping } = report[name]!;
     expect
       .soft(metrics.focusable, `${name}: the keyboard's order and names`)
-      .toEqual(before.focusable);
+      .toEqual(order(before, metrics));
     if (layout.intended === 'unchanged') expect.soft(differences, `${name}: boxes`).toEqual([]);
     expect
       .soft(
@@ -565,6 +624,42 @@ function expectWrapping(metrics: Metrics, where: string, labels: readonly string
     expect.soft(control?.box.width, `${where}: ${label} width`).toBeGreaterThan(0);
     expect.soft(control?.box.height, `${where}: ${label} height`).toBeGreaterThan(0);
     expect.soft(control?.clipped, `${where}: ${label} cut short`).toBe(false);
+  }
+}
+
+/**
+ * Each of `labels` as the cell's fixture leaves it (#629): those in `idle` hidden in place, every
+ * other one shown and measured by expectWrapping. An idle button keeps its slot, measured as it
+ * would show (#668: a box that is not empty, a label not cut short), and leaves the accessibility
+ * tree and the Tab order. One measured neither way is missing, not idle; one shown while idle, or
+ * hidden while it can act, fails.
+ */
+function expectSlots(
+  metrics: Metrics,
+  where: string,
+  labels: readonly string[],
+  idle: readonly string[],
+) {
+  expectWrapping(
+    metrics,
+    where,
+    labels.filter((label) => !idle.includes(label)),
+  );
+  for (const label of labels) {
+    const slot = metrics.reserved[`wrap:${label}`];
+    if (!idle.includes(label)) {
+      expect.soft(slot, `${where}: ${label} hidden while it can act`).toBeUndefined();
+      continue;
+    }
+    expect
+      .soft(metrics.wrapping[`wrap:${label}`], `${where}: ${label} shown while idle`)
+      .toBeUndefined();
+    expect.soft(slot, `${where}: ${label} missing, not hidden in place`).toBeDefined();
+    expect.soft(slot?.box.width, `${where}: ${label} slot width`).toBeGreaterThan(0);
+    expect.soft(slot?.box.height, `${where}: ${label} slot height`).toBeGreaterThan(0);
+    expect.soft(slot?.clipped, `${where}: ${label} cut short`).toBe(false);
+    expect.soft(slot?.ariaHidden, `${where}: ${label} aria-hidden`).toBe(true);
+    expect.soft(slot?.tabIndex, `${where}: ${label} tabindex`).toBe(-1);
   }
 }
 
@@ -744,7 +839,8 @@ for (const layout of MATRIX) {
         const dialog = await checkReplayDialog(page, info, name);
         expect.soft(dialog.overflow, `${name}: dialog text`).toEqual([]);
         expect.soft(dialog.uncontained, `${name}: dialog control text`).toEqual([]);
-        expectWrapping(metrics, name, FINISHED_WRAPPING);
+        // A selected row paused following: Follow live acts; the other paging is idle (#629).
+        expectSlots(metrics, name, FINISHED_WRAPPING, IDLE_PAGING);
         expectWrapping(dialog, `${name} Replay review`, REPLAY_FOOTER);
         await compareWithBaseline(info, {
           [name]: { layout, metrics },
@@ -790,7 +886,7 @@ for (const layout of BREAKPOINTS) {
       const dialog = await checkReplayDialog(page, info, name);
       expect.soft(dialog.overflow, `${name}: dialog text`).toEqual([]);
       expect.soft(dialog.uncontained, `${name}: dialog control text`).toEqual([]);
-      expectWrapping(metrics, name, FINISHED_WRAPPING);
+      expectSlots(metrics, name, FINISHED_WRAPPING, IDLE_PAGING);
       expectWrapping(dialog, `${name} Replay review`, REPLAY_FOOTER);
       await compareWithBaseline(info, {
         [name]: { layout, metrics },
@@ -1034,12 +1130,13 @@ for (const schema of [false, true]) {
     await compareWithBaseline(info, cells);
     for (const [name, { metrics }] of Object.entries(cells)) {
       expectContained(metrics, `waiting ${name}`);
-      expectWrapping(metrics, `waiting ${name}`, [
-        'Pause',
-        'Cancel run',
-        ...FINISHED_WRAPPING,
-        'Submit input',
-      ]);
+      // Nothing selects a row: the Timeline follows, so Follow live is idle as well (#629).
+      expectSlots(
+        metrics,
+        `waiting ${name}`,
+        ['Pause', 'Cancel run', ...FINISHED_WRAPPING, 'Submit input'],
+        IDLE_FOLLOWING,
+      );
       expect.soft(strays[name], `waiting ${name}: boxes outside the input card`).toEqual([]);
       expect.soft(sideways0[name], `waiting ${name}: scrollTo(999, 0)`).toBe(0);
     }
@@ -1555,7 +1652,8 @@ test('Recover script and its review keep their labels inside their buttons at 14
     const labels = name.startsWith('script-review-')
       ? ['Resume', 'Replay', 'Cancel']
       : ['Recover script', ...FINISHED_WRAPPING];
-    expectWrapping(metrics, name, labels);
+    // Nothing selects a row: the Timeline follows, so Follow live is idle as well (#629).
+    expectSlots(metrics, name, labels, name.startsWith('script-review-') ? [] : IDLE_FOLLOWING);
   }
 });
 

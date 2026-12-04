@@ -55,6 +55,9 @@ describe('Tabs', () => {
     expect(screen.getByRole('tablist')).toHaveAccessibleName('Configuration');
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
+    expect(tabs[0]).toHaveClass('border-selection-border', 'focus-visible:outline-focus');
+    expect(tabs[1]).toHaveClass('border-transparent');
+    expect(tabs[1]).not.toHaveClass('border-selection-border');
     for (const tab of tabs) {
       const panel = document.getElementById(tab.getAttribute('aria-controls')!)!;
       expect(panel).toHaveAttribute('role', 'tabpanel');
@@ -81,6 +84,8 @@ describe('Tabs', () => {
       expect(selected).toHaveFocus();
       expect(selected).toHaveAttribute('aria-selected', 'true');
       expect(selected).toHaveAttribute('tabindex', '0');
+      expect(selected).toHaveClass('border-selection-border');
+      expect(selected === main ? context : main).not.toHaveClass('border-selection-border');
     }
     await user.keyboard('{Tab}');
     expect(screen.getByRole('textbox', { name: 'Vars' })).toHaveFocus();

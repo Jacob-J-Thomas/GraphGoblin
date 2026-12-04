@@ -135,15 +135,20 @@ describe('a loaded editor and the connection banner', () => {
     await openEditor(new FakeApi());
     const toolbar = toolbarOf();
     const slot = screen.getByTestId('history-actions');
-    const undo = screen.getByRole('button', { name: 'Undo' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
+    const group = screen.getByRole('group', { name: 'History, nothing to undo or redo' });
+    const places = [...group.children];
+    // No step yet: two empty places, and no button.
+    expect(places).toHaveLength(2);
+    expect(places[0]).toHaveAttribute('data-history-slot', 'undo');
+    expect(places[1]).toHaveAttribute('data-history-slot', 'redo');
+    expect(slot.querySelectorAll('button')).toHaveLength(0);
     const before = elementsBefore(toolbar);
     const stays = () => {
       expectSameNodes(elementsBefore(toolbar), before);
       expect(toolbar.firstElementChild).toBe(slot);
       expect(screen.getByTestId('history-actions')).toBe(slot);
-      expect(slot.children[0]).toBe(undo);
-      expect(slot.children[1]).toBe(redo);
+      expectSameNodes([...slot.children], [group]);
+      expectSameNodes([...group.children], places);
     };
 
     act(() => useEditorStore.getState().moveNode('start', { x: 40, y: 80 }));
@@ -151,19 +156,28 @@ describe('a loaded editor and the connection banner', () => {
     browserOffline(true);
     stays();
     expect(connectionStatuses()).toHaveLength(1);
+    const undo = screen.getByRole('button', { name: 'Undo move start' });
+    expect(places[0]).toContainElement(undo);
     await user.click(undo);
     expect(useEditorStore.getState().definition!.nodes[0]!.ui).toEqual({ x: 0, y: 80 });
-    expect(undo).toHaveFocus();
+    // Its last step taken, Undo goes; focus stays in the bar, on the group, not on Redo (#269).
+    expect(undo).not.toBeInTheDocument();
+    expect(group).toHaveFocus();
     stays();
+    const redo = screen.getByRole('button', { name: 'Redo move start' });
+    expect(places[1]).toContainElement(redo);
     await user.click(redo);
     expect(useEditorStore.getState().definition!.nodes[0]!.ui).toEqual({ x: 40, y: 80 });
-    expect(redo).toHaveFocus();
+    expect(redo).not.toBeInTheDocument();
+    expect(group).toHaveFocus();
     stays();
     await user.keyboard('{Control>}z{/Control}');
     expect(useEditorStore.getState().definition!.nodes[0]!.ui).toEqual({ x: 0, y: 80 });
     stays();
     browserOffline(false);
     stays();
+    // The banner came and went without taking the group's focus.
+    expect(group).toHaveFocus();
     expect(connectionStatuses()).toHaveLength(0);
   });
 

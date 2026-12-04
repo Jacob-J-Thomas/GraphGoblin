@@ -28,6 +28,10 @@ import { VOICE_STEP_MESSAGE } from './chat-protection.js';
 import { useEditorStore } from './store.js';
 import { createViewportGestureGate } from './viewport-gesture.js';
 
+/** The text of the note that describes `element` (#629), or '' when none does. */
+const noteOf = (element: Element): string =>
+  document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+
 const data = (
   route: RoutedEdge | undefined,
   extra: { forward?: boolean; suspended?: boolean } = {},
@@ -386,7 +390,7 @@ describe('OrthogonalEdge', () => {
     );
     const reset = screen.getByRole('button', { name: 'Reset route' });
     fireEvent.keyDown(reset, { key: 'Delete' });
-    fireEvent.click(reset);
+    fireEvent.click(reset, { detail: 1 });
     expect(editing.reset).toHaveBeenCalledWith('return');
     expect(screen.getByTestId('edge')).toHaveFocus();
     reset.focus();
@@ -500,11 +504,25 @@ describe('OrthogonalEdge', () => {
     render(inFlow(<OrthogonalEdge {...props} selected />, editing));
     const remove = screen.getByRole('button', { name: 'Remove connection' });
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+    // The reason is a note beside the controls, not a tooltip (#629), and says what still works.
+    expect(remove).not.toHaveAttribute('title');
+    const note = document.getElementById(remove.getAttribute('aria-describedby') ?? '');
+    expect(note).toHaveClass('gg-route-note', 'nodrag', 'nopan');
+    expect(note!.closest('.gg-route-toolbar')).toBeNull();
+    expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
+    expect(noteOf(remove)).toContain('segment handles');
     fireEvent.click(remove);
     expect(editing.remove).not.toHaveBeenCalled();
     act(() => useEditorStore.setState({ systemChat: false }));
-    expect(screen.getByRole('button', { name: 'Remove connection' })).toBeEnabled();
+    const available = screen.getByRole('button', { name: 'Remove connection' });
+    expect(available).toBeEnabled();
+    expect(available).not.toHaveAttribute('aria-describedby');
+    expect(document.querySelector('.gg-route-note')).toBeNull();
+    // Disabled while focused (#269): focus moves to the row of controls, never to the page.
+    available.focus();
+    act(() => useEditorStore.setState({ systemChat: true }));
+    expect(available).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Connection actions' })).toHaveFocus();
     useEditorStore.setState({ definition: undefined, systemChat: false });
   });
 
@@ -663,8 +681,11 @@ describe('OrthogonalEdge', () => {
         expect(remove).toHaveAttribute('data-gesture', 'panning');
         expect(screen.queryByText(message)).toBeNull();
         act(() => useEditorStore.setState({ definition: { ...definition, edges: [voice] } }));
-        expect(remove.getAttribute('title')).toBe(system ? VOICE_STEP_MESSAGE : null);
-        if (system) expect(remove).toBeDisabled();
+        expect(remove).not.toHaveAttribute('title');
+        if (system) {
+          expect(remove).toBeDisabled();
+          expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
+        } else expect(remove).not.toHaveAttribute('aria-describedby');
         expect(screen.queryByText(message)).toBeNull();
       } finally {
         useEditorStore.setState({ definition: undefined, systemChat: false });
@@ -841,7 +862,8 @@ describe('OrthogonalEdge', () => {
     act(() => gate.move(new MouseEvent('mousemove')));
     const remove = screen.getByRole('button', { name: 'Remove connection' });
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+    expect(remove).not.toHaveAttribute('title');
+    expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
     expect(remove).not.toHaveAttribute('aria-disabled');
     expect(remove).not.toHaveAttribute('data-gesture');
     fireEvent.click(remove);
@@ -858,7 +880,6 @@ describe('OrthogonalEdge', () => {
  * browser would hit-test (jsdom has no layout).
  */
 describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
-  const MESSAGE = 'The connection already routes automatically.';
   const manual: RoutedEdge = { ...route, manual: true };
   /** The router's route for the same loop-back: its label, and so the centred toolbar, is elsewhere. */
   const automatic: RoutedEdge = {
@@ -939,6 +960,13 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
   }
   const resetButton = () => screen.getByRole('button', { name: 'Reset route' });
   const removeButton = () => screen.getByRole('button', { name: 'Remove connection' });
+  const resetSlot = () => document.querySelector<HTMLElement>('[data-reset-route-slot]')!;
+  const expectHiddenReset = () => {
+    expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
+    expect(resetSlot()).toHaveAttribute('aria-hidden', 'true');
+    expect(resetSlot()).not.toHaveAttribute('tabindex');
+    expect(resetSlot()).not.toHaveAttribute('role');
+  };
 
   it.each([
     ['a loop-back', false, automatic, {}],
@@ -949,7 +977,7 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
       { sourceX: 0, sourceY: 0, targetX: 300, targetY: 120 },
     ],
   ] as const)(
-    'keeps the toolbar and Reset route where they were on %s, so no later click lands on Remove connection',
+    'keeps the toolbar and an empty shield where Reset route was on %s, so no later click lands on Remove connection',
     async (_, forward, after, geometry) => {
       const stand = channelOf(manual, forward);
       const { view, editing, onClick } = setup(stand, geometry);
@@ -969,40 +997,37 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
       expect(screen.getByTestId('edge')).toHaveFocus();
       stand.publish(after);
 
-      // The route and its label moved on; the toolbar and its two controls did not.
+      // The route and its label moved on. The toolbar and Remove stay in place.
       expect(labelAt(view.container)).not.toBe(label);
       expect(placed(view.container)).toBe(at);
-      expect(resetButton()).toBe(reset);
+      expectHiddenReset();
       expect(removeButton()).toBe(remove);
-      expect(reset.isConnected).toBe(true);
+      expect(reset.isConnected).toBe(false);
       expect(toolbar(view.container)).toEqual(['Reset route', 'Remove connection']);
-      expect(reset).toHaveTextContent('Reset route');
-      expect(reset).toHaveClass('nodrag', 'nopan', 'nokey', 'pointer-coarse:h-11');
-      // Unavailable because the route is automatic: a real hit target that keeps focus and `nopan`.
-      expect(reset).toBeEnabled();
-      expect(reset).toHaveAttribute('aria-disabled', 'true');
-      expect(reset).toHaveAttribute('title', MESSAGE);
-      expect(reset).not.toHaveAttribute('data-gesture');
+      const slot = resetSlot();
+      expect(slot).toHaveClass('nodrag', 'nopan', 'nokey');
+      expect(slot).toHaveStyle({ pointerEvents: 'all' });
+      expect(slot.firstElementChild).toHaveClass('invisible', 'pointer-coarse:h-11');
+      expect(slot).not.toHaveAttribute('title');
+      expect(slot).not.toHaveAttribute('data-gesture');
       expect(remove).toBeEnabled();
       expect(remove).not.toHaveAttribute('aria-disabled');
 
-      // The second press of the double click, and any later click count, modifier or key, do nothing.
-      await user.dblClick(reset);
-      await user.tripleClick(reset);
-      for (const detail of [2, 3, 4, 5]) fireEvent.click(reset, { detail });
+      // The second press of the double click, and later click counts and modifiers, do nothing.
+      await user.dblClick(slot);
+      await user.tripleClick(slot);
+      for (const detail of [2, 3, 4, 5]) fireEvent.click(slot, { detail });
       for (const modifier of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }])
-        fireEvent.click(reset, modifier);
-      reset.focus();
-      await user.keyboard('{Enter}');
-      await user.keyboard(' ');
+        fireEvent.click(slot, modifier);
+
       expect(editing.reset).toHaveBeenCalledTimes(1);
       expect(editing.remove).not.toHaveBeenCalled();
-      // Each click ends on the button, as Remove connection's does: the edge wrapper never selects
+      // Each click ends on the shield. The edge wrapper never selects
       // the connection again, which with Control or Meta held would toggle it off.
       expect(onClick).not.toHaveBeenCalled();
-      expect(reset).toHaveFocus();
+      expect(screen.getByTestId('edge')).toHaveFocus();
       expect(placed(view.container)).toBe(at);
-      expect(resetButton()).toBe(reset);
+      expectHiddenReset();
 
       // A deliberate click on Remove connection removes once.
       await user.click(remove);
@@ -1047,7 +1072,7 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
     await user.click(resetButton());
     stand.publish(automatic);
     expect(placed(view.container)).toBe(above(manual.label));
-    expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+    expectHiddenReset();
 
     // The route is drawn by hand again: the toolbar follows its label and Reset route is available.
     stand.publish(next);
@@ -1061,7 +1086,7 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
     expect(editing.reset).toHaveBeenCalledTimes(2);
     stand.publish(automatic);
     expect(placed(view.container)).toBe(above(next.label));
-    expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+    expectHiddenReset();
   });
 
   it('follows a different manual route that arrives before the automatic one', async () => {
@@ -1112,22 +1137,67 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
     expect(slot).not.toHaveClass('invisible');
   });
 
-  it('keeps the toolbar keys on the held Reset route: Escape returns to the connection, the rest stay on the button', async () => {
+  it.each(['{Enter}', ' '])(
+    'moves keyboard Reset to a safe group for repeated %s, then allows deliberate removal',
+    async (key) => {
+      const stand = channelOf(manual);
+      const { editing, onKeyDown } = setup(stand);
+      const user = userEvent.setup();
+      resetButton().focus();
+      await user.keyboard(key);
+      stand.publish(automatic);
+      expectHiddenReset();
+      const group = screen.getByRole('group', { name: 'Connection actions' });
+      expect(group).toHaveFocus();
+      await user.keyboard('{Enter>3/}[Space>3/]');
+      for (const key of ['Delete', 'Backspace', 'Enter', ' '])
+        fireEvent.keyDown(group, { key, repeat: true });
+      expect(group).toHaveFocus();
+      expect(onKeyDown).not.toHaveBeenCalled();
+      expect(editing.reset).toHaveBeenCalledTimes(1);
+      expect(editing.remove).not.toHaveBeenCalled();
+      await user.tab();
+      expect(removeButton()).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(editing.remove).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('returns from the group with Escape and does not steal later deliberate focus', async () => {
     const stand = channelOf(manual);
-    const { editing, onKeyDown } = setup(stand);
-    await userEvent.setup().click(resetButton());
-    stand.publish(automatic);
-    const reset = resetButton();
-    for (const key of ['Delete', 'Backspace', 'Enter', ' ']) fireEvent.keyDown(reset, { key });
-    expect(onKeyDown).not.toHaveBeenCalled();
-    reset.focus();
-    fireEvent.keyDown(reset, { key: 'Escape' });
+    setup(stand);
+    const user = userEvent.setup();
+    resetButton().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('group', { name: 'Connection actions' })).toHaveFocus();
+    await user.keyboard('{Escape}');
     expect(screen.getByTestId('edge')).toHaveFocus();
-    expect(editing.reset).toHaveBeenCalledTimes(1);
-    expect(editing.remove).not.toHaveBeenCalled();
+    removeButton().focus();
+    stand.publish(automatic);
+    expect(removeButton()).toHaveFocus();
+    expectHiddenReset();
   });
 
-  it('refuses on the pan gate first, holding nothing, and keeps Reset route unavailable after a pan settles', async () => {
+  it('moves focus only when a focused Reset disappears through another route edit', () => {
+    const stand = channelOf(manual);
+    const { editing } = setup(stand);
+    const reset = resetButton();
+    reset.focus();
+    stand.publish(nudged);
+    expect(resetButton()).toBe(reset);
+    expect(reset).toHaveFocus();
+    stand.publish(automatic);
+    expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Connection actions' })).toHaveFocus();
+    expect(editing.reset).not.toHaveBeenCalled();
+    expect(editing.remove).not.toHaveBeenCalled();
+    stand.publish(manual);
+    removeButton().focus();
+    stand.publish(automatic);
+    expect(removeButton()).toHaveFocus();
+  });
+
+  it('refuses on the pan gate first, holding nothing, and keeps Reset route hidden after a pan settles', async () => {
     const gate = createViewportGestureGate();
     const detach = gate.attach(window);
     try {
@@ -1148,17 +1218,17 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
       });
       await waitFor(() => expect(gate.state()).toBe('ready'));
 
-      // Held, then a pan: both controls say so; once it settles Reset route stays unavailable.
+      // Held, then a pan: Remove reports the gate and the empty shield stays inert.
       const stand = channelOf(manual);
       const { view, editing } = setup(stand, {}, editor(gate));
       await userEvent.setup().click(resetButton());
       expect(editing.reset).toHaveBeenCalledTimes(1);
       stand.publish(automatic);
-      const reset = resetButton();
+      const slot = resetSlot();
       const remove = removeButton();
       expect(placed(view.container)).toBe(above(manual.label));
       act(() => gate.move(new MouseEvent('mousemove')));
-      for (const button of [reset, remove]) {
+      for (const button of [remove]) {
         expect(button).toHaveAttribute('aria-disabled', 'true');
         expect(button).toHaveAttribute('data-gesture', 'panning');
       }
@@ -1168,10 +1238,9 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
         window.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
       });
       await waitFor(() => expect(remove).not.toHaveAttribute('aria-disabled'));
-      expect(reset).toHaveAttribute('aria-disabled', 'true');
-      expect(reset).toHaveAttribute('title', MESSAGE);
-      expect(reset).not.toHaveAttribute('data-gesture');
-      fireEvent.click(reset);
+      expectHiddenReset();
+      expect(slot).not.toHaveAttribute('data-gesture');
+      fireEvent.click(slot);
       expect(editing.reset).toHaveBeenCalledTimes(1);
       fireEvent.click(remove);
       expect(editing.remove).toHaveBeenCalledTimes(1);
@@ -1181,7 +1250,7 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
     }
   });
 
-  it('keeps the store’s reason on Remove connection beside the held Reset route', async () => {
+  it('keeps the store’s reason on Remove connection beside the empty Reset route shield', async () => {
     const stand = channelOf(manual);
     const { view, editing } = setup(stand);
     await userEvent.setup().click(resetButton());
@@ -1207,11 +1276,11 @@ describe('Reset route keeps its toolbar where it was clicked (#207)', () => {
       }),
     );
     expect(removeButton()).toBeDisabled();
-    expect(removeButton()).toHaveAttribute('title', VOICE_STEP_MESSAGE);
-    expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
-    expect(resetButton()).toHaveAttribute('title', MESSAGE);
+    expect(removeButton()).not.toHaveAttribute('title');
+    expect(noteOf(removeButton())).toContain(VOICE_STEP_MESSAGE);
+    expectHiddenReset();
     fireEvent.click(removeButton());
-    fireEvent.click(resetButton());
+    fireEvent.click(resetSlot());
     expect(editing.remove).not.toHaveBeenCalled();
     expect(editing.reset).toHaveBeenCalledTimes(1);
     expect(placed(view.container)).toBe(above(manual.label));
@@ -1376,7 +1445,8 @@ describe('Remove connection ignores the later clicks of a double click (#207)', 
       const remove = removeButton();
       for (const detail of [0, 1, 2, 3]) fireEvent.click(remove, { detail });
       expect(remove).toBeDisabled();
-      expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+      expect(remove).not.toHaveAttribute('title');
+      expect(noteOf(remove)).toContain(VOICE_STEP_MESSAGE);
       expect(editing.remove).not.toHaveBeenCalled();
     } finally {
       useEditorStore.setState({ definition: undefined, systemChat: false });
@@ -1957,8 +2027,9 @@ describe('The selected connection’s toolbar is placed inside the pane (#479)',
     set({ nodeLookup: new Map([['work', cardWithPort('work', { x: 40, y: 208 })]]) });
     expect(placed()).toEqual(before);
     expect(row()).toHaveAttribute('data-placement', 'below');
-    expect(screen.getByRole('button', { name: 'Reset route' })).toBe(reset);
-    expect(reset).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
+    expect(reset.isConnected).toBe(false);
+    expect(row().querySelector('[data-reset-route-slot]')).not.toBeNull();
     // A pan places it again beside the held label: the port is under Below now.
     set({ transform: [401, -150, 1] });
     expect(row()).toHaveAttribute('data-placement', 'clamp');

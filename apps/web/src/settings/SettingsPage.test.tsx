@@ -1319,6 +1319,150 @@ function renderSettingsWithNotices(api: FakeApi) {
   );
 }
 
+describe('focus when Set secret disables while pending (#629, #269)', () => {
+  /** A disposable fixture value, never a real credential. */
+  const VALUE = 'fake-value-for-test';
+  /** Settings whose PUT /secrets/:name waits for `finish`, then stores it or is refused. */
+  function holdWrite(refused = false) {
+    const api = seeded();
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    api.override('PUT /secrets/:name', async (call) => {
+      await gate;
+      return refused ? problem(403, 'FORBIDDEN', 'The write was refused.') : api.builtIn(call);
+    });
+    return { api, finish, gate };
+  }
+
+  it('keeps focus on Name, never the value, when Enter on a focused Set secret disables it', async () => {
+    const { api, finish, gate } = holdWrite();
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    await within(section).findByText('jev-api-key');
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    const set = within(section).getByRole('button', { name: 'Set secret' });
+    const announcer = () => document.querySelector('[data-notice-announcer]');
+    try {
+      await user.type(name, 'ci-hook');
+      await user.type(value, VALUE);
+      await user.tab();
+      expect(set).toHaveFocus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(set).toBeDisabled());
+      expect(name).toHaveFocus();
+      expect(name).toHaveValue('ci-hook');
+      expect(value).toHaveValue(VALUE);
+      // The pending words name neither the secret nor its value, and nothing announces them.
+      expect(set).toHaveAccessibleName('Saving…');
+      expect(announcer()).not.toHaveTextContent('Saving…');
+      expect(announcer()).not.toHaveTextContent(VALUE);
+      await waitFor(() => expect(api.callsTo('PUT', '/secrets/ci-hook')).toHaveLength(1));
+      // Enter again, now from the field, sends nothing more while pending.
+      await user.keyboard('{Enter}');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      expect(api.callsTo('PUT', '/secrets/ci-hook')).toHaveLength(1);
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      expect(await within(section).findByText('ci-hook')).toBeInTheDocument();
+      await waitFor(() => expect(name).toHaveValue(''));
+      expect(name).toHaveFocus();
+      expect(value).toHaveValue('');
+      expect(set).toHaveAccessibleName('Set secret');
+      expect(set).toBeDisabled();
+      expect(api.callsTo('PUT', '/secrets/ci-hook')[0]?.body).toEqual({ value: VALUE });
+    } finally {
+      finish();
+    }
+  });
+
+  it('leaves a move made while Set secret is pending, and shows the failure as before', async () => {
+    const { api, finish, gate } = holdWrite(true);
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    await within(section).findByRole('button', { name: 'Delete secret jev-api-key' });
+    const form = within(section).getByRole('form', { name: 'Set secret' });
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    const set = within(section).getByRole('button', { name: 'Set secret' });
+    try {
+      await user.type(name, 'ci-hook');
+      await user.type(value, VALUE);
+      await user.tab();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(set).toBeDisabled());
+      expect(name).toHaveFocus();
+      // Out of the form, past the value and the disabled button: settling keeps that move.
+      await user.tab();
+      await user.tab();
+      const moved = document.activeElement;
+      expect(moved).not.toBe(document.body);
+      expect(form.contains(moved)).toBe(false);
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      const notice = await within(section).findByRole('group', {
+        name: 'Settings operation failed',
+      });
+      expect(notice).toHaveTextContent('The write was refused. (FORBIDDEN)');
+      expect(notice).not.toHaveTextContent(VALUE);
+      expect(moved).toHaveFocus();
+      expect(name).toHaveValue('ci-hook');
+      expect(value).toHaveValue(VALUE);
+      expect(set).toBeEnabled();
+      expect(set).toHaveAccessibleName('Set secret');
+      expect(api.callsTo('PUT', '/secrets/ci-hook')).toHaveLength(1);
+    } finally {
+      finish();
+    }
+  });
+
+  it('keeps the name rule, and focus in the field that pressed Enter, sending one write', async () => {
+    const { api, finish, gate } = holdWrite();
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    const set = within(section).getByRole('button', { name: 'Set secret' });
+    const writes = () => api.calls.filter((call) => call.method === 'PUT');
+    try {
+      // A name the API would refuse still blocks Enter from the value field, its rule shown.
+      await user.type(name, 'bad name');
+      await user.type(value, `${VALUE}{Enter}`);
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      expect(name).toHaveAttribute('aria-invalid', 'true');
+      expect(set).toBeDisabled();
+      expect(value).toHaveFocus();
+      expect(writes()).toHaveLength(0);
+      // Enter from the value field submits; focus the button never held stays in that field.
+      await user.clear(name);
+      await user.type(name, 'ci-hook');
+      await user.click(value);
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(set).toHaveAccessibleName('Saving…'));
+      expect(set).toBeDisabled();
+      expect(value).toHaveFocus();
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      await waitFor(() => expect(value).toHaveValue(''));
+      expect(value).toHaveFocus();
+      expect(writes()).toHaveLength(1);
+    } finally {
+      finish();
+    }
+  });
+});
+
 describe('Settings optional operation feedback', () => {
   it('closes an API-key creation failure without clearing its label or changing the accepted browser key', async () => {
     const api = seeded();

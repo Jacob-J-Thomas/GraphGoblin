@@ -1,0 +1,40 @@
+# #629 corrected focus — independent recheck
+
+**PASS for all seven targeted browser scenarios. The four original keyboard focus losses are corrected.** Two paging harness mistakes are preserved separately; no product failure remained in this recheck.
+
+## Build and source binding
+
+Production candidate `10bff71e9bbb5334806e396234db3970ef8bacba`, tree `b91c9b68d9b80a0118f243e77808da45eddf84fe`. Execution head `b0fb2f96d828339ed9b5f7f16b01b28be82b3646` differs only in test edits. The parent supplied the passing build; this QA agent did not rebuild. Its exact 28 web assets were frozen before served start and verified unchanged after execution. API/package and fixture-server runtime source remained unchanged from the production candidate.
+
+Actual Edge 158.0.4370.45 ran the served application on Windows with Node 22.23.4, one worker, zero automatic retries. All data and fake harness behavior belonged to disposable local fixtures on ephemeral loopback ports. No microphone call, clipboard, paired device, real provider, owner environment or publication was used. This agent changed no product source, original fixtures or Git state. The original negative packet remains byte-identical at SHA-256 `254e2fbc51302dcc6ee1dd2e1a7c3cffade4729d8ff3653e906f584a04a79f76`.
+
+## Four original keyboard losses
+
+| Transition | Passing visible destination | Post-activation guard evidence |
+| --- | --- | --- |
+| Follow live hides | The visible, focused Following live span, rather than BODY or another command. | Two focus/pause/follow cycles reactivate correctly. Enter/Space repeats leave following active. Zero writes and the waiting run remains waiting. |
+| Pause disables and disappears | Exact visible Run <id> h1, focused before disable and retained after paused refresh. | Enter/Space repeats send no further command. An intentional keyboard Resume sends one request, restores waiting state and re-enables Pause; its repeated keys also act on the heading only. Exactly one pause and one intentional resume POST. |
+| Cancel disables and disappears | Exact visible Run <id> h1 through cancelled refresh. | One cancel POST. Repeated Enter/Space opens no replay dialog and sends no resume, replay or input write. |
+| Fresh-session recovery disables and disappears | Exact visible Run <id> h1 through successful fake-harness recovery. | One recover-session POST and exactly one fresh-session run.resumed choice. Repeated Enter/Space sends nothing else. |
+
+Every activation first established that the intended enabled control held focus. The destinations are meaningful, visible elements belonging to the shown run/follow state, not hidden fallback text, the document body, or an unrelated command.
+
+## Deliberate outward focus
+
+Both delayed controls pass. The outgoing Pause or fresh-session write is held before dispatch. The action first hands its own focus to the run heading; the test then deliberately focuses the Event sequence field and releases the write. The field retains focus through the result and disappearance. Each case sends exactly its single intended write. The corrected implementation therefore repairs owned focus without taking a later deliberate focus change.
+
+## Paging, busy continuity and reactivation
+
+A finite, provider-free run produced 761 events. While its single older-history read was held, the eligible Load older action stayed present and aria-disabled. Another Enter produced no duplicate read. Deliberate focus on Event sequence survived the completed read.
+
+Next rows then traversed the retained window with focus on the causal next event, including the final clamped page. At that boundary the action disappeared and focus remained on a visible event row. Selecting that row retained focus and issued no run command. Previous rows restored a visible Next rows action, establishing reactivation. The case had exactly one older read and zero writes.
+
+## Attempts and evidence provenance
+
+The initial single suite passed its six focus/command cases. Paging first timed out because this independent probe watched a `before` parameter while the public API used `cursor` or `around`; it was a harness interception mistake. A targeted correction reached the paging assertions and proved busy/outward behavior, then failed because the probe demanded the first displayed row at a clamped tail. The actual focused event was #602, correctly inside a tail window beginning at #554. This was an overly strict assertion, not focus loss. A second targeted correction checked the causal next event and the final paging case passed in 8.4 seconds. Neither correction touched product/fixture source or repeated the six passing cases.
+
+There are nine raw case results: seven passing qualifications, one preserved paging harness timeout and one preserved paging harness assertion failure. All seven distinct scenarios pass; no product negative was relabelled or discarded. Original source versions, logs, JSON, failure screenshots and error contexts remain included. `qualified-cases.json` contains the seven actual passing observations; `all-attempt-results.json` retains every attempt.
+
+## Release and scope
+
+All fixture servers exited, and no listener remained on the observed application ports. The heavy slot was explicitly released before sealing this packet. This is the requested focused functional recheck, not formal review, a full application acceptance claim, CI qualification, owner sign-off, merge or deployment. Prior G2/G3/G4 passing evidence stays at its original stated candidate and is not counted again here. The original four failures remain in the original packet for comparison.

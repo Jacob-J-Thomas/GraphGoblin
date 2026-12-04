@@ -1,0 +1,165 @@
+import { control, expect, test } from '<qa-workspace>/GraphGoblin/apps/web/e2e/fixtures.js';
+
+const palette = { dark: 'rgb(226, 84, 186)', light: 'rgb(215, 65, 173)' };
+const replies = [
+  'Synthetic first reply keeps **original Markdown**.\n\n' + 'A neutral reading passage gives the page enough real content to scroll. '.repeat(15),
+  'Synthetic second reply keeps `original code`.\n\n' + 'Another neutral passage exercises the independent reply control. '.repeat(10),
+];
+test.beforeEach(async ({ context, page }) => {
+  const pool = process.env.GG_QA_POOL!.split(',');
+  await context.route('**/*', route => {
+    const target = new URL(route.request().url());
+    return target.hostname === '127.0.0.1' && pool.includes(target.port) ? route.continue() : route.abort('blockedbyclient');
+  });
+  await page.addInitScript(() => {
+    (window as any).qaWrites = [];
+    (window as any).qaMediaCalls = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as any).qaWrites.push(text); } } });
+    if (navigator.mediaDevices) {
+      navigator.mediaDevices.getUserMedia = async () => { (window as any).qaMediaCalls.push('getUserMedia'); throw new Error('Native media prohibited'); };
+      navigator.mediaDevices.enumerateDevices = async () => { (window as any).qaMediaCalls.push('enumerateDevices-stub'); return []; };
+    }
+  });
+  const offer = page.getByRole('dialog', { name: 'Set up your microphone', exact: true });
+  await page.addLocatorHandler(offer, () => offer.getByRole('button', { name: 'Not now', exact: true }).click());
+});
+async function setup(page, request, surface, theme) {
+  const app = await control(request, '/apps', { requireApiKey: true, env: { GG_GOBLIN_DIST: process.env.GG_QA_GOBLIN_DIST } });
+  const url = String(app.url);
+  await page.addInitScript(value => localStorage.setItem('graphgoblin-theme', value), theme);
+  if (surface === 'owner') {
+    await page.addInitScript(key => localStorage.setItem('graphgoblin-api-key', key), String(app.token));
+    await page.goto(url + '/app/chat');
+  } else {
+    const created = await request.post(url + '/chat/pairings', { headers: { authorization: 'Bearer ' + app.token }, data: {} });
+    expect(created.status()).toBe(201);
+    const pairing = await created.json();
+    await page.goto(pairing.url);
+    await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+    await page.getByLabel('Device name', { exact: true }).fill('Combined appearance QA');
+    await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+    await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+  }
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(async scope => (await navigator.locks.query()).held?.some(lock => lock.name === `graphgoblin-chat-update-v1:${new URL(scope, location.origin).href}` && lock.mode === 'shared'), surface === 'owner' ? '/app/' : '/goblin/')).toBe(true);
+  return app;
+}
+async function keyboardFocus(page, target) {
+  await target.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+  await expect(target).toBeFocused();
+}
+async function observeHeader(page) {
+  return page.locator('header').first().evaluate(header => {
+    const box = header.getBoundingClientRect(), style = getComputedStyle(header), after = getComputedStyle(header, '::after');
+    return { scrollY, viewport: { width: innerWidth, height: innerHeight }, header: { left: box.left, right: box.right, top: box.top, bottom: box.bottom, height: box.height, position: style.position }, after: { height: after.height, bottom: after.bottom, left: after.left, right: after.right, position: after.position, image: after.backgroundImage, pointerEvents: after.pointerEvents }, documentWidth: document.documentElement.scrollWidth, documentHeight: document.documentElement.scrollHeight, clientHeight: document.documentElement.clientHeight, maxScrollY: Math.max(0, document.documentElement.scrollHeight - document.documentElement.clientHeight) };
+  });
+}
+async function checkHeader(page, info, name) {
+  const value = await observeHeader(page);
+  expect.soft(value.after.height).toBe('2px'); expect.soft(value.after.bottom).toBe('0px');
+  expect.soft(value.after.position).toBe('absolute'); expect.soft(value.after.pointerEvents).toBe('none');
+  expect.soft(value.after.image).toContain('rgb(226, 84, 186)');
+  expect.soft(value.header.left).toBeGreaterThanOrEqual(0); expect.soft(value.header.right).toBeLessThanOrEqual(value.viewport.width + 1);
+  expect.soft(value.header.position).not.toBe('static');
+  await info.attach(name, { body: JSON.stringify(value, null, 2), contentType: 'application/json' });
+  return value;
+}
+for (const theme of ['dark', 'light']) for (const surface of ['owner', 'goblin']) for (const layout of [{ width: 1440, root: '100%' }, { width: 320, root: '200%' }]) {
+  test(`${surface} ${theme} ${layout.width} ${layout.root}: combined appearance and real controls`, async ({ page, request }, info) => {
+    await page.setViewportSize({ width: layout.width, height: 900 });
+    const app = await setup(page, request, surface, theme);
+    await page.evaluate(async root => { document.documentElement.style.fontSize = root; await document.fonts.ready; }, layout.root);
+    await page.evaluate(() => scrollTo(0, 0));
+    await checkHeader(page, info, 'header-at-top');
+    await page.screenshot({ path: info.outputPath('empty-whole.png') });
+    await page.locator('header').first().screenshot({ path: info.outputPath('header-crop.png') });
+    const message = page.getByRole('textbox', { name: 'Message', exact: true });
+    const send = page.getByRole('button', { name: 'Send message', exact: true });
+    await expect(send).toHaveCount(0); await message.fill('   '); await expect(send).toHaveCount(0);
+    await message.fill('A retained neutral draft'); await expect(send).toBeVisible();
+    await expect(send).toHaveAttribute('aria-disabled', 'false');
+    await keyboardFocus(page, message);
+    const frame = message.locator('xpath=..');
+    await expect.soft(frame).toHaveCSS('outline-width', '2px'); await expect.soft(frame).toHaveCSS('outline-color', palette[theme]);
+    await frame.screenshot({ path: info.outputPath('typing-composer-crop.png') });
+    await message.fill('Ag\njy\nQp');
+    const spacing = await message.evaluate(element => {
+      const style = getComputedStyle(element), box = element.getBoundingClientRect();
+      const fontSize = parseFloat(style.fontSize), lineHeight = parseFloat(style.lineHeight);
+      const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      return { fontSize, lineHeight, ratio: lineHeight / fontSize, lines: element.value.split('\n').length, clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, padding, contentHeight: element.scrollHeight - padding, bounds: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, rootFont: getComputedStyle(document.documentElement).fontSize, value: element.value };
+    });
+    await frame.screenshot({ path: info.outputPath('multiline-spacing-crop.png') });
+    await info.attach('composer-line-geometry', { body: JSON.stringify({ theme, surface, layout, spacing }, null, 2), contentType: 'application/json' });
+    expect(spacing.lineHeight).toBeGreaterThanOrEqual(spacing.fontSize);
+    expect(spacing.contentHeight).toBeGreaterThanOrEqual(spacing.lines * spacing.lineHeight - 1);
+    expect(spacing.clientHeight).toBeGreaterThanOrEqual(spacing.scrollHeight - 1);
+    expect(spacing.bounds.left).toBeGreaterThanOrEqual(0);
+    expect(spacing.bounds.right).toBeLessThanOrEqual(layout.width);
+    await expect(message).toHaveValue('Ag\njy\nQp');
+    await message.fill(''); await expect(send).toHaveCount(0);
+    await control(request, '/harness/script', { instanceId: app.instanceId, turns: replies.map(finalText => ({ finalText })) });
+    for (let i = 0; i < replies.length; i++) {
+      await message.fill(`Neutral question ${i + 1}`); await send.click();
+      await expect(page.locator('[data-chat-reply]')).toHaveCount(i + 1);
+      await expect(message).toHaveValue(''); await expect(send).toHaveCount(0);
+    }
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const scrolled = await checkHeader(page, info, 'header-after-scroll');
+    expect.soft(scrolled.documentWidth).toBeLessThanOrEqual(layout.width + 1);
+    await page.screenshot({ path: info.outputPath('scrolled-whole.png') });
+    const reply = page.locator('[data-chat-reply]').first();
+    const copy = reply.getByRole('button', { name: 'Copy reply', exact: true });
+    await copy.scrollIntoViewIfNeeded(); await page.mouse.move(0, 0);
+    const rest = await copy.evaluate(el => getComputedStyle(el).opacity);
+    await copy.hover(); const hover = await copy.evaluate(el => getComputedStyle(el).opacity);
+    await reply.focus(); await page.keyboard.press('Tab'); await expect(copy).toBeFocused();
+    const keyboard = await copy.evaluate(el => ({ opacity: getComputedStyle(el).opacity, visible: el.matches(':focus-visible'), outline: getComputedStyle(el).outlineColor }));
+    expect.soft(rest).toBe('1'); expect.soft(hover).toBe('1'); expect.soft(keyboard.opacity).toBe('1'); expect.soft(keyboard.visible).toBe(true);
+    await page.keyboard.press('Enter'); await expect(reply.getByRole('group', { name: 'Reply copied', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).qaWrites)).toEqual([replies[0]]);
+    await copy.screenshot({ path: info.outputPath('keyboard-copy-crop.png') });
+    await reply.screenshot({ path: info.outputPath('reply-with-copy.png') });
+    await reply.getByRole('button', { name: 'Dismiss notice', exact: true }).click();
+    await expect(reply.getByRole('group', { name: 'Reply copied', exact: true })).toHaveCount(0);
+    const second = page.locator('[data-chat-reply]').nth(1);
+    await second.getByRole('button', { name: 'Copy reply', exact: true }).click();
+    expect(await page.evaluate(() => (window as any).qaWrites)).toEqual(replies);
+    await second.getByRole('button', { name: 'Dismiss notice', exact: true }).click();
+    if (surface === 'goblin') {
+      const open = page.getByRole('button', { name: 'Open chats', exact: true });
+      if (await open.count()) {
+        await open.click(); const drawer = page.getByRole('dialog', { name: 'Chats', exact: true }); await expect(drawer).toBeVisible();
+        await drawer.screenshot({ path: info.outputPath('chats-menu.png') });
+        await drawer.getByRole('button', { name: 'Close chats', exact: true }).click(); await expect(open).toBeFocused();
+      } else { await page.getByRole('button', { name: 'Hide chats', exact: true }).click(); await page.getByRole('button', { name: 'Show chats', exact: true }).click(); }
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Settings', exact: true }); await expect(dialog).toBeVisible();
+      const voice = dialog.getByRole('radio', { name: 'Voice message', exact: true }); const dictation = dialog.getByRole('radio', { name: 'Dictation', exact: true });
+      await voice.focus(); await page.keyboard.press('ArrowRight'); await expect(dictation).toBeChecked(); await page.keyboard.press('ArrowLeft'); await expect(voice).toBeChecked();
+      await dialog.screenshot({ path: info.outputPath('shared-composition-selector.png') });
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    } else if (layout.width === 320) { const menu = page.getByRole('button', { name: 'Menu', exact: true }); await menu.click(); await expect(page.getByRole('navigation', { name: 'Main', exact: true })).toBeVisible(); await page.screenshot({ path: info.outputPath('main-menu.png') }); await menu.click(); }
+    const media = await page.evaluate(() => (window as any).qaMediaCalls);
+    expect.soft(media.filter(item => item === 'getUserMedia')).toEqual([]);
+    await info.attach('combined-observations', { body: JSON.stringify({ theme, surface, layout, copy: { rest, hover, keyboard }, fakeClipboardWrites: 2, media, scrolled }, null, 2), contentType: 'application/json' });
+  });
+}
+for (const theme of ['dark', 'light']) for (const surface of ['owner', 'goblin']) {
+  test.describe(`${surface} ${theme} touch emulation`, () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
+    test('copy is visible without hover and works by tap', async ({ page, request }, info) => {
+      const app = await setup(page, request, surface, theme);
+      await control(request, '/harness/script', { instanceId: app.instanceId, turns: [{ finalText: replies[0] }] });
+      const message = page.getByRole('textbox', { name: 'Message', exact: true }); await expect(page.getByRole('button', { name: 'Send message', exact: true })).toHaveCount(0);
+      await message.fill('Neutral touch question'); await page.getByRole('button', { name: 'Send message', exact: true }).tap();
+      const reply = page.locator('[data-chat-reply]').first(); const copy = reply.getByRole('button', { name: 'Copy reply', exact: true }); await expect(copy).toBeVisible();
+      const before = await copy.evaluate(el => ({ opacity: getComputedStyle(el).opacity, hover: matchMedia('(hover: hover)').matches, coarse: matchMedia('(pointer: coarse)').matches }));
+      expect(before.opacity).toBe('1'); expect(before.hover).toBe(false); expect(before.coarse).toBe(true);
+      await copy.tap(); await expect(reply.getByRole('group', { name: 'Reply copied', exact: true })).toBeVisible(); expect(await page.evaluate(() => (window as any).qaWrites)).toEqual([replies[0]]);
+      await page.screenshot({ path: info.outputPath('touch-whole.png') }); await reply.screenshot({ path: info.outputPath('touch-reply-crop.png') });
+      await info.attach('touch-observation', { body: JSON.stringify({ theme, surface, before, writes: 1, emulation: true }, null, 2), contentType: 'application/json' });
+    });
+  });
+}
+

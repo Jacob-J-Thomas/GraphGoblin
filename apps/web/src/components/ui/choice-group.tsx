@@ -53,15 +53,15 @@ export type ChoiceGroupProps = ChoiceGroupBaseProps &
   );
 
 /**
- * The states every option shares, whatever its layout: hover, the chosen option in the accent's
+ * The states every option shares, whatever its layout: hover, the chosen option in the selection palette's
  * subtle fill with a 3:1 inset edge, the keyboard focus ring, an outline for the chosen option in
  * forced colours (where the fill and the edge are dropped), and disabled.
  */
 const OPTION_STATES = cn(
   'cursor-pointer rounded-[6px] text-muted transition-colors',
   'peer-[:not(:checked)]:hover:bg-surface-hover peer-[:not(:checked)]:hover:text-default',
-  'peer-checked:bg-accent-subtle peer-checked:text-accent-on-subtle',
-  'peer-checked:ring-1 peer-checked:ring-accent-strong peer-checked:ring-inset',
+  'peer-checked:bg-selection-bg peer-checked:text-selection-fg',
+  'peer-checked:ring-1 peer-checked:ring-selection-border peer-checked:ring-inset',
   'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-focus',
   'forced-colors:peer-checked:outline',
   'peer-disabled:cursor-not-allowed peer-disabled:opacity-45',

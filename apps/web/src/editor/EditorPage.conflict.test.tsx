@@ -249,7 +249,10 @@ describe('draft conflicts (If-Match)', () => {
     // Reloading the server draft starts the history afresh: Ctrl+Z has nothing to undo.
     await user.click(screen.getByRole('button', { name: 'Reload server draft' }));
     await waitFor(() => expect(useEditorStore.getState().definition?.description).toBe('theirs'));
-    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
+    // No step either way: the group keeps both places and shows no button (#629).
+    const historyGroup = screen.getByRole('group', { name: 'History, nothing to undo or redo' });
+    expect(historyGroup.querySelectorAll('[data-history-slot]')).toHaveLength(2);
+    expect(within(historyGroup).queryAllByRole('button')).toEqual([]);
     act(() => (document.activeElement as HTMLElement | null)?.blur());
     await user.keyboard('{Control>}z{/Control}');
     expect(useEditorStore.getState().definition?.description).toBe('theirs');

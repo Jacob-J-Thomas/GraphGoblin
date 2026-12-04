@@ -35,6 +35,15 @@ function toolbar(props: Partial<Props> = {}) {
 
 const store = () => useEditorStore.getState();
 
+/** One step each way: Undo move start, and Redo edit loop description. */
+const bothWays = () => {
+  act(() => {
+    store().moveNode('start', { x: 40, y: 80 });
+    store().updateMeta({ description: 'about' });
+  });
+  act(() => store().undo());
+};
+
 /** The same elements in the same order: identity, not the structural equality of `toEqual`. */
 function expectSameNodes(actual: readonly Element[], expected: readonly Element[]): void {
   expect(actual).toHaveLength(expected.length);
@@ -46,6 +55,16 @@ const parts = () => {
   const slot = screen.getByTestId('history-actions');
   const header = slot.parentElement!;
   return { header, slot };
+};
+
+/**
+ * The slot's history group, and each button's place in it, Undo's then Redo's: a place stays,
+ * empty, while its button is hidden for want of a step (#629).
+ */
+const historyGroup = () => {
+  const group = within(parts().slot).getByRole('group', { name: /^History/ });
+  const places = [...group.querySelectorAll<HTMLElement>('[data-history-slot]')];
+  return { group, places };
 };
 
 /** Every state the bar's width-changing content goes through in a real editing session. */
@@ -84,10 +103,20 @@ describe('EditorToolbar history slot', () => {
     expect(header.tagName).toBe('HEADER');
     // First child of the bar, before the breadcrumb, name, badges, save status and actions.
     expect(header.firstElementChild).toBe(slot);
+    // With no step: only the history group, holding the two empty places (#629).
+    const { group, places } = historyGroup();
+    expectSameNodes([...slot.children], [group]);
+    expectSameNodes([...group.children], places);
+    expect(places.map((place) => place.dataset.historySlot)).toEqual(['undo', 'redo']);
+    expect(within(slot).queryAllByRole('button')).toEqual([]);
+    // With a step each way: Undo then Redo, each in its own place, and still nothing else.
+    bothWays();
     const buttons = within(slot).getAllByRole('button');
     expect(buttons.map((button) => button.getAttribute('data-history'))).toEqual(['undo', 'redo']);
-    expectSameNodes([...slot.children], buttons);
-    expect(slot).toContainElement(screen.getByRole('button', { name: 'Undo' }));
+    expect(places[0]).toContainElement(buttons[0]!);
+    expect(places[1]).toContainElement(buttons[1]!);
+    expectSameNodes([...slot.children], [group]);
+    expectSameNodes([...group.children], places);
     // Nothing else lives in the slot, and nothing of the slot lives in the content.
     const content = slot.nextElementSibling!;
     expectSameNodes([...header.children], [slot, content]);
@@ -113,54 +142,73 @@ describe('EditorToolbar history slot', () => {
 
   it('keeps Undo and Redo the first stops of the bar, ahead of the other controls, in both publish states', async () => {
     const user = userEvent.setup();
-    const names = async () => {
+    const names = async (stops: number) => {
+      (document.activeElement as HTMLElement | null)?.blur();
       const found: string[] = [];
-      // Undo and Redo are aria-disabled, not disabled, so they stay in the Tab order with no step.
-      for (let stop = 0; stop < 5; stop += 1) {
+      // Only a button with a step is a stop: the group that keeps their places is not (#269).
+      for (let stop = 0; stop < stops; stop += 1) {
         await user.tab();
         const active = document.activeElement as HTMLElement;
         found.push(active.getAttribute('data-history') ?? active.textContent ?? '');
       }
       return found;
     };
+    // No step: nothing in the history to stop on, so Tab starts at the breadcrumb.
+    const empty = render(toolbar({ published: true }));
+    expect(await names(3)).toEqual(['Loops', 'Open in Runs', 'Publish']);
+    empty.unmount();
+    // A step each way: Undo then Redo lead, ahead of every other control.
+    bothWays();
     const published = render(toolbar({ published: true }));
-    expect(await names()).toEqual(['undo', 'redo', 'Loops', 'Open in Runs', 'Publish']);
+    expect(await names(5)).toEqual(['undo', 'redo', 'Loops', 'Open in Runs', 'Publish']);
     published.unmount();
     render(toolbar({ published: false }));
-    (document.activeElement as HTMLElement).blur();
-    expect(await names()).toEqual(['undo', 'redo', 'Loops', 'Open in Runs', 'Publish']);
+    expect(await names(5)).toEqual(['undo', 'redo', 'Loops', 'Open in Runs', 'Publish']);
   });
 
   it.each([...TRANSITIONS])(
     'leaves the very same slot and buttons untouched through %s',
     (_name, change) => {
+      // A step each way, with the keyboard on Undo as the bar's status changes around it.
+      bothWays();
       const view = render(toolbar());
       const { header, slot } = parts();
-      const undo = screen.getByRole('button', { name: 'Undo' });
-      const redo = screen.getByRole('button', { name: 'Redo' });
+      const { group, places } = historyGroup();
+      const undo = screen.getByRole('button', { name: 'Undo move start' });
+      const redo = screen.getByRole('button', { name: 'Redo edit loop description' });
+      act(() => undo.focus());
       const inside = [...slot.querySelectorAll('*')];
       view.rerender(toolbar(change));
       // The same elements, in the same place: React did not remount or move them.
       expect(parts().slot).toBe(slot);
       expect(parts().header).toBe(header);
       expect(header.firstElementChild).toBe(slot);
-      expectSameNodes([...slot.children], [undo, redo]);
-      expect(screen.getByRole('button', { name: 'Undo' })).toBe(undo);
-      expect(screen.getByRole('button', { name: 'Redo' })).toBe(redo);
+      expectSameNodes([...slot.children], [group]);
+      expectSameNodes([...group.children], places);
+      expect(places[0]).toContainElement(undo);
+      expect(places[1]).toContainElement(redo);
+      expect(screen.getByRole('button', { name: 'Undo move start' })).toBe(undo);
+      expect(screen.getByRole('button', { name: 'Redo edit loop description' })).toBe(redo);
+      // A status update takes nothing from the keyboard.
+      expect(undo).toHaveFocus();
       // And none of the changing content went into the slot.
       expectSameNodes([...slot.querySelectorAll('*')], inside);
       expect(within(slot).queryByText(/Publish|errors|Saving|saved|Offline/)).toBeNull();
     },
   );
 
-  it('keeps the slot and its buttons through the whole sequence of transitions, not just singly', () => {
+  it('keeps the slot, its empty places and the focus on its group through the whole sequence, not just singly', () => {
     const view = render(toolbar());
     const { header, slot } = parts();
+    // No step: the group holds the focus a vanished button left it (#269), through every update.
+    const { group } = historyGroup();
+    act(() => group.focus());
     const before = [...slot.querySelectorAll('*')];
     for (const [, change] of TRANSITIONS) {
       view.rerender(toolbar(change));
       expect(header.firstElementChild).toBe(slot);
       expectSameNodes([...slot.querySelectorAll('*')], before);
+      expect(group).toHaveFocus();
     }
     view.rerender(toolbar());
     expectSameNodes([...slot.querySelectorAll('*')], before);
@@ -169,34 +217,36 @@ describe('EditorToolbar history slot', () => {
   it('names its buttons by the step they change and acts exactly once per activation', async () => {
     const user = userEvent.setup();
     render(toolbar());
-    const undo = screen.getByRole('button', { name: 'Undo' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
-    for (const button of [undo, redo]) expect(button).toHaveAttribute('aria-disabled', 'true');
-    // No step: pressing does nothing and focus stays on the pressed button.
-    await user.click(undo);
-    expect(undo).toHaveFocus();
-    await user.click(redo);
-    expect(redo).toHaveFocus();
+    const { group, places } = historyGroup();
+    // No step: no button, and a press on either empty place does nothing.
+    expect(within(group).queryAllByRole('button')).toEqual([]);
+    for (const place of places) await user.click(place);
     expect(store()).toMatchObject({ revision: 0, historyEpoch: 0 });
 
     act(() => store().moveNode('start', { x: 40, y: 80 }));
-    expect(undo).toHaveAccessibleName('Undo move start');
+    const undo = within(places[0]!).getByRole('button', { name: 'Undo move start' });
+    expect(within(places[1]!).queryByRole('button')).toBeNull();
     expect(undo).toHaveAttribute('title', 'Undo move start');
     expect(undo).not.toHaveAttribute('aria-disabled');
     const epoch = store().historyEpoch;
     await user.click(undo);
     expect(store().historyEpoch).toBe(epoch + 1);
     expect(store().definition!.nodes[0]!.ui).toEqual({ x: 0, y: 80 });
-    expect(undo).toHaveFocus();
-    expect(redo).toHaveAccessibleName('Redo move start');
+    // Its last step taken, Undo goes; focus moves to the group, not to Redo nor the page (#269).
+    expect(undo).not.toBeInTheDocument();
+    expect(group).toHaveFocus();
+    const redo = within(places[1]!).getByRole('button', { name: 'Redo move start' });
     await user.click(redo);
     expect(store().historyEpoch).toBe(epoch + 2);
     expect(store().definition!.nodes[0]!.ui).toEqual({ x: 40, y: 80 });
-    expect(redo).toHaveFocus();
-    // The slot, its buttons and their attributes are the same after the history session.
+    expect(redo).not.toBeInTheDocument();
+    expect(group).toHaveFocus();
+    // The slot, group and places are the same after the session; Undo is back in its own place.
     expect(parts().header.firstElementChild).toBe(parts().slot);
-    expect(undo).toHaveAttribute('data-history', 'undo');
-    expect(redo).toHaveAttribute('data-history', 'redo');
+    expect(historyGroup().group).toBe(group);
+    expectSameNodes([...group.children], places);
+    expect(within(places[0]!).getByRole('button')).toHaveAttribute('data-history', 'undo');
+    expect(within(places[1]!).queryByRole('button')).toBeNull();
   });
 
   it('shows held field input as a segment of its own beside the draft’s state, in one stable focus target (#526)', () => {
