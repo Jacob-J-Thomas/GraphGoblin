@@ -607,8 +607,17 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Install Chromium for tooling browser measurements
-        run: pnpm --filter @graphgoblin/web exec playwright install --with-deps chromium
+      - name: Install and verify Chromium for tooling browser measurements
+        # Hosted Ubuntu supplies the shared libraries; verify the locked browser can use them.
+        run: |
+          pnpm --filter @graphgoblin/web exec playwright install chromium
+          node --experimental-import-meta-resolve --input-type=module <<'NODE'
+          import { dependency } from './tooling/perf/common.mjs';
+          const { chromium } = await dependency('@playwright/test', 'web');
+          const browser = await chromium.launch({ headless: true });
+          await browser.close();
+          console.log('Coverage Chromium headless startup and shutdown passed.');
+          NODE
 
       - name: Unit tests with coverage thresholds
         id: coverage
