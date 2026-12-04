@@ -520,7 +520,12 @@ browser's normal prompt is used when needed. A granted permission is reused, and
 permission query remains unknown. No completed-setup or listening flag is stored. The origin-local
 `graphgoblin.microphone.device.v1` preference stores only the next input choice: empty means system
 default, and a physical choice uses exact device constraints. A missing saved choice is retained,
-with reconnect/select/retry guidance. It never silently becomes another physical input.
+with reconnect/select/retry guidance. It never silently becomes another physical input. Only
+Goblin's manual recorder applies this choice. Owner Chat (`/app/chat`) shares the gateway origin
+but has no picker: `ChatSurface` passes its surface to `ChatRecorder.start`, so owner recording
+always uses the system default and never reads, changes or clears the Goblin choice. Its busy and
+failure text names no microphone choice, Settings picker or microphone check. `chat/recorder.test.ts`
+covers both surfaces; `chat/ChatSurface.test.tsx` mounts owner Chat with an unavailable saved choice.
 
 The bounded local RMS meter reads the selected stream and never saves, sends or plays audio. Its
 changing values are not live announcements. Permission granted, a zero level, or meter movement
