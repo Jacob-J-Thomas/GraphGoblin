@@ -53,6 +53,12 @@ async function timelineSeqs(page: Page): Promise<number[]> {
     );
 }
 
+/** The Publish failed notice as shown, by its title (#626); the live channel repeats its words. */
+const publishFailed = (page: Page) => page.getByRole('group', { name: 'Publish failed' });
+/** A visible notice holding `text`, not the live channel's copy of its words (#626). */
+const shownNotice = (page: Page, text: string | RegExp) =>
+  page.locator('[data-notice]').filter({ hasText: text });
+
 test('a subloop child run opens in the inspector and replays from its seeded thread', async ({
   page,
   request,
@@ -256,8 +262,12 @@ test('the editor blocks publishing on template syntax errors and unparsed JSON, 
   await closeNode(page);
   await expect(page.getByRole('button', { name: '1 error' })).toBeVisible();
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Publish failed')).toBeVisible();
-  await expect(page.getByText(/TEMPLATE_INVALID|template at node/).first()).toBeVisible();
+  await expect(publishFailed(page)).toBeVisible();
+  await expect(
+    publishFailed(page)
+      .getByText(/TEMPLATE_INVALID|template at node/)
+      .first(),
+  ).toBeVisible();
 
   await openNode(page, 'approve');
   await prompt.click();
@@ -278,7 +288,7 @@ test('the editor blocks publishing on template syntax errors and unparsed JSON, 
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(
-    page.getByText(
+    publishFailed(page).getByText(
       'Some fields hold input that is not a valid value yet; complete or discard it first.',
     ),
   ).toBeVisible();
@@ -295,7 +305,7 @@ test('the editor blocks publishing on template syntax errors and unparsed JSON, 
   await closeNode(page);
   await expect(page.getByText('Ready to publish')).toBeVisible();
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText(/Published version 2\.|Nothing to publish/)).toBeVisible();
+  await expect(shownNotice(page, /Published version 2\.|Nothing to publish/)).toBeVisible();
 });
 
 /**
@@ -372,7 +382,7 @@ test('keyboard: add a node, walk the node editors, remove a connection and publi
   await expect(page.getByText('Ready to publish')).toBeVisible();
   await tabTo(page, page.getByRole('button', { name: 'Publish' }), { back: true });
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(shownNotice(page, 'Published version 1.')).toBeVisible();
 });
 
 test('an edit made right before leaving the editor is kept', async ({ page, request }) => {

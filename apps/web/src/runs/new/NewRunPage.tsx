@@ -3,43 +3,85 @@ import { useLoops } from '../../api/queries.js';
 import { Page, PageHeader } from '../../components/layout/index.js';
 import { QueryState } from '../../components/status.js';
 import {
-  Alert,
   buttonStyles,
   Card,
   FieldGroup,
   HelpText,
   Label,
+  Notice,
   Select,
 } from '../../components/ui/index.js';
+import { cn } from '../../lib/utils.js';
 import { RunLauncher } from './RunLauncher.js';
 
-/** Why the loop in the address cannot be started, if it cannot. */
-function LoopProblem({
-  loopId,
-  loop,
-}: {
-  loopId: string;
-  loop: NonNullable<ReturnType<typeof useLoops>['data']>[number] | undefined;
-}) {
-  if (loop?.system)
+type LoopItem = NonNullable<ReturnType<typeof useLoops>['data']>[number];
+
+/**
+ * Why the loop in the address cannot be started, if it cannot: it is a system chat loop, no loop
+ * has its id, or it has no published version.
+ */
+type Blocked =
+  | { reason: 'system'; loop: LoopItem }
+  | { reason: 'missing' }
+  | { reason: 'unpublished'; loop: LoopItem };
+
+function blockedBy(loop: LoopItem | undefined): Blocked {
+  if (!loop) return { reason: 'missing' };
+  if (loop.system) return { reason: 'system', loop };
+  return { reason: 'unpublished', loop };
+}
+
+/** The ids of the Loop field's help, and of what to do instead while the loop cannot start. */
+const LOOP_HELP_ID = 'new-run-loop-help';
+const BLOCKED_HELP_ID = 'new-run-loop-blocked';
+
+/**
+ * Says why the loop in the address cannot be started. It is a warning (#626): it stays until its ×
+ * closes it, and closing removes only the warning. The address, the Loop field and the help under
+ * it stay as they were, and the loop still cannot be started. The caller keys it by the condition
+ * (the reason and the loop id), so the loops read again, in new objects, keep a closed warning
+ * closed while the condition lasts, and another loop or another reason is a new warning.
+ */
+function LoopNotice({ loopId, blocked }: { loopId: string; blocked: Blocked }) {
+  if (blocked.reason === 'system')
     return (
-      <Alert tone="warn">
-        {loop.name} is a system chat loop. <Link to="/chat">Send a message in Chat</Link> instead.
-      </Alert>
+      <Notice kind="warning" title={`“${blocked.loop.name}” is a system chat loop`}>
+        It cannot be started from here.
+      </Notice>
     );
-  if (!loop) {
+  if (blocked.reason === 'missing')
     return (
-      <Alert tone="warn" title="Loop not found">
+      <Notice kind="warning" title="Loop not found">
         No loop has the id <code>{loopId}</code>. Choose a published loop above.
-      </Alert>
+      </Notice>
     );
-  }
   return (
-    <Alert tone="warn" title={`“${loop.name}” has no published version`}>
-      Runs start from a published version.{' '}
-      <Link to={`/loops/${loop.id}/edit`}>Open it in the editor</Link> and publish it, then start it
-      here.
-    </Alert>
+    <Notice kind="warning" title={`“${blocked.loop.name}” has no published version`}>
+      Runs start from a published version.
+    </Notice>
+  );
+}
+
+/**
+ * The way on while the loop in the address cannot be started, under the Loop field: Chat for a
+ * system loop, the editor for an unpublished one. It is help, not a notice: it has no ×, is not
+ * announced and does not repeat the warning, so once the warning is closed the Loop field is
+ * still explained and the way on is still reachable, with nothing said again.
+ */
+function LoopHelp({ blocked }: { blocked: Blocked }) {
+  if (blocked.reason === 'system')
+    return (
+      <HelpText id={BLOCKED_HELP_ID} className="[&_a]:text-link">
+        System chat loops start from Chat: <Link to="/chat">Send a message in Chat</Link>.
+      </HelpText>
+    );
+  if (blocked.reason === 'missing')
+    return <HelpText id={BLOCKED_HELP_ID}>The address names a loop that does not exist.</HelpText>;
+  return (
+    <HelpText id={BLOCKED_HELP_ID} className="[&_a]:text-link">
+      To start “{blocked.loop.name}” here, publish it first:{' '}
+      <Link to={`/loops/${blocked.loop.id}/edit`}>Open it in the editor</Link>.
+    </HelpText>
   );
 }
 
@@ -73,6 +115,13 @@ export function NewRunPage() {
             const loop = items.find((l) => l.id === loopId);
             // The loop's current published version, when it has one: then it can be started.
             const current = loop?.system ? undefined : loop?.currentVersionId;
+            const blocked = loopId && !current ? blockedBy(loop) : undefined;
+            const help =
+              published.length === 0
+                ? 'No loop is published yet. Publish one in the editor, then start it here.'
+                : !loopId
+                  ? 'Choose a published loop, then its version, trigger, and input.'
+                  : undefined;
             return (
               <div className="grid gap-section">
                 <FieldGroup className="max-w-[440px]">
@@ -80,6 +129,9 @@ export function NewRunPage() {
                   <Select
                     id="new-run-loop"
                     value={current ? loopId : ''}
+                    aria-describedby={
+                      cn(help && LOOP_HELP_ID, blocked && BLOCKED_HELP_ID) || undefined
+                    }
                     onChange={(e) => choose(e.target.value)}
                   >
                     <option value="">(choose)</option>
@@ -89,17 +141,16 @@ export function NewRunPage() {
                       </option>
                     ))}
                   </Select>
-                  {published.length === 0 ? (
-                    <HelpText>
-                      No loop is published yet. Publish one in the editor, then start it here.
-                    </HelpText>
-                  ) : !loopId ? (
-                    <HelpText>
-                      Choose a published loop, then its version, trigger, and input.
-                    </HelpText>
-                  ) : null}
+                  {help ? <HelpText id={LOOP_HELP_ID}>{help}</HelpText> : null}
+                  {blocked ? <LoopHelp blocked={blocked} /> : null}
                 </FieldGroup>
-                {loopId && !current ? <LoopProblem loopId={loopId} loop={loop} /> : null}
+                {blocked ? (
+                  <LoopNotice
+                    key={JSON.stringify([blocked.reason, loopId])}
+                    loopId={loopId}
+                    blocked={blocked}
+                  />
+                ) : null}
                 {current ? (
                   <RunLauncher key={loopId} loopId={loopId} currentVersionId={current} />
                 ) : null}

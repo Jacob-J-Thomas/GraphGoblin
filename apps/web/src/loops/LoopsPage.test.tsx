@@ -4,7 +4,29 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeApi, problem, starterTemplateEntry, TS } from '../__fixtures__/fake-api.js';
-import { renderApp } from '../__fixtures__/render.js';
+import { renderApp, renderWith } from '../__fixtures__/render.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
+import { LoopsPage } from './LoopsPage.js';
+
+/** Exercise the page with the app's real announcer; no consumer-local live region. */
+function renderLoops(api: FakeApi) {
+  return renderWith(
+    <>
+      <LoopsPage />
+      <NoticeAnnouncer />
+    </>,
+    '/loops',
+    api,
+  );
+}
+
+function spoken(politeness: 'polite' | 'assertive'): HTMLElement {
+  const region = document.querySelector<HTMLElement>(
+    `[data-notice-announcer] [data-notice-channel="${politeness}"]`,
+  );
+  if (!region) throw new Error('No notice announcer is mounted.');
+  return region;
+}
 
 describe('LoopsPage', () => {
   it('lists loops with publish state and last run status', async () => {
@@ -206,8 +228,8 @@ describe('LoopsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'New from template' }));
     await user.click(await screen.findByRole('button', { name: 'Use Quick start' }));
     expect(
-      await screen.findByText(/The template draft could not be created\./),
-    ).toBeInTheDocument();
+      await screen.findByRole('group', { name: 'Could not create the Quick start draft' }),
+    ).toHaveTextContent('The template draft could not be created.');
     expect(screen.getByText(/check the loop list/)).toBeInTheDocument();
     expect(api.callsTo('POST', '/templates/quick-start/draft')).toHaveLength(1);
     expect(api.callsTo('POST', '/templates/quick-start/prerequisites')).toHaveLength(0);
@@ -242,7 +264,9 @@ describe('LoopsPage', () => {
     renderApp('/loops', api);
     await user.type(await screen.findByLabelText('New loop name'), 'x');
     await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(await screen.findByText(/bad name/)).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Could not create loop' })).toHaveTextContent(
+      'bad name',
+    );
   });
 
   it('imports an export file and reports bad files and server errors', async () => {
@@ -260,17 +284,23 @@ describe('LoopsPage', () => {
       input,
       new File([JSON.stringify(exported)], 'sink.json', { type: 'application/json' }),
     );
-    expect(await screen.findByText('Imported "kitchen-sink".')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('group', { name: 'Imported "kitchen-sink".' }),
+    ).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'kitchen-sink' })).toBeInTheDocument();
 
     await user.upload(input, new File(['not json'], 'bad.json', { type: 'application/json' }));
-    expect(await screen.findByText('bad.json is not a JSON document.')).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Could not import loop' })).toHaveTextContent(
+      'bad.json is not a JSON document.',
+    );
     // The refusal describes the picker, after the chosen file's name, and marks it invalid.
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('bad.json bad.json is not a JSON document.');
 
     await user.upload(input, new File(['{"nope":1}'], 'other.json', { type: 'application/json' }));
-    expect(await screen.findByText(/neither a loop export/)).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Could not import loop' })).toHaveTextContent(
+      'neither a loop export',
+    );
 
     api.override(
       'POST /loops/import',
@@ -298,7 +328,7 @@ describe('LoopsPage', () => {
       input,
       new File([JSON.stringify(document)], 'old-loop.json', { type: 'application/json' }),
     );
-    const alert = await screen.findByRole('alert');
+    const alert = await screen.findByRole('group', { name: 'Could not import loop' });
     expect(alert).toHaveTextContent(
       'This loop export is format 3; this build reads only format 4 and does not convert other formats. Re-create the loop in this build, or export it again from a build that writes format 4.',
     );
@@ -328,7 +358,9 @@ describe('LoopsPage', () => {
 
     api.override('GET /loops/:id/export', () => problem(404, 'VERSION_NOT_FOUND', 'no version'));
     await user.click(screen.getByRole('button', { name: 'Export drafty' }));
-    expect(await screen.findByText(/no version/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('group', { name: 'Could not export “drafty”.' }),
+    ).toHaveTextContent('no version');
   });
 
   it('deletes a loop after confirmation and shows refusals', async () => {
@@ -364,14 +396,19 @@ describe('LoopsPage', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Delete busy' }));
     await user.click(screen.getByRole('button', { name: 'Confirm delete busy' }));
-    expect(await screen.findByText(/the loop has active runs/)).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('LOOP_IN_USE');
-    expect(screen.getByRole('alert')).toHaveTextContent('cancel them first');
+    const refusal = await screen.findByRole('group', { name: 'Could not delete “busy”.' });
+    expect(refusal).toHaveTextContent('the loop has active runs');
+    expect(refusal).toHaveTextContent('LOOP_IN_USE');
+    expect(refusal).toHaveTextContent('cancel them first');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm delete busy' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('the loop has active runs');
+    expect(
+      await screen.findByRole('group', { name: 'Could not delete “busy”.' }),
+    ).toHaveTextContent('the loop has active runs');
     await user.click(screen.getByRole('button', { name: 'Keep' }));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', { name: 'Could not delete “busy”.' }),
+    ).not.toBeInTheDocument();
   });
 
   it('returns focus to Loops when deleting the last ordinary loop removes its whole group', async () => {
@@ -435,7 +472,9 @@ describe('LoopsPage', () => {
     fireEvent.click(button);
     expect(api.callsTo('GET', /\/export$/)).toHaveLength(1);
     await act(() => Promise.resolve(finish(problem(404, 'VERSION_NOT_FOUND', 'no version'))));
-    expect(await screen.findByRole('alert')).toHaveTextContent('no version');
+    expect(
+      await screen.findByRole('group', { name: 'Could not export “slow”.' }),
+    ).toHaveTextContent('no version');
     expect(button).toHaveAttribute('aria-disabled', 'false');
     expect(button).toHaveFocus();
   });
@@ -444,7 +483,342 @@ describe('LoopsPage', () => {
     const api = new FakeApi();
     api.offline = true;
     renderApp('/loops', api);
-    expect(await screen.findByText('Offline')).toBeInTheDocument();
-    expect(screen.getByText(/Loops needs the GraphGoblin API/)).toBeInTheDocument();
+    const offline = await screen.findByRole('group', { name: 'Offline' });
+    expect(offline).toHaveTextContent('Loops needs the GraphGoblin API');
+  });
+});
+
+describe('LoopsPage notice lifetimes (#626)', () => {
+  it('closes a create failure silently without changing its name, invalidity or stored loops', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const existing = api.addLoop({ ...minimalLoop(), name: 'Existing' });
+    api.override('POST /loops', () => problem(400, 'LOOP_NAME_INVALID', 'bad name'));
+    const { queryClient } = renderLoops(api);
+    const input = screen.getByRole('textbox', { name: 'New loop name' });
+    await user.type(input, 'Keep my name');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    const title = 'Could not create loop';
+    const failed = await screen.findByRole('group', { name: title });
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent('bad name'));
+    const said = spoken('assertive').firstElementChild;
+    const stored = structuredClone([...api.loops]);
+    const calls = api.calls.length;
+    expect(failed).not.toHaveAttribute('aria-live');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(within(failed).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(input).toHaveValue('Keep my name');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('bad name (LOOP_NAME_INVALID)');
+    expect(document.getElementById('new-loop-error')).toBeVisible();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(spoken('polite')).toBeEmptyDOMElement();
+    expect(screen.queryByText(/dismissed/i)).not.toBeInTheDocument();
+    expect(api.calls).toHaveLength(calls);
+    expect([...api.loops]).toEqual(stored);
+    expect(api.loops.get(existing.id)?.loop.name).toBe('Existing');
+
+    // A normal list refresh does not turn the old failure into another occurrence.
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByRole('group', { name: title })).toHaveTextContent('bad name');
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent('bad name'));
+    expect(spoken('assertive').firstElementChild).not.toBe(said);
+    expect(api.callsTo('POST', '/loops')).toHaveLength(2);
+    expect([...api.loops]).toEqual(stored);
+  });
+
+  it('keeps a refused file invalid and described after close, and reports a new choice in the same words', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const { queryClient } = renderLoops(api);
+    const input = screen.getByLabelText('Import an exported loop (JSON)');
+    const file = new File(['not JSON'], 'private-name.json', { type: 'application/json' });
+    await user.upload(input, file);
+    const title = 'Could not import loop';
+    const reason = 'private-name.json is not a JSON document.';
+    const failed = await screen.findByRole('group', { name: title });
+    expect(failed).toHaveTextContent(reason);
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent(`${title}. ${reason}`));
+    const said = spoken('assertive').firstElementChild;
+    const calls = api.calls.length;
+
+    await user.click(within(failed).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(`private-name.json ${reason}`);
+    expect(document.getElementById('import-loop-result')).toBeVisible();
+    expect(screen.getByText('private-name.json')).toBeVisible();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(api.calls).toHaveLength(calls);
+    expect(api.callsTo('POST', '/loops/import')).toHaveLength(0);
+    expect(api.loops.size).toBe(0);
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+
+    // The picker resets its native value, so choosing the same file is a real new attempt.
+    await user.upload(input, file);
+    expect(await screen.findByRole('group', { name: title })).toBeVisible();
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent(`${title}. ${reason}`));
+    expect(spoken('assertive').firstElementChild).not.toBe(said);
+    expect(api.callsTo('POST', '/loops/import')).toHaveLength(0);
+    // Occurrences are opaque: file contents and names are never put in identity attributes.
+    for (const element of document.querySelectorAll('[data-notice], [data-notice-anchor]')) {
+      for (const attribute of element.attributes) {
+        if (attribute.name.startsWith('data-'))
+          expect(attribute.value).not.toContain('private-name');
+      }
+    }
+  });
+
+  it('expires a clean import report after six active seconds, pausing hover and focus without undoing the import', async () => {
+    vi.useFakeTimers();
+    const api = new FakeApi();
+    const view = renderLoops(api);
+    const advance = async (milliseconds: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(milliseconds);
+      });
+    };
+    try {
+      const input = screen.getByLabelText('Import an exported loop (JSON)');
+      const exported = {
+        format: 'graphgoblin-loop',
+        formatVersion: CURRENT_DEFINITION_FORMAT,
+        exportedAt: TS,
+        loop: { ...minimalLoop(), name: 'Timed import' },
+      };
+      const file = new File([JSON.stringify(exported)], 'timed.json', { type: 'application/json' });
+      Object.defineProperty(file, 'text', {
+        value: () => Promise.resolve(JSON.stringify(exported)),
+      });
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [file] } });
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      const title = 'Imported "Timed import".';
+      const report = screen.getByRole('group', { name: title });
+      expect(report).toHaveAttribute('data-notice', 'report');
+      expect(spoken('polite')).toHaveTextContent(title);
+      const said = spoken('polite').firstElementChild;
+      const stored = structuredClone([...api.loops]);
+      expect(api.callsTo('POST', '/loops/import')).toHaveLength(1);
+
+      await advance(2_000);
+      fireEvent.mouseEnter(report);
+      await advance(12_000);
+      expect(report).toBeVisible();
+      const close = within(report).getByRole('button', { name: 'Dismiss notice' });
+      act(() => close.focus());
+      fireEvent.mouseLeave(report);
+      await advance(12_000);
+      expect(report).toBeVisible();
+      expect(close).toHaveFocus();
+
+      act(() => input.focus());
+      await advance(3_900);
+      expect(report).toBeVisible();
+      await advance(200);
+      expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+      expect(input).toHaveFocus();
+      expect(spoken('polite')).toBeEmptyDOMElement();
+      expect(screen.queryByText(/dismissed/i)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Open imported loop “Timed import”' }),
+      ).toHaveAttribute('href', `/loops/${[...api.loops.keys()][0]}/edit`);
+      expect(input).not.toHaveAttribute('aria-invalid');
+      expect([...api.loops]).toEqual(stored);
+      expect(api.callsTo('POST', '/loops/import')).toHaveLength(1);
+      await advance(10_000);
+      expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+      expect([...api.loops]).toEqual(stored);
+
+      // Another client removes that loop. Choosing the same export now creates a genuinely new
+      // result with the same words; dismissal/expiry of the old result must not suppress it.
+      api.loops.delete(stored[0]![0]);
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [file] } });
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      const again = screen.getByRole('group', { name: title });
+      expect(again).toBeVisible();
+      expect(spoken('polite')).toHaveTextContent(title);
+      expect(spoken('polite').firstElementChild).not.toBe(said);
+      expect(api.callsTo('POST', '/loops/import')).toHaveLength(2);
+      for (const call of api.callsTo('POST', '/loops/import')) expect(call.body).toEqual(exported);
+      const createdAgain = structuredClone([...api.loops]);
+      fireEvent.click(within(again).getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+      expect(spoken('polite')).toBeEmptyDOMElement();
+      expect([...api.loops]).toEqual(createdAgain);
+      expect(api.callsTo('POST', '/loops/import')).toHaveLength(2);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['warning', 'error'] as const)(
+    'keeps imported %s issues until close while preserving the created outcome',
+    async (severity) => {
+      vi.useFakeTimers();
+      const api = new FakeApi();
+      api.override('POST /loops/import', async (call) => {
+        const response = await api.builtIn(call);
+        const result = (await response.json()) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            ...result,
+            issues: [{ code: 'REVIEW_GRAPH', severity, message: 'Review this graph.' }],
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } },
+        );
+      });
+      const view = renderLoops(api);
+      try {
+        const document = {
+          format: 'graphgoblin-loop',
+          formatVersion: CURRENT_DEFINITION_FORMAT,
+          exportedAt: TS,
+          loop: { ...minimalLoop(), name: 'Imported with issues' },
+        };
+        const file = new File(['{}'], 'issues.json', { type: 'application/json' });
+        Object.defineProperty(file, 'text', {
+          value: () => Promise.resolve(JSON.stringify(document)),
+        });
+        const input = screen.getByLabelText('Import an exported loop (JSON)');
+        await act(async () => {
+          fireEvent.change(input, { target: { files: [file] } });
+          await vi.advanceTimersByTimeAsync(1);
+        });
+        const title = 'Imported "Imported with issues".';
+        const notice = screen.getByRole('group', { name: title });
+        expect(notice).toHaveAttribute('data-notice', severity);
+        expect(notice).toHaveTextContent('REVIEW_GRAPH: Review this graph.');
+        expect(input).not.toHaveAttribute('aria-invalid');
+        const stored = structuredClone([...api.loops]);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(60_000);
+        });
+        expect(notice).toBeVisible();
+        fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+        expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+        expect(
+          screen.getByRole('link', { name: 'Open imported loop “Imported with issues”' }),
+        ).toBeVisible();
+        expect([...api.loops]).toEqual(stored);
+        expect(api.callsTo('POST', '/loops/import')).toHaveLength(1);
+        expect(spoken('assertive')).toBeEmptyDOMElement();
+        expect(spoken('polite')).toBeEmptyDOMElement();
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('retains export dismissal and speech identity across list failures and shows a repeated explicit failure', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.addLoop({ ...minimalLoop(), name: 'Export fixture' }, { published: true });
+    api.override('GET /loops/:id/export', () => problem(404, 'VERSION_NOT_FOUND', 'no version'));
+    const { queryClient } = renderLoops(api);
+    const title = 'Could not export “Export fixture”.';
+    await user.click(await screen.findByRole('button', { name: 'Export Export fixture' }));
+    await screen.findByRole('group', { name: title });
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent('no version'));
+    const said = spoken('assertive').firstElementChild;
+    const stored = structuredClone([...api.loops]);
+
+    // QueryState removes the table while its list is unavailable; the event belongs to the page.
+    api.override('GET /loops', () => problem(503, 'UNAVAILABLE', 'list unavailable'));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    await screen.findByRole('group', { name: 'Could not load loops' });
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    api.override('GET /loops', (call) => api.builtIn(call));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    const restored = await screen.findByRole('group', { name: title });
+    await waitFor(() => expect(spoken('assertive').firstElementChild).toBe(said));
+    const calls = api.calls.length;
+
+    await user.click(within(restored).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(api.calls).toHaveLength(calls);
+    expect([...api.loops]).toEqual(stored);
+    expect(api.callsTo('GET', /\/export$/)).toHaveLength(1);
+    await user.type(screen.getByRole('textbox', { name: 'New loop name' }), 'unrelated text');
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: 'Export Export fixture' }));
+    expect(await screen.findByRole('group', { name: title })).toHaveTextContent('no version');
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent('no version'));
+    expect(spoken('assertive').firstElementChild).not.toBe(said);
+    expect(api.callsTo('GET', /\/export$/)).toHaveLength(2);
+    expect(api.callsTo('GET', /\/export$/).every((call) => !call.search.has('draft'))).toBe(true);
+    expect([...api.loops]).toEqual(stored);
+  });
+
+  it('keeps the export guard across a temporary table absence and allows a different row to export', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.addLoop({ ...minimalLoop(), name: 'Pending export' });
+    api.addLoop({ ...minimalLoop(), name: 'Other export' });
+    let finish!: (response: Response) => void;
+    let first = true;
+    api.override('GET /loops/:id/export', () => {
+      if (!first) return problem(404, 'VERSION_NOT_FOUND', 'other failure');
+      first = false;
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const { queryClient } = renderLoops(api);
+    await user.click(await screen.findByRole('button', { name: 'Export Pending export' }));
+    await waitFor(() => expect(api.callsTo('GET', /\/export$/)).toHaveLength(1));
+    api.override('GET /loops', () => problem(503, 'UNAVAILABLE', 'list unavailable'));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    await screen.findByRole('group', { name: 'Could not load loops' });
+    api.override('GET /loops', (call) => api.builtIn(call));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['loops'], exact: true });
+    });
+    const pending = await screen.findByRole('button', { name: 'Export Pending export' });
+    expect(pending).not.toBeDisabled();
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(pending);
+    expect(api.callsTo('GET', /\/export$/)).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Export Other export' }));
+    expect(
+      await screen.findByRole('group', { name: 'Could not export “Other export”.' }),
+    ).toHaveTextContent('other failure');
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(api.callsTo('GET', /\/export$/)).toHaveLength(2);
+
+    await act(() => Promise.resolve(finish(problem(404, 'VERSION_NOT_FOUND', 'first failure'))));
+    expect(
+      await screen.findByRole('group', { name: 'Could not export “Pending export”.' }),
+    ).toHaveTextContent('first failure');
+    expect(pending).toHaveAttribute('aria-disabled', 'false');
+    expect(api.callsTo('GET', /\/export$/)).toHaveLength(2);
   });
 });

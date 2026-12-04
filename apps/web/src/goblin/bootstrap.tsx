@@ -1,5 +1,6 @@
 import { StrictMode, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { applyFont, readStoredFont, useFontAcrossTabs } from '../lib/font.js';
 import { applyTheme, readStoredTheme, useThemeAcrossTabs } from '../lib/theme.js';
 import { setChatUpdateGuardExpected } from '../pwa/chat-update-lock.js';
@@ -34,6 +35,7 @@ export function bootstrapGoblin(
       <Lifecycle registerServiceWorker={registerServiceWorker} />
       <GoblinApp initialCode={initialCode} />
       <UpdateToast />
+      <NoticeAnnouncer />
     </StrictMode>,
   );
   return root;

@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
-import { AppShell, MainNav, Page, PageHeader } from './index.js';
+import { describe, expect, it, vi } from 'vitest';
+import { AppShell, ConnectionNoticeProvider, MainNav, Page, PageHeader } from './index.js';
 
 const NAV = [
   { to: '/loops', label: 'Loops' },
@@ -100,25 +100,28 @@ describe('MainNav Escape', () => {
 
 describe('AppShell', () => {
   it('frames the screen with the logo, navigation, and offline banner', () => {
-    const { rerender } = render(
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    render(
       <MemoryRouter>
-        <AppShell nav={NAV}>
-          <p>screen</p>
-        </AppShell>
+        <ConnectionNoticeProvider>
+          <AppShell nav={NAV}>
+            <p>screen</p>
+          </AppShell>
+        </ConnectionNoticeProvider>
       </MemoryRouter>,
     );
     expect(screen.getByText('screen')).toBeInTheDocument();
     expect(screen.getByRole('banner')).toHaveTextContent('GraphGoblin');
     expect(screen.getByRole('banner')).toHaveClass('hairline-accent', 'relative');
     expect(screen.queryByText('You are offline')).not.toBeInTheDocument();
-    rerender(
-      <MemoryRouter>
-        <AppShell nav={NAV} offline>
-          <p>screen</p>
-        </AppShell>
-      </MemoryRouter>,
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.getByRole('group', { name: 'You are offline' })).toHaveTextContent(
+      'You are offline',
     );
-    expect(screen.getByRole('status')).toHaveTextContent('You are offline');
+    online.mockRestore();
   });
 });
 

@@ -19,6 +19,9 @@ import {
 import { primitiveLabel } from '../classifier-form.js';
 import {
   EnableSwitch,
+  mutationErrorMessage,
+  SettingsFeedbackNotice,
+  type SettingsFeedback,
   restoreVanishedToggleFocus,
   SecretsLink,
   type MutationMessages,
@@ -111,7 +114,7 @@ export function ClassifierModelsSection() {
   const query = useClassifierModels();
   const sectionId = useId();
   const [editing, setEditing] = useState<string | undefined>();
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<SettingsFeedback>();
   // The element (by id) to focus once it is on the page: a saved row's Edit button may only
   // appear after the refreshed list renders, so every render after closing a form looks for it.
   const focusTargetRef = useRef<string | undefined>(undefined);
@@ -181,13 +184,7 @@ export function ClassifierModelsSection() {
           classifier you host, such as Kev at http://127.0.0.1:8008, with Add classifier. See the
           Settings guide, Configure classifier models.
         </HelpText>
-        <div
-          role="status"
-          aria-atomic="true"
-          className={notice ? 'text-sm text-status-bad-fg' : 'sr-only'}
-        >
-          {notice}
-        </div>
+        <SettingsFeedbackNotice feedback={notice} />
       </div>
       {editing === ADDING ? (
         <div className="border-b border-default p-5">
@@ -250,7 +247,7 @@ export function ClassifierModelsSection() {
                           }
                           onToggle={async (enabled) => {
                             // A new toggle replaces the previous vanished-classifier notice.
-                            setNotice('');
+                            setNotice(undefined);
                             const updated = await classifierModels.setEnabled(
                               client,
                               entry.id,
@@ -264,11 +261,16 @@ export function ClassifierModelsSection() {
                             await refresh();
                           }}
                           onError={async (error, failure) => {
-                            if (!(error instanceof GraphGoblinApiError) || error.status !== 404)
-                              return;
-                            setNotice(
-                              `${entry.displayName}: ${CLASSIFIER_TOGGLE_MESSAGES['CLASSIFIER_MODEL_NOT_FOUND']}`,
-                            );
+                            const vanished =
+                              error instanceof GraphGoblinApiError && error.status === 404;
+                            setNotice({
+                              occurrence: failure.occurrence,
+                              kind: 'error',
+                              message: vanished
+                                ? `${entry.displayName}: ${CLASSIFIER_TOGGLE_MESSAGES['CLASSIFIER_MODEL_NOT_FOUND']}`
+                                : mutationErrorMessage(error, CLASSIFIER_TOGGLE_MESSAGES),
+                            });
+                            if (!vanished) return;
                             const refreshed = refresh();
                             restoreVanishedToggleFocus(failure, heading(), refreshed);
                             await refreshed;

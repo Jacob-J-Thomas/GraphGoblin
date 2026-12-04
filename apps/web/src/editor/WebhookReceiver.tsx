@@ -3,14 +3,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useApi } from '../api/context.js';
 import { keys } from '../api/queries.js';
-import { Button, HelpText } from '../components/ui/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  HelpText,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 
 /** The published receiver is authoritative even when the draft has newer edits. */
 export function WebhookReceiver({ loopId, nodeId }: { loopId: string; nodeId: string }) {
   const client = useApi();
   const headingId = useId();
   const [revealed, setRevealed] = useState<string>();
-  const [status, setStatus] = useState('');
+  const [copyResult, setCopyResult] = useState<{
+    occurrence: NoticeOccurrence;
+    ok: boolean;
+  }>();
   const query = useQuery({
     queryKey: keys.triggers(loopId),
     queryFn: async ({ signal }) =>
@@ -28,11 +37,12 @@ export function WebhookReceiver({ loopId, nodeId }: { loopId: string; nodeId: st
   // Joined like other API URLs, so a base URL with a path prefix keeps it.
   const url = endpoint ? `${client.config.baseUrl.replace(/\/$/, '')}${endpoint.path}` : undefined;
   const copy = async (value: string) => {
+    const occurrence = createNoticeOccurrence();
     try {
       await navigator.clipboard.writeText(value);
-      setStatus('Receiver URL copied.');
+      setCopyResult({ occurrence, ok: true });
     } catch {
-      setStatus('Copy failed. Check clipboard access and try again.');
+      setCopyResult({ occurrence, ok: false });
     }
   };
 
@@ -82,9 +92,26 @@ export function WebhookReceiver({ loopId, nodeId }: { loopId: string; nodeId: st
           webhook trigger.
         </HelpText>
       )}
-      <p role="status" aria-live="polite" className="text-sm">
-        {status}
-      </p>
+      {copyResult ? (
+        copyResult.ok ? (
+          <Notice
+            occurrence={copyResult.occurrence}
+            kind="report"
+            tone="good"
+            aria-label="Receiver URL copy result"
+          >
+            Receiver URL copied.
+          </Notice>
+        ) : (
+          <Notice
+            occurrence={copyResult.occurrence}
+            kind="error"
+            aria-label="Receiver URL copy result"
+          >
+            Copy failed. Check clipboard access and try again.
+          </Notice>
+        )
+      ) : null}
     </section>
   );
 }

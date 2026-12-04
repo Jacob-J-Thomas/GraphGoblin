@@ -1,8 +1,9 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   claimConnectionBanner,
+  ConnectionNoticeProvider,
   isConnectionBannerClaimed,
   useConnectionBannerClaim,
   useConnectionBannerClaimed,
@@ -110,5 +111,27 @@ describe('connection banner claims', () => {
     // The shell never rendered an unclaimed moment, so it cannot show its own banner for a frame.
     expect(seen).not.toContain(false);
     view.unmount();
+  });
+
+  it('releases the app owner’s browser listeners on unmount, including strict-mode replay', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const view = render(
+      <StrictMode>
+        <ConnectionNoticeProvider>
+          <p>app</p>
+        </ConnectionNoticeProvider>
+      </StrictMode>,
+    );
+    view.unmount();
+    for (const type of ['online', 'offline']) {
+      const registrations = added.mock.calls.filter(([event]) => event === type);
+      const disposals = removed.mock.calls.filter(([event]) => event === type);
+      expect(registrations.length).toBeGreaterThan(0);
+      expect(disposals).toHaveLength(registrations.length);
+      registrations.forEach(([, listener], index) => expect(disposals[index]![1]).toBe(listener));
+    }
+    added.mockRestore();
+    removed.mockRestore();
   });
 });

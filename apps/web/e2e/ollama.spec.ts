@@ -127,7 +127,8 @@ test('Ollama connection discovers models and explicit refresh preserves enabled 
     await address.fill(`${metadata.origin}/`);
     await section.getByRole('checkbox', { name: 'Use Ollama on this gateway' }).check();
     await section.getByRole('button', { name: 'Save connection' }).click();
-    const outcome = section.locator(':scope > [role="status"]');
+    // The section's own outcome notice, apart from the connection form's failure feedback.
+    const outcome = section.locator(':scope > [data-notice]');
     await expect(outcome).toHaveText('Ollama connection saved. Models refreshed.');
     await expect(address).toHaveValue(metadata.origin);
     const table = section.getByRole('table', { name: 'Ollama models' });
@@ -325,8 +326,11 @@ test('Ollama authoring makes provider limits explicit and corrects them in one u
   await settings.click();
   await dialog.getByRole('button', { name: 'Use Ollama limits' }).click();
   await expect(dialog.getByRole('button', { name: 'Use Ollama limits' })).toHaveCount(0);
+  // Shown once in a visible notice; the shared announcer repeats its words outside it.
   await expect(
-    dialog.getByText('Changed 6 settings for Ollama. Undo restores them.', { exact: true }),
+    dialog
+      .locator('[data-notice]')
+      .getByText('Changed 6 settings for Ollama. Undo restores them.', { exact: true }),
   ).toHaveCount(1);
   const undoShortcut = await page
     .getByRole('button', { name: /^Undo/ })

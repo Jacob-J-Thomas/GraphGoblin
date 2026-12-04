@@ -5,7 +5,7 @@ import {
   VOICE_NORMALIZER_COMMAND,
 } from '@graphgoblin/contracts';
 import { createSystemChatDefinition, enableChatAudio, stableHash } from '@graphgoblin/domain';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWith } from '../__fixtures__/render.js';
 import { voiceSetup } from '../settings/voice-client.js';
@@ -40,6 +40,8 @@ const preview = VoicePreviewSchema.parse({
 });
 const result = { loopId, draftHash: preview.previewHash, editorUrl: `/app/loops/${loopId}/edit` };
 const store = () => useEditorStore.getState();
+/** The review notice, named by its title. */
+const review = () => screen.getByRole('group', { name: 'Review the voice draft' });
 function show(
   value: unknown = preview,
   options: {
@@ -71,6 +73,11 @@ describe('reviewed voice draft handoff', () => {
   it('shows a concrete read-only preview and stages only after Apply, retaining Undo and never publishing', async () => {
     const stage = vi.spyOn(voiceSetup, 'stage').mockResolvedValue(result);
     const view = show();
+    // The review is a warning that stays until its × closes it; it holds no live region.
+    expect(review()).toHaveAttribute('data-notice', 'warning');
+    expect(within(review()).getByRole('button', { name: 'Dismiss notice' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Dismiss preview' })).not.toBeInTheDocument();
+    expect(within(review()).queryByRole('status')).toBeNull();
     expect(screen.getByText('Review this exact draft change.')).toBeVisible();
     expect(screen.getByText('Proposed voice step').closest('details')).toHaveTextContent(
       VOICE_NORMALIZER_COMMAND,
@@ -79,6 +86,12 @@ describe('reviewed voice draft handoff', () => {
     expect(store().definition).toBe(source);
     fireEvent.click(screen.getByRole('button', { name: 'Apply reviewed voice draft' }));
     expect(await screen.findByText('Voice draft applied')).toBeVisible();
+    // The applied draft is a report, which clears itself; the review has gone.
+    expect(screen.getByRole('group', { name: 'Voice draft applied' })).toHaveAttribute(
+      'data-notice',
+      'report',
+    );
+    expect(screen.queryByText('Review the voice draft')).not.toBeInTheDocument();
     expect(stage).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
       loopId,
       expectedDraftHash: preview.baseHash,
@@ -110,7 +123,11 @@ describe('reviewed voice draft handoff', () => {
     const stage = vi.spyOn(voiceSetup, 'stage');
     show(value, { restored });
     expect(screen.getByText(reason)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Apply reviewed voice draft' })).toBeDisabled();
+    const apply = screen.getByRole('button', { name: 'Apply reviewed voice draft' });
+    expect(apply).toBeDisabled();
+    // The reason it cannot act describes it; the notice holds no live region of its own.
+    expect(apply).toHaveAccessibleDescription(reason);
+    expect(within(review()).queryByRole('status')).toBeNull();
     expect(stage).not.toHaveBeenCalled();
     expect(store().definition).toBe(source);
   });
@@ -138,6 +155,13 @@ describe('reviewed voice draft handoff', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Apply reviewed voice draft' }));
     expect(await screen.findByText(/Voice settings or this loop changed/)).toBeVisible();
+    // A failed Apply is an error of its own; closing it only hides it, and the review stays.
+    const failure = screen.getByText(/loop changed/).closest<HTMLElement>('[data-notice]');
+    expect(failure).toHaveAttribute('data-notice', 'error');
+    fireEvent.click(within(failure!).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByText(/Voice settings or this loop changed/)).not.toBeInTheDocument();
+    expect(review()).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Apply reviewed voice draft' })).toBeEnabled();
     expect(stage).toHaveBeenCalledOnce();
     expect(store().definition).toBe(source);
     expect(store().past).toEqual([]);
@@ -167,6 +191,9 @@ describe('reviewed voice draft handoff', () => {
   it('refuses malformed route state and a mismatched stage acknowledgement', async () => {
     const first = show({ definition: 'bad input' });
     expect(screen.getByText('Voice preview could not be opened')).toBeVisible();
+    const unreadable = screen.getByRole('group', { name: 'Voice preview could not be opened' });
+    expect(unreadable).toHaveAttribute('data-notice', 'warning');
+    expect(within(unreadable).getByRole('button', { name: 'Dismiss notice' })).toBeVisible();
     expect(
       screen.queryByRole('button', { name: 'Apply reviewed voice draft' }),
     ).not.toBeInTheDocument();
@@ -223,9 +250,34 @@ describe('reviewed voice draft handoff', () => {
     const stage = vi.spyOn(voiceSetup, 'stage');
     show(preview, { ready: false });
     expect(screen.getByText(/finish loading/)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss preview' }));
+    fireEvent.click(within(review()).getByRole('button', { name: 'Dismiss notice' }));
     expect(screen.queryByText('Review the voice draft')).not.toBeInTheDocument();
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
     expect(stage).not.toHaveBeenCalled();
+  });
+  it('closes the review mid-Apply without cancelling it, then reports the outcome', async () => {
+    let finish!: (value: typeof result) => void;
+    const stage = vi.spyOn(voiceSetup, 'stage').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply reviewed voice draft' }));
+    await waitFor(() => expect(stage).toHaveBeenCalledOnce());
+    fireEvent.click(within(review()).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByText('Review the voice draft')).not.toBeInTheDocument();
+    // The editor stays frozen while the server operation is under way.
+    expect(view.staging.mock.calls).toEqual([[true]]);
+    await act(async () => {
+      finish(result);
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('Voice draft applied')).toBeVisible();
+    expect(view.staging.mock.calls).toEqual([[true], [false]]);
+    expect(store().definition).toEqual(next);
+    expect(view.api.calls).toEqual([]);
   });
 });
 
@@ -239,4 +291,12 @@ it('opens an existing custom normalizer for review without overwriting local wor
   expect(store().nodeDialogOpen).toBe(true);
   expect(store().definition).toBe(before);
   expect(stage).not.toHaveBeenCalled();
+  const notice = screen.getByRole('group', { name: 'Review this loop’s custom voice step' });
+  expect(notice).toHaveAttribute('data-notice', 'warning');
+  expect(screen.queryByRole('button', { name: 'Dismiss review' })).not.toBeInTheDocument();
+  // Its × only hides it: the step it opened and the local draft stay as they are.
+  fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+  expect(notice).not.toBeInTheDocument();
+  expect(store().nodeDialogOpen).toBe(true);
+  expect(store().definition).toBe(before);
 });

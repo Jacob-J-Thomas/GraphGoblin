@@ -177,11 +177,22 @@ test('announces failed creation, keeps focus and retries only on a new activatio
   const create = page.getByRole('button', { name: 'Use Implementation workflow', exact: true });
   await create.focus();
   await page.keyboard.press('Enter');
-  const error = page
-    .getByRole('alert')
-    .filter({ hasText: 'Could not create the Implementation workflow draft' });
+  const error = page.getByRole('group', {
+    name: 'Could not create the Implementation workflow draft',
+    exact: true,
+  });
   await expect(error).toBeVisible();
-  await expect(error).toContainText('check the loop list');
+  await expect(error).toHaveAttribute('data-notice', 'error');
+  // Its words reach the assertive channel; the advice outlasts the notice and describes Use.
+  const assertive = page.locator('[data-notice-channel="assertive"]');
+  await expect(assertive).toHaveAttribute('aria-live', 'assertive');
+  await expect(assertive).toContainText('Could not create the Implementation workflow draft');
+  await expect(
+    page
+      .getByRole('region', { name: 'Implementation workflow', exact: true })
+      .getByText(/check the loop list/),
+  ).toBeVisible();
+  await expect(create).toHaveAccessibleDescription(/check the loop list/);
   await expect(create).toBeFocused();
   await expect(create).not.toHaveAttribute('aria-busy', 'true');
   expect(submissions).toBe(1);

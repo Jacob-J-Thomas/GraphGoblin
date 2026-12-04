@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatSurface } from '../chat/ChatSurface.js';
 import { ChatApiError, createChatClient } from '../chat/client.js';
 import { GoblinMark, Icon } from '../components/icons/index.js';
-import { Button, ConfirmAction, Dialog } from '../components/ui/index.js';
+import {
+  Button,
+  ConfirmAction,
+  createNoticeOccurrence,
+  Dialog,
+  HelpText,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { useOnline } from '../lib/online.js';
 import {
   DEVICE_CREDENTIAL_KEY,
@@ -12,33 +20,91 @@ import {
   readDeviceRecord,
   type DeviceRecord,
 } from './credentials.js';
-import { PairScreen } from './PairScreen.js';
+import { PairScreen, type GoblinNoticeEvent } from './PairScreen.js';
 import { installationGuidance, useInstall } from './useInstall.js';
 import { capturePairingCode } from './connection.js';
 
 type Connection = 'checking' | 'connected' | 'unreachable';
 
+const storageHelp =
+  'Pairing needs site storage. Enable it for this site or leave private browsing to continue.';
+const installHelp = 'Use your browser’s install option to install Goblin.';
+
+/** Called for a real result, never for a render, a presentation move or a poll. */
+function resultNotice(
+  kind: GoblinNoticeEvent['kind'],
+  text: string,
+  help?: string,
+): GoblinNoticeEvent {
+  return {
+    ...(kind === 'report' ? { kind, tone: 'info' as const } : { kind }),
+    text,
+    occurrence: createNoticeOccurrence(),
+    ...(help ? { help } : {}),
+  };
+}
+
+/** The same result can move; the shared Notice owns its dismissal, clock and announcement. */
+function GoblinResult({
+  event,
+  name = 'Device notice',
+  focusId,
+}: {
+  event: GoblinNoticeEvent;
+  name?: string;
+  focusId: string;
+}) {
+  const contentRef = useRef<HTMLSpanElement>(null);
+  return (
+    <>
+      <Notice
+        {...event}
+        aria-label={name}
+        onClose={() => {
+          const content = contentRef.current;
+          if (!content?.closest('[data-notice]')?.contains(document.activeElement)) return;
+          // A notice inside Gateway stays inside that modal; neither target performs an action.
+          const heading = content.closest('dialog')?.querySelector<HTMLElement>('h2');
+          (heading ?? document.getElementById(focusId))?.focus();
+        }}
+      >
+        <span ref={contentRef}>{event.text}</span>
+      </Notice>
+      {event.help ? <HelpText>{event.help}</HelpText> : null}
+    </>
+  );
+}
+
 export function GoblinApp({ initialCode }: { initialCode: string }) {
   const [initial] = useState(() => {
     try {
-      return { record: readDeviceRecord(), notice: '' };
-    } catch (cause) {
-      return { record: undefined, notice: (cause as Error).message };
+      return { record: readDeviceRecord(), notice: undefined };
+    } catch {
+      return {
+        record: undefined,
+        notice: resultNotice('error', new CredentialStorageError().message, storageHelp),
+      };
     }
   });
   const [record, setRecord] = useState<DeviceRecord | undefined>(initial.record);
   const [linkCode, setLinkCode] = useState(initialCode);
   const [pairLink, setPairLink] = useState(Boolean(initialCode));
-  const [notice, setNotice] = useState(initial.notice);
+  const [notice, setNotice] = useState<GoblinNoticeEvent | undefined>(initial.notice);
   const [lostAccess, setLostAccess] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const [sheetNotice, setSheetNotice] = useState('');
+  const [sheetNotice, setSheetNotice] = useState<GoblinNoticeEvent>();
   const explicitCheckRef = useRef(false);
   const [connection, setConnection] = useState<Connection>('checking');
   const [checked, setChecked] = useState<Date>();
   const [checkCount, setCheckCount] = useState(0);
   const [sessionLabel, setSessionLabel] = useState('');
   const online = useOnline();
+  const [offlineOccurrence, setOfflineOccurrence] = useState<NoticeOccurrence | undefined>(() =>
+    online ? undefined : createNoticeOccurrence(),
+  );
+  // Only actual browser connectivity retires an outage. Screen and dialog state do not.
+  if (online && offlineOccurrence) setOfflineOccurrence(undefined);
+  if (!online && !offlineOccurrence) setOfflineOccurrence(createNoticeOccurrence());
   const install = useInstall();
   const device = record?.kind === 'device' ? record : undefined;
   const client = useMemo(
@@ -58,18 +124,21 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     const load = () => {
       try {
         setRecord(readDeviceRecord());
-      } catch (cause) {
-        setNotice((cause as Error).message);
+      } catch {
+        setRecord(undefined);
+        setNotice(resultNotice('error', new CredentialStorageError().message, storageHelp));
       }
     };
     const changed = (event: StorageEvent) => {
       if (event.key !== null && event.key !== DEVICE_CREDENTIAL_KEY) return;
-      setNotice('');
+      setNotice(undefined);
+      setSheetNotice(undefined);
+      setSessionLabel('');
       // Each tab owns its sessionStorage. Sign-out in a different tab also clears this draft.
       try {
         sessionStorage.removeItem(GOBLIN_CHAT_STORAGE_KEY);
       } catch {
-        setNotice(new CredentialStorageError().message);
+        setNotice(resultNotice('error', new CredentialStorageError().message, storageHelp));
       }
       load();
     };
@@ -90,14 +159,14 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
   }, []);
 
   const loseAccess = useCallback(() => {
-    setNotice('');
-    setSheetNotice('');
+    setNotice(undefined);
+    setSheetNotice(undefined);
     setSessionLabel('');
     setConnection('checking');
     try {
       forgetDevice();
-    } catch (cause) {
-      setNotice((cause as Error).message);
+    } catch {
+      setNotice(resultNotice('error', new CredentialStorageError().message, storageHelp));
     }
     setRecord(undefined);
     setSheet(false);
@@ -122,7 +191,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         setConnection('connected');
         setChecked(new Date());
         if (explicitCheckRef.current) {
-          setSheetNotice('Connected.');
+          setSheetNotice(resultNotice('report', 'Connected.'));
           explicitCheckRef.current = false;
         }
         delay = 30_000;
@@ -134,7 +203,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         }
         setConnection('unreachable');
         if (explicitCheckRef.current) {
-          setSheetNotice('Can’t reach the gateway.');
+          setSheetNotice(resultNotice('warning', 'Can’t reach the gateway.'));
           explicitCheckRef.current = false;
         }
         delay = Math.min(delay * 2, 30_000);
@@ -160,7 +229,9 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     forgetDevice();
     setRecord(undefined);
     setSheet(false);
-    setNotice('Signed out on this device.');
+    setSheetNotice(undefined);
+    setSessionLabel('');
+    setNotice(resultNotice('report', 'Signed out on this device.'));
     return Promise.resolve();
   }
   const signOutConsequences = (
@@ -171,27 +242,35 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     </p>
   );
 
+  const outage: GoblinNoticeEvent | undefined = offlineOccurrence
+    ? { kind: 'warning', text: 'You’re offline.', occurrence: offlineOccurrence }
+    : undefined;
+
   if (lostAccess)
     return (
       <main className="mx-auto grid min-h-[100dvh] max-w-[29rem] content-center justify-items-center gap-4 px-page text-center">
         <GoblinMark className="size-12 opacity-60" />
-        <h1 autoFocus tabIndex={-1} className="text-2xl font-semibold text-heading">
+        <h1
+          id="goblin-access-heading"
+          autoFocus
+          tabIndex={-1}
+          className="text-2xl font-semibold text-heading"
+        >
           This device no longer has access
         </h1>
         <p className="text-sm text-muted">
           Its pairing isn’t accepted anymore, and unsent text here was cleared. To keep chatting,
           pair it again with a new link from the gateway.
         </p>
-        {notice ? (
-          <p role="alert" className="text-sm text-status-bad-fg">
-            {notice}
-          </p>
+        {notice ? <GoblinResult event={notice} focusId="goblin-access-heading" /> : null}
+        {outage ? (
+          <GoblinResult event={outage} name="Device connection" focusId="goblin-access-heading" />
         ) : null}
         <Button
           className="h-11 w-full"
           onClick={() => {
             setLostAccess(false);
-            setNotice('');
+            setNotice(undefined);
           }}
         >
           Pair again
@@ -202,13 +281,22 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
     return (
       <main className="mx-auto grid min-h-[100dvh] max-w-[29rem] content-center justify-items-center gap-4 px-page text-center">
         <GoblinMark className="size-12" />
-        <h1 tabIndex={-1} autoFocus className="text-2xl font-semibold text-heading">
+        <h1
+          id="goblin-existing-heading"
+          tabIndex={-1}
+          autoFocus
+          className="text-2xl font-semibold text-heading"
+        >
           This device is already paired
         </h1>
         <p className="text-sm text-muted">
           It’s paired as {device.label} with {window.location.host}. To use the new link, sign out
           on this device first.
         </p>
+        {notice ? <GoblinResult event={notice} focusId="goblin-existing-heading" /> : null}
+        {outage ? (
+          <GoblinResult event={outage} name="Device connection" focusId="goblin-existing-heading" />
+        ) : null}
         <Button variant="outline" onClick={() => setPairLink(false)}>
           Keep current pairing
         </Button>
@@ -221,7 +309,9 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
           onConfirm={() => {
             forgetDevice();
             setRecord(undefined);
-            setNotice('Signed out on this device.');
+            setSheetNotice(undefined);
+            setSessionLabel('');
+            setNotice(resultNotice('report', 'Signed out on this device.'));
             return Promise.resolve();
           }}
         />
@@ -234,11 +324,12 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         initialCode={pairLink ? linkCode : ''}
         {...(record?.kind === 'pending' ? { pending: record } : {})}
         online={online}
+        offlineOccurrence={offlineOccurrence}
         notice={notice}
         install={install}
         onPaired={(paired) => {
           setRecord(paired);
-          setNotice(`Paired as ${paired.label}.`);
+          setNotice(resultNotice('report', `Paired as ${paired.label}.`));
           setPairLink(false);
         }}
       />
@@ -286,9 +377,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
             size="sm"
             className="text-inverse"
             onClick={() => {
-              void install().catch(() =>
-                setNotice('Use your browser’s install option to install Goblin.'),
-              );
+              void install().catch(() => setNotice(resultNotice('warning', installHelp)));
             }}
           >
             Install
@@ -300,19 +389,28 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
           className="size-11 text-inverse"
           aria-label="Gateway"
           aria-haspopup="dialog"
-          onClick={() => {
-            setSheet(true);
-            setSheetNotice(online ? '' : 'You’re offline.');
-          }}
+          onClick={() => setSheet(true)}
         >
           <Icon name="sliders" />
         </Button>
       </header>
-      {notice ? (
-        <p role="status" className="mx-auto max-w-[47.5rem] px-page pt-3 text-sm text-muted">
-          {notice}
-        </p>
-      ) : null}
+      <div
+        role="group"
+        aria-label="Goblin notices"
+        className="mx-auto grid w-full max-w-[47.5rem] gap-3 px-page pt-3 empty:hidden"
+      >
+        {!sheet ? (
+          <>
+            {notice ? <GoblinResult event={notice} focusId="goblin-heading" /> : null}
+            {sheetNotice ? (
+              <GoblinResult event={sheetNotice} name="Gateway notice" focusId="goblin-heading" />
+            ) : null}
+            {outage ? (
+              <GoblinResult event={outage} name="Device connection" focusId="goblin-heading" />
+            ) : null}
+          </>
+        ) : null}
+      </div>
       <ChatSurface
         client={client}
         storageKey={GOBLIN_CHAT_STORAGE_KEY}
@@ -325,6 +423,17 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
         title="Gateway"
         description="What this device chats with."
       >
+        {sheet ? (
+          <div className="mb-4 grid gap-3 empty:hidden">
+            {notice ? <GoblinResult event={notice} focusId="goblin-heading" /> : null}
+            {sheetNotice ? (
+              <GoblinResult event={sheetNotice} name="Gateway notice" focusId="goblin-heading" />
+            ) : null}
+            {outage ? (
+              <GoblinResult event={outage} name="Device connection" focusId="goblin-heading" />
+            ) : null}
+          </div>
+        ) : null}
         <dl className="grid gap-4 text-sm">
           <div>
             <dt className="font-medium text-muted">Status</dt>
@@ -350,22 +459,35 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
           <div>
             <dt className="font-medium text-muted">Address</dt>
             <dd className="mt-1 flex flex-wrap items-center gap-3 font-mono wrap-anywhere">
-              {window.location.origin}
+              <span className="select-all">{window.location.origin}</span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   void navigator.clipboard?.writeText(window.location.origin).then(
-                    () => setSheetNotice('Address copied.'),
+                    () => setSheetNotice(resultNotice('report', 'Address copied.')),
                     () =>
-                      setSheetNotice('Couldn’t copy the address. Select it and copy it yourself.'),
+                      setSheetNotice(
+                        resultNotice(
+                          'warning',
+                          'Couldn’t copy the address. Select it and copy it yourself.',
+                        ),
+                      ),
                   );
                   if (!navigator.clipboard)
-                    setSheetNotice('Couldn’t copy the address. Select it and copy it yourself.');
+                    setSheetNotice(
+                      resultNotice(
+                        'warning',
+                        'Couldn’t copy the address. Select it and copy it yourself.',
+                      ),
+                    );
                 }}
               >
                 Copy address
               </Button>
+              <HelpText className="basis-full font-sans">
+                Select the address to copy it manually if needed.
+              </HelpText>
             </dd>
           </div>
           <div>
@@ -381,9 +503,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
             <Button
               variant="outline"
               onClick={() => {
-                void install().catch(() =>
-                  setNotice('Use your browser’s install option to install Goblin.'),
-                );
+                void install().catch(() => setNotice(resultNotice('warning', installHelp)));
               }}
             >
               Install Goblin
@@ -401,9 +521,6 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
             consequences={signOutConsequences}
             onConfirm={signOut}
           />
-          <p role="status" className="text-xs text-muted">
-            {sheetNotice}
-          </p>
         </div>
       </Dialog>
     </div>

@@ -67,7 +67,10 @@ test('Create refuses an equivalent name, keeps the original and creates on a del
   expect(problem.code).toBe('LOOP_NAME_CONFLICT');
   expect(typeof problem.suggestedName).toBe('string');
 
-  await expect(page.getByRole('alert')).toContainText('letter case or spacing');
+  // The refusal is an optional shared warning; the field stays described by the rule.
+  const nameNotice = page.getByRole('group', { name: 'Loop name is already in use', exact: true });
+  await expect(nameNotice).toContainText('letter case or spacing');
+  await expect(field).toHaveAccessibleDescription(/letter case or spacing/);
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(page).toHaveURL(/\/app\/loops$/);
   expect(await detail(request, original.id)).toMatchObject(before);
@@ -109,7 +112,12 @@ test('an equivalent rename keeps the authored draft on the device and both loops
   expect(refusal.status()).toBe(409);
   expect(await refusal.json()).toMatchObject({ code: 'LOOP_NAME_CONFLICT' });
 
-  const notice = page.getByRole('status').filter({ hasText: 'Another loop already has this name' });
+  // The refusal is an optional shared warning; its required recovery lives in a named owner.
+  const notice = page.getByRole('group', {
+    name: 'Another loop already has this name',
+    exact: true,
+  });
+  const recovery = page.getByRole('region', { name: 'Name recovery', exact: true });
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('letter case or spacing');
   await expect(page.getByTestId('save-state')).toHaveText('Not saved: name in use');
@@ -127,7 +135,7 @@ test('an equivalent rename keeps the authored draft on the device and both loops
   expect(await detail(request, mine.id)).toMatchObject(mineBefore);
 
   // Edit name focuses the field; a name no other loop has saves under the same loop id.
-  await notice.getByRole('button', { name: 'Edit name' }).click();
+  await recovery.getByRole('button', { name: 'Edit name' }).click();
   await expect(field).toBeFocused();
   const fixed = uniqueLoopName('Weekly report renamed');
   const saved = answer(page, 'PUT', `/loops/${mine.id}/draft`);
@@ -135,6 +143,7 @@ test('an equivalent rename keeps the authored draft on the device and both loops
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
   await expect(notice).toHaveCount(0);
+  await expect(recovery).toHaveCount(0);
   await expect(field).not.toHaveAttribute('aria-invalid');
   const after = await detail(request, mine.id);
   expect(after.loop).toMatchObject({ id: mine.id, name: fixed });
@@ -181,7 +190,9 @@ test('Import retries the unchanged upload under an explicit name and keeps the g
   expect(copy.loop.name).toBe(suggested);
   expect(copy.draft?.definition.nodes).toEqual(exported.loop.nodes);
   expect(copy.draft?.definition.edges).toEqual(exported.loop.edges);
-  await expect(page.getByText(`Imported "${suggested}".`)).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: `Imported "${suggested}".`, exact: true }),
+  ).toBeVisible();
   await expect(panel).toHaveCount(0);
   expect(await detail(request, original.id)).toMatchObject(before);
 });
@@ -213,7 +224,8 @@ test('a stale draft is a draft conflict first; overwriting it then meets the nam
   const staleAnswer = await stale;
   expect(staleAnswer.status()).toBe(409);
   expect(await staleAnswer.json()).toMatchObject({ code: 'DRAFT_CONFLICT' });
-  await expect(b.getByText('The draft changed on the server')).toBeVisible();
+  const conflict = b.getByRole('group', { name: 'The draft changed on the server', exact: true });
+  await expect(conflict).toBeVisible();
   await expect(b.getByText('Another loop already has this name')).toHaveCount(0);
   await expect(b.getByTestId('save-state')).toHaveText('Draft changed elsewhere');
 
@@ -222,7 +234,9 @@ test('a stale draft is a draft conflict first; overwriting it then meets the nam
   const named = await overwrite;
   expect(named.status()).toBe(409);
   expect(await named.json()).toMatchObject({ code: 'LOOP_NAME_CONFLICT' });
-  await expect(b.getByText('Another loop already has this name')).toBeVisible();
+  await expect(
+    b.getByRole('group', { name: 'Another loop already has this name', exact: true }),
+  ).toBeVisible();
   await expect(b.getByText('The draft changed on the server')).toHaveCount(0);
   expect(await detail(request, mine.id)).toMatchObject(afterA);
 });
@@ -239,18 +253,25 @@ test('at 360 px the Create and Import name guidance reflows and works from the k
   await field.focus();
   await page.keyboard.type(base.toLowerCase());
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('alert')).toContainText('letter case or spacing');
+  const nameNotice = page.getByRole('group', { name: 'Loop name is already in use', exact: true });
+  await expect(nameNotice).toContainText('letter case or spacing');
+  await expect(field).toHaveAccessibleDescription(/letter case or spacing/);
   await expect(field).toBeFocused();
   await noSidewaysScroll(page, 360);
-  // Tab reaches Create, then the suggestion; Enter on it returns to the field with its text.
+  // Tab reaches Create, then the optional notice's close control, then the suggestion. Enter on
+  // the suggestion returns to the field with its text.
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
+    nameNotice.getByRole('button', { name: 'Dismiss notice', exact: true }),
+  ).toBeFocused();
   await page.keyboard.press('Tab');
   const use = page.getByRole('button', { name: /^Use “/ });
   await expect(use).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(field).toBeFocused();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(nameNotice).toHaveCount(0);
 
   const exported = await (await request.get(`/loops/${original.id}/export?draft=true`)).json();
   await page.getByLabel('Import an exported loop (JSON)').setInputFiles({

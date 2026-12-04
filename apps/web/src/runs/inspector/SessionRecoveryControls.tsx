@@ -5,11 +5,18 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useApi } from '../../api/context.js';
 import { CredentialChangedError, sendUnder } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
-import { Button, HelpText } from '../../components/ui/index.js';
-import { errorMessage, formatDateTime } from '../../lib/utils.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  HelpText,
+  Notice,
+  type NoticeOccurrence,
+} from '../../components/ui/index.js';
+import { errorMessage, formatDateTime, isOfflineError } from '../../lib/utils.js';
 import {
   assertOpen,
   crossed,
+  NOT_SENT,
   notSentByKey,
   requestedBeforeKey,
   sameCredential,
@@ -49,6 +56,11 @@ export interface SessionRecovery {
   readonly blocked: string | undefined;
   /** Queue a choice for the failure shown now, under the gate it is shown with. */
   readonly choose: () => void;
+  readonly refusalOccurrence: NoticeOccurrence | undefined;
+  readonly noticeOccurrence: NoticeOccurrence | undefined;
+  readonly refusalKind: 'warning' | 'error';
+  /** Current-key instructions remain after optional feedback closes. */
+  readonly guidance: string | undefined;
 }
 
 /**
@@ -89,16 +101,20 @@ export function useSessionRecovery({
   );
   // The identity shown now, compared with a queued choice right before it is sent. Nothing is
   // shown while the section is withheld.
-  const shown = useRef({ runId, nodeId, visitId: missing?.visitId, seq: failed?.seq });
+  const shownRef = useRef({ runId, nodeId, visitId: missing?.visitId, seq: failed?.seq });
   useLayoutEffect(() => {
-    shown.current = { runId, nodeId, visitId: missing?.visitId, seq: failed?.seq };
+    shownRef.current = { runId, nodeId, visitId: missing?.visitId, seq: failed?.seq };
   });
   // The choice that settled under a later accepted credential than it was sent under (#562).
   const [requested, setRequested] = useState<Choice>();
+  // A chosen operation, never its message or a refreshed error object, owns its notice lifetime.
+  const [occurrences] = useState(
+    () => new WeakMap<Choice, { refusal: NoticeOccurrence; requested: NoticeOccurrence }>(),
+  );
   const action = useMutation({
     mutationFn: async (choice: Choice) => {
       assertOpen(choice.gate);
-      const now = shown.current;
+      const now = shownRef.current;
       if (
         now.runId !== choice.runId ||
         now.nodeId !== choice.nodeId ||
@@ -134,22 +150,49 @@ export function useSessionRecovery({
           ? errorMessage(action.error)
           : undefined
       : undefined;
+  const notice =
+    choice && requested === choice && !pending ? requestedBeforeKey(ACTION) : undefined;
+  const notSent =
+    action.error instanceof CredentialChangedError || refusal === NOT_SENT || refusal === CHANGED;
+  const uncertain = refusal !== undefined && isOfflineError(action.error);
   return {
     answerable: failed !== undefined,
     pending,
     refusal,
-    notice: choice && requested === choice && !pending ? requestedBeforeKey(ACTION) : undefined,
+    notice,
+    refusalOccurrence: choice ? occurrences.get(choice)?.refusal : undefined,
+    noticeOccurrence: choice ? occurrences.get(choice)?.requested : undefined,
+    refusalKind: notSent || uncertain ? 'warning' : 'error',
+    guidance:
+      notice !== undefined
+        ? 'Start fresh session was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.'
+        : refusal === undefined
+          ? undefined
+          : action.error instanceof CredentialChangedError
+            ? 'Nothing was sent. Choose Start fresh session again with the current API key.'
+            : refusal === NOT_SENT
+              ? 'Nothing was sent. Read the run again before retrying.'
+              : refusal === CHANGED
+                ? 'Nothing was sent. Review the current failure before choosing Start fresh session again.'
+                : uncertain
+                  ? "The fresh-session choice's outcome could not be confirmed. Check Runs before trying again."
+                  : undefined,
     blocked: availability.blocked,
     choose: () => {
       if (pending || !run || !failed || !nodeId || !missing || !availability.open()) return;
-      action.mutate({
+      const choice = {
         owner,
         gate: availability,
         runId: run.id,
         nodeId,
         visitId: missing.visitId,
         failureSeq: failed.seq,
+      };
+      occurrences.set(choice, {
+        refusal: createNoticeOccurrence(),
+        requested: createNoticeOccurrence(),
       });
+      action.mutate(choice);
     },
   };
 }
@@ -165,6 +208,17 @@ export function SessionRecoveryControls({
   /** The view's choice, from `useSessionRecovery` for this run and these events. */
   recovery: SessionRecovery;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const refusalRef = useRef<HTMLSpanElement>(null);
+  const noticeRef = useRef<HTMLSpanElement>(null);
+  const close = (content: HTMLElement | null) => {
+    if (content?.closest('[data-notice]')?.contains(document.activeElement))
+      (triggerRef.current && !triggerRef.current.disabled
+        ? triggerRef.current
+        : statusRef.current
+      )?.focus();
+  };
   const missing = run.failure?.missingSession;
   const nodeId = run.failure?.nodeId;
   const eligible =
@@ -174,7 +228,13 @@ export function SessionRecoveryControls({
     nodeId === run.currentNodeId &&
     missing.visitId.startsWith(run.id + ':');
   const choices = events.filter((event) => event.type === 'run.resumed' && event.freshSession);
-  if (!eligible && choices.length === 0 && recovery.notice === undefined) return null;
+  if (
+    !eligible &&
+    choices.length === 0 &&
+    recovery.notice === undefined &&
+    recovery.guidance === undefined
+  )
+    return null;
   // Node IDs may be 64 characters: wrap them, in the prose and in the button's label, rather than
   // widening the inspector or cutting the label short at narrow widths and enlarged text (#563).
   return (
@@ -188,6 +248,7 @@ export function SessionRecoveryControls({
             Leave this choice untouched to keep the run failed.
           </p>
           <Button
+            ref={triggerRef}
             variant="outline"
             wrap
             disabled={!recovery.answerable || recovery.pending || recovery.blocked !== undefined}
@@ -196,12 +257,36 @@ export function SessionRecoveryControls({
             Start fresh session for {nodeId}
           </Button>
           {recovery.blocked !== undefined ? <HelpText>{recovery.blocked}</HelpText> : null}
-          {recovery.refusal !== undefined ? (
-            <HelpText tone="bad">{recovery.refusal}</HelpText>
+          {recovery.refusal !== undefined && recovery.refusalOccurrence !== undefined ? (
+            <Notice
+              kind={recovery.refusalKind}
+              occurrence={recovery.refusalOccurrence}
+              aria-label="Session recovery failure"
+              onClose={() => close(refusalRef.current)}
+            >
+              <span ref={refusalRef}>{recovery.refusal}</span>
+            </Notice>
           ) : null}
         </>
       ) : null}
-      {recovery.notice !== undefined ? <HelpText role="status">{recovery.notice}</HelpText> : null}
+      <p
+        ref={statusRef}
+        data-session-recovery-feedback=""
+        tabIndex={-1}
+        className={recovery.guidance ? 'text-sm wrap-anywhere text-muted' : 'sr-only'}
+      >
+        {recovery.guidance ?? 'Session recovery feedback'}
+      </p>
+      {recovery.notice !== undefined && recovery.noticeOccurrence !== undefined ? (
+        <Notice
+          kind="warning"
+          occurrence={recovery.noticeOccurrence}
+          aria-label="Session recovery notice"
+          onClose={() => close(noticeRef.current)}
+        >
+          <span ref={noticeRef}>{recovery.notice}</span>
+        </Notice>
+      ) : null}
       {choices.map((event) =>
         event.type === 'run.resumed' && event.freshSession ? (
           <p key={event.seq} className="text-sm text-muted">

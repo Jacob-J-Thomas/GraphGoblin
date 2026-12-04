@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { useApi } from '../api/context.js';
 import {
   Button,
+  createNoticeOccurrence,
   CHECKBOX_LABEL,
   Checkbox,
   Dialog,
@@ -14,7 +15,9 @@ import {
   HelpText,
   Input,
   Label,
+  Notice,
   Select,
+  type NoticeOccurrence,
 } from '../components/ui/index.js';
 import {
   voiceErrorMessage,
@@ -37,10 +40,12 @@ export interface VoiceSetupSheetProps {
   open: boolean;
   onClose: () => void;
   onSaved?: () => void;
+  /** The Settings query owns its failure across the background/dialog handoff. */
+  readNotice?: VoiceReadNoticeOwner;
 }
 
 /** A saved connection and a sample test do not establish a published loop's capability. */
-export function VoiceSetupSheet({ open, onClose, onSaved }: VoiceSetupSheetProps) {
+export function VoiceSetupSheet({ open, onClose, onSaved, readNotice }: VoiceSetupSheetProps) {
   return (
     <Dialog
       open={open}
@@ -49,9 +54,40 @@ export function VoiceSetupSheet({ open, onClose, onSaved }: VoiceSetupSheetProps
       description="Choose where this gateway transcribes audio, test it, then review each loop."
       closeOnBackdrop={false}
     >
-      {open ? <VoiceSetupFlow onSaved={onSaved} /> : null}
+      {open ? <VoiceSetupFlow onSaved={onSaved} readNotice={readNotice} /> : null}
     </Dialog>
   );
+}
+
+export interface VoiceReadNoticeOwner {
+  occurrence: NoticeOccurrence;
+  retry: () => void;
+}
+
+/** A read episode ends only on a successful response or a new explicit check, never loading. */
+export function useVoiceReadNotice(dataUpdatedAt: number): VoiceReadNoticeOwner {
+  const [episode, setEpisode] = useState(() => ({
+    dataUpdatedAt,
+    occurrence: createNoticeOccurrence(),
+  }));
+  let current = episode;
+  if (episode.dataUpdatedAt !== dataUpdatedAt) {
+    current = { dataUpdatedAt, occurrence: createNoticeOccurrence() };
+    setEpisode(current);
+  }
+  return {
+    occurrence: current.occurrence,
+    retry: () => setEpisode({ dataUpdatedAt, occurrence: createNoticeOccurrence() }),
+  };
+}
+
+/** Required recovery facts are ordinary, durable text, separate from optional feedback. */
+function operationRecovery(code: string | undefined): string | undefined {
+  if (code === 'VOICE_OPERATION_RETIRED')
+    return 'Detailed results are no longer available. Check Voice settings and your provider account and billing before explicitly starting a new test or install. The old operation will not be restarted.';
+  if (code === 'VOICE_OPERATION_INTERRUPTED' || code === 'VOICE_CLOUD_OUTCOME_UNCERTAIN')
+    return 'The outcome is uncertain. Review your provider account and billing before explicitly starting another cloud test. A read-only status check does not send the audio again or switch providers.';
+  return undefined;
 }
 
 function currentProbe(view: VoiceSetup, route: 'local' | 'cloud') {
@@ -67,20 +103,32 @@ function measuredReason(probe: VoiceProbe) {
 const LOCAL_SAMPLE_FAILED =
   'The sample was too slow or speech was not recognized here. Choose Cloud provider or test again.';
 
-function VoiceSetupFlow({ onSaved }: { onSaved?: (() => void) | undefined }) {
+function VoiceSetupFlow({
+  onSaved,
+  readNotice,
+}: {
+  onSaved?: (() => void) | undefined;
+  readNotice?: VoiceReadNoticeOwner | undefined;
+}) {
   const client = useApi();
   const query = useQuery({
     queryKey: voiceSetupKey,
     queryFn: ({ signal }) => voiceSetup.get(client, signal),
     refetchInterval: (state) => (state.state.data?.install.state === 'installing' ? 1000 : false),
   });
+  const ownReadNotice = useVoiceReadNotice(query.dataUpdatedAt);
+  const failure = readNotice ?? ownReadNotice;
+  const checkAgain = () => {
+    failure.retry();
+    void query.refetch();
+  };
   if (!query.data)
     return query.isError ? (
       <div className="grid gap-3">
-        <HelpText role="alert" tone="bad">
+        <Notice kind="error" aria-label="Voice setup load problem" occurrence={failure.occurrence}>
           {voiceErrorMessage(query.error)}
-        </HelpText>
-        <Button variant="outline" onClick={() => void query.refetch()}>
+        </Notice>
+        <Button variant="outline" onClick={checkAgain}>
           Check setup again
         </Button>
       </div>
@@ -89,17 +137,26 @@ function VoiceSetupFlow({ onSaved }: { onSaved?: (() => void) | undefined }) {
         Checking this gateway…
       </p>
     );
-  return <SetupSteps view={query.data} onSaved={onSaved} onRefresh={() => void query.refetch()} />;
+  return (
+    <SetupSteps
+      view={query.data}
+      onSaved={onSaved}
+      onRefresh={() => void query.refetch()}
+      onCheckAgain={checkAgain}
+    />
+  );
 }
 
 function SetupSteps({
   view,
   onSaved,
   onRefresh,
+  onCheckAgain,
 }: {
   view: VoiceSetup;
   onSaved?: (() => void) | undefined;
   onRefresh: () => void;
+  onCheckAgain: () => void;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
@@ -113,11 +170,35 @@ function SetupSteps({
   const [cloudAcknowledged, setCloudAcknowledged] = useState(false);
   const [fallback, setFallback] = useState(view.config.cloudFallbackAllowed);
   const [problem, setProblem] = useState('');
+  const [problemCode, setProblemCode] = useState<string>();
+  // These handles belong to the accepted attempt, including all same-operation GETs and steps.
+  const [attempt, setAttempt] = useState(createNoticeOccurrence);
+  const [installFailure, setInstallFailure] = useState(() => ({
+    state: view.install.state,
+    occurrence: createNoticeOccurrence(),
+  }));
+  if (installFailure.state !== view.install.state) {
+    setInstallFailure({ state: view.install.state, occurrence: createNoticeOccurrence() });
+  }
+  const showProblem = (error: unknown) => {
+    setProblem(voiceErrorMessage(error));
+    setProblemCode(error instanceof GraphGoblinApiError ? error.code : undefined);
+  };
   const [edited, setEdited] = useState(false);
   const [localAttemptRevision, setLocalAttemptRevision] = useState<number>();
   const [pendingOperation, setPendingOperation] = useState<PendingVoiceOperation | undefined>(
     readVoiceOperation,
   );
+  const [operationResult, setOperationResult] = useState(() => ({
+    operationId: pendingOperation?.operationId,
+    occurrence: createNoticeOccurrence(),
+  }));
+  if (operationResult.operationId !== pendingOperation?.operationId) {
+    setOperationResult({
+      operationId: pendingOperation?.operationId,
+      occurrence: createNoticeOccurrence(),
+    });
+  }
   const completedOperationRef = useRef<string | undefined>(undefined);
   const busyRef = useRef(false);
   const compatibleSecrets = view.secrets.filter((secret) => secret.compatible);
@@ -151,7 +232,7 @@ function SetupSteps({
         modelId: 'tiny.en',
       }),
     onSuccess: () => setProblem(''),
-    onError: (error) => setProblem(voiceErrorMessage(error)),
+    onError: showProblem,
     onSettled: () => {
       busyRef.current = false;
     },
@@ -197,7 +278,7 @@ function SetupSteps({
     },
     onSuccess: () => setProblem(''),
     onError: (error) => {
-      setProblem(voiceErrorMessage(error));
+      showProblem(error);
       onRefresh();
     },
     onSettled: () => {
@@ -213,7 +294,7 @@ function SetupSteps({
         cloudUploadAcknowledged: true,
       }),
     onSuccess: () => setProblem(''),
-    onError: (error) => setProblem(voiceErrorMessage(error)),
+    onError: showProblem,
     onSettled: () => {
       busyRef.current = false;
     },
@@ -282,7 +363,17 @@ function SetupSteps({
           }),
         )
       : '';
-  const displayedProblem = problem || operationProblem;
+  const displayedProblem =
+    problem || operationProblem || (operation.isError ? voiceErrorMessage(operation.error) : '');
+  const recovery = operationRecovery(
+    operation.data?.state === 'failed'
+      ? operation.data.code
+      : operation.error instanceof GraphGoblinApiError
+        ? operation.error.code
+        : problem
+          ? problemCode
+          : undefined,
+  );
   const busy =
     test.isPending ||
     install.isPending ||
@@ -351,6 +442,7 @@ function SetupSteps({
               onClick={() => {
                 clearVoiceOperation(pendingOperation.operationId);
                 setPendingOperation(undefined);
+                setAttempt(createNoticeOccurrence());
                 setProblem('No operation was found on this gateway. You can start a new check.');
               }}
             >
@@ -453,6 +545,11 @@ function SetupSteps({
                       onClick={() => {
                         if (busyRef.current || busy) return;
                         busyRef.current = true;
+                        setAttempt(createNoticeOccurrence());
+                        setInstallFailure({
+                          state: view.install.state,
+                          occurrence: createNoticeOccurrence(),
+                        });
                         install.mutate();
                       }}
                     >
@@ -480,10 +577,18 @@ function SetupSteps({
                   <HelpText>You can close this sheet while installation continues.</HelpText>
                 </div>
               ) : view.install.state === 'failed' ? (
-                <HelpText role="alert" tone="bad">
-                  Local installation didn’t finish. Try Install local voice again or choose Cloud
-                  provider.
-                </HelpText>
+                <div className="grid gap-2">
+                  {!displayedProblem && !operationPending ? (
+                    <Notice
+                      kind="error"
+                      aria-label="Local installation problem"
+                      occurrence={installFailure.occurrence}
+                    >
+                      Local installation didn’t finish.
+                    </Notice>
+                  ) : null}
+                  <HelpText>Try Install local voice again or choose Cloud provider.</HelpText>
+                </div>
               ) : null}
               {view.config.cloud ? (
                 <label className={CHECKBOX_LABEL}>
@@ -643,6 +748,7 @@ function SetupSteps({
               onClick={() => {
                 if (busyRef.current || !canTest) return;
                 busyRef.current = true;
+                setAttempt(createNoticeOccurrence());
                 setProblem('');
                 setEdited(false);
                 test.mutate();
@@ -663,10 +769,7 @@ function SetupSteps({
             </Button>
           </div>
           {savedAutoFallback && localChecked ? (
-            <div
-              role="status"
-              className="grid gap-2 rounded-md border border-default bg-surface-sunken p-4"
-            >
+            <div className="grid gap-2 rounded-md border border-default bg-surface-sunken p-4">
               <p className="text-sm font-semibold">Automatic route sample checks</p>
               <p className="text-sm">
                 On this gateway:{' '}
@@ -710,10 +813,7 @@ function SetupSteps({
               </HelpText>
             </div>
           ) : tested ? (
-            <div
-              role="status"
-              className="grid gap-2 rounded-md border border-default bg-surface-sunken p-4"
-            >
+            <div className="grid gap-2 rounded-md border border-default bg-surface-sunken p-4">
               <p className="text-sm font-semibold">
                 {passed
                   ? 'Sample test passed'
@@ -752,6 +852,7 @@ function SetupSteps({
               onClick={() => {
                 if (busyRef.current || busy || !cloudAcknowledged) return;
                 busyRef.current = true;
+                setAttempt(createNoticeOccurrence());
                 setProblem('');
                 fallbackTest.mutate();
               }}
@@ -772,18 +873,31 @@ function SetupSteps({
       ) : (
         <LoopReview view={view} onSaved={notify} />
       )}
-      {displayedProblem ? (
-        <HelpText role="alert" tone="bad">
-          {displayedProblem}
-        </HelpText>
+      {operation.data?.state === 'succeeded' && !operationStarting ? (
+        <Notice
+          kind="report"
+          tone="info"
+          aria-label="Voice operation result"
+          occurrence={operationResult.occurrence}
+        >
+          {operation.data.kind === 'probe'
+            ? 'Sample check finished.'
+            : 'Local installation finished.'}
+        </Notice>
       ) : null}
+      {displayedProblem && !operationStarting ? (
+        <Notice kind="error" aria-label="Voice setup problem" occurrence={attempt}>
+          {displayedProblem}
+        </Notice>
+      ) : null}
+      {recovery ? <HelpText>{recovery}</HelpText> : null}
       {displayedProblem ? (
         <Button
           variant="outline"
           className="justify-self-start"
           onClick={() => {
             setProblem('');
-            onRefresh();
+            onCheckAgain();
           }}
         >
           Check setup again
@@ -801,10 +915,16 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
   const [previews, setPreviews] = useState<VoicePreview[]>([]);
   const [staged, setStaged] = useState<string[]>([]);
   const [editorReviewLoop, setEditorReviewLoop] = useState<VoiceLoopPreview>();
+  const [loopAttempt, setLoopAttempt] = useState<{
+    kind: 'preview' | 'stage' | 'customize';
+    occurrence: NoticeOccurrence;
+  }>(() => ({ kind: 'preview', occurrence: createNoticeOccurrence() }));
+  const [stageResult, setStageResult] = useState<NoticeOccurrence>();
   const query = useQuery({
     queryKey: voiceLoopsKey,
     queryFn: ({ signal }) => voiceSetup.loops(client, signal),
   });
+  const readNotice = useVoiceReadNotice(query.dataUpdatedAt);
   const preview = useMutation({
     mutationFn: async (items: VoiceLoopPreview[]) => {
       const results: VoicePreview[] = [];
@@ -876,8 +996,15 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
       setSelected([]);
       await queryClient.invalidateQueries({ queryKey: voiceLoopsKey });
       onSaved();
+      setStageResult(createNoticeOccurrence());
     },
   });
+  const loopError =
+    loopAttempt.kind === 'preview'
+      ? preview.error
+      : loopAttempt.kind === 'stage'
+        ? stage.error
+        : customize.error;
   return (
     <div className="grid gap-4">
       <h3 className="text-base font-semibold">Review each loop</h3>
@@ -890,9 +1017,13 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
           Checking loops…
         </p>
       ) : query.isError ? (
-        <HelpText role="alert" tone="bad">
+        <Notice
+          kind="error"
+          aria-label="Voice loops load problem"
+          occurrence={readNotice.occurrence}
+        >
           {voiceErrorMessage(query.error)}
-        </HelpText>
+        </Notice>
       ) : (
         <ul className="grid gap-3">
           {query.data.map((item) => (
@@ -929,9 +1060,7 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
                 </HelpText>
               ) : null}
               {staged.includes(item.loopId) ? (
-                <p role="status" className="text-sm">
-                  Draft staged. Review and publish in the editor.
-                </p>
+                <p className="text-sm">Draft staged. Review and publish in the editor.</p>
               ) : null}
               {item.classification === 'customized' ? (
                 <Button
@@ -939,7 +1068,10 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
                   size="sm"
                   className="justify-self-start"
                   disabled={customize.isPending}
-                  onClick={() => customize.mutate(item)}
+                  onClick={() => {
+                    setLoopAttempt({ kind: 'customize', occurrence: createNoticeOccurrence() });
+                    customize.mutate(item);
+                  }}
                 >
                   Review voice step in editor
                 </Button>
@@ -961,6 +1093,7 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
         disabled={!selected.length || preview.isPending || stage.isPending}
         onClick={() => {
           stage.reset();
+          setLoopAttempt({ kind: 'preview', occurrence: createNoticeOccurrence() });
           preview.mutate(
             (query.data ?? []).filter(
               (item) => selected.includes(item.loopId) && item.classification === 'standard',
@@ -995,15 +1128,35 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
           <Button
             className="justify-self-start"
             disabled={stage.isPending}
-            onClick={() => stage.mutate()}
+            onClick={() => {
+              setLoopAttempt({ kind: 'stage', occurrence: createNoticeOccurrence() });
+              setStageResult(undefined);
+              stage.mutate();
+            }}
           >
             {stage.isPending ? 'Staging drafts…' : 'Stage selected drafts'}
           </Button>
         </div>
       ) : null}
-      {preview.error || stage.error || customize.error ? (
-        <HelpText role="alert" tone="bad">
-          {voiceErrorMessage(preview.error ?? stage.error ?? customize.error)}
+      {stageResult ? (
+        <Notice
+          kind="report"
+          tone="good"
+          aria-label="Voice staging result"
+          occurrence={stageResult}
+        >
+          Selected loop drafts staged.
+        </Notice>
+      ) : null}
+      {loopError ? (
+        <Notice kind="error" aria-label="Voice loop problem" occurrence={loopAttempt.occurrence}>
+          {voiceErrorMessage(loopError)}
+        </Notice>
+      ) : null}
+      {voiceErrorNeedsEditor(loopError) ? (
+        <HelpText>
+          Review this loop manually in the editor before adding voice. Its respond prompt must read
+          normalized text so it includes voice transcripts.
         </HelpText>
       ) : null}
       {editorReviewLoop ? (
@@ -1025,6 +1178,7 @@ function LoopReview({ view, onSaved }: { view: VoiceSetup; onSaved: () => void }
             preview.reset();
             stage.reset();
             customize.reset();
+            readNotice.retry();
             void query.refetch();
           }}
         >

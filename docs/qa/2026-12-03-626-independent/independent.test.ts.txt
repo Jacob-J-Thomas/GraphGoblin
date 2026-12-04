@@ -1,0 +1,72 @@
+import { createElement as h, StrictMode } from 'D:/ggq-20261130-implementation/626-qa-current/GraphGoblin/apps/web/node_modules/react/index.js';
+import { act, fireEvent, render, screen, within } from 'D:/ggq-20261130-implementation/626-qa-current/GraphGoblin/apps/web/node_modules/@testing-library/react/dist/index.js';
+import { afterEach, expect, it, vi } from 'D:/ggq-20261130-implementation/626-qa-current/GraphGoblin/apps/web/node_modules/vitest/dist/index.js';
+import { Notice } from 'D:/ggq-20261130-implementation/626-qa-current/GraphGoblin/apps/web/src/components/ui/notice.tsx';
+import { NoticeAnnouncer } from 'D:/ggq-20261130-implementation/626-qa-current/GraphGoblin/apps/web/src/components/ui/notice-announcer.tsx';
+
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+const channel = () => document.querySelector('[data-notice-channel="polite"]');
+
+it('QA626-I01 counts only time outside overlapping hover and descendant focus; identical rerender cannot extend it', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const closed = vi.fn();
+  const view = () => h(StrictMode, null,
+    h(Notice, { kind: 'report', tone: 'good', title: 'Independent result', onClose: closed },
+      h('p', null, 'Keep the authored text.'), h('a', { href: '#review' }, 'Review')),
+    h('button', null, 'Outside'), h(NoticeAnnouncer));
+  const mounted = render(view());
+  const box = screen.getByRole('group', { name: 'Independent result' });
+  const link = within(box).getByRole('link', { name: 'Review' });
+  advance(2000);
+  fireEvent.mouseEnter(box);
+  act(() => link.focus());
+  advance(15000);
+  fireEvent.mouseLeave(box);
+  advance(15000);
+  expect(box).toBeInTheDocument();
+  expect(closed).not.toHaveBeenCalled();
+  act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+  advance(2000);
+  mounted.rerender(view());
+  advance(1999);
+  expect(box).toBeInTheDocument();
+  advance(1);
+  expect(screen.queryByRole('group', { name: 'Independent result' })).toBeNull();
+  expect(closed).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus();
+  expect(channel()).toBeEmptyDOMElement();
+});
+
+it('QA626-I02 error dismissal inside a form neither submits nor changes field invalidity; choices survive time and Escape', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const submitted = vi.fn((event: Event) => event.preventDefault());
+  const choice = vi.fn();
+  render(h('form', { onSubmit: submitted },
+    h('label', null, 'Authored name', h('input', { defaultValue: 'qa draft', 'aria-invalid': true, 'aria-describedby': 'reason' })),
+    h('p', { id: 'reason' }, 'Choose another name.'),
+    h(Notice, { kind: 'error', title: 'Save refused' }, 'Keep the draft.'),
+    h(Notice, { kind: 'decision', tone: 'warn', title: 'Choose the draft', actions: h('button', { type: 'button', onClick: choice }, 'Keep device copy') }, 'A choice is required.'),
+    h('button', { type: 'button' }, 'Fallback'), h(NoticeAnnouncer)));
+  const input = screen.getByRole('textbox', { name: 'Authored name' });
+  act(() => input.focus());
+  expect(input).toHaveFocus();
+  advance(60000);
+  const error = screen.getByRole('group', { name: 'Save refused' });
+  const decision = screen.getByRole('group', { name: 'Choose the draft' });
+  expect(error).toBeInTheDocument();
+  expect(within(decision).queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
+  fireEvent.keyDown(decision, { key: 'Escape' });
+  const close = within(error).getByRole('button', { name: 'Dismiss notice' });
+  expect(close).toHaveAttribute('type', 'button');
+  act(() => close.focus());
+  fireEvent.click(close);
+  expect(submitted).not.toHaveBeenCalled();
+  expect(choice).not.toHaveBeenCalled();
+  expect(input).toHaveValue('qa draft');
+  expect(input).toHaveAttribute('aria-invalid', 'true');
+  expect(input).toHaveAccessibleDescription('Choose another name.');
+  expect(decision).toBeInTheDocument();
+  expect(screen.queryByText(/dismissed/i)).toBeNull();
+  expect(within(decision).getByRole('button', { name: 'Keep device copy' })).toHaveFocus();
+});

@@ -184,7 +184,9 @@ test('a key stored by another tab closes a review opened under the first key, se
 
     await storeInOtherTab(other, page, instance.b);
     await expect(dialog).toBeHidden();
-    await expect(page.getByText(closed('Replay...'), { exact: true })).toBeVisible();
+    const commandNotice = page.getByRole('group', { name: 'Run command notice', exact: true });
+    await expect(commandNotice).toHaveAttribute('data-notice', 'warning');
+    await expect(commandNotice.getByText(closed('Replay...'), { exact: true })).toBeVisible();
     // Focus returns to the review's trigger, which is still enabled under the new key.
     await expect(replay).toBeEnabled();
     await expect(replay).toBeFocused();
@@ -295,7 +297,9 @@ test('a Replay sent under the first key stays one pending request through a swit
     ]);
 
     release();
-    await expect(page.getByText(requested('Replay'), { exact: true })).toBeVisible();
+    const commandNotice = page.getByRole('group', { name: 'Run command notice', exact: true });
+    await expect(commandNotice).toHaveAttribute('data-notice', 'warning');
+    await expect(commandNotice.getByText(requested('Replay'), { exact: true })).toBeVisible();
     await expect(replay).toBeEnabled();
     // No navigation to the run created under the first key, and its ID is not shown.
     expect(new URL(page.url()).pathname).toBe(`/app/runs/${runId}`);
@@ -360,11 +364,16 @@ test('a refused Replay sent under the first key shows neither its error text nor
     await storeInOtherTab(other, page, instance.b);
     await expect(dialog).toBeHidden();
     release();
-    await expect(page.getByText(requested('Replay'), { exact: true })).toBeVisible();
+    const commandNotice = page.getByRole('group', { name: 'Run command notice', exact: true });
+    await expect(commandNotice).toHaveAttribute('data-notice', 'warning');
+    await expect(commandNotice.getByText(requested('Replay'), { exact: true })).toBeVisible();
     const text = await page.locator('body').innerText();
     expect(text).not.toContain(detail);
     expect(text).not.toContain(named!);
     await expect(page.getByRole('alert')).toHaveCount(0);
+    // An error is a shared error notice now: neither one nor an assertive announcement appears.
+    await expect(page.locator('[data-notice="error"]')).toHaveCount(0);
+    await expect(page.locator('[data-notice-channel="assertive"] > *')).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe(`/app/runs/${runId}`);
     expect(await runWrites(request, instance)).toEqual([
       { write: `POST /runs/${runId}/replay`, actor: 'actor-b', accepted: true },

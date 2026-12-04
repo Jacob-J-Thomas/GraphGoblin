@@ -465,7 +465,7 @@ test('option IDs stay connected when numeric display labels change, save, and re
 
   // Expression evaluation selects the stable ID and the route follows the matching edge.
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   await page.getByRole('link', { name: 'Open in Runs' }).first().click();
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page.locator('[data-status="succeeded"]').first()).toBeVisible();
@@ -653,7 +653,7 @@ test('expression true/false routes preserve edges, then save and run the edited 
   await closeNode(page);
 
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   await page.getByRole('link', { name: 'Open in Runs' }).first().click();
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page.locator('[data-status="succeeded"]').first()).toBeVisible();

@@ -1,5 +1,6 @@
 export { AppShell, OfflineBanner } from './AppShell.js';
 export {
+  ConnectionNoticeProvider,
   claimConnectionBanner,
   isConnectionBannerClaimed,
   useConnectionBannerClaim,

@@ -1,9 +1,15 @@
 import { EffortSchema, type ModelCatalogEntry } from '@graphgoblin/contracts';
 import { GraphGoblinApiError } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { useId, useRef, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { useId, useRef, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { Icon } from '../components/icons/index.js';
-import { HelpText, Switch } from '../components/ui/index.js';
+import {
+  createNoticeOccurrence,
+  HelpText,
+  Notice,
+  Switch,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { focusFallback, restoreFocusAfterRemoval } from '../lib/focus.js';
 import { errorMessage } from '../lib/utils.js';
 
@@ -18,30 +24,83 @@ export function useInvalidate() {
 
 export type MutationMessages = Readonly<Record<string, string>>;
 
-export function MutationError({
-  error,
-  id,
-  announce = false,
-  messages,
-}: {
-  error: unknown;
-  id?: string;
-  announce?: boolean;
-  messages?: MutationMessages | undefined;
-}) {
+/** The established error mapping, shared by optional feedback and linked refusal help. */
+export function mutationErrorMessage(error: unknown, messages?: MutationMessages): string {
   const message =
     error instanceof GraphGoblinApiError && messages && Object.hasOwn(messages, error.code)
       ? messages[error.code]
       : undefined;
-  return error ? (
-    <HelpText id={id} tone="bad" role={announce ? 'alert' : undefined}>
-      {message ?? errorMessage(error)}
-    </HelpText>
+  return message ?? errorMessage(error);
+}
+
+/**
+ * Owned by the actual mutation, outside its conditional presentation. Call begin only when an
+ * explicit mutation starts (onMutate), never when an error, query or field value changes.
+ * Closing the presentation leaves this handle and the mutation's error/data untouched.
+ */
+export function useMutationOccurrence() {
+  const [occurrence, setOccurrence] = useState<NoticeOccurrence>();
+  const begin = () => {
+    const next = createNoticeOccurrence();
+    setOccurrence(next);
+    return next;
+  };
+  return { occurrence, begin };
+}
+
+/** General operation feedback. Field errors keep their own id/description and validation state. */
+export function MutationError({
+  error,
+  occurrence,
+  messages,
+}: {
+  error: unknown;
+  occurrence: NoticeOccurrence | undefined;
+  messages?: MutationMessages | undefined;
+}) {
+  return error && occurrence ? (
+    <Notice occurrence={occurrence} kind="error" aria-label="Settings operation failed">
+      {mutationErrorMessage(error, messages)}
+    </Notice>
   ) : null;
+}
+
+/** One explicit operation's feedback, retained by the section even if its row leaves. */
+export interface SettingsFeedback {
+  occurrence: NoticeOccurrence;
+  message: string;
+  kind: 'report' | 'warning' | 'error';
+}
+
+/** No callbacks here: close and expiry can only remove presentation. */
+export function SettingsFeedbackNotice({
+  feedback,
+  className,
+}: {
+  feedback: SettingsFeedback | undefined;
+  className?: string;
+}) {
+  if (!feedback) return null;
+  const content = {
+    occurrence: feedback.occurrence,
+    'aria-label': 'Settings operation result',
+    ...(className ? { className } : {}),
+  };
+  return feedback.kind === 'report' ? (
+    <Notice {...content} kind="report" tone="good">
+      {feedback.message}
+    </Notice>
+  ) : (
+    <Notice {...content} kind={feedback.kind}>
+      {feedback.message}
+    </Notice>
+  );
 }
 
 /** What a refused toggle knows about where keyboard focus was. */
 export interface ToggleFailure {
+  /** Minted at activation; the section retains it when the row is removed or remounted. */
+  occurrence: NoticeOccurrence;
   /**
    * The switch, when it had focus as it was activated; otherwise null. A list refresh may remove
    * its row before the refusal arrives, so the switch is captured at activation rather than read
@@ -63,16 +122,22 @@ export function EnableSwitch({
   enabled: boolean;
   onToggle: (next: boolean) => Promise<unknown>;
   messages?: MutationMessages | undefined;
+  /** Own the optional failure presentation in the section, including after this row disappears. */
   onError?: (error: unknown, failure: ToggleFailure) => void | Promise<unknown>;
   /** Help under the switch that also describes it, such as what disabling it stops. */
   description?: ReactNode;
 }) {
   const id = useId();
   const pendingRef = useRef(false);
+  const attempt = useMutationOccurrence();
+  const occurrenceRef = useRef<NoticeOccurrence | undefined>(undefined);
   const openerRef = useRef<HTMLElement | null>(null);
   const toggle = useMutation({
     mutationFn: onToggle,
-    onError: (error) => onError?.(error, { opener: openerRef.current }),
+    onError: (error) => {
+      const occurrence = occurrenceRef.current;
+      if (occurrence) return onError?.(error, { opener: openerRef.current, occurrence });
+    },
     onSettled: () => {
       pendingRef.current = false;
     },
@@ -96,6 +161,7 @@ export function EnableSwitch({
           onCheckedChange={(next) => {
             if (pendingRef.current) return;
             pendingRef.current = true;
+            occurrenceRef.current = attempt.begin();
             const self = document.getElementById(`${id}-switch`);
             openerRef.current = self !== null && document.activeElement === self ? self : null;
             toggle.mutate(next);
@@ -120,7 +186,16 @@ export function EnableSwitch({
           {description}
         </HelpText>
       ) : null}
-      <MutationError id={`${id}-error`} error={toggle.error} messages={messages} announce />
+      {/* A refusal still describes the switch after optional feedback closes. It is not a second
+          live region: the operation is announced only by its shared notice. */}
+      {toggle.error ? (
+        <HelpText id={`${id}-error`} tone="bad">
+          {mutationErrorMessage(toggle.error, messages)}
+        </HelpText>
+      ) : null}
+      {onError ? null : (
+        <MutationError error={toggle.error} occurrence={attempt.occurrence} messages={messages} />
+      )}
     </div>
   );
 }
@@ -131,7 +206,7 @@ export function EnableSwitch({
  * deliberate move to another control, or a switch still on the page, keeps focus where it is.
  */
 export function restoreVanishedToggleFocus(
-  { opener }: ToggleFailure,
+  { opener }: Pick<ToggleFailure, 'opener'>,
   heading: HTMLElement | null,
   refresh?: Promise<unknown>,
 ): void {

@@ -15,7 +15,7 @@
  * stay native checks, and here each press is dispatched at the element a browser would hit.
  */
 import type { LoopDefinitionInput } from '@graphgoblin/contracts';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as renderView, screen, waitFor } from '@testing-library/react';
 import {
   ReactFlowProvider,
   useReactFlow,
@@ -33,6 +33,8 @@ import {
   vi,
   type MockInstance,
 } from 'vitest';
+import type { ReactNode } from 'react';
+import { NoticeAnnouncer } from '../components/ui/notice-announcer.js';
 import { Canvas } from './Canvas.js';
 import { newLoopDefinition } from './model.js';
 import { NODE_CARD_SIZE } from './routing-geometry.js';
@@ -192,7 +194,24 @@ const space = () => screen.getByRole('button', { name: 'Space cards' });
 const dismiss = () => screen.getByRole('button', { name: 'Dismiss suggestion' });
 const remove = () => screen.getByRole('button', { name: 'Remove connection' });
 const canvas = () => screen.getByTestId('canvas');
-const announced = () => canvas().querySelector('[aria-live="polite"]')!.textContent;
+const sharedChannel = () => document.querySelector<HTMLElement>('[data-notice-channel="polite"]')!;
+const announced = () => {
+  // Optional notices never also speak through the canvas's route/control live region.
+  expect(canvas().querySelector('[aria-live="polite"]')!.textContent).toBe('');
+  return [...sharedChannel().children]
+    .filter((node) => node.textContent !== '2 cards are stacked in one spot')
+    .map((node) => node.textContent)
+    .join('');
+};
+function WithNoticeAnnouncer({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <NoticeAnnouncer />
+      {children}
+    </>
+  );
+}
+const render = (ui: ReactNode) => renderView(ui, { wrapper: WithNoticeAnnouncer });
 
 /** Two cards at the origin joined by one connection with no route: the smallest pile. */
 function pile(): LoopDefinitionInput {
@@ -340,7 +359,8 @@ describe('the Space cards offer on the pan gate and the installed d3 (#207, #208
       }));
       expect(first).toEqual({ blocker: false, delivered: true, reachedTarget: true });
       await waitFor(() => expect(canvas()).toHaveFocus());
-      expect(announced()).toBe('Suggestion dismissed.');
+      expect(announced()).toBe('');
+      expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Space cards' })).toBeNull();
     } finally {
       unsubscribe();

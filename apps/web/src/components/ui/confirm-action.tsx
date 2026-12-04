@@ -2,10 +2,15 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { restoreFocusAfterRemoval } from '../../lib/focus.js';
 import { errorMessage } from '../../lib/utils.js';
 import { Icon } from '../icons/index.js';
-import { Alert } from './alert.js';
 import { Button } from './button.js';
+import { Notice } from './notice.js';
 
-/** Shared destructive action: modal background blocking, safe focus, and retry. */
+/**
+ * Shared destructive action: modal background blocking, safe focus, and retry. A failed
+ * attempt shows the shared error Notice (#626), one per attempt, so a repeat with the same
+ * words appears and is announced again. Its × removes only that presentation: the dialog, its
+ * choices, the pending state and the failure kept for onDismiss stay as they were.
+ */
 export function ConfirmAction({
   action = 'delete',
   name,
@@ -37,7 +42,8 @@ export function ConfirmAction({
 }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  /** The failure on show: each failed attempt is its own occurrence and keys its own Notice. */
+  const [failureNotice, setFailureNotice] = useState<{ occurrence: number; message: string }>();
   const busyRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -45,6 +51,7 @@ export function ConfirmAction({
   const confirmRef = useRef<HTMLButtonElement>(null);
   const programmaticClosesRef = useRef({ count: 0 });
   const failureRef = useRef<unknown>(undefined);
+  const occurrencesRef = useRef(0);
   const cancelFocusRestoreRef = useRef<() => void>(() => {});
   const restoreRemovedFocusRef = useRef<(refresh?: Promise<unknown>) => void>(() => {});
   const id = useId();
@@ -60,11 +67,23 @@ export function ConfirmAction({
 
   const dismiss = () => {
     setOpen(false);
-    setError(undefined);
+    setFailureNotice(undefined);
     const refresh = onDismiss?.(failureRef.current);
     // Plain Keep/Escape relies on native dialog focus return and starts no removal watch.
     if (refresh) restoreRemovedFocusRef.current(refresh);
     failureRef.current = undefined;
+  };
+
+  /**
+   * Closing the failure notice only hides it: it never dismisses, confirms, refreshes or
+   * retries, and the failure kept for onDismiss stays. A close that held focus moves it to
+   * Keep, the safe choice, not toward confirmation; focus anywhere else stays where it is.
+   */
+  const noticeClosed = () => {
+    const active = document.activeElement;
+    if (active?.closest('[data-notice]') && dialogRef.current?.contains(active)) {
+      keepRef.current?.focus();
+    }
   };
 
   useEffect(() => {
@@ -103,7 +122,7 @@ export function ConfirmAction({
     if (busyRef.current) return;
     busyRef.current = true;
     setPending(action !== 'sign-out');
-    setError(undefined);
+    setFailureNotice(undefined);
     failureRef.current = undefined;
     dialogRef.current!.focus();
     const restoreRemovedFocus = restoreRemovedFocusRef.current;
@@ -113,7 +132,8 @@ export function ConfirmAction({
       restoreRemovedFocus(onConfirmed?.());
     } catch (failure) {
       failureRef.current = failure;
-      setError(errorMessage(failure));
+      occurrencesRef.current += 1;
+      setFailureNotice({ occurrence: occurrencesRef.current, message: errorMessage(failure) });
     } finally {
       busyRef.current = false;
       setPending(false);
@@ -131,7 +151,7 @@ export function ConfirmAction({
         aria-describedby={describedBy}
         aria-haspopup="dialog"
         onClick={() => {
-          setError(undefined);
+          setFailureNotice(undefined);
           setOpen(true);
         }}
       >
@@ -154,10 +174,19 @@ export function ConfirmAction({
           if (event.key !== 'Tab') return;
           if (busyRef.current) {
             event.preventDefault();
-          } else if (!event.shiftKey && document.activeElement === keepRef.current) {
+            return;
+          }
+          // Tab wraps among the modal's own choices. A shown failure notice's × comes first,
+          // before the confirmation, and Keep stays last. Shift+Tab from the modal itself, which
+          // holds focus after a failed attempt, goes to Keep rather than out of the modal.
+          const modal = event.currentTarget;
+          const active = document.activeElement;
+          const first =
+            modal.querySelector<HTMLElement>('[data-notice-close]') ?? confirmRef.current!;
+          if (!event.shiftKey && active === keepRef.current) {
             event.preventDefault();
-            confirmRef.current!.focus();
-          } else if (event.shiftKey && document.activeElement === confirmRef.current) {
+            first.focus();
+          } else if (event.shiftKey && (active === first || active === modal)) {
             event.preventDefault();
             keepRef.current!.focus();
           }
@@ -192,10 +221,16 @@ export function ConfirmAction({
           {consequences}
           {action === 'delete' || action === 'revoke' ? <p>This cannot be undone.</p> : null}
         </div>
-        {error ? (
-          <Alert className="mt-4" title={`Could not ${action} “${name}”.`}>
-            {error}
-          </Alert>
+        {failureNotice ? (
+          <Notice
+            key={failureNotice.occurrence}
+            kind="error"
+            className="mt-4"
+            title={`Could not ${action} “${name}”.`}
+            onClose={noticeClosed}
+          >
+            {failureNotice.message}
+          </Notice>
         ) : null}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button
@@ -228,6 +263,7 @@ export function ConfirmAction({
           <Button ref={keepRef} size="sm" variant="outline" disabled={pending} onClick={dismiss}>
             {action === 'cancel-request' ? 'Keep running' : 'Keep'}
           </Button>
+          {/* The action's own progress, not a notice (#626): a local status by design. */}
           <span role="status" className="self-center text-sm text-muted">
             {pending ? 'Please wait…' : ''}
           </span>

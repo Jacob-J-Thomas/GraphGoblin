@@ -1,10 +1,11 @@
 import type { RunEvent, RunRecord } from '@graphgoblin/contracts';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { event, FakeApi } from '../../__fixtures__/fake-api.js';
 import { renderWith } from '../../__fixtures__/render.js';
+import { NoticeAnnouncer } from '../../components/ui/index.js';
 import { errorMessage } from '../../lib/utils.js';
 import { NOT_SENT, OPEN_GATE, type WriteGate } from './RunControls.js';
 import { SessionRecoveryControls, useSessionRecovery } from './SessionRecoveryControls.js';
@@ -379,5 +380,209 @@ describe('missing-session recovery control', () => {
       'prior provider context was not carried over (resume-own, old-handle)',
     );
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+});
+
+function sessionChannel(kind: 'polite' | 'assertive'): HTMLElement {
+  const channel = document.querySelector<HTMLElement>('[data-notice-channel="' + kind + '"]');
+  if (!channel) throw new Error('The shared NoticeAnnouncer must be mounted.');
+  return channel;
+}
+
+function SessionNoticeInspector({ run, events }: { run: RunRecord; events: readonly RunEvent[] }) {
+  const [presented, setPresented] = useState(true);
+  const [availability, setAvailability] = useState(OPEN_GATE);
+  return (
+    <>
+      <button type="button" onClick={() => setPresented((value) => !value)}>
+        Withhold controls
+      </button>
+      <button type="button" onClick={() => setAvailability({ ...OPEN_GATE })}>
+        Read again
+      </button>
+      <Inspector run={run} events={events} availability={availability} presented={presented} />
+      <NoticeAnnouncer />
+    </>
+  );
+}
+
+describe('Session recovery notice ownership (#626)', () => {
+  it.each(['refused', 'unconfirmed'] as const)(
+    'dismisses a %s choice without changing the operation or history, stays closed across withheld controls and announces a new identical choice',
+    async (result) => {
+      const { api, run, failed } = fixture();
+      const history = event(run.id, 6, 'run.resumed', {
+        actor: { kind: 'api-key', id: 'earlier-operator' },
+        freshSession: {
+          ...run.failure!.missingSession!,
+          nodeId: 'worker',
+          failureSeq: 5,
+          priorContextCarried: false,
+        },
+      });
+      api.override('POST /runs/:id/recover-session', () => {
+        if (result === 'unconfirmed') throw new TypeError('Failed to fetch');
+        return Response.json(
+          { code: 'INVALID_STATE', status: 409, detail: 'Failure changed; reload the run.' },
+          { status: 409 },
+        );
+      });
+      const view = renderWith(
+        <SessionNoticeInspector run={run} events={[history, failed]} />,
+        '/',
+        api,
+      );
+      const user = userEvent.setup();
+      const start = () => screen.getByRole('button', { name: 'Start fresh session for worker' });
+      const recoveries = () => api.callsTo('POST', '/runs/' + run.id + '/recover-session');
+      const kind = result === 'unconfirmed' ? 'polite' : 'assertive';
+      const words =
+        result === 'unconfirmed'
+          ? 'The GraphGoblin API cannot be reached.'
+          : 'Failure changed; reload the run. (INVALID_STATE)';
+      const additions: string[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === 'characterData') additions.push(record.target.textContent ?? '');
+          for (const node of record.addedNodes) additions.push(node.textContent ?? '');
+        }
+      });
+      try {
+        await user.click(start());
+        const failure = await screen.findByRole('group', { name: 'Session recovery failure' });
+        expect(failure).toHaveAttribute(
+          'data-notice',
+          result === 'unconfirmed' ? 'warning' : 'error',
+        );
+        expect(failure).toHaveTextContent(words);
+        await waitFor(() => expect(sessionChannel(kind)).toHaveTextContent(words));
+        expect(sessionChannel(kind).children).toHaveLength(1);
+        expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+        const said = sessionChannel(kind).firstElementChild;
+        // Neither warnings nor errors time out after the report lifetime.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        act(() => {
+          vi.advanceTimersByTime(60_000);
+        });
+        expect(failure).toBeVisible();
+        vi.useRealTimers();
+        const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+        const calls = api.calls.length;
+        observer.observe(sessionChannel(kind), {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+        const close = within(failure).getByRole('button', { name: 'Dismiss notice' });
+        expect(failure.lastElementChild).toBe(close);
+        close.focus();
+        await user.keyboard('{Enter}');
+        await act(() => Promise.resolve());
+        expect(additions).toEqual([]);
+        observer.disconnect();
+        expect(start()).toHaveFocus();
+        expect(sessionChannel(kind)).toBeEmptyDOMElement();
+        expect(screen.queryByRole('group', { name: 'Session recovery failure' })).toBeNull();
+        expect(api.calls).toHaveLength(calls);
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+        expect(
+          screen.getByText(/earlier-operator chose a fresh session for worker/),
+        ).toHaveTextContent('prior provider context was not carried over (resume-own, old-handle)');
+        if (result === 'unconfirmed')
+          expect(document.querySelector('[data-session-recovery-feedback]')).toHaveTextContent(
+            "The fresh-session choice's outcome could not be confirmed. Check Runs before trying again.",
+          );
+        expect(document.querySelector('[data-session-recovery-feedback]')).not.toHaveAttribute(
+          'aria-live',
+        );
+        expect(recoveries()).toHaveLength(1);
+        expect(recoveries()[0]!.body).toEqual({ nodeId: 'worker', failureSeq: 7 });
+        await user.click(screen.getByRole('button', { name: 'Withhold controls' }));
+        await user.click(screen.getByRole('button', { name: 'Read again' }));
+        await user.click(screen.getByRole('button', { name: 'Withhold controls' }));
+        expect(screen.queryByRole('group', { name: 'Session recovery failure' })).toBeNull();
+        expect(sessionChannel(kind)).toBeEmptyDOMElement();
+        expect(recoveries()).toHaveLength(1);
+        expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+        if (result === 'unconfirmed')
+          expect(document.querySelector('[data-session-recovery-feedback]')).toHaveTextContent(
+            'Check Runs before trying again.',
+          );
+        await user.click(start());
+        expect(
+          await screen.findByRole('group', { name: 'Session recovery failure' }),
+        ).toHaveTextContent(words);
+        await waitFor(() => expect(sessionChannel(kind).children).toHaveLength(1));
+        expect(sessionChannel(kind).firstElementChild).not.toBe(said);
+        expect(recoveries()).toHaveLength(2);
+        expect(recoveries()[1]!.body).toEqual({ nodeId: 'worker', failureSeq: 7 });
+      } finally {
+        vi.useRealTimers();
+        observer.disconnect();
+        view.unmount();
+      }
+    },
+  );
+
+  it('keeps not-sent instructions and a stable focus target when the choice is blocked, without sending or resetting on close', async () => {
+    const { api, run, failed } = fixture();
+    let gateOpen = true;
+    const gate: WriteGate = { blocked: undefined, open: () => gateOpen, shown: () => true };
+    function Harness() {
+      const [availability, setAvailability] = useState(gate);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              gateOpen = false;
+              setAvailability({
+                blocked: 'Read the run again.',
+                open: () => false,
+                shown: () => true,
+              });
+            }}
+          >
+            Lose connection
+          </button>
+          <Inspector run={run} events={[failed]} availability={availability} />
+          <NoticeAnnouncer />
+        </>
+      );
+    }
+    const view = renderWith(<Harness />, '/', api);
+    let release!: () => void;
+    let queued = false;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    view.queryClient.getMutationCache().config.onMutate = () => {
+      queued = true;
+      return held;
+    };
+    const user = userEvent.setup();
+    try {
+      await user.click(screen.getByRole('button', { name: 'Start fresh session for worker' }));
+      await waitFor(() => expect(queued).toBe(true));
+      await user.click(screen.getByRole('button', { name: 'Lose connection' }));
+      release();
+      const failure = await screen.findByRole('group', { name: 'Session recovery failure' });
+      expect(failure).toHaveTextContent(NOT_SENT);
+      await waitFor(() => expect(sessionChannel('polite')).toHaveTextContent(NOT_SENT));
+      const calls = api.calls.length;
+      const outcome = view.queryClient.getMutationCache().getAll().at(-1)?.state;
+      await user.click(within(failure).getByRole('button', { name: 'Dismiss notice' }));
+      const feedback = document.querySelector('[data-session-recovery-feedback]');
+      expect(feedback).toHaveTextContent('Nothing was sent. Read the run again before retrying.');
+      expect(feedback).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Start fresh session for worker' })).toBeDisabled();
+      expect(api.calls).toHaveLength(calls);
+      expect(api.callsTo('POST', '/runs/' + run.id + '/recover-session')).toHaveLength(0);
+      expect(view.queryClient.getMutationCache().getAll().at(-1)?.state).toBe(outcome);
+      expect(sessionChannel('polite')).toBeEmptyDOMElement();
+    } finally {
+      release();
+      view.unmount();
+    }
   });
 });

@@ -78,18 +78,24 @@ test('bulk confirmation covers exactly the frozen selection; later history remai
   await expect(page.getByText('Delete-ready', { exact: true })).toHaveCount(2);
   const selection = page.getByText('0 selected', { exact: true });
   await expect(selection).toBeFocused();
-  await expect(page.getByText('2 runs marked delete-ready.', { exact: true })).toHaveAttribute(
-    'aria-live',
-    'polite',
-  );
+  // The result is the shared report notice; its words reach the polite announcer channel.
+  const result = page.getByRole('group', { name: 'History result', exact: true });
+  const polite = page.locator('[data-notice-channel="polite"]');
+  await expect(result).toHaveAttribute('data-notice', 'report');
+  await expect(result).toHaveText('2 runs marked delete-ready.');
+  await expect(polite).toHaveAttribute('aria-live', 'polite');
+  await expect(polite.getByText('2 runs marked delete-ready.', { exact: true })).toHaveCount(1);
   for (const id of ids) await page.getByRole('checkbox', { name: `Select history ${id}` }).check();
   await page.getByRole('button', { name: 'Withdraw delete-ready mark' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm withdrawal' }).click();
   await expect(dialog).toBeHidden();
   await expect(selection).toBeFocused();
+  await expect(result).toHaveAttribute('data-notice', 'report');
+  await expect(result).toHaveText('Deletion approval withdrawn for 2 runs.');
+  await expect(polite).toHaveAttribute('aria-live', 'polite');
   await expect(
-    page.getByText('Deletion approval withdrawn for 2 runs.', { exact: true }),
-  ).toHaveAttribute('aria-live', 'polite');
+    polite.getByText('Deletion approval withdrawn for 2 runs.', { exact: true }),
+  ).toHaveCount(1);
   for (const id of ids) expect((await snapshot(request, url, id)).deletionApproval).toBeUndefined();
 });
 
@@ -113,7 +119,9 @@ test('protected history and a stale confirmation refuse visibly; invalid selecti
   });
   expect(replay.status()).toBe(202);
   await dialog.getByRole('button', { name: 'Confirm delete-ready selection' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('DELETION_SELECTION_STALE');
+  const reviewError = dialog.getByRole('group', { name: 'History review error', exact: true });
+  await expect(reviewError).toHaveAttribute('data-notice', 'error');
+  await expect(reviewError).toContainText('DELETION_SELECTION_STALE');
   expect((await snapshot(request, url, id)).deletionApproval).toBeUndefined();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   const waitingLoop = await publishLoop(request, approvalLoop('Protected history'), url);

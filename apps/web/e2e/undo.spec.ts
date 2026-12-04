@@ -106,7 +106,9 @@ test('incomplete weekly Monday 07:30 blocks publish, survives dialog remount, an
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('Ready to publish')).toHaveCount(0);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/not a valid value yet; complete or discard it first/)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Publish failed', exact: true })).toContainText(
+    /not a valid value yet; complete or discard it first/,
+  );
   await openNode(page, 'start');
   await expect(dialog.getByLabel('Monday')).not.toBeChecked();
   await expect(dialog.getByLabel('At time')).toHaveValue('07:30');
@@ -608,7 +610,11 @@ test('an undo after another client saved meets the conflict; a reload clears the
   await page.getByTestId('canvas').focus();
   await page.keyboard.press('Control+z');
   await expect(card(page, 'wait')).toHaveCount(0);
-  await expect(page.getByText('The draft changed on the server')).toBeVisible();
+  const conflict = page.getByRole('group', {
+    name: 'The draft changed on the server',
+    exact: true,
+  });
+  await expect(conflict).toBeVisible();
   await expect(page.getByTestId('save-state')).toHaveText('Draft changed elsewhere');
   const refused = saves.length;
   // Autosave has stopped: a redo stays on this device.
@@ -620,7 +626,7 @@ test('an undo after another client saved meets the conflict; a reload clears the
 
   // Reloading the server draft starts the history afresh.
   await page.getByRole('button', { name: 'Reload server draft' }).click();
-  await expect(page.getByText('The draft changed on the server')).toBeHidden();
+  await expect(conflict).toBeHidden();
   await expect(undoButton(page)).toHaveAccessibleName('Undo');
   await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
   await showLoopPanel(page);

@@ -36,9 +36,11 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
 } from 'react';
 import { closePopovers } from '../components/ui/index.js';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/notice.js';
 import {
   crossesCards,
   crossedCardIds,
@@ -78,7 +80,12 @@ import { edgeLabelText } from './edge-label-text.js';
 import { loopBackEdgeIds } from './loop-back-edges.js';
 import { removalFocusTarget } from './canvas-focus.js';
 import { spaceCardsEligible } from './space-cards.js';
-import { SpaceCardsOffer, SpaceCardsResult, type OfferBox } from './SpaceCardsOffer.js';
+import {
+  SpaceCardsOffer,
+  SpaceCardsResult,
+  SpaceCardsFeedback,
+  type OfferBox,
+} from './SpaceCardsOffer.js';
 import { createViewportGestureGate } from './viewport-gesture.js';
 
 const nodeTypes = { gg: NodeCard };
@@ -829,11 +836,12 @@ export function Canvas({
         // a connection with the same id, selected again), ends it without writing a route.
         const bound = selectionRef.current;
         // An id more than one connection holds names no single route (#481): no preview, and the
-        // notice says why, as the store would on release.
-        const definition = useEditorStore.getState().definition;
+        // notice says why, as the store would on release: through the store's one refusal
+        // operation, so a drag refused again is another refusal of its own (#626).
+        const { definition, refuseConnection } = useEditorStore.getState();
         const refusal = definition && edgeRouteRefusal(definition, edgeId);
         if (refusal) {
-          useEditorStore.setState({ connectionError: refusal });
+          refuseConnection(refusal);
           return;
         }
         closeStep();
@@ -1035,14 +1043,13 @@ export function Canvas({
   // A drop on a port that refused it says why in the page's "Connection refused" notice (#207). A
   // drop that connected went through onConnect; a drop on the pane or on a port of the same type
   // says nothing (and leaves an earlier notice as it was). Never connects anything.
+  // A refusal is recorded by the store's one refusal operation, so the same drop refused again
+  // is another refusal, shown and announced afresh (#626).
   const onConnectEnd: OnConnectEnd = useCallback((_event, state) => {
     if (state.isValid) return;
-    const problem = dropRefusal(
-      useEditorStore.getState().definition,
-      state.fromHandle,
-      state.toHandle,
-    );
-    if (problem) useEditorStore.setState({ connectionError: problem });
+    const { definition, refuseConnection } = useEditorStore.getState();
+    const problem = dropRefusal(definition, state.fromHandle, state.toHandle);
+    if (problem) refuseConnection(problem);
   }, []);
   // xyflow hands a click-connect's end the drag state (idle by then), so the two ends come from
   // the click that started it and the handle element clicked last.
@@ -1064,8 +1071,10 @@ export function Canvas({
       connectedRef.current = undefined;
       return;
     }
-    const problem = dropRefusal(useEditorStore.getState().definition, from, to);
-    if (problem) useEditorStore.setState({ connectionError: problem });
+    // Refused: the same refusal operation as a drop's (#626).
+    const { definition, refuseConnection } = useEditorStore.getState();
+    const problem = dropRefusal(definition, from, to);
+    if (problem) refuseConnection(problem);
   }, []);
 
   const onNodeDragStop: OnNodeDrag<FlowNode> = useCallback(
@@ -1145,21 +1154,53 @@ export function Canvas({
   const pile = useMemo(() => spaceCardsEligible(definition), [definition]);
   const [dismissedOffer, setDismissedOffer] = useState<number>();
   const offered = pile && !moving && dismissedOffer !== generation;
-  // What a pointer press on the offer leaves in its box (#208): the result of the press, until the
-  // next press elsewhere, so a double click's second press lands on it and not on what the offer
-  // covered. Like a selected connection that is gone, it is dropped while rendering when the offer
-  // is back (undo) or the draft was loaded; a keyboard press leaves none.
+  const [offerOccurrence, setOfferOccurrence] = useState(() => ({
+    generation,
+    occurrence: createNoticeOccurrence(),
+  }));
+  if (offerOccurrence.generation !== generation)
+    setOfferOccurrence({ generation, occurrence: createNoticeOccurrence() });
+  // A pointer's inert box and optional result prose have different lifetimes. Closing or timing
+  // out the prose never exposes the canvas to another press in the original offer's box.
   const [offerResult, setOfferResult] = useState<{
-    message: string;
     box: OfferBox;
     generation: number;
   }>();
   if (offerResult && (offered || offerResult.generation !== generation)) setOfferResult(undefined);
   const endOfferResult = useCallback(() => setOfferResult(undefined), []);
-  // The polite announcement says `spoken`, which defaults to what the result shows.
-  const report = (message: string, box: OfferBox | undefined, spoken = message) => {
-    announce(spoken);
-    if (box) setOfferResult({ message, box, generation: useEditorStore.getState().generation });
+  const [spaceReport, setSpaceReport] = useState<{
+    occurrence: NoticeOccurrence;
+    message: string;
+    kind: 'report' | 'warning';
+    generation: number;
+    offset: number;
+  }>();
+  if (spaceReport && spaceReport.generation !== generation) setSpaceReport(undefined);
+  const closeSpaceReport = useCallback((event?: MouseEvent<HTMLButtonElement>) => {
+    setSpaceReport(undefined);
+    // A manual close returns to the canvas; expiry never steals focus from another control.
+    if (event) rootRef.current?.focus();
+  }, []);
+  const report = (message: string, box: OfferBox | undefined, kind: 'report' | 'warning') => {
+    const currentGeneration = useEditorStore.getState().generation;
+    if (box) setOfferResult({ box, generation: currentGeneration });
+    // A stale offer can remain rendered after refusal. Keep its controls clear too. This height
+    // only places optional prose; it has no part in card measurement or viewport fitting.
+    const height =
+      box?.height ??
+      (kind === 'warning'
+        ? rootRef.current
+            ?.querySelector<HTMLElement>('[data-testid="space-cards-offer"]')
+            ?.getBoundingClientRect().height
+        : 0) ??
+      0;
+    setSpaceReport({
+      occurrence: createNoticeOccurrence(),
+      message,
+      kind,
+      generation: currentGeneration,
+      offset: height > 0 ? height + 8 : 0,
+    });
   };
   // The one view fit that Space cards asks for: the draft it produced (and its revision, which
   // tells it from the same draft object back after an undo and a redo), kept until that draft has
@@ -1222,15 +1263,15 @@ export function Canvas({
         revision: state.revision,
       };
       const shown = `Spaced ${spaced.nodes.length} cards.`;
-      report(shown, box, `${shown} Undo puts them back.`);
+      report(`${shown} Undo puts them back.`, box, 'report');
     } else {
-      report('Cards were not spaced: they are no longer all in one spot.', box);
+      report('Cards were not spaced: they are no longer all in one spot.', box, 'warning');
     }
   };
   const dismissOffer = (box: OfferBox | undefined) => {
     setDismissedOffer(generation);
     rootRef.current?.focus();
-    report('Suggestion dismissed.', box);
+    if (box) setOfferResult({ box, generation });
   };
 
   // A geometry-only update publishes edge channels without rendering the whole canvas again.
@@ -1305,17 +1346,15 @@ export function Canvas({
       {offered ? (
         <SpaceCardsOffer
           count={definition.nodes.length}
+          occurrence={offerOccurrence.occurrence}
           viewport={gesture}
           onSpace={spaceAll}
           onDismiss={dismissOffer}
         />
       ) : null}
-      {offerResult ? (
-        <SpaceCardsResult
-          message={offerResult.message}
-          box={offerResult.box}
-          onEnd={endOfferResult}
-        />
+      {offerResult ? <SpaceCardsResult box={offerResult.box} onEnd={endOfferResult} /> : null}
+      {spaceReport ? (
+        <SpaceCardsFeedback {...spaceReport} viewport={gesture} onClose={closeSpaceReport} />
       ) : null}
       {flow}
       <CanvasZoom canvasRef={rootRef} nodes={plan.nodes} />

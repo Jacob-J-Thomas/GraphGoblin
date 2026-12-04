@@ -1,6 +1,7 @@
 import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import { createSystemChatDefinition, enableChatAudio } from '@graphgoblin/domain';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/notice.js';
 import {
   hasChatAudioBoundary,
   isProtectedVoiceEdge,
@@ -24,6 +25,29 @@ const audio = () =>
     ui: { x: 0, y: 0 },
   });
 afterEach(() => useEditorStore.getState().reset());
+/**
+ * Run `action`, which the store refuses with `message`. The store is then exactly as it was but
+ * for the connection notice: its words are `message`, and it is a new refusal, even when the
+ * refusal before was in the same words (#626): it has a number of its own (`connectionErrorId`)
+ * and a fresh notice occurrence (`connectionOccurrence`), never the one before. Returns what
+ * `action` returned, the refusal's number and its occurrence.
+ */
+function refused<T>(action: () => T, message: string) {
+  const before = useEditorStore.getState();
+  const result = action();
+  const after = useEditorStore.getState();
+  expect(after.connectionErrorId).not.toBe(before.connectionErrorId);
+  // An actual notice occurrence, as `createNoticeOccurrence` makes one, and not the one before.
+  expect(after.connectionOccurrence).toEqual(createNoticeOccurrence());
+  expect(after.connectionOccurrence).not.toBe(before.connectionOccurrence);
+  expect(after).toEqual({
+    ...before,
+    connectionError: message,
+    connectionErrorId: after.connectionErrorId,
+    connectionOccurrence: after.connectionOccurrence,
+  });
+  return { result, refusal: after.connectionErrorId, occurrence: after.connectionOccurrence! };
+}
 describe('voice protocol editor protection', () => {
   it('uses canonical input plus system binding rather than names alone', () => {
     expect(hasChatAudioBoundary(seed())).toBe(false);
@@ -52,11 +76,22 @@ describe('voice protocol editor protection', () => {
     expect(isProtectedVoiceEdge(definition, false, protectedEdges[0]!)).toBe(false);
     useEditorStore.getState().load('gateway', definition);
     useEditorStore.setState({ systemChat: true });
+    // Each refusal is an occurrence of its own, though all are in the same words (#626): it has
+    // its own number and its own notice occurrence.
+    const refusals = new Set<number>();
+    const occurrences = new Set<NoticeOccurrence>();
+    const refuse = (action: () => unknown) => {
+      const { refusal, occurrence } = refused(action, VOICE_STEP_MESSAGE);
+      refusals.add(refusal);
+      occurrences.add(occurrence);
+    };
     for (const id of ['chat-normalize', 'chat-normalize-check', 'chat-normalize-invalid']) {
-      useEditorStore.getState().removeNode(id);
-      useEditorStore.getState().renameNode(id, `${id}-renamed`);
+      refuse(() => useEditorStore.getState().removeNode(id));
+      refuse(() => useEditorStore.getState().renameNode(id, `${id}-renamed`));
     }
-    for (const edge of protectedEdges) useEditorStore.getState().removeEdge(edge.id);
+    for (const edge of protectedEdges) refuse(() => useEditorStore.getState().removeEdge(edge.id));
+    expect(refusals.size).toBe(9);
+    expect(occurrences.size).toBe(9);
     expect(useEditorStore.getState().definition).toEqual(definition);
     expect(useEditorStore.getState().connectionError).toBe(VOICE_STEP_MESSAGE);
     useEditorStore.getState().removeEdge(valid.id);
@@ -89,11 +124,13 @@ describe('voice protocol editor protection', () => {
       expect(LoopDefinitionSchema.safeParse(shared).success).toBe(true);
       useEditorStore.getState().load('gateway', shared);
       useEditorStore.setState({ systemChat: true });
-      const before = useEditorStore.getState();
-      useEditorStore.getState().removeEdge(voice.id);
       const message = `More than one connection uses the ID "${voice.id}", so the editor cannot tell which one you mean. To repair it, remove a Decision route one of them starts from (its review should list just that connection), add the route back and draw its connection again, until one keeps the ID. Otherwise, or without a pointer, correct the ID with PUT /loops/{id}/draft.`;
-      // Both records stay, in either order, and the reason is the shared id, not which came first.
-      expect(useEditorStore.getState()).toEqual({ ...before, connectionError: message });
+      // Both records stay, in either order, and the reason is the shared id, not which came first:
+      // only the connection notice changes, and refused again it is another occurrence (#626).
+      const first = refused(() => useEditorStore.getState().removeEdge(voice.id), message);
+      const again = refused(() => useEditorStore.getState().removeEdge(voice.id), message);
+      expect(again.refusal).not.toBe(first.refusal);
+      expect(again.occurrence).not.toBe(first.occurrence);
       expect(useEditorStore.getState().definition).toBe(shared);
       expect(edgeRemovalRefusal(shared, true, voice.id)).toBe(message);
       // Without the twin, the voice step keeps its own reason and the continuation has none.
@@ -105,13 +142,25 @@ describe('voice protocol editor protection', () => {
     const definition = audio();
     useEditorStore.getState().load('gateway', definition);
     useEditorStore.setState({ systemChat: true });
+    const refusals = new Set<number>();
+    const occurrences = new Set<NoticeOccurrence>();
     for (const connection of [
       { source: 'chat-input', sourceHandle: null, target: 'respond' },
       { source: 'chat-normalize', sourceHandle: null, target: 'respond' },
       { source: 'chat-normalize-check', sourceHandle: 'invalid', target: 'respond' },
       { source: 'respond', sourceHandle: null, target: 'chat-normalize' },
-    ])
-      expect(useEditorStore.getState().connect(connection)).toBe(VOICE_STEP_MESSAGE);
+    ]) {
+      // Each is refused in the same words, as an occurrence of its own, changing nothing else.
+      const { result, refusal, occurrence } = refused(
+        () => useEditorStore.getState().connect(connection),
+        VOICE_STEP_MESSAGE,
+      );
+      expect(result).toBe(VOICE_STEP_MESSAGE);
+      refusals.add(refusal);
+      occurrences.add(occurrence);
+    }
+    expect(refusals.size).toBe(4);
+    expect(occurrences.size).toBe(4);
     expect(useEditorStore.getState().definition).toEqual(definition);
   });
   it('ordinary loops retain ordinary rename/delete behavior even with reserved-looking IDs', () => {

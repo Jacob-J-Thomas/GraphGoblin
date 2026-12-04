@@ -85,26 +85,31 @@ test('an older device draft is refused, never converted or saved, and discarded 
   });
 
   await page.goto(`/app/loops/${loop.id}/edit`);
-  await expect(
-    page.getByText('This browser holds a device draft this build cannot open'),
-  ).toBeVisible();
+  // The visible notices, by their titles; the live channel repeats their words apart (#626).
+  const blocked = page.getByRole('group', {
+    name: 'This browser holds a device draft this build cannot open',
+  });
+  const unsupported = page.getByRole('group', { name: 'Unsupported device draft (format 3)' });
+  await expect(blocked).toBeVisible();
   const notice = `This browser holds an unsaved draft of “format 3 device work” (loop ${loop.id}), saved before the format-4 cutover, in format 3. This build opens only format 4 drafts and does not convert older ones. Discarding removes only this copy from this browser; the loop on the server and drafts in other browsers stay as they are.`;
-  await expect(page.getByText('Unsupported device draft (format 3)')).toBeVisible();
+  // An unsaved copy also says that editing stays paused until it is discarded (#626).
+  const paused =
+    'Editing and autosave stay paused until this unsupported copy is explicitly discarded. Exporting keeps it and does not resume editing.';
+  await expect(unsupported).toBeVisible();
   const discard = page.getByRole('button', { name: 'Discard this device draft' });
-  await expect(discard).toHaveAccessibleDescription(notice);
+  // Discard is described by all of its notice's prose, the pause included.
+  await expect(discard).toHaveAccessibleDescription(`${notice} ${paused}`);
   await expect(page.getByRole('heading', { name: 'server work' })).toBeHidden();
 
   // Reloading keeps refusing: nothing was converted, saved or removed meanwhile.
   await page.reload();
-  await expect(page.getByText('Unsupported device draft (format 3)')).toBeVisible();
+  await expect(unsupported).toBeVisible();
   expect(await storedDraft(page, loop.id)).toEqual(record);
   expect(puts).toBe(0);
 
   await discard.click();
   await expect(page.getByRole('heading', { name: 'server work' })).toBeVisible();
-  await expect(
-    page.getByText('This browser holds a device draft this build cannot open'),
-  ).toBeHidden();
+  await expect(blocked).toBeHidden();
   expect(await storedDraft(page, loop.id)).toBeUndefined();
   const server = (await (await request.get(`/loops/${loop.id}`)).json()) as {
     draft?: { definition: { name: string } };
@@ -127,8 +132,10 @@ for (const [kind, extra] of [
     const record = { loopId: loop.id, savedAt: 'long ago', synced: false, ...extra };
     await storeRecord(page, record);
     await page.goto(`/app/loops/${loop.id}/edit`);
-    await expect(page.getByText('Unsupported device draft (an unknown format)')).toBeVisible();
-    await expect(page.getByText('This screen failed to render')).toBeHidden();
+    await expect(
+      page.getByRole('group', { name: 'Unsupported device draft (an unknown format)' }),
+    ).toBeVisible();
+    await expect(page.getByRole('group', { name: 'This screen failed to render' })).toBeHidden();
     const downloadReady = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export this device draft' }).click();
     const path = await (await downloadReady).path();

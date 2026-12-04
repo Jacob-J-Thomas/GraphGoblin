@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraphGoblinApiError, type ResponseBody } from '@graphgoblin/api-client';
 import { FakeApi, problem, runRecord } from '../__fixtures__/fake-api.js';
 import { renderApp, renderWith, type Rendered } from '../__fixtures__/render.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { ShutdownNotice } from './ShutdownNotice.js';
 
 type State = ResponseBody<'/system/shutdown', 'get'>;
@@ -59,7 +60,7 @@ describe('gateway shutdown notice', () => {
     ['drain-failed', 'Gateway drain failed'],
     ['force-failed', 'Force stop failed'],
     ['ready', 'Gateway is stopping'],
-    ['stopped', 'Gateway stopped'],
+    ['stopped', 'Gateway stopped or disconnected'],
     ['exiting', 'Gateway is exiting after failed cleanup'],
   ] as const)('explains phase %s', async (phase, title) => {
     const current = state(phase);
@@ -530,6 +531,15 @@ describe('one closing-listener status observation', () => {
     ).toBeVisible();
   });
 
+  it('never resumes polling after an observed stop for a later closing 503', async () => {
+    const view = await mount(state('stopped'));
+    await observe(view, closing);
+    expect(reads(view)).toBe(2);
+    await advance(6000);
+    expect(reads(view)).toBe(2);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+  });
+
   it('does not qualify a closing body without a prior snapshot', async () => {
     const api = new FakeApi();
     api.override('GET /system/shutdown', closing);
@@ -624,5 +634,376 @@ describe('one closing-listener status observation', () => {
     expect(
       view.api.callsTo('POST', '/system/shutdown')[0]!.headers.get('x-graphgoblin-shutdown-token'),
     ).toBe('fake-awaiting-choice');
+  });
+});
+
+describe('shared shutdown presentation and durable context', () => {
+  const advance = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+  const region = () => screen.getByRole('region', { name: 'Gateway shutdown' });
+  const notice = (name: string) => within(region()).getByRole('group', { name });
+  const announcement = (prefix: string) =>
+    [...document.querySelectorAll('[data-notice-channel] p')].find((node) =>
+      node.textContent?.startsWith(prefix),
+    );
+  async function mount(initial = state('draining')) {
+    const { api, change } = fixture(initial);
+    const view = renderWith(
+      <>
+        <h1>Loops</h1>
+        <ShutdownNotice />
+        <NoticeAnnouncer />
+      </>,
+      '/',
+      api,
+    );
+    await advance(1);
+    return { ...view, change };
+  }
+  async function refresh(view: Rendered) {
+    await act(() => view.queryClient.invalidateQueries({ queryKey: ['gateway-shutdown'] }));
+    await advance(1);
+  }
+  async function close(name: string) {
+    const button = within(notice(name)).getByRole('button', { name: 'Dismiss notice' });
+    act(() => button.focus());
+    fireEvent.click(button);
+    await advance(0);
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each(['draining', 'awaiting-choice', 'force-failed'] as const)(
+    'keeps the real %s choice untimed and without a close control',
+    async (phase) => {
+      const view = await mount(state(phase));
+      expect(notice('Shutdown choice')).toHaveAttribute('data-notice', 'decision');
+      expect(
+        within(notice('Shutdown choice')).queryByRole('button', { name: 'Dismiss notice' }),
+      ).not.toBeInTheDocument();
+      const words = announcement('Shutdown choice.');
+      expect(words).toBeDefined();
+      await advance(12_000);
+      expect(notice('Shutdown choice')).toBeVisible();
+      expect(announcement('Shutdown choice.')).toBe(words);
+      expect(
+        screen.getByRole('button', {
+          name: phase === 'force-failed' ? 'Force exit' : 'Force stop',
+        }),
+      ).toBeEnabled();
+      expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+      expect(region().querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+      expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+    },
+  );
+
+  it('closes failed-cleanup prose silently without clearing the observation, work or recovery help', async () => {
+    const initial = {
+      ...state('drain-failed'),
+      unconfirmedRunIds: ['unconfirmed-run'],
+      error: 'Cleanup failed; ownership retained.',
+    };
+    const view = await mount(initial);
+    await advance(6001);
+    expect(notice('Shutdown cleanup needs inspection')).toHaveAttribute('data-notice', 'error');
+    const reads = view.api.callsTo('GET', '/system/shutdown').length;
+    const snapshot = view.queryClient.getQueryData(['gateway-shutdown']);
+    const words = announcement('Shutdown cleanup needs inspection');
+    await close('Shutdown cleanup needs inspection');
+    expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
+    expect(words?.isConnected).toBe(false);
+    expect(document.querySelector('[data-notice-announcer]')?.textContent).toBe('');
+    expect(screen.getByRole('heading', { name: 'Gateway drain failed' })).toBeVisible();
+    expect(within(region()).getByText(/listener, store and lock remain held/)).toBeVisible();
+    expect(within(region()).getByText('Cleanup failed; ownership retained.')).toBeVisible();
+    expect(
+      within(region()).getByText(/No shutdown action will be retried automatically/),
+    ).toBeVisible();
+    expect(within(region()).getByRole('link', { name: /active-run/ })).toHaveAttribute(
+      'href',
+      '/runs/active-run',
+    );
+    expect(within(region()).getByRole('link', { name: /unconfirmed-run/ })).toHaveAttribute(
+      'href',
+      '/runs/unconfirmed-run',
+    );
+    expect(region()).toContainElement(document.activeElement as HTMLElement);
+    expect(view.queryClient.getQueryData(['gateway-shutdown'])).toBe(snapshot);
+    expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(reads);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+  });
+
+  it('keeps dismissal through same-entry polls and starts a new occurrence for a new phase token', async () => {
+    const view = await mount(state('forcing'));
+    const words = announcement('Shutdown in progress');
+    await close('Shutdown in progress');
+    view.change({ ...state('forcing'), activeRunIds: ['later-child'] });
+    await refresh(view);
+    expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
+    expect(within(region()).getByRole('link', { name: /later-child/ })).toBeInTheDocument();
+    expect(announcement('Shutdown in progress')).toBeUndefined();
+    view.change({ ...state('forcing'), controlToken: 'next-incarnation-forcing' });
+    await refresh(view);
+    expect(notice('Shutdown in progress')).toBeVisible();
+    expect(announcement('Shutdown in progress')).toBeDefined();
+    expect(announcement('Shutdown in progress')).not.toBe(words);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+  });
+
+  it('keeps disconnected work and Check reachable after close, and reports a fresh explicit failed check', async () => {
+    const view = await mount({ ...state('draining'), unconfirmedRunIds: ['unconfirmed-run'] });
+    view.api.override('GET /system/shutdown', () => {
+      throw new TypeError('connection reset');
+    });
+    await refresh(view);
+    const before = view.api.callsTo('GET', '/system/shutdown').length;
+    const snapshot = view.queryClient.getQueryData(['gateway-shutdown']);
+    const words = announcement('Shutdown connection closed');
+    await close('Shutdown connection closed');
+    expect(screen.getByRole('heading', { name: 'Gateway stopped or disconnected' })).toBeVisible();
+    expect(within(region()).getByText(/Last observed state: Gateway is draining/)).toBeVisible();
+    expect(within(region()).getByText(/may have stopped/)).toBeVisible();
+    expect(within(region()).getByRole('link', { name: /active-run/ })).toBeInTheDocument();
+    expect(within(region()).getByRole('link', { name: /unconfirmed-run/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check gateway state' })).toBeEnabled();
+    await advance(6001);
+    expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(before);
+    expect(view.queryClient.getQueryData(['gateway-shutdown'])).toBe(snapshot);
+    fireEvent.click(screen.getByRole('button', { name: 'Check gateway state' }));
+    await advance(1);
+    expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(before + 1);
+    expect(notice('Shutdown connection closed')).toBeVisible();
+    expect(announcement('Shutdown connection closed')).not.toBe(words);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+  });
+
+  it.each([401, 403])(
+    'keeps system:read recovery after closing a %s observation error',
+    async (status) => {
+      const view = await mount();
+      view.api.override('GET /system/shutdown', () => problem(status, 'REFUSED'));
+      await refresh(view);
+      const before = view.api.callsTo('GET', '/system/shutdown').length;
+      await close('Shutdown status unavailable');
+      expect(
+        within(region()).getByText(/Check the connection and system:read permission/),
+      ).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Check gateway state' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Force stop' })).not.toBeInTheDocument();
+      expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(before);
+      expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+    },
+  );
+
+  it.each(['unknown', 401, 403] as const)(
+    'keeps the durable %s action outcome when its error notice closes',
+    async (outcome) => {
+      const view = await mount();
+      view.api.override('POST /system/shutdown', () => {
+        if (outcome === 'unknown') throw new TypeError('lost response');
+        return problem(outcome, 'REFUSED');
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Keep waiting' }));
+      await advance(1);
+      const reads = view.api.callsTo('GET', '/system/shutdown').length;
+      const snapshot = view.queryClient.getQueryData(['gateway-shutdown']);
+      await close(outcome === 'unknown' ? 'Shutdown outcome unknown' : 'Shutdown action refused');
+      expect(
+        within(region()).getByText(
+          outcome === 'unknown'
+            ? /Last shutdown action: outcome unknown/
+            : /Acting on shutdown requires system:write permission/,
+        ),
+      ).toBeVisible();
+      expect(
+        within(region()).getByText(/No shutdown action will be retried automatically/),
+      ).toBeVisible();
+      expect(view.queryClient.getQueryData(['gateway-shutdown'])).toBe(snapshot);
+      expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(reads);
+      expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(1);
+      expect(
+        view.api
+          .callsTo('POST', '/system/shutdown')[0]
+          ?.headers.get('x-graphgoblin-shutdown-token'),
+      ).toBe('fake-draining');
+    },
+  );
+
+  it('expires only confirmed-stopped prose while preserving terminal truth and stopped polling', async () => {
+    const view = await mount(state('stopped'));
+    expect(notice('Gateway confirmed stopped')).toHaveAttribute('data-notice', 'report');
+    const reads = view.api.callsTo('GET', '/system/shutdown').length;
+    await advance(6001);
+    expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Gateway stopped or disconnected' })).toBeVisible();
+    expect(within(region()).getByText(/gateway confirmed that it stopped/)).toBeVisible();
+    expect(
+      within(region()).getByText(/No shutdown action will be retried automatically/),
+    ).toBeVisible();
+    expect(view.queryClient.getQueryData<State>(['gateway-shutdown'])?.phase).toBe('stopped');
+    expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(reads);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+  });
+
+  it('retains report time and speech identity through a real confirmation presentation handoff', async () => {
+    // jsdom has no native top layer. Supply modal membership only, not native focus/speech proof.
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+      if (selector === ':modal')
+        return (
+          this instanceof HTMLDialogElement &&
+          this.open &&
+          this.getAttribute('aria-modal') === 'true'
+        );
+      return matches.call(this, selector);
+    });
+    const view = await mount();
+    const next = { ...state('draining'), controlToken: 'after-another-control' };
+    view.change(next);
+    view.api.override('POST /system/shutdown', () => Response.json(next, { status: 409 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep waiting' }));
+    await advance(1);
+    const words = announcement('Shutdown state changed');
+    expect(words).toBeDefined();
+    await advance(2000);
+    fireEvent.click(screen.getByRole('button', { name: 'Force stop' }));
+    await advance(1);
+    const dialog = screen.getByRole('dialog', { name: 'Force stop active work?' });
+    expect(within(dialog).getByRole('button', { name: 'Confirm force stop' })).toBeEnabled();
+    expect(
+      within(region()).queryByRole('group', { name: 'Shutdown choice' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(region()).queryByRole('group', { name: 'Shutdown state changed' }),
+    ).not.toBeInTheDocument();
+    await advance(10_000);
+    expect(dialog).toBeInTheDocument();
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    await advance(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Force stop' })).toHaveFocus();
+    expect(notice('Shutdown state changed')).toBeVisible();
+    expect(announcement('Shutdown state changed')).toBe(words);
+    await advance(3000);
+    expect(notice('Shutdown state changed')).toBeVisible();
+    await advance(1001);
+    expect(
+      within(region()).queryByRole('group', { name: 'Shutdown state changed' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Gateway is draining' })).toBeVisible();
+    expect(view.queryClient.getQueryData(['gateway-shutdown'])).toEqual(next);
+    expect(within(region()).queryByText(/Shutdown changed in another tab/)).not.toBeInTheDocument();
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(1);
+  });
+
+  it.each([
+    ['confirmed stop', 'expires'],
+    ['confirmed stop', 'closes'],
+    ['lost connection', 'closes'],
+  ] as const)(
+    'keeps one final heading after a %s notice %s, with distinct durable detail',
+    async (outcome, ending) => {
+      const stopped = outcome === 'confirmed stop';
+      const name = stopped ? 'Gateway confirmed stopped' : 'Shutdown connection closed';
+      const heading = { name: 'Gateway stopped or disconnected' };
+      const view = await mount(state('ready'));
+      // Whichever read ends observation, a stop or a closed listener, gives the same heading.
+      if (stopped) view.change(state('stopped'));
+      else
+        view.api.override('GET /system/shutdown', () => {
+          throw new TypeError('listener closed');
+        });
+      await refresh(view);
+      expect(screen.getByRole('heading', heading)).toBeVisible();
+      expect(notice(name)).toHaveAttribute('data-notice', stopped ? 'report' : 'warning');
+      const reads = view.api.callsTo('GET', '/system/shutdown').length;
+      if (!stopped) {
+        await advance(6001);
+        expect(notice(name)).toBeVisible();
+      }
+      if (ending === 'closes') await close(name);
+      await advance(6001);
+      expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', heading)).toBeVisible();
+      expect(
+        within(region()).getByText(
+          stopped
+            ? /gateway confirmed that it stopped/
+            : /connection closed; the gateway may have stopped/,
+        ),
+      ).toBeVisible();
+      expect(
+        within(region()).queryByText(stopped ? /may have stopped/ : /confirmed that it stopped/),
+      ).not.toBeInTheDocument();
+      expect(view.queryClient.getQueryData<State>(['gateway-shutdown'])?.phase).toBe(
+        stopped ? 'stopped' : 'ready',
+      );
+      expect(view.api.callsTo('GET', '/system/shutdown')).toHaveLength(reads);
+      expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
+    },
+  );
+
+  it('pauses a report while hovered or focused without changing its durable result', async () => {
+    const view = await mount(state('stopped'));
+    const report = notice('Gateway confirmed stopped');
+    const snapshot = view.queryClient.getQueryData(['gateway-shutdown']);
+    fireEvent.mouseEnter(report);
+    await advance(10_000);
+    expect(report).toBeVisible();
+    act(() => within(report).getByRole('button', { name: 'Dismiss notice' }).focus());
+    fireEvent.mouseLeave(report);
+    await advance(10_000);
+    expect(report).toBeVisible();
+    act(() => screen.getByRole('heading', { name: 'Gateway stopped or disconnected' }).focus());
+    await advance(6001);
+    expect(within(region()).queryByRole('group')).not.toBeInTheDocument();
+    expect(view.queryClient.getQueryData(['gateway-shutdown'])).toBe(snapshot);
+    expect(screen.getByRole('heading', { name: 'Gateway stopped or disconnected' })).toHaveFocus();
+  });
+
+  it('shows a new same-text failure only after another explicit shutdown action', async () => {
+    const view = await mount();
+    view.api.override('POST /system/shutdown', () => {
+      throw new TypeError('lost response');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep waiting' }));
+    await advance(1);
+    const words = announcement('Shutdown outcome unknown');
+    expect(words).toBeDefined();
+    await close('Shutdown outcome unknown');
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep waiting' }));
+    await advance(1);
+    expect(notice('Shutdown outcome unknown')).toBeVisible();
+    expect(announcement('Shutdown outcome unknown')).not.toBe(words);
+    expect(view.api.callsTo('POST', '/system/shutdown')).toHaveLength(2);
+    expect(view.api.callsTo('POST', '/system/shutdown').map((call) => call.body)).toEqual([
+      { action: 'wait' },
+      { action: 'wait' },
+    ]);
+  });
+});
+
+describe('shutdown notice route ownership', () => {
+  it('keeps optional prose dismissed while the stable observer survives app navigation', async () => {
+    const user = userEvent.setup();
+    const { api } = fixture(state('forcing'));
+    const view = renderApp('/loops', api);
+    const report = await screen.findByRole('group', { name: 'Shutdown in progress' });
+    await user.click(within(report).getByRole('button', { name: 'Dismiss notice' }));
+    await user.click(screen.getByRole('link', { name: 'Events' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/events');
+    expect(screen.queryByRole('group', { name: 'Shutdown in progress' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Gateway is force stopping' })).toBeInTheDocument();
+    expect(view.queryClient.getQueryData<State>(['gateway-shutdown'])?.controlToken).toBe(
+      'fake-forcing',
+    );
+    expect(api.callsTo('POST', '/system/shutdown')).toHaveLength(0);
   });
 });

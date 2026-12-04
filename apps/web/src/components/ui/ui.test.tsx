@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { Icon } from '../icons/index.js';
 import { ellipsize } from './ellipsis.js';
 import {
-  Alert,
   Badge,
   Button,
   buttonStyles,
@@ -295,57 +294,6 @@ describe('ellipsize', () => {
       'span:tail',
     ]);
     expect(ellipsize(undefined)).toEqual([]);
-  });
-});
-
-describe('Alert', () => {
-  it('announces failures as alerts and everything else as status, with a tone icon', () => {
-    render(
-      <>
-        <Alert title="Publish failed">The draft could not be saved.</Alert>
-        <Alert tone="warn" title="The draft changed on the server" />
-        <Alert tone="good">Published version 4.</Alert>
-        <Alert tone="info">Restored.</Alert>
-        <Alert tone="neutral" className="extra">
-          Nothing to publish.
-        </Alert>
-      </>,
-    );
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Publish failedThe draft could not be saved.');
-    expect(alert.querySelector('svg[data-icon="failed"]')).not.toBeNull();
-    const statuses = screen.getAllByRole('status');
-    expect(statuses).toHaveLength(4);
-    expect(statuses[0]?.querySelector('svg[data-icon="alert"]')).not.toBeNull();
-    expect(statuses[1]?.querySelector('svg[data-icon="check-circle"]')).not.toBeNull();
-    expect(statuses[2]?.querySelector('svg[data-icon="info"]')).not.toBeNull();
-    expect(statuses[3]).toHaveClass('bg-status-neutral-bg', 'extra');
-    expect(screen.getByText('The draft changed on the server')).toHaveClass('text-status-warn-fg');
-  });
-
-  it('renders a keyboard operable ghost dismissal button with a visible focus ring', async () => {
-    const user = userEvent.setup();
-    const onDismiss = vi.fn();
-    render(<Alert onDismiss={onDismiss}>Restored.</Alert>);
-
-    const dismiss = screen.getByRole('button', { name: 'Dismiss notice' });
-    expect(dismiss).toHaveClass('bg-transparent', 'size-8', 'focus-visible:outline-2');
-    expect(dismiss).toHaveClass('-my-1.5');
-    expect(dismiss.querySelector('svg[data-icon="close"]')).not.toBeNull();
-    expect(dismiss).toHaveClass('col-start-3', 'row-span-2');
-    expect(screen.getByText('Restored.')).toHaveClass('col-start-2');
-    await user.tab();
-    expect(dismiss).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(onDismiss).toHaveBeenCalledOnce();
-  });
-
-  it('breaks an overlong word instead of spilling out of its box', () => {
-    const word = 'W'.repeat(350);
-    render(<Alert title={word}>{word}</Alert>);
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveClass('wrap-anywhere', 'min-w-0', 'grid-cols-[auto_minmax(0,1fr)]');
-    expect(alert.lastElementChild).toHaveClass('min-w-0');
   });
 });
 

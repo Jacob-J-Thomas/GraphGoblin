@@ -169,9 +169,19 @@ test('I7-QA-02: overlong text stays inside Alert, Badge, and Button', async ({ p
 
   // Alert: a real failure whose message is one 350-character word.
   await page.goto(`/app/runs/${runId}`);
-  const alert = page.getByRole('alert').filter({ hasText: 'Failed: HARNESS_DELIVERY_UNCERTAIN' });
+  // The shared error notice and the durable failure card each hold the word and fit.
+  const alert = page
+    .getByRole('group', { name: 'Run failed', exact: true })
+    .filter({ hasText: 'HARNESS_DELIVERY_UNCERTAIN' });
+  await expect(alert).toHaveAttribute('data-notice', 'error');
   await expect(alert).toContainText(word);
   expect(await alert.evaluate((a) => a.scrollWidth <= a.clientWidth)).toBe(true);
+  const failure = page.getByRole('region', {
+    name: 'Failed: HARNESS_DELIVERY_UNCERTAIN',
+    exact: true,
+  });
+  await expect(failure).toContainText(word);
+  expect(await failure.evaluate((card) => card.scrollWidth <= card.clientWidth)).toBe(true);
   expect(await pageOverflows(page)).toBe(false);
 
   // Badge and Button: the editor's own, copied into the side panel with overlong labels.

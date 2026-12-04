@@ -68,8 +68,12 @@ async function emptyGoblinGeometry(page: Page, noticeText?: string) {
       const { top, bottom, height } = element.getBoundingClientRect();
       return { top, bottom, height };
     };
-    const notice = [...document.querySelectorAll('[role="status"]')].find(
-      (element) => expectedNotice !== null && element.textContent?.trim() === expectedNotice,
+    // The visible outer Device notice box, never the shared announcer's hidden copy.
+    const notice = [...document.querySelectorAll('[role="group"][data-notice]')].find(
+      (element) =>
+        expectedNotice !== null &&
+        element.getAttribute('aria-label') === 'Device notice' &&
+        element.textContent?.includes(expectedNotice),
     );
     return {
       scrollTop: document.scrollingElement!.scrollTop,
@@ -124,7 +128,11 @@ for (const viewport of [
     await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     const noticeText = `Paired as ${label}.`;
-    await expect(page.getByText(noticeText, { exact: true })).toBeVisible();
+    const deviceNotice = page.getByRole('group', { name: 'Device notice', exact: true });
+    await expect(deviceNotice.getByText(noticeText, { exact: true })).toBeVisible();
+    // The pairing report expires after six active seconds. Hold it with the supported focus
+    // pause on its own close control while its layout is measured; nothing is closed.
+    await deviceNotice.getByRole('button', { name: 'Dismiss notice', exact: true }).focus();
     const measurements = [
       { phase: 'after explicit claim', ...(await emptyGoblinGeometry(page, noticeText)) },
     ];
@@ -198,7 +206,14 @@ test('a consumed code is refused without implicit Enter retries, then an explici
     await name.fill('Fresh replacement device');
     expect(claims).toHaveLength(0);
     await second.getByRole('button', { name: 'Pair this browser', exact: true }).click();
-    await expect(second.getByRole('alert')).toContainText('Pairing was refused');
+    // The refusal is an optional shared error notice; the saved attempt's required recovery
+    // guidance stays beside it.
+    const refusal = second.getByRole('group', { name: 'Pairing was refused', exact: true });
+    await expect(refusal).toContainText(
+      'The gateway currently refuses this code and the saved credential.',
+    );
+    const savedAttempt = 'The saved attempt is currently refused. Use a new code to replace it.';
+    await expect(second.getByText(savedAttempt, { exact: true })).toBeVisible();
     await expect(second.locator('#goblin-pairing-error')).toBeFocused();
     expect(claims).toHaveLength(1);
     expect(claimStatuses).toEqual([401]);
@@ -207,6 +222,12 @@ test('a consumed code is refused without implicit Enter retries, then an explici
       localStorage.getItem('graphgoblin.goblin.device.v1'),
     );
     expect(JSON.parse(pending!)).toMatchObject({ kind: 'pending', ...claims[0] });
+    // From the focused refusal, Tab reaches the notice's own close control first, then the
+    // explicit replacement action.
+    await second.keyboard.press('Tab');
+    await expect(
+      refusal.getByRole('button', { name: 'Dismiss notice', exact: true }),
+    ).toBeFocused();
     await second.keyboard.press('Tab');
     const replace = second.getByRole('button', { name: 'Use a new code', exact: true });
     await expect(replace).toBeFocused();
@@ -226,7 +247,9 @@ test('a consumed code is refused without implicit Enter retries, then an explici
     await expect(code).toBeFocused();
     await expect(code).toHaveValue('');
     await expect(
-      second.getByText('Saved attempt forgotten. Paste a new code.', { exact: true }),
+      second
+        .getByRole('group', { name: 'Pairing attempt replaced', exact: true })
+        .getByText('Saved attempt forgotten. Paste a new code.', { exact: true }),
     ).toBeVisible();
     expect(
       await second.evaluate(() => localStorage.getItem('graphgoblin.goblin.device.v1')),
@@ -242,7 +265,9 @@ test('a consumed code is refused without implicit Enter retries, then an explici
     await second.getByRole('button', { name: 'Pair this browser', exact: true }).click();
     await expect(second.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     await expect(
-      second.getByText('Paired as Fresh replacement device.', { exact: true }),
+      second
+        .getByRole('group', { name: 'Device notice', exact: true })
+        .getByText('Paired as Fresh replacement device.', { exact: true }),
     ).toBeVisible();
     expect(claims).toHaveLength(2);
     expect(claimStatuses).toEqual([401, 200]);

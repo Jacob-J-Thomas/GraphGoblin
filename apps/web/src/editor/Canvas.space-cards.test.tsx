@@ -1,10 +1,19 @@
 import type { LoopDefinitionInput } from '@graphgoblin/contracts';
 import { kitchenSinkLoop } from '@graphgoblin/contracts/testing';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render as renderView,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { getViewportForBounds, type NodeChange, type ReactFlowProps } from '@xyflow/react';
-import { Profiler, useLayoutEffect, useSyncExternalStore } from 'react';
+import { Profiler, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REPORT_NOTICE_MS } from '../components/ui/notice.js';
+import { NoticeAnnouncer } from '../components/ui/notice-announcer.js';
 import { Canvas } from './Canvas.js';
 import { newLoopDefinition } from './model.js';
 import type { FlowNode } from './NodeCard.js';
@@ -84,7 +93,24 @@ const OFFER = `${CARDS} cards are stacked in one spot`;
 const offer = () => screen.queryByRole('region', { name: OFFER });
 const spaceButton = () => screen.getByRole('button', { name: 'Space cards' });
 const canvas = () => screen.getByTestId('canvas');
-const announced = () => canvas().querySelector('[aria-live="polite"]')!.textContent;
+const sharedChannel = () => document.querySelector<HTMLElement>('[data-notice-channel="polite"]')!;
+const announced = () => {
+  // Optional notices never also speak through the canvas's route/control live region.
+  expect(canvas().querySelector('[aria-live="polite"]')!.textContent).toBe('');
+  return [...sharedChannel().children]
+    .filter((node) => node.textContent !== OFFER)
+    .map((node) => node.textContent)
+    .join('');
+};
+function WithNoticeAnnouncer({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <NoticeAnnouncer />
+      {children}
+    </>
+  );
+}
+const render = (ui: ReactNode) => renderView(ui, { wrapper: WithNoticeAnnouncer });
 const labels = () => store().past.map((step) => step.label);
 const positions = () => store().definition!.nodes.map((node) => node.ui ?? { x: 0, y: 0 });
 const result = () => screen.queryByTestId('space-cards-result');
@@ -177,6 +203,8 @@ describe('Space cards on the canvas (#208)', () => {
   it('floats the offer over a pile, named and described, ahead of the cards in the Tab order', () => {
     render(<Live />);
     const region = screen.getByRole('region', { name: OFFER });
+    expect(sharedChannel().textContent).toBe(OFFER);
+    expect(sharedChannel().children).toHaveLength(1);
     const space = within(region).getByRole('button', { name: 'Space cards' });
     expect(space).toHaveAccessibleDescription(
       'Space cards puts them in columns that follow the connections. Only card positions change; Undo puts them back.',
@@ -594,7 +622,8 @@ describe('Space cards on the canvas (#208)', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss suggestion' }));
     expect(offer()).toBeNull();
     expect(canvas()).toHaveFocus();
-    expect(announced()).toBe('Suggestion dismissed.');
+    expect(announced()).toBe('');
+    expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
     expect(store()).toMatchObject({ revision: 0, past: [] });
     // Edits and undo within the load keep it dismissed.
     act(() => store().moveNode('prep', { x: 1, y: 1 }));
@@ -637,7 +666,7 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     states.push(offered ? (shown ? 'both' : 'offer') : shown ? 'result' : 'neither');
   };
 
-  it('replaces the offer, in the same commit and box, with a plain line: no control, no live region, the same announcement', async () => {
+  it('replaces the offer in the same commit and box with an inert shield, and announces its separate shared result once', async () => {
     const user = userEvent.setup();
     const states: string[] = [];
     render(
@@ -657,7 +686,10 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     expect(states.slice(before)).not.toContain('both');
     const shown = screen.getByTestId('space-cards-result');
     expect(offer()).toBeNull();
-    expect(shown.textContent).toBe(`Spaced ${CARDS} cards.`);
+    expect(shown.textContent).toBe('');
+    expect(screen.getByRole('group', { name: 'Space cards result' })).toHaveTextContent(
+      `Spaced ${CARDS} cards. Undo puts them back.`,
+    );
     // The offer's own wrapper, classes (background, border, shadow) and measured size, ahead of the flow.
     expect(shown.parentElement!.className).toBe(was.wrapper);
     for (const name of was.section.split(' ')) expect(shown).toHaveClass(name);
@@ -666,8 +698,16 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     expect(
       shown.compareDocumentPosition(screen.getByTestId('flow')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    // Nothing to press, focus, select or hear: the canvas's one polite region says it, once.
-    expect(shown).toHaveClass('select-none');
+    // Nothing to press, focus, select or hear in the shield; only the shared result speaks.
+    expect(shown).toHaveClass(
+      'select-none',
+      'pointer-events-auto',
+      'rounded-lg',
+      'border',
+      'border-default',
+      'bg-surface-raised',
+      'shadow-2',
+    );
     expect(
       shown.querySelectorAll('button, a, input, select, textarea, [tabindex], [role]'),
     ).toHaveLength(0);
@@ -675,6 +715,7 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     expect(canvas().querySelectorAll('[aria-live]')).toHaveLength(1);
     expect(shown.closest('[aria-live]')).toBeNull();
     expect(announced()).toBe(`Spaced ${CARDS} cards. Undo puts them back.`);
+    expect(sharedChannel().children).toHaveLength(1);
     expect(canvas()).toHaveFocus();
     // One step and one fit, as without the result.
     expect(labels()).toEqual(['space cards']);
@@ -682,15 +723,17 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     expect(setViewport).toHaveBeenCalledWith(owedView({ prep: 400 }));
   });
 
-  it('shows Suggestion dismissed. in the box for Dismiss, with no edit, save or step', async () => {
+  it('leaves only an inert box for Dismiss, with no replacement words, edit, save or step', async () => {
     const user = userEvent.setup();
     render(<Live />);
     const state = store();
     await user.click(dismissButton());
     expect(offer()).toBeNull();
-    expect(result()!.textContent).toBe('Suggestion dismissed.');
+    expect(result()!.textContent).toBe('');
+    expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
     expect(result()).toHaveStyle({ width: '392px', height: '129.5px' });
-    expect(announced()).toBe('Suggestion dismissed.');
+    expect(announced()).toBe('');
+    expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
     expect(canvas()).toHaveFocus();
     expect(store()).toBe(state);
   });
@@ -704,7 +747,8 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
       fireEvent.click(spaceButton(), { detail: 1 });
     });
     expect(offer()).toBeNull();
-    expect(result()!.textContent).toBe(
+    expect(result()!.textContent).toBe('');
+    expect(screen.getByRole('group', { name: 'Space cards result' })).toHaveTextContent(
       'Cards were not spaced: they are no longer all in one spot.',
     );
     expect(announced()).toBe('Cards were not spaced: they are no longer all in one spot.');
@@ -771,7 +815,8 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     fireEvent.click(dismissButton());
     expect(offer()).toBeNull();
     expect(result()).toBeNull();
-    expect(announced()).toBe('Suggestion dismissed.');
+    expect(announced()).toBe('');
+    expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
   });
 
   it('ends at the next pointerdown outside it, which goes on untouched, and not at one inside it', async () => {
@@ -847,7 +892,8 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
     expect(result()).toBeNull();
     act(() => store().load('L1', kitchenSinkLoop()));
     await user.click(dismissButton());
-    expect(result()!.textContent).toBe('Suggestion dismissed.');
+    expect(result()!.textContent).toBe('');
+    expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
     act(() => store().load('L1', kitchenSinkLoop()));
     expect(offer()).not.toBeNull();
     expect(result()).toBeNull();
@@ -886,8 +932,14 @@ describe('the result a pointer press leaves where the offer was (#208)', () => {
       // Ending it removes that very listener; nothing else is left behind.
       fireEvent.pointerDown(document.body);
       expect(listeners(removed)).toEqual([['pointerdown', press, { capture: true }]]);
-      // The canvas's own gate stays the page's one window `mouseup` listener.
-      expect(windowAdded.mock.calls.filter(([type]) => type === 'mouseup')).toHaveLength(1);
+      // The canvas keeps exactly one passive capture gate listener. The shared report also
+      // tracks primary presses, using its own unchanged non-passive shared listener.
+      expect(
+        windowAdded.mock.calls.filter(
+          ([type, , options]) =>
+            type === 'mouseup' && typeof options === 'object' && options.capture && options.passive,
+        ),
+      ).toHaveLength(1);
 
       act(() => store().undo());
       await user.click(dismissButton());
@@ -1042,7 +1094,8 @@ describe('Space cards follow the canvas viewport gate (#207, #208)', () => {
       await user.click(dismiss);
       expect(offer()).toBeNull();
       expect(canvas()).toHaveFocus();
-      expect(announced()).toBe('Suggestion dismissed.');
+      expect(announced()).toBe('');
+      expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
     } finally {
       unsubscribe();
     }
@@ -1097,7 +1150,10 @@ describe('Space cards follow the canvas viewport gate (#207, #208)', () => {
       await untilAvailable();
       await user.click(spaceButton());
       expect(offer()).toBeNull();
-      expect(result()!.textContent).toBe(`Spaced ${CARDS} cards.`);
+      expect(result()!.textContent).toBe('');
+      expect(screen.getByRole('group', { name: 'Space cards result' })).toHaveTextContent(
+        `Spaced ${CARDS} cards. Undo puts them back.`,
+      );
       expect(labels()).toEqual(['space cards']);
     } finally {
       boxSpy.mockRestore();
@@ -1208,11 +1264,14 @@ describe('Space cards follow the canvas viewport gate (#207, #208)', () => {
       const boxSpy = stubOfferBox();
       try {
         const gate = createViewportGestureGate();
-        const { onSpace, onDismiss } = offerOn(gate);
+        const { onSpace, onDismiss, view } = offerOn(gate);
         fireEvent.click(spaceButton(), { detail: 1 });
         fireEvent.click(dismissButton(), { detail: 2 });
         expect(onSpace).toHaveBeenLastCalledWith(OFFER_BOX);
         expect(onDismiss).toHaveBeenLastCalledWith(OFFER_BOX);
+        // A closed shared notice stays closed. A new presentation gets the keyboard activation.
+        view.unmount();
+        offerOn(gate, onSpace, onDismiss);
         // Enter, Space and `element.click()` report a detail of 0.
         fireEvent.click(spaceButton());
         fireEvent.click(dismissButton(), { detail: 0 });
@@ -1225,19 +1284,19 @@ describe('Space cards follow the canvas viewport gate (#207, #208)', () => {
       }
     });
 
-    it('shows its line in the given box, ends at a pointerdown outside only, and listens no more once gone', () => {
+    it('keeps an empty inert box, ends at a pointerdown outside only, and listens no more once gone', () => {
       const onEnd = vi.fn();
       const view = render(
         <>
-          <SpaceCardsResult message="Done." box={{ width: 200, height: 60 }} onEnd={onEnd} />
+          <SpaceCardsResult box={{ width: 200, height: 60 }} onEnd={onEnd} />
           <button type="button">Elsewhere</button>
         </>,
       );
       const shown = screen.getByTestId('space-cards-result');
       expect(shown).toHaveStyle({ width: '200px', height: '60px' });
-      expect(shown).toHaveTextContent('Done.');
+      expect(shown.textContent).toBe('');
       fireEvent.pointerDown(shown);
-      fireEvent.pointerDown(within(shown).getByText('Done.'));
+      fireEvent.pointerDown(shown.firstElementChild!);
       expect(onEnd).not.toHaveBeenCalled();
       fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }));
       fireEvent.pointerDown(document);
@@ -1262,5 +1321,222 @@ describe('Space cards follow the canvas viewport gate (#207, #208)', () => {
       expect(onSpace).not.toHaveBeenCalled();
       expect(onDismiss).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Space cards shared notice presentation (#626)', () => {
+  const feedback = () => screen.queryByRole('group', { name: 'Space cards result' });
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  let boxSpy: ReturnType<typeof stubOfferBox>;
+  beforeEach(() => {
+    fitView.mockClear();
+    setViewport.mockClear();
+    flow$.reset();
+    store().load('L1', kitchenSinkLoop());
+    boxSpy = stubOfferBox();
+    // Only the notice clock is faked; actual React act and microtasks keep their own scheduling.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    boxSpy.mockRestore();
+  });
+
+  it.each([0, 1])(
+    'closes suggestion with detail %s without adding any announcement or result',
+    async (detail) => {
+      render(<Live />);
+      const state = store();
+      const added: string[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) added.push(node.textContent ?? '');
+        }
+      });
+      observer.observe(sharedChannel(), { childList: true, subtree: true });
+      try {
+        const button = dismissButton();
+        act(() => button.focus());
+        await act(async () => {
+          fireEvent.click(button, { detail });
+          await Promise.resolve();
+        });
+        expect(offer()).toBeNull();
+        expect(feedback()).toBeNull();
+        expect(screen.queryByText('Suggestion dismissed.')).toBeNull();
+        expect(sharedChannel()).toBeEmptyDOMElement();
+        expect(added).toEqual([]);
+        expect(canvas()).toHaveFocus();
+        expect(store()).toBe(state);
+        expect(setViewport).not.toHaveBeenCalled();
+        if (detail > 0) expect(result()).toHaveStyle({ width: '392px', height: '129.5px' });
+        else expect(result()).toBeNull();
+      } finally {
+        observer.disconnect();
+      }
+    },
+  );
+
+  it('expires after six exposed seconds without expiring the inert box or changing the draft', () => {
+    render(<Live />);
+    fireEvent.click(spaceButton(), { detail: 1 });
+    const state = store();
+    const shield = result();
+    expect(feedback()).toHaveAttribute('data-notice', 'report');
+    expect(feedback()!.parentElement!.parentElement).toHaveStyle({ marginTop: '137.5px' });
+    expect(sharedChannel().children).toHaveLength(1);
+    advance(REPORT_NOTICE_MS - 1);
+    expect(feedback()).not.toBeNull();
+    advance(1);
+    expect(feedback()).toBeNull();
+    expect(sharedChannel()).toBeEmptyDOMElement();
+    expect(result()).toBe(shield);
+    expect(result()).toHaveStyle({ width: '392px', height: '129.5px' });
+    expect(store()).toBe(state);
+    // An ordinary rerender cannot replay an expired event.
+    act(() => store().select('prep'));
+    expect(feedback()).toBeNull();
+    expect(announced()).toBe('');
+    expect(result()).toBe(shield);
+    fireEvent.pointerDown(screen.getByTestId('flow'));
+    expect(result()).toBeNull();
+  });
+
+  it.each(['hover', 'focus'] as const)(
+    'pauses the result for %s and resumes only its remaining time',
+    (hold) => {
+      render(<Live />);
+      fireEvent.click(spaceButton(), { detail: 1 });
+      const notice = feedback()!;
+      advance(1_000);
+      if (hold === 'hover') fireEvent.mouseEnter(notice);
+      else act(() => within(notice).getByRole('button', { name: 'Dismiss notice' }).focus());
+      advance(10 * REPORT_NOTICE_MS);
+      expect(feedback()).toBe(notice);
+      if (hold === 'hover') fireEvent.mouseLeave(notice);
+      else act(() => canvas().focus());
+      advance(REPORT_NOTICE_MS - 1_001);
+      expect(feedback()).toBe(notice);
+      advance(1);
+      expect(feedback()).toBeNull();
+      expect(result()).not.toBeNull();
+    },
+  );
+
+  it('closes result presentation silently, restores canvas focus and retains the shield until an outside press', () => {
+    render(<Live />);
+    fireEvent.click(spaceButton(), { detail: 1 });
+    const state = store();
+    const shield = result();
+    const close = within(feedback()!).getByRole('button', { name: 'Dismiss notice' });
+    act(() => close.focus());
+    fireEvent.click(close, { detail: 0 });
+    expect(feedback()).toBeNull();
+    expect(announced()).toBe('');
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
+    expect(canvas()).toHaveFocus();
+    expect(store()).toBe(state);
+    expect(result()).toBe(shield);
+    advance(10 * REPORT_NOTICE_MS);
+    expect(result()).toBe(shield);
+    fireEvent.pointerDown(canvas());
+    expect(result()).toBeNull();
+  });
+
+  it('does not age a hidden result, and does not replay its announcement on exposure', async () => {
+    render(
+      <div data-testid="presentation">
+        <Live />
+      </div>,
+    );
+    fireEvent.click(spaceButton(), { detail: 1 });
+    const said = sharedChannel().firstElementChild;
+    const surface = screen.getByTestId('presentation');
+    advance(2_000);
+    await act(async () => {
+      surface.hidden = true;
+      await Promise.resolve();
+    });
+    expect(sharedChannel()).toBeEmptyDOMElement();
+    advance(10 * REPORT_NOTICE_MS);
+    await act(async () => {
+      surface.hidden = false;
+      await Promise.resolve();
+    });
+    expect(feedback()).not.toBeNull();
+    expect(sharedChannel().firstElementChild).toBe(said);
+    advance(REPORT_NOTICE_MS - 2_001);
+    expect(feedback()).not.toBeNull();
+    advance(1);
+    expect(feedback()).toBeNull();
+    expect(result()).not.toBeNull();
+  });
+
+  it('gives the same success words from another real action a fresh occurrence and six seconds', () => {
+    render(<Live />);
+    fireEvent.click(spaceButton(), { detail: 1 });
+    const said = sharedChannel().firstElementChild;
+    advance(REPORT_NOTICE_MS);
+    expect(feedback()).toBeNull();
+    act(() => store().undo());
+    fireEvent.click(spaceButton(), { detail: 1 });
+    // Returning the original suggestion briefly mutes the shared channel for its silent handoff.
+    advance(2);
+    expect(sharedChannel().firstElementChild).not.toBe(said);
+    expect(sharedChannel().children).toHaveLength(1);
+    expect(announced()).toBe(`Spaced ${CARDS} cards. Undo puts them back.`);
+    advance(REPORT_NOTICE_MS - 3);
+    expect(feedback()).not.toBeNull();
+    advance(1);
+    expect(feedback()).toBeNull();
+    expect(labels()).toEqual(['space cards']);
+  });
+
+  it('keeps a refusal until closed and announces an identical new refused action afresh', () => {
+    render(<Canvas definition={store().definition!} issues={[]} />);
+    act(() => store().moveNode('prep', { x: 5, y: 5 }));
+    const state = store();
+    fireEvent.click(spaceButton(), { detail: 1 });
+    expect(feedback()).toHaveAttribute('data-notice', 'warning');
+    const said = sharedChannel().lastElementChild;
+    advance(10 * REPORT_NOTICE_MS);
+    expect(feedback()).not.toBeNull();
+    fireEvent.click(within(feedback()!).getByRole('button', { name: 'Dismiss notice' }));
+    expect(feedback()).toBeNull();
+    fireEvent.click(spaceButton(), { detail: 1 });
+    expect(feedback()).toHaveTextContent(
+      'Cards were not spaced: they are no longer all in one spot.',
+    );
+    expect(sharedChannel().lastElementChild).not.toBe(said);
+    expect(announced()).toBe('Cards were not spaced: they are no longer all in one spot.');
+    expect(store()).toBe(state);
+  });
+
+  it('keeps result close on the same pan gate without changing its inert area', () => {
+    render(<Live />);
+    fireEvent.click(spaceButton(), { detail: 1 });
+    const shield = result();
+    const close = within(feedback()!).getByRole('button', { name: 'Dismiss notice' });
+    act(() => flow().onMove!(new MouseEvent('mousemove'), { x: 0, y: 0, zoom: 1 }));
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+    expect(close).toHaveAttribute('data-gesture', 'panning');
+    expect(close).toBeEnabled();
+    fireEvent.click(close);
+    expect(feedback()).not.toBeNull();
+    expect(result()).toBe(shield);
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mouseup'));
+    });
+    expect(close).toHaveAttribute('data-gesture', 'settling');
+    fireEvent.click(close);
+    expect(feedback()).not.toBeNull();
+    advance(1);
+    expect(close).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(close);
+    expect(feedback()).toBeNull();
+    expect(result()).toBe(shield);
   });
 });

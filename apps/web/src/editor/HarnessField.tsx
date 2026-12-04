@@ -2,7 +2,15 @@ import { HarnessIdSchema, InferenceConfigSchema } from '@graphgoblin/contracts';
 import { use, useEffect, useId, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Icon } from '../components/icons/index.js';
-import { Button, FieldGroup, HelpText, SegmentedControl } from '../components/ui/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  FieldGroup,
+  HelpText,
+  Notice,
+  SegmentedControl,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { OLLAMA_FIELD_OVERRIDES } from './OllamaPolicyFields.js';
 import { ollamaPolicyProblems, withOllamaLimits } from './ollama-policy.js';
 import { NodeOutputsContext } from '../forms/EarlierNodeOutputs.js';
@@ -18,6 +26,12 @@ import {
 } from '../forms/fields/shared.js';
 import { isUnset, UNSET } from '../forms/unset.js';
 
+/** One explicit Use Ollama limits result; its occurrence, not its words, is the event. */
+interface PolicyResult {
+  text: string;
+  occurrence: NoticeOccurrence;
+}
+
 /** Inference-only authoring action: the harness and dependent values form one undo step. */
 function HarnessField({ schema, name, label }: FieldProps) {
   const field = useField(name, 'commit');
@@ -28,7 +42,7 @@ function HarnessField({ schema, name, label }: FieldProps) {
   const [notice, setNotice] = useState<{ text: string; values: string; loading: boolean }>();
   const values = JSON.stringify(useWatch({ name: ['model', 'effort'] }));
   const requestRef = useRef(0);
-  const [policyNotice, setPolicyNotice] = useState('');
+  const [policyResult, setPolicyResult] = useState<PolicyResult>();
   useWatch({
     name: ['session', 'harnessOptions', 'capabilities', 'contextFiles', 'output.schema'],
   });
@@ -129,7 +143,11 @@ function HarnessField({ schema, name, label }: FieldProps) {
               change({ path: name, kind: 'commit' }, () =>
                 reset(withOllamaLimits(getValues()), { keepDefaultValues: true }),
               );
-              setPolicyNotice(`Changed ${count} settings for Ollama. Undo restores them.`);
+              // Each explicit correction is a new event, even when its words repeat.
+              setPolicyResult({
+                text: `Changed ${count} settings for Ollama. Undo restores them.`,
+                occurrence: createNoticeOccurrence(),
+              });
               document
                 .getElementById(`${id}-harness`)
                 ?.querySelector<HTMLInputElement>('input[value="ollama"]')
@@ -140,9 +158,13 @@ function HarnessField({ schema, name, label }: FieldProps) {
           </Button>
         </div>
       ) : null}
-      <span role="status" className="sr-only">
-        {field.value === 'ollama' ? policyNotice : ''}
-      </span>
+      {/* A report: the shared clock and announcer present it; closing edits nothing. */}
+      {field.value === 'ollama' && policyResult ? (
+        <Notice kind="report" tone="good" occurrence={policyResult.occurrence}>
+          {policyResult.text}
+        </Notice>
+      ) : null}
+      {/* Named control status, not a notice: required switch context the radios describe. */}
       {visible ? (
         <HelpText id={noticeId} role="status" tone={visible.loading ? 'muted' : 'warn'}>
           {!visible.loading ? (
