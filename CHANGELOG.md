@@ -9,8 +9,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   create no registrations; publication, pause and restart retain central gateway ownership.
   Cron entries can freeze saved task instructions, inputs and explicit references into the
   invocation, separately from conversation result/provenance metadata. Origin-chat messages and
-  provider sessions are never attached implicitly. **Upgrade:** no reset or data migration is
-  needed; existing system-loop edits, including old prompts, are preserved. Only newly generated
+  provider sessions are never attached implicitly. Bound system-chat runs, manual or automatic,
+  fail with nonresumable `OUTPUT_SCHEMA_MISMATCH` if a success exit or any returned payload lacks
+  a valid reply envelope. The engine records `run.failed` instead of `run.finished` and delivers
+  no result. Quiet failures without a payload and ordinary unbound loops remain supported.
+  **Upgrade:** no reset or data migration is needed; existing system-loop edits, including old
+  prompts, are preserved. Only newly generated
   definitions get the entries and automatic-invocation prompt. To use automatic entries in an
   existing loop, explicitly edit its graph and downstream prompts, including an old `respond`
   template, to handle nonmanual saved-task/payload context; adding a trigger alone does not update
