@@ -136,7 +136,7 @@ Keep the implementation inside `adapter-codex`. Before admission, exclusively pu
 
 For Windows bundled no-turn readiness and internally qualified standard-tree fixtures, use the already-supported Windows PowerShell facility to invoke Win32 APIs. A configured binary's path/version or an injected runner does not implicitly establish that contract. Associate the actual CLI with a non-breakaway, kill-on-close Job as part of suspended process creation, before its first instruction. Observe Job accounting active count zero; root exit, EOF, termination requests and an exclusive directory handle alone are insufficient. Preserve the first deadline failure and the two-second cleanup allowance. A bounded additional five-second observer can publish a late release receipt without revising the result already returned. The outer watchdog is timeout plus eight seconds.
 
-After release, use exclusive native directory/record handles and retained physical ancestor handles, reject every reparse attribute and unexpected identity, and remove only the empty directory plus its exact marker. Native handle deletion narrows the final Windows replacement race. Portable no-start proof supports empty-directory retry. Existing non-Windows current-call cleanup is narrowed to identity-checked empty `rmdir`; it supplies no new descendant/restart claim. Opaque injected runners and unproved non-Windows lifetimes remain retained.
+After release, use exclusive native directory/record handles and retained physical ancestor handles, reject every reparse attribute and unexpected identity, and remove only the empty directory plus its exact marker. Native handle deletion narrows the final Windows replacement race. Portable no-start proof supports empty-directory removal and retry. A started non-Windows command supplies no descendant release proof, even after successful root/output close: archive its ownership evidence and retain its cwd without changing readiness. Opaque injected runners and unproved lifetimes remain retained. These retained folders and archived records have no total storage bound; the fixed-slot limit bounds discovery work only.
 
 No application package, shared engine port, new dependency, native installation, gateway runtime replacement or provider turn is added. The shared MCP/direct runner and its cancellation/refusal protocol remain separate. The readiness helper receives the actual command environment without clearing or reconstructing the parent process's environment.
 
@@ -164,7 +164,7 @@ Loss of proof before publication, malformed or legacy unmarked entries, arbitrar
 - Prefix/age deletion, root PID death, pipe closure or a successful directory deletion do not establish the full supported lifetime contract.
 - A directory-use guard alone misses a still-live descendant temporarily using another cwd. Pair it with Job lifetime proof.
 - A general janitor, companion process manager, new runtime or privilege-changing containment would expand scope. None is selected.
-- Full POSIX containment requires separate supported evidence. Preserve its existing availability, bound current cleanup to an empty directory and keep the material lifetime gap open.
+- Full POSIX containment requires separate supported evidence. Preserve readiness availability and retain every started, unproved cwd, including current-call success. Unsupported retention can grow without a storage bound; keep the material lifetime and automatic-cleanup gap open.
 
 ### Verification
 

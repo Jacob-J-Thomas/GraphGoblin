@@ -27,6 +27,8 @@ interface ProbeCase {
   root: string;
   /** The fake CLI processes the case started; each has exited before the case finishes. */
   children: ChildProcess[];
+  /** Uncertain native fixture ownership must not permit even disposable recursive teardown. */
+  retainRoot?: boolean;
 }
 
 /** The part of Vitest's test context a probe case uses; the lifecycle tests drive it directly. */
@@ -53,9 +55,11 @@ function probeCase(prefix: string, body: (probe: ProbeCase) => Promise<void>) {
     context.signal.throwIfAborted();
     const children: ChildProcess[] = [];
     let root: string | undefined;
+    let probe: ProbeCase | undefined;
     const work = (async () => {
       root = await probeFs.mkdtemp(join(tmpdir(), prefix));
-      await body({ signal: context.signal, root, children });
+      probe = { signal: context.signal, root, children };
+      await body(probe);
     })();
     context.onTestFinished(async () => {
       const [outcome] = await Promise.allSettled([work]);
@@ -69,7 +73,8 @@ function probeCase(prefix: string, body: (probe: ProbeCase) => Promise<void>) {
       // A body that outlived the abort reports how it ended; otherwise the case reported it already.
       if (context.signal.aborted && outcome.status === 'rejected') failures.push(outcome.reason);
       try {
-        if (root !== undefined) await probeFs.rm(root, { recursive: true, force: true });
+        if (root !== undefined && !probe?.retainRoot)
+          await probeFs.rm(root, { recursive: true, force: true });
       } catch (error) {
         failures.push(error);
       }
@@ -279,7 +284,7 @@ describe('Codex readiness probe settlement (#506)', () => {
   );
 
   it(
-    'reports a missing executable without waiting and removes the probe directory',
+    'reports genuine no-start without waiting and removes only its own empty probe',
     probeCase('gg-codex-missing-', async (probe) => {
       useTempRoot(probe.root);
       // A wait for the 15 s deadline would outlast this case's 5 s budget.
@@ -401,6 +406,147 @@ describe('Codex readiness probe settlement (#506)', () => {
         } finally {
           remove.mockRestore();
         }
+      })(context),
+  );
+});
+
+describe('real closed-output descendant retention (#614)', () => {
+  it.for(['ready', 'auth'] as const)(
+    '%s preserves a live closed-output descendant reference and genuine no-start cleanup',
+    { timeout: 75_000 },
+    (scenario, context) =>
+      probeCase('gg-codex-posix-descendant-', async (probe) => {
+        probe.signal.throwIfAborted();
+        await probeFs.mkdir(join(probe.root, 'probes'));
+        await probeFs.mkdir(join(probe.root, 'control'));
+        const probes = await probeFs.realpath(join(probe.root, 'probes'));
+        const control = await probeFs.realpath(join(probe.root, 'control'));
+        useTempRoot(probes);
+        probe.retainRoot = true;
+        const firstSpawn = vi.mocked(spawn).mock.results.length;
+        const registration = join(control, 'descendant.json');
+        let descendant: { pid: number; directory: string } | undefined;
+        const readDescendant = async () => {
+          try {
+            const data = JSON.parse(await probeFs.readFile(registration, 'utf8')) as {
+              pid: number;
+              directory: string;
+            };
+            if (
+              !Number.isSafeInteger(data.pid) ||
+              data.pid <= 0 ||
+              dirname(data.directory) !== probes
+            )
+              throw new Error('Invalid disposable descendant handshake');
+            return data;
+          } catch (error) {
+            if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+            throw error;
+          }
+        };
+        const waitFor = async (check: () => boolean | Promise<boolean>, milliseconds: number) => {
+          const deadline = Date.now() + milliseconds;
+          while (!(await check())) {
+            if (Date.now() >= deadline) throw new Error('Disposable descendant did not settle');
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+        };
+        const failures: unknown[] = [];
+        try {
+          probe.signal.throwIfAborted();
+          const result = await preflightCli(
+            {
+              command: process.execPath,
+              prefix: [
+                fileURLToPath(new URL('./fixtures/readiness-descendant.mjs', import.meta.url)),
+                control,
+                scenario,
+              ],
+            },
+            runCli,
+            10_000,
+          );
+          expect(result).toMatchObject({
+            state: scenario,
+            ok: scenario === 'ready',
+            version: '0.160.0',
+            authenticated: scenario === 'ready',
+          });
+          expect(result.problems).toHaveLength(scenario === 'ready' ? 0 : 1);
+          descendant = await readDescendant();
+          expect(descendant).toBeDefined();
+          const directory = descendant!.directory;
+          expect(process.kill(descendant!.pid, 0)).toBe(true); // Read-only liveness, never a kill.
+          const roots = vi.mocked(spawn).mock.results.slice(firstSpawn);
+          expect(roots).toHaveLength(4);
+          for (const entry of roots)
+            expect(entry.type === 'return' && !isRunning(entry.value)).toBe(true);
+          expect(await probeFs.readdir(directory)).toEqual([]);
+          const identity = await probeFs.lstat(directory, { bigint: true });
+          await probeFs.writeFile(join(control, 'command.txt'), 'write');
+          await waitFor(async () => {
+            probe.signal.throwIfAborted();
+            return probeFs.access(join(control, 'written.txt')).then(
+              () => true,
+              () => false,
+            );
+          }, 5000);
+          expect(await probeFs.readFile(join(directory, 'after-root.txt'), 'utf8')).toBe(
+            'live descendant used its absolute path',
+          );
+          expect((await preflightCli(undefined, runCli, 1000)).state).toBe('cli-missing');
+          const missing = await preflightCli(
+            { command: join(probe.root, 'no-such-codex'), prefix: [] },
+            runCli,
+            1000,
+          );
+          expect(missing.state).toBe('cli-missing');
+          const after = await probeFs.lstat(directory, { bigint: true });
+          expect({ dev: after.dev, ino: after.ino }).toEqual({
+            dev: identity.dev,
+            ino: identity.ino,
+          });
+          const entries = await probeFs.readdir(probes);
+          expect(entries.filter((name) => /^gg-codex-probe-[0-9a-f]{8}$/.test(name))).toEqual([
+            basename(directory),
+          ]);
+          const archives = entries.filter((name) => name.endsWith('.retained'));
+          expect(archives).toHaveLength(1);
+          const archived = JSON.parse(
+            await probeFs.readFile(join(probes, archives[0]!), 'utf8'),
+          ) as {
+            state: string;
+          };
+          // Native POSIX exercises managed root close; Windows exercises the opaque override.
+          expect(archived.state).toBe(process.platform === 'win32' ? 'opaque' : 'managed');
+          expect(entries.some((name) => name.endsWith('.json'))).toBe(false);
+        } catch (error) {
+          failures.push(error);
+        }
+        try {
+          for (const entry of vi.mocked(spawn).mock.results.slice(firstSpawn))
+            if (entry.type === 'return') probe.children.push(entry.value);
+          await probeFs.writeFile(join(control, 'command.txt'), 'stop');
+          descendant ??= await readDescendant();
+          if (!descendant) throw new Error('Unproved disposable fixture retained for inspection');
+          const registered = descendant;
+          await waitFor(() => {
+            try {
+              process.kill(registered.pid, 0);
+              return false;
+            } catch (error) {
+              if (error instanceof Error && 'code' in error && error.code === 'ESRCH') return true;
+              throw error;
+            }
+          }, 35_000);
+          // This known fixture starts no further children. PID reuse/EPERM stays conservative.
+          probe.retainRoot = false;
+        } catch (error) {
+          failures.push(error);
+        }
+        if (failures.length > 1)
+          throw new AggregateError(failures, 'The readiness descendant case and cleanup failed');
+        if (failures.length === 1) throw failures[0];
       })(context),
   );
 });

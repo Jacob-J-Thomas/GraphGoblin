@@ -429,6 +429,18 @@ avoids the existing compiler's implicit resource-file failure. V8 coverage measu
 TypeScript wrappers, not branches inside embedded C#; native fixtures establish their discrete
 Windows observations separately.
 
+The hosted POSIX cases in `probe-directory.test.ts` use actual `runCli` completion with a real
+detached, closed-output descendant. Its cwd changes elsewhere while it retains an absolute
+reference to the still-empty probe. After all four CLI roots and pipes close, ready/auth facts
+remain available and the descendant can still write through that reference. Missing-CLI
+recovery preserves the archived probe; a separate genuine no-start check removes only its own
+folder. The fixture starts no further children, accepts a stop request and expires after thirty
+seconds. Teardown queries its known PID only for ESRCH, never signals a discovered PID, and
+retains the disposable root if exit is unproved. The normal Ubuntu Coverage job discovers these
+cases against managed POSIX lifetime. On Windows the same fixture exercises an opaque configured
+CLI instead; Windows execution is not POSIX qualification. This verifies conservative retention,
+not automatic POSIX recovery or a total storage bound.
+
 The Codex live smoke suite (`src/live.test.ts`) creates its working directory in a `beforeAll` hook, whose teardown removes it after the suite passes or fails (#511). Vitest runs a skipped suite's body to collect its cases but not its hooks, so an ordinary run creates nothing. `live-collection.test.ts` runs Vitest itself on that file in a child process, with the child's `TEMP`/`TMP`/`TMPDIR` in a directory the case owns. With `LIVE=0` all four cases are skipped and no `graphgoblin-live-*` directory appears; the earlier collection-time allocation fails this case. With `LIVE=1` and only the no-turn `passes preflight` case selected, exactly one fixture exists while the case runs and none after the suite, whether the case passes or fails. Each child installs `src/fixtures/live-collection-setup.ts` as a setup file. It replaces the harness's preflight with a controlled one and refuses every turn, so no Codex CLI, owner configuration or model request is reached; `CODEX_HOME` also points to an unused path. The setup file imports nothing from Vitest, so the package source gains no test-only dependency.
 
 Domain adversarial probes run untrusted expressions in disposable native Node processes. Their shared TypeScript source loader uses `node:module.register`, available on the verified Node 22.14 baseline, and requires no prior build. Heap caps, external watchdogs, evaluator deadlines and rejection assertions remain enforced; the loader does not patch the evaluated component.

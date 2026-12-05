@@ -418,23 +418,6 @@ export async function createProbeDirectory(): Promise<ProbeDirectory> {
               }
             });
           }
-          if (state === 'managed' && process.platform !== 'win32' && !notStopped) {
-            // Bound the pre-existing non-Windows current-call behavior to an empty directory.
-            // This is not descendant-release proof and never authorizes a later retry.
-            await validate(owned, { data, record: sealed });
-            if (!same(await physical(current, true), data.directory))
-              throw new Error('probe changed');
-            try {
-              await rmdir(current);
-              await validate(owned, { data, record: sealed });
-              await unlink(path);
-              return false;
-            } catch {
-              // Preserve the old cleanup problem, but do not turn root close into a retry proof.
-              await archive(owned, { data, record: sealed });
-              return true;
-            }
-          }
           // Unsupported/opaque lifetimes keep their record and cwd without consuming retry slots.
           if (state === 'opaque' || (state === 'managed' && process.platform !== 'win32')) {
             await archive(owned, { data, record: sealed });
