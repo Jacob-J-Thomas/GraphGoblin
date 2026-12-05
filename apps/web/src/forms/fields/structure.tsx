@@ -1099,10 +1099,10 @@ function UnionField({
   const { optional, hasDefault, defaultValue } = unwrap(schema);
   const value: unknown = field.value === undefined && hasDefault ? defaultValue : field.value;
   const unset = value === undefined;
-  const index = matchOption(shape.options, value, shape.discriminator);
+  const Picker = use(UnionPickersContext)[name];
+  const index = (Picker?.matchOption ?? matchOption)(shape.options, value, shape.discriminator);
   const option = shape.options[index] as Schema;
   const optionShape = shapeOf(option);
-  const Picker = use(UnionPickersContext)[name];
   const tags = shape.options.map((candidate) =>
     shape.discriminator ? discriminatorValue(candidate, shape.discriminator) : '',
   );

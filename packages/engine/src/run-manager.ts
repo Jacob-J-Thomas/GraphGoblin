@@ -41,9 +41,11 @@ import type {
 import { resolveHarnessModel, validateHarnessDefaults } from '@graphgoblin/domain';
 import {
   ChatTextInputJsonSchema,
+  ChatLoopResponseSchema,
   ContextThreadSchema,
   DecisionEmissionSchema,
   LoopDefinitionSchema,
+  TriggerConfigSchema,
 } from '@graphgoblin/contracts';
 import {
   systemChatIssues,
@@ -664,7 +666,7 @@ export class RunManager {
       throw new ChatAdmissionError('CHAT_NOT_READY', 'The system chat boundary is invalid');
     const trigger = this.resolveTrigger(def, input.triggerNodeId);
     const payload: JsonValue = input.payload ?? null;
-    if (!input.conversationTurn && systemChat) {
+    if (!input.conversationTurn && systemChat && trigger.config.type === 'manual') {
       const chatInput = validateJson(ChatTextInputJsonSchema, payload);
       if (!chatInput.ok)
         throw new EngineRequestError(
@@ -717,6 +719,9 @@ export class RunManager {
           ...(input.dedupeKey !== undefined ? { dedupeKey: input.dedupeKey } : {}),
         },
         ...(input.returnDefaults ? { returnDefaults: input.returnDefaults } : {}),
+        ...(trigger.config.type === 'cron' && trigger.config.scheduledTask
+          ? { scheduledTask: structuredClone(trigger.config.scheduledTask) }
+          : {}),
       },
       ...(input.seed ? { seed: input.seed } : {}),
     });
@@ -2598,6 +2603,17 @@ export class RunManager {
           services,
         };
         result = await (handler as { execute(c: NodeContext): Promise<NodeResult> }).execute(ctx);
+        if (
+          result.kind === 'exit' &&
+          (result.outcome === 'success' || result.returnPayload !== undefined) &&
+          (await this.ports.loops.getSystemChatBinding(run.loopId)) &&
+          !ChatLoopResponseSchema.safeParse(result.returnPayload).success
+        )
+          throw new RunFailureError(
+            'OUTPUT_SCHEMA_MISMATCH',
+            'The system chat workflow did not return a valid protocol response with reply text.',
+            { nodeId, resumable: false },
+          );
       } catch (error) {
         if (error instanceof ChildCancelledError) {
           await this.cancelForChild(runId, error.childRunId, error.records);
@@ -3416,19 +3432,26 @@ export class RunManager {
     def: LoopDefinition,
     triggerNodeId: string | undefined,
   ): Extract<Node, { kind: 'trigger' }> {
-    const triggers = nodesOfKind(def, 'trigger');
-    if (triggerNodeId) {
-      const found = triggers.find((t) => t.id === triggerNodeId);
-      if (!found)
-        throw new EngineRequestError(
-          'TRIGGER_NOT_FOUND',
-          `trigger node ${triggerNodeId} not found`,
-        );
-      return found;
-    }
-    const manual = triggers.find((t) => t.config.type === 'manual') ?? triggers[0];
-    if (!manual) throw new EngineRequestError('TRIGGER_NOT_FOUND', 'loop has no trigger node');
-    return manual;
+    const triggers = nodesOfKind(def, 'trigger').filter(
+      (node) => node.config.type === 'manual' || node.config.enabled !== false,
+    );
+    const found = triggerNodeId
+      ? triggers.find((node) => node.id === triggerNodeId)
+      : (triggers.find((node) => node.config.type === 'manual') ?? triggers[0]);
+    if (!found)
+      throw new EngineRequestError(
+        'TRIGGER_NOT_FOUND',
+        triggerNodeId
+          ? `active trigger node ${triggerNodeId} not found`
+          : 'loop has no active trigger node',
+      );
+    const config = TriggerConfigSchema.safeParse(found.config);
+    if (!config.success)
+      throw new EngineRequestError(
+        'INVALID_INPUT',
+        'The trigger configuration is incomplete or invalid',
+      );
+    return { ...found, config: config.data };
   }
 
   private async mustGet(runId: string): Promise<RunRecord> {

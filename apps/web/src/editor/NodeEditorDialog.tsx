@@ -398,6 +398,20 @@ export function NodeEditorDialog({
   };
 
   const reviewEdit = (request: FormEditRequest, apply: FormEditApply) => {
+    if (
+      node.kind === 'trigger' &&
+      node.config.type !== 'manual' &&
+      request.type === 'variant' &&
+      request.path === '' &&
+      record(request.value)['type'] === node.config.type
+    ) {
+      // Changing readiness within one trigger kind does not replace its authored configuration.
+      const next = record(request.value);
+      return apply(
+        { ...next, ...node.config, enabled: next['enabled'] !== false },
+        Object.keys(node.config).filter((key) => key !== 'enabled'),
+      );
+    }
     if (node.kind !== 'decision') return apply(request.value);
     reviewReturnRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;

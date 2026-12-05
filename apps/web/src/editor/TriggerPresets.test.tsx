@@ -541,7 +541,7 @@ describe('TriggerPresets', () => {
     expect(program).not.toContain('--slurp');
 
     const parsed = TriggerConfigSchema.parse(config);
-    if (parsed.type !== 'poll' || parsed.probe.kind !== 'script')
+    if (parsed.type !== 'poll' || parsed.enabled === false || parsed.probe.kind !== 'script')
       throw new Error('The poll preset did not produce a script probe.');
     const curated = [
       {

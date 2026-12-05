@@ -10,6 +10,7 @@ import {
   CHAT_PROTOCOL,
   ChatLoopInputSchema,
   ChatTextInputJsonSchema,
+  TriggerConfigSchema,
 } from '@graphgoblin/contracts';
 import {
   stableStringify,
@@ -828,6 +829,27 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
           'The pinned system chat boundary is invalid',
         );
       const payload = input.initialThread.invocation.trigger.payload;
+      const invocation = input.initialThread.invocation;
+      const entry = definition.nodes.find((node) => node.id === invocation.trigger.nodeId);
+      const config =
+        entry?.kind === 'trigger' ? TriggerConfigSchema.safeParse(entry.config) : undefined;
+      if (
+        !config?.success ||
+        config.data.type !== invocation.trigger.kind ||
+        (config.data.type !== 'manual' && !config.data.enabled)
+      )
+        throw new ChatAdmissionError(
+          'CHAT_NOT_READY',
+          'The pinned system chat entry is inactive or invalid',
+        );
+      const expectedTask = config.data.type === 'cron' ? config.data.scheduledTask : undefined;
+      if (
+        stableStringify(invocation.scheduledTask ?? null) !== stableStringify(expectedTask ?? null)
+      )
+        throw new ChatAdmissionError(
+          'CHAT_NOT_READY',
+          'The scheduled task differs from its pinned entry',
+        );
       if (input.replayIntent) {
         const [source] = await tx
           .select({ ownerId: runs.ownerId, loopId: runs.loopId, thread: runs.initialThread })
@@ -837,16 +859,22 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
           !source ||
           source.ownerId !== input.run.ownerId ||
           source.loopId !== input.run.loopId ||
-          stableStringify(source.thread.invocation.trigger.payload) !== stableStringify(payload)
+          stableStringify(source.thread.invocation.trigger.payload) !== stableStringify(payload) ||
+          stableStringify(source.thread.invocation.scheduledTask ?? null) !==
+            stableStringify(invocation.scheduledTask ?? null)
         )
           throw new ChatAdmissionError(
             'CHAT_NOT_READY',
             'Replay chat input differs from its admitted source',
           );
         const canonical = ChatLoopInputSchema.safeParse(payload);
-        if (!canonical.success)
+        if (config.data.type === 'manual' && !canonical.success)
           throw new ChatAdmissionError('CHAT_NOT_READY', 'Replay chat input is invalid');
-        if (canonical.data.input.kind === 'audio') {
+        if (
+          config.data.type === 'manual' &&
+          canonical.success &&
+          canonical.data.input.kind === 'audio'
+        ) {
           const details = canonical.data.input.audio;
           const [audio] = await tx
             .select()
@@ -868,7 +896,10 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
           )
             throw new ChatAdmissionError('CHAT_NOT_READY', 'Replay audio is unavailable');
         }
-      } else if (!validateJson(ChatTextInputJsonSchema, payload).ok)
+      } else if (
+        config.data.type === 'manual' &&
+        !validateJson(ChatTextInputJsonSchema, payload).ok
+      )
         throw new ChatAdmissionError(
           'CHAT_NOT_READY',
           'System chat starts outside Chat accept canonical text input only',
