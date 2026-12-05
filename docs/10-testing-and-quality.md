@@ -126,6 +126,14 @@ cmdlets, requires terminating setup errors, and proves its logs actually inherit
 principal before installation. Failed final readback identifies only the root or known managed
 filename with owner/protection/rule-count facts; it never treats unavailable ACL inspection as a
 passing privacy check.
+The same hosted cohort broadens both existing current-user-owned EXE/config files with a proven
+extra allow principal while retaining their bytes and identities, then reinstalls through the
+real PowerShell entry. It checks private replacement/publication, stable enrollment and shortcut
+bindings. A separate case seeds a retained recovery marker, invokes that entry, requires the
+complete recovery guidance without generic fallback or success, and preserves root/file ACLs,
+original bytes/identities and the marker. The cohort's final `--ensure-gateway` then exercises
+those accepted outputs. The existing absent-root/intermediate-parent first-install cases remain
+separate; these hosted scenarios are not replaced by native-API-only evidence.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock
 processes through stale recovery and retain every successful owner until all contenders report;

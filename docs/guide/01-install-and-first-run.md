@@ -110,6 +110,13 @@ The launcher also refuses those keys in manually edited configuration. Use the e
 data-directory `master.key` for encryption and set Jev's key through
 [Store secrets](06-settings-and-secrets.md#store-secrets). No acknowledgement bypass is offered.
 
+Before rerunning the installer for an existing managed installation, deliberately shut down its
+gateway and wait for its log writer to release the files. This applies even when the launcher
+folder is already private: installer preflight refuses an open managed-file writer. The installer
+never stops it automatically. Ordinary warm clicks can still reuse a matching running gateway;
+they do not run the installer. A manually started gateway does not necessarily use these managed
+log files, so inspect the actual holder rather than stopping unrelated processes.
+
 The installer also enrolls the gateway's launch identity: it runs the built checkout's read-only
 helper once with the configured runtime and settings, and records the result in the launcher's
 JSON together with a digest of the exact checkout, Node, data-directory, port and `GG_*` inputs.

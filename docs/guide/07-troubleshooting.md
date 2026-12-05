@@ -92,6 +92,10 @@ waiting, and a `gateway log records dropped` record counts them (ADR-0081).
   the installer never follows it or changes its target. An entry held by another program must be
   released before retrying. When the launcher log itself cannot be written, the dialog or stderr
   is the only record.
+  During an installer run, an active managed-log writer can also cause this refusal even when
+  the folder is already private. Deliberately shut down that gateway and wait for its writer to
+  close before reinstalling. A normal warm click can still reuse it; the installer never stops
+  a holder on your behalf.
 - **Installer privacy preparation needs recovery:** keep every `gg-launcher-private-*` file in
   the install folder. A `.previous` file is the exact original, including its original ACL;
   a `.new` file is a private copy, which may be incomplete if copying was interrupted. The
