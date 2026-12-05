@@ -1,8 +1,12 @@
 import userEvent from '@testing-library/user-event';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useIsMutating } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../app/App.js';
 import { FakeApi, TS } from '../__fixtures__/fake-api.js';
-import { renderApp } from '../__fixtures__/render.js';
+import { renderApp, renderWith, type Rendered } from '../__fixtures__/render.js';
+import { NoticeAnnouncer, REPORT_NOTICE_MS } from '../components/ui/index.js';
 
 function event(id: string, type = 'chosen') {
   return {
@@ -29,6 +33,50 @@ async function refresh(user: ReturnType<typeof userEvent.setup>) {
     expect(button).not.toHaveAttribute('aria-disabled', 'true');
   });
   await user.click(button);
+}
+
+/** A browser Back control supplied through the router's public navigation interface. */
+function Back() {
+  const navigate = useNavigate();
+  const pending = useIsMutating();
+  return (
+    <>
+      <button onClick={() => void navigate(-1)}>Back</button>
+      <output data-testid="pending-refreshes">{pending}</output>
+    </>
+  );
+}
+
+/**
+ * renderApp mounts no NoticeAnnouncer, which the app's entry provides: mount the one shared
+ * announcer after the app, as that entry does, beside a Back control.
+ */
+function renderAnnounced(path: string, api: FakeApi): Rendered {
+  return renderWith(
+    <>
+      <App />
+      <Back />
+      <NoticeAnnouncer />
+    </>,
+    path,
+    api,
+  );
+}
+
+/** The words in one of the shared announcer's channels that begin with `start`. */
+function said(channel: 'polite' | 'assertive', start: string): Element[] {
+  const region = document.querySelector(
+    `[data-notice-announcer] [data-notice-channel="${channel}"]`,
+  );
+  if (!region) throw new Error('No notice announcer is mounted.');
+  return Array.from(region.children).filter((node) => (node.textContent ?? '').startsWith(start));
+}
+
+/** Wait on real time until every query and mutation has settled, as the cache itself reports. */
+async function settled(view: Rendered) {
+  do {
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+  } while (view.queryClient.isFetching() > 0 || view.queryClient.isMutating() > 0);
 }
 
 beforeEach(() => {
@@ -161,16 +209,22 @@ describe('Events refresh recovery and orientation (#240)', () => {
     }
   });
 
-  it('announces that a successful Refresh is showing the newest events in the existing live region', async () => {
+  it('announces that a successful Refresh is showing the newest events through the shared notice', async () => {
     const api = new FakeApi();
     const user = userEvent.setup();
     api.inbound = [event('loaded')];
-    const view = renderApp('/events', api);
+    const view = renderAnnounced('/events', api);
     try {
       await screen.findByTestId('payload-loaded');
       await refresh(user);
-      const message = await screen.findByText('Showing the newest events.');
-      expect(message.closest('[role="status"]')).toBeInTheDocument();
+      const message = await screen.findByRole('group', { name: 'Showing the newest events.' });
+      expect(message).toHaveAttribute('data-notice', 'report');
+      // The one shared announcer says its words once, politely.
+      await waitFor(() => expect(said('polite', 'Showing the newest events.')).toHaveLength(1));
+      expect(said('polite', 'Showing the newest events.')[0]).toHaveTextContent(
+        /^Showing the newest events\.$/,
+      );
+      expect(said('assertive', 'Showing the newest events.')).toHaveLength(0);
     } finally {
       view.unmount();
       view.queryClient.clear();
@@ -205,6 +259,125 @@ describe('Events refresh recovery and orientation (#240)', () => {
       await waitFor(() => expect(region).not.toHaveTextContent('Could not check for new events'));
       expect(region).toHaveTextContent('New events available');
     } finally {
+      view.unmount();
+      view.queryClient.clear();
+    }
+  });
+
+  it('keeps a failed Refresh as an error until its ×, which removes only it and gives focus back to Refresh', async () => {
+    const api = new FakeApi();
+    const user = userEvent.setup();
+    api.inbound = [event('loaded')];
+    let fail = false;
+    // Only the explicit Refresh's own read fails; checks and receipt re-reads are answered.
+    api.override('GET /events', (call) => {
+      const explicit = !['limit', 'anchor', 'cursor'].some((name) => call.search.has(name));
+      if (fail && explicit) throw new TypeError('Failed to fetch');
+      return api.builtIn(call);
+    });
+    const view = renderAnnounced('/events', api);
+    try {
+      await screen.findByTestId('payload-loaded');
+      api.inbound.unshift(event('new-arrival'));
+      await poll();
+      const arrival = await screen.findByText('New events available', undefined, {
+        timeout: 5_000,
+      });
+      const region = arrival.closest('[role="status"]');
+      fail = true;
+      await refresh(user);
+      const error = await screen.findByRole('group', { name: 'Refresh failed' });
+      expect(error).toHaveAttribute('data-notice', 'error');
+      expect(error).toHaveTextContent('Your current events are still shown. Refresh to try again.');
+      await waitFor(() => expect(said('assertive', 'Refresh failed')).toHaveLength(1));
+      expect(said('assertive', 'Refresh failed')[0]).toHaveTextContent(
+        'Refresh failed. Your current events are still shown. Refresh to try again.',
+      );
+      // The page's own context stays apart from the outcome: new events wait for Refresh.
+      expect(region).toHaveTextContent('New events available');
+      expect(region).not.toHaveTextContent('Refresh failed');
+      expect(screen.getByTestId('payload-loaded')).toBeInTheDocument();
+      expect(screen.queryByTestId('payload-new-arrival')).not.toBeInTheDocument();
+      await settled(view);
+      const reads = api.callsTo('GET', '/events').length;
+      const button = screen.getByRole('button', { name: 'Refresh' });
+      const close = within(error).getByRole('button', { name: 'Dismiss notice' });
+      act(() => close.focus());
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      act(() => {
+        vi.advanceTimersByTime(10 * REPORT_NOTICE_MS);
+      });
+      // An error is never timed away.
+      expect(error).toBeInTheDocument();
+      fireEvent.click(close);
+      // Its × removes only it: no words replace it, and the keyboard is given back to Refresh.
+      expect(error).not.toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Refresh failed' })).toBeNull();
+      expect(screen.queryByText(/dismissed/i)).toBeNull();
+      expect(said('assertive', 'Refresh failed')).toHaveLength(0);
+      expect(button).toHaveFocus();
+      // Closing changes nothing else: the guidance, the snapshot and an idle Refresh remain.
+      await act(() => Promise.resolve());
+      expect(region).toHaveTextContent('New events available');
+      expect(screen.getByTestId('payload-loaded')).toBeInTheDocument();
+      expect(screen.queryByTestId('payload-new-arrival')).not.toBeInTheDocument();
+      expect(button).toHaveAttribute('aria-busy', 'false');
+      expect(api.callsTo('GET', '/events')).toHaveLength(reads);
+    } finally {
+      view.unmount();
+      view.queryClient.clear();
+    }
+  });
+
+  it('gives no outcome for a late Refresh from another filter scope, nor for its cached result later', async () => {
+    const api = new FakeApi();
+    const user = userEvent.setup();
+    api.inbound = [event('chosen-row'), event('other-row', 'other')];
+    const view = renderAnnounced('/events?type=chosen', api);
+    let complete: (() => void) | undefined;
+    try {
+      await screen.findByTestId('payload-chosen-row');
+      let hold = true;
+      api.override('GET /events', (call) => {
+        if (!hold || call.search.get('type') !== 'chosen' || call.search.has('limit'))
+          return api.builtIn(call);
+        hold = false;
+        return new Promise<Response>((resolve) => {
+          complete = () => resolve(api.builtIn(call));
+        });
+      });
+      await refresh(user);
+      expect(await screen.findByText('Refreshing events…')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Clear type filter' }));
+      expect(await screen.findByTestId('payload-other-row')).toBeInTheDocument();
+      // The held read answers after the filter changed, with a row that arrived meanwhile.
+      api.inbound.unshift(event('late-row'));
+      await waitFor(() => expect(screen.getByTestId('pending-refreshes')).toHaveTextContent(/^1$/));
+      await act(() => Promise.resolve(complete?.()));
+      await waitFor(() => expect(screen.getByTestId('pending-refreshes')).toHaveTextContent(/^0$/));
+      expect(screen.queryByTestId('payload-late-row')).not.toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Showing the newest events.' })).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Refresh failed' })).toBeNull();
+      expect(said('polite', 'Showing the newest events.')).toHaveLength(0);
+      // Its answer was kept for the filter it began with. Back there, it is the snapshot read,
+      // but no outcome of anything done on this page: it is neither shown nor said.
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() =>
+        expect(screen.getByTestId('location')).toHaveTextContent('/events?type=chosen'),
+      );
+      expect(await screen.findByTestId('payload-late-row')).toBeInTheDocument();
+      await settled(view);
+      expect(screen.queryByRole('group', { name: 'Showing the newest events.' })).toBeNull();
+      expect(said('polite', 'Showing the newest events.')).toHaveLength(0);
+      // A Refresh made here reports as usual.
+      await refresh(user);
+      expect(
+        await screen.findByRole('group', { name: 'Showing the newest events.' }),
+      ).toBeVisible();
+      await waitFor(() => expect(said('polite', 'Showing the newest events.')).toHaveLength(1));
+    } finally {
+      complete?.();
       view.unmount();
       view.queryClient.clear();
     }

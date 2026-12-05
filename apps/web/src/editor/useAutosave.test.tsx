@@ -3,15 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeApi } from '../__fixtures__/fake-api.js';
+import { FakeApi, problem } from '../__fixtures__/fake-api.js';
 import { ApiProvider, createAppClient } from '../api/context.js';
 import { keys, useLoop } from '../api/queries.js';
 import * as drafts from '../drafts/local-drafts.js';
 import { startReachability, useReachability } from '../lib/reachability.js';
 import type * as Reachability from '../lib/reachability.js';
 import { isOfflineError } from '../lib/utils.js';
-import { newLoopDefinition } from './model.js';
-import { useEditorStore } from './store.js';
+import { newLoopDefinition, validateDraft } from './model.js';
+import { useEditorStore, type EditorState, type SaveState } from './store.js';
 import { useAutosave } from './useAutosave.js';
 
 const recoveryListeners = vi.hoisted(() => new Set<() => void>());
@@ -92,6 +92,52 @@ async function failSave(view: Awaited<ReturnType<typeof mountAutosave>>) {
       baseToken: view.token,
     }),
   );
+}
+
+/** How the API answers a held draft save: as it would, or as a network that drops it. */
+type SaveAnswer = 'accept' | 'drop';
+
+/** One held save's answer, which the test may give before the save arrives. */
+interface HeldSave {
+  answered: Promise<SaveAnswer>;
+  answer: (answer: SaveAnswer) => void;
+}
+
+function heldSave(): HeldSave {
+  let answer: (value: SaveAnswer) => void = () => {};
+  const answered = new Promise<SaveAnswer>((resolve) => {
+    answer = resolve;
+  });
+  return { answered, answer };
+}
+
+/**
+ * Hold each draft save that reaches the API until the test answers it, in the order the saves
+ * arrive (the first is 0). A dropped save fails as an unreachable network would; an accepted one
+ * gets the API's own answer.
+ */
+function holdSaves(view: Awaited<ReturnType<typeof mountAutosave>>) {
+  const saves = new Map<number, HeldSave>();
+  const at = (index: number): HeldSave => {
+    const held = saves.get(index) ?? heldSave();
+    saves.set(index, held);
+    return held;
+  };
+  let arrived = 0;
+  view.api.override('PUT /loops/:id/draft', async (call) => {
+    const index = arrived;
+    arrived += 1;
+    const answer = await at(index).answered;
+    if (answer === 'drop') throw new TypeError('Failed to fetch');
+    return view.api.builtIn(call);
+  });
+  return {
+    answer: (index: number, answer: SaveAnswer) => at(index).answer(answer),
+    /** Accept every save held so far and the next to arrive, so none waits after the test. */
+    release: () => {
+      for (let index = 0; index <= arrived; index += 1) at(index).answer('accept');
+    },
+  };
 }
 
 afterEach(async () => {
@@ -369,3 +415,275 @@ it.each([
     }
   },
 );
+
+describe('save notice episodes (#626)', () => {
+  /** Loop settings the definition schema refuses, so autosave holds the draft as invalid. */
+  const refusedSettings = { maxNodeVisits: 'many' };
+  /** The draft saves that reached the API; one made while it is unreachable never does. */
+  const reached = (view: Awaited<ReturnType<typeof mountAutosave>>) =>
+    view.api.callsTo('PUT', `/loops/${view.loop.id}/draft`);
+
+  it('ends an episode when a different save condition settles, and not before', async () => {
+    const view = await mountAutosave();
+    await failSave(view);
+    const { generation } = useEditorStore.getState();
+    const outage = useEditorStore.getState().saveOccurrence;
+    expect(outage).toBeDefined();
+    const reads = view.requests('GET').length;
+    /** Save now; the save fails as `saveState`, after `writes` draft requests in all. */
+    const settle = async (
+      saveState: SaveState,
+      condition: EditorState['saveNoticeCondition'],
+      writes: number,
+    ) => {
+      await act(async () => {
+        expect(await view.result.current()).toBe(false);
+      });
+      const state = useEditorStore.getState();
+      expect(state).toMatchObject({
+        generation,
+        saveState,
+        saveNoticeCondition: condition,
+        savedRevision: 0,
+      });
+      expect(view.requests('PUT')).toHaveLength(writes);
+      expect(state.saveOccurrence).toBeDefined();
+      return state.saveOccurrence;
+    };
+
+    // Failing again while the API is still unreachable continues the same outage.
+    expect(await settle('offline', 'offline', 2)).toBe(outage);
+
+    // Input the schema refuses is another condition: an episode of its own; nothing is sent.
+    act(() => useEditorStore.getState().updateSettings(refusedSettings));
+    expect(validateDraft(useEditorStore.getState().definition!).schemaValid).toBe(false);
+    const invalid = await settle('invalid', 'invalid', 2);
+    expect(invalid).not.toBe(outage);
+
+    // Undone, the draft is valid again, and the API still unreachable: a new outage.
+    act(() => useEditorStore.getState().undo());
+    const unreachable = await settle('offline', 'offline', 3);
+    expect([outage, invalid]).not.toContain(unreachable);
+
+    // Reachable again, the API refuses the save: an error, which ends that outage.
+    view.api.offline = false;
+    view.api.override('PUT /loops/:id/draft', () =>
+      problem(400, 'VALIDATION_FAILED', 'the request did not match the schema'),
+    );
+    const refused = await settle('error', undefined, 4);
+    expect([outage, invalid, unreachable]).not.toContain(refused);
+    const sent = useEditorStore.getState().definition;
+    const answered = reached(view);
+    expect(answered).toHaveLength(1);
+    expect(answered[0]?.headers.get('if-match')).toBe(`"${view.token}"`);
+    expect(answered[0]?.body).toMatchObject({ definition: sent });
+
+    // Unreachable once more after that error: a new outage, not one before it.
+    view.api.offline = true;
+    const later = await settle('offline', 'offline', 5);
+    expect([outage, invalid, unreachable, refused]).not.toContain(later);
+    expect(useEditorStore.getState()).toMatchObject({ revision: 3, baseToken: view.token });
+    expect(view.requests('GET')).toHaveLength(reads);
+  });
+
+  it('ends an outage when the API accepts an older revision, without calling the newer one saved', async () => {
+    const view = await mountAutosave();
+    await failSave(view);
+    const { generation } = useEditorStore.getState();
+    const outage = useEditorStore.getState().saveOccurrence;
+    expect(outage).toBeDefined();
+    const saves = holdSaves(view);
+    try {
+      // The recovered save of revision 1 is held, and an edit meanwhile makes revision 2.
+      view.api.offline = false;
+      act(notifyRecovery);
+      await waitFor(() => expect(reached(view)).toHaveLength(1));
+      expect(useEditorStore.getState()).toMatchObject({
+        revision: 1,
+        saveState: 'saving',
+        saveNoticeCondition: 'offline',
+      });
+      act(() => useEditorStore.getState().updateMeta({ description: 'newer edit' }));
+      expect(useEditorStore.getState()).toMatchObject({
+        revision: 2,
+        saveState: 'pending',
+        saveNoticeCondition: 'offline',
+      });
+      expect(useEditorStore.getState().saveOccurrence).toBe(outage);
+
+      // The API accepts revision 1, which ends the outage; revision 2 is sent next, on its base.
+      saves.answer(0, 'accept');
+      await waitFor(() => expect(reached(view)).toHaveLength(2));
+      const accepted = view.api.draftToken(view.loop.id);
+      expect(accepted).not.toBe(view.token);
+      const sending = useEditorStore.getState();
+      expect(sending).toMatchObject({
+        generation,
+        revision: 2,
+        saveState: 'saving',
+        saveNoticeCondition: undefined,
+        baseToken: accepted,
+      });
+      expect(sending.savedRevision).not.toBe(sending.revision);
+      expect(sending.acknowledged?.revision).not.toBe(sending.revision);
+      const [older, newer] = reached(view);
+      expect(older?.headers.get('if-match')).toBe(`"${view.token}"`);
+      expect(older?.body).toMatchObject({
+        definition: { description: 'kept while unreachable' },
+      });
+      expect(newer?.headers.get('if-match')).toBe(`"${accepted}"`);
+      expect(newer?.body).toMatchObject({ definition: { description: 'newer edit' } });
+
+      // Revision 2's save is dropped by the network: the same condition, but a new outage.
+      saves.answer(1, 'drop');
+      await waitFor(() => expect(useEditorStore.getState().saveState).toBe('offline'));
+      const failed = useEditorStore.getState();
+      expect(failed).toMatchObject({
+        generation,
+        revision: 2,
+        saveNoticeCondition: 'offline',
+        baseToken: accepted,
+      });
+      expect(failed.savedRevision).not.toBe(failed.revision);
+      expect(failed.saveOccurrence).toBeDefined();
+      expect(failed.saveOccurrence).not.toBe(outage);
+      expect(view.requests('PUT')).toHaveLength(3);
+      expect(view.api.draftToken(view.loop.id)).toBe(accepted);
+    } finally {
+      saves.release();
+    }
+  });
+
+  it('ends an invalid episode when the API accepts an older revision, so the newer invalid one is new', async () => {
+    const view = await mountAutosave();
+    const { generation } = useEditorStore.getState();
+    act(() => useEditorStore.getState().updateMeta({ description: 'a valid edit' }));
+    act(() => useEditorStore.getState().updateSettings(refusedSettings));
+    expect(validateDraft(useEditorStore.getState().definition!).schemaValid).toBe(false);
+    await act(async () => {
+      expect(await view.result.current()).toBe(false);
+    });
+    expect(useEditorStore.getState()).toMatchObject({
+      generation,
+      revision: 2,
+      savedRevision: 0,
+      saveState: 'invalid',
+      saveNoticeCondition: 'invalid',
+    });
+    const episode = useEditorStore.getState().saveOccurrence;
+    expect(episode).toBeDefined();
+    expect(view.requests('PUT')).toHaveLength(0);
+    const saves = holdSaves(view);
+    try {
+      // Undone, revision 3 is valid again and its save is held; an edit makes revision 4 invalid.
+      act(() => useEditorStore.getState().undo());
+      const valid = useEditorStore.getState().definition;
+      const flushing = view.result.current();
+      await waitFor(() => expect(reached(view)).toHaveLength(1));
+      expect(useEditorStore.getState()).toMatchObject({
+        revision: 3,
+        saveState: 'saving',
+        saveNoticeCondition: 'invalid',
+      });
+      act(() => useEditorStore.getState().updateSettings(refusedSettings));
+      expect(useEditorStore.getState()).toMatchObject({
+        revision: 4,
+        saveState: 'pending',
+        saveNoticeCondition: 'invalid',
+      });
+      expect(useEditorStore.getState().saveOccurrence).toBe(episode);
+
+      // The API accepts revision 3, which ends the invalid episode. Revision 4 is not sent: it
+      // settles invalid as an episode of its own, in the same condition.
+      await act(async () => {
+        saves.answer(0, 'accept');
+        expect(await flushing).toBe(false);
+      });
+      const accepted = view.api.draftToken(view.loop.id);
+      expect(accepted).not.toBe(view.token);
+      const settled = useEditorStore.getState();
+      expect(settled).toMatchObject({
+        generation,
+        revision: 4,
+        saveState: 'invalid',
+        saveNoticeCondition: 'invalid',
+        baseToken: accepted,
+      });
+      expect(settled.savedRevision).not.toBe(settled.revision);
+      expect(settled.acknowledged?.revision).not.toBe(settled.revision);
+      expect(settled.saveOccurrence).toBeDefined();
+      expect(settled.saveOccurrence).not.toBe(episode);
+      const answered = reached(view);
+      expect(answered).toHaveLength(1);
+      expect(view.requests('PUT')).toHaveLength(1);
+      expect(answered[0]?.headers.get('if-match')).toBe(`"${view.token}"`);
+      expect(answered[0]?.body).toMatchObject({ definition: valid });
+    } finally {
+      saves.release();
+    }
+  });
+
+  it('gives a new editor load an outage of its own, apart from the earlier load and its answer', async () => {
+    const view = await mountAutosave();
+    await failSave(view);
+    const earlier = useEditorStore.getState();
+    const outage = earlier.saveOccurrence;
+    expect(outage).toBeDefined();
+    const saves = holdSaves(view);
+    try {
+      // The earlier load's recovered save is held when the editor loads again.
+      view.api.offline = false;
+      act(notifyRecovery);
+      await waitFor(() => expect(reached(view)).toHaveLength(1));
+      expect(useEditorStore.getState().saveOccurrence).toBe(outage);
+      const later = newLoopDefinition('later load');
+      act(() => {
+        useEditorStore.getState().load(view.loop.id, later, { baseToken: 'later-token' });
+      });
+      expect(useEditorStore.getState()).toMatchObject({
+        generation: earlier.generation + 1,
+        revision: 0,
+        saveState: 'saved',
+        saveNoticeCondition: undefined,
+        saveOccurrence: undefined,
+      });
+
+      // Unreachable again, the new load's save waits behind the earlier one's, then fails.
+      view.api.offline = true;
+      act(() => useEditorStore.getState().updateMeta({ description: 'new load edit' }));
+      const flushing = view.result.current();
+      expect(view.requests('PUT')).toHaveLength(2);
+      await act(async () => {
+        saves.answer(0, 'accept');
+        expect(await flushing).toBe(false);
+      });
+      const now = useEditorStore.getState();
+      expect(now).toMatchObject({
+        generation: earlier.generation + 1,
+        definition: { name: 'later load', description: 'new load edit' },
+        revision: 1,
+        savedRevision: 0,
+        saveState: 'offline',
+        saveNoticeCondition: 'offline',
+        baseToken: 'later-token',
+      });
+      expect(now.saveOccurrence).toBeDefined();
+      expect(now.saveOccurrence).not.toBe(outage);
+
+      // Each load's save carried that load's base. Only the earlier one reached the API, which
+      // accepted it for that load alone.
+      const writes = view.requests('PUT');
+      expect(writes).toHaveLength(3);
+      expect(writes[1]?.headers.get('if-match')).toBe(`"${view.token}"`);
+      expect(writes[2]?.headers.get('if-match')).toBe('"later-token"');
+      const answered = reached(view);
+      expect(answered).toHaveLength(1);
+      expect(answered[0]?.body).toMatchObject({
+        definition: { name: 'draft recovery', description: 'kept while unreachable' },
+      });
+      expect(view.api.draftToken(view.loop.id)).not.toBe(view.token);
+    } finally {
+      saves.release();
+    }
+  });
+});

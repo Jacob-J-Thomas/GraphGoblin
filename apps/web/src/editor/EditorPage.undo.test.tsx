@@ -40,39 +40,54 @@ describe('EditorPage undo and redo', () => {
   it('undoes and redoes from the toolbar and the keyboard, not from inside text fields', async () => {
     const user = userEvent.setup();
     await openEditor();
-    const undo = screen.getByRole('button', { name: 'Undo' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
-    expect(undo).toHaveAttribute('aria-disabled', 'true');
-    // Nothing to undo on a fresh loop: the keys do nothing.
+    // Nothing to undo or redo on a fresh loop: no buttons, and the keys do nothing.
+    const history = screen.getByRole('group', { name: 'History, nothing to undo or redo' });
+    expect(within(history).queryAllByRole('button')).toEqual([]);
     await user.keyboard(UNDO);
     expect(store()).toMatchObject({ revision: 0, historyEpoch: 0 });
 
     await user.click(screen.getByRole('button', { name: 'Add Wait node' }));
-    expect(undo).toHaveAccessibleName('Undo add wait');
+    const undo = within(history).getByRole('button', { name: 'Undo add wait' });
     await user.click(undo);
     expect(screen.queryByTestId('node-wait')).toBeNull();
-    expect(undo).toHaveAttribute('aria-disabled', 'true');
-    expect(redo).toHaveAccessibleName('Redo add wait');
-    // The keys work with focus on the toolbar, as on the page.
-    expect(undo).toHaveFocus();
+    // Undo went with its last step, so focus moved to the history group: not to Redo, nor to the
+    // page. The keys work there as on the page, and Undo coming back leaves focus where it is.
+    expect(undo).not.toBeInTheDocument();
+    expect(within(history).getByRole('button', { name: 'Redo add wait' })).toBeInTheDocument();
+    expect(history).toHaveFocus();
     await user.keyboard(REDO);
     expect(screen.getByTestId('node-wait')).toBeInTheDocument();
+    expect(history).toHaveFocus();
     await user.keyboard(UNDO);
     expect(screen.queryByTestId('node-wait')).toBeNull();
-    act(() => undo.blur());
+    act(() => history.blur());
     await user.keyboard(REDO_Y);
     expect(screen.getByTestId('node-wait')).toBeInTheDocument();
 
     // A new edit after an undo leaves nothing to redo.
     await user.keyboard(UNDO);
     await user.click(screen.getByRole('button', { name: 'Add Exit node' }));
-    expect(redo).toHaveAccessibleName('Redo');
-    expect(redo).toHaveAttribute('aria-disabled', 'true');
+    expect(within(history).queryByRole('button', { name: /^Redo/ })).toBeNull();
+    expect(history).toHaveAccessibleName('History, nothing to redo');
 
     // Inside a text field the keys belong to the field.
     await user.click(screen.getByLabelText('Description'));
     await user.keyboard(UNDO);
     expect(screen.getByTestId('node-exit')).toBeInTheDocument();
+  });
+
+  it('leaves focus on the canvas when an undo from there empties the history', async () => {
+    const user = userEvent.setup();
+    await openEditor();
+    await user.click(screen.getByRole('button', { name: 'Add Wait node' }));
+    const canvas = screen.getByTestId('canvas');
+    act(() => canvas.focus());
+    expect(canvas).toHaveFocus();
+    await user.keyboard(UNDO);
+    expect(screen.queryByTestId('node-wait')).toBeNull();
+    // Undo went, but focus on the canvas is not the history's to move.
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    expect(canvas).toHaveFocus();
   });
 
   it('undoes typing in a label in one step, from outside the field', async () => {

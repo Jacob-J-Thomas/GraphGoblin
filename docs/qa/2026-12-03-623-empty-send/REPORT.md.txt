@@ -1,0 +1,24 @@
+# #623 corrective Send QA
+
+**PASS for the empty-Send correction on cumulative commit `4ae7788dce7c0666540d937222894b4e46e11325`.** This is independent functional QA, not a formal review or full #623/#629/#680 acceptance.
+
+The preserved #629 probe found a visible, unexplained disabled Send in an empty Goblin composer. The corrected built client now has no Send action for empty or whitespace-only text in owner Chat and paired Goblin at 320 CSS pixels. Typing restores an enabled Send; erasing removes it while the message box keeps focus.
+
+Real disposable API submissions passed in both clients. Holding the turn acknowledgement and repeating keyboard/pointer input admitted one turn only. After successful submission, Send disappeared and focus returned to Message. Later Enter presses and old-position clicks created no extra turn, upload or capture. The click target after layout changes was explicitly checked for another action; deliberate clicks into page space are allowed to move focus.
+
+Manual voice passed through the real AudioWorklet with public sample input, complete PCM retained and one upload/turn. Supplemental cases used ordinary paired-device credentials for pointer Send during capture and keyboard Enter after Done; Send disappeared and focus restored in both. Owner and paired Settings-selected dictation passed through editable text and explicit Send, with disappearance and restored focus. Cancellation/refusal and retained-draft checks passed too. Speech recognition and reply providers were fixtures.
+
+## Execution and evidence
+
+- Build passed. All 17 maintained Edge cases and four distinct independent cases have passing results, with automatic retries disabled. See [browser results](evidence/browser-results.json), measurements and screenshots in `evidence/`.
+- The parent-provided 161 component cases passed on source bytes matching this candidate. They were not rerun here; see [supporting evidence](evidence/supporting-components.json).
+- The narrow `POST /chat/audio/transcribe -> chat:write` authorization-matrix row is [source inventory only](evidence/route-matrix-inventory.json). Its full execution remains reserved for current CI; no matrix pass is claimed.
+- The exact source, original product regression and executed harness hashes are in [provenance](provenance.json). The checkout remained clean. No physical input device, live provider, personal profile/store/settings or protected ports 4747/4748 were used. Owned test processes were closed and the heavy slot released.
+
+## Retained attempts and limits
+
+The two paired adapter cases each stopped before capture on two fixture mistakes: a device-scoped session correctly omitted the owner-only loop ID, and publishing with a device token correctly returned 403. Setup now obtains the device-to-loop mapping and publishes through disposable owner management outside the browser. The browser retains only its device credential.
+
+Two later adapter assertions incorrectly expected focus to remain after deliberate clicks at coordinates vacated by recording rows. Focus restoration before those clicks had already passed. The corrected assertions check immediate restoration, no other action under the old coordinates and no extra capture/submission. All six failed adapter executions, exact harness versions and traces are retained and [hashed](evidence/retained-attempt-hashes.json). No product source was changed by QA.
+
+The original empty-Send product failure remains preserved in [its reproducer](baseline-empty-send.spec.ts.txt) and [baseline report](baseline-report.md.txt). This packet qualifies its correction only. Current-target CI, the full route matrix, formal review/audit, signed merge, owner appearance acceptance, native installed-client qualification and deployment remain separate.

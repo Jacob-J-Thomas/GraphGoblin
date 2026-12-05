@@ -1,6 +1,6 @@
 import type { LoopDefinitionInput } from '@graphgoblin/contracts';
-import { Fragment } from 'react';
-import { Alert } from '../components/ui/index.js';
+import { Fragment, useRef } from 'react';
+import { Notice } from '../components/ui/index.js';
 import { IssueList } from './IssuePopover.js';
 import type { EditorIssue } from './model.js';
 import { useHeldDuringPress } from './pointer-press.js';
@@ -41,6 +41,12 @@ function configOf(definition: LoopDefinitionInput, nodeId: string): unknown {
  * rows on a node no longer in the draft, only inform. Plain text, JSON values and scripts are
  * never described as updated.
  *
+ * It is the one standard notice (#626). A rename that leaves places to review is a warning, which
+ * stays until the × on its right closes it; one that only updated references is a report, which
+ * clears itself after about six seconds, paused while it is hovered or holds focus. Closing drops
+ * the report from the store and does nothing else: the rename stays applied, Undo still reverses
+ * all of it, and no other words take its place. Each report is a notice element of its own.
+ *
  * The editor shows it above the canvas and, while the node dialog is open (the page is inert
  * then), inside the dialog as well, as it does the draft conflict notice.
  *
@@ -57,9 +63,13 @@ export function RenameNotice({
 }: {
   definition: LoopDefinitionInput;
   onChoose: (issue: EditorIssue) => void;
-  /** After Dismiss: put focus somewhere that stays. */
+  /**
+   * After the notice closes while it holds focus (by its ×): put focus somewhere that stays. A
+   * report that clears itself never holds focus, so this is not called for it.
+   */
   onDismissed?: () => void;
 }) {
+  const contentRef = useRef<HTMLDivElement>(null);
   const live = useEditorStore((s) => s.renameReport);
   const { report, definition } = useHeldDuringPress(
     { report: live, definition: current },
@@ -85,16 +95,25 @@ export function RenameNotice({
   ];
   const summary = renameSummary(report);
   const places = report.warnings.length;
+  // Places to review make a warning that stays; updated references alone, a report.
+  const kind =
+    places > 0 ? ({ kind: 'warning' } as const) : ({ kind: 'report', tone: 'info' } as const);
   return (
-    <Alert
-      tone={places > 0 ? 'warn' : 'info'}
+    <Notice
+      occurrence={report.occurrence}
+      {...kind}
       title={`Renamed ${report.from} to ${report.to}`}
-      onDismiss={() => {
-        useEditorStore.getState().dismissRenameReport();
-        onDismissed?.();
+      onClose={() => {
+        // Only a close that takes focus out of the notice hands it to the editor.
+        const held =
+          contentRef.current?.closest('[data-notice]')?.contains(document.activeElement) ?? false;
+        // A held presentation can still show an earlier report during a primary press.
+        if (useEditorStore.getState().renameReport === report)
+          useEditorStore.getState().dismissRenameReport();
+        if (held) onDismissed?.();
       }}
     >
-      <div className="grid gap-1.5">
+      <div ref={contentRef} className="grid gap-1.5">
         <p>{summary ? `${summary} ` : null}Plain text, JSON values and scripts are not changed.</p>
         {places > 0 ? (
           <>
@@ -122,6 +141,6 @@ export function RenameNotice({
         ) : null}
         <p>Undo reverses the whole rename.</p>
       </div>
-    </Alert>
+    </Notice>
   );
 }

@@ -1,4 +1,5 @@
 import { anyVoiceDraftDirty, subscribeVoiceDrafts } from '../chat/recorder.js';
+import { randomRequestId } from '../lib/request-id.js';
 import {
   addChatUpdateLock,
   removeChatUpdateLock,
@@ -94,7 +95,10 @@ export function startChatUpdateGuard(
   startChatUpdateRuntime();
   const scope = new URL(scopePath, window.location.origin).href;
   const name = chatUpdateLockName(scope);
-  const owner = crypto.randomUUID();
+  // An opaque tag for this document's own lock keys, never sent anywhere. It is an ordinary local
+  // identifier, not a secret, so it comes from the shared generator, which also works where a
+  // non-secure origin withholds randomUUID (#678).
+  const owner = randomRequestId();
   const leaseKey = `${owner}:lease`;
   const prepared = new Set<string>();
   const removeUnload = watchChatUnload();
@@ -200,7 +204,7 @@ export function startChatUpdateGuard(
         return Promise.resolve({ accepted: false, reason: CHAT_UPDATE_UNKNOWN_REASON });
       return new Promise<ChatUpdateResult>((resolve) => {
         const channel = new MessageChannel();
-        const attempt = crypto.randomUUID();
+        const attempt = randomRequestId();
         // A timeout is failure to prove safety, never permission to release a peer's dirty state.
         const timer = setTimeout(() => {
           channel.port1.close();

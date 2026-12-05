@@ -120,7 +120,7 @@ function rowIds(scope: HTMLElement): (string | null)[] {
 
 function renamedNotice(scope: HTMLElement): HTMLElement | null {
   return (
-    within(scope).queryByText('Renamed work to worker')?.closest<HTMLElement>('[role="status"]') ??
+    within(scope).queryByText('Renamed work to worker')?.closest<HTMLElement>('[data-notice]') ??
     null
   );
 }
@@ -194,6 +194,13 @@ describe('a pointer press that commits a self-reference rename (#273 A2)', () =>
     expect(renamedNotice(dialog)).toHaveTextContent(
       'Updated 1 reference in expressions, templates and mutation paths, and 2 connections.',
     );
+    // Only the dialog shows it. Nothing is left to review, so it is a report, which clears itself
+    // after about six seconds (paused while hovered or holding focus) and has an × as well.
+    expect(screen.getAllByText('Renamed work to worker')).toHaveLength(1);
+    expect(renamedNotice(dialog)).toHaveAttribute('data-notice', 'report');
+    expect(
+      within(renamedNotice(dialog)!).getByRole('button', { name: 'Dismiss notice' }),
+    ).toBeVisible();
     const after = rowIds(dialog);
     expect(after.slice(0, 2)).toEqual(rows);
     expect(after).toHaveLength(3);

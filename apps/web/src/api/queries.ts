@@ -502,6 +502,14 @@ export function useInboundEvents(query: ListEventsQuery = {}) {
     (first === undefined ||
       latest.receivedAt > first.receivedAt ||
       (latest.receivedAt === first.receivedAt && latest.id > first.id));
+  /**
+   * The accepted explicit Refresh described by isRefreshing, refreshFailed and hasRefreshed,
+   * while it is still current for this query's scope: an opaque identity for presenting that
+   * operation's outcome once. Reading it starts, cancels or settles nothing.
+   */
+  const refreshOperation: object | undefined = currentRefresh(manualRefresh.variables)
+    ? manualRefresh.variables
+    : undefined;
   return {
     ...history,
     newerAvailable,
@@ -510,6 +518,7 @@ export function useInboundEvents(query: ListEventsQuery = {}) {
     refreshFailed: manualRefresh.isError && currentRefresh(manualRefresh.variables),
     hasRefreshed:
       manualRefresh.isSuccess && manualRefresh.data && currentRefresh(manualRefresh.variables),
+    refreshOperation,
     refresh: () => {
       const scope = cache.getQueryCache().find({ queryKey, exact: true });
       if (!scope) return;

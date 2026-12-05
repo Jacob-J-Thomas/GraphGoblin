@@ -13,6 +13,28 @@ let outageOpen = false;
 const recoveryGuards = new Set<() => boolean>();
 const recoveryListeners = new Set<() => void>();
 
+// Evidence, not presentation or probe demand. Dropping the last observer and manual cache
+// updates may clear apiReachable's claim without a response; they do not end this episode.
+let apiOutage: symbol | null = null;
+const evidenceListeners = new Set<() => void>();
+
+export function getApiOutage(): symbol | null {
+  return apiOutage;
+}
+
+export function subscribeApiOutage(listener: () => void): () => void {
+  evidenceListeners.add(listener);
+  return () => {
+    evidenceListeners.delete(listener);
+  };
+}
+
+function recordApiOutage(outage: symbol | null): void {
+  if (apiOutage === outage) return;
+  apiOutage = outage;
+  for (const listener of [...evidenceListeners]) listener();
+}
+
 /** A confirmed response after an outage, available to recovery listeners and PWA update checks. */
 export function subscribeApiRecovery(listener: () => void): () => void {
   recoveryListeners.add(listener);
@@ -29,12 +51,16 @@ function reachable(value: boolean, confirmed = true): void {
 
 /** A transport failure from an active query, draft save, or run stream. */
 export function markApiUnreachable(): void {
+  recordApiOutage(apiOutage ?? Symbol('API outage'));
   reachable(false);
 }
 
 /** A real API response; recovery waits for all active connectivity failures to clear. */
 export function markApiReachable(): void {
-  if ([...recoveryGuards].every((allowed) => allowed())) reachable(true);
+  if ([...recoveryGuards].every((allowed) => allowed())) {
+    recordApiOutage(null);
+    reachable(true);
+  }
 }
 
 /** Probe only while active queries hold transport failures. HTTP errors never create demand. */

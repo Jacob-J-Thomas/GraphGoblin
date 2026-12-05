@@ -243,9 +243,14 @@ it('F4: permanently unavailable IndexedDB keeps its warning and Retry while serv
   expect(api.loops.get(loop.id)?.draft?.definition.description).toBe(
     'server work without IndexedDB',
   );
-  expect(
-    screen.getByText(/Changes are saved to the server; this window keeps a copy only in memory/),
-  ).toBeVisible();
+  // The device-read guidance stays beside Retry, apart from the closable warning. It says this
+  // window keeps a copy in memory and leaves whether the server holds the draft to the save
+  // indicator: the server's draft and save state are asserted above, not inferred from text.
+  const guidance = screen.getByText(
+    'Device mirrors are unavailable until device storage can be read. This window keeps a copy in memory; the save indicator says whether the server holds the current draft.',
+  );
+  expect(guidance).toBeVisible();
+  expect(guidance.closest('[data-notice]')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Retry device read' }));
   await screen.findByText('Device drafts could not be read');
   expect(screen.getByRole('button', { name: 'Retry device read' })).toBeVisible();

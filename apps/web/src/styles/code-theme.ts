@@ -100,7 +100,7 @@ const SEARCH_PANEL = {
     cursor: 'pointer',
   },
   '.cm-panel.cm-search input[type=checkbox]': {
-    accentColor: 'var(--accent)',
+    accentColor: 'var(--selection-border)',
     margin: '0',
     cursor: 'pointer',
   },
@@ -188,7 +188,9 @@ export const codeTheme: Extension = [
       borderRight: '1px solid var(--border-default)',
     },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 12px' },
-    '.cm-activeLine': { backgroundColor: 'var(--code-active-line)' },
+    // Only the gutter marks the active line. Lines are drawn above the selection layer, so any
+    // line fill (including CodeMirror's default tint) would hide a selection on that line.
+    '.cm-activeLine': { backgroundColor: 'transparent' },
     '.cm-activeLineGutter': { backgroundColor: 'var(--code-active-line)', color: 'var(--code-fg)' },
     '.cm-selectionLayer .cm-selectionBackground': { backgroundColor: SELECTION },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {

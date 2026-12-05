@@ -389,6 +389,17 @@ function partialLiteralScore(schema: Schema, value: unknown): number | undefined
   return score;
 }
 
+/** A partial branch still needs its required literal selectors, such as enabled: false. */
+function hasLiteralSelectors(schema: Schema, value: object): boolean {
+  const shape = shapeOf(schema);
+  if (shape.kind !== 'object') return true;
+  return Object.entries(shape.shape).every(([key, child]) => {
+    if (shapeOf(child).kind !== 'literal') return true;
+    if (!Object.hasOwn(value, key)) return unwrap(child).optional;
+    return partialLiteralScore(child, (value as Record<string, unknown>)[key]) !== undefined;
+  });
+}
+
 /** Which option of a union the current value belongs to. Defaults to the first. */
 export function matchOption(options: Schema[], value: unknown, discriminator?: string): number {
   if (discriminator) {
@@ -402,11 +413,13 @@ export function matchOption(options: Schema[], value: unknown, discriminator?: s
     const exact = tagged.find(({ option }) => option.safeParse(value).success);
     if (exact) return exact.index;
     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      const partial = tagged
+      const selected = tagged.filter(({ option }) => hasLiteralSelectors(option, value));
+      const partial = selected
         .map(({ option, index }) => ({ index, score: partialLiteralScore(option, value) }))
         .filter(({ score }) => score !== undefined && score > 0)
         .sort((a, b) => b.score! - a.score!);
       if (partial[0]) return partial[0].index;
+      if (selected[0]) return selected[0].index;
     }
     return tagged[0]?.index ?? 0;
   }
@@ -414,7 +427,9 @@ export function matchOption(options: Schema[], value: unknown, discriminator?: s
   if (exact >= 0) return exact;
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     const partial = options
-      .map((option, index) => ({ index, score: partialLiteralScore(option, value) }))
+      .map((option, index) => ({ option, index }))
+      .filter(({ option }) => hasLiteralSelectors(option, value))
+      .map(({ option, index }) => ({ index, score: partialLiteralScore(option, value) }))
       .filter(({ score }) => score !== undefined && score > 0)
       .sort((a, b) => b.score! - a.score!);
     if (partial[0]) return partial[0].index;

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { dialogClose, nextTask } from '../../__fixtures__/dialog.js';
-import { Button, Dialog, Input, type DialogCloseReason } from './index.js';
+import { Button, ConfirmAction, Dialog, Input, type DialogCloseReason } from './index.js';
 
 /** An owner that opens the dialog from a button and closes it unless told to refuse. */
 function Owner({
@@ -254,6 +254,119 @@ describe('Dialog', () => {
     // Other keys pass through untouched.
     await user.keyboard('a');
     expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+  });
+
+  it('wraps past a closed nested confirmation and leaves its open cycle and Escape with that confirmation', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onConfirm = vi.fn(() => Promise.resolve());
+    function NestedOwner() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>Open settings</Button>
+          <Dialog
+            open={open}
+            title="Settings"
+            onClose={(reason) => {
+              onClose(reason);
+              setOpen(false);
+            }}
+          >
+            <Input aria-label="Unsent configuration" />
+            <ConfirmAction
+              action="sign-out"
+              name="Test device"
+              accessibleName="Sign out on this device"
+              consequences={<p>This device will forget its pairing.</p>}
+              onConfirm={onConfirm}
+            />
+          </Dialog>
+        </>
+      );
+    }
+    render(<NestedOwner />);
+    const opener = screen.getByRole('button', { name: 'Open settings' });
+    await user.click(opener);
+    const outer = screen.getByRole('dialog', { name: 'Settings' });
+    const heading = within(outer).getByRole('heading', { name: 'Settings' });
+    const close = within(outer).getByRole('button', { name: 'Close' });
+    const signOut = within(outer).getByRole('button', { name: 'Sign out on this device' });
+    const confirmation = within(outer).getByRole('alertdialog', { hidden: true });
+    expect(confirmation).not.toHaveAttribute('open');
+    expect(heading).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(signOut).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(signOut).toHaveFocus();
+
+    await user.type(
+      within(outer).getByRole('textbox', { name: 'Unsent configuration' }),
+      'Keep this draft',
+    );
+    await user.click(signOut);
+    expect(confirmation).toHaveAttribute('open');
+    const keep = within(confirmation).getByRole('button', { name: 'Keep' });
+    const confirm = within(confirmation).getByRole('button', { name: 'Sign out' });
+    expect(keep).toHaveFocus();
+    await user.tab();
+    expect(confirm).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(keep).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await act(nextTask);
+    expect(confirmation).not.toHaveAttribute('open');
+    expect(outer).toHaveAttribute('open');
+    expect(signOut).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    // The closed confirmation must also stay out of the cycle after it has been used.
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(signOut).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(outer).not.toHaveAttribute('open');
+    expect(opener).toHaveFocus();
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('escape');
+    await user.click(opener);
+    expect(within(outer).getByRole('textbox', { name: 'Unsent configuration' })).toHaveValue(
+      'Keep this draft',
+    );
+  });
+
+  it('does not intercept Tab from an open nested dialog that relies on native keyboard behavior', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open title="Parent" onClose={onClose}>
+        <Button>Parent action</Button>
+        <dialog aria-label="Native child">
+          <Button>Child action</Button>
+        </dialog>
+      </Dialog>,
+    );
+    const outer = screen.getByRole('dialog', { name: 'Parent' });
+    const child = within(outer).getByRole<HTMLDialogElement>('dialog', { hidden: true });
+    act(() => {
+      child.showModal();
+    });
+    const action = within(child).getByRole('button', { name: 'Child action' });
+    act(() => {
+      action.focus();
+    });
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    act(() => {
+      action.dispatchEvent(tab);
+    });
+    // jsdom does not implement native Tab movement. Assert that the parent leaves it untouched.
+    expect(tab.defaultPrevented).toBe(false);
+    expect(action).toHaveFocus();
+    expect(outer).toHaveAttribute('open');
+    expect(child).toHaveAttribute('open');
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('returns focus where the owner says, and only to an element still on the page', async () => {

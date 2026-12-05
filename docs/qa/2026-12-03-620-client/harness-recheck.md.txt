@@ -1,0 +1,13 @@
+# Disposable probe corrections
+
+The first independent run passed #620 and failed four probes before satisfying their intended oracle. Original source, output, JSON and screenshots remain retained.
+
+- #609 twice: the fixture sent a made-up bearer to the API and was correctly refused before Replay. The corrected probe strips that simulated bearer before local API forwarding and synthesizes only the controlled Replay response. It also explicitly chooses a replay node. No account or real credential is used.
+- #666: the probe incorrectly assumed the supported record key `constructor` would be refused. Both independent holds now use the documented refused `__proto__` key, matching the existing public component criterion. The accepted constructor result was an invalid test expectation, not a product failure.
+- #628: the test compared returned canonical edges to request input that omitted default `to.port: in`. The corrected oracle compares the server's accepted edge baseline before and after cancellation, preserving exact loss detection.
+
+Rechecks are targeted to the four failed probes only; the successful #620 probe is not repeated.
+
+The first recheck command did not start tests: the Windows pnpm.cmd shim interpreted a pipe in the compact grep argument as a shell pipeline (exit 255). The replacement uses grep and grep-invert without a pipe.
+
+The #609 recheck selected an unvisited Done checkpoint on a waiting run; the public UI correctly disabled Create replay run and explained that the run never reached the node. Its isolated final probes choose the visited Approve checkpoint. The explicit HTTP 401 probe then passed. The 409 probe reached its failure, but its simulated body used message without the required Problem Details status/detail shape, so the client correctly displayed generic Conflict (HTTP_409). The final 409-only recheck uses the real status/code/detail contract. All earlier harness sources/results are retained.

@@ -11,13 +11,13 @@ import {
 } from '@graphgoblin/domain';
 import { useState } from 'react';
 import {
-  Alert,
   Button,
   ChoiceGroup,
   Dialog,
   FieldGroup,
   HelpText,
   Label,
+  Notice,
   Select,
 } from '../components/ui/index.js';
 import { SchemaForm } from '../forms/SchemaForm.js';
@@ -65,6 +65,29 @@ const SUBLOOP_FIELDS = {
   'output.custom': HiddenPolicy,
   'output.usage': HiddenPolicy,
 };
+/** What the voice helpers' refusals say. The store's refusals (applyChatAudio) say their own. */
+const ADD_REFUSED =
+  'Couldn’t add voice steps. The chat trigger needs exactly one outgoing connection, and no steps may already use the chat-normalize names.';
+const TRIGGER_DAMAGED =
+  'Voice setup needs attention. Repair the chat trigger before turning off voice messages.';
+let lastKey = 0;
+/**
+ * A key of its own for each refusal and each change (#626): every one is a notice element of its
+ * own, so a refusal that repeats is announced again and a change is timed afresh.
+ */
+function nextKey(): number {
+  lastKey += 1;
+  return lastKey;
+}
+/** A refusal: an error notice, which stays until its × closes it. */
+type Refusal = { key: number; text: string };
+const refusal = (text: string): Refusal => ({ key: nextKey(), text });
+/** What a change of the voice steps reports. It asks nothing, so it clears itself. */
+const CHANGES = {
+  added: { title: 'Voice steps added', text: 'Undo removes them.' },
+  removed: { title: 'Voice steps removed', text: 'Undo restores them.' },
+} as const;
+type Change = { key: number; what: keyof typeof CHANGES };
 function SetupVoice({
   definition,
   loopId,
@@ -82,7 +105,7 @@ function SetupVoice({
   const [config, setConfig] = useState<unknown>({});
   const [epoch, setEpoch] = useState(0);
   const [held, setHeld] = useState<Record<string, ParseError>>({});
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<Refusal>();
   const record = asRecord(config);
   const selectedLoop = asRecord(record['loopRef'])['loopId'];
   const reason = !kind
@@ -100,16 +123,14 @@ function SetupVoice({
       const next = previewChatAudio(source, kind, config);
       const issue = useEditorStore.getState().applyChatAudio(source, next, expected, 'enable');
       if (issue) {
-        setError(issue);
+        setError(refusal(issue));
         return;
       }
       onAdded();
       onClose();
       useEditorStore.getState().openNode('chat-normalize');
     } catch {
-      setError(
-        'Couldn’t add voice steps. The chat trigger needs exactly one outgoing connection, and no steps may already use the chat-normalize names.',
-      );
+      setError(refusal(ADD_REFUSED));
     }
   };
   return (
@@ -197,12 +218,23 @@ function SetupVoice({
             {reason}
           </p>
         ) : null}
-        {error ? <Alert>{error}</Alert> : null}
+        {error ? (
+          <Notice key={error.key} kind="error" onClose={() => setError(undefined)}>
+            {error.text}
+          </Notice>
+        ) : null}
       </div>
     </Dialog>
   );
 }
 type HeldContinuation = { source: LoopDefinitionInput; expected: EditorState };
+/**
+ * The system chat loop's voice controls (#626). The voice state, its buttons, what the published
+ * version holds and the help stay: they are context, not notices. Only what an attempt says is a
+ * notice. A change of the voice steps is a report, which clears itself (Undo reverses the change),
+ * and a refusal is an error, which stays until its × closes it. Closing either removes that notice
+ * only: the draft, Undo and these controls stay as they were, and no other words take its place.
+ */
 export function SystemChatAudio({
   definition,
   published,
@@ -215,8 +247,8 @@ export function SystemChatAudio({
   loopId: string;
 }) {
   const [setup, setSetup] = useState(false);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState<string>();
+  const [change, setChange] = useState<Change>();
+  const [error, setError] = useState<Refusal>();
   const [continuation, setContinuation] = useState<HeldContinuation>();
   const [target, setTarget] = useState('');
   const parsed = LoopDefinitionSchema.safeParse(definition);
@@ -244,19 +276,16 @@ export function SystemChatAudio({
       const next = previewDisableChatAudio(source, continuationNodeId);
       const issue = useEditorStore.getState().applyChatAudio(source, next, expected, 'disable');
       if (issue) {
-        setError(issue);
+        setError(refusal(issue));
         return;
       }
       setContinuation(undefined);
-      setStatus('Voice steps removed. Undo restores them.');
+      setChange({ key: nextKey(), what: 'removed' });
     } catch (failure) {
       if (failure instanceof DomainError && failure.code === 'SYSTEM_CHAT_CONTINUATION_REQUIRED') {
         setContinuation({ source, expected });
         setTarget('');
-      } else
-        setError(
-          'Voice setup needs attention. Repair the chat trigger before turning off voice messages.',
-        );
+      } else setError(refusal(TRIGGER_DAMAGED));
     }
   };
   return (
@@ -314,16 +343,28 @@ export function SystemChatAudio({
           {' for voice messages.'}
         </HelpText>
       ) : null}
-      {error ? <Alert>{error}</Alert> : null}
-      <p role="status" className="sr-only">
-        {status}
-      </p>
+      {error ? (
+        <Notice key={error.key} kind="error" onClose={() => setError(undefined)}>
+          {error.text}
+        </Notice>
+      ) : null}
+      {change ? (
+        <Notice
+          key={change.key}
+          kind="report"
+          tone="good"
+          title={CHANGES[change.what].title}
+          onClose={() => setChange(undefined)}
+        >
+          {CHANGES[change.what].text}
+        </Notice>
+      ) : null}
       {setup ? (
         <SetupVoice
           definition={definition}
           loopId={loopId}
           onClose={() => setSetup(false)}
-          onAdded={() => setStatus('Voice steps added. Undo removes them.')}
+          onAdded={() => setChange({ key: nextKey(), what: 'added' })}
         />
       ) : null}
       {continuation ? (

@@ -1,0 +1,40 @@
+
+Running 1 test using 1 worker
+
+(node:27300) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 ..\..\..\..\qa699629\browser\independent.spec.ts:71:1 › #680/#629 approved empty-input Send action is hidden (11.8s)
+
+
+  1) ..\..\..\..\qa699629\browser\independent.spec.ts:71:1 › #680/#629 approved empty-input Send action is hidden 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('button', { name: 'Send message', exact: true })
+    Expected: 0
+    Received: 1
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('button', { name: 'Send message', exact: true }) with timeout 10000ms
+      - waiting for getByRole('button', { name: 'Send message', exact: true })
+        24 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      75 |  await message.locator('xpath=..').screenshot({path:info.outputPath('empty-composer.png')});
+      76 |  await info.attach('observation',{body:JSON.stringify({emptyInput:true,sendCount:await send.count(),sendVisible:await send.isVisible(),ariaDisabled:await send.getAttribute('aria-disabled'),describedBy:await send.getAttribute('aria-describedby'),microphoneCalls:await page.evaluate(()=>window.qaMicCalls)},null,2),contentType:'application/json'});
+    > 77 |  await expect(send).toHaveCount(0);
+         |                     ^
+      78 | });
+      79 |
+        at <qa>\browser\independent.spec.ts:77:21
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ..\..\..\..\qa699629\empty-send-artifacts\independent--680-629-appro-65a59-input-Send-action-is-hidden\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ..\..\..\..\qa699629\empty-send-artifacts\independent--680-629-appro-65a59-input-Send-action-is-hidden\error-context.md
+
+  1 failed
+    ..\..\..\..\qa699629\browser\independent.spec.ts:71:1 › #680/#629 approved empty-input Send action is hidden 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { RandomSource } from '../lib/request-id.js';
 import {
   beginPairing,
   completePairing,
@@ -8,6 +9,9 @@ import {
   GOBLIN_CHAT_STORAGE_KEY,
   readDeviceRecord,
 } from './credentials.js';
+
+/** An ordinary claim ID: a lowercase RFC 9562 version 4 UUID. */
+const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe('peripheral credentials', () => {
   it('stores a 256-bit token and stable claim identity atomically before use, preserving opaque code case', () => {
@@ -103,5 +107,39 @@ describe('peripheral credentials', () => {
     });
     expect(() => forgetDevice()).toThrow(CredentialStorageError);
     drafts.mockRestore();
+  });
+
+  it('pairs where a non-secure origin withholds randomUUID, drawing the token apart from the claim ID', () => {
+    // As on a plain-HTTP LAN address, only getRandomValues is offered (#678).
+    const getRandomValues = vi.fn((bytes: Uint8Array<ArrayBuffer>) =>
+      crypto.getRandomValues(bytes),
+    );
+    const pending = beginPairing('lan-code', 'Phone', localStorage, { getRandomValues });
+    expect(pending.claimId).toMatch(V4);
+    expect(pending.deviceToken).toMatch(/^ggd_[A-Za-z0-9_-]{43}$/);
+    // 32 bytes for the bearer token, then 16 for the ordinary claim ID. Neither reuses the other.
+    expect(getRandomValues.mock.calls.map(([bytes]) => bytes.length)).toEqual([32, 16]);
+    expect(readDeviceRecord()).toEqual(pending);
+  });
+
+  it('takes only the claim ID from native randomUUID where offered, never the token', () => {
+    const native = '123e4567-e89b-42d3-a456-426614174000';
+    const getRandomValues = vi.fn((bytes: Uint8Array<ArrayBuffer>) =>
+      crypto.getRandomValues(bytes),
+    );
+    const randomUUID = vi.fn(() => native);
+    const pending = beginPairing('native-code', 'Phone', localStorage, {
+      getRandomValues,
+      randomUUID,
+    });
+    expect(pending.claimId).toBe(native);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(getRandomValues.mock.calls.map(([bytes]) => bytes.length)).toEqual([32]);
+    expect(pending.deviceToken).toMatch(/^ggd_[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('refuses to pair without secure randomness and saves nothing', () => {
+    expect(() => beginPairing('code', 'Phone', localStorage, {} as RandomSource)).toThrow();
+    expect(readDeviceRecord()).toBeUndefined();
   });
 });

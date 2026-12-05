@@ -218,7 +218,7 @@ test('unparsed collection rows follow removal and rename, and stop blocking Publ
   await variables.getByRole('button', { name: 'Remove variables renamed' }).click();
   await expect(page.getByText(/invalid JSON/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/Published version/)).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText(/Published version/)).toBeVisible();
   const saved = await request.get(`/loops/${id}`);
   expect(await saved.json()).toMatchObject({
     current: {
@@ -248,7 +248,7 @@ test('blank optional source is absent in the form and raw blank source cannot pu
   await expect(page.locator('[data-field="until"]').getByTestId('preview')).toHaveCount(0);
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/Published version/)).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText(/Published version/)).toBeVisible();
   const saved = await request.get(`/loops/${id}`);
   const body = (await saved.json()) as {
     current: { definition: { nodes: { id: string; config: Record<string, unknown> }[] } };

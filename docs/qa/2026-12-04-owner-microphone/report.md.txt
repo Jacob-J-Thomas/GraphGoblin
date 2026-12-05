@@ -1,0 +1,31 @@
+# PR #775 / #672: independent targeted F1 QA
+
+**PASS for the bounded F1 correction.** The identical independent mounted-component suite failed 3 of 5 cases on `e44d06f5a1e7a7ea03f552ecef55c3e53eb24b85` and passed all 5 on `50308e91fe5e7bb215e23f28d3a301d07edf3b4a`.
+
+This is targeted QA, not another formal review scan. It grants no merge authority or installed/native acceptance and does not complete #672 or #720.
+
+## Owner Chat
+
+- **O1 — missing Goblin selection:** The real owner `ChatPage` originally failed to start when Goblin's saved exact headset was absent. After correction, it requested `{ audio: { channelCount: 1, sampleRate: 16000 }, video: false }`, without `deviceId`, and retained Goblin's saved missing selection. One audio segment and the typed caption remained available. No upload, message, or conversation creation occurred.
+- **O2 — honest failure recovery:** A controlled `OverconstrainedError` originally told the owner to reconnect the selected microphone or choose one in Settings. After correction, the mounted UI said “The microphone could not be opened. Check your device and try again.” It offered **Record again**, retained the caption, and made the same default-device request. It did not claim an owner microphone picker existed.
+
+## Goblin preservation
+
+- **G1 — missing exact selection:** The real paired `GoblinApp` requested the saved missing ID exactly, reported that it was unavailable, and did not fall back to another input. Its real Settings dialog exposed the microphone picker and retained the unavailable selection. The caption and transport remained unchanged. This passed before and after correction.
+- **G2 — changing selection during capture:** Starting with Synthetic A, changing the real Settings picker to Synthetic B did not stop the active track or open another capture. After explicitly stopping, a new Start requested B exactly. Both segments and the caption remained; no upload, message, or conversation creation occurred. This passed before and after correction.
+
+## Capture lease and drafts
+
+- **L1 — pending check across surfaces:** A pending Goblin Settings check was closed by unmounting Goblin. Owner Chat refused a competing capture while that unresolved request held the lease. Before correction, owner recovery referred to a “microphone check”; after correction, it said “Finish the other recording first. An unanswered microphone request may still be pending.” The late stream was stopped once. A subsequent owner Start successfully used the default, retained a segment and its caption, and preserved Goblin's saved missing choice. No message or upload occurred.
+
+## Method and evidence
+
+The mounted production components were `ChatPage`, `GoblinApp`, `ChatSurface`, `ChatRecorder`, `MicrophoneController`, and the shared capture lease. Only the gateway transport, owner summary, and browser media APIs were controlled. The owner voice settings component remained real and closed. Synthetic PCM worklet messages exercised the production recorder's segment finalization; the recorder itself was not mocked.
+
+Node **v22.23.4**, existing Vitest **v5.0.3**, jsdom, and the repository's web Vitest configuration ran one temporary untracked test file. There were no pnpm commands, live providers, native devices, application ports, persistent owner sessions, or maintained source/test edits. The temporary file was removed after each run. The audit checkout was clean at the corrected head after the final removal.
+
+The unchanged independent test source is `qa775-owner.independent.test.tsx.txt`, SHA-256 `1624aa20c9bc18ac5d0d6e67a004f97816a45dfef1bd660e9dbada3e8a62340c`. `results.json` contains case outcomes, sanitized observed payloads and errors, run identities, and old/new production-source blob linkage. The pre-fix and post-fix raw runner outputs are retained locally; they are not part of this public packet because the runner embeds local paths.
+
+## Limits
+
+This establishes the corrected production composition and recorder behavior against controlled gateway/media boundaries. It does not establish real microphone signal continuity, permission prompts, OS privacy behavior, installed launch, sleep/wake, browser reuse, Edge isolation, or macOS operation. Those existing native/platform qualification obligations remain open. No formal scan budget was consumed by this QA.

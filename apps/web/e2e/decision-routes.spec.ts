@@ -6,7 +6,7 @@ import {
   type DecisionConfig,
   type LoopDefinitionInput,
 } from '@graphgoblin/contracts';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import {
   closeNode,
   connectOnCanvas,
@@ -465,7 +465,7 @@ test('option IDs stay connected when numeric display labels change, save, and re
 
   // Expression evaluation selects the stable ID and the route follows the matching edge.
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   await page.getByRole('link', { name: 'Open in Runs' }).first().click();
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page.locator('[data-status="succeeded"]').first()).toBeVisible();
@@ -653,7 +653,7 @@ test('expression true/false routes preserve edges, then save and run the edited 
   await closeNode(page);
 
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(page.locator('[data-notice]').getByText('Published version 1.')).toBeVisible();
   await page.getByRole('link', { name: 'Open in Runs' }).first().click();
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page.locator('[data-status="succeeded"]').first()).toBeVisible();
@@ -936,4 +936,257 @@ test('a rejected Noul confidence result stays raw and visible without selecting 
   await expect(rejection).toContainText('60%');
   await expect(rejection).toContainText('Minimum confidence');
   await expect(rejection).toContainText('80%');
+});
+
+/** The saved decision route IDs, in order. */
+async function savedRouteOrder(request: APIRequestContext, loopId: string) {
+  return pickRoutes((await serverDraft(request, loopId)).definition).map(({ id }) => id);
+}
+
+/**
+ * A reorderable collection's rows in order (#629): each row's saved identity and path, its two
+ * direction slots (an enabled button by its name, or the spacer that holds its place) and where
+ * its Remove sits in the row. Measured in the browser relative to the collection and rounded to
+ * a tenth of a pixel, so a scroll does not count as movement.
+ */
+async function reorderLayout(dialog: Locator, path: string) {
+  return dialog.evaluate((root, collectionPath) => {
+    const collection = root
+      .querySelector(`[data-field="${collectionPath}"]`)!
+      .getBoundingClientRect();
+    const round = (value: number) => Math.round(value * 10) / 10;
+    const measure = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        x: round(box.x - collection.x),
+        y: round(box.y - collection.y),
+        width: round(box.width),
+        height: round(box.height),
+      };
+    };
+    return Array.from(root.querySelectorAll<HTMLElement>('[data-row-path]'))
+      .filter((row) => {
+        const rowPath = row.dataset['rowPath'] ?? '';
+        const index = rowPath.slice(collectionPath.length + 1);
+        return rowPath.startsWith(`${collectionPath}.`) && /^\d+$/.test(index);
+      })
+      .map((row) => {
+        const slot = (direction: 'up' | 'down') => {
+          const element = row.querySelector(`[data-move-slot="${direction}"]`)!;
+          return {
+            ...measure(element),
+            name:
+              element instanceof HTMLButtonElement && !element.disabled
+                ? element.getAttribute('aria-label')
+                : null,
+            spacer:
+              element.tagName === 'SPAN' &&
+              element.getAttribute('aria-hidden') === 'true' &&
+              getComputedStyle(element).visibility === 'hidden',
+          };
+        };
+        const box = row.getBoundingClientRect();
+        const remove = row.querySelector('button[aria-label^="Remove "]')!.getBoundingClientRect();
+        return {
+          id: row.dataset['rowId']!,
+          path: row.dataset['rowPath']!,
+          up: slot('up'),
+          down: slot('down'),
+          remove: {
+            fromLeft: round(remove.x - box.x),
+            fromBottom: round(box.bottom - remove.bottom),
+            width: round(remove.width),
+            height: round(remove.height),
+          },
+        };
+      });
+  }, path);
+}
+
+type ReorderLayout = Awaited<ReturnType<typeof reorderLayout>>;
+
+/**
+ * Only a row's valid directions show, each enabled. A hidden one leaves a spacer of the button's
+ * own size and place, the same in every row.
+ */
+function expectDirections(layout: ReorderLayout, noun: string) {
+  layout.forEach((row, index) => {
+    const first = index === 0;
+    const last = index === layout.length - 1;
+    expect([row.up.name, row.down.name]).toEqual([
+      first ? null : `Move ${noun} ${index + 1} up`,
+      last ? null : `Move ${noun} ${index + 1} down`,
+    ]);
+    expect([row.up.spacer, row.down.spacer]).toEqual([first, last]);
+  });
+  for (const direction of ['up', 'down'] as const) {
+    const slots = layout.map(({ [direction]: slot }) => `${slot.x} ${slot.width}x${slot.height}`);
+    expect(new Set(slots).size).toBe(1);
+  }
+}
+
+/** Each row's Remove keeps its place in the row, the row found by its saved identity. */
+function expectRemoveKept(before: ReorderLayout, after: ReorderLayout) {
+  for (const row of after)
+    expect(row.remove).toEqual(before.find((item) => item.id === row.id)!.remove);
+}
+
+/** An element's centre in the viewport, once it is scrolled to the middle of its scroller. */
+async function centre(locator: Locator) {
+  await locator.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  return locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+}
+
+/** What a pointer at a viewport point would press now, and the row it lands in. */
+async function pressedAt(page: Page, point: { x: number; y: number }) {
+  return page.evaluate(({ x, y }) => {
+    const hit = document.elementFromPoint(x, y);
+    const button = hit?.closest('button');
+    return {
+      name: button ? (button.getAttribute('aria-label') ?? button.innerText) : null,
+      row: hit?.closest<HTMLElement>('[data-row-id]')?.dataset['rowId'] ?? null,
+    };
+  }, point);
+}
+
+/** The focused element's tag and the row, by identity and path, it belongs to. */
+async function focusedControl(page: Page) {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    const row = active?.closest<HTMLElement>('[data-row-id]');
+    return {
+      tag: active?.tagName ?? null,
+      row: row?.dataset['rowId'] ?? null,
+      path: row?.dataset['rowPath'] ?? null,
+    };
+  });
+}
+
+const routeRow = (dialog: Locator, id: string) =>
+  dialog.locator(`[data-row-path^="routes."][data-row-id="${id}"]`);
+
+test('two decision routes show only valid directions; a move keeps focus, identity and Remove clear of the pointer', async ({
+  page,
+  request,
+}) => {
+  const loopId = await openLoop(page, request);
+  const dialog = await openNode(page, 'pick');
+  const before = await reorderLayout(dialog, 'routes');
+  expect(before.map((item) => item.path)).toEqual(['routes.0', 'routes.1']);
+  expectDirections(before, 'routes');
+  const [first, second] = before.map((item) => item.id) as [string, string];
+
+  // The first row's Up keeps its place, but nothing there can be pressed: a press moves nothing.
+  const noUp = await centre(routeRow(dialog, first).locator('[data-move-slot="up"]'));
+  expect(await pressedAt(page, noUp)).toEqual({ name: null, row: first });
+  await page.mouse.click(noUp.x, noUp.y);
+  expect((await reorderLayout(dialog, 'routes')).map((item) => item.id)).toEqual([first, second]);
+
+  // Keyboard: the first route moves down. Focus follows it to its first input, the move is
+  // announced politely, and its Down, now at the boundary, is gone.
+  await routeRow(dialog, first)
+    .getByRole('button', { name: 'Move routes 1 down', exact: true })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => focusedControl(page))
+    .toEqual({ tag: 'INPUT', row: first, path: 'routes.1' });
+  await expect(
+    dialog.getByRole('status').filter({ hasText: 'Moved routes 1 to 2' }),
+  ).toHaveAttribute('aria-live', 'polite');
+  const swapped = await reorderLayout(dialog, 'routes');
+  expect(swapped.map((item) => item.id)).toEqual([second, first]);
+  expectDirections(swapped, 'routes');
+  expectRemoveKept(before, swapped);
+  await expect.poll(() => savedRouteOrder(request, loopId)).toEqual(['no', 'yes']);
+  const swappedEdges = (await serverDraft(request, loopId)).definition.edges;
+  expect(swappedEdges.find((item) => item.id === 'yes-edge')?.from.port).toBe('yes');
+  expect(swappedEdges.find((item) => item.id === 'no-edge')?.from.port).toBe('no');
+
+  // Pointer: the route now first moves down. At the pressed point the other row's own Down has
+  // moved in, as it did before #629; a Remove never does.
+  const point = await centre(
+    routeRow(dialog, second).getByRole('button', { name: 'Move routes 1 down', exact: true }),
+  );
+  await page.mouse.click(point.x, point.y);
+  await expect
+    .poll(() => focusedControl(page))
+    .toEqual({ tag: 'INPUT', row: second, path: 'routes.1' });
+  const restored = await reorderLayout(dialog, 'routes');
+  expect(restored.map((item) => item.id)).toEqual([first, second]);
+  expectDirections(restored, 'routes');
+  expectRemoveKept(before, restored);
+  const hit = await pressedAt(page, point);
+  expect(hit.name ?? '').not.toMatch(/^Remove /);
+  expect(hit).toEqual({ name: 'Move routes 1 down', row: first });
+
+  // A deliberate removal still asks first. The one route left has no directions, and its Remove
+  // stays where it was.
+  await dialog.getByRole('button', { name: 'Remove routes 2', exact: true }).click();
+  await expect(dialog.getByRole('region', { name: 'Remove connected route?' })).toContainText(
+    'no-edge',
+  );
+  await dialog.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: /^Move routes / })).toHaveCount(0);
+  const single = await reorderLayout(dialog, 'routes');
+  expect(single.map((item) => item.id)).toEqual([first]);
+  expectDirections(single, 'routes');
+  expectRemoveKept(before, single);
+  await expect(dialog.getByRole('button', { name: 'Remove routes 1', exact: true })).toBeEnabled();
+  await closeNode(page);
+  await expect(edge(page, 'no-edge')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Undo / }).click();
+  await expect(edge(page, 'no-edge')).toHaveCount(1);
+});
+
+test('an interior decision route moves both ways while the rows around it keep their places', async ({
+  page,
+  request,
+}) => {
+  const loopId = await openLoop(page, request, decisionLoop(3));
+  const dialog = await openNode(page, 'pick');
+  const before = await reorderLayout(dialog, 'routes');
+  expect(before.map((item) => item.path)).toEqual(['routes.0', 'routes.1', 'routes.2']);
+  expectDirections(before, 'routes');
+  const [first, middle, last] = before.map((item) => item.id) as [string, string, string];
+
+  // Keyboard: Up on the interior route makes it first and takes its Up away; the third row does
+  // not move at all.
+  await routeRow(dialog, middle)
+    .getByRole('button', { name: 'Move routes 2 up', exact: true })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => focusedControl(page))
+    .toEqual({ tag: 'INPUT', row: middle, path: 'routes.0' });
+  const raised = await reorderLayout(dialog, 'routes');
+  expect(raised.map((item) => item.id)).toEqual([middle, first, last]);
+  expectDirections(raised, 'routes');
+  expectRemoveKept(before, raised);
+  expect(raised[2]).toEqual(before[2]);
+
+  // Pointer: Down on the route now interior makes it last; the first row does not move, and at
+  // the pressed point the next row's own Down has moved in, never a Remove.
+  const point = await centre(
+    routeRow(dialog, first).getByRole('button', { name: 'Move routes 2 down', exact: true }),
+  );
+  await page.mouse.click(point.x, point.y);
+  await expect
+    .poll(() => focusedControl(page))
+    .toEqual({ tag: 'INPUT', row: first, path: 'routes.2' });
+  const lowered = await reorderLayout(dialog, 'routes');
+  expect(lowered.map((item) => item.id)).toEqual([middle, last, first]);
+  expectDirections(lowered, 'routes');
+  expectRemoveKept(before, lowered);
+  expect(lowered[0]).toEqual(raised[0]);
+  const hit = await pressedAt(page, point);
+  expect(hit.name ?? '').not.toMatch(/^Remove /);
+  expect(hit).toEqual({ name: 'Move routes 2 down', row: last });
+  await expect.poll(() => savedRouteOrder(request, loopId)).toEqual(['no', 'route-3', 'yes']);
+  const edges = (await serverDraft(request, loopId)).definition.edges;
+  expect(edges.find((item) => item.id === 'yes-edge')?.from.port).toBe('yes');
+  expect(edges.find((item) => item.id === 'no-edge')?.from.port).toBe('no');
 });

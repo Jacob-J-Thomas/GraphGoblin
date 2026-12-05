@@ -1,10 +1,216 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmAction } from './confirm-action.js';
+import { NoticeAnnouncer } from './notice-announcer.js';
+
+type Politeness = 'polite' | 'assertive';
+/** What the one shared notice announcer holds at a politeness: a node per announcement. */
+const announcements = (politeness: Politeness) =>
+  Array.from(
+    document.querySelector(`[data-notice-announcer] [aria-live="${politeness}"]`)!.children,
+  );
+const said = (politeness: Politeness) =>
+  announcements(politeness).map((announcement) => announcement.textContent);
+/** A ConfirmAction's failure notice, named by its title. */
+const failureNotice = (name: string) =>
+  screen.getByRole('group', { name: `Could not delete “${name}”.` });
+const closeOf = (notice: HTMLElement) =>
+  within(notice).getByRole('button', { name: 'Dismiss notice' });
 
 describe('ConfirmAction', () => {
+  describe('icon-only opener', () => {
+    const resolved = () => Promise.resolve();
+
+    it('leaves the labelled default opener unchanged without an icon trigger', () => {
+      render(
+        <>
+          <ConfirmAction name="nightly" consequences="Gone." onConfirm={resolved} />
+          <ConfirmAction
+            name="recording 1"
+            accessibleName="Remove recording 1"
+            triggerLabel="Remove"
+            consequences="Gone."
+            onConfirm={resolved}
+          />
+        </>,
+      );
+      for (const [name, label] of [
+        ['Delete nightly', 'Delete'],
+        ['Remove recording 1', 'Remove'],
+      ] as const) {
+        const trigger = screen.getByRole('button', { name });
+        expect(trigger).toHaveTextContent(label);
+        expect(trigger).toHaveClass('h-8', 'pointer-coarse:h-11', 'bg-danger-subtle');
+        expect(trigger).not.toHaveClass('size-8');
+        expect(trigger.querySelectorAll('svg')).toHaveLength(1);
+        expect(trigger.querySelector('[data-icon="trash"]')).not.toBeNull();
+      }
+    });
+
+    it('draws only the named icon, stays in the tab order and opens the same modal', async () => {
+      const user = userEvent.setup();
+      const confirm = vi.fn(resolved);
+      render(
+        <>
+          <button type="button">Before</button>
+          <ConfirmAction
+            name="recording"
+            accessibleName="Discard recording"
+            iconTrigger="close"
+            consequences={<p>Nothing is kept.</p>}
+            onConfirm={confirm}
+          />
+        </>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Discard recording' });
+      expect(trigger.textContent).toBe('');
+      expect(trigger.querySelectorAll('svg')).toHaveLength(1);
+      expect(trigger.querySelector('[data-icon="close"]')).not.toBeNull();
+      expect(trigger).toHaveAttribute('type', 'button');
+      expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+      // The shared square icon button: 32 px, 44 px on coarse pointers, the usual focus ring.
+      expect(trigger).toHaveClass(
+        'size-8',
+        'pointer-coarse:size-11',
+        'bg-danger-subtle',
+        'focus-visible:outline-2',
+      );
+      expect(trigger).not.toHaveClass('h-8');
+      expect(trigger).not.toHaveAttribute('tabindex');
+      await user.tab();
+      await user.tab();
+      expect(trigger).toHaveFocus();
+      await user.keyboard('{Enter}');
+      const dialog = screen.getByRole('alertdialog', { name: 'Delete “recording”?' });
+      expect(dialog).toHaveAccessibleDescription('Nothing is kept. This cannot be undone.');
+      const keep = screen.getByRole('button', { name: 'Keep' });
+      const confirmButton = screen.getByRole('button', { name: 'Confirm delete recording' });
+      expect(keep).toHaveFocus();
+      // Only the opener changed: the confirmation keeps the action's own control.
+      expect(confirmButton).toHaveTextContent('Confirm delete');
+      expect(confirmButton.querySelector('[data-icon="trash"]')).not.toBeNull();
+      fireEvent.keyDown(dialog, { key: 'Tab' });
+      expect(confirmButton).toHaveFocus();
+      fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+      expect(keep).toHaveFocus();
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(dialog, escape);
+      expect(escape.defaultPrevented).toBe(false);
+      fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      await user.click(trigger);
+      await user.click(screen.getByRole('button', { name: 'Keep' }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('keeps pending protection, failure retry and removal focus behind it', async () => {
+      const user = userEvent.setup();
+      let finish!: (outcome: 'fail' | 'remove') => void;
+      function Composer() {
+        const [recording, setRecording] = useState(true);
+        return (
+          <div>
+            {recording ? (
+              <ConfirmAction
+                name="voice draft"
+                accessibleName="Discard voice draft"
+                iconTrigger="close"
+                consequences="Every recording in this draft is removed."
+                onConfirm={() =>
+                  new Promise<void>((resolve, reject) => {
+                    finish = (outcome) => {
+                      if (outcome === 'fail') reject(new Error('Still sending.'));
+                      else {
+                        setRecording(false);
+                        resolve();
+                      }
+                    };
+                  })
+                }
+                returnFocusTo="message"
+              />
+            ) : null}
+            <textarea id="message" aria-label="Message" />
+          </div>
+        );
+      }
+      render(<Composer />);
+      const trigger = screen.getByRole('button', { name: 'Discard voice draft' });
+      await user.click(trigger);
+      const dialog = screen.getByRole('alertdialog');
+      const confirmButton = screen.getByRole('button', { name: 'Confirm delete voice draft' });
+      await user.click(confirmButton);
+      expect(confirmButton).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(dialog, escape);
+      expect(escape.defaultPrevented).toBe(true);
+      fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      expect(dialog).toHaveAttribute('aria-busy', 'true');
+      expect(dialog).toHaveFocus();
+      await act(() => Promise.resolve(finish('fail')));
+      expect(
+        await within(dialog).findByRole('group', { name: 'Could not delete “voice draft”.' }),
+      ).toHaveTextContent('Still sending.');
+      expect(dialog).toHaveAttribute('aria-busy', 'false');
+      expect(trigger).toBeInTheDocument();
+      await user.click(confirmButton);
+      expect(
+        within(dialog).queryByRole('group', { name: 'Could not delete “voice draft”.' }),
+      ).not.toBeInTheDocument();
+      await act(() => Promise.resolve(finish('remove')));
+      expect(trigger).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
+    });
+
+    it('requires a name, refuses a visible label and disables like any opener', () => {
+      const unnamed = {
+        name: 'draft',
+        iconTrigger: 'close',
+        consequences: 'Gone.',
+        onConfirm: resolved,
+      } as const;
+      const labelled = {
+        ...unnamed,
+        name: 'clip',
+        accessibleName: 'Discard clip',
+        triggerLabel: 'Discard',
+      } as const;
+      render(
+        <>
+          {/* @ts-expect-error An icon-only opener has no visible text, so it must be named. */}
+          <ConfirmAction {...unnamed} />
+          {/* @ts-expect-error An icon-only opener shows no visible label. */}
+          <ConfirmAction {...labelled} />
+          <ConfirmAction
+            name="busy"
+            accessibleName="Discard busy"
+            iconTrigger="close"
+            disabled
+            consequences="Gone."
+            onConfirm={resolved}
+          />
+        </>,
+      );
+      // An untyped caller still gets the derived name, and the icon wins over a stray label.
+      expect(screen.getByRole('button', { name: 'Delete draft' }).textContent).toBe('');
+      expect(screen.getByRole('button', { name: 'Discard clip' }).textContent).toBe('');
+      expect(screen.getByRole('button', { name: 'Discard busy' })).toBeDisabled();
+    });
+  });
+
   it.each(['Keep', 'Escape'] as const)(
     'starts no removal watch after plain %s, even when unrelated content renders',
     async (cancel) => {
@@ -387,16 +593,27 @@ describe('ConfirmAction', () => {
       .mockRejectedValueOnce(new Error('Already removed (404)'))
       .mockRejectedValueOnce(new Error('Still unavailable'))
       .mockResolvedValue(undefined);
-    render(<ConfirmAction name="token" consequences="Scripts fail." onConfirm={confirm} />);
+    render(
+      <>
+        <ConfirmAction name="token" consequences="Scripts fail." onConfirm={confirm} />
+        <NoticeAnnouncer />
+      </>,
+    );
     await user.click(screen.getByRole('button', { name: 'Delete token' }));
     await user.click(screen.getByRole('button', { name: 'Confirm delete token' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Already removed (404)');
+    const first = await waitFor(() => failureNotice('token'));
+    expect(first).toHaveAttribute('data-notice', 'error');
+    expect(first).toHaveTextContent('Already removed (404)');
+    expect(said('assertive')).toEqual(['Could not delete “token”. Already removed (404)']);
     expect(screen.getByRole('alertdialog')).toHaveAttribute('aria-busy', 'false');
     await user.click(screen.getByRole('button', { name: 'Confirm delete token' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Still unavailable');
+    await waitFor(() => expect(failureNotice('token')).toHaveTextContent('Still unavailable'));
+    expect(first).not.toBeInTheDocument();
+    expect(said('assertive')).toEqual(['Could not delete “token”. Still unavailable']);
     await user.click(screen.getByRole('button', { name: 'Keep' }));
     await user.click(screen.getByRole('button', { name: 'Delete token' }));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-notice]')).toBeNull();
+    expect(said('assertive')).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Confirm delete token' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
@@ -442,6 +659,217 @@ describe('ConfirmAction', () => {
       expect(
         screen.getByRole('heading', { name: section ? 'Secrets' : 'Loops' }),
       ).not.toHaveAttribute('tabindex');
+    },
+  );
+
+  it('closes the failure notice silently, keeping the dialog, its choices and the original failure', async () => {
+    // Controlled membership only: jsdom's :modal returns false and has no native top layer.
+    const matches = Element.prototype.matches;
+    const modalMembership = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector: string,
+    ) {
+      if (selector === ':modal') {
+        return (
+          this instanceof HTMLDialogElement &&
+          this.open &&
+          this.getAttribute('aria-modal') === 'true'
+        );
+      }
+      return matches.call(this, selector);
+    });
+    try {
+      const user = userEvent.setup();
+      const original = new Error('Already removed (404)');
+      const confirm = vi.fn().mockRejectedValue(original);
+      const confirmed = vi.fn(() => Promise.resolve());
+      const dismissed = vi.fn();
+      render(
+        <>
+          <ConfirmAction
+            name="token"
+            consequences="Scripts fail."
+            onConfirm={confirm}
+            onConfirmed={confirmed}
+            onDismiss={dismissed}
+          />
+          <NoticeAnnouncer />
+        </>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Delete token' });
+      await user.click(trigger);
+      await user.click(screen.getByRole('button', { name: 'Confirm delete token' }));
+      const modal = screen.getByRole<HTMLDialogElement>('alertdialog');
+      const notice = await waitFor(() => failureNotice('token'));
+      expect(notice).toHaveAttribute('data-notice', 'error');
+      // The shared channel is inside the controlled active modal; the visible notice is not live.
+      await waitFor(() => {
+        const channels = document.querySelectorAll('[aria-live="assertive"]');
+        expect(channels).toHaveLength(1);
+        expect(modal.querySelector('[aria-live="assertive"]')).toBe(channels[0]);
+        expect(said('assertive')).toEqual(['Could not delete “token”. Already removed (404)']);
+      });
+      expect(said('polite')).toEqual([]);
+      expect(notice).toHaveAttribute('role', 'group');
+      expect(notice).not.toHaveAttribute('aria-live');
+      expect(notice).not.toHaveAttribute('aria-atomic');
+      expect(notice).not.toHaveAttribute('aria-relevant');
+      expect(notice.querySelector('[role="alert"], [aria-live]')).toBeNull();
+      // A close that never held focus, as from a pointer that does not focus buttons, moves none.
+      expect(modal).toHaveFocus();
+      const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+      fireEvent.click(closeOf(notice));
+      expect(observe).not.toHaveBeenCalled();
+      observe.mockRestore();
+      expect(notice).not.toBeInTheDocument();
+      expect(said('assertive')).toEqual([]);
+      expect(said('polite')).toEqual([]);
+      expect(modal).toHaveFocus();
+      expect(modal.open).toBe(true);
+      expect(modal).toHaveAttribute('aria-busy', 'false');
+      expect(screen.getByRole('button', { name: 'Confirm delete token' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Keep' })).toBeEnabled();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(confirmed).not.toHaveBeenCalled();
+      expect(dismissed).not.toHaveBeenCalled();
+      // Keep after the close still hands the refresh decision the original failure.
+      await user.click(screen.getByRole('button', { name: 'Keep' }));
+      expect(dismissed).toHaveBeenCalledOnce();
+      expect(dismissed.mock.lastCall?.[0]).toBe(original);
+      expect(confirmed).not.toHaveBeenCalled();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(trigger).toHaveFocus());
+    } finally {
+      modalMembership.mockRestore();
+    }
+  });
+
+  it('shows and announces each genuine same-text failure anew, closed in between or not', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.fn().mockRejectedValue(new Error('Gateway busy'));
+    render(
+      <>
+        <ConfirmAction name="token" consequences="Scripts fail." onConfirm={confirm} />
+        <NoticeAnnouncer />
+      </>,
+    );
+    const words = 'Could not delete “token”. Gateway busy';
+    await user.click(screen.getByRole('button', { name: 'Delete token' }));
+    const confirmButton = screen.getByRole('button', { name: 'Confirm delete token' });
+    await user.click(confirmButton);
+    const first = await waitFor(() => failureNotice('token'));
+    expect(said('assertive')).toEqual([words]);
+    await user.click(closeOf(first));
+    expect(first).not.toBeInTheDocument();
+    expect(said('assertive')).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus();
+    await user.click(confirmButton);
+    const second = await waitFor(() => failureNotice('token'));
+    expect(second).not.toBe(first);
+    expect(second).toHaveTextContent('Gateway busy');
+    const heard = announcements('assertive');
+    expect(heard.map((node) => node.textContent)).toEqual([words]);
+    await user.click(confirmButton);
+    const third = await waitFor(() => {
+      const notice = failureNotice('token');
+      expect(notice).not.toBe(second);
+      return notice;
+    });
+    expect(third).toHaveTextContent('Gateway busy');
+    expect(said('assertive')).toEqual([words]);
+    expect(announcements('assertive')[0]).not.toBe(heard[0]);
+    expect(confirm).toHaveBeenCalledTimes(3);
+  });
+
+  it('wraps Tab and Shift+Tab through the failure notice’s × and hands its focus to Keep on close', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.fn().mockRejectedValue(new Error('Still in use'));
+    render(<ConfirmAction name="model" consequences="Gone." onConfirm={confirm} />);
+    await user.click(screen.getByRole('button', { name: 'Delete model' }));
+    const confirmButton = screen.getByRole('button', { name: 'Confirm delete model' });
+    const keep = screen.getByRole('button', { name: 'Keep' });
+    await user.click(confirmButton);
+    const modal = screen.getByRole('alertdialog');
+    const notice = await waitFor(() => failureNotice('model'));
+    const close = closeOf(notice);
+    // After a failure the modal holds focus; Shift+Tab stays inside it.
+    expect(modal).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(keep).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(confirmButton).toHaveFocus();
+    await user.tab();
+    expect(keep).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(confirmButton).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(keep).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    // Closing from the keyboard moves focus to the safe choice, never toward confirmation.
+    await user.keyboard('{Enter}');
+    expect(notice).not.toBeInTheDocument();
+    expect(keep).toHaveFocus();
+    expect(modal).toHaveAttribute('open');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    // With the notice closed, the two choices wrap as before.
+    await user.tab();
+    expect(confirmButton).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(keep).toHaveFocus();
+  });
+
+  it.each([
+    ['delete', 'Confirm delete item', 'Deleting…', 'Keep'],
+    ['revoke', 'Confirm revoke item', 'Revoking…', 'Keep'],
+    ['sign-out', 'Sign out', 'Sign out', 'Keep'],
+    ['cancel-request', 'Cancel request', 'Cancelling…', 'Keep running'],
+  ] as const)(
+    'keeps %s pending display, busy guard and choices around a closed failure notice',
+    async (action, confirmName, busyLabel, keepName) => {
+      const user = userEvent.setup();
+      let fail!: (failure: Error) => void;
+      const confirm = vi.fn(
+        () =>
+          new Promise<void>((_, reject) => {
+            fail = reject;
+          }),
+      );
+      render(
+        <ConfirmAction
+          action={action}
+          name="item"
+          accessibleName="Open item"
+          consequences="Gone."
+          onConfirm={confirm}
+        />,
+      );
+      await user.click(screen.getByRole('button', { name: 'Open item' }));
+      const modal = screen.getByRole('alertdialog');
+      const confirmButton = within(modal).getByRole('button', { name: confirmName });
+      await user.click(confirmButton);
+      // Sign-out shows no pending state, yet its busy guard still refuses a second request.
+      expect(confirmButton).toHaveTextContent(busyLabel);
+      expect(modal).toHaveAttribute('aria-busy', String(action !== 'sign-out'));
+      expect(within(modal).getByRole('status').textContent).toBe(
+        action === 'sign-out' ? '' : 'Please wait…',
+      );
+      fireEvent.click(confirmButton);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      await act(() => Promise.resolve(fail(new Error('Gateway busy'))));
+      const notice = within(modal).getByRole('group');
+      expect(notice).toHaveAttribute('data-notice', 'error');
+      expect(notice).toHaveTextContent('Gateway busy');
+      await user.click(closeOf(notice));
+      expect(notice).not.toBeInTheDocument();
+      expect(within(modal).getByRole('button', { name: keepName })).toHaveFocus();
+      expect(confirmButton).toBeEnabled();
+      expect(modal).toHaveAttribute('aria-busy', 'false');
+      expect(confirm).toHaveBeenCalledTimes(1);
     },
   );
 });

@@ -1,0 +1,78 @@
+import { resolve } from 'node:path';
+import { approvalLoop, control, expect, openNode, publishLoop, test, uniqueLoopName } from '<qa-workspace>/626-qa-current/GraphGoblin/apps/web/e2e/fixtures.js';
+
+const palette={dark:{focus:'rgb(226, 84, 186)',fill:'rgb(44, 11, 34)'},light:{focus:'rgb(215, 65, 173)',fill:'rgb(253, 240, 250)'}};
+async function focusByKeyboard(page,locator){await locator.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await expect(locator).toBeFocused();}
+async function pair(page,request,theme){
+ await page.addInitScript(theme=>{localStorage.setItem('graphgoblin-theme',theme);window.qaMicCalls=0; navigator.mediaDevices.getUserMedia=async()=>{window.qaMicCalls++;throw new Error('Native input prohibited in this QA');};},theme);
+ const instance=await control(request,'/apps',{requireApiKey:true,env:{GG_GOBLIN_DIST:resolve('dist-goblin')}});
+ const created=await request.post(`${instance.url}/chat/pairings`,{headers:{authorization:`Bearer ${instance.token}`},data:{}});
+ expect(created.status()).toBe(201);const pairing=await created.json();
+ await page.goto(pairing.url);await page.getByRole('button',{name:'Pair this browser instead',exact:true}).click();
+ await page.getByLabel('Device name',{exact:true}).fill('Independent QA device');await page.getByRole('button',{name:'Pair this browser',exact:true}).click();
+ await page.getByRole('dialog',{name:'Set up your microphone'}).getByRole('button',{name:'Not now',exact:true}).click();
+ await expect(page.getByTestId('goblin-status')).toContainText('Connected');return instance;
+}
+
+for(const theme of ['dark','light'] as const)for(const width of [320,1440])test(`#699/#680 independent Goblin ${theme} ${width}: anchored hairline, pointer selection and focus without glow`,async({page,request},info)=>{
+ await page.setViewportSize({width,height:640});await pair(page,request,theme);
+ if(width===320)await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const header=page.getByRole('banner');await header.scrollIntoViewIfNeeded();
+ const anchor=await header.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el),p=getComputedStyle(el,'::after');return {position:s.position,left:r.left,right:r.right,height:r.height,after:{height:p.height,bottom:p.bottom,image:p.backgroundImage,display:p.display},viewport:innerWidth};});
+ expect(anchor.position).toBe(width===320?'relative':'sticky');expect(anchor.after.height).toBe('2px');expect(anchor.after.bottom).toBe('0px');expect(anchor.after.image).toContain('rgb(226, 84, 186)');expect(anchor.left).toBeGreaterThanOrEqual(0);expect(anchor.right).toBeLessThanOrEqual(width);
+ await header.screenshot({path:info.outputPath('header.png')});
+ const message=page.getByRole('textbox',{name:'Message',exact:true});await message.fill('Independent selection draft');await message.dblclick();
+ const selected=await message.evaluate(el=>({text:el.value.slice(el.selectionStart,el.selectionEnd),fill:getComputedStyle(el,'::selection').backgroundColor}));expect(selected.text.length).toBeGreaterThan(0);expect(selected.fill).toBe(palette[theme].fill);
+ await page.addStyleTag({content:'*,*::before,*::after { box-shadow:none !important; text-shadow:none !important; }'});await focusByKeyboard(page,message);
+ const frame=message.locator('xpath=..');await expect(frame).toHaveCSS('outline-width','2px');await expect(frame).toHaveCSS('outline-style','solid');await expect(frame).toHaveCSS('outline-color',palette[theme].focus);
+ await frame.screenshot({path:info.outputPath('composer-without-glow.png')});await expect(message).toHaveValue('Independent selection draft');
+ await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});await focusByKeyboard(page,message);await expect(frame).toHaveCSS('outline-width','2px');await expect(frame).not.toHaveCSS('outline-color','rgba(0, 0, 0, 0)');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(await page.evaluate(()=>window.qaMicCalls)).toBe(0);
+ await info.attach('observations',{body:JSON.stringify({theme,width,textPercent:width===320?200:100,anchor,selected,nativeInputCalls:0},null,2),contentType:'application/json'});
+});
+
+test('#629 independent boundary controls preserve Remove position, row identity and keyboard focus',async({page,request},info)=>{
+ const definition=approvalLoop(uniqueLoopName('Independent route boundaries'));
+ definition.nodes[1]={id:'approve',kind:'decision',label:'Choose',config:{kind:'expression',jsonata:'"a"',routes:[{id:'a',label:'Alpha'},{id:'b',label:'Beta'},{id:'c',label:'Gamma'}]},ui:{x:260,y:80}};
+ definition.edges=[{id:'start',from:{node:'start',port:'out'},to:{node:'approve'}},...['a','b','c'].map(id=>({id,from:{node:'approve',port:id},to:{node:'done'}}))];
+ const created=await request.post('/loops',{data:{definition}});expect(created.status()).toBe(201);const loopId=(await created.json()).loop.id;
+ await page.goto(`/app/loops/${loopId}/edit`);const dialog=await openNode(page,'approve');
+ const rows=dialog.locator('[data-row-path^="routes."]');await expect(rows).toHaveCount(3);
+ const first=rows.nth(0);const firstId=await first.getAttribute('data-row-id');const remove=first.getByRole('button',{name:'Remove routes 1',exact:true});
+ const before=await remove.boundingBox();await expect(first.getByRole('button',{name:'Move routes 1 up',exact:true})).toHaveCount(0);await expect(rows.nth(2).getByRole('button',{name:'Move routes 3 down',exact:true})).toHaveCount(0);
+ const slot=first.locator('[data-move-slot="up"]');await expect(slot).toHaveAttribute('aria-hidden','true');await expect(slot).toHaveCSS('visibility','hidden');
+ await first.getByRole('button',{name:'Move routes 1 down',exact:true}).focus();await page.keyboard.press('Enter');
+ const moved=dialog.locator(`[data-row-id="${firstId}"]`);await expect(moved).toHaveAttribute('data-row-path','routes.1');await expect(moved.locator('input').first()).toBeFocused();
+ await expect(moved.getByRole('button',{name:'Move routes 2 up',exact:true})).toBeEnabled();await expect(moved.getByRole('button',{name:'Move routes 2 down',exact:true})).toBeEnabled();
+ const after=await moved.getByRole('button',{name:'Remove routes 2',exact:true}).boundingBox();expect(after.x).toBeCloseTo(before.x,1);expect(after.width).toBeCloseTo(before.width,1);
+ await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');await expect(rows).toHaveCount(3);
+ await page.getByTestId('save-state').waitFor();await expect.poll(async()=>{const r=await request.get(`/loops/${loopId}`);return(await r.json()).draft.definition.nodes[1].config.routes.map(x=>x.id);}).toEqual(['b','a','c']);
+ await dialog.screenshot({path:info.outputPath('boundary-controls.png')});await info.attach('observations',{body:JSON.stringify({before,after,order:['b','a','c'],focus:'first input in moved row',rows:3},null,2),contentType:'application/json'});
+});
+
+test('#626/#668/#699 independent Replay failure remains closable, wrapped and focused without changing the decision',async({page,request},info)=>{
+ const definition=approvalLoop(uniqueLoopName('Independent replay controls'));definition.nodes=definition.nodes.filter(n=>n.id!=='approve');definition.edges=[{id:'direct',from:{node:'start',port:'out'},to:{node:'done'}}];
+ const loopId=await publishLoop(request,definition);const started=await request.post(`/loops/${loopId}/runs`,{data:{}});expect(started.status()).toBe(202);const runId=(await started.json()).run.id;
+ await expect.poll(async()=> (await(await request.get(`/runs/${runId}`)).json()).status).toBe('succeeded');
+ await page.setViewportSize({width:320,height:900});await page.goto(`/app/runs/${runId}`);await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const resume=page.getByRole('button',{name:'Resume',exact:true});await expect(resume).toBeDisabled();await expect(page.locator(`#resume-reason-${runId}`)).toContainText('Resume unavailable:');
+ await page.getByRole('button',{name:'Replay...',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Replay as a new run'});await expect(dialog).toBeVisible();
+ let attempts=0;await page.route(`**/runs/${runId}/replay`,async route=>{attempts++;await route.fulfill({status:503,contentType:'application/problem+json',body:JSON.stringify({type:'about:blank',title:'QA_REFUSAL',status:503,code:'QA_REFUSAL',detail:'Synthetic replay refusal'})});});
+ await dialog.getByRole('button',{name:'Create replay run',exact:true}).click();const notice=dialog.locator('[data-notice]');await expect(notice).toContainText('Synthetic replay refusal');
+ const dismiss=notice.getByRole('button',{name:'Dismiss notice',exact:true});await expect(dismiss).toBeVisible();
+ const geometry=await notice.evaluate(el=>{const n=el.getBoundingClientRect(),c=el.querySelector('[data-notice-close]').getBoundingClientRect();return {notice:{left:n.left,right:n.right},close:{left:c.left,right:c.right}};});expect(geometry.close.left).toBeGreaterThan((geometry.notice.left+geometry.notice.right)/2);
+ await page.clock.install();await page.clock.fastForward(10000);await expect(notice).toBeVisible();
+ const buttons=await dialog.getByRole('button').evaluateAll(elements=>elements.map(el=>{const b=el.getBoundingClientRect(),label=el.querySelector('span');const r=label?.getBoundingClientRect();return{name:el.textContent.trim(),left:b.left,right:b.right,width:b.width,label:r?{left:r.left,right:r.right}:null};}));
+ for(const b of buttons){expect(b.left).toBeGreaterThanOrEqual(0);expect(b.right).toBeLessThanOrEqual(320);if(b.label){expect(b.label.left).toBeGreaterThanOrEqual(b.left-1);expect(b.label.right).toBeLessThanOrEqual(b.right+1);}}
+ await notice.screenshot({path:info.outputPath('replay-error-notice.png')});await dialog.screenshot({path:info.outputPath('replay-error-narrow.png')});await focusByKeyboard(page,dismiss);await page.keyboard.press('Enter');await expect(notice).toHaveCount(0);await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();await expect(dialog).not.toContainText('dismissed');expect(attempts).toBe(1);
+ await dialog.getByRole('button',{name:'Create replay run',exact:true}).click();await expect(notice).toContainText('Synthetic replay refusal');expect(attempts).toBe(2);await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toBeHidden();await expect(page.getByRole('button',{name:'Replay...',exact:true})).toBeFocused();
+ await info.attach('observations',{body:JSON.stringify({geometry,buttons,attempts,actualReplayWrites:0,noticePersistedBeyondReportDuration:true,closeFocus:'Cancel',dialogRetained:true},null,2),contentType:'application/json'});
+});
+test('#680/#629 approved empty-input Send action is hidden',async({page,request},info)=>{
+ await page.setViewportSize({width:320,height:640});await pair(page,request,'dark');
+ const message=page.getByRole('textbox',{name:'Message',exact:true});await expect(message).toHaveValue('');
+ const send=page.getByRole('button',{name:'Send message',exact:true});
+ await message.locator('xpath=..').screenshot({path:info.outputPath('empty-composer.png')});
+ await info.attach('observation',{body:JSON.stringify({emptyInput:true,sendCount:await send.count(),sendVisible:await send.isVisible(),ariaDisabled:await send.getAttribute('aria-disabled'),describedBy:await send.getAttribute('aria-describedby'),microphoneCalls:await page.evaluate(()=>window.qaMicCalls)},null,2),contentType:'application/json'});
+ await expect(send).toHaveCount(0);
+});

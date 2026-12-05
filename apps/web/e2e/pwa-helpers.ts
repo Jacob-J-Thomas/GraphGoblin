@@ -172,7 +172,9 @@ export async function showWaitingWorker(page: Page, request: APIRequestContext =
     if (!registration) throw new Error('missing service worker registration');
     await registration.update();
   });
-  const toast = page.getByRole('status').filter({ hasText: 'A new version is available' });
+  const toast = page
+    .getByRole('group', { name: 'Update available', exact: true })
+    .filter({ hasText: 'A new version is available' });
   await expect(toast).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(() =>

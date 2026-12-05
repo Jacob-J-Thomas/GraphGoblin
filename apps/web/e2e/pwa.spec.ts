@@ -334,7 +334,9 @@ test('an open window detects a changed worker on focus, prompts, and updates onl
     expect(await page.evaluate(() => window.pwaChecks.calls)).toBe(baseline.calls);
     // Drive the window event the app listens to; there is no navigation or registration.update in the test.
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    const toast = page.getByRole('status').filter({ hasText: 'A new version is available' });
+    const toast = page
+      .getByRole('group', { name: 'Update available', exact: true })
+      .filter({ hasText: 'A new version is available' });
     await expect(toast).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => window.pwaChecks.calls)).toBe(baseline.calls + 1);
     expect(await page.evaluate(() => window.pwaChecks.found)).toBe(baseline.found + 1);
@@ -514,7 +516,9 @@ test('cold offline Loops reload recovers on reconnect without navigating', async
   await context.setOffline(true);
   try {
     await page.reload();
-    const offline = page.getByText(/Loops needs the GraphGoblin API/);
+    const offline = page
+      .getByRole('group', { name: 'Offline', exact: true })
+      .filter({ hasText: /Loops needs the GraphGoblin API/ });
     await expect(offline).toBeVisible();
     await expect(page.getByText('You are offline', { exact: true })).toBeVisible();
     await expect(row).toBeHidden();
@@ -931,7 +935,9 @@ test('a legacy active worker requires all app windows to close before the guarde
     await expectGuardedWorker(reopened, 'active');
     await expect(reopened.getByRole('heading', { name: 'Loops', exact: true })).toBeVisible();
     await expect(
-      reopened.getByRole('status').filter({ hasText: 'A new version is available' }),
+      reopened
+        .getByRole('group', { name: 'Update available', exact: true })
+        .filter({ hasText: 'A new version is available' }),
     ).toBeHidden();
   } finally {
     if (late && !late.isClosed()) await late.close();

@@ -1,0 +1,48 @@
+{
+  "result": "PASS",
+  "node": "v22.23.4",
+  "platform": "win32",
+  "checks": [
+    {
+      "name": "lock graph changes only three targeted versions and existing optional type-peer links",
+      "pass": true
+    },
+    {
+      "name": "installed lock packages and snapshots exactly match immutable candidate lock",
+      "pass": true
+    },
+    {
+      "name": "actual consumed versions within existing parent ranges, MIT licenses, registry/lock integrity match",
+      "pass": true
+    },
+    {
+      "name": "routing: actual declared paths, static ranking, decoded parameter, fallback/no-match, navigation/back",
+      "pass": true,
+      "observations": 9
+    },
+    {
+      "name": "SQLite: real local insert/read, transaction rollback, duplicate key and missing table",
+      "pass": true,
+      "observations": 4
+    },
+    {
+      "name": "subprocess: actual SDK cross-spawn resolution, ordinary argv/spaces and missing program",
+      "pass": true,
+      "observations": 4
+    },
+    {
+      "name": "MCP: actual built server/SDK handshake/list/filter/no-match/tool error with injected local fetch",
+      "pass": true,
+      "observations": 5,
+      "gateway": "controlled fetch only; no network/provider"
+    },
+    {
+      "name": "ws: actual libsql dependency resolution, loopback echo, automatic pong and clean closure",
+      "pass": true,
+      "observations": 2
+    }
+  ],
+  "checkoutWrites": 0,
+  "providerCalls": 0,
+  "scope": "Installed library and controlled public-component behavior; not browser/native Mac qualification"
+}

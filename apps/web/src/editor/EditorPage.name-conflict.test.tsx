@@ -46,8 +46,11 @@ describe('renaming to another loop’s name (#209)', () => {
     await screen.findByRole('heading', { name: 'Daytime Triage' });
     const field = await rename(user, ' nightly  TRIAGE ');
 
-    const notice = (await screen.findByText(NOTICE, undefined, SAVE_WAIT)).closest('[role]')!;
-    expect(notice).toHaveAttribute('role', 'status');
+    const title = await screen.findByText(NOTICE, undefined, SAVE_WAIT);
+    const notice = title.closest<HTMLElement>('[data-notice]')!;
+    // A warning: it stays until the × on its right closes it.
+    expect(notice).toHaveAttribute('data-notice', 'warning');
+    expect(within(notice).getByRole('button', { name: 'Dismiss notice' })).toBeInTheDocument();
     expect(notice).toHaveTextContent('The name “nightly TRIAGE” matches another loop’s name');
     expect(notice).toHaveTextContent('letter case or spacing');
     // It says where the edits are only as the device write has answered.
@@ -84,6 +87,48 @@ describe('renaming to another loop’s name (#209)', () => {
       await screen.findByText(/choose a different name before publishing/),
     ).toBeInTheDocument();
     expect(api.callsTo('POST', `/loops/${mine.id}/publish`)).toHaveLength(0);
+  });
+
+  it('closes with its × and keeps the refusal: the field invalid, the name held, the edits kept', async () => {
+    const user = userEvent.setup();
+    const { api, mine, original, stored } = twoLoops();
+    api.addLoop(newLoopDefinition('Evening Triage'));
+    renderApp(`/loops/${mine.id}/edit`, api);
+    await screen.findByRole('heading', { name: 'Daytime Triage' });
+    const field = await rename(user, 'Nightly Triage');
+    const title = await screen.findByText(NOTICE, undefined, SAVE_WAIT);
+    const notice = title.closest<HTMLElement>('[data-notice]')!;
+
+    // Closing removes the notice only: no other words take its place, and focus moves on.
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+    expect(notice).not.toBeInTheDocument();
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.queryByText(/dismissed/i)).toBeNull();
+    expect(document.body).not.toHaveFocus();
+
+    // The refusal stays: the field is invalid and linked to the rule, and the name is held.
+    expect(field).toHaveValue('Nightly Triage');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('letter case or spacing'));
+    expect(saveState()).toHaveTextContent('Not saved: name in use');
+    const puts = api.callsTo('PUT', `/loops/${mine.id}/draft`).length;
+    act(() => useEditorStore.getState().updateMeta({ description: 'edited after closing' }));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(api.callsTo('PUT', `/loops/${mine.id}/draft`)).toHaveLength(puts);
+    expect(saveState()).toHaveTextContent('Not saved: name in use');
+    expect(stored()).toEqual(original);
+    await waitFor(async () =>
+      expect(await loadLocalDraft(mine.id)).toMatchObject({
+        synced: false,
+        definition: { name: 'Nightly Triage', description: 'edited after closing' },
+      }),
+    );
+
+    // A refusal of another name is a notice of its own, though the last one was closed.
+    await rename(user, 'Evening Triage');
+    const next = (await screen.findByText(NOTICE, undefined, SAVE_WAIT)).closest('[data-notice]');
+    expect(next).toHaveTextContent('The name “Evening Triage” matches another loop’s name');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('takes the suggestion as an undoable rename and saves it under the same loop id', async () => {

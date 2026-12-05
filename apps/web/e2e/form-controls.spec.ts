@@ -198,7 +198,15 @@ test('the import file picker is a labelled native input that names the chosen fi
     mimeType: 'application/json',
     buffer: Buffer.from('not json'),
   });
-  await expect(page.getByText('not-a-loop.json is not a JSON document.')).toBeVisible();
+  const refusal = page.getByRole('group', { name: 'Could not import loop', exact: true });
+  await expect(refusal).toHaveAttribute('data-notice', 'error');
+  await expect(refusal).toContainText('not-a-loop.json is not a JSON document.');
+  // The visible reason stays beside the picker, outside the closable notice.
+  await expect(
+    page
+      .locator('#import-loop-result')
+      .getByText('not-a-loop.json is not a JSON document.', { exact: true }),
+  ).toBeVisible();
   // The refusal describes the picker too, after the chosen file's name.
   await expect(input).toHaveAttribute('aria-invalid', 'true');
   await expect(input).toHaveAccessibleDescription(
