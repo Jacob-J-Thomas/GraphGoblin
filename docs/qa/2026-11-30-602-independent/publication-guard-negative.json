@@ -1,0 +1,8 @@
+{
+  "phase": "root publication preflight before destination creation",
+  "observation": "The first root ZIP-inventory check assumed archive paths were relative to each packet root. Actual prepared archives deliberately prefix every entry with that packet's name. All staged hashes had matched, then the path-set assertion stopped before repository publication directory creation.",
+  "correction": "Verify exact prefixed entry sets and every archived byte against packets/<packet-name>/<entry>. Neither original staging nor any packet was changed. No test or native run was repeated.",
+  "product_result": "not applicable",
+  "aggregate_size_guard": "The second publication attempt verified the complete aggregate archive but its 56,683,951 bytes exceeded the 50MiB per-file publication cap. It was moved intact to work/602-oversized-publication-originals.zip. No incomplete QA artifact was discarded or relabelled.",
+  "bounded_publication_correction": "Publish the twelve already sealed original packet ZIPs and one supplemental ZIP, with an exact mapping that reconstructs every original staged member without duplicating all packet contents alongside their ZIPs. Each archive is separately capped and verified."
+}

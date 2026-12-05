@@ -1,4 +1,85 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  createElement,
+  useContext,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import { getApiOutage, subscribeApiOutage, useReachability } from '../../lib/reachability.js';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../ui/notice.js';
+
+interface ConnectionNoticeState {
+  reason: 'offline' | 'api-unreachable';
+  occurrence: NoticeOccurrence;
+}
+
+/**
+ * One owner for an app visit, above route and editor replacement. Browser events and confirmed
+ * API evidence end their respective episodes; claim placement, cache setters, no demand and
+ * reconnect grace only hide presentation. No request, recovery callback or timer belongs here.
+ */
+function createConnectionNoticeOwner() {
+  const listeners = new Set<() => void>();
+  let browserOccurrence: NoticeOccurrence | null = null;
+  let apiEpisode: symbol | null = null;
+  let apiOccurrence: NoticeOccurrence | null = null;
+  let snapshot: ConnectionNoticeState | null = null;
+  const sync = () => {
+    const online = navigator.onLine;
+    browserOccurrence = online ? null : (browserOccurrence ?? createNoticeOccurrence());
+    const episode = getApiOutage();
+    if (episode !== apiEpisode) {
+      apiEpisode = episode;
+      apiOccurrence = episode === null ? null : createNoticeOccurrence();
+    }
+    const { apiReachable, reconnecting } = useReachability.getState();
+    const reason = !online ? 'offline' : apiReachable || reconnecting ? null : 'api-unreachable';
+    const occurrence = reason === 'offline' ? browserOccurrence : apiOccurrence;
+    const next: ConnectionNoticeState | null = reason && occurrence ? { reason, occurrence } : null;
+    if (snapshot?.reason === next?.reason && snapshot?.occurrence === next?.occurrence) return;
+    snapshot = next;
+    for (const listener of [...listeners]) listener();
+  };
+  sync();
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    start: () => {
+      const stopReachability = useReachability.subscribe(sync);
+      const stopEvidence = subscribeApiOutage(sync);
+      window.addEventListener('online', sync);
+      window.addEventListener('offline', sync);
+      sync();
+      return () => {
+        stopReachability();
+        stopEvidence();
+        window.removeEventListener('online', sync);
+        window.removeEventListener('offline', sync);
+      };
+    },
+  };
+}
+
+const ConnectionNoticeContext = createContext<ConnectionNoticeState | null>(null);
+
+export function ConnectionNoticeProvider({ children }: { children: ReactNode }) {
+  const [owner] = useState(createConnectionNoticeOwner);
+  useLayoutEffect(() => owner.start(), [owner]);
+  const state = useSyncExternalStore(owner.subscribe, owner.getSnapshot, owner.getSnapshot);
+  return createElement(ConnectionNoticeContext.Provider, { value: state }, children);
+}
+
+/** Presentation reads the stable app owner; it never creates an event of its own. */
+export function useConnectionNotice(): ConnectionNoticeState | null {
+  return useContext(ConnectionNoticeContext);
+}
 
 /**
  * Who shows the one connection banner (#208).
@@ -23,6 +104,10 @@ function changed(): void {
 /** Take the banner until the returned function releases it. Releasing twice does nothing. */
 export function claimConnectionBanner(): () => void {
   const claim = Symbol('connection banner claim');
+  return holdClaim(claim);
+}
+
+function holdClaim(claim: symbol): () => void {
   claims.add(claim);
   changed();
   return () => {
@@ -51,8 +136,15 @@ export function useConnectionBannerClaimed(): boolean {
  * Claim the connection banner while the calling component is mounted. It is a layout effect so
  * the shell hides its copy before the browser paints the screen's own, and the claim goes with
  * the component however it unmounts: navigation, a failed render caught by the error boundary,
- * or the remount of an effect that React's strict mode replays.
+ * or the remount of an effect that React's strict mode replays. Only the first live claimant
+ * presents the notice and its durable disclosure, so even overlapping editors show one of each.
  */
-export function useConnectionBannerClaim(): void {
-  useLayoutEffect(() => claimConnectionBanner(), []);
+export function useConnectionBannerClaim(): boolean {
+  const [claim] = useState(() => Symbol('editor connection banner claim'));
+  useLayoutEffect(() => holdClaim(claim), [claim]);
+  return useSyncExternalStore(
+    subscribe,
+    () => claims.values().next().value === claim,
+    () => false,
+  );
 }

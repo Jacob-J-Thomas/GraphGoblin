@@ -1,0 +1,42 @@
+# #629 finite inventory QA closure and Settings recheck
+
+**PASS within the approved finite scope. All four corrected Settings cases pass; the two original keyboard-focus losses are resolved. No remaining confirmed functional defect was found in this scope.** Original negatives and their raw evidence remain sealed separately.
+
+## Corrected build
+
+Actual subject `cc2fd85a715f02888cc598711d352f2eecfcfa16`, tree `263c949950679ace826df0d2cd1e508ff21cce36`. The supplied `inventory-corrected-runtime/build.json` has matching head/tree, build exit 0 and a verified build-log hash. Clean checkout admitted; no new build performed. All 28 externally frozen assets remain unchanged. Fifteen critical built source-map contents match the subject, including both corrected forms and shared Input.
+
+Actual Microsoft Edge `158.0.4370.45`, Node `22.23.4`, one worker, zero retries; **4/4 passed in 17.4 seconds**.
+
+## Current native results
+
+| Case | Observed result |
+| --- | --- |
+| Create key, explicit submit focus + Enter | Focus moves to the visible Label field before native disable; “Creating…” is shown while the local request is held. Label stays focused after success. |
+| Set secret, explicit submit focus + Enter | Focus moves to the visible Name field before native disable; “Saving…” is shown while held. Name stays focused after success. |
+| Create key, deliberate outward focus | After the initial Label handoff, focus is deliberately moved to the separate Runs link; it remains there after settlement. |
+| Set secret, deliberate outward focus | After the initial Name handoff, focus is deliberately moved to the Value field; it remains there after settlement. |
+
+Each case sends exactly one accepted local write. Repeated Enter/Space during pending sends no duplicate. In the owned-focus cases, a further implicit Enter on the cleared field after success also sends nothing and preserves focus. The outward destinations differ from the automatic destinations, so these are meaningful negative controls. No token/value contents were read into the public observations.
+
+Current sites: `settings/sections/ApiKeysSection.tsx:122` and `settings/sections/SecretsSection.tsx:130` under `apps/web/src`. Their required idle fields remain visible and useful; the correction supplies operation progress and conservative focus ownership.
+
+## Consolidated inventory and retained evidence
+
+The complete register accounts for **119/119 explicit unavailable attributes, 37/37 shared availability caller records and 141/141 conditional-index entries**. Counts overlap and are not runtime-pass totals. The source scan comprises 262 non-test-source files, including 13 fixture helpers.
+
+An immutable source comparison finds 259/262 files unchanged from `d9f3db2`; no eligible source file was added or removed. The three changed files are the two forms and shared `components/ui/field.tsx` Input ref typing. The availability/caller structure has no new branch or count. The consolidated per-site JSON/CSV updates both Settings outcomes and current line references; the earlier full caller/conditional index remains in the original packet.
+
+Retained at their exact stated scope: three public SchemaForm boundary passes; the representative narrow keyboard and touch passes; protected-action, 501-selection and 256-argument positives; corrected run/session/Timeline focus/paging evidence; and twelve WaitPanel cases. Component/run/collection files retain their earlier tested blobs, with current critical asset source-map binding. These suites were not rerun by this four-case correction check.
+
+Original `d9f3db2` public packet SHA-256: `e1c90ecc6ef40d0be9e3edcce07124399d93ba4dd5e2b23b235209e94c04d43c`. Its report preserves both BODY failures and the corrected fixture/config preconditions. The new observations supersede those failures only for the corrected subject.
+
+## Closure and informational limits
+
+The approved inventory, boundary supplement, representative narrow/touch checks and two demonstrated #269 corrections have closure evidence. Useful disabled reasons, saved values, consent, form prerequisites and operation context remain separate from idle no-op actions. Empty Send remains the delivered #623 correction.
+
+Synthetic max0 still shows a permanently disabled Add with an honest fixed-limit reason, with no current production max0 caller found. Other legacy pending/network/device/modal branches remain source-only where marked; RunLauncher does not inherit WaitPanel's native results. Touch evidence is representative emulation, not physical hardware or a full platform matrix. These limitations are not additional confirmed defects in the approved finite scope.
+
+Existing CI, routed formal review, audit and signed-merge gates remain with delivery. This QA adds no human approval gate and authorizes no deployment or replacement architecture.
+
+Only disposable local fake/auth-free app data and synthetic fields were used. Browser requests were restricted to loopback and excluded 4747/4748; microphone calls were zero. No owner settings, real credentials/providers/devices/clipboard, product/fixture source edits, Git writes, new build, formal review or publication. All runtime sessions ended and the heavy slot/checkout were released before sealing.

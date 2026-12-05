@@ -1,0 +1,21 @@
+# #717 targeted QA v3
+
+Targets: correction `d73edecd738b799c8446029130f44c27eb1cb906`, integrated candidate `233b0afcc14242e808c0211c1b2541806c0dc1bc`, incoming main `4c37c4cb5fc7d73a89830bdaa06bfc8c4f44e93a`.
+
+## Original negatives
+
+The exact hosted coverage log records two failed assertions: SchemaForm displayed `webhook (inactive)` rather than configured `webhook` while the body-HMAC secret was incomplete, and TriggerEditor still expected five choices rather than nine. The original unrelated assertions remain in the corrected tests. Preserve the source log and its hash; its two failures remain failures at the original head.
+
+## Lightweight controls
+
+One bounded Node/tsx process imports the actual integrated matcher and independently assembles frozen before/correction matcher modules by erasing types and changing imports only. It tests omitted/true/false activation state, explicit inactive entries, both tagged/untagged matching, reversed option order, unknown nested data and a generic defaulted literal. It records inputs unchanged and checks generated OpenAPI/TypeScript from correction, incoming main and integration.
+
+The first execution reproduced the original omitted-enabled misclassification before the correction and established its correction for tagged and untagged ordinary HMAC input. It also retained two existing generic limits for applicability review: unknown nested literals without any discriminator fall back to the first object option, and an own `undefined` defaulted literal can still select the first option while another field is invalid. The actual trigger form infers its `type` discriminator, so the first diagnostic is not the observed product path; neither diagnostic was introduced by this patch. These are retained as nonpassing observations, not silently rewritten expectations.
+
+## Prepared heavy stages — require orchestrator signal
+
+- `related`: existing SchemaForm, introspection, TriggerEditor, TriggerTypePicker and NodeEditorDialog suites plus five independent mounted cases. Independent cases preserve recipe, header, dedupe key, root activation state and unknown authored data, and check nine actual choices without mount-time edits.
+- `browser`: all five existing trigger browser cases plus an independent incomplete HMAC editor case. It checks invalid changes stay device-local, configured root selection and recipe survive reload, and repair persists the original header/state through the real isolated API.
+- `interfaces`: regenerate OpenAPI and TypeScript to a private destination, compare with checked-in files, and retain both the dictation transcription route and scheduled-task/context schemas. This writes no tracked generated file.
+
+No full coverage run, provider, owner data, device, install or formal scan is authorized here. Heavy stages remain unexecuted until the orchestrator grants the slot. Temporary test overlays will be copied only for execution and removed after recording their hashes.

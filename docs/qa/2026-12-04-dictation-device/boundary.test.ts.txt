@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatRecorder } from './recorder.js';
+import { DictationSession } from './useDictation.js';
+import { MICROPHONE_DEVICE_KEY } from './microphone.js';
+import { mockChatClient } from './__fixtures__/chat.js';
+
+class Track extends EventTarget {
+  readyState = 'live'; enabled = true; muted = false;
+  stop = vi.fn(() => { this.readyState = 'ended'; });
+}
+class Context extends EventTarget {
+  sampleRate = 16_000; state = 'running'; destination = {};
+  audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
+  resume = vi.fn().mockResolvedValue(undefined);
+  close = vi.fn().mockResolvedValue(undefined);
+  createMediaStreamSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+}
+class Worklet {
+  port = { onmessage: null, close: vi.fn(), postMessage: vi.fn() };
+  connect = vi.fn(); disconnect = vi.fn();
+}
+const missing = 'synthetic-missing-headset';
+const recorders: ChatRecorder[] = [];
+const sessions: DictationSession[] = [];
+const unwatch: (() => void)[] = [];
+let capture: ReturnType<typeof vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>>;
+beforeEach(() => {
+  localStorage.setItem(MICROPHONE_DEVICE_KEY, missing);
+  capture = vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>().mockImplementation(async (constraints) => {
+    const audio = constraints.audio;
+    if (audio && typeof audio === 'object' && audio.deviceId) throw new DOMException('Synthetic saved input absent', 'OverconstrainedError');
+    const track = new Track();
+    return { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+  });
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: capture } });
+  vi.stubGlobal('AudioContext', Context);
+  vi.stubGlobal('AudioWorkletNode', Worklet);
+  const BaseURL = URL;
+  vi.stubGlobal('URL', class extends BaseURL {
+    static createObjectURL = vi.fn(() => 'blob:synthetic-boundary');
+    static revokeObjectURL = vi.fn();
+  });
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+});
+afterEach(() => {
+  sessions.splice(0).forEach((x) => x.cancel());
+  unwatch.splice(0).forEach((x) => x());
+  recorders.splice(0).forEach((x) => x.discard());
+  vi.unstubAllGlobals(); vi.restoreAllMocks();
+});
+function recorder() { const x = new ChatRecorder(); recorders.push(x); return x; }
+describe('Independent real dictation-recorder surface boundary', () => {
+  it('owner dictation uses default without changing the saved Goblin choice', async () => {
+    const audio = recorder();
+    const client = mockChatClient();
+    const session = new DictationSession(client, audio, { context: () => 'owner/test', insert: () => undefined, accessRefused: () => undefined });
+    sessions.push(session); unwatch.push(session.subscribe(() => undefined));
+    await session.start('owner');
+    expect(capture).toHaveBeenCalledExactlyOnceWith({ audio: { channelCount: 1, sampleRate: 16_000 }, video: false });
+    expect(audio.getSnapshot().status).toBe('recording');
+    expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe(missing);
+    expect(client.transcribe).not.toHaveBeenCalled();
+    console.info('BOUNDARY '+JSON.stringify({ mode: 'owner-dictation', requests: capture.mock.calls.map(([c]) => c), status: audio.getSnapshot().status }));
+  });
+  it('Goblin voice refuses an unavailable selected exact input', async () => {
+    const audio = recorder();
+    await audio.start('goblin');
+    expect(capture).toHaveBeenCalledExactlyOnceWith({ audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: missing } }, video: false });
+    expect(audio.getSnapshot().status).toBe('idle');
+    expect(audio.getSnapshot().error).toMatch(/selected microphone is unavailable/i);
+    console.info('BOUNDARY '+JSON.stringify({ mode: 'goblin-voice', requests: capture.mock.calls.map(([c]) => c), status: audio.getSnapshot().status, error: audio.getSnapshot().error }));
+  });
+  it('Goblin dictation must preserve that same exact input instead of silently opening another', async () => {
+    const audio = recorder();
+    const client = mockChatClient();
+    // Actual ChatSurface useDictation has the same construction for both audiences. There is
+    // currently no surface option on DictationOptions or DictationSession.
+    const session = new DictationSession(client, audio, { context: () => 'goblin/test', insert: () => undefined, accessRefused: () => undefined });
+    sessions.push(session); unwatch.push(session.subscribe(() => undefined));
+    await session.start('goblin');
+    console.info('BOUNDARY '+JSON.stringify({ mode: 'goblin-dictation', requests: capture.mock.calls.map(([c]) => c), status: audio.getSnapshot().status, error: audio.getSnapshot().error ?? null }));
+    expect(client.transcribe).not.toHaveBeenCalled();
+    expect(capture).toHaveBeenCalledExactlyOnceWith({ audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: missing } }, video: false });
+    expect(audio.getSnapshot().status).toBe('idle');
+  });
+});

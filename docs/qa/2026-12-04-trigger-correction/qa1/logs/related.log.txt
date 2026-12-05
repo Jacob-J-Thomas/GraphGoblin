@@ -1,0 +1,104 @@
+
+ RUN  v5.0.3 <checkout>/apps/web
+
+ ✓ src/editor/TriggerEditor.test.tsx > keeps type through editor save, device draft, reopen and export: {"type":"manual","exposeTo":["ui","mcp"],"inputSchema":{"type":"object"}} 1362ms
+ ✓ src/editor/TriggerEditor.test.tsx > keeps type through editor save, device draft, reopen and export: {"type":"cron","expression":"30 7 * * 1","timezone":"Europe/Paris"} 1025ms
+ ✓ src/editor/TriggerEditor.test.tsx > keeps type through editor save, device draft, reopen and export: {"type":"event","eventType":"build-ready","dedupeKey":"id"} 863ms
+ ✓ src/editor/TriggerEditor.test.tsx > keeps type through editor save, device draft, reopen and export: {"type":"poll","intervalSeconds":30,"probe":{"kind":"none"},"fireWhen":"true"} 926ms
+ ✓ src/editor/TriggerEditor.test.tsx > keeps type through editor save, device draft, reopen and export: {"type":"webhook","authentication":{"type":"hmac-sha256","message":"timestamp-body","secretRef":"hook"}} 930ms
+ ✓ src/editor/TriggerEditor.test.tsx > keeps type through editor save, device draft, reopen and export: {"type":"webhook","authentication":{"type":"hmac-sha256","message":"body","secretRef":"github"},"dedupeKey":"id"} 932ms
+ ✓ src/editor/TriggerEditor.test.tsx > trigger authoring > offers all nine trigger choices, shows only their fields, and keeps signing under Webhook 1024ms
+stderr | src/editor/TriggerEditor.test.tsx > trigger authoring > restores held input and selector focus through type undo, and focuses validation paths
+A component suspended inside an `act` scope, but the `act` call was not awaited. When testing React components that depend on asynchronous data, you must await the result:
+
+await act(() => ...)
+
+ ✓ src/editor/TriggerEditor.test.tsx > trigger authoring > restores held input and selector focus through type undo, and focuses validation paths 589ms
+ ✓ src/editor/TriggerEditor.test.tsx > trigger authoring > previews, cancels and applies issues-poll as one undo step including graph and held input 1606ms
+ ✓ src/editor/TriggerEditor.test.tsx > trigger authoring > previews, cancels and applies issues-labeled as one undo step including graph and held input 1430ms
+ ✓ src/editor/TriggerEditor.test.tsx > edits authentication, body and extraction by keyboard with one-step undo and field validation 1977ms
+ ✓ src/editor/TriggerEditor.test.tsx > authors the displayed UTC default on an untouched daily cron schedule 591ms
+ ✓ src/editor/TriggerEditor.test.tsx > gives an empty Event type a field instruction and retains the raw diagnostic 170ms
+ ✓ src/forms/SchemaForm.test.tsx > keeps errors without a field visible while diagnostic details are collapsed 161ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > does not trigger a second resolver pass for each keystroke while schema issues are unchanged 106ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > orders top-level fields without changing field paths or untouched values 336ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > tabs through record key, Remove, then value in visual order 171ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > tabs through record key, Remove, then value in visual order 178ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps edited script args when adding and removing without remounting 262ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps edited nested decision routes when adding and removing 603ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > omits blank template previews unless a required template, and keeps malformed previews 61ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > omits blank expression previews unless a required template, and keeps malformed previews 56ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps script env values through add, rename, and remove 547ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps the displayed variable schemas in sync when deleting an earlier row 170ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps JSON values in array rows in sync after removal 94ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > edits trigger input schema JSON and clears optional JSON without a preview or parse error 39ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > treats blank optional node conditions as absent 73ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > treats blank optional node conditions as absent 44ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > treats blank optional node conditions as absent 68ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps required mapping and decision expression errors 114ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps required mapping and decision expression errors 146ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps required mapping and decision expression errors 65ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > renders strings, numbers, booleans, enums and reports changes 453ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > edits arrays of strings and records 708ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > switches a root discriminated union and shows literal and nested object fields 863ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > retains the selected body-signature branch while its secret is incomplete (enabled=undefined) 268ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > retains the selected body-signature branch while its secret is incomplete (enabled=true) 134ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > retains the selected body-signature branch while its secret is incomplete (enabled=false) 227ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > keeps an unknown stored signing scheme visible in raw form data without coercing it 41ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > handles the decision evaluation union, context unions, option editing, and previews 750ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > edits JSON fields, optional unions, and tri-state booleans 1024ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > renders the other node kinds and loop settings without crashing 206ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > clears a field that had an initial value instead of restoring it 108ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm > disables adding past an array maximum and keeps non-object initial values 56ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm changes and undo steps > makes three keystrokes one step, typing in another field another, and each toggle a step 331ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm changes and undo steps > makes the model and then the effort picker two steps 525ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm changes and undo steps > makes a row removal one step with the unparsed text it moves, apart from the typing 200ms
+ ✓ src/forms/SchemaForm.test.tsx > SchemaForm changes and undo steps > reports typing in a record value at its path, a key rename by its row, and Add as a commit 138ms
+ ✓ src/editor/TriggerTypePicker.test.tsx > TriggerTypePicker > offers the configured variant of an inactive entry without changing its trigger kind 360ms
+ ✓ src/editor/TriggerTypePicker.test.tsx > TriggerTypePicker > uses type and signing literals when every schema title is changed to the same text 626ms
+ ✓ src/forms/introspect.test.ts > introspect > unwraps optional, default, prefault, nullable, and pipes 5ms
+ ✓ src/forms/introspect.test.ts > introspect > classifies every Zod construct the node configs use 3ms
+ ✓ src/forms/introspect.test.ts > introspect > shapes an intersection by its other side when one side only refines, without parsing (#429) 2ms
+ ✓ src/forms/introspect.test.ts > introspect > builds initial values 1ms
+ ✓ src/forms/introspect.test.ts > introspect > labels and matches union options 7ms
+ ✓ src/forms/introspect.test.ts > introspect > matches nested authentication recipes while required fields are incomplete 4ms
+ ✓ src/forms/introspect.test.ts > introspect > requires an explicit inactive marker while webhook fields are incomplete: undefined 3ms
+ ✓ src/forms/introspect.test.ts > introspect > requires an explicit inactive marker while webhook fields are incomplete: true 1ms
+ ✓ src/forms/introspect.test.ts > introspect > requires an explicit inactive marker while webhook fields are incomplete: false 1ms
+ ✓ src/forms/introspect.test.ts > introspect > keeps defaulted literal selectors eligible without an authored value 1ms
+ ✓ src/forms/introspect.test.ts > introspect > humanizes keys and strips the unset sentinel 1ms
+ ✓ src/forms/qa717-union-independent.test.tsx > independent configured/inactive partial selection > retains exact body recipe and authored enabled=omitted while repairing its empty secret 624ms
+ ✓ src/forms/qa717-union-independent.test.tsx > independent configured/inactive partial selection > retains exact body recipe and authored enabled=true while repairing its empty secret 342ms
+ ✓ src/forms/qa717-union-independent.test.tsx > independent configured/inactive partial selection > retains exact body recipe and authored enabled=false while repairing its empty secret 347ms
+ ✓ src/forms/qa717-union-independent.test.tsx > independent configured/inactive partial selection > does not coerce unknown nested authentication while its explicit root discriminator stays Webhook 46ms
+ ✓ src/forms/qa717-union-independent.test.tsx > independent configured/inactive partial selection > shows the nine real trigger choices while an incomplete configured recipe remains active 51ms
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: [vitest-pool]: Failed to start threads worker for test files <checkout>/apps/web/src/editor/NodeEditorDialog.test.tsx.
+ ❯ ../../node_modules/.pnpm/vitest@5.0.3_@types+node@22_8cb3c428779bce02ab47fd7b0887ed53/node_modules/vitest/dist/chunks/index.DpLw24bj.js:11538:94
+ ❯ Pool.schedule ../../node_modules/.pnpm/vitest@5.0.3_@types+node@22_8cb3c428779bce02ab47fd7b0887ed53/node_modules/vitest/dist/chunks/index.DpLw24bj.js:11538:5
+
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+ ❯ Timeout.<anonymous> ../../node_modules/.pnpm/vitest@5.0.3_@types+node@22_8cb3c428779bce02ab47fd7b0887ed53/node_modules/vitest/dist/chunks/index.DpLw24bj.js:11035:58
+ ❯ listOnTimeout node:internal/timers:585:17
+ ❯ process.processTimers node:internal/timers:521:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  5 passed (5)
+      Tests  66 passed (66)
+     Errors  1 error
+   Start at  11:05:05
+   Duration  126.33s (tests 38%, setup 32%, environment 13%, import 11%, transform 6%)
+
+JSON report written to <private>/related.json
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in <absolute-path>
+  │ implementation\717\GraphGoblin\apps\web
+

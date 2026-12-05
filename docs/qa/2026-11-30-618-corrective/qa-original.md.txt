@@ -1,0 +1,67 @@
+# #618 / PR #750 corrective independent QA — PASS within stated scope
+
+Recorded 2026-11-30 UTC. Independent behavioral QA, delegated as qa618_fix_plan with required GPT-6.1 Sol xhigh routing. This is not implementation, a formal adversarial scan, current CI, merge approval, owner acceptance or deployment. Zero formal scans consumed.
+
+Corrected execution head: 936b4be912a90486c113f2901c0361f24d4879bb.
+Integrated target: 6bcd978bfe39a28f8c4c089d694ea9e2c2985883.
+Original red-control head: 69bde637b14b21ce0826fe48e446a4c9ad077c14.
+Target integration is separated at 690f5aa0d; correction paths are recorded separately in preparation-provenance.json.
+Frozen plan SHA-256: 183b7c2dacd4faa81863408eddf6e83c555c0556cc5b10c081c13dddb5d2a701.
+Preparation manifest SHA-256: 9ff6f34f659467a442c8567ea5e0dde6d931d734412f7c5722d811db2e24c927.
+
+## Outcome
+
+All 64 independent case groups passed in the first product execution, attempt-01. Seven are original-candidate red controls that directly establish expected failures of the corrected acceptance criteria; 57 establish corrected behavior and maintained invariants. The actual runner exited zero with empty stderr. The subsequent fresh supporting regression run passed 226 tests in five files, with empty stderr and exit zero. No product assertion, native trial, helper execution or supporting test failed or was retried.
+
+The first setup install did fail because this QA agent's sparse checkout omitted tracked dependency patches. That setup failure remains preserved and is not counted as a product failure or hidden by the passing results. Its exact output/receipt, the bounded sparse repair and the separate setup attempt are recorded below.
+
+F1-F4 corrective behavior passes within this Windows NTFS and controlled-boundary scope. No unaddressed product blocker was observed by these probes. Physical FAT32/exFAT/network and genuine native non-Windows/macOS qualification remain NOT RUN. This is corrective QA, not a claim that the original P01-P18 campaign was rerun in full.
+
+## Independence, setup and binding
+
+The corrective plan was sealed before corrected-candidate access. The actual runtime/docs supplied only the explicit protocol mapping; no correction-author implementation report, validation output or new test contents informed the harness or assertions. Authored test files were later executed as supporting regressions after the independent public-interface campaign; their existing author validation output was not read.
+
+Two independent detached checkouts were used: G:/ggq/gg-618-correction-original/GraphGoblin and G:/ggq/gg-618-correction-qa/GraphGoblin. They share only read-only Git objects with the author repository, with independent working trees, dependencies and builds. Both final Git statuses are clean. No code was edited in either checkout.
+
+Only the pre-existing project binary C:/Users/98jak/.claude/codex-runs/GraphGoblin/runtime/node-v22.23.4-win-x64/node.exe was selected for Node execution; native QA children inherit that process executable. It reports Node v22.23.4 and libuv 1.51.0; binary SHA-256 is dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f. Existing pnpm.cmd performed explicit --frozen-lockfile installs, followed by forced API/dependency builds. PATH and PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false were process-only settings; no global runtime/package configuration was changed. Receipts retain exact commands, paths, times and exits.
+
+Windows 11 Pro build 26300 was recorded read-only. C: fixtures and G: checkouts were NTFS. Each snapshot's 422 source/build-input files and 1,128 build outputs were bound after the successful isolated build and all 1,550 hashes per snapshot matched again after execution. The original plan's 21 files and preparation's 34 files remained byte-identical at final verification. The original QA report/plan/manifest and original 17-group evidence are retained separately, not rewritten or given a new execution verdict.
+
+The worker imports only the public built data-dir-lock module and public launcher store-state helper. Filesystem and subprocess interception is at standard boundaries, using real QA-owned files/processes. It never imports a private publisher. Every acquisition emits lease-returned immediately after the public promise resolves, before the harness reads final bytes, so a falsely granted lease cannot be hidden by a later harness ENOENT. Recursive error graphs record actual injected-object identity reachability. Raw worker files preserve configuration, process events, operation traces, exact final/staging bytes, errors, release outcomes and exits.
+
+## Corrective evidence
+
+| Plan | Observed evidence |
+| --- | --- |
+| C01 / F1 | Original EISDIR and EINVAL controls refused without invoking fallback, establishing two red witnesses. Corrected EISDIR, EINVAL, EACCES and EIO faults invoked the actual system Windows helper and acquired/released/reacquired complete records. Database EISDIR fallback preserved database bytes. EEXIST/ENOENT excluded fallback. This demonstrates software admission and real native NTFS publication after injected link errors, not physical FAT/exFAT behavior. |
+| C02 / F2 | Original false-BOOL/error-zero encoding GG_MOVE:0 returned a lease while the final owner path was absent. Corrected GG_MOVE:ERROR:0 refused before lease-returned, retained numeric zero as failure metadata and settled cleanup. Codes 5/183 also refused. Eight malformed/extra/empty/oversized synthetic response cases refused, including success-marker trailing whitespace/newlines and negative-zero trailing newline. Exact successful actual helper responses acquired only when ownership bytes matched. |
+| C03 / F2 | A real original native move followed by foreign-token replacement still returned a lease, the mandatory foreign-byte red witness. Corrected real moves followed by foreign token, missing final path or byte-different semantically equivalent JSON all refused before lease return. Foreign/equivalent bytes survived without a final-path unlink. Database foreign-token rejection preserved database bytes. |
+| C04 | One-shot verification-read failure refused, safely cleaned its exact owned record and permitted a later same-process acquisition. Persistent denied reads or denied owned-final unlink retained/reported ownership and refused a second same-process writer. Failed cleanup of unpublished staging alone did not reserve the final name; a later acquisition succeeded. Traces establish reached verification and single destructive attempts. |
+| C05 / F4 | Original direct-link collision and fallback helper-start cases lost the original link error, establishing two red witnesses. Corrected cases kept exact link/helper injected objects reachable. Native numeric errors retained nativeCode, and collision refusal retained cause. Compound helper/start/staging-unlink/guard-remove faults preserved primary identity and ordered cleanup labels main-record-unlink then recovery-release. Invalid output and lost-response causes remained inspectable. |
+| C06 / F3 | Six controlled non-Windows software-branch cases (directory/database x ENOTSUP/EOPNOTSUPP/EPERM) refused with configured path, original cause and actionable hard-link-capable-storage guidance; no Windows helper ran and database bytes were unchanged. The original branch lacked that guidance, the seventh red witness. The updated CHANGELOG, installation guide, security doc and ADR consistently describe the operational upgrade requirement, stopped-store relocation and database/key/artifact association without deletion/reset advice. These runtime branch controls ran on Windows and do not establish native Linux/macOS qualification. |
+| C07 | Actual helper fallback succeeded in a path containing space, quote, brackets, non-ASCII text, ampersand and dollar sign. Staged/final physical identity matched and final link count was one. Real file and directory destination collisions preserved the destination. Ordinary hard-link success/collision controls passed. A pause after staging close established complete closed staging and absent final before publication. One five-worker directory race and one five-worker database race each admitted exactly one live writer; the winner stayed alive while losers settled, observed records were complete and a post-release writer acquired. Database bytes stayed unchanged. |
+| C08 | Real native moves followed by controlled lost responses refused. Exact owned records were cleaned when provable; denied lookup retained/reserved; foreign-after-move bytes survived. Two separately tracked delayed native relays executed the captured fixed candidate helper command after their acquiring QA parent was terminated. One could not overwrite a live successor (native 183); the other published only the complete dead-parent record, which a fresh child recovered. This is controlled delayed scheduling and response-loss evidence, not general Windows process-tree timeout qualification. |
+| C09 | Live matching-identity ownership refused the contender, and read-only directory/launcher state was held with unchanged inventories. A real terminated holder's complete record recovered. Empty, truncated and missing-PID legacy records stayed refused/unchanged. A PID-only record naming a real live child stayed unverifiable/refused. Foreign and missing releases returned kept/missing, with repeated release returning the same outcome and preserving foreign bytes. |
+| C10 | Own fresh supporting execution passed five files / 226 tests: data-dir-lock, data-dir-lock-failures, data-dir-lock-publication, owner-record-publication and instance-identity. Source/build hashes were then reverified. Exact-head/target CI and formal review are coordinator gates, not supplied by these local results. |
+
+Evidence is in attempt-01/raw/results.json, named worker JSON, both race observer files, attempt-01/summary.json and supporting-first/. No case was silently discarded.
+
+## Native/process accounting
+
+There are 87 worker/relay records representing 86 unique PIDs; Windows reused one PID sequentially. Every recorded process has exit evidence, and final read-only PID probes found none present. The three intentionally terminated acquiring/holding processes were QA-owned (two controlled delayed-helper parents and the live/dead recovery holder). No owner process was targeted.
+
+There were 24 actual native move responses: 22 recorded in acquisition-worker traces and two in delayed relay records. Twenty-one succeeded (including the original helper's one real success) and three returned no-replace collision 183. Synthetic error/response cases remain separately labeled. No actual helper timeout or last-error clobbering was observed; ETIMEDOUT behavior was exercised through a deliberately lost response after a completed native move. All subprocess calls settled and workers/relays exited. The native/heavy venue was released at 08:09:55 UTC after the supporting suite finished. Disposable fixture bytes remain local with the sealed final inventory; they were not deleted.
+
+## First setup failure and adaptations
+
+- setup-attempt-01/original-install-first.* retains ERR_PNPM_PATCH_NOT_FOUND, exit 1, before any build or product execution. The sparse setup had omitted patches/. setup-adaptation-01.json records adding only tracked patch files at the exact original/corrected commits and using separate drivers/prepare-runtime-v2.py plus setup-attempt-02. Both frozen installs and builds then passed. Patch blobs are included in source binding. No dependency or lockfile changed.
+- Before first product execution, static inspection found that the independent serializer represents a repeated primary error as an identity reference after serializing cause. harness-adaptation-01.json preserves drivers/run.mjs and records drivers/run-v2.mjs checking the reference identity and primary EIO through its serialized cause. No assertion was weakened and no failed product case was rerun. Both first syntax checks passed.
+- The original prepared drivers, plan/preparation manifests and all first outputs remain intact. attempt-01 is the sole product attempt.
+
+## Limits and outstanding gates
+
+Physical FAT32/exFAT/network publication is NOT RUN. No diskpart, VHD creation, formatting, mounting, OS permissions/privacy changes, owner storage move, owner checkout mutation, provider/browser action, deployment or native Mac session occurred. Injected EISDIR success does not prove an actual filesystem driver's errno or physical capability. Native Linux/macOS and positive Unix attestation remain external. Sampling is supported by deterministic staging pauses, but this is not power-loss durability or protection from arbitrary hostile filesystem mutation.
+
+Legacy unknown ownership remains conservatively refused; no new death proof or manual deletion advice was introduced or qualified. Original Mac CI failure attribution remains under #456; this QA neither explains it nor supplies a native Mac verdict. The original broader QA remains historical, and only source preservation plus this targeted new execution supports the correction.
+
+Root owns publication/check:qa, exact-current-head/target CI, bounded actual Claude correction scan 2 and mandatory fresh Astra MAX scan 3, and final delivery decisions. This QA consumes zero scans and does not reset the three-scan cap or waive a known blocker. Material product/runtime decisions remain with the owner.

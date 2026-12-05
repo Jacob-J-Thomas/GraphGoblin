@@ -68,6 +68,27 @@ describe('peripheral bootstrap', () => {
     container.remove();
   });
 
+  it('mounts the one shared notice announcer beside the Goblin app (#626)', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root!: ReturnType<typeof bootstrapGoblin>;
+    await act(async () => {
+      root = bootstrapGoblin(container, { registerServiceWorker: false });
+      await Promise.resolve();
+    });
+    expect(container).toHaveTextContent('No pairing link');
+    const announcers = container.querySelectorAll('[data-notice-announcer]');
+    expect(announcers).toHaveLength(1);
+    expect(announcers[0]?.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+    expect(announcers[0]?.querySelectorAll('[aria-live="assertive"]')).toHaveLength(1);
+    await act(async () => {
+      root.unmount();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[data-notice-announcer]')).toBeNull();
+    container.remove();
+  });
+
   it('does not register a worker in development', async () => {
     nativeRestorers.push(setNavigator('locks', {}));
     nativeRestorers.push(setNavigator('serviceWorker', { controller: null }));

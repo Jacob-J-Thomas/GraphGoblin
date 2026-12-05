@@ -163,7 +163,7 @@ export function useAutosave(
         if (!retry) return;
         const now = useEditorStore.getState();
         if (now.nameConflict === retry.refusal)
-          now.setNameConflict({ ...retry.refusal, retrying: false });
+          now.setNameConflict({ ...retry.refusal, retrying: false }, true);
       };
       if (!enabledRef.current) {
         settle();
@@ -272,6 +272,9 @@ export function useAutosave(
             chain.current = { generation, token: saved.draftToken };
           // Before the device write, so an edit mirrored from here on carries the new token.
           if (isCurrent()) {
+            // A successful request ends the old invalid/offline notice condition even when
+            // newer edits arrived in flight. This changes no revision or save-state claim.
+            useEditorStore.setState({ saveNoticeCondition: undefined });
             useEditorStore.getState().setBaseToken(saved.draftToken);
             // The server took this name, so an earlier refusal no longer applies.
             useEditorStore.getState().setNameConflict(undefined);

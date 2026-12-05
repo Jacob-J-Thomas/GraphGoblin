@@ -1,6 +1,6 @@
 import { GraphGoblinApiError, secrets } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApi } from '../../api/context.js';
 import { keys, refreshCatalogState, useClassifierModels, useSecrets } from '../../api/queries.js';
 import { QueryState } from '../../components/status.js';
@@ -16,7 +16,13 @@ import {
   RequiredNote,
 } from '../../components/ui/index.js';
 import { cn, formatDateTime } from '../../lib/utils.js';
-import { LIST_ROW, MutationError, SECRETS_SECTION, useInvalidate } from '../shared.js';
+import {
+  LIST_ROW,
+  MutationError,
+  SECRETS_SECTION,
+  useInvalidate,
+  useMutationOccurrence,
+} from '../shared.js';
 
 /** The API's rule for secret names (PUT /secrets/{name}). */
 const SECRET_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
@@ -41,7 +47,13 @@ export function SecretsSection() {
   const classifiers = useClassifierModels();
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
+  /** Set secret's focus target (the name) and repeat guard while pending (#269). */
+  const secretNameRef = useRef<HTMLInputElement>(null);
+  const setButtonRef = useRef<HTMLButtonElement>(null);
+  const setPendingRef = useRef(false);
+  const setOccurrence = useMutationOccurrence();
   const set = useMutation({
+    onMutate: setOccurrence.begin,
     mutationFn: () => secrets.set(client, name, value),
     onSuccess: () => {
       setValue('');
@@ -49,6 +61,9 @@ export function SecretsSection() {
       invalidate(keys.secrets);
       // A classifier's configured state, and the editor's checks of it, follow its secret.
       void refreshCatalogState(queryClient);
+    },
+    onSettled: () => {
+      setPendingRef.current = false;
     },
   });
   const nameInvalid = name !== '' && !SECRET_NAME.test(name);
@@ -61,6 +76,12 @@ export function SecretsSection() {
           aria-label="Set secret"
           onSubmit={(e) => {
             e.preventDefault();
+            // A repeat Enter or click before the pending state renders sends nothing more.
+            if (setPendingRef.current) return;
+            setPendingRef.current = true;
+            // Disabling the focused button would drop focus to the page (#269): the Name field,
+            // never the value, takes it first. Focus anywhere else stays where the user put it.
+            if (document.activeElement === setButtonRef.current) secretNameRef.current?.focus();
             set.mutate();
           }}
         >
@@ -70,6 +91,7 @@ export function SecretsSection() {
               Name
             </Label>
             <Input
+              ref={secretNameRef}
               id="secret-name"
               className="font-mono text-sm"
               value={name}
@@ -103,13 +125,14 @@ export function SecretsSection() {
           </FieldGroup>
           <Button
             type="submit"
+            ref={setButtonRef}
             className="mt-[23px]"
             disabled={!name || nameInvalid || !value || set.isPending}
           >
-            Set secret
+            {set.isPending ? 'Saving…' : 'Set secret'}
           </Button>
         </form>
-        <MutationError error={set.error} />
+        <MutationError error={set.error} occurrence={setOccurrence.occurrence} />
         <QueryState query={query} what="Secrets">
           {(items) => (
             <ul className="text-sm">

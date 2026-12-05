@@ -139,9 +139,11 @@ test('stale inspector Resume is refused after API recovery, with no second attem
   const refused = page.waitForResponse((r) => r.url().endsWith(`/runs/${run.id}/resume`));
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   expect((await refused).status()).toBe(409);
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'changed since it was shown' }),
-  ).toBeVisible();
+  const refusal = page
+    .getByRole('group', { name: 'Run command failure', exact: true })
+    .filter({ hasText: 'changed since it was shown' });
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toHaveAttribute('data-notice', 'error');
   const history = (await (await request.get(`/runs/${run.id}/events`)).json()) as {
     items: { type: string }[];
   };

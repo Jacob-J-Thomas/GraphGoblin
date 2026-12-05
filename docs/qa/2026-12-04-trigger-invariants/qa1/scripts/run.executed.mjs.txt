@@ -1,0 +1,18 @@
+import {spawn} from 'node:child_process';
+import {mkdir,writeFile,readFile,access} from 'node:fs/promises';
+import {join,dirname,resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const evidence=dirname(fileURLToPath(import.meta.url)),repo=resolve(process.argv[2]),nodeDir=process.argv[3],stage=process.argv[4];
+const privateRoot=join(evidence,'private'),home=join(privateRoot,'home'),temp=join(privateRoot,'temp'),publicRoot=join(evidence,'public');
+await Promise.all([mkdir(home,{recursive:true}),mkdir(temp,{recursive:true}),mkdir(publicRoot,{recursive:true})]);
+const env={PATH:[nodeDir,'C:/Program Files/Git/cmd','C:/Windows/System32','C:/Windows'].join(';'),SystemRoot:'C:/Windows',WINDIR:'C:/Windows',COMSPEC:'C:/Windows/System32/cmd.exe',PATHEXT:'.COM;.EXE;.BAT;.CMD',HOME:home,USERPROFILE:home,APPDATA:join(home,'AppData/Roaming'),LOCALAPPDATA:join(home,'AppData/Local'),TEMP:temp,TMP:temp,TMPDIR:temp,PROGRAMFILES:'C:/Program Files','PROGRAMFILES(X86)':'C:/Program Files (x86)',LIVE:'0',CI:'1',NO_COLOR:'1'};
+for(const k of Object.keys(env))if(!['LIVE','CI','NO_COLOR','PATHEXT'].includes(k))env[k]=env[k].replaceAll('/','\\');
+await Promise.all([mkdir(env.APPDATA,{recursive:true}),mkdir(env.LOCALAPPDATA,{recursive:true})]);
+const editorArgs=['--conditions=development','--import',pathToFileURL(join(repo,'apps/web/node_modules/tsx/dist/loader.mjs')).href,join(evidence,'editor.mjs'),repo,privateRoot,publicRoot];
+const stages={build:[join(repo,'apps/web/node_modules/vite/bin/vite.js'),'build','--outDir',join(privateRoot,'web-dist')],editor:editorArgs,'editor-fixed':editorArgs,'editor-positioned':editorArgs,'editor-current':editorArgs,backend:['--conditions=development','--import',pathToFileURL(join(repo,'apps/api/node_modules/tsx/dist/loader.mjs')).href,join(evidence,'backend.mjs'),repo,privateRoot,publicRoot]};
+stages['backend-refined']=[...stages.backend,'Q4-response-envelope-bypass-both,Q4-response-envelope-bypass-envelope,Q4-custom-valid-envelope,N3-existing-manual-prompt-upgrade'];
+if(!stages[stage])throw new Error('Unknown stage');const rawFile=join(privateRoot,stage+'.raw.log');try{await access(rawFile);throw new Error('Prior result exists')}catch(e){if(e.code!=='ENOENT')throw e;}
+const startedAt=new Date().toISOString(),child=spawn(join(nodeDir,'node.exe'),stages[stage],{cwd:join(repo,'apps/web'),env,windowsHide:true,stdio:['ignore','pipe','pipe']});let log='';
+for(const stream of [child.stdout,child.stderr])stream.on('data',b=>log+=b.toString());const exit=await new Promise((r,j)=>{child.once('error',j);child.once('exit',r)});await writeFile(rawFile,log);
+const safe=s=>[repo,evidence,nodeDir].reduce((v,p,i)=>[p,p.replaceAll('\\','/'),p.replaceAll('\\','\\\\')].reduce((a,b)=>a.replaceAll(b,['<checkout>','<evidence>','<node22>'][i]),v),s).replaceAll(/(?<![A-Za-z])[A-Za-z]:[\\/][^\s"<>]+/g,'<absolute-path>');
+await writeFile(join(publicRoot,stage+'.log.txt'),safe(log));const receipt={stage,startedAt,finishedAt:new Date().toISOString(),exit,command:['node',...stages[stage]].map(safe),childPid:child.pid,environment:{allowlisted:true,LIVE:'0',inheritedProviderVariables:0,isolatedHome:true,isolatedTemp:true,directInstalledTool:true}};await writeFile(join(publicRoot,stage+'-receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));console.log(safe(log));process.exitCode=exit;

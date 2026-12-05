@@ -1,0 +1,41 @@
+# #629 wait-form focus — independent functional QA
+
+**PASS: all 12 targeted served-browser scenarios.** Accepted keyboard and pointer answers focus the visible run heading; blocked/invalid drafts and deliberate outward focus are preserved. Each accepted browser answer sends exactly one original-waitId write with the expected payload.
+
+## Source and actual build
+
+Production candidate `c09baa132ebe1f1b10591944b230e24933e58941`, tree `30c733dc338001c13b43e9a85a0751cc3dc6b45d`. Runtime head `47c47b02d0928f55439f8347389984b578fcdd3a` differs only in the named WaitPanel test. The parent reported a passing build and 100 tests; those are supplied evidence, not suites rerun by this agent. The actual supplied web build was frozen before served start: all 28 asset hashes matched afterward. Product source, runtime head and clean checkout were verified after execution.
+
+One actual Edge 158.0.4370.45 suite on Windows/Node 22.23.4 passed in 19.3 seconds, with one worker, zero retries and no harness corrections. Exact source, test code, requests, benign fixture bodies, focus receipts and build hashes are included.
+
+## Keyboard and pointer acceptance — five cases
+
+| Activation | Passing result |
+| --- | --- |
+| Input field Enter | A valid structured answer submits from the focused native field. The exact visible Run <id> h1 receives focus before pending disable and retains it after the form disappears. |
+| Input Submit button Enter | Same visible heading handoff and retained terminal focus. |
+| Send signal button Enter | Same heading handoff; the intended go signal consumes the observed wait. |
+| Input pointer click | Repeats the historical pointer path from a typed field to Submit input; the former BODY endpoint is now the visible run heading. |
+| Signal pointer click | Same meaningful heading focus after Send signal. |
+
+All five runs succeed. Enter/Space repeated on the heading sends no duplicate command. Every request uses the waitId captured from the displayed wait and exactly the expected input or signal payload.
+
+## Invalid and blocked state — four cases
+
+Invalid structured input keeps the typed `x`, a visible linked field error and native-field focus after Enter, with zero writes. Invalid signal JSON keeps `{` and focus on the activating Send signal button, marks the JSON field invalid and sends nothing.
+
+Both input and signal forms retain valid drafts and their focused fields while the browser is offline and after reconnection. Sending is disabled. Native field Enter plus explicit implicit-form submission cover input; explicit requestSubmit covers the blocked signal form. These refused attempts send zero writes and leave the runs waiting. They are not described as successful heading handoffs.
+
+## Pending and external movement — three cases
+
+For each wait kind, hold the outgoing answer before dispatch, establish the immediate run-heading handoff, deliberately focus Event sequence, then release. The form disappears after success and the outward field retains focus; exactly one browser write is sent. No asynchronous response takes focus back.
+
+A separate fixture/API answer completes an input wait while the reader deliberately focuses Event sequence. Its form disappears without taking that focus. This case has one explicit external setup write and zero browser run writes.
+
+## Scope, containment and next binding
+
+Every case used fresh ephemeral, auth-free API/store/browser fixtures. No real credentials, providers, device, microphone, clipboard, owner app or Settings were used; every receipt records zero microphone calls. No new build, product/fixture edit, Git write or publication occurred. The observed application port was closed after teardown, and the heavy slot was released before sealing.
+
+The earlier pointer BODY observation remains in the original `b2c6df5` compatibility packet; that observation did not establish keyboard behavior. This packet independently qualifies both keyboard and pointer paths on the corrected candidate. The original packets were not rewritten.
+
+The same 12-case suite and plan are prepared for a later integrated build, with a fresh exact-source/asset binding and separate parent GO. That integrated compatibility run is not represented as executed here. This is targeted functional QA, not formal review, CI qualification, owner acceptance, merge or deployment.

@@ -2,6 +2,8 @@
 
 Design, run, and observe agent loops. A progressive web application plus a gateway backend for AI engineers who want to compose agent-harness sessions, scripts, decisions, and waits into repeatable processes.
 
+Agents are the main users. They work through the MCP server, which is the recommended route, and hand inference to loops whose decision rules and programmatic checks enforce each step and output format. People can see what ran and change the workflow. Goblin clients are full consumer and power-user apps that use the same gateway. [#718](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/718) and [#685](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/685) track their intended pairing model, which is not shipped yet. **Create Goblin** will make a Goblin with its own editable loop on the gateway. **Add device** will give another device access to an existing Goblin. Each device will keep its own revocable credentials and local permissions. The [vision and scope](docs/01-vision-and-scope.md) has the full wording.
+
 Status: 1.0.0 released 2026-10-03. What changed is in [CHANGELOG.md](CHANGELOG.md); the [user guide](docs/guide/README.md) explains how to use it.
 
 ## Install GraphGoblin
@@ -98,4 +100,4 @@ pnpm build
 pnpm check        # typecheck, lint, layer rules, dependency rules, coverage, licences, generated docs
 ```
 
-See [AGENTS.md](AGENTS.md) for the working rules.
+See [AGENTS.md](AGENTS.md) for the working rules and [docs/15-issue-workflow.md](docs/15-issue-workflow.md) for the active issue workflow.

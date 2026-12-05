@@ -1,11 +1,13 @@
 import { CURRENT_DEFINITION_FORMAT } from '@graphgoblin/contracts';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { LoopDefinitionSchema, type JsonValue, type RunEvent } from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
-import { event, FakeApi, queuedFields } from '../__fixtures__/fake-api.js';
+import { event, FakeApi, problem, queuedFields } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
+import { keys } from '../api/queries.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { useRunEventStore } from './event-store.js';
 
 function seedRun(api: FakeApi, overrides: Parameters<FakeApi['addRun']>[0] = {}) {
@@ -487,7 +489,9 @@ describe('RunInspectorPage', () => {
       }),
     );
     renderApp(`/runs/${broken.id}`, api);
-    expect(await screen.findByText(/Thread read failed:/)).toBeInTheDocument();
+    const notice = await screen.findByRole('group', { name: 'Thread read failed' });
+    expect(notice).toBeInTheDocument();
+    expect(notice).toHaveTextContent(/Thread read failed:/);
   });
 
   it('resumes the stream after the stored cursor on reload', async () => {
@@ -703,7 +707,12 @@ describe('RunInspectorPage', () => {
       'href',
       `/runs/${parent.id}`,
     );
-    expect(await screen.findByText(/stream error/)).toBeInTheDocument();
+    const streamError = await screen.findByRole('group', { name: 'Event stream error' });
+    expect(streamError).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Timeline .*stream error/ })).toHaveTextContent(
+      /stream error/,
+    );
+    expect(streamError).toHaveTextContent('no (FORBIDDEN)');
     expect(screen.getByText('The thread is not available yet.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'failed child run' })).toBeNull();
   });
@@ -967,4 +976,313 @@ it('shows cancellation instead of a stale provider failure on a cancelled run (#
   renderApp('/runs/' + run.id, api);
   expect(await screen.findByText(/Cancelled; actor not recorded/)).toBeInTheDocument();
   expect(screen.queryByText('Earlier provider failure')).not.toBeInTheDocument();
+});
+
+describe('page notice lifetimes (#626)', () => {
+  beforeEach(() => {
+    // renderApp shares Providers, but the real app mounts its announcer separately at bootstrap.
+    render(<NoticeAnnouncer />);
+    expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+  });
+
+  it('closes only the failure notice, retaining its record, recovery, child link and result without a request or announcement', async () => {
+    const api = new FakeApi();
+    const child = api.addRun({ status: 'failed' });
+    const run = api.addRun({
+      status: 'failed',
+      finalizedAt: '2026-10-02T12:00:00.000Z',
+      failure: {
+        code: 'SCRIPT_EXIT_CODE',
+        message: 'exit 3',
+        resumable: true,
+        details: { childRunId: child.id },
+      },
+      result: { answer: 42 },
+    });
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    try {
+      const notice = await screen.findByRole('group', { name: 'Run failed' });
+      expect(notice).toHaveAttribute('data-notice', 'error');
+      const details = screen.getByRole('region', { name: 'Failed: SCRIPT_EXIT_CODE' });
+      const cached = view.queryClient.getQueryData(keys.run(run.id));
+      await waitFor(() =>
+        expect(view.queryClient.getQueryState(keys.run(run.id))?.fetchStatus).toBe('idle'),
+      );
+      const announcements = document.querySelector('[data-notice-announcer]')!;
+      expect(announcements).toBeInTheDocument();
+      // The shared announcer publishes after commit and separates adjacent text nodes with spaces.
+      await waitFor(() =>
+        expect(announcements.querySelector('[data-notice-channel="assertive"]')).toHaveTextContent(
+          /Run failed\. SCRIPT_EXIT_CODE\s*:\s*exit 3/,
+        ),
+      );
+      expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
+      const additions: string[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === 'characterData') additions.push(record.target.textContent ?? '');
+          for (const added of Array.from(record.addedNodes))
+            additions.push(added.textContent ?? '');
+        }
+      });
+      observer.observe(announcements, { subtree: true, childList: true, characterData: true });
+      try {
+        const calls = api.calls.length;
+        const close = within(notice).getByRole('button', { name: 'Dismiss notice' });
+        close.focus();
+        await user.keyboard('{Enter}');
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+        expect(details).toBeVisible();
+        expect(details).toHaveTextContent('exit 3 (resumable)');
+        const link = within(details).getByRole('link', { name: 'failed child run' });
+        expect(link).toHaveAttribute('href', '/runs/' + child.id);
+        expect(link).toHaveFocus();
+        expect(screen.getByTestId('run-result')).toHaveTextContent('42');
+        expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
+        expect(view.queryClient.getQueryData(keys.run(run.id))).toBe(cached);
+        expect(api.calls).toHaveLength(calls);
+        expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+        expect(screen.getByTestId('location')).toHaveTextContent('/runs/' + run.id);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(additions).toEqual([]);
+        expect(announcements).not.toHaveTextContent('SCRIPT_EXIT_CODE');
+      } finally {
+        observer.disconnect();
+      }
+
+      // A fresh read of the same record does not undo dismissal.
+      await act(() => view.queryClient.refetchQueries({ queryKey: keys.run(run.id), exact: true }));
+      expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+      expect(screen.getByRole('region', { name: 'Failed: SCRIPT_EXIT_CODE' })).toBeVisible();
+      // A genuine intervening recovery ends the episode. Identical words can then be news again.
+      api.runs.set(run.id, { ...run, status: 'running' });
+      await act(() => view.queryClient.refetchQueries({ queryKey: keys.run(run.id), exact: true }));
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Failed: SCRIPT_EXIT_CODE' })).toBeNull(),
+      );
+      api.runs.set(run.id, run);
+      await act(() => view.queryClient.refetchQueries({ queryKey: keys.run(run.id), exact: true }));
+      expect(await screen.findByRole('group', { name: 'Run failed' })).toHaveTextContent(
+        'SCRIPT_EXIT_CODE: exit 3',
+      );
+      expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it.each([
+    {
+      code: 'SCRIPT_OUTCOME_UNCERTAIN',
+      message: 'The process outcome was not recorded.',
+      guidance:
+        'The previous script attempt may already have produced its effect. Resume runs the script again and may repeat that effect.',
+    },
+    {
+      code: 'SCRIPT_START_FAILED',
+      message: 'The process could not be launched.',
+      guidance: 'The script process did not start. Resume tries to start it again.',
+    },
+  ] as const)(
+    'retains $code meaning and recovery after closing its optional notice',
+    async ({ code, message, guidance }) => {
+      const api = new FakeApi();
+      const run = api.addRun({
+        status: 'failed',
+        finalizedAt: '2026-10-02T12:00:00.000Z',
+        failure: { code, message, nodeId: 'script', resumable: true },
+      });
+      const view = renderApp('/runs/' + run.id, api);
+      const user = userEvent.setup();
+      try {
+        const notice = await screen.findByRole('group', { name: 'Run failed' });
+        await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+        const details = screen.getByRole('region', { name: 'Failed: ' + code });
+        expect(details).toHaveTextContent(message);
+        expect(details).toHaveTextContent(guidance);
+        expect(details.querySelector('[data-notice]')).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Run failed' })).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+        if (code === 'SCRIPT_OUTCOME_UNCERTAIN') {
+          await user.click(screen.getByRole('button', { name: 'Recover script' }));
+          expect(await screen.findByRole('dialog', { name: 'Recover script' })).toBeVisible();
+          expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+        } else {
+          expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
+        }
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  it('keeps a closed evidence error through failed polls and renews it only after a successful read', async () => {
+    const api = new FakeApi();
+    const run = api.addRun({ status: 'running' });
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const read = () =>
+      act(() =>
+        view.queryClient.refetchQueries({ queryKey: keys.observation(run.id), exact: true }),
+      );
+    try {
+      await screen.findByRole('heading', { name: 'Run ' + run.id });
+      await waitFor(() =>
+        expect(view.queryClient.getQueryState(keys.observation(run.id))?.status).toBe('success'),
+      );
+      const evidence = view.queryClient.getQueryData(keys.observation(run.id));
+      api.override('GET /runs/:id/observation', () =>
+        problem(500, 'EVIDENCE_UNAVAILABLE', 'Repeated evidence failure'),
+      );
+      await read();
+      const notice = await screen.findByRole('group', { name: 'Run evidence could not be read' });
+      const error = view.queryClient.getQueryState(keys.observation(run.id))?.error;
+      const calls = api.calls.length;
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      expect(api.calls).toHaveLength(calls);
+      expect(view.queryClient.getQueryState(keys.observation(run.id))?.error).toBe(error);
+      expect(view.queryClient.getQueryData(keys.observation(run.id))).toBe(evidence);
+      expect(screen.getByText(/Run evidence is unavailable\./)).toBeVisible();
+      expect(screen.queryByRole('group', { name: 'Run evidence could not be read' })).toBeNull();
+      expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+        'Repeated evidence failure',
+      );
+
+      await read();
+      expect(view.queryClient.getQueryState(keys.observation(run.id))?.error).not.toBe(error);
+      expect(screen.queryByRole('group', { name: 'Run evidence could not be read' })).toBeNull();
+      api.override('GET /runs/:id/observation', (call) => api.builtIn(call));
+      await read();
+      await waitFor(() => expect(screen.queryByText(/Run evidence is unavailable\./)).toBeNull());
+      api.override('GET /runs/:id/observation', () =>
+        problem(500, 'EVIDENCE_UNAVAILABLE', 'Repeated evidence failure'),
+      );
+      await read();
+      expect(
+        await screen.findByRole('group', { name: 'Run evidence could not be read' }),
+      ).toHaveTextContent('Repeated evidence failure');
+      expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('separates current, selected and comparison failures, preserving the preceding thread and selection when closed', async () => {
+    const api = new FakeApi();
+    const run = seedRun(api);
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const name = 'Thread read failed';
+    const comparison = 'Patch comparison could not be read';
+    try {
+      const timeline = await screen.findByRole('list', { name: 'Timeline' });
+      await waitFor(() => expect(api.callsTo('GET', '/runs/' + run.id)).toHaveLength(2));
+      await waitFor(() =>
+        expect(view.queryClient.getQueryState(keys.thread(run.id))?.fetchStatus).toBe('idle'),
+      );
+      await screen.findByText('Current thread');
+      await user.click(screen.getByRole('button', { name: 'Full thread JSON' }));
+      const original = screen.getByTestId('thread-json').textContent;
+      api.override('GET /runs/:id/thread', () =>
+        problem(500, 'THREAD_UNAVAILABLE', 'Repeated thread failure'),
+      );
+      await act(() =>
+        view.queryClient.refetchQueries({ queryKey: keys.thread(run.id), exact: true }),
+      );
+      const current = await screen.findByRole('group', { name });
+      await user.click(within(current).getByRole('button', { name: 'Dismiss notice' }));
+      expect(
+        screen.getByText('The current thread could not be read.', { exact: false }),
+      ).toBeVisible();
+      expect(screen.getByText('Current thread')).toBeVisible();
+      expect(screen.getByTestId('thread-json').textContent).toBe(original);
+
+      // Selecting an actual completion asks for two different boundaries, which both fail.
+      await user.click(within(timeline).getByText('#4'));
+      const selected = await screen.findByRole('group', { name });
+      const patch = await screen.findByRole('group', { name: comparison });
+      expect(selected).toHaveTextContent('Repeated thread failure');
+      expect(patch).toHaveTextContent('Repeated thread failure');
+      const chosen = within(timeline).getByRole('button', { name: /#4/ });
+      expect(chosen).toHaveAttribute('aria-current', 'true');
+      const currentQuery = view.queryClient.getQueryState(keys.thread(run.id));
+      const selectedQuery = view.queryClient.getQueryState(['run-thread-at', run.id, 4]);
+      const beforeQuery = view.queryClient.getQueryState(['run-thread-before', run.id, 4]);
+      const calls = api.calls.length;
+      await user.click(within(selected).getByRole('button', { name: 'Dismiss notice' }));
+      await user.click(within(patch).getByRole('button', { name: 'Dismiss notice' }));
+      expect(api.calls).toHaveLength(calls);
+      expect(view.queryClient.getQueryState(keys.thread(run.id))).toBe(currentQuery);
+      expect(view.queryClient.getQueryState(['run-thread-at', run.id, 4])).toBe(selectedQuery);
+      expect(view.queryClient.getQueryState(['run-thread-before', run.id, 4])).toBe(beforeQuery);
+      expect(chosen).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByText('Current thread')).toBeVisible();
+      expect(screen.getByTestId('thread-json').textContent).toBe(original);
+      expect(screen.getByText(/The thread at event 4 could not be read\./)).toBeVisible();
+      expect(
+        screen.getByText(/The preceding thread for event 4 could not be read\./),
+      ).toBeVisible();
+      expect(screen.queryByRole('group', { name })).toBeNull();
+      expect(screen.queryByRole('group', { name: comparison })).toBeNull();
+
+      // A rerender/refetch at the same selection is not a new episode.
+      await act(() =>
+        view.queryClient.refetchQueries({ queryKey: ['run-thread-at', run.id, 4], exact: true }),
+      );
+      expect(screen.queryByRole('group', { name })).toBeNull();
+      // Returning to current keeps its own already-closed episode.
+      await user.click(screen.getByRole('button', { name: 'Follow live' }));
+      await waitFor(() => expect(chosen).not.toHaveAttribute('aria-current', 'true'));
+      expect(screen.queryByRole('group', { name })).toBeNull();
+      // Selecting that historical boundary again is a real new attempt, with the same words.
+      await user.click(within(timeline).getByText('#4'));
+      expect(await screen.findByRole('group', { name })).toHaveTextContent(
+        'Repeated thread failure',
+      );
+      expect(await screen.findByRole('group', { name: comparison })).toHaveTextContent(
+        'Repeated thread failure',
+      );
+      expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('does not publish an old run read error after navigation to another run', async () => {
+    const api = new FakeApi();
+    const other = api.addRun({ status: 'running' });
+    const run = api.addRun({ status: 'running', parentRunId: other.id });
+    let answer!: (response: Response) => void;
+    api.override('GET /runs/:id/observation', (call) =>
+      call.path === '/runs/' + run.id + '/observation'
+        ? new Promise<Response>((resolve) => {
+            answer = resolve;
+          })
+        : api.builtIn(call),
+    );
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    try {
+      await screen.findByRole('heading', { name: 'Run ' + run.id });
+      await waitFor(() =>
+        expect(api.callsTo('GET', '/runs/' + run.id + '/observation')).toHaveLength(1),
+      );
+      await user.click(screen.getByRole('link', { name: 'parent run' }));
+      await screen.findByRole('heading', { name: 'Run ' + other.id });
+      await act(async () => {
+        answer(problem(500, 'OLD_RUN_ERROR', 'private old-run diagnostic'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(screen.queryByRole('group', { name: 'Run evidence could not be read' })).toBeNull();
+      expect(document.body).not.toHaveTextContent('private old-run diagnostic');
+      expect(screen.getByTestId('location')).toHaveTextContent('/runs/' + other.id);
+      expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+    } finally {
+      answer?.(Response.json({}));
+      view.unmount();
+    }
+  });
 });

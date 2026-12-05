@@ -35,7 +35,7 @@ const UNREACHABLE = 'Cannot reach the GraphGoblin API';
 
 const connectionStatuses = () =>
   screen
-    .queryAllByRole('status')
+    .queryAllByRole('group')
     .filter(
       (element) =>
         element.textContent?.includes(OFFLINE) || element.textContent?.includes(UNREACHABLE),
@@ -95,7 +95,11 @@ describe('a loaded editor and the connection banner', () => {
     const toolbar = toolbarOf();
     const frame = toolbar.parentElement!;
     const shell = shellRoot();
-    expect(frame.parentElement).toBe(shell);
+    expect(frame).toHaveAttribute('data-voice-frozen');
+    expect(frame).toHaveClass('contents');
+    expect(frame.parentElement).toHaveClass('flex', 'flex-col');
+    expect(frame.parentElement!.parentElement).toBe(shell);
+    expect(toolbar.parentElement).toBe(frame);
     expect(isConnectionBannerClaimed()).toBe(true);
     expect(connectionStatuses()).toHaveLength(0);
     const shellChildren = [...shell.children];
@@ -110,7 +114,10 @@ describe('a loaded editor and the connection banner', () => {
     );
     // Directly under the toolbar, inside the editor's frame; not a child of the shell.
     expect(banner!.parentElement).toBe(frame);
-    expect(toolbar.nextElementSibling).toBe(banner);
+    expect(toolbar.nextElementSibling).toHaveAttribute('data-notice-anchor');
+    expect(toolbar.nextElementSibling).toHaveAttribute('hidden');
+    expect(toolbar.nextElementSibling!.nextElementSibling).toBe(banner);
+    expect(banner!.nextElementSibling).toHaveAccessibleName('Connection details');
     expect(banner!.parentElement).not.toBe(shell);
     // Nothing was added above the editor: the shell's children and everything before the toolbar
     // are the very same elements, so the toolbar has not moved in the document.
@@ -128,15 +135,20 @@ describe('a loaded editor and the connection banner', () => {
     await openEditor(new FakeApi());
     const toolbar = toolbarOf();
     const slot = screen.getByTestId('history-actions');
-    const undo = screen.getByRole('button', { name: 'Undo' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
+    const group = screen.getByRole('group', { name: 'History, nothing to undo or redo' });
+    const places = [...group.children];
+    // No step yet: two empty places, and no button.
+    expect(places).toHaveLength(2);
+    expect(places[0]).toHaveAttribute('data-history-slot', 'undo');
+    expect(places[1]).toHaveAttribute('data-history-slot', 'redo');
+    expect(slot.querySelectorAll('button')).toHaveLength(0);
     const before = elementsBefore(toolbar);
     const stays = () => {
       expectSameNodes(elementsBefore(toolbar), before);
       expect(toolbar.firstElementChild).toBe(slot);
       expect(screen.getByTestId('history-actions')).toBe(slot);
-      expect(slot.children[0]).toBe(undo);
-      expect(slot.children[1]).toBe(redo);
+      expectSameNodes([...slot.children], [group]);
+      expectSameNodes([...group.children], places);
     };
 
     act(() => useEditorStore.getState().moveNode('start', { x: 40, y: 80 }));
@@ -144,19 +156,28 @@ describe('a loaded editor and the connection banner', () => {
     browserOffline(true);
     stays();
     expect(connectionStatuses()).toHaveLength(1);
+    const undo = screen.getByRole('button', { name: 'Undo move start' });
+    expect(places[0]).toContainElement(undo);
     await user.click(undo);
     expect(useEditorStore.getState().definition!.nodes[0]!.ui).toEqual({ x: 0, y: 80 });
-    expect(undo).toHaveFocus();
+    // Its last step taken, Undo goes; focus stays in the bar, on the group, not on Redo (#269).
+    expect(undo).not.toBeInTheDocument();
+    expect(group).toHaveFocus();
     stays();
+    const redo = screen.getByRole('button', { name: 'Redo move start' });
+    expect(places[1]).toContainElement(redo);
     await user.click(redo);
     expect(useEditorStore.getState().definition!.nodes[0]!.ui).toEqual({ x: 40, y: 80 });
-    expect(redo).toHaveFocus();
+    expect(redo).not.toBeInTheDocument();
+    expect(group).toHaveFocus();
     stays();
     await user.keyboard('{Control>}z{/Control}');
     expect(useEditorStore.getState().definition!.nodes[0]!.ui).toEqual({ x: 0, y: 80 });
     stays();
     browserOffline(false);
     stays();
+    // The banner came and went without taking the group's focus.
+    expect(group).toHaveFocus();
     expect(connectionStatuses()).toHaveLength(0);
   });
 
@@ -175,7 +196,10 @@ describe('a loaded editor and the connection banner', () => {
     expect(banner).toHaveTextContent(UNREACHABLE);
     expect(banner).toHaveTextContent('resume when the API is reachable again.');
     expect(screen.queryByText(OFFLINE)).not.toBeInTheDocument();
-    expect(toolbar.nextElementSibling).toBe(banner);
+    expect(toolbar.nextElementSibling).toHaveAttribute('data-notice-anchor');
+    expect(toolbar.nextElementSibling).toHaveAttribute('hidden');
+    expect(toolbar.nextElementSibling!.nextElementSibling).toBe(banner);
+    expect(banner!.nextElementSibling).toHaveAccessibleName('Connection details');
     expectSameNodes(elementsBefore(toolbar), before);
 
     api.offline = false;
@@ -424,7 +448,7 @@ describe('unrelated shell notices and strict mode', () => {
       }),
     );
     await openEditor(api);
-    const storage = await screen.findByRole('status', { name: 'Storage pressure' });
+    const storage = await screen.findByRole('group', { name: 'Storage pressure' });
     const shutdown = await screen.findByRole('region', { name: 'Gateway shutdown' });
     const toolbar = toolbarOf();
     const shell = shellRoot();

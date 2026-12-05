@@ -1,6 +1,6 @@
 /** #699: inspect the built application's own styles through the isolated E2E gateway. */
 import { resolve } from 'node:path';
-import type { Locator, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import {
   approvalLoop,
   control,
@@ -20,12 +20,14 @@ const colours = {
     edge: 'rgb(226, 84, 186)',
     fill: 'rgb(44, 11, 34)',
     text: 'rgb(245, 181, 228)',
+    inverseRaised: 'rgb(43, 39, 35)',
   },
   light: {
     focus: 'rgb(215, 65, 173)',
     edge: 'rgb(204, 46, 159)',
     fill: 'rgb(253, 240, 250)',
     text: 'rgb(109, 21, 85)',
+    inverseRaised: 'rgb(51, 48, 43)',
   },
 };
 
@@ -119,6 +121,128 @@ async function expectComposer(page: Page, theme: Theme) {
   await expect(message).toHaveValue('A retained magenta draft');
 }
 
+/** Owner Chat on a fresh disposable gateway with its test key. */
+async function openGatewayChat(page: Page, request: APIRequestContext, theme: Theme) {
+  const instance = await control(request, '/apps', { requireApiKey: true });
+  await useTheme(page, theme);
+  await page.addInitScript(
+    (key) => localStorage.setItem('graphgoblin-api-key', key),
+    String(instance['token']),
+  );
+  await page.goto(`${String(instance['url'])}/app/chat`);
+}
+
+/**
+ * Pair this browser as Goblin on a fresh disposable gateway. These checks are text-only, so the
+ * optional microphone setup offer is declined whenever it appears, as chat-copy.spec declines it.
+ * No microphone permission or device is requested.
+ */
+async function pairGoblin(page: Page, request: APIRequestContext, theme: Theme) {
+  const microphone = page.getByRole('dialog', { name: 'Set up your microphone' });
+  await page.addLocatorHandler(microphone, async () => {
+    await microphone.getByRole('button', { name: 'Not now' }).click();
+  });
+  const instance = await control(request, '/apps', {
+    requireApiKey: true,
+    env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
+  });
+  const url = String(instance['url']);
+  const response = await request.post(`${url}/chat/pairings`, {
+    headers: { authorization: `Bearer ${String(instance['token'])}` },
+    data: {},
+  });
+  expect(response.status()).toBe(201);
+  const pairing = await response.json();
+  await useTheme(page, theme);
+  await page.goto(String(pairing.url));
+  await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+  await page.getByLabel('Device name', { exact: true }).fill('Magenta fixture');
+  await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+  await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+  await expect(microphone).toBeHidden();
+}
+
+/** Short enough to stay three lines at 320px with 200% root text; ascenders and descenders included. */
+const MULTILINE_DRAFT = 'Ag\njy\nQp';
+
+/** The composer's line spacing: never below its text, and each draft line gets its full height. */
+const composerSpacing = (message: Locator) =>
+  message.evaluate((element) => {
+    if (!(element instanceof HTMLTextAreaElement)) throw new Error('Expected the native composer');
+    const style = getComputedStyle(element);
+    const size = parseFloat(style.fontSize);
+    const line = parseFloat(style.lineHeight);
+    const content =
+      element.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    return {
+      lineCoversText: line >= size,
+      ratio: Math.round((line / size) * 1000) / 1000,
+      everyLineSpaced: content >= element.value.split('\n').length * line - 1,
+      allLinesShown: element.clientHeight >= element.scrollHeight - 1,
+    };
+  });
+const SPACED = { lineCoversText: true, ratio: 1.375, everyLineSpaced: true, allLinesShown: true };
+
+/**
+ * #699/#680 at 320px with the root text enlarged to 200%: the composer's line height scales with
+ * its text so multiline glyphs never overlap, and its controls stay named, in view, large enough
+ * and keyboard-focusable in magenta. The root text and the draft found are restored and checked.
+ */
+async function expectEnlargedComposer(page: Page, theme: Theme) {
+  const root = page.locator('html');
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(message).toBeVisible();
+  const draft = await message.inputValue();
+  await expect(root).toHaveCSS('font-size', '16px');
+  await expect(message).toHaveCSS('font-size', '16px');
+  await expect(message).toHaveCSS('line-height', '22px');
+  await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
+
+  const rootStyle = await root.evaluate((element) => {
+    const previous = element.getAttribute('style');
+    element.style.fontSize = '200%';
+    return previous;
+  });
+  await expect(root).toHaveCSS('font-size', '32px');
+  await message.fill(MULTILINE_DRAFT);
+  await expect(message).toHaveValue(MULTILINE_DRAFT);
+  await expect(message).toHaveCSS('font-size', '32px');
+  await expect(message).toHaveCSS('line-height', '44px');
+  await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
+
+  const frame = message.locator('xpath=..');
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  const target = await send.boundingBox();
+  if (!target) throw new Error('Send must be laid out.');
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await frame.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+    }),
+  ).toBe(true);
+  await keyboardFocus(page, message);
+  await expectFocus(frame, theme);
+  await expect(message).toHaveCSS('outline-style', 'none');
+  await keyboardFocus(page, send);
+  await expectFocus(send, theme);
+  await expect(message).toHaveValue(MULTILINE_DRAFT);
+
+  // Restore the root text and the draft this check found, then confirm the normal composer.
+  await root.evaluate((element, previous) => {
+    if (previous === null) element.removeAttribute('style');
+    else element.setAttribute('style', previous);
+  }, rootStyle);
+  await expect(root).toHaveCSS('font-size', '16px');
+  await message.fill(draft);
+  await expect(message).toHaveValue(draft);
+  await expect(message).toHaveCSS('font-size', '16px');
+  await expect(message).toHaveCSS('line-height', '22px');
+  await expect.poll(() => composerSpacing(message)).toEqual(SPACED);
+}
+
 for (const theme of themes) {
   for (const width of [360, 1440]) {
     test.describe(`${theme}, ${width}px`, () => {
@@ -128,13 +252,7 @@ for (const theme of themes) {
         page,
         request,
       }) => {
-        const instance = await control(request, '/apps', { requireApiKey: true });
-        await useTheme(page, theme);
-        await page.addInitScript(
-          (key) => localStorage.setItem('graphgoblin-api-key', key),
-          String(instance['token']),
-        );
-        await page.goto(`${String(instance['url'])}/app/chat`);
+        await openGatewayChat(page, request, theme);
         await expectHairline(page.locator('header').first());
         await expectComposer(page, theme);
       });
@@ -143,23 +261,7 @@ for (const theme of themes) {
         page,
         request,
       }) => {
-        const instance = await control(request, '/apps', {
-          requireApiKey: true,
-          env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
-        });
-        const url = String(instance['url']);
-        const response = await request.post(`${url}/chat/pairings`, {
-          headers: { authorization: `Bearer ${String(instance['token'])}` },
-          data: {},
-        });
-        expect(response.status()).toBe(201);
-        const pairing = await response.json();
-        await useTheme(page, theme);
-        await page.goto(String(pairing.url));
-        await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
-        await page.getByLabel('Device name', { exact: true }).fill('Magenta fixture');
-        await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
-        await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+        await pairGoblin(page, request, theme);
         const header = page.locator('header').first();
         await expect(header).toHaveCSS('position', 'sticky');
         await expectHairline(header);
@@ -213,6 +315,20 @@ for (const theme of themes) {
             .first()
             .evaluate((element) => getComputedStyle(element, '::after').backgroundColor),
         ).toBe('rgb(226, 84, 186)');
+        if (width < 640) {
+          // The narrow menu draws that marker on its raised inverse surface, the 3:1 pair in
+          // tooling/scripts/design-contrast.pairs.json.
+          const marker = selectedLink.locator('span').first();
+          const backdrop = () =>
+            marker.evaluate((element) => {
+              for (let node: Element | null = element; node; node = node.parentElement) {
+                const fill = getComputedStyle(node).backgroundColor;
+                if (!/^rgba\(.*,\s*0\)$/.test(fill)) return fill;
+              }
+              return 'none';
+            });
+          await expect.poll(backdrop).toBe(colours[theme].inverseRaised);
+        }
         await page.emulateMedia({ forcedColors: 'active' });
         await expect(face).toHaveCSS('outline-style', 'solid');
         expect(
@@ -221,6 +337,20 @@ for (const theme of themes) {
       });
     });
   }
+
+  test.describe(`${theme}, 320px at 200% root text`, () => {
+    test.use({ viewport: { width: 320, height: 900 } });
+
+    test('gateway Chat keeps multiline composer text apart', async ({ page, request }) => {
+      await openGatewayChat(page, request, theme);
+      await expectEnlargedComposer(page, theme);
+    });
+
+    test('paired Goblin keeps multiline composer text apart', async ({ page, request }) => {
+      await pairGoblin(page, request, theme);
+      await expectEnlargedComposer(page, theme);
+    });
+  });
 
   test(`editor and timeline share selection in ${theme}`, async ({ page, request }) => {
     await useTheme(page, theme);
@@ -267,6 +397,13 @@ for (const theme of themes) {
     await expect(editor.locator('.cm-searchMatch')).toHaveCount(2);
     await expect(editor.locator('.cm-searchMatch')).toHaveText(['magenta', 'magenta']);
     await expectFocus(search, theme);
+    // Search options are selection controls: magenta, not the green action accent.
+    const options = editor.locator('.cm-search input[type=checkbox]');
+    const accents = await options.evaluateAll((boxes) =>
+      boxes.map((box) => getComputedStyle(box).accentColor),
+    );
+    expect(accents.length).toBeGreaterThan(0);
+    expect(new Set(accents)).toEqual(new Set([colours[theme].edge]));
     await search.press('Enter');
     await expect(editor.locator('.cm-searchMatch-selected').first()).toHaveCSS(
       'background-color',
@@ -340,4 +477,110 @@ for (const theme of themes) {
     await keyboardFocus(page, row);
     await expectFocus(row, theme);
   });
+
+  test(`editor keeps a retained selection visible in ${theme}`, async ({ page, request }) => {
+    await useTheme(page, theme);
+    const definition = approvalLoop(uniqueLoopName('magenta active line'));
+    const loopId = await publishLoop(request, {
+      ...definition,
+      nodes: definition.nodes.map((node) =>
+        node.id === 'approve'
+          ? { ...node, kind: 'inference', config: { prompt: { template: 'replace this' } } }
+          : node,
+      ),
+    });
+    await page.goto(`/app/loops/${loopId}/edit`);
+    const dialog = await openNode(page, 'approve');
+    await dialog.getByRole('tab', { name: /^Context/ }).click();
+    // #699 QA protocol: two lines, then 'bravo' selected by keyboard on the active first line.
+    const seed = dialog.locator('.cm-content').filter({ hasText: 'replace this' });
+    await seed.click();
+    await seed.press('ControlOrMeta+A');
+    await page.keyboard.type('alpha bravo charlie');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('second line');
+    const content = dialog.locator('.cm-content').filter({ hasText: 'alpha bravo charlie' });
+    await expect(content.locator('.cm-line')).toHaveText(['alpha bravo charlie', 'second line']);
+    const editor = content.locator('xpath=ancestor::div[contains(@class,"cm-editor")]');
+    await page.keyboard.press('ControlOrMeta+Home');
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press('ArrowRight');
+    for (let step = 0; step < 5; step += 1) await page.keyboard.press('Shift+ArrowRight');
+
+    /**
+     * Lines and their tokens are drawn above CodeMirror's selection layer, so none of them may
+     * fill the selected word. The drawn selection must also line up with the word itself.
+     */
+    const retained = () =>
+      editor.evaluate((root) => {
+        const line = root.querySelector('.cm-content > .cm-line');
+        const drawn = root.querySelector('.cm-selectionLayer .cm-selectionBackground');
+        if (!line || !drawn) return null;
+        const word = document.createRange();
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        let at = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const end = at + (node.nodeValue?.length ?? 0);
+          if (at <= 6 && 6 < end) word.setStart(node, 6 - at);
+          if (at < 11 && 11 <= end) word.setEnd(node, 11 - at);
+          at = end;
+        }
+        const painted = [
+          ...[...line.querySelectorAll('*')].filter((element) => word.intersectsNode(element)),
+          line,
+          line.parentElement,
+        ].flatMap((element) => {
+          if (!element) return [];
+          const style = getComputedStyle(element);
+          const clear =
+            /^rgba\(.*,\s*0\)$/.test(style.backgroundColor) && style.backgroundImage === 'none';
+          return clear ? [] : [`${element.className}: ${style.backgroundColor}`];
+        });
+        const text = word.getBoundingClientRect();
+        const box = drawn.getBoundingClientRect();
+        const ink = getComputedStyle(word.startContainer.parentElement ?? line).color;
+        return {
+          word: word.toString(),
+          active: line.classList.contains('cm-activeLine'),
+          painted,
+          left: Math.abs(box.left - text.left) <= 1.5,
+          right: Math.abs(box.right - text.right) <= 1.5,
+          covered: text.height > 0 && box.top <= text.top + 1 && box.bottom >= text.bottom - 1,
+          distinct: ink !== getComputedStyle(drawn).backgroundColor,
+        };
+      });
+    const visible = {
+      word: 'bravo',
+      active: true,
+      painted: [],
+      left: true,
+      right: true,
+      covered: true,
+      distinct: true,
+    };
+    await expect(editor).toHaveClass(/cm-focused/);
+    await expect.poll(retained).toEqual(visible);
+    // Leaving the editor keeps the selection drawn; only the gutter marks the active line.
+    await page.keyboard.press('Tab');
+    await expect(editor).not.toHaveClass(/cm-focused/);
+    const selection = editor.locator('.cm-selectionBackground');
+    await expect(selection).toHaveCount(1);
+    await expect(selection).toHaveCSS('background-color', colours[theme].fill);
+    await expect(editor.locator('.cm-activeLineGutter').first()).toHaveCSS(
+      'background-color',
+      colours[theme].fill,
+    );
+    await expect.poll(retained).toEqual(visible);
+  });
 }
+
+// The setup dialog can refresh the device list before it is declined.
+// These visual tests never need real inputs, even on a developer workstation.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (navigator.mediaDevices) {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new Error('Media capture is disabled in appearance tests'));
+      navigator.mediaDevices.enumerateDevices = () => Promise.resolve([]);
+    }
+  });
+});

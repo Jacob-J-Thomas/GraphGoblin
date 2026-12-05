@@ -1,0 +1,48 @@
+# Independent Windows helper QA for #794
+
+**PASS** for the local native diagnostic and the unmodified helper checks. Current-head hosted Windows CI remains required.
+
+Candidate: `fc982ac20d9c56661aba7d3326ccefe7e583c12b`. Baseline: `c89e6b79db458d5f2a2e398dce2d9671db330e3e`. Supported runtime: Node `v22.23.4`. Exactly three native diagnostic runs were executed, with no retries.
+
+## Paired delayed case 0
+
+The baseline and candidate were compiled from committed source into disposable fixtures. Both diagnostic copies retained the clean positive control, restricted the negative loop to case 0, and added the same `setTimeout(..., 1500)` before writing the malformed UTF-8 byte. Only the copied test source was instrumented to emit the closed failure observation before its existing assertion. Expected codes and assertions were unchanged. The two source transformations are retained as `.patch` files.
+
+| Check | Observed code | Measured time / allowance | stdout / stderr | Result |
+| --- | --- | --- | --- | --- |
+| Baseline delayed case 0 | `helper-timeout` | 1214 / 1200 ms | 0 / 0 bytes | Expected negative control; original fixture assertion exited 1 |
+| Candidate delayed case 0 | `helper-invalid` | 1577 / 3000 ms | 1 / 0 bytes | Passed; fixture exited 0 |
+
+Both clean positive controls passed. This establishes that the correction allows the finite malformed-output result to be observed after the injected delay while the old fixture mistakes that workload for its timeout case.
+
+## Unmodified helper checks
+
+The candidate `NativeChecks.cs` was then compiled byte for byte from the committed source with the repository's `/main:NativeChecks` entry point and unmodified `Launcher.cs`. One real Windows `--helper-checks` run passed, exit 0, in 32877 ms measured by the outer supervisor (32937 ms wall time).
+
+The existing checks cover clean and delayed success; expired admission and late validation; untrimmed validation; output caps and stderr pressure; all six negative outcomes, their allowances, byte counts and privacy assertions; the shared elapsed bounds; exact descendant cleanup in `both`, `stdout`, `stderr` and `neither` modes; the unrelated sentinel; repeated helper success; and the synthetic 15-second work floor. All four cleanup modes reported success, at 2570, 2588, 2591 and 2572 ms respectively.
+
+The finite cases use 3000 ms. Both continuous cases retain 1200 ms, including the deliberate stderr-only timeout. The exact expected codes, fixed outcome text, byte counts, privacy checks and 4500 ms case elapsed bound remain enforced by the committed checks.
+
+## Source and runtime integrity
+
+The baseline-to-candidate diff changes only `apps/windows-launcher/NativeChecks.cs`. The compiled production `Launcher.cs` matches baseline bytes. The selected checkout was clean before and after, and its HEAD remained the candidate SHA. No repository file, index, commit or publication was changed by this QA work.
+
+Node's executable SHA-256 was identical before and after execution. Its exact version, size, hashes, source hashes, compiled fixture hashes and environment key names are retained in [checks.json](checks.json).
+
+## Containment and environment
+
+[Supervisor.cs](Supervisor.cs) follows the repository's native `JobLaunch` pattern: it joins a fresh unlimited kill-on-close outer job before starting the exact check executable, retains that child's process handle, and applies a 60-second check bound. The caller also has an 80-second exact-supervisor bound. The original helper implementation retains its own private jobs and exact descendant witnesses.
+
+For all three runs, the supervisor read back flags `8192` (`KILL_ON_JOB_CLOSE`), no active-process limit, a settled exact child handle, and exactly one active outer-job member after the check: the supervisor itself. Its normal exit then closes the only outer-job handle. No broad process lookup or termination was used.
+
+Each run used a newly constructed environment containing only `SystemRoot`, `WINDIR`, the selected Node directory on `PATH`, and disposable home/profile/app-data/temp paths. There were no ports, providers, live services, browser actions, owner stores, owner-checkout actions, privilege changes, dependency installation or network requests.
+
+## Preserved failure and qualification limit
+
+The earlier [hosted Windows failure](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47243445676/job/144739841610) remains recorded as `Unexpected closed helper outcome at case 0: helper-timeout`. [prior-hosted-failure.txt](prior-hosted-failure.txt) preserves that public failure line; `checks.json` binds it to the complete prior log's SHA-256. The original log was read only.
+
+These results are native Windows helper evidence under an injected finite delay. They do not replace current-head hosted Windows CI, the complete launcher suite, or Coverage/Linux/browser qualification. No additional runtime allowance, retry, job budget, expected outcome or architecture change is authorized by this diagnostic.
+
+## Reproduction
+
+Run [harness.py](harness.py) using Python's standard library with explicit `--repo`, `--node`, `--git` and `--prior-log` arguments. Use the specified immutable commits, an existing Node `v22.23.4` executable and the existing Windows Framework64 compiler. The harness builds only disposable copied sources and retains the three results without retries. Do not rerun merely to improve the recorded timings.

@@ -1,15 +1,19 @@
 import { createHash, createHmac } from 'node:crypto';
 import { freemem, totalmem, arch, platform } from 'node:os';
-import { access, mkdir, writeFile, rm } from 'node:fs/promises';
+import { access, mkdir, open, rm, unlink, writeFile, type FileHandle } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { join, isAbsolute } from 'node:path';
 import { constants } from 'node:fs';
 import {
+  CHAT_MAX_AUDIO_BYTES,
   CHAT_MAX_TEXT_CHARACTERS,
   VOICE_CONFIG_KEY,
   VOICE_NORMALIZER_COMMAND,
   VoiceConfigSchema,
   VoiceOperationSchema,
+  VoiceTranscriptionSchema,
   type VoiceOperation,
+  type VoiceTranscription,
   ChatLoopInputSchema,
   ChatNormalizedInputSchema,
   ContextThreadSchema,
@@ -63,6 +67,56 @@ const defaults: VoiceConfig = {
 const compatibleSecret = (name: string) => /^voice\.openai\.[A-Za-z0-9_.-]+$/.test(name);
 const localEvidenceFingerprint = (fingerprint: string) =>
   stableHash([fingerprint, platform(), arch(), totalmem()]);
+/** Off-turn dictation uses the preset normalizer's 125-second script timeout. */
+const TRANSCRIPTION_TIMEOUT_MS = 125_000;
+const TRANSCRIPTION_NOT_READY = 'Voice transcription is not ready on this gateway.';
+/** Fresh names tried when exclusive creation of a dictation file meets an existing file. */
+const DICTATION_CREATE_ATTEMPTS = 3;
+/** Brief bounded backoff (375 ms in total) for the unlink errors Node's own rm treats as transient. */
+const DICTATION_UNLINK_RETRY_MS: readonly number[] = [25, 50, 100, 200];
+const TRANSIENT_UNLINK = new Set(['EBUSY', 'EMFILE', 'ENFILE', 'EPERM']);
+/** The only cleanup diagnostic: a fixed code, never content, names, paths, owners or raw errors. */
+const DICTATION_CLEANUP_FAILED = 'VOICE_DICTATION_CLEANUP_FAILED';
+const reportDiagnostic = (code: typeof DICTATION_CLEANUP_FAILED) =>
+  process.emitWarning(
+    'A temporary dictation recording could not be removed from gateway voice storage.',
+    { code },
+  );
+const errorCode = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined;
+const transcriptionCancelled = () =>
+  new ChatError('VOICE_TRANSCRIPTION_CANCELLED', 499, 'Transcription was cancelled.');
+/** A pinned route that cannot dispatch, reported before any provider receives audio. */
+class VoiceDispatchUnavailable extends Error {
+  constructor(readonly code: 'VOICE_NOT_READY' | 'VOICE_SECRET_MISSING') {
+    super(code);
+    this.name = 'VoiceDispatchUnavailable';
+  }
+}
+/** Native uncertainty outranks cancellation: the local helper may still be running. */
+function transcriptionError(error: unknown, signal: AbortSignal): ChatError {
+  const failed = 'The configured transcription could not complete this recording.';
+  if (error instanceof VoiceNativeScriptError)
+    return new ChatError(
+      error.nativeResult.terminationUnconfirmed
+        ? 'SCRIPT_TERMINATION_UNCONFIRMED'
+        : error.nativeResult.state === 'outcome-uncertain'
+          ? 'SCRIPT_OUTCOME_UNCERTAIN'
+          : error.code,
+      502,
+      failed,
+    );
+  if (error instanceof VoiceDispatchUnavailable)
+    return new ChatError(error.code, 409, TRANSCRIPTION_NOT_READY);
+  if (signal.aborted) return transcriptionCancelled();
+  return new ChatError(
+    error instanceof VoiceProviderError ? error.code : 'VOICE_TRANSCRIPTION_FAILED',
+    502,
+    failed,
+  );
+}
 function standardTextDefinition(definition: LoopDefinition): boolean {
   const respond = definition.nodes.find((node) => node.id === 'respond');
   if (respond?.kind !== 'inference') return false;
@@ -111,6 +165,7 @@ export interface VoiceServiceDependencies {
 export class VoiceService {
   readonly installer: LocalVoiceInstaller;
   private readonly activeOperations = new Set<string>();
+  private readonly activeTranscriptions = new Set<string>();
   private activeInstall: string | undefined;
   private readonly jobs = new Set<Promise<void>>();
   private readonly setupAbort = new AbortController();
@@ -128,6 +183,11 @@ export class VoiceService {
     private readonly options: {
       inspectModel?: (path: string) => Promise<VoiceRuntimeInspection>;
       freeMemoryBytes?: () => number;
+      /** Seams for the private dictation file; the defaults are node:fs/promises open and unlink. */
+      openFile?: (path: string, flags: string, mode: number) => Promise<FileHandle>;
+      removeFile?: (path: string) => Promise<void>;
+      /** Receives only the fixed cleanup code; defaults to an operator process warning. */
+      diagnostic?: (code: typeof DICTATION_CLEANUP_FAILED) => void;
     } = {},
   ) {
     this.installer = new LocalVoiceInstaller(container.config.dataDir, scripts, fetcher, {
@@ -699,8 +759,200 @@ export class VoiceService {
         'Review this exact draft change. Staging does not publish it or update any other device loop.',
     };
   }
+  /**
+   * Off-turn configured transcription for dictation (#623). The caller has already admitted the
+   * owner, audience and upload. One canonical WAV goes to the owner's ready route, pinned once
+   * before dispatch, without a Chat run, thread or stored message. Every failure
+   * is a bounded ChatError that never carries provider output, paths or secrets.
+   */
+  async transcribe(
+    ownerId: string,
+    audio: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<VoiceTranscription> {
+    if (signal.aborted) throw transcriptionCancelled();
+    if (this.activeTranscriptions.has(ownerId))
+      throw new ChatError(
+        'CHAT_AUDIO_BUSY',
+        429,
+        'Finish the current transcription before starting another.',
+      );
+    this.activeTranscriptions.add(ownerId);
+    const job = this.transcribeOnce(ownerId, audio, signal).finally(() =>
+      this.activeTranscriptions.delete(ownerId),
+    );
+    const settled = job.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.jobs.add(settled);
+    void settled.finally(() => this.jobs.delete(settled));
+    return job;
+  }
+  private async transcribeOnce(
+    ownerId: string,
+    audio: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<VoiceTranscription> {
+    if (this.setupAbort.signal.aborted)
+      throw new ChatError('VOICE_NOT_READY', 409, TRANSCRIPTION_NOT_READY);
+    if (audio.byteLength > CHAT_MAX_AUDIO_BYTES)
+      throw new ChatError('CHAT_AUDIO_TOO_LARGE', 413, 'The recording is too large.');
+    // Copy once so the bytes validated here are exactly the bytes dispatched.
+    const wav = Buffer.from(audio);
+    validateCanonicalChatWav(wav);
+    const config = await this.config(ownerId);
+    const route = await this.route(ownerId, config);
+    const pinned = route.ready ? route.route : undefined;
+    if (!pinned) throw new ChatError('VOICE_NOT_READY', 409, TRANSCRIPTION_NOT_READY);
+    if (signal.aborted) throw transcriptionCancelled();
+    const dispatch = AbortSignal.any([
+      signal,
+      this.setupAbort.signal,
+      AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
+    ]);
+    let text: string;
+    try {
+      text = await this.dictate(ownerId, config, route, wav, dispatch);
+    } catch (error) {
+      throw transcriptionError(error, signal);
+    }
+    const result = VoiceTranscriptionSchema.safeParse(
+      pinned === 'cloud'
+        ? { text, route: pinned, cloudProvider: 'OpenAI' }
+        : { text, route: pinned },
+    );
+    if (!result.success)
+      throw new ChatError('VOICE_TRANSCRIPT_INVALID', 502, 'No usable transcript was produced.');
+    return result.data;
+  }
+  /**
+   * Local runtimes read a private temporary file that this dispatch creates exclusively and then
+   * removes. Cleanup never replaces the dispatch outcome: a transcript is kept and a primary error
+   * is rethrown even when the file cannot be removed.
+   */
+  private async dictate(
+    ownerId: string,
+    config: VoiceConfig,
+    route: VoiceRouteInfo,
+    wav: Buffer,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const directory = join(this.container.config.dataDir, 'voice', 'transcriptions');
+    const options = { cwd: directory, signal };
+    // The cloud route uploads the validated bytes and never reads a local path.
+    if (route.route !== 'local')
+      return this.transcribePinned(ownerId, config, route, wav, '', options, signal);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const path = await this.createDictationFile(directory, wav);
+    try {
+      return await this.transcribePinned(ownerId, config, route, wav, path, options, signal);
+    } finally {
+      // A native helper may still hold the file; removal retries briefly and never throws.
+      await this.removeDictationFile(path);
+    }
+  }
+  /**
+   * Exclusive private creation: a collision never opens, overwrites or removes the existing file
+   * and draws a fresh name within a small bound. Once created the file is this dispatch's own, so
+   * its handle always closes and an incomplete write removes it before the error is rethrown.
+   */
+  private async createDictationFile(directory: string, wav: Buffer): Promise<string> {
+    for (let attempt = 1; ; attempt++) {
+      const path = join(directory, `dictation-${this.container.ports.ids.next()}.wav`);
+      const handle = await (this.options.openFile ?? open)(path, 'wx', 0o600).catch(
+        (error: unknown) => {
+          if (errorCode(error) === 'EEXIST' && attempt < DICTATION_CREATE_ATTEMPTS)
+            return undefined;
+          throw error;
+        },
+      );
+      if (!handle) continue;
+      try {
+        let written = false;
+        try {
+          await handle.writeFile(wav);
+          written = true;
+        } finally {
+          // Close always runs; its own failure surfaces only after an otherwise complete write.
+          await handle.close().catch((error: unknown) => {
+            if (written) throw error;
+          });
+        }
+      } catch (error) {
+        await this.removeDictationFile(path);
+        throw error;
+      }
+      return path;
+    }
+  }
+  /** Unlinks only a file this dispatch created, never recursively, and never throws. */
+  private async removeDictationFile(path: string): Promise<void> {
+    const remove = this.options.removeFile ?? unlink;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await remove(path);
+        return;
+      } catch (error) {
+        const code = errorCode(error);
+        if (code === 'ENOENT') return;
+        const wait = DICTATION_UNLINK_RETRY_MS[attempt];
+        if (wait === undefined || !code || !TRANSIENT_UNLINK.has(code)) break;
+        await sleep(wait);
+      }
+    }
+    try {
+      (this.options.diagnostic ?? reportDiagnostic)(DICTATION_CLEANUP_FAILED);
+    } catch {
+      /* a diagnostic sink never replaces the dispatch outcome */
+    }
+  }
+  /**
+   * Dispatches one already pinned ready route for the Chat normalizer and off-turn dictation.
+   * A failed local attempt quarantines its qualification exactly as a failed Chat turn did.
+   */
+  private async transcribePinned(
+    ownerId: string,
+    config: VoiceConfig,
+    route: VoiceRouteInfo,
+    wav: Parameters<typeof transcribeOpenAI>[0],
+    path: string,
+    local: Parameters<typeof transcribeLocal>[3],
+    signal: AbortSignal,
+  ): Promise<string> {
+    let attempted: string | undefined;
+    try {
+      if (route.route === 'local' && config.local) {
+        attempted = await this.localFingerprint(config.local);
+        return await transcribeLocal(this.scripts, config.local, path, local);
+      }
+      if (!config.cloud) throw new VoiceDispatchUnavailable('VOICE_NOT_READY');
+      const key = await this.container.repos.secretsFor(ownerId).resolve(config.cloud.secretName);
+      if (!key) throw new VoiceDispatchUnavailable('VOICE_SECRET_MISSING');
+      return await transcribeOpenAI(wav, key, signal, this.fetcher);
+    } catch (error) {
+      if (
+        attempted !== undefined &&
+        error instanceof VoiceProviderError &&
+        error.code === 'VOICE_LOCAL_FAILED' &&
+        (!signal.aborted ||
+          (error instanceof VoiceNativeScriptError &&
+            (error.nativeResult.terminationUnconfirmed ||
+              error.nativeResult.state === 'outcome-uncertain')))
+      ) {
+        await this.container.repos.settings
+          .quarantineVoiceProbe(
+            ownerId,
+            config.revision,
+            attempted,
+            'Local transcription failed. Run the local sample test again before using this route.',
+          )
+          .catch(() => undefined);
+      }
+      throw error;
+    }
+  }
   async normalize(request: ScriptRunRequest): Promise<ScriptRunResult> {
-    let attemptedLocal: { ownerId: string; revision: number; fingerprint: string } | undefined;
     const fail = (code: string): ScriptRunResult => ({
       state: 'completed',
       exitCode: 1,
@@ -778,21 +1030,15 @@ export class VoiceService {
           JsonValueSchema.parse(route),
         );
         // Route is pinned before any provider dispatch. Failure returns this turn's error; never replay elsewhere.
-        let transcript: string;
-        if (route.route === 'local' && config.local) {
-          attemptedLocal = {
-            ownerId: run.ownerId,
-            revision: config.revision,
-            fingerprint: await this.localFingerprint(config.local),
-          };
-          transcript = await transcribeLocal(this.scripts, config.local, audio.path, request);
-        } else if (config.cloud) {
-          const key = await this.container.repos
-            .secretsFor(run.ownerId)
-            .resolve(config.cloud.secretName);
-          if (!key) return fail('VOICE_SECRET_MISSING');
-          transcript = await transcribeOpenAI(wav, key, request.signal, this.fetcher);
-        } else return fail('VOICE_NOT_READY');
+        const transcript = await this.transcribePinned(
+          run.ownerId,
+          config,
+          route,
+          wav,
+          audio.path,
+          request,
+          request.signal,
+        );
         text = input.input.caption ? `${input.input.caption}\n\n${transcript}` : transcript;
       }
       const normalized = ChatNormalizedInputSchema.parse({ text });
@@ -809,26 +1055,8 @@ export class VoiceService {
         stderrOverflow: false,
       };
     } catch (error) {
-      const failedLocal = attemptedLocal;
-      if (
-        failedLocal &&
-        error instanceof VoiceProviderError &&
-        error.code === 'VOICE_LOCAL_FAILED' &&
-        (!request.signal.aborted ||
-          (error instanceof VoiceNativeScriptError &&
-            (error.nativeResult.terminationUnconfirmed ||
-              error.nativeResult.state === 'outcome-uncertain')))
-      ) {
-        await this.container.repos.settings
-          .quarantineVoiceProbe(
-            failedLocal.ownerId,
-            failedLocal.revision,
-            failedLocal.fingerprint,
-            'Local transcription failed. Run the local sample test again before using this route.',
-          )
-          .catch(() => undefined);
-      }
       if (error instanceof VoiceNativeScriptError) return error.nativeResult;
+      if (error instanceof VoiceDispatchUnavailable) return fail(error.code);
       return fail(error instanceof VoiceProviderError ? error.code : 'VOICE_NORMALIZATION_FAILED');
     }
   }

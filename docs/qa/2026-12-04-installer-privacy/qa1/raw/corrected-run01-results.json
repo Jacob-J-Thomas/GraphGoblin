@@ -1,0 +1,238 @@
+﻿{
+    "schema":  1,
+    "candidateCommit":  "c4eb85f7eb1b367f1eee1105cb56aabf8448770e",
+    "launcherSha256":  "6f5451049fe18d225fbd483cd86e2a83c902be0604afff835a51e642e88d2149",
+    "startedUtc":  "2026-12-04T21:00:38.7536940Z",
+    "endedUtc":  "2026-12-04T21:00:46.5058782Z",
+    "platform":  "Windows native .NET Framework",
+    "powerShellVersion":  "5.1.26100.9818",
+    "fixtureBoundary":  "fresh same-user fixtures only",
+    "tests":  [
+                  {
+                      "name":  "new root creation is private and passes native validation",
+                      "status":  "pass",
+                      "milliseconds":  136
+                  },
+                  {
+                      "name":  "reused root and all six leaves repaired with private byte-identical replacements",
+                      "status":  "pass",
+                      "milliseconds":  645
+                  },
+                  {
+                      "name":  "repeat preparation is idempotent",
+                      "status":  "pass",
+                      "milliseconds":  43
+                  },
+                  {
+                      "name":  "existing root refuses absent identity without ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  9
+                  },
+                  {
+                      "name":  "wrong root identity refuses without ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  11
+                  },
+                  {
+                      "name":  "replaced selected root refuses without touching its replacement",
+                      "status":  "pass",
+                      "milliseconds":  12
+                  },
+                  {
+                      "name":  "hard-linked GraphGoblin.exe is refused and target preserved",
+                      "status":  "pass",
+                      "milliseconds":  26
+                  },
+                  {
+                      "name":  "hard-linked GraphGoblin.exe.json is refused and target preserved",
+                      "status":  "pass",
+                      "milliseconds":  22
+                  },
+                  {
+                      "name":  "hard-linked launcher.log is refused and target preserved",
+                      "status":  "pass",
+                      "milliseconds":  17
+                  },
+                  {
+                      "name":  "hard-linked launcher.log.1 is refused and target preserved",
+                      "status":  "pass",
+                      "milliseconds":  30
+                  },
+                  {
+                      "name":  "hard-linked gateway.log is refused and target preserved",
+                      "status":  "pass",
+                      "milliseconds":  15
+                  },
+                  {
+                      "name":  "hard-linked gateway.log.1 is refused and target preserved",
+                      "status":  "pass",
+                      "milliseconds":  13
+                  },
+                  {
+                      "name":  "directory at a managed log name is refused without recursion",
+                      "status":  "pass",
+                      "milliseconds":  16
+                  },
+                  {
+                      "name":  "junction at managed log name is refused and its target preserved",
+                      "status":  "pass",
+                      "milliseconds":  21
+                  },
+                  {
+                      "name":  "exclusive GraphGoblin.exe refuses before the first ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  19
+                  },
+                  {
+                      "name":  "exclusive GraphGoblin.exe.json refuses before the first ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  13
+                  },
+                  {
+                      "name":  "exclusive launcher.log refuses before the first ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  14
+                  },
+                  {
+                      "name":  "exclusive launcher.log.1 refuses before the first ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  13
+                  },
+                  {
+                      "name":  "exclusive gateway.log refuses before the first ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  14
+                  },
+                  {
+                      "name":  "exclusive gateway.log.1 refuses before the first ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  13
+                  },
+                  {
+                      "name":  "selected root junction refuses and target is unchanged",
+                      "status":  "pass",
+                      "milliseconds":  15
+                  },
+                  {
+                      "name":  "parent junction spelling refuses and physical target is unchanged",
+                      "status":  "pass",
+                      "milliseconds":  13
+                  },
+                  {
+                      "name":  "ordinary file cannot be adopted as the root",
+                      "status":  "pass",
+                      "milliseconds":  10
+                  },
+                  {
+                      "name":  "native sharing control still permits a late hard link",
+                      "status":  "pass",
+                      "milliseconds":  23
+                  },
+                  {
+                      "name":  "unmanaged protected leaf and sibling stay untouched",
+                      "status":  "pass",
+                      "milliseconds":  15
+                  },
+                  {
+                      "name":  "validation refuses later root ACL broadening",
+                      "status":  "pass",
+                      "milliseconds":  9
+                  },
+                  {
+                      "name":  "validation refuses later managed log ACL broadening",
+                      "status":  "pass",
+                      "milliseconds":  12
+                  },
+                  {
+                      "name":  "late aliases of all six originals retain identity bytes ACL and metadata",
+                      "status":  "pass",
+                      "milliseconds":  609
+                  },
+                  {
+                      "name":  "mixed exact-private and unprivate leaves keep correct identities",
+                      "status":  "pass",
+                      "milliseconds":  530
+                  },
+                  {
+                      "name":  "throwing at preflight restores all original leaf identities bytes and ACLs",
+                      "status":  "pass",
+                      "milliseconds":  565
+                  },
+                  {
+                      "name":  "throwing at copied restores all original leaf identities bytes and ACLs",
+                      "status":  "pass",
+                      "milliseconds":  974
+                  },
+                  {
+                      "name":  "throwing at original-moved restores all original leaf identities bytes and ACLs",
+                      "status":  "pass",
+                      "milliseconds":  983
+                  },
+                  {
+                      "name":  "unexpected canonical entry during rollback is preserved with exact originals retained",
+                      "status":  "pass",
+                      "milliseconds":  202
+                  },
+                  {
+                      "name":  "unprivate alternate-data-stream file refuses without stream byte ACL or root effects",
+                      "status":  "pass",
+                      "milliseconds":  46
+                  },
+                  {
+                      "name":  "unprivate extended-attribute file refuses without byte ACL or root effects",
+                      "status":  "pass",
+                      "milliseconds":  35
+                  },
+                  {
+                      "name":  "unprivate ReadOnly file refuses before root mutation",
+                      "status":  "pass",
+                      "milliseconds":  46
+                  },
+                  {
+                      "name":  "unprivate Hidden file refuses before root mutation",
+                      "status":  "pass",
+                      "milliseconds":  17
+                  },
+                  {
+                      "name":  "unprivate System file refuses before root mutation",
+                      "status":  "pass",
+                      "milliseconds":  15
+                  },
+                  {
+                      "name":  "unprivate SparseFile file refuses before root mutation",
+                      "status":  "pass",
+                      "milliseconds":  17
+                  },
+                  {
+                      "name":  "per-file copy limit refuses without partial mutation",
+                      "status":  "pass",
+                      "milliseconds":  75
+                  },
+                  {
+                      "name":  "aggregate copy limit refuses without partial mutation",
+                      "status":  "pass",
+                      "milliseconds":  237
+                  },
+                  {
+                      "name":  "abrupt native exit at copied retains exact originals and refuses destructive retry",
+                      "status":  "pass",
+                      "milliseconds":  519
+                  },
+                  {
+                      "name":  "abrupt native exit at original-moved retains exact originals and refuses destructive retry",
+                      "status":  "pass",
+                      "milliseconds":  242
+                  },
+                  {
+                      "name":  "public native preparation and validation CLI retain quiet success protocol",
+                      "status":  "pass",
+                      "milliseconds":  138
+                  },
+                  {
+                      "name":  "installer native factory creates a private stage before its first file",
+                      "status":  "pass",
+                      "milliseconds":  197
+                  }
+              ],
+    "result":  "pass"
+}

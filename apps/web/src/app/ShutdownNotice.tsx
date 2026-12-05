@@ -3,7 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context.js';
-import { Button, Dialog } from '../components/ui/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  Dialog,
+  Notice,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { focusFallback } from '../lib/focus.js';
 
 type ShutdownState = ResponseBody<'/system/shutdown', 'get'>;
@@ -93,21 +99,28 @@ function ShutdownChoices({
   state,
   choose,
   fallbackFocusId,
+  occurrence,
 }: {
   state: ShutdownState;
   choose: (choice: 'wait' | 'force', token: string) => void;
   /** Takes focus when the confirmation closes because this whole choice set was replaced. */
   fallbackFocusId: string;
+  occurrence: NoticeOccurrence;
 }) {
   const [confirm, setConfirm] = useState(false);
   const openerRef = useRef<HTMLButtonElement>(null);
+  const restoreOpenerRef = useRef(false);
   const canForce = state.choices.includes('force');
   const canWait = state.choices.includes('wait');
   const failedForce = state.phase === 'force-failed';
   const ids = state.activeRunIds;
   const submittedRef = useRef(false);
+  const closeConfirmation = () => {
+    restoreOpenerRef.current = true;
+    setConfirm(false);
+  };
   const send = (choice: 'wait' | 'force') => {
-    // A sent choice unmounts these controls while it is pending: focus the notice, not BODY.
+    // A sent choice unmounts these controls while it is pending: focus the durable heading.
     submittedRef.current = true;
     setConfirm(false);
     choose(choice, state.controlToken);
@@ -115,29 +128,62 @@ function ShutdownChoices({
   };
   return (
     <>
-      {canWait ? (
-        <Button size="sm" onClick={() => send('wait')}>
-          Keep waiting
-        </Button>
-      ) : null}
-      {canForce ? (
-        <Button size="sm" variant="destructive" ref={openerRef} onClick={() => setConfirm(true)}>
-          {failedForce ? 'Force exit' : 'Force stop'}
-        </Button>
-      ) : null}
+      <Notice
+        kind="decision"
+        tone={failedForce ? 'bad' : 'warn'}
+        title="Shutdown choice"
+        occurrence={occurrence}
+        actions={
+          <>
+            {canWait ? (
+              <Button size="sm" onClick={() => send('wait')}>
+                Keep waiting
+              </Button>
+            ) : null}
+            {canForce ? (
+              <Button
+                size="sm"
+                variant="destructive"
+                ref={(node) => {
+                  openerRef.current = node;
+                  if (!node || confirm || !restoreOpenerRef.current) return;
+                  restoreOpenerRef.current = false;
+                  // The shared notice removes its background presentation while a modal is
+                  // open. Its replacement opener can arrive after Dialog has returned focus.
+                  const active = document.activeElement;
+                  if (
+                    active === document.body ||
+                    active === document.getElementById(fallbackFocusId) ||
+                    active === node
+                  )
+                    node.focus();
+                }}
+                onClick={() => setConfirm(true)}
+              >
+                {failedForce ? 'Force exit' : 'Force stop'}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {failedForce
+          ? 'Cleanup is unconfirmed. Force exit requires another confirmation.'
+          : 'Keep waiting, or review the active work before confirming a force stop.'}
+      </Notice>
+      {/* Keep the real confirmation outside the background notice's removable presentation. */}
       {confirm && canForce ? (
         <Dialog
           open
-          onClose={() => setConfirm(false)}
-          // Dismissal returns to the opener. A confirmed choice, or a new token that replaced these
-          // choices, removes it: keep focus on the notice.
+          onClose={closeConfirmation}
+          // A replacement opener is focused when its presentation returns. A sent choice or
+          // changed token instead keeps focus on the durable heading.
           returnFocus={() =>
             (!submittedRef.current && openerRef.current) || document.getElementById(fallbackFocusId)
           }
           title={failedForce ? 'Force exit after failed cleanup?' : 'Force stop active work?'}
           footer={
             <>
-              <Button variant="outline" onClick={() => setConfirm(false)}>
+              <Button variant="outline" onClick={closeConfirmation}>
                 Go back
               </Button>
               <Button variant="destructive" onClick={() => send('force')}>
@@ -163,11 +209,50 @@ function ShutdownChoices({
   );
 }
 
+/** Optional prose; the last observation, work and recovery instructions live outside it. */
+function ShutdownPhaseNotice({
+  state,
+  occurrence,
+}: {
+  state: ShutdownState;
+  occurrence: NoticeOccurrence;
+}) {
+  if (state.phase === 'stopped')
+    return (
+      <Notice kind="report" tone="good" title="Gateway confirmed stopped" occurrence={occurrence} />
+    );
+  if (state.phase === 'drain-failed')
+    return (
+      <Notice kind="error" title="Shutdown cleanup needs inspection" occurrence={occurrence}>
+        The listener, store and lock remain held. Inspect gateway logs before another action.
+      </Notice>
+    );
+  return (
+    <Notice
+      kind="warning"
+      title={
+        state.phase === 'exiting' ? 'Exiting without confirmed cleanup' : 'Shutdown in progress'
+      }
+      occurrence={occurrence}
+    >
+      {PHASE_TITLE[state.phase]}.
+    </Notice>
+  );
+}
+
+type ShutdownMessage = {
+  kind: 'report' | 'error';
+  title: string;
+  text: string;
+  recovery?: string;
+  occurrence: NoticeOccurrence;
+};
+
 /** Observation never sends a shutdown action, including on unmount, reload or navigation. */
 export function ShutdownNotice() {
   const client = useApi();
   const cache = useQueryClient();
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<ShutdownMessage>();
   const headingId = useId();
   const action = useMutation({
     retry: false,
@@ -185,16 +270,29 @@ export function ShutdownNotice() {
       cache.setQueryData(KEY, state);
       setMessage(
         conflict
-          ? 'Shutdown changed in another tab or control. Showing the current gateway state.'
-          : '',
+          ? {
+              kind: 'report',
+              title: 'Shutdown state changed',
+              text: 'Shutdown changed in another tab or control. Showing the current gateway state.',
+              occurrence: createNoticeOccurrence(),
+            }
+          : undefined,
       );
     },
     onError: (error) => {
-      setMessage(
-        error instanceof GraphGoblinApiError && (error.status === 401 || error.status === 403)
+      const refused =
+        error instanceof GraphGoblinApiError && (error.status === 401 || error.status === 403);
+      setMessage({
+        kind: 'error',
+        title: refused ? 'Shutdown action refused' : 'Shutdown outcome unknown',
+        text: refused
           ? 'The shutdown action was refused. Actions require system:write permission.'
           : 'The action outcome is unknown. It will not be retried automatically. Check gateway state before trying again.',
-      );
+        recovery: refused
+          ? 'Last shutdown action: refused. Acting on shutdown requires system:write permission.'
+          : 'Last shutdown action: outcome unknown. Check gateway state before trying again; no action is retried automatically.',
+        occurrence: createNoticeOccurrence(),
+      });
       void cache.invalidateQueries({ queryKey: KEY });
     },
   });
@@ -222,11 +320,14 @@ export function ShutdownNotice() {
     staleTime: 1000,
     // A running gateway is checked every ten seconds, a shutting-down one every two, so
     // ready/exiting still observe HTTP closure. Only the exact closing-listener 503 after a
-    // validated non-running snapshot permits one more GET at the same two-second cadence.
+    // validated non-running snapshot permits one more GET at the same two-second cadence;
+    // an observed stop ends polling, and no later error or closing 503 resumes it.
     // Other failures stop polling: an explicit check or reachability recovery reads again.
     // No action is ever retried, and a 503 is never reported as confirmed closure.
     refetchInterval: (query) =>
-      query.state.error instanceof ClosingShutdownRead && query.state.error.followUpAvailable
+      query.state.data?.phase !== 'stopped' &&
+      query.state.error instanceof ClosingShutdownRead &&
+      query.state.error.followUpAvailable
         ? 2000
         : query.state.error || query.state.data?.phase === 'stopped'
           ? false
@@ -237,6 +338,26 @@ export function ShutdownNotice() {
     refetchOnReconnect: false,
   });
   const state = status.data;
+  // This observer lives in the app layout, outside route remounts. A validated phase entry
+  // (including its incarnation token) or a new failed read owns the occurrence, not its prose
+  // or its Notice presentation. Polls of that same entry do not reopen dismissed prose.
+  const [observation, setObservation] = useState(() => ({
+    token: state?.controlToken,
+    phase: state?.phase,
+    error: status.error,
+    occurrence: createNoticeOccurrence(),
+  }));
+  if (
+    observation.token !== state?.controlToken ||
+    observation.phase !== state?.phase ||
+    observation.error !== status.error
+  )
+    setObservation({
+      token: state?.controlToken,
+      phase: state?.phase,
+      error: status.error,
+      occurrence: createNoticeOccurrence(),
+    });
   const networkFailure = status.error instanceof GraphGoblinApiError && status.error.status === 0;
   // A key without system:read cannot observe shutdown; that is not a shutdown to report.
   const forbidden =
@@ -269,7 +390,10 @@ export function ShutdownNotice() {
   const failedForce = state?.phase === 'force-failed';
   const ids = state?.activeRunIds ?? [];
   const unconfirmed = state?.unconfirmedRunIds ?? [];
-  const title = closing
+  // A confirmed stop and a connection lost after a snapshot share one final heading, whichever
+  // read ended observation; the notices and detail below keep the two outcomes distinct.
+  const ended = closing || (!status.error && state?.phase === 'stopped');
+  const title = ended
     ? 'Gateway stopped or disconnected'
     : status.error
       ? 'Cannot read gateway shutdown state'
@@ -277,31 +401,55 @@ export function ShutdownNotice() {
         ? PHASE_TITLE[state.phase]
         : 'Gateway shutdown state unavailable';
   const send = (choice: 'wait' | 'force', token: string) => {
-    setMessage('');
+    setMessage(undefined);
     action.mutate({ choice, token });
   };
   return (
     <section
       ref={sectionRef}
       aria-label="Gateway shutdown"
-      className="grid gap-2 border-b border-status-warn-border bg-status-warn-bg px-6 py-3 text-sm wrap-anywhere"
+      className="grid gap-2 border-b border-default bg-surface-sunken px-6 py-3 text-sm wrap-anywhere"
     >
-      <h2
-        id={headingId}
-        tabIndex={-1}
-        aria-live="polite"
-        className="font-semibold text-status-warn-fg"
-      >
+      <h2 id={headingId} tabIndex={-1} className="font-semibold text-heading">
         {title}
       </h2>
+      {state && available && state.choices.length > 0 ? (
+        <ShutdownChoices
+          key={state.controlToken}
+          state={state}
+          choose={send}
+          fallbackFocusId={headingId}
+          occurrence={observation.occurrence}
+        />
+      ) : status.error ? (
+        <Notice
+          kind={closing ? 'warning' : 'error'}
+          title={closing ? 'Shutdown connection closed' : 'Shutdown status unavailable'}
+          occurrence={observation.occurrence}
+        >
+          {closing
+            ? 'The gateway may have stopped or disconnected. Check gateway state before another action.'
+            : 'The current state cannot be verified. Check the connection and system:read permission.'}
+        </Notice>
+      ) : state && state.phase !== 'running' && state.choices.length === 0 ? (
+        <ShutdownPhaseNotice state={state} occurrence={observation.occurrence} />
+      ) : null}
+      {state && status.error ? (
+        <p>
+          Last observed state: {PHASE_TITLE[state.phase]}. The current gateway state cannot be
+          verified.
+        </p>
+      ) : null}
       {closing || terminal ? (
         <p>
           {closing
             ? 'The shutdown connection closed; the gateway may have stopped. Check its process if the disconnect was unexpected.'
-            : 'HTTP is closing. This page keeps the last observed state.'}{' '}
-          No shutdown action will be retried automatically.
+            : state?.phase === 'stopped'
+              ? 'The gateway confirmed that it stopped. This page keeps the last observed state.'
+              : 'HTTP is closing. This page keeps the last observed state.'}
         </p>
-      ) : state && state.phase !== 'running' ? (
+      ) : null}
+      {state && state.phase !== 'running' && !terminal ? (
         <>
           <p>
             Independent starts are refused. Active work is finishing; queued independent work
@@ -336,6 +484,12 @@ export function ShutdownNotice() {
               available.
             </p>
           ) : null}
+        </>
+      ) : null}
+      {state && state.phase !== 'running' ? (
+        <div className="grid gap-2">
+          {terminal && state.error ? <p>{state.error}</p> : null}
+          <p>Last observed work:</p>
           <Work ids={ids} />
           {unconfirmed.length ? (
             <div>
@@ -343,27 +497,33 @@ export function ShutdownNotice() {
               <Work ids={unconfirmed} />
             </div>
           ) : null}
-        </>
+        </div>
       ) : null}
       {status.error && !closing ? (
         <p>Shutdown status is unavailable. Check the connection and system:read permission.</p>
       ) : null}
-      {message ? <p role="status">{message}</p> : null}
+      <p>No shutdown action will be retried automatically.</p>
+      {message ? (
+        <>
+          {message.kind === 'report' ? (
+            <Notice kind="report" tone="info" title={message.title} occurrence={message.occurrence}>
+              {message.text}
+            </Notice>
+          ) : (
+            <Notice kind="error" title={message.title} occurrence={message.occurrence}>
+              {message.text}
+            </Notice>
+          )}
+          {message.recovery ? <p>{message.recovery}</p> : null}
+        </>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        {state && available ? (
-          <ShutdownChoices
-            key={state.controlToken}
-            state={state}
-            choose={send}
-            fallbackFocusId={headingId}
-          />
-        ) : null}
         {status.error ? (
           <Button
             size="sm"
             variant="outline"
             onClick={() => {
-              setMessage('');
+              setMessage(undefined);
               void status.refetch();
             }}
           >

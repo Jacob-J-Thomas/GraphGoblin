@@ -1,0 +1,25 @@
+# #620 independent behavior QA — corrected candidate
+
+PASS for the bounded visible-focus correction and exercised inspector compatibility. Six independent browser cases and thirteen maintained browser cases passed with zero retries on head f550999c514d6dc3f094b695eafe9412c8bd343a, tree 3901555b3dac3ce663a28e7a30dd1069e89dc9b3, against main 99385462bb313882f4eda5d326e3c907705bc2a7. This is behavior QA, not a formal review scan.
+
+The negative baseline is head 04359658dfb931e1b10d03a3002a72680b3ca49b, tree 461cfbe3ae475ade3852707d9f52a3a16cdb0e8e. Its adverse verdict and four independently reproduced clipped-focus paths remain retained. The companion baseline packet records both initial harness failures and their bounded corrections. The same corrected independent spec, SHA-256 a3a656a4a1e679c1dfdfc54139db881cf2bef6470f025609b3c73a8a063ee6c2, was used on this candidate.
+
+## Executed checks
+
+- Rebuilt the corrected web client with pnpm --filter @graphgoblin/web build under Node 22.23.4 and pnpm 12.8.1. Build passed. Production dependencies had already been built from the unchanged candidate base in this isolated dependency tree.
+- Independent spec: 6 passed, 0 failed, zero retries. Tested keyboard Pause removed by outage; keyboard Replay closed by outage; unrelated Input draft preservation; external pause/resume; normal Replay Escape/Cancel; and keyboard dismissal of a command-failure notice while commands are absent.
+- Maintained inspector suites: 13 passed, 0 failed, zero retries. Exercised inspector-availability.spec.ts, inspector-truthfulness.spec.ts and inspector-credentials.spec.ts: outage/recovery and stale-read gating, the new visible-focus tests, timeline layout controls, credential change/pending/refusal/request attribution, and header/event status truthfulness.
+
+All four previously failing handoff paths now focus the visible Run H1. The recorded destination measured 267.359375 × 30 CSS pixels with a 2 px solid magenta outline, no clipping, and successful viewport hit testing. Recovery or external resume retained that same element. Replay did not reopen or send a request after an outage. Normal Escape and Cancel returned visible focus to the enabled Replay opener. The unrelated input kept focus and its exact draft, and no run write was sent. The synthetic refusal case sent only its one intended refused Pause; dismissing and reconnecting sent no further write.
+
+The independent handoff checks require an actual visible destination, not merely DOM focus. They record geometry, clipping, viewport/hit-test visibility, :focus-visible, outline properties and screenshots before asserting. Command-removal and offline-notice-dismissal screenshots were visually inspected and show the Run heading's magenta outline. The unchanged unrelated-input control has no automatic-scroll requirement; the preserved baseline harness correction explains that boundary.
+
+## Scope and evidence
+
+The maintained E2E fixture served the real API over in-memory stores and fake harnesses on ephemeral loopback ports. Tests used disposable Edge contexts. The independent spec blocked service workers and stubbed media interfaces. No live inference, owner store, installed gateway, microphone, native privacy permission, or device mutation was used.
+
+The tracked worktree was unchanged at the final source check. source-linkage.json binds the six changed source paths, built web/Goblin assets, independent spec and source tree with SHA-256 hashes. measurements.json records all six independent cases and thirteen maintained results. The screenshots retain their original bytes. MANIFEST.json identifies every published payload. Private raw browser reports, logs and traces remain preserved locally; their identifying hashes are included without publishing absolute local paths or their contents.
+
+Both browser commands exited. The follow-up Node-process query found no process executing this independent spec, the maintained E2E server, or the bounded inspector invocation.
+
+This result applies only to the exact #620 candidate. It does not claim #609 rehearsal/integration, full-browser regression, hosted CI, formal review, final audit, signed merge, deployment, native-device qualification, or owner acceptance. Those gates and the original adverse review remain separate.

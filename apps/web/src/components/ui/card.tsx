@@ -7,7 +7,8 @@ import { cn } from '../../lib/utils.js';
  * tinted surfaces and dark-brown accents (#11); in dark they match the card. `flush` drops the body
  * padding for content that brings its own, such as a table, and lets that content scroll sideways
  * when it is wider than the card (narrow windows, 200% zoom), with a shadow on the edge that has
- * more (`scroll-shadow-x`).
+ * more (`scroll-shadow-x`). The title wraps inside the head at narrow widths and enlarged text: a
+ * word too long for the line (an error code, an ID) breaks rather than widening the card (#563).
  */
 export function Card({
   id,
@@ -46,14 +47,14 @@ export function Card({
             titleLevel === 3 ? (
               <h3
                 id={titleId}
-                className="flex items-center gap-2 text-md font-semibold text-heading"
+                className="flex min-w-0 items-center gap-2 text-md font-semibold wrap-anywhere text-heading"
               >
                 {title}
               </h3>
             ) : (
               <h2
                 id={titleId}
-                className="flex items-center gap-2 text-md font-semibold text-heading"
+                className="flex min-w-0 items-center gap-2 text-md font-semibold wrap-anywhere text-heading"
               >
                 {title}
               </h2>

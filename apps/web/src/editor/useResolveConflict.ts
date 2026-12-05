@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApi } from '../api/context.js';
 import { keys } from '../api/queries.js';
+import { createNoticeOccurrence, type NoticeOccurrence } from '../components/ui/notice.js';
 import { saveLocalDraft } from '../drafts/local-drafts.js';
 import { errorMessage } from '../lib/utils.js';
 import { useEditorStore } from './store.js';
@@ -16,13 +17,25 @@ export function useResolveConflict(loopId: string, flush: () => Promise<boolean>
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [failureNotice, setFailureNotice] = useState<{
+    loopId: string;
+    generation: number;
+    occurrence: NoticeOccurrence;
+  }>();
+  const generation = useEditorStore((s) => s.generation);
   const run = async (job: () => Promise<void>) => {
+    const attempt = {
+      loopId,
+      generation: useEditorStore.getState().generation,
+      occurrence: createNoticeOccurrence(),
+    };
     setBusy(true);
     setError(undefined);
     try {
       await job();
     } catch (failure) {
       setError(errorMessage(failure));
+      setFailureNotice(attempt);
     } finally {
       setBusy(false);
     }
@@ -90,5 +103,14 @@ export function useResolveConflict(loopId: string, flush: () => Promise<boolean>
       state.setSaveState('pending');
       await flush();
     });
-  return { busy, error, reload, overwrite };
+  return {
+    busy,
+    error,
+    errorOccurrence:
+      failureNotice?.loopId === loopId && failureNotice.generation === generation
+        ? failureNotice.occurrence
+        : undefined,
+    reload,
+    overwrite,
+  };
 }

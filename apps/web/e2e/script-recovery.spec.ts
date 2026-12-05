@@ -165,7 +165,13 @@ test('an uncertain script needs consent; deliberate Replay runs the script as a 
     );
     await page.goto(`${origin}/app/runs/${run.id}`);
     await expect(page.getByText('Failed: SCRIPT_OUTCOME_UNCERTAIN')).toBeVisible();
-    await expect(page.getByRole('alert')).toContainText('may already have produced its effect');
+    const failed = page.getByRole('group', { name: 'Run failed', exact: true });
+    await expect(failed).toHaveAttribute('data-notice', 'error');
+    await expect(failed).toContainText('SCRIPT_OUTCOME_UNCERTAIN');
+    // The explanation is durable recovery context in the failure card, outside the notice.
+    await expect(
+      page.getByRole('region', { name: 'Failed: SCRIPT_OUTCOME_UNCERTAIN', exact: true }),
+    ).toContainText('may already have produced its effect');
     await page.getByRole('button', { name: 'Recover script' }).click();
     const dialog = page.getByRole('dialog', { name: 'Recover script' });
     await expect(dialog).toContainText('Resume runs the script again');

@@ -1,6 +1,6 @@
 import { HistoryState } from '../components/HistoryState.js';
 import { Link, useSearchParams } from 'react-router';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useInboundEvents } from '../api/queries.js';
 import { Page, PageHeader } from '../components/layout/index.js';
 import {
@@ -9,9 +9,12 @@ import {
   BoundedValue,
   Card,
   CELL_PREVIEW_CHARS,
+  createNoticeOccurrence,
+  Notice,
   Table,
   Td,
   Th,
+  type NoticeOccurrence,
   type Tone,
 } from '../components/ui/index.js';
 import { formatDateTime, prettyJson } from '../lib/utils.js';
@@ -111,6 +114,19 @@ function WebhookConfiguration({ webhook }: { webhook: InboundEvent['webhook'] })
 }
 
 /**
+ * One shared notice occurrence per accepted explicit Refresh (#626): its outcome is shown, timed
+ * and said once for that operation however often the page renders, or the outcome is hidden and
+ * shown again. A later Refresh is a new occurrence, even with the same words. It lasts only as
+ * long as this page.
+ */
+function useRefreshOccurrence(operation: object | undefined): NoticeOccurrence | undefined {
+  const [held, setHeld] = useState<{ operation: object; occurrence: NoticeOccurrence }>();
+  if (operation !== undefined && held?.operation !== operation)
+    setHeld({ operation, occurrence: createNoticeOccurrence() });
+  return held !== undefined && held.operation === operation ? held.occurrence : undefined;
+}
+
+/**
  * External Events and webhook deliveries, their selected recipients and admission progress.
  */
 export function EventsPage() {
@@ -121,19 +137,21 @@ export function EventsPage() {
   const filters = { ...(type ? { type } : {}), ...(before ? { before } : {}) };
   const query = useInboundEvents(filters);
   const busy = query.isFetching || query.isRefreshing;
+  const occurrence = useRefreshOccurrence(query.refreshOperation);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  // Ongoing freshness is page context and stays here; an explicit Refresh's outcome is a notice.
   const status = [
-    query.isRefreshing
-      ? 'Refreshing events…'
-      : query.refreshFailed
-        ? 'Refresh failed. Your current events are still shown. Refresh to try again.'
-        : query.hasRefreshed && !query.newerAvailable
-          ? 'Showing the newest events.'
-          : null,
+    query.isRefreshing ? 'Refreshing events…' : null,
     query.newerAvailable ? 'New events available' : null,
     query.newerCheckFailed ? 'Could not check for new events. Refresh to try again.' : null,
   ]
     .filter(Boolean)
     .join(' ');
+  /** Closing removes only the notice; a keyboard reader on its × is given back to Refresh. */
+  function closeOutcome() {
+    if (outcomeRef.current?.contains(document.activeElement))
+      refreshRef.current?.focus({ preventScroll: true });
+  }
   function clearFilter(name: 'type' | 'before') {
     const next = new URLSearchParams(params);
     next.delete(name);
@@ -162,6 +180,28 @@ export function EventsPage() {
           {status}
         </span>
       </PageHeader>
+      {/* The outcome of an explicit Refresh only, for its own operation. */}
+      <div ref={outcomeRef} className="contents">
+        {occurrence && query.hasRefreshed && !query.newerAvailable ? (
+          <Notice
+            occurrence={occurrence}
+            kind="report"
+            tone="good"
+            title="Showing the newest events."
+            onClose={closeOutcome}
+          />
+        ) : null}
+        {occurrence && query.refreshFailed ? (
+          <Notice
+            occurrence={occurrence}
+            kind="error"
+            title="Refresh failed"
+            onClose={closeOutcome}
+          >
+            Your current events are still shown. Refresh to try again.
+          </Notice>
+        ) : null}
+      </div>
       {type || before ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
           {type ? (

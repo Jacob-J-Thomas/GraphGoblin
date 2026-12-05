@@ -198,7 +198,9 @@ test('Settings catalog edits LiteLLM models, refuses Add, and reports a second-d
   expect(refusal.status()).toBe(409);
   expect(refusal.request().postDataJSON()).toMatchObject({ source: 'litellm', enabled: true });
   expect(await refusal.json()).toMatchObject({ code: 'LITELLM_NOT_CONFIGURED' });
-  await expect(add.getByRole('alert')).toHaveText(
+  const refusalNotice = add.getByRole('group', { name: 'Settings operation failed' });
+  await expect(refusalNotice).toHaveAttribute('data-notice', 'error');
+  await expect(refusalNotice).toHaveText(
     'LiteLLM is not configured. Adding local models is not available yet.',
   );
   await add.getByRole('button', { name: 'Cancel' }).click();
@@ -215,7 +217,11 @@ test('Settings catalog edits LiteLLM models, refuses Add, and reports a second-d
   ).toEqual({ fits: true, alignment: 'left', wraps: 'normal' });
   expect((await request.delete('/model-catalog/codex/actions-model')).status()).toBe(204);
   await page.getByRole('button', { name: 'Confirm delete actions-model' }).click();
-  await expect(page.getByRole('alert')).toContainText('MODEL_NOT_FOUND');
+  const deleteFailure = page
+    .getByRole('alertdialog')
+    .getByRole('group', { name: 'Could not delete “actions-model”.', exact: true });
+  await expect(deleteFailure).toHaveAttribute('data-notice', 'error');
+  await expect(deleteFailure).toContainText('MODEL_NOT_FOUND');
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await page.getByRole('button', { name: 'Keep' }).click();
   // Recovery follows the committed row removal, which can lag query settlement.
@@ -380,9 +386,16 @@ test('Settings catalog refreshes a vanished toggle and announces the reason at t
       catalog.getByRole('heading', { name: 'Model catalog', exact: true }),
     ).toBeFocused();
     await expect(enabled).toHaveCount(0);
+    const reason = catalog
+      .getByRole('group', { name: 'Settings operation result' })
+      .filter({ hasText: 'no longer in the catalog' });
+    await expect(reason).toHaveAttribute('data-notice', 'error');
+    await expect(reason).toHaveText('GPT-6 Luna: This model is no longer in the catalog.');
+    const assertive = page.locator('[data-notice-channel="assertive"]');
+    await expect(assertive).toHaveAttribute('aria-live', 'assertive');
     await expect(
-      catalog.getByRole('status').filter({ hasText: 'no longer in the catalog' }),
-    ).toHaveText('GPT-6 Luna: This model is no longer in the catalog.');
+      assertive.getByText('GPT-6 Luna: This model is no longer in the catalog.', { exact: true }),
+    ).toHaveCount(1);
     await expect(catalog).not.toContainText('Refresh Settings');
     await expect(
       page.getByLabel('Default model').getByRole('option', { name: 'GPT-6 Luna', exact: true }),
@@ -460,9 +473,11 @@ for (const theme of ['dark', 'light'] as const) {
       // aria-disabled keeps focus and blocks duplicate keyboard activation.
       await page.keyboard.press('Enter');
       release();
-      await expect(row.getByRole('alert')).toHaveText(
-        'This API key cannot change model settings. (FORBIDDEN)',
-      );
+      const refusal = 'This API key cannot change model settings. (FORBIDDEN)';
+      const refusedNotice = catalog.getByRole('group', { name: 'Settings operation result' });
+      await expect(refusedNotice).toHaveAttribute('data-notice', 'error');
+      await expect(refusedNotice).toHaveText(refusal);
+      await expect(row.getByText(refusal, { exact: true })).toBeVisible();
       expect(patches).toBe(1);
       await expect(enabled).toBeChecked();
       await expect(enabled).toHaveAttribute('aria-disabled', 'false');
@@ -584,9 +599,12 @@ for (const confirmWith of ['mouse', 'keyboard'] as const) {
             await expect(page.getByRole('heading', { name: 'Loops', exact: true })).toBeFocused();
             expect((await request.get(`/loops/${id}`)).status()).toBe(404);
           } else {
-            await expect(modal.getByRole('alert')).toContainText(
-              'The loop has active runs; finish them first.',
-            );
+            const failure = modal.getByRole('group', {
+              name: `Could not delete “${name}”.`,
+              exact: true,
+            });
+            await expect(failure).toHaveAttribute('data-notice', 'error');
+            await expect(failure).toContainText('The loop has active runs; finish them first.');
             await modal.getByRole('button', { name: 'Keep' }).click();
             await expect(modal).toHaveCount(0);
             await trigger.click();
@@ -690,9 +708,9 @@ test('own-key revocation closes before the held 401 refetch and focuses the key 
     // Focus must reach the key panel while the retry cannot complete.
     await expect(page.getByLabel('API key', { exact: true })).toBeFocused();
     releaseRetry();
-    await expect(
-      page.getByRole('alert').filter({ hasText: 'Could not load api keys' }),
-    ).toBeVisible();
+    const loadFailure = page.getByRole('group', { name: 'Could not load api keys', exact: true });
+    await expect(loadFailure).toBeVisible();
+    await expect(loadFailure).toHaveAttribute('data-notice', 'error');
     await page.evaluate(
       () =>
         new Promise<void>((resolve) =>
@@ -737,7 +755,12 @@ test('review: keyboard export keeps focus and announces progress', async ({ page
     await expect(page.getByRole('status').filter({ hasText: `Exporting ${name}` })).toBeVisible();
     await page.keyboard.press('Enter');
     release();
-    await expect(page.getByRole('alert')).toContainText('No version.');
+    const exportFailure = page.getByRole('group', {
+      name: `Could not export “${name}”.`,
+      exact: true,
+    });
+    await expect(exportFailure).toHaveAttribute('data-notice', 'error');
+    await expect(exportFailure).toContainText('No version.');
     await expect(button).toBeFocused();
   } finally {
     release();
@@ -782,7 +805,12 @@ test('review: pending double clicks cannot select status text', async ({ page, r
     await dialog.getByRole('status').dblclick();
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
     release();
-    await expect(dialog.getByRole('alert')).toContainText('Still in use.');
+    const deleteFailure = dialog.getByRole('group', {
+      name: `Could not delete “${name}”.`,
+      exact: true,
+    });
+    await expect(deleteFailure).toHaveAttribute('data-notice', 'error');
+    await expect(deleteFailure).toContainText('Still in use.');
     await dialog.getByRole('button', { name: 'Keep' }).click();
   } finally {
     release();

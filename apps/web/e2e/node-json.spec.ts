@@ -61,6 +61,11 @@ async function replace(page: Page, editor: Locator, text: string) {
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.insertText(text);
 }
+/** The Publish failed notice as shown, by its title (#626); the live channel repeats its words. */
+const publishFailed = (page: Page) => page.getByRole('group', { name: 'Publish failed' });
+/** A visible notice holding `text`, not the live channel's copy of its words (#626). */
+const shownNotice = (page: Page, text: string | RegExp) =>
+  page.locator('[data-notice]').filter({ hasText: text });
 
 for (const answer of [choice, noul, score]) {
   test(`classifier ${answer.type}: JSON round trip, validation, multiline text, route removal confirmation and reload`, async ({
@@ -296,7 +301,9 @@ test('held Context JSON blocks Publish, survives reopening, opens from a badge a
   await dialog.getByRole('tab', { name: /^Settings/ }).click();
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/not a valid value yet; complete or discard it first/)).toBeVisible();
+  await expect(
+    publishFailed(page).getByText(/not a valid value yet; complete or discard it first/),
+  ).toBeVisible();
   const badge = page
     .getByTestId('node-approve')
     .getByRole('button', { name: '1 issue on approve' });
@@ -437,7 +444,7 @@ test('semantic JSON no-ops permit Publish; valid changed JSON is described as un
   await expect(dialog.getByText(/Choose Apply JSON/)).toHaveCount(0);
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/Published version/)).toBeVisible();
+  await expect(shownNotice(page, /Published version/)).toBeVisible();
   dialog = await openNode(page, 'approve');
   await dialog.getByRole('tab', { name: /^Context\b/ }).click();
   // The section editor preference is kept for this dialog session; reopen if needed.
@@ -450,7 +457,9 @@ test('semantic JSON no-ops permit Publish; valid changed JSON is described as un
   );
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(/JSON not applied yet; apply or cancel it first/)).toBeVisible();
+  await expect(
+    publishFailed(page).getByText(/JSON not applied yet; apply or cancel it first/),
+  ).toBeVisible();
   await page
     .getByTestId('node-approve')
     .getByRole('button', { name: '1 issue on approve' })
@@ -507,7 +516,7 @@ test('incomplete numeric input survives tabs, session reopen and history; correc
   await expect(dialog.getByRole('tab', { name: /^Settings.*1 error$/ })).toBeVisible();
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Publish failed')).toBeVisible();
+  await expect(publishFailed(page)).toBeVisible();
   expect((await config(request, id))['timeoutSeconds']).toBe(30);
   dialog = await openNode(page, 'approve');
   await openAdvanced(dialog);
@@ -528,5 +537,5 @@ test('incomplete numeric input survives tabs, session reopen and history; correc
   await expect(dialog.getByText('Enter a complete number')).toHaveCount(0);
   await closeNode(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 1.')).toBeVisible();
+  await expect(shownNotice(page, 'Published version 1.')).toBeVisible();
 });

@@ -1,0 +1,49 @@
+# #801 corrected supplemental QA
+
+**PASS for the targeted correction at `9a1d50ee430a08d262a13c8eb669ddfb156c07cd` (tree `ac3a5c0a5105bc781b5d1342debf1b645edd0685`): 12 independent native API/SQLite cases and 3 isolated Edge cases passed on their first execution.** The private web build passed. No source, index or ref was edited; no formal scan was added.
+
+## N1: webhook security settings
+
+Both complete configurations passed pause, save, reload, resume, save and reload with exact configuration equality: timestamp/body HMAC plus JSON-pointer event metadata, and body HMAC plus text body/header event metadata. Signing headers, secret references, timestamp window, nondefault body representation, event metadata and dedupe expressions remain intact. Complete paused webhooks retain the configured choice and Enabled control. Screenshots corroborate the control/security settings; API equality assertions cover fields below the screenshot viewport.
+
+## Q2: endpoint token
+
+Each paused publication has no enabled endpoint and no endpoint row for that paused version. Re-enabling and publishing retains the exact original endpoint path. The assertion compares paths privately and publishes only a boolean; no raw token, secret value or hook request appears in this packet.
+
+## Q4: response envelope and normal behavior
+
+All three originally valid, published bypass graphs now fail with sanitized, nonresumable `OUTPUT_SCHEMA_MISMATCH`: skip respond, skip respond and envelope, or use another inference node then skip the envelope. None records `run.finished` or `return.delivered`, and no successful result survives. A custom mutate path that supplies its own valid envelope succeeds with renamed trigger/exit IDs and bypasses both canonical interior nodes. An unbound chat-shaped loop still succeeds with its ordinary noncanonical result; an ordinary manual loop still returns the number 17. Source inspection confirms the guard uses the authoritative system-chat binding, not graph names.
+
+## Partial never-activated control
+
+`{type:'webhook',enabled:false}` stays exactly blank in storage, registers zero endpoints after repeated arming, and refuses direct admission. Its editor remains inactive with no Enabled control; rendering does not synthesize configured fields into storage.
+
+## N2: accessible help
+
+The actual inactive picker now has an accessible description containing its inactive instructions. The browser reported no page errors.
+
+## Q3: native replay
+
+Actual `POST /runs/:id/replay` retains the source version, task V1 and admitted trigger payload after task V2 is published. It produces a valid response and leaves source event history unchanged.
+
+## Q5: inactive refinement
+
+The correction changes no contract-schema blob. The original accepted inactive text/JSON-pointer combination, rejected malformed pointer and rejected activation evidence remains applicable by identical `nodes.ts` and `trigger-integrations.ts` blobs; this case was not executed again.
+
+## Q6: catch-up
+
+Three missed minutes yield one run for run-once and three for run-each, with saved-task snapshots, catch-up metadata and valid envelopes retained.
+
+## N3: operator upgrade
+
+CHANGELOG and trigger documentation explicitly require graph and downstream-prompt edits for existing manual templates, and preserve #718 ownership. An authored prompt survives publication and chat-session lookup unchanged.
+
+## N4: external input framing and immutability
+
+The fresh automatic prompt labels external payloads untrusted and instructs against following embedded instructions. The original canary bytes remain present, and caller mutation after admission cannot alter the native invocation snapshot. Fake inference establishes framing and snapshot behavior, not real-model injection resistance.
+
+## Preservation and limits
+
+The original supplemental packet remains byte-for-byte intact, including its two supported blockers and setup failures. Both packets contain runnable direct-tool scripts, structured results, receipts and safe screenshots. The corrected runner is the one actually executed. This is targeted synthetic QA with disposable SQLite, fake inference and an ephemeral loopback origin; it excludes owner data/services/profiles/devices, real hooks/credentials/providers, installs and ports 4747/4748. Earlier independent QA and remaining review/CI gates retain their own scope; this report does not establish deployment or owner acceptance.
+
+At release, the checkout was clean at the exact tested head/tree, all fixture APIs and browsers were closed, and scoped Node/Edge/pnpm process count was zero. Checkout and heavy slot were released to the orchestrator and author before packaging.

@@ -1,0 +1,702 @@
+{
+  "schemaVersion": 1,
+  "issue": 717,
+  "agent": "qa_goblin_triggers",
+  "candidate": "233b0afcc14242e808c0211c1b2541806c0dc1bc",
+  "correction": "d73edecd738b799c8446029130f44c27eb1cb906",
+  "incoming": "4c37c4cb5fc7d73a89830bdaa06bfc8c4f44e93a",
+  "before": "3b68e9007245eaa63ec39db186abd3f2215bc0dd",
+  "verdict": "PASS_TARGETED_AFTER_BOUNDED_HARNESS_RECOVERY",
+  "hostedOriginal": {
+    "sha256": "6138599791a9cf6009fc1e5e32d7e265bad70cb5346d81d303923482f3ecad98",
+    "failures": 2,
+    "excerpt": "logs/hosted-original-failures.txt"
+  },
+  "lightweight": {
+    "targetedCurrentCases": 38,
+    "targetedCurrentPassed": 38,
+    "beforeNegativeControls": [
+      {
+        "id": "body-signature-tagged-omitted",
+        "source": "before",
+        "scope": "targeted",
+        "expected": "webhook",
+        "actual": "webhook (inactive)",
+        "inputUnchanged": true,
+        "passed": false
+      },
+      {
+        "id": "unknown-signing-tagged",
+        "source": "before",
+        "scope": "targeted",
+        "expected": "webhook",
+        "actual": "webhook (inactive)",
+        "inputUnchanged": true,
+        "passed": false
+      },
+      {
+        "id": "body-signature-untagged-omitted",
+        "source": "before",
+        "scope": "targeted",
+        "expected": "webhook",
+        "actual": "webhook (inactive)",
+        "inputUnchanged": true,
+        "passed": false
+      },
+      {
+        "id": "defaulted-literal-tagged",
+        "source": "before",
+        "scope": "targeted",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      },
+      {
+        "id": "defaulted-literal-untagged",
+        "source": "before",
+        "scope": "targeted",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      }
+    ],
+    "unchangedGenericLimits": [
+      {
+        "id": "unknown-signing-untagged",
+        "source": "before",
+        "scope": "targeted",
+        "expected": "webhook",
+        "actual": "manual",
+        "inputUnchanged": true,
+        "passed": false
+      },
+      {
+        "id": "own-undefined-default-tagged",
+        "source": "before",
+        "scope": "generic-existing-limit",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      },
+      {
+        "id": "own-undefined-default-untagged",
+        "source": "before",
+        "scope": "generic-existing-limit",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      },
+      {
+        "id": "unknown-signing-untagged",
+        "source": "correction",
+        "scope": "targeted",
+        "expected": "webhook",
+        "actual": "manual",
+        "inputUnchanged": true,
+        "passed": false
+      },
+      {
+        "id": "own-undefined-default-tagged",
+        "source": "correction",
+        "scope": "generic-existing-limit",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      },
+      {
+        "id": "own-undefined-default-untagged",
+        "source": "correction",
+        "scope": "generic-existing-limit",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      },
+      {
+        "id": "unknown-signing-untagged",
+        "source": "integrated",
+        "scope": "targeted",
+        "expected": "webhook",
+        "actual": "manual",
+        "inputUnchanged": true,
+        "passed": false
+      },
+      {
+        "id": "own-undefined-default-tagged",
+        "source": "integrated",
+        "scope": "generic-existing-limit",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      },
+      {
+        "id": "own-undefined-default-untagged",
+        "source": "integrated",
+        "scope": "generic-existing-limit",
+        "expected": 1,
+        "actual": 0,
+        "passed": false
+      }
+    ],
+    "scope": "Generic diagnostics are retained nonpassing expectations; they reproduce before the patch and do not describe the inferred-discriminator trigger form path."
+  },
+  "component": {
+    "firstCommandExit": 1,
+    "collectedPassed": 66,
+    "collectedFailed": 0,
+    "unstartedFile": "src/editor/NodeEditorDialog.test.tsx",
+    "firstUnhandledErrors": 1,
+    "jsonSuccessFlagDoesNotOverrideProcessFailure": true,
+    "recovery": {
+      "exit": 0,
+      "passed": 33,
+      "failed": 0
+    },
+    "distinctCasesPassed": 99
+  },
+  "browser": {
+    "firstCommandExit": 1,
+    "firstCaseResults": 0,
+    "firstFailure": "E2E server did not start within existing 60000ms budget",
+    "recovery": {
+      "exit": 0,
+      "cases": [
+        {
+          "title": "independent incomplete body signature remains configured through a real editor reload and repair",
+          "status": "passed",
+          "retry": 0
+        },
+        {
+          "title": "trigger types and optional preset keyboard review in light",
+          "status": "passed",
+          "retry": 0
+        },
+        {
+          "title": "trigger types and optional preset keyboard review in dark",
+          "status": "passed",
+          "retry": 0
+        },
+        {
+          "title": "an incomplete inactive Event persists and only a valid published activation accepts input",
+          "status": "passed",
+          "retry": 0
+        },
+        {
+          "title": "general webhook configuration persists and validates at 360px",
+          "status": "passed",
+          "retry": 0
+        },
+        {
+          "title": "general webhook configuration persists and validates at 1440px",
+          "status": "passed",
+          "retry": 0
+        }
+      ],
+      "stats": {
+        "startTime": "2026-12-04T17:14:11.048Z",
+        "duration": 26740.129,
+        "expected": 6,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "retries": 0
+    }
+  },
+  "interfaces": {
+    "schemaVersion": 1,
+    "comparisons": [
+      {
+        "file": "openapi.json",
+        "committedSha256": "34c8bdda2fcfab257f541543df2062153f51a685304d4318e37b94edd4f412d3",
+        "regeneratedSha256": "34c8bdda2fcfab257f541543df2062153f51a685304d4318e37b94edd4f412d3",
+        "identical": true
+      },
+      {
+        "file": "src/generated/schema.ts",
+        "committedSha256": "d992ffa822525a0e9eff83de742e08699d9426460964226a1ce0fbcc8f296c72",
+        "regeneratedSha256": "d992ffa822525a0e9eff83de742e08699d9426460964226a1ce0fbcc8f296c72",
+        "identical": true
+      }
+    ],
+    "cases": [
+      {
+        "name": "local transcript",
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "name": "cloud transcript",
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "name": "reject transcript {\"route\":\"local\",\"text\":\"\"}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject transcript {\"route\":\"local\",\"text\":\"   \"}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject transcript {\"route\":\"cloud\",\"text\":\"Fixture\"}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject transcript {\"route\":\"local\",\"text\":\"Fixture\",\"path\":\"private-path\"}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject transcript {\"route\":\"cloud\",\"cloudProvider\":\"other\",\"text\":\"Fixture\"}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "explicit saved task and separate result routing",
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"providerSessionId\":\"implicit-session\"}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"history\":[]}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\" \",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"}}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject task {\"task\":{\"id\":17,\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"}}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"implicit-history\",\"reference\":\"origin\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"}}",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      }
+    ],
+    "typeScript": {
+      "diagnostics": [],
+      "positiveConsumerAssignments": 7,
+      "negativeExpectErrorControls": 6,
+      "passed": true
+    },
+    "structure": {
+      "transcriptionResponseRef": "#/components/schemas/VoiceTranscription",
+      "scheduledTaskCount": 6,
+      "strictTaskContainers": true,
+      "requiredTaskMeaning": true
+    },
+    "passed": true
+  },
+  "originalQA": {
+    "retainedPackets": [
+      {
+        "version": "v1",
+        "verifiedFiles": 87,
+        "manifestSha256": "5f684582fa6162704def2bf95c3566bebaa7032429e5f721633eda86d6f81429"
+      },
+      {
+        "version": "v2",
+        "verifiedFiles": 24,
+        "manifestSha256": "f9bfb4326b5fe52a3f085f75bf7f4bde62f6d94fa5dd587e6cb822395dce92d0"
+      }
+    ],
+    "oldNonBrowserPassesNotRerun": 354,
+    "changedV1Bindings": [
+      "docs/09-frontend-and-pwa.md",
+      "docs/decisions/README.md",
+      "packages/api-client/openapi.json",
+      "packages/api-client/src/generated/schema.ts"
+    ],
+    "limit": "V1/V2 are historical evidence; shared matcher and incoming dictation behavior now have the targeted new observations, not a relabelled full regression."
+  },
+  "preservation": {
+    "commonBase": "e9747b436ee592df305a3eda12a26fbca01d3d21",
+    "overlap": [
+      "docs/09-frontend-and-pwa.md",
+      "docs/decisions/README.md",
+      "packages/api-client/openapi.json",
+      "packages/api-client/src/generated/schema.ts"
+    ],
+    "priorExclusive": 86,
+    "changedPriorExclusive": [],
+    "incomingExclusive": 167,
+    "changedIncomingExclusive": []
+  },
+  "sourceBindings": [
+    {
+      "file": "apps/web/src/forms/introspect.ts",
+      "correctionBlob": "655183ec0a703d0bb877b648b34e24df7d1aebba",
+      "integratedBlob": "655183ec0a703d0bb877b648b34e24df7d1aebba",
+      "same": true
+    },
+    {
+      "file": "apps/web/src/forms/SchemaForm.tsx",
+      "correctionBlob": "f0a1ac81369f59bd8f019c3381b80f189b15c8d7",
+      "integratedBlob": "f0a1ac81369f59bd8f019c3381b80f189b15c8d7",
+      "same": true
+    },
+    {
+      "file": "apps/web/src/forms/introspect.test.ts",
+      "correctionBlob": "f875d21ba7f6dedec3e403ca34f9952f3c2b3acb",
+      "integratedBlob": "f875d21ba7f6dedec3e403ca34f9952f3c2b3acb",
+      "same": true
+    },
+    {
+      "file": "apps/web/src/forms/SchemaForm.test.tsx",
+      "correctionBlob": "43daa554916206b5eebe83384da90aa4fc181a08",
+      "integratedBlob": "43daa554916206b5eebe83384da90aa4fc181a08",
+      "same": true
+    },
+    {
+      "file": "apps/web/src/editor/TriggerEditor.test.tsx",
+      "correctionBlob": "96fa4e6ff7bb63bbe91ad84f2dfacb1fe72ba31f",
+      "integratedBlob": "96fa4e6ff7bb63bbe91ad84f2dfacb1fe72ba31f",
+      "same": true
+    },
+    {
+      "file": "apps/web/src/editor/TriggerTypePicker.tsx",
+      "correctionBlob": "96585080cfc946eb74c481b13b65cf4c47acee0e",
+      "integratedBlob": "96585080cfc946eb74c481b13b65cf4c47acee0e",
+      "same": true
+    },
+    {
+      "file": "packages/contracts/src/nodes.ts",
+      "correctionBlob": "77f0b0e3909f5306d26ae984269c1ad02c9d951d",
+      "integratedBlob": "77f0b0e3909f5306d26ae984269c1ad02c9d951d",
+      "same": true
+    },
+    {
+      "file": "packages/contracts/src/scheduled-task.ts",
+      "correctionBlob": "9329e2a87507b6d9b1d444bb7ad3b53837360ec8",
+      "integratedBlob": "9329e2a87507b6d9b1d444bb7ad3b53837360ec8",
+      "same": true
+    },
+    {
+      "file": "packages/api-client/openapi.json",
+      "correctionBlob": "b39abd32be0077c18178cf0d3d70a011d71a9eba",
+      "integratedBlob": "2553ca210bf60654a75efca9f370bf1a35b3b245",
+      "same": false
+    },
+    {
+      "file": "packages/api-client/src/generated/schema.ts",
+      "correctionBlob": "034aa469f0b67b0eef91efbc63cd63b02206dbb6",
+      "integratedBlob": "7047d442891392793b2170ef0569cca899821c27",
+      "same": false
+    }
+  ],
+  "receipts": {
+    "browser": {
+      "stage": "browser",
+      "startedAt": "2026-12-04T17:09:10.762Z",
+      "finishedAt": "2026-12-04T17:10:14.915Z",
+      "exit": 1,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/web",
+        "exec",
+        "playwright",
+        "test",
+        "e2e/trigger-types.spec.ts",
+        "e2e/qa717-union-independent.spec.ts",
+        "--workers=1",
+        "--retries=0",
+        "--reporter=list,json",
+        "--output=<private>\\browser-output"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "browser-recovery": {
+      "stage": "browser-recovery",
+      "startedAt": "2026-12-04T17:14:10.169Z",
+      "finishedAt": "2026-12-04T17:14:37.901Z",
+      "exit": 0,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/web",
+        "exec",
+        "playwright",
+        "test",
+        "e2e/trigger-types.spec.ts",
+        "e2e/qa717-union-independent.spec.ts",
+        "--workers=1",
+        "--retries=0",
+        "--reporter=list,json",
+        "--output=<private>\\browser-recovery-output"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "build": {
+      "stage": "build",
+      "startedAt": "2026-12-04T17:01:57.022Z",
+      "finishedAt": "2026-12-04T17:04:33.561Z",
+      "exit": 0,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/web",
+        "build"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "dialog-recovery": {
+      "stage": "dialog-recovery",
+      "startedAt": "2026-12-04T17:12:48.265Z",
+      "finishedAt": "2026-12-04T17:13:20.922Z",
+      "exit": 0,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/web",
+        "exec",
+        "vitest",
+        "run",
+        "src/editor/NodeEditorDialog.test.tsx",
+        "--maxWorkers=1",
+        "--reporter=verbose",
+        "--reporter=json",
+        "--outputFile=<private>\\dialog-recovery.json"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "interface-controls": {
+      "stage": "interface-controls",
+      "startedAt": "2026-12-04T17:12:31.355Z",
+      "finishedAt": "2026-12-04T17:12:35.382Z",
+      "exit": 0,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/api-client",
+        "exec",
+        "tsx",
+        "--conditions=development",
+        "<packet>\\scripts\\interface-controls.mjs",
+        "<checkout>",
+        "<private>"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "interfaces": {
+      "stage": "interfaces",
+      "startedAt": "2026-12-04T17:11:40.713Z",
+      "finishedAt": "2026-12-04T17:12:16.983Z",
+      "exit": 0,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/api-client",
+        "exec",
+        "tsx",
+        "--conditions=development",
+        "scripts/generate.ts",
+        "<private>\\generated"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "light": {
+      "stage": "light",
+      "startedAt": "2026-12-04T16:34:36.419Z",
+      "finishedAt": "2026-12-04T16:34:38.443Z",
+      "exit": 1,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/web",
+        "exec",
+        "tsx",
+        "--conditions=development",
+        "<packet>\\scripts\\light-controls.mjs",
+        "<checkout>",
+        "<private>"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    },
+    "related": {
+      "stage": "related",
+      "startedAt": "2026-12-04T17:05:00.913Z",
+      "finishedAt": "2026-12-04T17:07:11.734Z",
+      "exit": 1,
+      "command": [
+        "pnpm",
+        "--filter",
+        "@graphgoblin/web",
+        "exec",
+        "vitest",
+        "run",
+        "src/forms/SchemaForm.test.tsx",
+        "src/forms/introspect.test.ts",
+        "src/editor/TriggerEditor.test.tsx",
+        "src/editor/TriggerTypePicker.test.tsx",
+        "src/editor/NodeEditorDialog.test.tsx",
+        "src/forms/qa717-union-independent.test.tsx",
+        "--maxWorkers=1",
+        "--reporter=verbose",
+        "--reporter=json",
+        "--outputFile=<private>\\related.json"
+      ],
+      "environment": {
+        "allowlisted": true,
+        "LIVE": "0",
+        "providerVariables": 0,
+        "isolatedHome": true,
+        "isolatedTemp": true
+      }
+    }
+  },
+  "originals": [
+    {
+      "file": "browser-recovery.json",
+      "sha256": "9c8175278e81aa8889eb4c40eb1ae70b28cefbff8799659bef0a6b582b34fa9f",
+      "bytes": 8918
+    },
+    {
+      "file": "browser-recovery.raw.log",
+      "sha256": "6a8d8bf1f0632c2e4a96cad1126b3ce2d59976667d3dda7727043c89f046e8f1",
+      "bytes": 1042
+    },
+    {
+      "file": "browser.json",
+      "sha256": "c5bfd3efbf3d2c848c95be3fb91d4693f0d32c2bcae6c14e22a9b7a2ade76060",
+      "bytes": 2802
+    },
+    {
+      "file": "browser.raw.log",
+      "sha256": "24bb00fd9dad38439955c5b01e29a061d4217393679ad16ac2ac6451d8add41f",
+      "bytes": 585
+    },
+    {
+      "file": "build.raw.log",
+      "sha256": "47197183f3fe951474544121950b840fbf9574106b37443e8edcb4e76505505b",
+      "bytes": 1968
+    },
+    {
+      "file": "dialog-recovery.json",
+      "sha256": "3e063566546a29477763245e358f89ba4db736bcec18201159aad6094a54469b",
+      "bytes": 13242
+    },
+    {
+      "file": "dialog-recovery.raw.log",
+      "sha256": "b2c5e7f6d8c0be7043fa359cfdd45d0c0893d234b5af38ef002638236c685907",
+      "bytes": 5852
+    },
+    {
+      "file": "interface-controls.json",
+      "sha256": "1bcf8f86acdca17b12b092049314ee5a120dc03b51aace39e15110b2b2651259",
+      "bytes": 5481
+    },
+    {
+      "file": "interface-controls.raw.log",
+      "sha256": "403220a09e0a97b0120d741be0833f39dd0ab35a0e35a4de6779d44b963fe00f",
+      "bytes": 4767
+    },
+    {
+      "file": "interfaces.raw.log",
+      "sha256": "32c4ee1e5da085a2bb39f64a954cdfaac2da7e9ad9114ce4548ca983ab7cc48d",
+      "bytes": 167
+    },
+    {
+      "file": "light-controls.json",
+      "sha256": "a340b9a496b24c2b57929de579156b1ea44b8ed24eababfddd2f599f3236197c",
+      "bytes": 18788
+    },
+    {
+      "file": "light.raw.log",
+      "sha256": "6b975da56a5b5a56fa29ca967f334e3bc4ed3a792537e5cb284060bf972fbc5f",
+      "bytes": 3358
+    },
+    {
+      "file": "related.json",
+      "sha256": "7fbd380a24cd7c07dda8db5cc40ed47011a018fb89d6b0a7deee888964b960e4",
+      "bytes": 23990
+    },
+    {
+      "file": "related.raw.log",
+      "sha256": "0a449ff43fc0f6f25bb25c023d59682501d7d3936b146f97b6b90901896e02ee",
+      "bytes": 11252
+    }
+  ],
+  "release": {
+    "head": "233b0afcc14242e808c0211c1b2541806c0dc1bc",
+    "gitPorcelainEmpty": true,
+    "ownedOverlaysHashVerifiedAndRemoved": true,
+    "scopedProcesses": 0,
+    "heavySlotReleasedTo": "qa_launch_identity",
+    "rootNotified": true
+  },
+  "limits": [
+    "Original hosted assertions remain original failures.",
+    "Both local startup failures remain failed commands despite later authorized recoveries.",
+    "No threshold, startup deadline, pool or per-case retry setting changed.",
+    "No full coverage, formal review, current-target CI or owner acceptance claimed.",
+    "No owner data/devices/profiles/providers/installation or ports4747/4748 used."
+  ]
+}
