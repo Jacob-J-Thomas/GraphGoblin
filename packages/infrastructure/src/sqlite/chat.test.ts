@@ -1225,10 +1225,11 @@ describe('durable conversation FIFO (#707)', () => {
     const held = await repo.queue.state(scope, cid);
     expect(held.items[0]?.error?.code).toBe('CHAT_ADMISSION_BLOCKED');
     await repo.queue.blocked(scope, row, {
-      code: 'CHAT_ADMISSION_BLOCKED',
-      message: 'Check readiness.',
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      message: 'A competing dispatch observed a later readiness refusal.',
     });
-    expect((await repo.queue.state(scope, cid)).hold).toEqual(held.hold);
+    expect(await repo.queue.state(scope, cid)).toEqual(held);
+    expect((await repo.queue.find(scope, cid, row.requestId))?.error).toEqual(held.items[0]?.error);
     const foreign = { ownerId: 'elsewhere', audienceKey: 'gateway' };
     expect(await repo.queue.find(foreign, cid, row.requestId)).toBeUndefined();
     await expect(repo.queue.state(foreign, cid)).rejects.toMatchObject({ code: 'CHAT_NOT_FOUND' });
@@ -1244,6 +1245,52 @@ describe('durable conversation FIFO (#707)', () => {
     await expect(admission.create(await preparedPending(row))).rejects.toMatchObject({
       code: 'CHAT_NOT_FOUND',
     });
+  });
+  it('ignores blocked writes from a non-head, foreign audience, removed row or missing conversation', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const head = await queued(cid, 'head');
+    const later = await queued(cid, 'later');
+    const error = { code: 'CHAT_ADMISSION_BLOCKED', message: 'A stale dispatch refused.' };
+    const before = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, later, error);
+    await repo.queue.blocked({ ...scope, ownerId: 'foreign' }, head, error);
+    expect(await repo.queue.state(scope, cid)).toEqual(before);
+    await repo.queue.remove(scope, cid, head.requestId);
+    const removed = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, head, error);
+    expect(await repo.queue.state(scope, cid)).toEqual(removed);
+    await handle.db.delete(chatConversations).where(eq(chatConversations.id, cid));
+    await repo.queue.blocked(scope, later, error);
+    expect((await repo.queue.find(scope, cid, later.requestId))?.error).toBeNull();
+  });
+  it('keeps active and terminal holds intact, permits a new failure after Continue, and ignores an admitted loser', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    await admission.create(first);
+    const row = await queued(cid);
+    const error = { code: 'CHAT_ADMISSION_BLOCKED', message: 'A losing dispatch refused.' };
+    const active = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, row, error);
+    expect(await repo.queue.state(scope, cid)).toEqual(active);
+    await new SqliteRunRepository(handle.db).transition(first.run.id, ['queued'], {
+      status: 'failed',
+    });
+    const failed = await repo.queue.state(scope, cid);
+    expect(failed.hold?.reason).toBe('failure');
+    await repo.queue.blocked(scope, row, error);
+    expect(await repo.queue.state(scope, cid)).toEqual(failed);
+    await repo.queue.continue(scope, cid, failed.hold!.token);
+    await repo.queue.blocked(scope, row, error);
+    const renewed = await repo.queue.state(scope, cid);
+    expect(renewed.hold?.reason).toBe('unavailable');
+    expect(renewed.hold?.token).not.toBe(failed.hold!.token);
+    expect(renewed.items[0]?.error).toEqual(error);
+    await repo.queue.continue(scope, cid, renewed.hold!.token);
+    await admission.create(await preparedPending(row, 1));
+    await repo.queue.blocked(scope, row, error);
+    expect(await repo.queue.state(scope, cid)).toEqual({ items: [] });
+    expect((await repo.queue.find(scope, cid, row.requestId))?.state).toBe('admitted');
   });
 });
 

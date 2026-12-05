@@ -356,27 +356,47 @@ export class SqliteChatQueue {
     error: { code: string; message: string },
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const updated = await tx
-        .update(chatPendingInputs)
-        .set({ error })
+      const [head] = await tx
+        .select({ id: chatPendingInputs.id, requestHash: chatPendingInputs.requestHash })
+        .from(chatPendingInputs)
         .where(
           and(
             scoped(scope),
-            eq(chatPendingInputs.id, row.id),
+            eq(chatPendingInputs.conversationId, row.conversationId),
             eq(chatPendingInputs.state, 'pending'),
           ),
         )
-        .returning({ id: chatPendingInputs.id });
-      if (updated.length)
-        await tx
-          .update(chatConversations)
-          .set({ queueHoldToken: randomUUID(), queueHoldReason: 'unavailable' })
-          .where(
-            and(
-              eq(chatConversations.id, row.conversationId),
-              isNull(chatConversations.queueHoldToken),
-            ),
-          );
+        .orderBy(asc(chatPendingInputs.position))
+        .limit(1);
+      if (head?.id !== row.id || head.requestHash !== row.requestHash) return;
+      const [active] = await tx
+        .select({ id: chatTurns.id })
+        .from(chatTurns)
+        .innerJoin(runs, eq(runs.id, chatTurns.runId))
+        .where(
+          and(
+            eq(chatTurns.conversationId, row.conversationId),
+            inArray(runs.status, ['queued', 'running', 'waiting', 'paused']),
+          ),
+        )
+        .limit(1);
+      if (active) return;
+      // A competing dispatch may already have held this head. Claim its hold and diagnostic
+      // together: losing writers must not change either the observed token or its message.
+      const held = await tx
+        .update(chatConversations)
+        .set({ queueHoldToken: randomUUID(), queueHoldReason: 'unavailable' })
+        .where(
+          and(
+            eq(chatConversations.id, row.conversationId),
+            eq(chatConversations.ownerId, scope.ownerId),
+            eq(chatConversations.audienceKey, scope.audienceKey),
+            isNull(chatConversations.queueHoldToken),
+          ),
+        )
+        .returning({ id: chatConversations.id });
+      if (!held.length) return;
+      await tx.update(chatPendingInputs).set({ error }).where(eq(chatPendingInputs.id, row.id));
     });
   }
 }
