@@ -1,0 +1,139 @@
+{
+  "failedRun": {
+    "run": 47567340754,
+    "attempt": 1,
+    "runNumber": 1280,
+    "head": "d78c24041752885192619bd2a80f8017e93eab64",
+    "runConclusion": "failure",
+    "testedMerge": "7b148baf0f37b2ccf69569e635d4e634b746978b",
+    "testedTree": "230edd3a6900dc267ed7374ae8baaf8f5a6fc712",
+    "testedParents": [
+      "0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc",
+      "d78c24041752885192619bd2a80f8017e93eab64"
+    ],
+    "jobs": [
+      {
+        "id": 145821987141,
+        "name": "Browser",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 145821987345,
+        "name": "Repository checks",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 145821987349,
+        "name": "Template image",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 145821987386,
+        "name": "macOS launcher",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 145821987392,
+        "name": "Coverage",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "id": 145821987450,
+        "name": "Windows launcher",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 145830134110,
+        "name": "Gates",
+        "status": "completed",
+        "conclusion": "failure"
+      }
+    ]
+  },
+  "rawLog": {
+    "name": "667-coverage-current-ci.log",
+    "sha256": "c37625d27ba3284b0e4ad733428310d242da9f5d4e07ff7af1295a147dc1aa1d",
+    "bytes": 708424,
+    "private": true
+  },
+  "timeout": {
+    "reportedStepLimitMinutes": 25,
+    "errorUtc": "2026-12-05T21:13:09.1061050Z",
+    "stepLogElapsedSeconds": 1512.514019,
+    "webStartedAfterStepSeconds": 675.450324,
+    "webElapsedToTimeoutSeconds": 837.063695,
+    "lastCompletedFileUtc": "2026-12-05T21:13:08.2120234Z",
+    "lastCompletedFileToErrorSeconds": 0.894082,
+    "last60SecondsCompletedFiles": 47,
+    "maximumGapBetweenCompletedFilesSeconds": 32.742677,
+    "coverageArtifactsRetained": 10,
+    "qualification": "failed; ten partial summaries do not establish a passing gate"
+  },
+  "interpretation": "Observed distributed slower execution exhausted the aggregate budget while distinct web files continued to complete. A specific hung test, permanent slowdown or host-level cause is not established.",
+  "completedPackages": 10,
+  "partialCoverageOnly": true,
+  "webCompletedFiles": 223,
+  "webComparisonFiles": 247,
+  "comparisons": [
+    {
+      "issue": 666,
+      "run": 47566256286,
+      "head": "031148d028cd7bb31e28868c4439a0464255fb1e",
+      "testedMerge": "50be21f2417e799c8c1ed72e5d0eba073ca3ed21",
+      "rawLogSha256": "529114dfc9afa94811d5451446e3dbb879b7adcee684668c994ccbd87d48f01c",
+      "fullCoverageElapsed": "19m20.243s",
+      "identicalFilesMeasured": 163,
+      "slowerInFailedRun": 163,
+      "medianDurationRatio": 1.421186
+    },
+    {
+      "issue": 260,
+      "run": 47568310520,
+      "head": "77aedfd406d5327c8bd73f8e0da9c46b616e82f1",
+      "testedMerge": "13a7c61be5a2e12dc575154bcc816b7c01ffe382",
+      "rawLogSha256": "cef606d4fa0c230b8b5bbe6ceccfd3226e1068eab145f0a83b6ec033dc98f00d",
+      "fullCoverageElapsed": "17m9.028s",
+      "identicalFilesMeasured": 163,
+      "slowerInFailedRun": 162,
+      "medianDurationRatio": 1.589251
+    },
+    {
+      "issue": 211,
+      "run": 47569342846,
+      "head": "01f37b8c32ddef19be38c02ac018deb21c21d53a",
+      "testedMerge": "77de0e806296a04cacabc64c70b68c5a1327467b",
+      "rawLogSha256": "73369f83dda0389c3b1c395a49ca9a19ae97ebcb609042e072d8bfdec0636e50",
+      "fullCoverageElapsed": "19m38.194s",
+      "identicalFilesMeasured": 161,
+      "slowerInFailedRun": 161,
+      "medianDurationRatio": 1.4116
+    },
+    {
+      "issue": 609,
+      "run": 47564452426,
+      "head": "87cfd847ec17e31652085c2fce3625c2ef9191c1",
+      "testedMerge": "9194c81fc85775939ad8b7023ad5545e4e145de1",
+      "rawLogSha256": "117de193fe0f153c314c0185e659c2c55807dca66ae5fa9fed7475849b952e51",
+      "fullCoverageElapsed": "18m26.041s",
+      "identicalFilesMeasured": 164,
+      "slowerInFailedRun": 163,
+      "medianDurationRatio": 1.479571
+    }
+  ],
+  "privateDiagnosisSha256": "0e40213950004b40f4ef9d44af07d0db76114e8cdc331d2952f27eb777044188",
+  "correction": "Admitted aggregate step25->30 minutes and job30->35 minutes, preserving a five-minute setup/report margin. A bounded allowance, not a measured minimum or pass guarantee.",
+  "originalFailureUrl": "https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47567340754/job/145821987392",
+  "priorBehaviorEvidenceReferences": {
+    "initialOracleFailure": "docs/qa/2026-12-05-667-diagnostics/historical-packet/functional-vitest.log.txt",
+    "correctedFocusedExecution": "docs/qa/2026-12-05-667-diagnostics/historical-packet/functional-vitest-corrected.log.txt",
+    "firstHelperOracleFailure": "docs/qa/2026-12-05-667-diagnostics/historical-helper/functional-controls-v1.log.txt",
+    "unresolvedWindowsTeardownLimit": "docs/qa/2026-12-05-667-diagnostics/APPLICABILITY.md"
+  },
+  "currentFullHostedQualification": "pending; old incomplete Coverage is not superseded by static checks"
+}

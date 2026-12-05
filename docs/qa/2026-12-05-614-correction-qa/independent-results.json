@@ -1,0 +1,1253 @@
+{
+  "kind": "Publication-safe structured derivative of independently executed raw results; no re-execution or result alteration",
+  "sourceCommit": "9536a027c01fc981e5ffeb85c160cdf2eab5e7f6",
+  "sourceTree": "2b65aab584f32e456b030c5a03892bbf268ae278",
+  "executedBodies": 77,
+  "passed": 77,
+  "failed": 0,
+  "retries": 0,
+  "groups": {
+    "linked-temp": 1,
+    "native": 12,
+    "caller-isolation": 26,
+    "public-modeled": 4,
+    "runner-protocol": 31,
+    "cleanup-protocol": 3
+  },
+  "firstAttemptBodies": 0,
+  "filteredCasesNotQualification": true,
+  "cases": [
+    {
+      "id": "case-001",
+      "file": "packages/adapter-codex/src/probe-directory.test.ts",
+      "name": "Codex readiness probe directory canonicalizes a linked TEMP ancestor, retains a started probe and removes only genuine no-start",
+      "group": "linked-temp",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:19.192482+00:00",
+      "finishedUtc": "2026-12-05T21:52:23.381719+00:00",
+      "originals": {
+        "command.json": "3c7bd5d23c0d4965e7352cc5df2939b4c7bd24dd66a0849964cd6bae05c04641",
+        "output.log": "a751e89b9373412c27140007b481c1fcdb92bfd0ae12b3a86c95f00085d82a38",
+        "result.json": "f135d3c6c41232b4286d98681b49e753dbaf1fc89dee0f61f09f1d00dc15a383",
+        "tests.json": "387395920c8c38ab55904fe56336976cb9d602f889f1c2b4710c915d5c932703"
+      }
+    },
+    {
+      "id": "case-002",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release preserves inherited harmless environment sentinels without falling back to the outer environment",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:23.391718+00:00",
+      "finishedUtc": "2026-12-05T21:52:27.154200+00:00",
+      "originals": {
+        "command.json": "7bacb9a193645d9c7f0edacf7f6863ee480a0ba4f60bf321a4555e462c5bc146",
+        "output.log": "38a2104bc2211e4a004922977a050a270c49e938c45465208728a35627168ffd",
+        "result.json": "190047209f1e32308ef04148465b05163a7ee7ffb5f71a322806d1354ba801f3",
+        "tests.json": "ce517f17c6554ff6537844a8fab8167f85469da05cae1841e8c8f2ce62c9060e"
+      }
+    },
+    {
+      "id": "case-003",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release reports an actual missing helper as no-start without claiming an unstopped CLI",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:27.165202+00:00",
+      "finishedUtc": "2026-12-05T21:52:30.245738+00:00",
+      "originals": {
+        "command.json": "d4037d71a31b80649c47c3178529410510ef3b8588d78fa5dbbbb2406650cd55",
+        "output.log": "6b962ac751369a4c7af8f11bbc51b3835865802a3e380a183869ea8b848ff1b2",
+        "result.json": "a9072823fdd45c4fb9c37f443174dc4d4cc19b9dcc1eee7e99637768618e08ba",
+        "tests.json": "648ef8fec6d1e90fd7d0b7b8e6297c31928969257f492a8be91c6d1903108b24"
+      }
+    },
+    {
+      "id": "case-004",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release reports a native pre-creation target failure as no-start while preserving ENOENT",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:30.256739+00:00",
+      "finishedUtc": "2026-12-05T21:52:33.985602+00:00",
+      "originals": {
+        "command.json": "725c69811ba7fb0bc542a07a2ed576b43ce218d87beedaaff6c16276e0a64591",
+        "output.log": "0f56dd21e673fa6f693d815398294f5ec388c8143e5a6b4623ba75cc59eff98c",
+        "result.json": "087f956ac6be99e8a4a35236bc559c88179f63ba16c32443dcd7ac5fb8ebeb00",
+        "tests.json": "d3681ed6496fb7f26e08bc55459fe093309180f6b40a1294278a26bbb73b31db"
+      }
+    },
+    {
+      "id": "case-005",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release refuses the same file index with a different recorded ancestor volume",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:33.994843+00:00",
+      "finishedUtc": "2026-12-05T21:52:38.249731+00:00",
+      "originals": {
+        "command.json": "b3763f0bfc9714758d1a9405058cefd606e0258f6f048ae68b0ef5469175bb07",
+        "output.log": "23bf418bc0c8271e7e44c571f2967b8a2ce875e277c19c51cff31cba24ec3455",
+        "result.json": "682e206c9f694f4f1290d12788f358f2e93bcb9a9af2e4d970eb0cfee2c7de47",
+        "tests.json": "b4f3423f5e8172d5e2e8eefc2ea86c8330eae5f1334e1132b8383d2c57261496"
+      }
+    },
+    {
+      "id": "case-006",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release refuses the same file index with a different recorded directory volume",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:38.259733+00:00",
+      "finishedUtc": "2026-12-05T21:52:42.468009+00:00",
+      "originals": {
+        "command.json": "38ab3278826552c427d6d23874469ef171ff6ae284da1e816438f9692036dc99",
+        "output.log": "b8fe3331858746f3e890cf563917e2f838de04ac0e53222b665a9f28e900246a",
+        "result.json": "c4ebbc75039f2058d27f7e0fe08c386478fc9a916fa5431323b83259265703fd",
+        "tests.json": "84e73a935bb6dd919eb679caf60116fc773b44998e812b0553d94127a00c81b3"
+      }
+    },
+    {
+      "id": "case-007",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release refuses the same file index with a different recorded record volume",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:42.478009+00:00",
+      "finishedUtc": "2026-12-05T21:52:46.719850+00:00",
+      "originals": {
+        "command.json": "aa9b5237758da4247c78ff55a29ebe39a1dfaf890ade788dade6e3cb5b32218b",
+        "output.log": "8530049df4b7209066822a58c71ac5a2d5c88618ea1a16959a3f39f88d951cf6",
+        "result.json": "da1b2b9d518ae009422f3c3002044fd5f25e61a04403d68bcee5c421ebf99c48",
+        "tests.json": "01c165353ef3ac8c39d7742408683f1abd08fe5afb46849bcfd550584a1866c1"
+      }
+    },
+    {
+      "id": "case-008",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release holds checked native guard identities against rename even when the CLI cwd is elsewhere",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:46.730557+00:00",
+      "finishedUtc": "2026-12-05T21:52:50.580832+00:00",
+      "originals": {
+        "command.json": "e2db1ac7d7f8ff460edac22c15e71f41ed0b97e6fedeaea39870bd639d69fb0f",
+        "output.log": "ab2ccfc14b2215a1b2b37363049b4515830383dc5d9a2d7db9769f0e0eda65a2",
+        "result.json": "2d9e3942c5bf7471f6f5633c984d3d7b1fe563a61100ebe351eb8b625f50ef6b",
+        "tests.json": "87a955c034e39f30b785638f3ca6eedace2fdad713e7fcc58d708cb01ec616bc"
+      }
+    },
+    {
+      "id": "case-009",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release admits no CLI when the native route has a mismatched volume with the same file index",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:50.590750+00:00",
+      "finishedUtc": "2026-12-05T21:52:54.292356+00:00",
+      "originals": {
+        "command.json": "212ab87d466f96bf9a70a025fb94f55f72ef595f883b0e6c43f41cd5b347fe6f",
+        "output.log": "58e27e6595bf2792ac589f1f8e1d28b1dcd44b5b5664c3a05ad62e06f894963e",
+        "result.json": "8024dadd9aa4969f8a0b01ab25185be1eb67cc6b36d5267c4e31668683225afe",
+        "tests.json": "006012758b869f6341c4ddb9684cb989af7cad7fdfadf8010ff9458aefe891c6"
+      }
+    },
+    {
+      "id": "case-010",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release refuses cleanup when an existing ancestor DELETE handle conflicts with its traversal guard",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:54.303324+00:00",
+      "finishedUtc": "2026-12-05T21:52:59.172908+00:00",
+      "originals": {
+        "command.json": "277e96a51d867b36a6d573c1a7e456d1213d6aa601edfd3d5c9dfb47a20cf68d",
+        "output.log": "e8bff647f56010b6287bd54b55822b8c0fef88d3577557d6eea6efd0901072c8",
+        "result.json": "ca3c41b11ba3bb534f771500be253ec117f2b58a42020d18dfc95858d0cf7dee",
+        "tests.json": "8f353c5704d1964ac5058646c474a32ea1212fc236d2d7a48d025df3857ddfff"
+      }
+    },
+    {
+      "id": "case-011",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release runs public no-turn readiness with actual Jobs and preserves the long cwd limit",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:52:59.183249+00:00",
+      "finishedUtc": "2026-12-05T21:53:05.782037+00:00",
+      "originals": {
+        "command.json": "cbd7817f52e77950c7969e5ac0266107834cd02e624d1ee3def285ce2a8715f8",
+        "output.log": "68f7acfcdae1261ca4f8303af7541b9509afd973e19baaa41f104b9fc9a8a61a",
+        "result.json": "17880b2399d3b9ff66a4ed19d159741d5d4db75328d8182c57738852a07dcfd6",
+        "tests.json": "a7f87748940d137cb52704b56fa5d68d83fe74c24081a4f838a57f1352df7424"
+      }
+    },
+    {
+      "id": "case-012",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release refuses an actual live closed-pipe cwd holder, then removes the same identity after close",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:05.792573+00:00",
+      "finishedUtc": "2026-12-05T21:53:10.051883+00:00",
+      "originals": {
+        "command.json": "77b3bfc519fabc5a73240970e7fe77fff811ce1a54507bb80df7992e5de422d6",
+        "output.log": "9192ff4ed8993f10b34207755e8badc55736ef6ad1d3c6d66e2c77a35adde7d2",
+        "result.json": "3a5d584df8dbcbb4d97cea8f84606f6c6b11c38cfcab10a7dbe012f2a9126c3c",
+        "tests.json": "636713098a07f6272fc328f9b0bb9210a589cfb3aa36e1f9565c28e183ea2f52"
+      }
+    },
+    {
+      "id": "case-013",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "native readiness Job and filesystem release does not mistake root/pipes close for release of an actual Job descendant",
+      "group": "native",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:10.060884+00:00",
+      "finishedUtc": "2026-12-05T21:53:16.207463+00:00",
+      "originals": {
+        "command.json": "af2ebfef15395a774fb3eb7ae21ee7283c4af38694be9cbe143a8545637a48ec",
+        "output.log": "cee9248fa680c6e51024634792e0943f9f81fda18b850af424a9cf015f1a0ea1",
+        "result.json": "e0716181ccf7a502f824fb0f195598c9a77a760fd1adb9d4073ba579ba0d01fe",
+        "tests.json": "b1ba605e9c872392f087d2aa318f2482d74a8f67569792c16bc06860743445e9"
+      }
+    },
+    {
+      "id": "case-014",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage preflightCli reports a missing bundled CLI",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:16.217578+00:00",
+      "finishedUtc": "2026-12-05T21:53:18.580615+00:00",
+      "originals": {
+        "command.json": "3db9aae4d3f0469634a69386ef95ff096c7fd1d48252cd7aeb840d2d5cc98659",
+        "output.log": "a0199cf21d7c4c46f7109f4be19dcd1369ad2220c1c622cd0ed0fd1e989b116e",
+        "result.json": "624b266ec0af335b184a18884cd86ad7443df7b8fc5d5333dd3d82cbc69b2e9d",
+        "tests.json": "cc10cc603d210776841bdcac33d8cff65e481e209f1a52d62dc62ecd9239a845"
+      }
+    },
+    {
+      "id": "case-015",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries ready reports ready",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:18.593615+00:00",
+      "finishedUtc": "2026-12-05T21:53:21.402777+00:00",
+      "originals": {
+        "command.json": "72f09941a61447fcd6b5d1fd404ff1880397b4aa581e35b457e09664455f6897",
+        "output.log": "5773b7fac9caf6b74da1560bfb56deda80588de2ed404f4ba5138677e748a851",
+        "result.json": "755b710fc63534b518623b9cb6e98e153f402dc9214b717fa952d3c1658f1d20",
+        "tests.json": "b0c1858f16a229d3b89cff6141908bd5e5c775483ca6d27077dc179582d608f4"
+      }
+    },
+    {
+      "id": "case-016",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries old reports cli-incompatible",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:21.412778+00:00",
+      "finishedUtc": "2026-12-05T21:53:24.032437+00:00",
+      "originals": {
+        "command.json": "3db4164331efe84523443812d6ef97482b2720a48d87d75ae438b470608c372d",
+        "output.log": "b75029e2b78917f61035baf8d0ac0c7bc0f3b7c77e63def4a741d457f8422ba2",
+        "result.json": "d59ee885a136a35c2d8e1936b626e8048df393270befe5a2cbba712b41da31fc",
+        "tests.json": "21c98ca6519627fc78c02803964de7655c3f0404d1945a674271dada432195f4"
+      }
+    },
+    {
+      "id": "case-017",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries missing-model reports cli-incompatible",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:24.043434+00:00",
+      "finishedUtc": "2026-12-05T21:53:26.610225+00:00",
+      "originals": {
+        "command.json": "b20cc222b83000fa0e5bfdd3e00dac6f9cc18ca7222dbdbe294dc6d80c2ddaa5",
+        "output.log": "e8e58f72cae68ae9d621785dd1ba35d08893dd2875fe162776a3d15313bff2f9",
+        "result.json": "3bd16591a7f811e749230643a86f07bed62569bb578b1b79e8240e801995a094",
+        "tests.json": "d44dcd42ccf877739a5114eba8365a33e40a2707c2a213174bf5ad35660de4ca"
+      }
+    },
+    {
+      "id": "case-018",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries missing-effort reports cli-incompatible",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:26.621753+00:00",
+      "finishedUtc": "2026-12-05T21:53:29.123126+00:00",
+      "originals": {
+        "command.json": "615f2941f95ebe55935081caf2f60096caa29344ddf28abadce32f902c5bf1cf",
+        "output.log": "3c96680dd5f69702d1e42354afc645f5134f3155ae17fd0d1f7bb0c418864936",
+        "result.json": "b40639c7a488bd8c13db6dbf3983cc9c229a37465e09e9343e013ee626c6f290",
+        "tests.json": "196b517a3958a4b30042d5f65a99e78e945ccbad7253a02cdec4ea5eef14c173"
+      }
+    },
+    {
+      "id": "case-019",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries missing-resume-json reports cli-incompatible",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:29.133128+00:00",
+      "finishedUtc": "2026-12-05T21:53:31.681551+00:00",
+      "originals": {
+        "command.json": "848e593ff93a840a0b77d191d64bf36621739ed97e0f6fdc529f2665cc4bd1a7",
+        "output.log": "9c4d24dfe5b03555a0f8c47b6a4041bb539591327e2b863716c7f40cbee37f8f",
+        "result.json": "111ab394a5a9285ff899ba16527de099f4a2cba8077789fb623c809f1a55c5bc",
+        "tests.json": "ebf70516b18f6127f047a320a4dea114840ba6d92a0dbf99326ef951abe67e0c"
+      }
+    },
+    {
+      "id": "case-020",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries prerelease reports ready",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:31.691554+00:00",
+      "finishedUtc": "2026-12-05T21:53:34.392398+00:00",
+      "originals": {
+        "command.json": "9e31349e63a265e1421ceecabaf261e0a46eb9d3d95efe703421a7e7f99d0907",
+        "output.log": "cbf1b35663985bafb9b766a4361d87eda92853b6dffeb11f43e9ec77086c5c77",
+        "result.json": "d8ae7486583827dae5a99a0af124f226fd3113673b8cab0df404dda8a978ec80",
+        "tests.json": "fe44a4915f0692649d3ebfb7207f8062a802bd99fd158030b6ff3ff5dac1d784"
+      }
+    },
+    {
+      "id": "case-021",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries auth reports auth",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:34.403665+00:00",
+      "finishedUtc": "2026-12-05T21:53:37.035321+00:00",
+      "originals": {
+        "command.json": "5d2b01f352408e38f5860c48b9f50623360764410cfdb3f07788f6c41793fc3f",
+        "output.log": "22cb6280866d376a7e5449644e717fd0ac7f9db9611fcd0367d1a192f213146c",
+        "result.json": "936fba7c4b3bfb5da3bf143a29fff5187ed8ecd8e218c7e74ec82798c14d9c94",
+        "tests.json": "db2b11e652d87db325f95c5822623605b82aafcc3a0862ebc1f77168a4ca2447"
+      }
+    },
+    {
+      "id": "case-022",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries quota reports quota",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:37.045528+00:00",
+      "finishedUtc": "2026-12-05T21:53:39.676525+00:00",
+      "originals": {
+        "command.json": "96b7fa0f144100919380d72b3dd272973afcf8ff138298fc79ee87085fdc5c9c",
+        "output.log": "ab9447a3a61afcb5d342b5d93c84a27f0b81de8c357b91e418856e55494f0ca9",
+        "result.json": "e963750e934d5034336947a81346d668f9398bbb391402ce2bc6e5113a5248b3",
+        "tests.json": "a7ca7e1b41e8f549861d91354d884a4b18071e453983926ae6c63ebcd439b8e0"
+      }
+    },
+    {
+      "id": "case-023",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries transport reports transport",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:39.687349+00:00",
+      "finishedUtc": "2026-12-05T21:53:42.360393+00:00",
+      "originals": {
+        "command.json": "304f5ffee715f06e1d120818c4ee4af30392ff6fa4d9240eefa77d0632511b67",
+        "output.log": "1bcbee222d1be5aaaaa4310456daeb692eb69de4e3153e0e689c1831980a1d56",
+        "result.json": "2c6f04af03999335cb2fbec782ce856165c996b519b630df9350e11120be796b",
+        "tests.json": "06032a7dedf8bbf8f9b5839b6e722357d00c25c74cb7d781b5306c584c02e9bb"
+      }
+    },
+    {
+      "id": "case-024",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries unknown reports unknown",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:42.370396+00:00",
+      "finishedUtc": "2026-12-05T21:53:44.991419+00:00",
+      "originals": {
+        "command.json": "4be37cd7abffa7e828215837f503adc8cdc4b9df9bb01e98be00cb46df5abb42",
+        "output.log": "0dbbdf7e483f264f00a34e86f1dcb8a58a002763befa2f5f70c5aab8d6138786",
+        "result.json": "af8f5789c35af4c18ce5ce55a2bf879d7e6273420b814a72c1ab0b909c7e87c0",
+        "tests.json": "5797377017dd91e9d55a44b8abb15db7552010e607d50a58cd7f52630fdc4d0c"
+      }
+    },
+    {
+      "id": "case-025",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage Codex no-turn executable boundaries hang reports unknown",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:45.002419+00:00",
+      "finishedUtc": "2026-12-05T21:53:48.576204+00:00",
+      "originals": {
+        "command.json": "240f18e70085e0ae7fe65af320e3d29b626541b7d1392f7fca9ac1b71535a465",
+        "output.log": "7c3d6d01252e38da9ffcda2c1a63d410b8fe68c7e0aae59cf61e4256e027c8ad",
+        "result.json": "998aab3f3eeccbf2cc6d712e3e1b5dc592deff5a99eb9fa28cb8d1d230916751",
+        "tests.json": "ef8bf7d8c7823001c71d2595a6e94f9d5bcc9bd0af908b7296d295a477979d5d"
+      }
+    },
+    {
+      "id": "case-026",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage audited Codex auth evidence auth-network preserves auth evidence through the executable boundary",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:48.585581+00:00",
+      "finishedUtc": "2026-12-05T21:53:51.229297+00:00",
+      "originals": {
+        "command.json": "5750fb11a09e913b41c66e5ead9f20f552f07e286a003e776f7cf687b0b09361",
+        "output.log": "475cc6a29e19ae467ee936a6f8dd44e37a8aec8622a055e43db6891a6b9b7b71",
+        "result.json": "bb47bcb921430d574dbf50c390f629017b7894a2733e61edcfa8f60a6d1a6b12",
+        "tests.json": "2254ae746a6391d4133a9f0d7b3c710906b132a8a399519a26c4801e1f264322"
+      }
+    },
+    {
+      "id": "case-027",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage audited Codex auth evidence quota-network preserves quota evidence through the executable boundary",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:51.240297+00:00",
+      "finishedUtc": "2026-12-05T21:53:53.899865+00:00",
+      "originals": {
+        "command.json": "b1ea631faaa91a8ac4b4550bb81a9a811fcb9ec508f389c6c7d45779210f6bcb",
+        "output.log": "c04288ea2415a61f923c50201a4c0d1ee9e1f01258d95344f0aac7dd98cec71d",
+        "result.json": "77a1010e9c96b4a2c52a5bfd1994ae8f48d4071d2188cfcb06585ecfb80982bd",
+        "tests.json": "3687512be0a4c4bf2c3b993e6b7bd4f47deb550b2e115fcac24dd903857439b3"
+      }
+    },
+    {
+      "id": "case-028",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage audited Codex auth evidence stdout-quota-warning preserves quota evidence through the executable boundary",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:53.910635+00:00",
+      "finishedUtc": "2026-12-05T21:53:56.545841+00:00",
+      "originals": {
+        "command.json": "2bd02001e94f9285fc3e4024d83743a03fb2b03588249fb37bfe20e7b7250f89",
+        "output.log": "22070089d6fc7c9fbc0b0e1b152d60dc62b6aace2a34b05e0d80b1c23706de67",
+        "result.json": "c3b49d0ed582579d10621833684e04fcf61c6ce6f9ebd7f50850377d2034bf29",
+        "tests.json": "ca95682f756c530cabb68da702eb99a0920179f15799e57597ac40c7e844f1e6"
+      }
+    },
+    {
+      "id": "case-029",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage audited Codex auth evidence auth-empty preserves unknown evidence through the executable boundary",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:56.556842+00:00",
+      "finishedUtc": "2026-12-05T21:53:59.209932+00:00",
+      "originals": {
+        "command.json": "ae6888d3274d695a2882cc8ca465dcf67da25fdeb70a0e5469cfad3c07b944f4",
+        "output.log": "f8e0bc7e89f58df492e243f1ef47e63775b2b7ae5e9adb13faab0d4a62afffeb",
+        "result.json": "c6666e2d9ec32401ff8f43dfb9e06389cebfed56c2babb93b83b2f36f288c90c",
+        "tests.json": "6be19c02f03c73a41475e0b189642c892c47e68b833c12692e3f39d1e261a9c3"
+      }
+    },
+    {
+      "id": "case-030",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage audited Codex auth evidence auth-unrecognised preserves unknown evidence through the executable boundary",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:53:59.221934+00:00",
+      "finishedUtc": "2026-12-05T21:54:01.852562+00:00",
+      "originals": {
+        "command.json": "b9a7c9bd5a5a3aced2c4f812d19a70e5f87fb021c786b1d43092807791b8a84c",
+        "output.log": "f05c22d6f1cb56ae41e3ff9bef5e21754c629a5597cceb6694d63ff42ace43e7",
+        "result.json": "44979b57826b6babae6dc1f8a8ab0dbe00abbc7e2676f0ab2d32eaf7cbe77c49",
+        "tests.json": "dc5e92c45100bc88ef2be015c92a6d37aaa8014935dd96fee8e6ad9a8fb9e61e"
+      }
+    },
+    {
+      "id": "case-031",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage keeps a timed-out lookup unknown even when partial output mentions quota",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:01.862563+00:00",
+      "finishedUtc": "2026-12-05T21:54:04.218220+00:00",
+      "originals": {
+        "command.json": "327c80767f5049916559b5c65f93cf0f961c36d66698ee9a1dde34e1134c8f01",
+        "output.log": "31f09d4143a342c8c68abf3e35a738cf3312b4fdbd39e0b8fc6a021bbe2a1cf7",
+        "result.json": "1802ed953964ab15ce75239c3238ffc2af7b4dca50d06714c51ab7e4c3e96473",
+        "tests.json": "cad8b5a335eb8a11bc3da2e8d3689eab6e57af6f7d73eb6a80c2206c4b3e68f9"
+      }
+    },
+    {
+      "id": "case-032",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage leaves login unknown if a pre-login command reports an auth diagnostic",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:04.231219+00:00",
+      "finishedUtc": "2026-12-05T21:54:06.587355+00:00",
+      "originals": {
+        "command.json": "6a2271d2f7eac69c8884e3df4ad4475fed94b17135f1626143f715c68cf136be",
+        "output.log": "f7920b7b8564b9e956bd5e33e3fc568f5b94b5c1d3f8e5ab2054ffdecbc7da6b",
+        "result.json": "05969de2083f587f205fa49d68e597aab6572e69dc8dabfce8d0bcd6fbca4baf",
+        "tests.json": "955c413f077c5aa25bbfcbcdd706b2dfc436cb6de8c0290801444f15d38342eb"
+      }
+    },
+    {
+      "id": "case-033",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage names the version probe when version syntax cannot be established: {\"code\":1,\"output\":\"unknown option --version\",\"stdout\":\"\"}",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:06.598360+00:00",
+      "finishedUtc": "2026-12-05T21:54:08.961317+00:00",
+      "originals": {
+        "command.json": "93c7f200d6d3e94c43b5178e91943e08236c3b65ff0b3a28210a240d32b159e3",
+        "output.log": "88d2859a9a9d36cbe99fd1ff60ce59143f2746f923b2228cd313e658941cf558",
+        "result.json": "0b73513b1fdf3d036fa71bb222e701f1fb8cf901ac20a087938db3b46c49ea26",
+        "tests.json": "55fe40790e957fa1485a53e54013a8f571cedd657ffc0ab15c8c549cf813bbb2"
+      }
+    },
+    {
+      "id": "case-034",
+      "file": "packages/adapter-codex/src/cli.test.ts",
+      "name": "readiness calls in disposable temporary storage names the version probe when version syntax cannot be established: {\"code\":0,\"output\":\"unparseable version\",\"stdout\":\"unparseable version\"}",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:08.972675+00:00",
+      "finishedUtc": "2026-12-05T21:54:11.350343+00:00",
+      "originals": {
+        "command.json": "2c5f48cc230fd6ce8f439a9fc3e9b4f041ed42828e9b64a38665949e7706f4d0",
+        "output.log": "2fae60851f166daea922eb451bf0b0719015879e156134b91821cb366004f92a",
+        "result.json": "fbba798b7ed7d9b7eea806e23c013508cd8a3e48b17fd5e76a612e48d2663b0c",
+        "tests.json": "b981b20f9976a0645f3c98672df4727324a40a9a4074f99d45d5ca210166fc5a"
+      }
+    },
+    {
+      "id": "case-035",
+      "file": "packages/adapter-codex/src/harness.test.ts",
+      "name": "preflight reports version and login for a healthy install",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:11.361000+00:00",
+      "finishedUtc": "2026-12-05T21:54:14.472090+00:00",
+      "originals": {
+        "command.json": "f498562a211c1e1fe60021394e96f643acf881b5246bc3352abb92d51ad9c69f",
+        "output.log": "11266234739b3663ac01e6fef079f08093b2b645b5f7ce6e3bfe52ef42c2bd37",
+        "result.json": "d87ba178bd14a8049d53147a6fef3c955f352e44509e99811e4021b68b20870f",
+        "tests.json": "a9ff288f4c50c9d72c8d89b5a84ece0b506c1a3593b87b4b883a0aa42635828a"
+      }
+    },
+    {
+      "id": "case-036",
+      "file": "packages/adapter-codex/src/harness.test.ts",
+      "name": "preflight reports a logged-out CLI as a problem",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:14.483809+00:00",
+      "finishedUtc": "2026-12-05T21:54:17.580617+00:00",
+      "originals": {
+        "command.json": "ed3afd232a743998a16deb6aff8b3337ac2f4d64bd4904d240e978b2ea300dcd",
+        "output.log": "528480cf75c97aceedbc1faa26e9852dfe4f877d2432c667b6067957cbfff06f",
+        "result.json": "3a44cd62948193de7adbe63315e9521f25823ffd7f2827a42dd407d5643124fd",
+        "tests.json": "7b661bc4067161bca2184662a6897a1dc62f8a5869ae36480960dbaedd1745f6"
+      }
+    },
+    {
+      "id": "case-037",
+      "file": "packages/adapter-codex/src/harness.test.ts",
+      "name": "preflight reports a login status call that could not run",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:17.592615+00:00",
+      "finishedUtc": "2026-12-05T21:54:20.652640+00:00",
+      "originals": {
+        "command.json": "aaf2fd238b5e3f45269a7ed974fa1665361565f455f082368e0f9c0af0fb944d",
+        "output.log": "851d3fed9fc1458f59e60dba56b56920612e2ec8c9c3c92e582513e2aa62799b",
+        "result.json": "2105cfd80c9f970b5a752611d1625899c18f4eaa49c09318a7e8b7f35c5cbab5",
+        "tests.json": "bcfded0e3c17098f0e4c1b901d7ae6d569dce197bc2879237599d2019c0df189"
+      }
+    },
+    {
+      "id": "case-038",
+      "file": "packages/adapter-codex/src/harness.test.ts",
+      "name": "preflight reports a missing binary without throwing",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:20.664735+00:00",
+      "finishedUtc": "2026-12-05T21:54:23.777501+00:00",
+      "originals": {
+        "command.json": "2fda752cc2bd1fd644cafc3b0279f74ec11c5ea3608ff82e49fd6d707791b0dc",
+        "output.log": "2e524e15811954d4a91c600e743b60bc3029e4e4dee73a4aa132c60da88b095f",
+        "result.json": "0f49847890f195e55ef5feb481cffbbe05bc8f43f2d9fb29b65af7f708cbe376",
+        "tests.json": "63f7229d72d77265bd802eb411bb7d045ded035c9baee0fa1a3f3a12d08cf19b"
+      }
+    },
+    {
+      "id": "case-039",
+      "file": "packages/adapter-codex/src/harness.test.ts",
+      "name": "preflight turns an unexpected runner failure into a problem",
+      "group": "caller-isolation",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:23.788631+00:00",
+      "finishedUtc": "2026-12-05T21:54:26.845630+00:00",
+      "originals": {
+        "command.json": "2d35572af459a5b698ddf772199772d01bc5fb13b859fe9bbdcc2fcd991e5b47",
+        "output.log": "61f4aa6d39da6689aa5cea82ef6cdc4b8e62633ad2f5a3748981030a57017de3",
+        "result.json": "e31348b33da5896691a3ee61381eb4521d007f0fddc146afe87a4fe22d17a566",
+        "tests.json": "d5a33c946c8beca5aab6816ebf61e8282902024b6fd073afea8963fc3090c665"
+      }
+    },
+    {
+      "id": "case-040",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers removes a proven pre-creation failure without an unstopped-CLI claim or opaque fallback",
+      "group": "public-modeled",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:26.857632+00:00",
+      "finishedUtc": "2026-12-05T21:54:29.973238+00:00",
+      "originals": {
+        "command.json": "0814af0b023ad1acf916d53f299dc3969dc8d30c8630f0b057de7c8c910303db",
+        "output.log": "b25bb4c65e1021f6007defc11825cf8fc5c5f90ce8ccddf7c1bcd200adfbce0e",
+        "result.json": "df39d6b636e1d66fae46af81140d1ddd00bd9d2642b038de9d5ac5af970bcdae",
+        "tests.json": "5bb4887602203ae011ef60cd01f0b1612fcda98b70465f5746b13088bb2e2d44"
+      }
+    },
+    {
+      "id": "case-041",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves an ambiguous post-start failure and its original failure instead of claiming release",
+      "group": "public-modeled",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:29.983709+00:00",
+      "finishedUtc": "2026-12-05T21:54:33.142482+00:00",
+      "originals": {
+        "command.json": "fe3afc262c782676e12384f6b4df1f8462e6ffe3fd9ea24f49a2a8e5539d40ca",
+        "output.log": "8e88afb700aeffcf56891daf48a7769aee40491a0441c35fd29b93d1cf11feb0",
+        "result.json": "3d16012126bc8fd05387de3383c6c8d8f4beaf1e81d52b6366e3c7756ebeda5c",
+        "tests.json": "93a4540ce59714c856c83e89718c312abeef8b45645b2c124e361016642a4927"
+      }
+    },
+    {
+      "id": "case-042",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers keeps opaque results even if they claim ordinary completion",
+      "group": "public-modeled",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:33.156482+00:00",
+      "finishedUtc": "2026-12-05T21:54:36.526566+00:00",
+      "originals": {
+        "command.json": "1da21791da610b32eb2a34f644de003ce6dd0846807bf88ebbdb3fc748be2be1",
+        "output.log": "e89724e97a89c2957c39f566d3b22efe351b14d437a58fb57155ffedcad7e1e5",
+        "result.json": "e46e9b7cfd8824d75c761cecfbea71852948b1569ee118a688e5b362e29eae62",
+        "tests.json": "313263bbcac90a0fc75b867bc5c5d6ca79e0106fead9d4560882c01291ea70a9"
+      }
+    },
+    {
+      "id": "case-043",
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers retains an unmarked configured executable without treating its path as lifetime proof",
+      "group": "public-modeled",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:36.538567+00:00",
+      "finishedUtc": "2026-12-05T21:54:40.041953+00:00",
+      "originals": {
+        "command.json": "b0e306ee0b3778416728663f616ddceebfdb85a83de412fd9c126a4778f955c4",
+        "output.log": "39eade49534a616b23f1cce52528b69888c9414462a4ec9152222888b574187a",
+        "result.json": "15e75f1237c47023e2f10f7685691924eb782bc227fcd3fa9584864861bb3952",
+        "tests.json": "90f1679a04dd3482b5f917ba12f0daa7f42d7d900f10985dd85a17377ebcb915"
+      }
+    },
+    {
+      "id": "case-044",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "keeps a valid result and native release separate from helper close",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:40.052935+00:00",
+      "finishedUtc": "2026-12-05T21:54:40.996231+00:00",
+      "originals": {
+        "command.json": "a657bfb77dae01b75e96b586c598ac8230c4432841dd0216eabf2c4453a86780",
+        "output.log": "07dfbdd3488294056d4f14e5293e8aeb05263433a4df22674ae9a688a86c03cc",
+        "result.json": "0e3135f65c08e8f0144ae91a19be53ce5a2caf63bfd2b137ea4dd83e13afbe22",
+        "tests.json": "04b4a089197da2e34138df31d998119a67863809d870eb5ea713906505e08f95"
+      }
+    },
+    {
+      "id": "case-045",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "publishes a late Job release without rewriting the original unconfirmed timeout",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:41.007585+00:00",
+      "finishedUtc": "2026-12-05T21:54:41.953584+00:00",
+      "originals": {
+        "command.json": "50b52aa17e6b05cca29f1617004dc336e4829bcbddc27b90109600fb93491020",
+        "output.log": "2d12a7679a79cb58d721e9e293cefd7e1907748f34f07de4dd1ad4f9ffdf14e9",
+        "result.json": "b8606498efcc50c4b7acd04eeba2686f92a11bd68dd2bdd5cd93fb6b20314a35",
+        "tests.json": "3218f1eaf98d80e856b501b2e69b110241d82b391850514395d740bfd99d2562"
+      }
+    },
+    {
+      "id": "case-046",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: not JSON PRIVATE_PAYLOAD",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:41.965537+00:00",
+      "finishedUtc": "2026-12-05T21:54:42.916008+00:00",
+      "originals": {
+        "command.json": "97813568ac0df34932b772b2402527ecc932075065b034bd00a82c3c8c9f3d5e",
+        "output.log": "646ae85e949280c4cbf73c4ba6d33500418a3e00d88d81dea6a926f1aaae2b8f",
+        "result.json": "11d0f94dd178d91587214f0c62ba4def515466b4c4a057d0d884442c7d480914",
+        "tests.json": "1840a7cb4db89bb620ad42882d17eb1096a6d033fc11346da319466e34bd2df7"
+      }
+    },
+    {
+      "id": "case-047",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: null",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:42.927011+00:00",
+      "finishedUtc": "2026-12-05T21:54:43.876525+00:00",
+      "originals": {
+        "command.json": "f824c4c09c5214db8acb228c910a56b89f3f37ff4cb042d516a55c0a0144758d",
+        "output.log": "dddc160c50eb833469c45ef443c09abba53c36bee43fae5c98563950295708fb",
+        "result.json": "e4f85a2dd7bbe51094ddc242d69fa2d9a2dc3f23936e0abd1892932abe915ae7",
+        "tests.json": "f0e1eea9b79a1a9b2975a250229ac696a3c9c4afb202d4c4168e47c84ecc5e3d"
+      }
+    },
+    {
+      "id": "case-048",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: []",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:43.887526+00:00",
+      "finishedUtc": "2026-12-05T21:54:44.828865+00:00",
+      "originals": {
+        "command.json": "a646a7a5452252a100233725ce41e2e5acc07b490252c0dd3f5afaaa29eceb8f",
+        "output.log": "999b6d47e3d8be2f556d144c7584ffbb2a973b98f58bffdc4756ff847e05b3ff",
+        "result.json": "138cff3003500681a14402336ceaa4717bee7a1f794e492a088d8f7a6d17e7fd",
+        "tests.json": "ee800105d223331bb721c2e6e6b5c8ed810dcea3400e01fd414c8cb80901f943"
+      }
+    },
+    {
+      "id": "case-049",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"released\"}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:44.840868+00:00",
+      "finishedUtc": "2026-12-05T21:54:45.788397+00:00",
+      "originals": {
+        "command.json": "c3f7189afd3e3ca1004089079a469381f913cd82959de8a3f9f4c7f0d238eb46",
+        "output.log": "dee4489cf8d62d8f0cf3615dc9d92c04239608584fcb0e974ec8a5eb44a6ed42",
+        "result.json": "e5bf0f8fb980686f171b838ce8f4a5b1a15445b702cae48d463aa573d8963eac",
+        "tests.json": "5f754e42a0c3fe96ef5cd38fd5e88c6c5c379acf22ad4f832553519c02dbd1c9"
+      }
+    },
+    {
+      "id": "case-050",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"other\"}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:45.801396+00:00",
+      "finishedUtc": "2026-12-05T21:54:46.768923+00:00",
+      "originals": {
+        "command.json": "e0d3b649cb7fbb2b6da1311235cb14e8b7cd917fe6e67fa1ee67dad850d348ca",
+        "output.log": "11156429fc71c6bc1ff2a444dea12ad0cbae8a416030041a9e57724929171ecc",
+        "result.json": "13e18987b707bcb43c24d8659d3f92a77d422a1699e65aa99f3d7cb0ed5fea95",
+        "tests.json": "4fd566af363e9133e4e57f7be094a5f84221f5ad30abcd6f9b15377ecaba77de"
+      }
+    },
+    {
+      "id": "case-051",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:46.779927+00:00",
+      "finishedUtc": "2026-12-05T21:54:47.745450+00:00",
+      "originals": {
+        "command.json": "359c53cef10bc27c7a6c0fdc6790fa206b578ef3f70dbf0b80291186d9cd20ae",
+        "output.log": "8ad5222082fdb88ac13a9e5640c5cba52b1f17008f0c3cf18f29718b67359556",
+        "result.json": "86c6eb2d976d63998623843f8cb80c6d0d4689b0a15a9c167b77d9db8bda2419",
+        "tests.json": "698f29ba5a63c8adb290b98de8112814b83220dc9d19894128a2a90b29a18196"
+      }
+    },
+    {
+      "id": "case-052",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":false,\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:47.755675+00:00",
+      "finishedUtc": "2026-12-05T21:54:48.708199+00:00",
+      "originals": {
+        "command.json": "92751c640ff179e7bde1b78a11bcf62b18bfd8f216cf24273696ce9aa4f0edb9",
+        "output.log": "fc8e4b5c2b818934d22904a0c59328ade7d876997cff983f0a60992c0bb786da",
+        "result.json": "5bbe3f23791fec7bd231d5eea6029d73df2231de25242af345891f97b752af07",
+        "tests.json": "b124a3810dd850c3b40be6ebcec9b2f08996ebbc6f530fc7322ebda2325402f8"
+      }
+    },
+    {
+      "id": "case-053",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":false,\"code\":null,\"output\":\"PRIVATE\",\"stdout\":\"\",\"released\":true,\"spawnError\":\"probe containment unavailable\"}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:48.721199+00:00",
+      "finishedUtc": "2026-12-05T21:54:49.671050+00:00",
+      "originals": {
+        "command.json": "8067655fb1a35377836236eb3d02b28cb668c1795f87d8510d8121d72306c602",
+        "output.log": "5fd46f2f94685c5638ac6603ab893c7b99d20ecc50179701fee4e270bc827ffb",
+        "result.json": "cd4e61baf0536f4696f47f1625704ad4fda6b04abb20c0050c676d1d1ce9681a",
+        "tests.json": "07ed0e611177f7e64e7f6ef80a63b4f5ba9ed50e6d40a7511ade7ad7f4b63ade"
+      }
+    },
+    {
+      "id": "case-054",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":false,\"code\":null,\"output\":\"\",\"stdout\":\"\",\"released\":false,\"spawnError\":\"probe containment unavailable\"}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:49.682546+00:00",
+      "finishedUtc": "2026-12-05T21:54:50.623057+00:00",
+      "originals": {
+        "command.json": "5598269701497f7871fb3c5800d9858cfb62d0b849a246b312f4306ab33078ce",
+        "output.log": "985282cafecbb48d5dee45d2c006a44da586d557d45a20294d51c0813c795e72",
+        "result.json": "ffae6e87d2f0794357a8d7151ce8df1f5af037c80956c940e731a155cc1ca143",
+        "tests.json": "41cc315c145a9fb7fc4543b4d1c20c066933e8d04272a5d23061e5488f1de9a8"
+      }
+    },
+    {
+      "id": "case-055",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":\"0\",\"output\":\"\",\"stdout\":\"\",\"released\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:50.634060+00:00",
+      "finishedUtc": "2026-12-05T21:54:51.586581+00:00",
+      "originals": {
+        "command.json": "51ea7c0519b7e01d4205e744b1b023a0a19b9c7f065811f50e8d3e13735c7c2b",
+        "output.log": "cc011f61acb987428253c1993d98350de359b93ec03cf315b2306100cf4cc8d3",
+        "result.json": "724caf7ed39003570075a0064abbba83ca373c8a02b9b1931a454bde8f2b6cc7",
+        "tests.json": "5baea0d8c1adf72537c25cf0ad594bcf789f4a65f431c326ff677f90c3268066"
+      }
+    },
+    {
+      "id": "case-056",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":[],\"stdout\":\"\",\"released\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:51.598586+00:00",
+      "finishedUtc": "2026-12-05T21:54:52.565103+00:00",
+      "originals": {
+        "command.json": "cf49c46c090bb98c632257dc05749e3415bac5f7e79bff569f7f9a5ea91fe474",
+        "output.log": "fd83007d4f35a88347f135fc77111050978173a0ab4b671f0d49050130cad294",
+        "result.json": "05f94589162196bfd6c8ad1a7eac5416247cb5fcec4a9685a1f2f87f80d142de",
+        "tests.json": "9d46f86e4fb9d279b3304d0554a7f2f74825289abee7e3fdb96769f564a854bf"
+      }
+    },
+    {
+      "id": "case-057",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":\"\",\"stdout\":[],\"released\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:52.576773+00:00",
+      "finishedUtc": "2026-12-05T21:54:53.522843+00:00",
+      "originals": {
+        "command.json": "3308fe8eeaa1ff1cac1745aa16a24b19dbc11f25108c396196079f20218ad50c",
+        "output.log": "1bc004955654834e81735e54b14f23b70d6833ea30f56a9ec1bd39d7d4a8ccab",
+        "result.json": "73716a3f6e9e776029a2eff5aed5d25cce3af360bf9feb958422942b03da220f",
+        "tests.json": "7ba9c8490ec1e0e0bdf118461a2358196503e4cc342a2825dff9479f889efb59"
+      }
+    },
+    {
+      "id": "case-058",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":\"true\"}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:53.535839+00:00",
+      "finishedUtc": "2026-12-05T21:54:54.479448+00:00",
+      "originals": {
+        "command.json": "404238453d5fa91eeb89184be09db0b1ef32d22662eaa2cb38e79ad128f580cf",
+        "output.log": "99427f2399f4a23ff53a1b0627202bb9d42770d20bb87e5344e1ce50a132f540",
+        "result.json": "c0eae4982a26d8b66ac96cf1e49960c3eb776bf44e0e241fde7c093904fa930a",
+        "tests.json": "1958c02491f3f9da2f147432e84d40d4206cacbb20b3527bb407ce0f680d6d46"
+      }
+    },
+    {
+      "id": "case-059",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true,\"spawnError\":42}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:54.490561+00:00",
+      "finishedUtc": "2026-12-05T21:54:55.447041+00:00",
+      "originals": {
+        "command.json": "6a00f53de47cf3e75cde63c0de8a62993b0f1a614a2362ef1c95a9533b163851",
+        "output.log": "9c7ed70dfa3103374457a52281b2334a86f14eef163986fb4a71d6d4e50d5805",
+        "result.json": "21af50e2614810b61a5034ee4d599a3bbbafebdcac976b534edb8a8fa61d363f",
+        "tests.json": "1a9271b828bb8ee37208974798364d7c982b5b8df4039fd2616ebba846b9f518"
+      }
+    },
+    {
+      "id": "case-060",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":false}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:55.457594+00:00",
+      "finishedUtc": "2026-12-05T21:54:56.396128+00:00",
+      "originals": {
+        "command.json": "54a0653118c3118d477e8570502d8f1aeea224db2ea62399a883904254a5a9be",
+        "output.log": "260c28f1853a56435c40fb8a67a688205323f03b8cbfe603de40af2edebe1855",
+        "result.json": "b987bba7e2b19314d37b736795196cade90422493da9be3a300f29646661b5dd",
+        "tests.json": "bc2cf3af0bc7a31ea398122b4e2e039da12f2c629b6f4c1ceefae933446046d4"
+      }
+    },
+    {
+      "id": "case-061",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":null,\"output\":\"\",\"stdout\":\"\",\"released\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:56.408166+00:00",
+      "finishedUtc": "2026-12-05T21:54:57.352684+00:00",
+      "originals": {
+        "command.json": "20e41fc6df21befa5dd0e9c5db3c8389b529b8de6f7a6f6f4eed19e9a91d0d43",
+        "output.log": "0bf320e000003892c56d693de20478d6a1d3fd48f7ca4a5f73040e151d64f44f",
+        "result.json": "01a4d44d6d63441b520783b04be76d39859509aabc4f7982ccd03d675b805cb1",
+        "tests.json": "675a6171417251e4b618faf84194e44b7d6b40c91173c55ace47cb8663460a44"
+      }
+    },
+    {
+      "id": "case-062",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true,\"terminationUnconfirmed\":true}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:57.364198+00:00",
+      "finishedUtc": "2026-12-05T21:54:58.313720+00:00",
+      "originals": {
+        "command.json": "df06e29fe7d8fbc039260ee4d008c8e11ed36cd63171a6e24dba61300d156e6a",
+        "output.log": "93fc1e98e5b6a4327daa7e36732fecb977d425dd12ae6a815cffae9a42c935d4",
+        "result.json": "89daa831badfe144679c8211a1db1d446a21c1d4db3bb2ff727ebade17edd4ed",
+        "tests.json": "ba61532e6faf758e4bf4985f84655598a086a9271c6228ed8d093b510938894b"
+      }
+    },
+    {
+      "id": "case-063",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"started\":true,\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true,\"extra\":\"PRIVATE\"}",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:58.324321+00:00",
+      "finishedUtc": "2026-12-05T21:54:59.281928+00:00",
+      "originals": {
+        "command.json": "f9e9ab2bedfdad63d09f1984cf279356a6575cb4698b4aa415a4d0b3822c0eb6",
+        "output.log": "2031eb828c20a8349ef39d0f128ff2cfff18d4e14f31c0ca7b85dda60cdc6401",
+        "result.json": "c07bcca429b0bc765c3b75e9e64fd2f4993dc31a6aa6f018f35681f380d27035",
+        "tests.json": "0cdf7876682588d37851f1836169bf590cc4b8a410370e7b4f3080644241fc40"
+      }
+    },
+    {
+      "id": "case-064",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "reports a helper that could not spawn as proven no-start without inventing an unstopped CLI",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:54:59.293187+00:00",
+      "finishedUtc": "2026-12-05T21:55:00.245797+00:00",
+      "originals": {
+        "command.json": "4ee2b9f6e70aa13b287927d33c5598a9bed6bcfe3fdd30324c41d57d133a29a4",
+        "output.log": "945a487040a31eaff27a400a51f695a94593be0170378cf508456c94bdc5a2a1",
+        "result.json": "fe74740b45a0531704ad24ddfc9964abd7e9ff8285931cc41d78af9119d83b3c",
+        "tests.json": "efb459f8b62d92c2c76e0cd0588adfc476390ff22aec455925ebe2713c9bc27b"
+      }
+    },
+    {
+      "id": "case-065",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "treats synchronous helper spawn rejection as no-start and closes its lifecycle",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:00.256801+00:00",
+      "finishedUtc": "2026-12-05T21:55:01.200232+00:00",
+      "originals": {
+        "command.json": "7e9a84f536e47cb1c9d13bf4c488369e78f6ff5d7aff3cf77d6450414d9be046",
+        "output.log": "0f4b30f2e73f4a7bd86567f90a7f688c9b5b09ee95315d30eeaf28bde516332c",
+        "result.json": "35ee61747d8060f69ddf63d410cc0cb9baafcdcd88ee58327983602a375b994e",
+        "tests.json": "be94fb4436e727cf55899bc9072b0d8c82ec1be72399663b114cf9f6e9482a66"
+      }
+    },
+    {
+      "id": "case-066",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "accepts only explicit empty pre-creation failure as native no-start evidence",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:01.210819+00:00",
+      "finishedUtc": "2026-12-05T21:55:02.153338+00:00",
+      "originals": {
+        "command.json": "1c6a6a77175884705705b5af85bc7690523c9a0b2800f6f40848727423ac3f5f",
+        "output.log": "288d7b6122a5e0f5b9bcc07a536bc6e860e1b447b98140d7271bdf9ef715d26e",
+        "result.json": "04cc0793e03781eaad063bdda40dc8735198200ab7a18af44a1e2262d6ecc0d8",
+        "tests.json": "e4feaee549878e5c265308ace612d66aa7b9b3ddb1a8ff4e3149ee08ef46066f"
+      }
+    },
+    {
+      "id": "case-067",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "inherits the intended environment without placing harmless sentinel values in cmdlet input",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:02.164693+00:00",
+      "finishedUtc": "2026-12-05T21:55:03.111219+00:00",
+      "originals": {
+        "command.json": "739fa8db8a46e3159d4fdaaded62f9360e595e7947e0cabb5a60adfa7c34cb9e",
+        "output.log": "920e605ad99f357f4dd0946600f517ebe56288ebce30b26ebd9d2d9ca9b3268b",
+        "result.json": "9d8ad4291d9d7cb69abb52007f1a3d3b5c4c6b4f8568adfdde76e8a20c0a0caa",
+        "tests.json": "3ec8c04957f3ef6e4805c05298d00982e4b2c3d163f1316b7f328ebcdd3bfc1f"
+      }
+    },
+    {
+      "id": "case-068",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "does not mint a release receipt after corrupt late protocol",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:03.122406+00:00",
+      "finishedUtc": "2026-12-05T21:55:04.062025+00:00",
+      "originals": {
+        "command.json": "e1edaf4b78b4306439246d7fb24ca008c75de5622f1f79f49a1171f445dac424",
+        "output.log": "a614bb8742b86df93c0087d539445ca5755be3ed555caf2366910732a0f3bf97",
+        "result.json": "acd24859580c736df2139ed02ad687be5098a0a9c15740e020488ba46ee0460f",
+        "tests.json": "171c891281871ba9d883a37f1da42fbd71e06ed029e7c4d35aed78b2eb373066"
+      }
+    },
+    {
+      "id": "case-069",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "bounds helper lifetime and signals only the exact owned helper",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:04.072640+00:00",
+      "finishedUtc": "2026-12-05T21:55:05.017471+00:00",
+      "originals": {
+        "command.json": "25718ad143aaf2cd9906a0fbf9c53fcd633351885b56808d446f9fb8782ec5c0",
+        "output.log": "d209a8ac41d27fa6b536732a875050f1c82c858fa30ae945040f73366267b971",
+        "result.json": "0d45f418277d1f753f8b12ac8eb880ccaf2a726adae5d63b14e4534a307822ca",
+        "tests.json": "f3099ee938226c449c20b54a97f42f900733a2f12eb7f8c19b61a84a096db867"
+      }
+    },
+    {
+      "id": "case-070",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "bounds incomplete protocol retention",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:05.030473+00:00",
+      "finishedUtc": "2026-12-05T21:55:05.997236+00:00",
+      "originals": {
+        "command.json": "f472f8929a6d1df5ff3934ad180e8cb9c061b446e619558e53d999fa3f6d3d68",
+        "output.log": "af167e180ba0548edbc2097e881391316f4df357a78a0428758af7136dd73e05",
+        "result.json": "93f2f41a662858e7345d4667b2682de931d92d76a6b16b75b898c42eff6402e9",
+        "tests.json": "3aa321efdc23ac1035c8864df6dd4bf66223dab86c3fb625ba30feb42fe6c8a0"
+      }
+    },
+    {
+      "id": "case-071",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "keeps an unavailable error observation conservative",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:06.008237+00:00",
+      "finishedUtc": "2026-12-05T21:55:06.961237+00:00",
+      "originals": {
+        "command.json": "a34052c4ffb9ff19426ac9c7ef8aeffb8dec047bdedf080eb055d60a4a42fbe8",
+        "output.log": "2c9537f788462f04958bfb8972eef488a92af8cf1188d64820777ffa6c377ba0",
+        "result.json": "882cd440bd7e79b610f168d9969a08cab459f754a41f1842bba7176a07c45b2a",
+        "tests.json": "c048a877b87c08547776dca6882a7f6e92a5da05be141c5c1f8e6a0979e7886f"
+      }
+    },
+    {
+      "id": "case-072",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "keeps an unavailable stdin observation conservative",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:06.972122+00:00",
+      "finishedUtc": "2026-12-05T21:55:07.909463+00:00",
+      "originals": {
+        "command.json": "a966668565e0f97f48cef0136ea5d56b7f7dec0cba9fd3fe8e80535793348573",
+        "output.log": "d3948828001bc83c4aca7b4a0432b0b517b1b74ad1e87154f2d7174214772cf8",
+        "result.json": "014db6f04a7eb0006916934355409192c8548fd227e15bc8df92cf9d0d083ecf",
+        "tests.json": "e3b1e0a85b5639fd2e909ff781fc6fab23fbec0c495024e7a573a6265782d323"
+      }
+    },
+    {
+      "id": "case-073",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "keeps an unavailable close observation conservative",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:07.920614+00:00",
+      "finishedUtc": "2026-12-05T21:55:08.928141+00:00",
+      "originals": {
+        "command.json": "65c453be80f8e027837d9ef8ba1da49cf80cf31140628eeef626776ea87b79cf",
+        "output.log": "27b92e19a894b5e070b36d564c1a962844f45d612b7d83df6db468d93dbe3e48",
+        "result.json": "a5e38873d1d16aa0120341f7810d893739500c8f020e4229224670ecf2af7382",
+        "tests.json": "8d7477f6f495f9455acc46697d1d9795f8bdc7a5a0dab9b9435386b6dfe7d17f"
+      }
+    },
+    {
+      "id": "case-074",
+      "file": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "name": "decodes a UTF-8 character split across protocol chunks",
+      "group": "runner-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:08.943141+00:00",
+      "finishedUtc": "2026-12-05T21:55:09.946178+00:00",
+      "originals": {
+        "command.json": "6d75d139096a5d2b974969fc439f668b102a762d6d6067c4d1a0a8c38c97fb5c",
+        "output.log": "6f390b53623869df00755c65f25bca3b7906a6d24dde0957463a68a82ce1778c",
+        "result.json": "2220826cf60724d363c370eb32570f63b7cdb69f306b4dfbe03a40fc83f34841",
+        "tests.json": "3680fcb12aa29c82f109930bf1de3c651e82050963b7a9c15c5ce55751fd6f1c"
+      }
+    },
+    {
+      "id": "case-075",
+      "file": "packages/adapter-codex/src/windows-probe-cleanup.test.ts",
+      "name": "preserves the ordered native outcomes and passes the exact bound requests once",
+      "group": "cleanup-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:09.959179+00:00",
+      "finishedUtc": "2026-12-05T21:55:10.929335+00:00",
+      "originals": {
+        "command.json": "43cf5baa03c7b9389858ab13a39b6885a8215cfcc243a2fb0531adb12c4e697a",
+        "output.log": "36d646eb54bdd01d64ae4928db8873acc99b266aac9a17c3a793008d13c5a867",
+        "result.json": "0c5884a748a523603a2647040c8140281ad100710a63033c77224dd098661e27",
+        "tests.json": "ffedac5218629329fa9bb5dd03b85733bc1ca51beba224e37648c2e880d0c527"
+      }
+    },
+    {
+      "id": "case-076",
+      "file": "packages/adapter-codex/src/windows-probe-cleanup.test.ts",
+      "name": "does not manufacture removal proof when helper launch throws",
+      "group": "cleanup-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:10.943344+00:00",
+      "finishedUtc": "2026-12-05T21:55:11.902510+00:00",
+      "originals": {
+        "command.json": "be24bf0e16af0e3b96fc82f6ae4d64cffef4af86546f47c5faccb83d8bac404b",
+        "output.log": "f052a6959391a41e05400b1bc37defb96d323af10f8a954b84f4ac90e2fd8474",
+        "result.json": "923467bf073e1200a1a59f1a82a234860e117e36fe4d9456f500816825e1f9bb",
+        "tests.json": "8968af7a455569c5ca73903b2d455fe551b445cfa19389c3c3e5a805b7ced6dd"
+      }
+    },
+    {
+      "id": "case-077",
+      "file": "packages/adapter-codex/src/windows-probe-cleanup.test.ts",
+      "name": "keeps a rejected or timed-out helper unavailable without a second attempt",
+      "group": "cleanup-protocol",
+      "status": "passed",
+      "retries": 0,
+      "startedUtc": "2026-12-05T21:55:11.914509+00:00",
+      "finishedUtc": "2026-12-05T21:55:12.839912+00:00",
+      "originals": {
+        "command.json": "88da687ebe8797fd1146b9792103ec4a670b96721e56973070c7e8f1aef17377",
+        "output.log": "e5bb9355a0761290108a1329b4eaf531f875adafa78a86ab9f0d0fb85ebeb4ad",
+        "result.json": "5b28a4444d966d65e7bb209794fac694e8ae3cd2435d4d0577d77ce47982f5f2",
+        "tests.json": "37ab8d98831cc349408143508dc1e49be5128958b6637a0bddeda2b7200b47ae"
+      }
+    }
+  ]
+}
