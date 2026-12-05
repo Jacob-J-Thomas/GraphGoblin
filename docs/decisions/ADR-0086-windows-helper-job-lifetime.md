@@ -121,3 +121,51 @@ Microsoft references: [process attributes](https://learn.microsoft.com/en-us/win
 [nested jobs](https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs),
 [overlapped completion](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult),
 and [cancellation](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex).
+
+## 2026-12-05 amendment: Codex readiness probes (#614)
+
+Date: 2026-12-05. **Status: accepted engineering strategy under the owner's delegated #614 decision; implementation, independent QA, review and merge are separate.** The December 4 [issue decision](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/614) leaves strategy to engineering, requires uncertain cases retained and keeps material gaps open. No new runtime or global installation is selected.
+
+### Context
+
+Codex readiness creates an empty temporary cwd for four no-turn commands. Earlier cleanup ran once after the direct child/output closed, or retained the cwd after unconfirmed termination. No later check returned to it. A persistent prefix, creator PID or late root close cannot prove that every relevant descendant released the directory. The owner requires automatic safe recovery rather than asking for manual cleanup.
+
+### Decision
+
+Keep the implementation inside `adapter-codex`. Before admission, exclusively publish a bounded sibling ownership record binding a random token and physical identities. Inspect at most 64 fixed journal slots; never enumerate TEMP. Use a sealed released receipt for one deletion attempt on a later readiness invocation, including after gateway restart. Retain unexpected, malformed, replaced, opaque and unproved entries. Archive unproved ownership evidence without deleting its folder; ESRCH for its creator can retire only its metadata slot. No recovery sends signals to a discovered PID.
+
+For Windows bundled no-turn readiness and internally qualified standard-tree fixtures, use the already-supported Windows PowerShell facility to invoke Win32 APIs. A configured binary's path/version or an injected runner does not implicitly establish that contract. Associate the actual CLI with a non-breakaway, kill-on-close Job as part of suspended process creation, before its first instruction. Observe Job accounting active count zero; root exit, EOF, termination requests and an exclusive directory handle alone are insufficient. Preserve the first deadline failure and the two-second cleanup allowance. A bounded additional five-second observer can publish a late release receipt without revising the result already returned. The outer watchdog is timeout plus eight seconds.
+
+After release, use exclusive native directory/record handles and retained physical ancestor handles, reject every reparse attribute and unexpected identity, and remove only the empty directory plus its exact marker. Native handle deletion narrows the final Windows replacement race. Portable no-start proof supports empty-directory retry. Existing non-Windows current-call cleanup is narrowed to identity-checked empty `rmdir`; it supplies no new descendant/restart claim. Opaque injected runners and unproved non-Windows lifetimes remain retained.
+
+No application package, shared engine port, new dependency, native installation, gateway runtime replacement or provider turn is added. The shared MCP/direct runner and its cancellation/refusal protocol remain separate. The readiness helper receives the actual command environment without clearing or reconstructing the parent process's environment.
+
+A stale eligible cleanup failure produces fixed deferred-cleanup logging, not a new provider-readiness failure. Current-check cleanup retains its existing failure precedence and wording. Ownership identities include the volume root as well as device/inode; Node-based publication and metadata retirement remain conservative non-atomic operations.
+
+### Supported proof and limits
+
+The package build copies a source-controlled, empty 32-byte Win32 resource beside the emitted
+helpers. PowerShell passes it read-only to the existing C# compiler with the documented
+[Win32Resource parameter](https://learn.microsoft.com/dotnet/api/System.CodeDom.Compiler.CompilerParameters.Win32Resource).
+Supplying a resource [avoids implicit resource generation](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs1567),
+which failed at the long-TEMP boundary. The configured TEMP and probe
+cwd are not shortened; no runtime resource scratch file, compiler or runtime is installed.
+Author qualification includes a 226-character TEMP and 250-character probe cwd through public
+readiness and native empty-directory removal. A missing packaged asset fails containment setup
+conservatively rather than starting an uncontained command.
+
+[Windows Job inheritance](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) covers ordinary CreateProcess descendants and nested Jobs when breakaway is disabled. External brokers such as Win32_Process.Create are outside that guarantee. This is a scoped process-family lifetime proof, not a security sandbox or universal arbitrary-executable guarantee. [Creation-time Job attributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) avoid an uncontained execution gap. [Active-process accounting](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_accounting_information) supplies the release observation. [Handle-based disposition](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle) removes the checked filesystem object.
+
+Loss of proof before publication, malformed or legacy unmarked entries, arbitrary broker-created users, and full POSIX descendant release remain uncovered. No root/PID-only inference fills these gaps, and the issue is not eligible for full closure on this candidate alone. Metadata authentication assumes a private filesystem and does not defeat a same-user actor able to forge the whole record and tree. Node publication and portable empty removal retain a non-atomic pathname race; controlled replacements are revalidated and preserved.
+
+### Alternatives and consequences
+
+- A module-only retry map loses evidence on restart. It is insufficient.
+- Prefix/age deletion, root PID death, pipe closure or a successful directory deletion do not establish the full supported lifetime contract.
+- A directory-use guard alone misses a still-live descendant temporarily using another cwd. Pair it with Job lifetime proof.
+- A general janitor, companion process manager, new runtime or privilege-changing containment would expand scope. None is selected.
+- Full POSIX containment requires separate supported evidence. Preserve its existing availability, bound current cleanup to an empty directory and keep the material lifetime gap open.
+
+### Verification
+
+Public-method tests bind ordinary readiness, durable retry, late receipt publication, opaque/foreign/malformed refusal, bounded slots, diagnostics and preserved historical results. Native disposable tests must separately establish Job membership/lifetime and actual filesystem sharing behavior; controlled callbacks alone cannot qualify an operating system. Independent QA, CI, opposite-family review and the batch's final audit remain required. Owner installation, acceptance and deployment are separate.

@@ -1,52 +1,43 @@
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { cliFailureState, readinessFailure, readinessMessage } from '@graphgoblin/domain';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { HarnessPreflight } from '@graphgoblin/engine';
+import type { CliCommand, CliResult, CliRunner } from './cli-types.js';
+import { createProbeDirectory, recoverProbeDirectories } from './probe-directory.js';
+import { runWindowsProbe } from './windows-probe-runner.js';
+
+export type { CliCommand, CliResult, CliRunner } from './cli-types.js';
 
 /**
  * Running the Codex CLI directly, for `preflight` and the MCP server listing before each turn
  * (isolation.ts). Sessions go through the SDK.
  */
 
-export interface CliCommand {
-  command: string;
-  /** Arguments placed before the subcommand, e.g. the launcher script when running through node. */
-  prefix: string[];
-  cwd?: string;
-  env?: NodeJS.ProcessEnv;
+// Internal composition contract, never derived from a user-supplied path/name/version. The
+// bundled no-turn entry and qualified disposable fixtures use ordinary Windows Job inheritance.
+const standardJobTrees = new WeakMap<CliCommand, { command: string; prefix: string[] }>();
+
+export function standardJobTreeCli(cli: CliCommand): CliCommand {
+  const result = { ...cli, prefix: [...cli.prefix] };
+  standardJobTrees.set(result, { command: result.command, prefix: [...result.prefix] });
+  return result;
 }
 
-export interface CliResult {
-  code: number | null;
-  /** stdout and stderr together, in arrival order: preflight reads diagnostics from either. */
-  output: string;
-  /** stdout alone, for machine-readable output (the MCP listing's JSON). */
-  stdout: string;
-  /**
-   * Set when the process could not be started at all (missing binary, permissions), and for the
-   * first failure of one that did start: its deadline or cancellation.
-   */
-  spawnError?: string;
-  /**
-   * After a deadline or cancellation, the child this call started did not close within
-   * `CLI_CLEANUP_ALLOWANCE_MS`: it, or a process holding its output, may still be running.
-   * `spawnError` keeps the first failure. A fact for callers, never text for a client.
-   */
-  terminationUnconfirmed?: true;
+function hasStandardJobTree(cli: CliCommand): boolean {
+  const proof = standardJobTrees.get(cli);
+  return (
+    !!proof &&
+    proof.command === cli.command &&
+    proof.prefix.length === cli.prefix.length &&
+    proof.prefix.every((value, index) => value === cli.prefix[index])
+  );
 }
 
-/** `signal` ends the call early (the per-turn MCP listing passes the turn's own signal). */
-export type CliRunner = (
-  cli: CliCommand,
-  args: string[],
-  timeoutMs: number,
-  signal?: AbortSignal,
-) => Promise<CliResult>;
+export function cliWithEnvironment(cli: CliCommand, env: NodeJS.ProcessEnv): CliCommand {
+  const result = { ...cli, env };
+  return hasStandardJobTree(cli) ? standardJobTreeCli(result) : result;
+}
 
 /**
  * The CLI the SDK runs when no `codexPathOverride` is given: the `@openai/codex` package the SDK
@@ -59,7 +50,7 @@ export function bundledCli(
   try {
     const sdk = fileURLToPath(resolveSdk());
     const launcher = createRequire(sdk).resolve('@openai/codex/bin/codex.js');
-    return { command: process.execPath, prefix: [launcher] };
+    return standardJobTreeCli({ command: process.execPath, prefix: [launcher] });
   } catch {
     return undefined;
   }
@@ -84,6 +75,10 @@ const STRONGER_REQUEST_MS = CLI_CLEANUP_ALLOWANCE_MS / 2;
 /** The first failure of a cancelled call, in the words Node uses for an aborted spawn. */
 const ABORTED = 'The operation was aborted';
 
+// Provenance belongs to the actual runner, not a forgeable property supplied by a custom runner.
+// False means no child was admitted; a started root alone is never durable release proof.
+const ownedResults = new WeakMap<CliResult, boolean>();
+
 /**
  * Runs one CLI command and settles the exact child it started (#506). Ordinary completion
  * resolves from the child's `close`. A deadline or cancellation is the call's first failure: it
@@ -101,7 +96,9 @@ export const runCli: CliRunner = (cli, args, timeoutMs, signal) =>
     let output = '';
     let stdout = '';
     if (signal?.aborted) {
-      resolve({ code: null, output, stdout, spawnError: ABORTED });
+      const result: CliResult = { code: null, output, stdout, spawnError: ABORTED };
+      ownedResults.set(result, false);
+      resolve(result);
       return;
     }
     // No timer or listener exists yet: a synchronous spawn failure rejects and leaves nothing.
@@ -120,6 +117,7 @@ export const runCli: CliRunner = (cli, args, timeoutMs, signal) =>
       settled = true;
       for (const timer of timers) clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
+      ownedResults.set(result, child.pid !== undefined);
       resolve(result);
     };
     // The first failure stays the result, whatever the child does afterwards.
@@ -183,31 +181,6 @@ export const runCli: CliRunner = (cli, args, timeoutMs, signal) =>
     });
   });
 
-/** Fresh names tried before collisions fail a no-turn check. */
-const PROBE_DIRECTORY_ATTEMPTS = 4;
-
-/**
- * Exclusively create an empty directory for the version/help/login checks. On Windows,
- * `fs.mkdtemp` fails from 248 characters although `mkdir` and CLI working directories still
- * work through 258 characters (docs/qa/2026-10-19-wp-f5-launch-diagnosis.md). An existing name
- * is never reused or removed; try up to four fresh names instead.
- */
-async function probeDirectory(): Promise<string> {
-  for (let attempt = 1; ; attempt += 1) {
-    const directory = join(tmpdir(), `gg-codex-probe-${randomBytes(4).toString('hex')}`);
-    try {
-      await mkdir(directory, { mode: 0o700 });
-      return directory;
-    } catch (error) {
-      if (
-        (error as NodeJS.ErrnoException).code !== 'EEXIST' ||
-        attempt === PROBE_DIRECTORY_ATTEMPTS
-      )
-        throw error;
-    }
-  }
-}
-
 /**
  * Fixed cleanup details (#506), each followed by the `unknown` action. They never carry CLI
  * output, a path or a raw error message.
@@ -217,22 +190,62 @@ const PROBE_LEFT = 'Codex readiness check could not remove its temporary folder.
 
 /**
  * Version/help/login only: no prompt, session, or provider model request. Each check has settled
- * before the next starts, so the probe directory's one removal follows the last check's close; it
- * is not retried. A check that did not confirm that it stopped may still be running with the probe
- * directory as its working directory, so the directory is left in place and no removal is
- * attempted. Either cleanup failure adds its own problem after the check's own, which keeps its
- * state; a check that passed becomes `unknown`.
+ * before the next starts. Prospective ownership is published before admission. A later readiness
+ * call retries sealed owned probes through a supported directory-use guard, including after a
+ * restart. Opaque runners and unproved platform lifetimes remain retained. Current unconfirmed
+ * termination attempts no removal. Cleanup failure follows the check's own problem and facts.
  */
 export async function preflightCli(
   cli: CliCommand | undefined,
   run: CliRunner,
   timeoutMs: number,
+  onDeferredCleanup?: () => void,
 ): Promise<HarnessPreflight> {
-  if (!cli) return readinessFailure('codex', 'cli-missing');
-  const cwd = await probeDirectory();
+  const deferred = (): void => {
+    try {
+      onDeferredCleanup?.();
+    } catch {
+      /* Diagnostics cannot change provider readiness. */
+    }
+  };
+  if (!cli) {
+    const result = readinessFailure('codex', 'cli-missing');
+    if (await recoverProbeDirectories()) deferred();
+    return result;
+  }
+  const probe = await createProbeDirectory();
+  if (probe.recoveryFailed) deferred();
+  const cwd = probe.cwd;
   let notStopped = false;
+  const standardTree = hasStandardJobTree(cli);
+  let opaque = run !== runCli || (process.platform === 'win32' && !standardTree);
+  let started = false;
+  let released = true;
+  const lateReleases: Promise<boolean>[] = [];
   const settled: CliRunner = async (...call) => {
-    const result = await run(...call);
+    let result: CliResult;
+    try {
+      const admissionRoute = await probe.admit();
+      if (run === runCli && process.platform === 'win32' && standardTree) {
+        const execution = await runWindowsProbe(call[0], call[1], call[2], admissionRoute);
+        if (execution.releaseConfirmed) await execution.closed;
+        result = execution.result;
+        released &&= execution.releaseConfirmed;
+        lateReleases.push(execution.released);
+        started = true;
+      } else {
+        result = await run(...call);
+        const admission = ownedResults.get(result);
+        if (admission === undefined) opaque = true;
+        else {
+          started ||= admission;
+          released &&= !admission;
+        }
+      }
+    } catch (error) {
+      opaque = true;
+      throw error;
+    }
     if (result.terminationUnconfirmed) notStopped = true;
     return result;
   };
@@ -242,22 +255,22 @@ export async function preflightCli(
   } catch {
     result = readinessFailure('codex', 'unknown');
   }
-  const cleanup = notStopped ? [CHECK_NOT_STOPPED] : await removeProbe(cwd);
+  const failed = await probe.finish(
+    opaque && (run !== runCli || started)
+      ? 'opaque'
+      : released || !started
+        ? 'released'
+        : 'managed',
+    notStopped,
+    lateReleases.length
+      ? Promise.all(lateReleases).then((values) => values.every(Boolean))
+      : undefined,
+  );
+  const cleanup = [...(notStopped ? [CHECK_NOT_STOPPED] : []), ...(failed ? [PROBE_LEFT] : [])];
   if (!cleanup.length) return result;
   const problems = cleanup.map((detail) => readinessMessage('codex', 'unknown', detail));
   if (result.state === 'ready') return { state: 'unknown', ok: false, problems };
   return { ...result, problems: [...result.problems, ...problems] };
-}
-
-/** The probe directory's one removal, after its checks have closed: its cleanup problem, if any. */
-async function removeProbe(directory: string): Promise<string[]> {
-  try {
-    await rm(directory, { recursive: true, force: true });
-    return [];
-  } catch {
-    // Leave the disposable directory; another attempt cannot outwait a process still holding it.
-    return [PROBE_LEFT];
-  }
 }
 
 async function inspectCli(
@@ -269,6 +282,14 @@ async function inspectCli(
   const execute = async (args: string[]) => {
     const result = await run(probe, args, timeoutMs);
     if (result.spawnError || result.code !== 0) {
+      if (result.spawnError === 'probe containment unavailable')
+        return {
+          failure: readinessFailure(
+            'codex',
+            'unknown',
+            'Codex CLI check could not establish Windows process containment.',
+          ),
+        };
       // A failed start or deadline never makes partial diagnostic output authoritative.
       const state =
         result.spawnError !== undefined

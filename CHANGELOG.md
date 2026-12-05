@@ -4,6 +4,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Codex readiness prospectively records temporary-folder ownership and retries released Windows
+  probes on later checks, including after restart (#614). Its Windows readiness process tree is
+  associated with a native Job before execution; cleanup needs a release receipt and matching
+  physical identities, and removes only empty directories. Opaque, uncertain, replaced, foreign
+  and old unmarked folders are preserved. Non-Windows current cleanup now uses empty-directory
+  removal; full POSIX descendant/restart recovery and external Windows broker processes remain
+  uncovered, so this does not complete #614. No reset, migration, runtime installation or manual
+  cleanup is required.
+
 - New system-chat definitions include inactive cron, webhook, event and poll entries alongside
   immediately usable manual chat (#717). Inactive entries need no runnable placeholders and
   create no registrations; publication, pause and restart retain central gateway ownership.
