@@ -376,6 +376,18 @@ const nativeChecksCommand = (mode, ...args) => ({
 });
 const NATIVE_COMMAND_CASES = [
   launcherCommand('enroll-install', '--enroll-install', '--config', CANARY),
+  launcherCommand(
+    'prepare-install-log-root',
+    '--prepare-install-log-root',
+    CANARY,
+    '00000001:0000000000000002',
+  ),
+  launcherCommand(
+    'validate-install-log-root',
+    '--validate-install-log-root',
+    CANARY,
+    '00000001:0000000000000002',
+  ),
   launcherCommand('validate-install', '--validate-install', '--config', CANARY),
   launcherCommand('stage-shortcut', '--stage-shortcut', CANARY, CANARY, CANARY),
   launcherCommand('read-shortcut-id', '--read-shortcut-id', CANARY),
@@ -395,6 +407,7 @@ const NATIVE_COMMAND_CASES = [
   launcherCommand('other'),
   nativeChecksCommand('bounded-log-checks', '--bounded-log-checks', CANARY, process.execPath),
   nativeChecksCommand('enrollment-checks', '--enrollment-checks', CANARY),
+  nativeChecksCommand('launch-contract', '--launch-contract', CANARY),
   nativeChecksCommand('handoff-checks', '--handoff-checks', CANARY),
   nativeChecksCommand('hold-launch-mutexes', '--hold-launch-mutexes', CANARY, '4747'),
   nativeChecksCommand('job-launch', '--job-launch', '3', CANARY),
@@ -1391,6 +1404,7 @@ test('parent returns first', evidence.observeTest('bounded-logs', async (t) => {
     [
       ['installer', 'pass', 1, 1, 0, 0],
       ['launcher', 'fail', 1, 0, 1, 0],
+      ['stable-enrollment', null, 0, 0, 0, 0],
       ['checkout-alias', 'fail', 2, 1, 1, 0],
       ['lock-contention', 'fail', 2, 0, 2, 0],
       ['bounded-logs', 'fail', 1, 0, 1, 0],
@@ -1741,6 +1755,9 @@ test('required observations name every missing case, alias, contention and fixtu
     assert.ok(!missing.includes(name), name);
   assert.ok(missing.includes('lock-contention-start') && missing.includes('bounded-logs-children'));
   assert.ok(missing.includes('warm-review1-start') && missing.includes('warm-review1-children'));
+  assert.ok(
+    missing.includes('stable-enrollment-start') && missing.includes('stable-enrollment-children'),
+  );
 });
 
 test('fixture and cleanup records take their case scope and are refused outside any case', async () => {

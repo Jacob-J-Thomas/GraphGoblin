@@ -14,6 +14,41 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   eligible. Full POSIX descendant/restart recovery and external Windows broker processes remain
   uncovered, so this does not complete #614. No reset, migration or runtime installation is required.
 
+- The Windows installer makes its new or reused launcher folder private before publishing
+  (#687). It removes inherited and extra ACL principals from the verified current-user-owned
+  local NTFS directory, launcher executable/configuration and four existing bounded logs, granting
+  only the current user, SYSTEM and Administrators. Existing file ACLs are never edited: an
+  unprivate ordinary file is replaced by a private copy with the same default-stream bytes, basic
+  attributes and timestamps. A hard link added after preflight retains its original security and
+  bytes. Already-private files keep their identities. Named streams, extended attributes, unusual
+  file attributes and files above the bounded copy limits refuse without replacement. Interrupted
+  or ambiguous repair retains originals/private copies and refuses retry with recovery guidance.
+  The final folder passes the launcher's own private-root and managed-file checks. Preexisting
+  links, hard links, changed identities, foreign owners and unavailable entries refuse safely;
+  parent folders and unrelated contents are never ACL-repaired.
+  New stages, launcher/config outputs, log roots and private copies explicitly select the current
+  user as owner at creation, including under a Windows process whose default owner is a group.
+  Existing group-owned entries remain refused; no ownership transfer or privilege change occurs.
+  **Upgrade:** deliberately stop the gateway and rerun the installer with the same settings to
+  repair an older folder. No store, format or key change is needed. The equivalent macOS
+  log-root qualification remains with the Mac delivery owner; this change qualifies Windows only.
+
+- Windows launch enrollment remains stable across ordinary build-default and instance-protocol
+  changes (#710). Warm clicks reuse an older same-install v2 gateway only with the enrolled
+  configured-input digest and verified store targets. Cold starts adopt the fresh full fingerprint
+  and require the spawned child's PID. Changed explicit settings, retargeted stores and unrelated
+  listeners remain refused; the launcher never rewrites enrollment. **Upgrade:** update API and
+  Windows launcher together and deliberately run `scripts/install-windows-launcher.ps1` once for
+  enrollment format 2. Older records and gateways without the v2 launch header are refused; stop
+  the intended older gateway deliberately before enrolling. No store reset or conversion. Later
+  ordinary updates retain this record. Mac-owned launch behavior is unchanged; the shared
+  `tooling/fixtures/launch-identity-v2.json` is the parity contract for Mac and Ubuntu consumers.
+  Manual warm reuse requires the same explicit settings, including `GG_WEB_DIST`; matching
+  effective defaults alone is insufficient. An older running gateway keeps its build defaults;
+  a cold start adopts the installed build's defaults, including security defaults. Future security
+  default changes need explicit upgrade guidance, and incompatible launch identity needs a new
+  protocol boundary. No automatic enrollment rewrite or owner restart occurs.
+
 - New system-chat definitions include inactive cron, webhook, event and poll entries alongside
   immediately usable manual chat (#717). Inactive entries need no runnable placeholders and
   create no registrations; publication, pause and restart retain central gateway ownership.

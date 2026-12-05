@@ -29,17 +29,17 @@ const env = Object.fromEntries(
 );
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const canary = 'PRIVATE_HELPER_CANARY';
-const launchDigest = `v1:${'c'.repeat(64)}`;
+const launchDigest = `v2:${'c'.repeat(64)}`;
 const instance = 'a'.repeat(64);
 const freeLine = '{"state":"free"}\n';
 /** The stub helper's enrollment for the store the launcher passes it. */
 const enrollmentLine = (dataDir) =>
-  JSON.stringify({ version: '1', launch: launchDigest, instance, dataDir, database: 'non-file' }) +
+  JSON.stringify({ version: '2', launch: launchDigest, instance, dataDir, database: 'non-file' }) +
   '\n';
 /** Shared helper prelude: the launcher's mode argument and both valid protocol responses. */
 const prelude = `import fs from 'node:fs';
 const mode = process.argv[2];
-const enrollment = JSON.stringify({version:'1',launch:${JSON.stringify(launchDigest)},instance:${JSON.stringify(instance)},dataDir:process.env.GG_DATA_DIR,database:'non-file'})+'\\n';
+const enrollment = JSON.stringify({version:'2',launch:${JSON.stringify(launchDigest)},instance:${JSON.stringify(instance)},dataDir:process.env.GG_DATA_DIR,database:'non-file'})+'\\n';
 const free = ${JSON.stringify(freeLine)};
 `;
 /** One measured helper observation: stage, fixed outcome and launcher-measured integers. */
@@ -196,7 +196,7 @@ async function fixture(name, { helper, main = refusedMain, timeout = 1, node, en
     WindowTimeoutSeconds: 1,
   };
   config.Enrollment = {
-    Version: 1,
+    Version: 2,
     Launch: launchDigest,
     DataDir: dataDir,
     Database: 'non-file',

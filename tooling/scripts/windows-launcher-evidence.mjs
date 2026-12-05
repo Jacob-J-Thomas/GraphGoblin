@@ -80,6 +80,7 @@ const ALIAS_STAGE =
 export const CASES = Object.freeze([
   'installer',
   'launcher',
+  'stable-enrollment',
   'checkout-alias',
   'lock-contention',
   'bounded-logs',
@@ -97,6 +98,8 @@ const TOOLS = [
 /** Launcher dispatch modes, most specific first; `--ensure-gateway` can accompany other modes. */
 const LAUNCHER_FLAGS = [
   'enroll-install',
+  'prepare-install-log-root',
+  'validate-install-log-root',
   'validate-install',
   'stage-shortcut',
   'read-shortcut-id',
@@ -114,6 +117,7 @@ const NATIVE_CHECKS_FLAGS = [
   'window-fixture',
   'bounded-log-checks',
   'enrollment-checks',
+  'launch-contract',
   'handoff-checks',
   'hold-launch-mutexes',
   'job-launch',
@@ -1522,6 +1526,7 @@ export function summarize(records) {
 const CHILD_CASES = new Set([
   'installer',
   'launcher',
+  'stable-enrollment',
   'checkout-alias',
   'bounded-logs',
   'warm-review1',
