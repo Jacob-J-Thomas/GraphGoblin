@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "reviewedCandidate": "adfe55e8bd728ba3dbfe5eb63a1952228b611079",
+  "formalReviewBudgetUsed": "1 of 3; no reset",
+  "qualification": "Author corrections only; independent QA, targeted review and new-head CI remain pending",
+  "dispositions": [
+    {
+      "id": "B1",
+      "change": "Both captured Claude help declarations advertise setting-sources. Removed false omission/discrepancy claims; help semantics remain distinct from parser/runtime effects.",
+      "evidence": ["help-claims.v1.json", "help-surfaces.v1.json", "static-discovery.test.mjs"]
+    },
+    {
+      "id": "N1-static-surfaces",
+      "change": "Recorded restricted-mode help, plugin details command, hook-trust bypass and under-development skill-discovery feature. None was invoked.",
+      "evidence": ["capability-matrix.v1.json", "help-surfaces.v1.json"]
+    },
+    {
+      "id": "N2-ADR-status",
+      "change": "ADR-0096 acknowledges existing accepted ADR-0094/0095 and remains proposed itself.",
+      "evidence": ["../../decisions/ADR-0096-proposed-harness-capability-policy.md"]
+    },
+    {
+      "id": "N3-evidence-tiers",
+      "change": "Retained schema description excerpts/goal methods, SDK 0.160.0 type declaration and repository excerpts. Code-mode-host execution statement is an explicitly historical ADR report.",
+      "evidence": ["schema-description-evidence.v1.json", "repository-evidence.v1.json"]
+    },
+    {
+      "id": "N4-portable-paths",
+      "change": "Current public capture, historical metadata, collector output and reproduction/delivery notes use portable paths. Original bytes and digests remain privately retained unchanged. History rewriting is outside this correction.",
+      "evidence": ["portable-evidence.mjs", "installed-capture.v1.json", "verification.v2.json"]
+    },
+    {
+      "id": "N5-anchored-controls",
+      "change": "Classifier parses exact declarations by section and indentation. Removal tests retain prose mentions; suffixes and wrong sections cannot count as advertised names.",
+      "evidence": ["static-discovery.mjs", "static-discovery.test.mjs"]
+    },
+    {
+      "id": "N6-CI-and-binding",
+      "change": "Documented that supplied hosted CI does not establish execution of this local research suite. Historical docs/06 binding is distinguished from the current correction seal.",
+      "evidence": ["verification.v2.json", "../../delivery/2026-12-04-712-harness-controls.md"]
+    }
+  ]
+}
