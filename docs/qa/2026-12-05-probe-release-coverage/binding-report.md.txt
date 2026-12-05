@@ -1,0 +1,118 @@
+#614 hosted Linux binding — first CI attempt, December 5, 2026
+
+Verdict: both real Linux ready/auth descendant-retention controls PASSED.
+The required Coverage gate FAILED because adapter-codex coverage is below 90%.
+The original failure is retained. No rerun, new test execution, source/workflow edit,
+formal review, threshold change or exclusion was performed by this observation lane.
+
+Artifact identity
+------------------
+Draft PR #812: https://github.com/Jacob-J-Thomas/GraphGoblin/pull/812
+Head: cae7be837c0209bb5106e3d8342520c49482b2a9
+Base: 99385462bb313882f4eda5d326e3c907705bc2a7
+Head tree: db7751997d2143060d98207a8825e2406701b570
+CI run 1272: https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47557577294
+Run ID 47557577294, attempt 1, pull_request event.
+Coverage job 145791225634: completed/failure in Unit tests with coverage thresholds.
+
+The checkout log fetches and checks out merge d3f98d0e5645d07e7538c989d0f3bff814e979a8.
+GitHub's merge object has parents [base 99385462, head cae7be83] and exactly the head's
+tree db775199. Thus the tested merge content equals the published candidate content.
+The published commit adds only 17 QA files to Windows-tested 15e96ae. Independent
+read-only comparison confirmed unchanged adapter tree, tests/fixture, workflow,
+Vitest configuration and lockfile. linux-ci-binding.json retains exact object IDs.
+PR metadata was rechecked before sealing this result; head/base/merge still matched.
+Later implementation in the same checkout is outside this immutable observation.
+
+Actual Linux execution, collection and skips
+--------------------------------------------
+Runner log: Ubuntu 26.04.1 LTS, image ubuntu-26.04 version 20261129.15.1, Node v22.23.5.
+The existing command was:
+  pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task
+The adapter task was a cache MISS and executed vitest run --coverage (Vitest 5.0.3).
+There was no test-name filter. The ordinary shared include discovers src/**/*.test.ts;
+the adapter config adds forks/--expose-gc without excluding these cases.
+
+The first-run log at 19:08:17Z shows:
+  PASS src/probe-directory.test.ts (23 tests), no skipped cases
+  PASS real closed-output descendant retention (#614) (2)
+  PASS ready preserves a live closed-output descendant reference and genuine
+       no-start cleanup, 316 ms
+The default slow-case reporter did not print a separate auth line or duration.
+Its pass is established by the green two-case group and all 23 file cases passing
+without skips, bound to immutable lines 413-415 unconditionally enumerating exactly
+['ready','auth']. Neither case is optional, platform-skipped or conditionally collected.
+This is stronger than collection or an aggregate Windows run; the actual job is Linux.
+
+At immutable line 521 both cases assert archive state managed off Windows. The test
+file does not stub process.platform; its fs and child-process mocks are spy:true,
+retaining actual calls. The passed assertions require four stopped roots, the known
+live detached closed-output child, an empty retained probe, a post-root write by that
+child through its absolute reference, unchanged ready/auth facts and problem counts,
+managed archived ownership, preserved identity under missing-CLI housekeeping and
+genuine no-start removal of only its own new folder. The stop protocol and read-only
+ESRCH observation are required before disposable teardown. The fixture moves its cwd
+to a separate control folder; this proves absolute-reference use, not cwd holding.
+
+The entire adapter suite passed 743 tests and skipped 33 (20 passed files, 2 skipped):
+ 28 in probe-recovery.test.ts, Windows-only describe.runIf groups;
+  4 in live.test.ts, opt-in LIVE=1 suite disabled;
+  1 in cli.test.ts, probes the actual installed SDK CLI without a model turn.
+The source has that file's only runtime skip. The default log does not say which
+binary/login-unavailable reason caused it, so no exact skip reason is asserted.
+The Linux ready/auth pair has zero skips. Fresh Windows proof remains separately
+recorded at 15e96ae and cannot be replaced by simulated Windows mapping on Linux.
+
+Coverage failure and available artifact
+---------------------------------------
+Adapter totals from both original log and artifact:
+  statements 900/1008=89.28%; branches 668/798=83.70%;
+  functions 197/216=91.20%; lines 821/897=91.52%.
+Statements and branches fail the unchanged 90% package threshold. At these unchanged
+denominators, reaching 90% needs at least 8 more covered statements and 51 branches.
+Those counts localize the shortfall; they are not an instruction to pad coverage.
+
+Artifact 15948875949 named coverage was available and downloaded read-only. Its
+8274-byte ZIP matches GitHub's digest:
+  c8b55d7ae962eae02e328f0071338afd06c27975a20a7acef7ffb7ba31f3e218
+It contains only six package coverage-summary.json files. There is no LCOV,
+coverage-final JSON or per-statement/branch map, so actual uncovered line ranges
+are unavailable and must not be invented.
+
+The largest issue-related gaps are:
+  probe-directory.ts: statements 160/228(70.17%), branches 78/162(48.14%),
+    lines 151/200(75.50%); uncovered counts 68 statements, 84 branches, 49 lines.
+  windows-probe-cleanup.ts: statements 3/19(15.78%), branches 0/13(0%),
+    lines 3/15(20%); uncovered counts 16 statements, 13 branches, 12 lines.
+  cli.ts: statements 166/182(91.20%), branches 102/121(84.29%),
+    lines 149/162(91.97%); uncovered counts 16 statements, 19 branches, 13 lines.
+
+linux-ci-coverage-analysis.json retains every file's actual counters. Per-file
+percentages are localization evidence; the required threshold is per package.
+The 28 skipped recovery cases and their Windows-only outer groups are concrete
+evidence for the routed implementer to assess portable public-preflight controls.
+No specific uncovered branch location is asserted without a line/branch map.
+Meaningful controlled Windows mapping must remain distinguished from real native
+Jobs/retained-handle/cwd behavior; retain existing native tests and earlier evidence.
+
+Preserved files and remaining gates
+-----------------------------------
+linux-ci-binding.json — machine-readable identity, source/config, assertion binding,
+  named results, all skip categories and original log excerpts.
+linux-ci-coverage-first-attempt.decoded.log.txt — full plugin-decoded first job log;
+  SHA-256 3302fffda0cf428ac981b84a8ac4a37238a13fef124e181201741f6ece88232d.
+linux-ci-coverage-first-attempt.zip — original artifact archive, digest above.
+linux-ci-coverage-first-attempt/ — its six extracted summary files.
+linux-ci-coverage-analysis.json — portable per-file counters and absent-line-map limit.
+
+At last readback Repository checks, macOS launcher and Template image had passed;
+Coverage and Gates had failed; Browser and Windows launcher were still in progress.
+This does not claim full CI success. Parent owns remaining CI and the scoped coverage
+correction. No run was cancelled or retried by this lane.
+
+The prior BLOCKED_POSIX_RETENTION verdict and its static correction remain intact.
+The missing Linux safety-execution evidence is now supplied for this immutable source.
+Started POSIX/unproved lifetimes can still accumulate without a total storage bound,
+and complete same-user record/tree forgery remains unauthenticated. Passing these
+retention tests does not complete automatic POSIX reclamation, close #614, waive
+Coverage/review/merge gates, or establish owner acceptance/deployment.

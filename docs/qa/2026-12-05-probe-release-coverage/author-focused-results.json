@@ -1,0 +1,267 @@
+{
+  "reportedCandidate": "f4c043d383b174964ddb4037211e3cc9c909c2d3",
+  "node": "v22.23.4",
+  "platform": "win32",
+  "startUtc": "2026-12-05T19:21:00.2Z",
+  "finishUtc": "2026-12-05T19:21:07.457Z",
+  "success": true,
+  "total": 43,
+  "passed": 40,
+  "failed": 0,
+  "skipped": 3,
+  "command": "node node_modules/vitest/vitest.mjs run src/probe-recovery.test.ts src/windows-probe-cleanup.test.ts --testNamePattern=^(?!.*native readiness Job and filesystem release) --maxWorkers=1 --no-file-parallelism --reporter=verbose --reporter=json --outputFile.json=<private-run>/tests.json",
+  "sourceBinding": "Author confirmed all source/format writes preceded the final focused/typecheck/lint batch and no source/format edits preceded commit afterward. Independent Git comparison binds committed contents. The runner did not record test-time source hashes; this is chronology plus immutable-source binding, not a cryptographic run-time source seal.",
+  "files": [
+    {
+      "path": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "status": "passed",
+      "cases": [
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers shares one empty cwd across four no-turn commands and removes only its owned empty directory",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers retries a failed released cleanup once per later readiness call and preserves the old result",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers recovers a released folder even when the CLI later disappears, without creating another cwd",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers keeps new harness readiness available while a prior eligible cleanup remains deferred",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers keeps a missing-CLI fact when its housekeeping root cannot be inspected",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers publishes late native release without deleting until a distinct invocation",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers keeps opaque results even if they claim ordinary completion",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers retains an unmarked configured executable without treating its path as lifetime proof",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves the maintained Job contract across the harness environment copy",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers reports native containment unavailability with fixed output-free guidance",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves truncated metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves oversized metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves foreign metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves outside metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves pending metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves extra metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves token metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves creator metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves state-array metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves wrong-volume metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves route metadata byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers bounds slot discovery and refuses full foreign slots before runner admission",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers preserves legacy unmarked names without enumerating TEMP",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers creator ESRCH never authorizes deletion of an unproved folder",
+          "status": "passed"
+        },
+        {
+          "name": "controlled Windows readiness recovery through public preflight, without native Windows helpers creator EPERM never authorizes deletion of an unproved folder",
+          "status": "passed"
+        },
+        {
+          "name": "native readiness Job and filesystem release runs public no-turn readiness with actual Jobs and preserves the long cwd limit",
+          "status": "skipped"
+        },
+        {
+          "name": "native readiness Job and filesystem release refuses an actual live closed-pipe cwd holder, then removes the same identity after close",
+          "status": "skipped"
+        },
+        {
+          "name": "native readiness Job and filesystem release does not mistake root/pipes close for release of an actual Job descendant",
+          "status": "skipped"
+        }
+      ]
+    },
+    {
+      "path": "packages/adapter-codex/src/windows-probe-cleanup.test.ts",
+      "status": "passed",
+      "cases": [
+        {
+          "name": "does no helper work for an empty recovery pass",
+          "status": "passed"
+        },
+        {
+          "name": "keeps every request unavailable off Windows without starting a helper",
+          "status": "passed"
+        },
+        {
+          "name": "preserves the ordered native outcomes and passes the exact bound requests once",
+          "status": "passed"
+        },
+        {
+          "name": "uses the existing Windows fallback without requiring a writable helper stdin",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: not JSON PRIVATE_NATIVE_ERROR",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: null",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: {}",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: []",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: [\"removed\", \"removed\"]",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: [42]",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: [null]",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: [\"PRIVATE_NATIVE_ERROR\"]",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an incomplete or unrecognized helper result: [{\"outcome\":\"removed\"}]",
+          "status": "passed"
+        },
+        {
+          "name": "does not manufacture removal proof when helper launch throws",
+          "status": "passed"
+        },
+        {
+          "name": "keeps a rejected or timed-out helper unavailable without a second attempt",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "privateReportSha256": "be467a6be5f70f1be8de45a5a6fc197dc215d245167948d635a4248d4574d0e9",
+  "originalFinalTestJsonSha256": "09c4a9617fa899dc8ab99708773b3c9bfb3c5b817cfae6e7d4666fca01585b12",
+  "checkHistory": [
+    {
+      "name": "focused-VOGl8s",
+      "startUtc": "2026-12-05T19:18:26.93Z",
+      "finishUtc": "2026-12-05T19:18:33.675Z",
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "resultSha256": "cec91a1f2df8c801535b07851dc154559f5e38460ef102eb300068949a52916a",
+      "logSha256": "6bc523aa95c9a53ec6e308136c8fd4f6f10c8db460e6a52ad0c5ee7d583716b9"
+    },
+    {
+      "name": "typecheck-XvCKF8",
+      "startUtc": "2026-12-05T19:18:55.841Z",
+      "finishUtc": "2026-12-05T19:19:01.043Z",
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "resultSha256": "25adb4e6bdd677d440b657929cb062590f45af8f64eacba6ac4e18ddc941f8c5",
+      "logSha256": "33a187561d34a5b8dc187db3265247c3d279b73d7d1ee4ac766f5c6ca484d7f1"
+    },
+    {
+      "name": "lint-fYkjmF",
+      "startUtc": "2026-12-05T19:18:55.842Z",
+      "finishUtc": "2026-12-05T19:19:07.647Z",
+      "exitCode": 1,
+      "signal": null,
+      "errorCode": null,
+      "resultSha256": "601f0337dc41280fba6c18323ecffd0718502a0772adb1bea7349a6eef565329",
+      "logSha256": "30792e8f136d0c836c065e872bd53613c3f8cb954ab6d259de9039f125e0eee9"
+    },
+    {
+      "name": "focused-5iu4SI",
+      "startUtc": "2026-12-05T19:21:00.2Z",
+      "finishUtc": "2026-12-05T19:21:07.457Z",
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "resultSha256": "0ec6e40a8fb4188a2f7b96d6a62fc15889518341666900f0eb7d99801b78b8af",
+      "logSha256": "29c4c32ffc0048c3f26cd8f859f6a72a6abf83994601d8f76d159ac5014a3b8d"
+    },
+    {
+      "name": "typecheck-EeRbTE",
+      "startUtc": "2026-12-05T19:21:00.2Z",
+      "finishUtc": "2026-12-05T19:21:05.889Z",
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "resultSha256": "44fb51300ee9ac74e9abf70af98d249974238c411c721b0fda3055379acf78d3",
+      "logSha256": "33a187561d34a5b8dc187db3265247c3d279b73d7d1ee4ac766f5c6ca484d7f1"
+    },
+    {
+      "name": "lint-ACt1Q3",
+      "startUtc": "2026-12-05T19:21:00.2Z",
+      "finishUtc": "2026-12-05T19:21:13.815Z",
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "resultSha256": "f84be5d177cf07749b6a88a7d296df61a690c52677bac0af19fd71b216a41c87",
+      "logSha256": "050c69da23536758722729aeda55a8d0fb9d557495ef6d33d70873a3b64a71c1"
+    }
+  ],
+  "negativeDisposition": "Earlier lint-fYkjmF failed only consistent-type-imports at new cleanup test. The inline import type was replaced with an explicit type import. Earlier focused and typecheck had passed; final focused/typecheck/lint passed. No assertion weakening; originals retained.",
+  "ciReruns": 0,
+  "newTestsExecutedByIndependentQa": false
+}
