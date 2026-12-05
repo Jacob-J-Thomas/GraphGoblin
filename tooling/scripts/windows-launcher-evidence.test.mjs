@@ -376,6 +376,18 @@ const nativeChecksCommand = (mode, ...args) => ({
 });
 const NATIVE_COMMAND_CASES = [
   launcherCommand('enroll-install', '--enroll-install', '--config', CANARY),
+  launcherCommand(
+    'prepare-install-log-root',
+    '--prepare-install-log-root',
+    CANARY,
+    '00000001:0000000000000002',
+  ),
+  launcherCommand(
+    'validate-install-log-root',
+    '--validate-install-log-root',
+    CANARY,
+    '00000001:0000000000000002',
+  ),
   launcherCommand('validate-install', '--validate-install', '--config', CANARY),
   launcherCommand('stage-shortcut', '--stage-shortcut', CANARY, CANARY, CANARY),
   launcherCommand('read-shortcut-id', '--read-shortcut-id', CANARY),

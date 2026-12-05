@@ -97,6 +97,43 @@ configuration/store/listener refusal, shared external SQLite ownership, preserve
 detached lifetime and stdout/stderr EOF, normal drain and cold relaunch. Native shell-link readback
 and HWND COM property-store checks execute the read-back relaunch command through the launcher.
 The cross-process HWND case reads/exercises metadata after the stamping process has exited.
+The PowerShell 5.1 installer fixture (#687) starts with an extra principal inherited from its
+disposable parent and four existing bounded logs. It verifies exact private ACLs after installation,
+retained log bytes and root identity through reinstall, then starts the installed launcher and
+checks the gateway. `windows-installer-privacy.acceptance.mjs`, included in the same command,
+also compiles the public native privacy API without building or starting a gateway. Fully isolated
+fixture homes and temp directories contain new/reused roots, inherited permissions, identity
+mismatches, hard-linked configuration/log files and a directory at a managed name. It checks
+click-time admission, all three principals, idempotence, retained bytes/timestamps and root identity,
+and unchanged ACLs on the parent and unrelated descendants. All six exclusive-handle cases refuse
+before root ACL changes. Deterministic after-copy hard-link creation retains the alias's original
+identity, ACL and bytes while publishing a private replacement. Named streams, read-only metadata
+and copy byte limits refuse without changing the source. Injected copy/rename faults test rollback;
+an unexpected entry tests retained-original recovery. Separate native subprocess exits after copy
+and after original rename skip cleanup and require retained originals/private copies plus a closed
+recovery refusal on retry. The actual PowerShell stage factory is extracted and called without
+installer top-level, proving private creation before the compiled stage ever runs. The full install-to-launch proof remains the
+hosted Windows acceptance obligation; these bounded API probes alone do not establish it.
+The factory explicitly chooses current-user ownership on new directories and files, and the
+compiler/serializer must retain the exact prepared output identities. Positive disposable
+fixtures also choose their owner at creation, rather than assume an elevated runner's default
+owner is its user SID. Native output records the token's default-owner category. When it is a
+group, separate naturally group-owned root/leaf fixtures must remain refused with unchanged ACLs;
+that hosted case never transfers ownership or changes token privileges. A local run whose default
+owner is the current user does not qualify the elevated group-owner case.
+The PowerShell 5.1 installer fixture uses native .NET ACL setup/readback rather than security-module
+cmdlets, requires terminating setup errors, and proves its logs actually inherited the extra
+principal before installation. Failed final readback identifies only the root or known managed
+filename with owner/protection/rule-count facts; it never treats unavailable ACL inspection as a
+passing privacy check.
+The same hosted cohort broadens both existing current-user-owned EXE/config files with a proven
+extra allow principal while retaining their bytes and identities, then reinstalls through the
+real PowerShell entry. It checks private replacement/publication, stable enrollment and shortcut
+bindings. A separate case seeds a retained recovery marker, invokes that entry, requires the
+complete recovery guidance without generic fallback or success, and preserves root/file ACLs,
+original bytes/identities and the marker. The cohort's final `--ensure-gateway` then exercises
+those accepted outputs. The existing absent-root/intermediate-parent first-install cases remain
+separate; these hosted scenarios are not replaced by native-API-only evidence.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock
 processes through stale recovery and retain every successful owner until all contenders report;
