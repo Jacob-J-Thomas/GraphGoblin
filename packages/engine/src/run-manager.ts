@@ -41,6 +41,7 @@ import type {
 import { resolveHarnessModel, validateHarnessDefaults } from '@graphgoblin/domain';
 import {
   ChatTextInputJsonSchema,
+  ChatLoopResponseSchema,
   ContextThreadSchema,
   DecisionEmissionSchema,
   LoopDefinitionSchema,
@@ -2602,6 +2603,17 @@ export class RunManager {
           services,
         };
         result = await (handler as { execute(c: NodeContext): Promise<NodeResult> }).execute(ctx);
+        if (
+          result.kind === 'exit' &&
+          (result.outcome === 'success' || result.returnPayload !== undefined) &&
+          (await this.ports.loops.getSystemChatBinding(run.loopId)) &&
+          !ChatLoopResponseSchema.safeParse(result.returnPayload).success
+        )
+          throw new RunFailureError(
+            'OUTPUT_SCHEMA_MISMATCH',
+            'The system chat workflow did not return a valid protocol response with reply text.',
+            { nodeId, resumable: false },
+          );
       } catch (error) {
         if (error instanceof ChildCancelledError) {
           await this.cancelForChild(runId, error.childRunId, error.records);

@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { FieldGroup, HelpText, Label, Select } from '../components/ui/index.js';
 import type { UnionPickerProps } from '../forms/fields.js';
-import { discriminatorValue } from '../forms/introspect.js';
+import { discriminatorValue, matchOption, type Schema } from '../forms/introspect.js';
 
 const TYPES = [
   {
@@ -49,6 +49,7 @@ export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps
           aria-required="true"
           aria-describedby={[
             `${id}-help`,
+            ...(selected?.inactive ? [`${id}-inactive-help`] : []),
             ...(poll ? [`${id}-poll-help`, `${id}-poll-runtime`] : []),
           ].join(' ')}
           value={type ? `${type.value}${selected?.inactive ? '-inactive' : ''}` : ''}
@@ -80,7 +81,7 @@ export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps
         </Select>
         <HelpText id={`${id}-help`}>{type?.description}</HelpText>
         {selected?.inactive ? (
-          <HelpText>
+          <HelpText id={`${id}-inactive-help`}>
             This entry stays inactive until you choose its configured trigger type and complete the
             required fields.
           </HelpText>
@@ -100,6 +101,31 @@ export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps
     </div>
   );
 }
+
+/** A complete paused webhook keeps its Enabled control; unfinished entries stay inactive. */
+TriggerTypePicker.matchOption = (
+  options: Schema[],
+  value: unknown,
+  discriminator?: string,
+): number => {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const config = value as Record<string, unknown>;
+    if (
+      config['type'] === 'webhook' &&
+      config['enabled'] === false &&
+      ['authentication', 'body', 'eventType'].every((key) => config[key] !== undefined)
+    ) {
+      const configured = options.findIndex(
+        (option) =>
+          discriminatorValue(option, 'type') === 'webhook' &&
+          discriminatorValue(option, 'enabled') !== 'false' &&
+          option.safeParse(value).success,
+      );
+      if (configured >= 0) return configured;
+    }
+  }
+  return matchOption(options, value, discriminator);
+};
 
 /** Native selects share the schema form's commit, focus and undo handling. */
 function WebhookPicker({

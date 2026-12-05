@@ -10,8 +10,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   Cron entries can freeze saved task instructions, inputs and explicit references into the
   invocation, separately from conversation result/provenance metadata. Origin-chat messages and
   provider sessions are never attached implicitly. **Upgrade:** no reset or data migration is
-  needed; existing system-loop edits are preserved. New definitions get the entries, and existing
-  loops may add them through ordinary editing. Conversational schedule management and durable
+  needed; existing system-loop edits, including old prompts, are preserved. Only newly generated
+  definitions get the entries and automatic-invocation prompt. To use automatic entries in an
+  existing loop, explicitly edit its graph and downstream prompts, including an old `respond`
+  template, to handle nonmanual saved-task/payload context; adding a trigger alone does not update
+  a manual-chat prompt. No stored loop is rewritten or activated automatically. Canonical-template
+  provisioning/replacement remains #718. Conversational schedule management and durable
   task/result delivery remain separate work (#703/#719).
 
 - The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`

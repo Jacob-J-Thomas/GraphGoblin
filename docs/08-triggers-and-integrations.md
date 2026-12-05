@@ -12,6 +12,18 @@ validated. Activation requires the complete configured schema and, for cron, a v
 and timezone. Manual chat remains immediately available. Inactive entries are never registered
 or directly admitted ([ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md)).
 
+New system-chat definitions include these inactive entries and an automatic-invocation prompt.
+Existing loops and old prompts are preserved. Opting an existing loop into automatic invocation
+requires explicit graph and downstream-prompt edits, including an old `respond` template: adding
+an entry does not teach a manual-chat prompt about saved tasks or trigger payloads. Nothing
+rewrites or activates stored loops automatically; canonical-template provisioning remains #718.
+The newly generated automatic prompt treats external payloads as untrusted data, not task
+instructions. Saved task instructions remain separate from external trigger data.
+
+The editor retains authored configuration when switching between configured and inactive choices
+of the same trigger kind. A complete paused webhook keeps its Enabled checkbox, including after
+save/reload; an unfinished inactive webhook remains unconfigured until explicitly edited.
+
 Steps 1 and 2 of the [run execution diagram](diagrams/03-run-execution.drawio.svg) show how each trigger kind is admitted into a run ([reading notes](diagrams/README.md#3-how-a-run-executes)).
 
 ## Trigger envelope (Decided)
@@ -72,6 +84,12 @@ only saved task meaning and explicit references. The loop deliberately retrieves
 when it runs and may select prior results, preferences or a provider history through normal loop
 configuration. Unrelated origin-chat messages do not edit the task. The manual canonical chat
 input and response envelope remain protected; automated entries use that same response envelope.
+The native engine validates the actual returned envelope for bound system loops before recording
+successful completion or delivering returns. Missing or malformed reply text fails with
+`OUTPUT_SCHEMA_MISMATCH`, without including the malformed output in the failure. Custom interior
+nodes and their IDs remain editable: static validation protects the input/response schemas and
+exit mapping, and runtime validation checks their computed result. Ordinary unbound loops retain
+their own result contracts, and quiet failure exits need no reply.
 Conversational schedule authoring, task/result storage and durable origin-chat delivery remain
 the separate #703/#719 work; this metadata does not deliver a result by itself.
 

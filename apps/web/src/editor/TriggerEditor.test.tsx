@@ -74,6 +74,97 @@ it.each([
 });
 
 describe('trigger authoring', () => {
+  it.each([
+    triggerConfig('cron', {
+      expression: '30 7 * * 1',
+      timezone: 'Europe/Paris',
+      missedFirePolicy: 'run-each',
+    }),
+    triggerConfig('event', { eventType: 'build-ready', dedupeKey: 'id' }),
+    triggerConfig('poll', {
+      intervalSeconds: 37,
+      probe: { kind: 'none' },
+      fireWhen: 'true',
+      dedupeKey: 'id',
+    }),
+    triggerConfig('webhook', {
+      authentication: {
+        type: 'hmac-sha256',
+        message: 'timestamp-body',
+        header: 'x-fixture-signature',
+        secretRef: 'fixture-reference-only',
+        windowSeconds: 123,
+      },
+      body: { type: 'json' },
+      eventType: { source: 'json-pointer', pointer: '/event/type', fallback: 'fixture-event' },
+      dedupeKey: 'id',
+    }),
+    triggerConfig('webhook', {
+      authentication: {
+        type: 'hmac-sha256',
+        message: 'body',
+        header: 'x-fixture-body-signature',
+        secretRef: 'fixture-body-reference-only',
+      },
+      body: { type: 'text' },
+      eventType: { source: 'header', name: 'x-fixture-event', fallback: 'fixture-fallback' },
+      dedupeKey: 'payload',
+    }),
+  ])(
+    'retains every configured field through pause, save, reload and resume: %j',
+    async (config) => {
+      const user = userEvent.setup();
+      const api = new FakeApi();
+      const definition = newLoopDefinition('pause and resume');
+      definition.nodes[0]!.config = config;
+      const expected = TriggerConfigSchema.parse(config);
+      const paused = { ...expected, enabled: false };
+      const loop = api.addLoop(definition);
+      const mount = async () => {
+        const view = renderApp(`/loops/${loop.id}/edit`, api);
+        await screen.findByRole('heading', { name: definition.name });
+        act(() => store().openNode('start'));
+        return view;
+      };
+      const expectSaved = async (value: typeof paused | typeof expected) => {
+        await waitFor(
+          () => expect(api.loops.get(loop.id)!.draft!.definition.nodes[0]!.config).toEqual(value),
+          { timeout: 4000 },
+        );
+        await waitFor(() =>
+          expect(screen.getByTestId('save-state')).toHaveTextContent('All changes saved'),
+        );
+        expect((await loadLocalDraft(loop.id))!.definition.nodes[0]!.config).toEqual(value);
+      };
+      const first = await mount();
+      await user.click(screen.getByLabelText('Enabled'));
+      expect(current()).toEqual(paused);
+      await expectSaved(paused);
+      first.unmount();
+
+      const second = await mount();
+      expect(current()).toEqual(paused);
+      expect(screen.getByLabelText('Trigger type')).toHaveDisplayValue(
+        config.type[0]!.toUpperCase() + config.type.slice(1),
+      );
+      expect(screen.getByLabelText('Enabled')).not.toBeChecked();
+      await user.click(screen.getByLabelText('Enabled'));
+      expect(current()).toEqual(expected);
+      await expectSaved(expected);
+      second.unmount();
+
+      await mount();
+      expect(current()).toEqual(expected);
+      expect(screen.getByLabelText('Enabled')).toBeChecked();
+      const picker = screen.getByLabelText('Trigger type');
+      await user.selectOptions(picker, `${config.type}-inactive`);
+      expect(current()).toEqual(paused);
+      await user.selectOptions(picker, config.type);
+      expect(current()).toEqual(expected);
+      expect(api.callsTo('POST', `/loops/${loop.id}/publish`)).toHaveLength(0);
+    },
+  );
+
   it('offers all nine trigger choices, shows only their fields, and keeps signing under Webhook', async () => {
     const user = userEvent.setup();
     const dialog = await openTrigger();
