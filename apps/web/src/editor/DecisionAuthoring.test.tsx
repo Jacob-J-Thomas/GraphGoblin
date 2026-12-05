@@ -279,10 +279,10 @@ describe('decision gates', () => {
     });
     const before = store().definition;
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 1' }));
-    expect(
-      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
-    ).toHaveTextContent('Maximum passes');
-    await confirm(user, dialog);
+    const review = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+    expect(review).toHaveTextContent('Maximum passes');
+    await user.click(within(review).getByRole('button', { name: 'Confirm change' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(pick().config).not.toHaveProperty('maxPasses');
     act(() => store().undo());
     expect(store().definition).toEqual(before);
@@ -435,10 +435,12 @@ describe('decision authoring checkpoint', () => {
       answer: { type: 'choice', options },
     });
     await user.click(within(dialog).getByRole('button', { name: 'Remove options 1' }));
-    expect(
-      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
-    ).toHaveTextContent('ship-edge');
+    expect(screen.getByRole('alertdialog', { name: 'Remove connected route?' })).toHaveTextContent(
+      'ship-edge',
+    );
     act(() => store().removeEdge('review-edge'));
+    // The stale review closes its modal without writing: no orphaned dialog stays open.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(
       within(dialog).queryByRole('button', { name: 'Confirm change' }),
     ).not.toBeInTheDocument();
@@ -553,14 +555,34 @@ describe('decision authoring checkpoint', () => {
     );
     await user.clear(field('routes.1.id'));
     const before = store().definition;
-    await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    const review = within(dialog).getByRole('region', { name: 'Remove connected route?' });
+    const remove = () => within(dialog).getByRole('button', { name: 'Remove routes 2' });
+    const removal = () => screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+    await user.click(remove());
+    const review = removal();
     expect(review).toHaveTextContent('ship-edge');
+    expect(review).toHaveTextContent('in one undoable edit');
+    // The modal takes focus on its safe choice.
+    expect(within(review).getByRole('button', { name: 'Cancel change' })).toHaveFocus();
     expect(store().definition).toBe(before);
     await user.click(within(review).getByRole('button', { name: 'Cancel change' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store().definition).toBe(before);
-    await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    await confirm(user, dialog);
+    await waitFor(() => expect(remove()).toHaveFocus());
+    // Escape cancels the modal only: the card editor stays open and nothing is written.
+    await user.click(remove());
+    act(() => {
+      removal().dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Edit decision pick' })).toBe(dialog);
+    expect(store().definition).toBe(before);
+    await waitFor(() => expect(remove()).toHaveFocus());
+    await user.click(remove());
+    await user.click(within(removal()).getByRole('button', { name: 'Confirm change' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement?.closest('[data-field="routes"]')).not.toBeNull(),
+    );
     expect(store().definition!.edges.map((edge) => edge.id)).not.toContain('ship-edge');
     act(() => store().undo());
     expect(store().definition).toEqual(before);
@@ -731,11 +753,10 @@ describe('reorder directions (#629)', () => {
     const before = store().definition;
     // A deliberate removal still reviews its connection before it writes anything.
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 3' }));
-    expect(
-      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
-    ).toHaveTextContent('stop-edge');
+    const stopReview = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+    expect(stopReview).toHaveTextContent('stop-edge');
     expect(store().definition).toBe(before);
-    await confirm(user, dialog);
+    await confirm(user, stopReview);
     await frame();
     const twoRows = [
       ['-', 'down', 'Remove routes 1'],
@@ -757,10 +778,9 @@ describe('reorder directions (#629)', () => {
       'ship',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    expect(
-      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
-    ).toHaveTextContent('ship-edge');
-    await confirm(user, dialog);
+    const shipReview = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+    expect(shipReview).toHaveTextContent('ship-edge');
+    await confirm(user, shipReview);
     await frame();
     // One route: no directions at all, and its Remove stays available.
     expect(controls(dialog, 'routes')).toEqual([['-', '-', 'Remove routes 1']]);

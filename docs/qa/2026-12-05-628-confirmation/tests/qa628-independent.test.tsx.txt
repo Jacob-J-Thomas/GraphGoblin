@@ -1,0 +1,50 @@
+import { StrictMode } from 'react';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { ConfirmModal } from '../components/ui/confirm-action.js';
+
+it('independent #628: safe choice and all keyboard choices stay inside the shared confirmation', async () => {
+  const outerKey = vi.fn();
+  const confirm = vi.fn();
+  const keep = vi.fn();
+  render(
+    <div onKeyDown={outerKey}>
+      <ConfirmModal title="Remove connected route?" confirm="Confirm change" keep="Cancel change" onConfirm={confirm} onKeep={keep}>
+        <p>The repeat settings and listed connections will be removed together in one undoable edit.</p>
+      </ConfirmModal>
+    </div>,
+  );
+  const modal = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+  const safe = within(modal).getByRole('button', { name: 'Cancel change' });
+  const destructive = within(modal).getByRole('button', { name: 'Confirm change' });
+  expect(safe).toHaveFocus();
+  const user = userEvent.setup();
+  await user.tab();
+  expect(destructive).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(safe).toHaveFocus();
+  await user.keyboard('{Control>}z{/Control}');
+  expect(outerKey).not.toHaveBeenCalled();
+  await user.click(safe);
+  await user.click(destructive);
+  expect(keep).toHaveBeenCalledTimes(1);
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it('independent #628: Strict Mode cleanup is not a choice; repeated native cancellation chooses once', () => {
+  const confirm = vi.fn();
+  const keep = vi.fn();
+  const view = render(<StrictMode><ConfirmModal title="Remove connected route?" confirm="Confirm change" keep="Cancel change" onConfirm={confirm} onKeep={keep}>Reviewed connection</ConfirmModal></StrictMode>);
+  const modal = screen.getByRole('alertdialog');
+  expect(keep).not.toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
+  act(() => {
+    modal.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
+    modal.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
+  });
+  expect(keep).toHaveBeenCalledTimes(1);
+  expect(confirm).not.toHaveBeenCalled();
+  view.unmount();
+  expect(keep).toHaveBeenCalledTimes(1);
+});

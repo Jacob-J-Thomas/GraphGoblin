@@ -143,10 +143,10 @@ describe('a draft whose edges share an id, in the editor (#481)', () => {
     act(() => store().openNode('pick'));
     const dialog = await screen.findByRole('dialog', { name: 'Edit decision pick' });
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 1' }));
-    const review = within(dialog).getByRole('region', { name: 'Remove connected route?' });
+    const review = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
     expect(review).toHaveTextContent('Connection ship → done (e1)');
     expect(review).not.toHaveTextContent('Connection out → pick (e1)');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm change' }));
+    await user.click(within(review).getByRole('button', { name: 'Confirm change' }));
     // `start → pick` keeps its record: ends, port and manual route.
     const kept = [loaded.edges[0], loaded.edges[2], loaded.edges[3]];
     expect(store().definition!.edges).toEqual(kept);
@@ -198,10 +198,10 @@ describe('a route ID typed to collide with another route’s, in the editor (#48
     await user.clear(id);
     await pasteInto(user, id, 'yes');
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    const review = within(dialog).getByRole('region', { name: 'Remove connected route?' });
+    const review = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
     expect(review).toHaveTextContent('Connection no → other (e1)');
     expect(review).not.toHaveTextContent('Connection yes → done (e1)');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm change' }));
+    await user.click(within(review).getByRole('button', { name: 'Confirm change' }));
     expect(store().definition!.edges).toEqual([start, yes, stop]);
     expect(store().definition!.edges[1]).toBe(yes);
     expect(codes(store().definition!)).not.toContain('DUPLICATE_EDGE_ID');
@@ -324,7 +324,7 @@ describe('a device copy whose route rows claim one record, restored in the edito
     const { copy, saved } = await restoreCaptured();
     const { dialog } = await secondRouteId();
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    expect(within(dialog).queryByRole('region', { name: 'Remove connected route?' })).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(routeIds()).toEqual(['yes', 'stop']);
     expect(store().definition!.edges).toEqual(copy.edges);
     await waitFor(() => expect(saved().edges).toEqual(copy.edges), SAVE_WAIT);
@@ -338,10 +338,10 @@ describe('a device copy whose route rows claim one record, restored in the edito
     await typeOver(user, id, 'no');
     expect(store().definition!.edges).toEqual(copy.edges);
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    const review = within(dialog).getByRole('region', { name: 'Remove connected route?' });
+    const review = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
     expect(review).toHaveTextContent('Connection no → other (e1)');
     expect(review).not.toHaveTextContent('Connection yes → done (e1)');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm change' }));
+    await user.click(within(review).getByRole('button', { name: 'Confirm change' }));
     expect(store().definition!.edges).toEqual([start, yes, stop]);
     expect(store().definition!.edges).not.toContainEqual(no);
     expect(codes(store().definition!)).not.toContain('DUPLICATE_EDGE_ID');
