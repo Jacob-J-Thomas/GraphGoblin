@@ -1,0 +1,15 @@
+# Independent #621 documentation correction QA
+
+The corrected paragraph matches the owning source at a9169f877b8815a1fc5226e7d04771a7330985e9, tree 0c106a21aff940369d7caf3201c0bddafb13d0a4. This is bounded documentation/evidence QA, not a formal review or sign-off.
+
+For PUT /settings, routes/settings.ts:83-98 passes validateHarnessDefaults issues directly as errors. model-resolution.ts:128-140,169-190 defines each issue as { level, harness, resolution } and stores EFFORT_UNSUPPORTED at resolution.code with resolution.path effort. plugins/errors.ts:38-56 preserves that errors member. The resulting path is errors[].resolution.code; HTTP 400 and outer EVALUATION_INVALID_CONFIGURATION are unchanged.
+
+Draft save is separate: model-issues.ts maps resolution.code into the LoopIssue code; loop-issues.ts retains those issues, and routes/loops.ts:306-319 passes admission to problem(). Its path remains errors[].code. The maintained public Settings test checks status400 and body membership, not nesting; the domain test explicitly expects the nested resolution. These tests were inspected, not executed by this lane.
+
+The original documentation-check.json Settings nested-path assertion was wrong. This additive packet explicitly withdraws only that assertion and the claim that it was correctly source-checked. Both earlier #621 packets, their manifests and all original payloads remain byte-for-byte unchanged. The original adverse scan2 CHANGES REQUIRED report and author output are retained unchanged. The other operations and their recorded execution limits are not rewritten.
+
+The exact native Claude Opus5.5 requested-xhigh author edit changes one paragraph in docs06 only. Current head binds the intermediate a08c957 tree to signed main5a6376 with no tree change. Six feature/test blobs, the troubleshooting document, sixteen supporting objects and sixty-three configuration blobs match original fresh QA020c840. Docs06 differs only by the authored correction. Every incoming #609 path equals accepted signed main. These are source-identity observations, not new behavior executions.
+
+The original26 component and5 Edge passes remain attributed to020c840, with zero retries. Settings nesting was not runtime-executed in that packet or this correction. No new product test, build, browser, service, provider call or native process was run. Formatting, packet selection and Git byte-preservation checks are packaging checks and are reported separately.
+
+Publication, current-candidate hosted CI and the remaining targeted final scan are still required under the coordinator's route. This lane consumes zero formal scans; the existing budget remains2/3. No commit, push, merge, issue closure, deployment or owner acceptance is claimed.
