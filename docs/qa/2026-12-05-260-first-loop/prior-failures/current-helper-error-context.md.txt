@@ -1,0 +1,153 @@
+Publication v2 derivative: local path prefixes replaced only; no re-execution.
+Source public artifact SHA-256: 59b884eb4295bda9ca7b51b9421bf2503c2f9ca15788e9006f583179ee8afaab
+The following source artifact retains its prior private-raw hash attribution.
+
+Public path-redacted derivative; raw SHA256 e8212dd07ae484a7399ea4d5d3791940b0c63cd3180ea4a59d2be2b6e9e4a533
+
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: independent.qa.spec.ts >> #260 independent: held catalogue, repeated failure, dismissal and in-place recovery
+- Location: <qa-work>\served\independent.qa.spec.ts:40:1
+
+# Error details
+
+```
+Error: expect(locator).toBeVisible() failed
+
+Locator: getByText('Loading templatesâ€¦', { exact: true })
+Expected: visible
+Timeout: 10000ms
+Error: element(s) not found
+
+Call log:
+  - Expect "toBeVisible" getByText('Loading templatesâ€¦', { exact: true }) with timeout 10000ms
+  - waiting for getByText('Loading templatesâ€¦', { exact: true })
+
+```
+
+```yaml
+- banner:
+  - text: GraphGoblin
+  - navigation "Main":
+    - link "Chat":
+      - /url: /app/chat
+    - link "Loops":
+      - /url: /app/loops
+    - link "Runs":
+      - /url: /app/runs
+    - link "Events":
+      - /url: /app/events
+    - link "Settings":
+      - /url: /app/settings
+- heading "Loops" [level=1]
+- region "Start your first loop":
+  - heading "Start your first loop" [level=2]
+  - paragraph: You have no loops of your own yet. System loops are listed below.
+  - paragraph:
+    - strong: Ask your agent to build one.
+    - text: Connect your coding agent to GraphGoblin with MCP, then ask it to design a loop for your task. It saves an unpublished draft, which appears on this page.
+  - link "Read the MCP guide":
+    - /url: https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md
+  - paragraph: "Or start below: choose New from template, create a loop by name, or import an export."
+- form "Create loop":
+  - text: New loop name
+  - textbox "New loop name":
+    - /placeholder: nightly-triage
+  - button "Create" [disabled]
+- text: Import an exported loop (JSON)
+- button "Import an exported loop (JSON)"
+- text: No file chosen
+- paragraph: Loading templates…
+- region "System loops":
+  - heading "System loops" [level=2]
+  - paragraph: GraphGoblin keeps one chat loop for this gateway and one for each paired device, including revoked ones. Change the steps between the chat trigger and its exits.
+  - table:
+    - rowgroup:
+      - row "Name State Last run Actions":
+        - columnheader "Name"
+        - columnheader "State"
+        - columnheader "Last run"
+        - columnheader "Actions"
+    - rowgroup:
+      - row "Gateway chat System chat workflow. Its protocol boundary is protected; its workflow is editable. Answers Chat on this gateway Updated 10/2/2026, 7:00:00 AM published never run Edit Gateway chat Export Gateway chat":
+        - cell "Gateway chat System chat workflow. Its protocol boundary is protected; its workflow is editable. Answers Chat on this gateway Updated 10/2/2026, 7:00:00 AM":
+          - link "Gateway chat":
+            - /url: /app/loops/01M3Y7RKG0GBFQWH4CVM40P407/edit
+          - paragraph: System chat workflow. Its protocol boundary is protected; its workflow is editable.
+          - paragraph:
+            - text: Answers
+            - link "Chat on this gateway":
+              - /url: /app/chat
+          - paragraph:
+            - text: Updated
+            - time: 10/2/2026, 7:00:00 AM
+        - cell "published"
+        - cell "never run"
+        - cell "Edit Gateway chat Export Gateway chat":
+          - link "Edit Gateway chat":
+            - /url: /app/loops/01M3Y7RKG0GBFQWH4CVM40P407/edit
+            - text: Edit
+          - button "Export Gateway chat": Export
+          - status
+```
+
+# Test source
+
+```ts
+  1  | import { mkdirSync, writeFileSync } from 'node:fs';
+  2  | import { resolve } from 'node:path';
+  3  | import { test, expect, control } from '<checkout>/apps/web/e2e/fixtures.ts';
+  4  | const root="<qa-work>/execution/browser-independent/artifacts";
+  5  | function record(issue:number,name:string,value:unknown){const dir=resolve(root,'issue-'+issue);mkdirSync(dir,{recursive:true});writeFileSync(resolve(dir,name+'.json'),JSON.stringify(value,null,2));}
+  6  | async function shot(page,issue:number,name:string){const dir=resolve(root,'issue-'+issue);mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,name+'.png'),fullPage:true});return await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,theme:document.documentElement.dataset.theme}));}
+  7  | 
+  8  | const loopWrites = new WeakMap();
+  9  | test.beforeEach(async ({context,page}) => {
+  10 |   const writes=[];loopWrites.set(page,writes);
+  11 |   page.on('request',request=>{
+  12 |     const path=new URL(request.url()).pathname;
+  13 |     if(request.method()!=='GET' && (path.startsWith('/loops') || /^\/templates\/[^/]+\/draft$/.test(path)))writes.push({method:request.method(),path});
+  14 |   });
+  15 |   await context.route('**/*', async route=>{
+  16 |     const host=new URL(route.request().url()).hostname;
+  17 |     if(host==='127.0.0.1'||host==='localhost')await route.continue();else await route.abort('blockedbyclient');
+  18 |   });
+  19 |   await context.addInitScript(()=>{
+  20 |     window.__qaCaptureAttempts=0;
+  21 |     Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+  22 |       enumerateDevices:async()=>[],
+  23 |       getUserMedia:async()=>{window.__qaCaptureAttempts++;throw new Error('QA prohibits capture');},
+  24 |       addEventListener:()=>{},removeEventListener:()=>{},
+  25 |     }});
+  26 |   });
+  27 | });
+  28 | test.afterEach(async ({page},info)=>{
+  29 |   const captureAttempts=await page.evaluate(()=>window.__qaCaptureAttempts ?? 0);
+  30 |   const loopMutations=loopWrites.get(page)??[];
+  31 |   const endpoints=[process.env.GG_E2E_BASE_URL,process.env.GG_E2E_CONTROL_URL,page.url()].filter(Boolean).map(value=>{const u=new URL(value);return {hostname:u.hostname,port:u.port};});
+  32 |   await info.attach('bounded-fixture-observations',{body:JSON.stringify({captureAttempts,loopMutations,endpoints}),contentType:'application/json'});
+  33 |   expect(captureAttempts).toBe(0);expect(loopMutations).toEqual([]);
+  34 | });
+  35 | test('#260 independent: fresh system-only and controlled empty lists retain MCP/template alternatives',async({page,request})=>{
+  36 |   const fresh=await control(request,'/apps',{});await page.goto(String(fresh.url)+'/app/loops');const guide=page.getByRole('region',{name:'Start your first loop',exact:true});await expect(guide).toContainText('You have no loops of your own yet.');await expect(guide).toContainText('Ask your agent to build one.');const mcp=guide.getByRole('link',{name:'Read the MCP guide',exact:true});await expect(mcp).toHaveAttribute('href','https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeVisible();expect((await mcp.boundingBox())!.y).toBeLessThan((await opener.boundingBox())!.y);await expect(page.getByRole('textbox',{name:'New loop name'})).toBeEditable();await expect(page.getByLabel('Import an exported loop (JSON)')).toBeEnabled();const freshLayout=await shot(page,260,'fresh-system-only');
+  37 |   await page.route(url=>url.pathname==='/loops',async route=>{const response=await route.fetch();await route.fulfill({response,json:{...await response.json(),items:[]}});});await page.reload();await expect(guide).toContainText('You have no loops yet.');record(260,'first-loop',{result:'pass',fresh:freshLayout,empty:await shot(page,260,'empty')});
+  38 | });
+  39 | 
+  40 | test('#260 independent: held catalogue, repeated failure, dismissal and in-place recovery',async({page})=>{
+  41 |   let mode='hold';let release:(()=>void)|undefined;let count=0;let writes=0;page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname.startsWith('/loops'))writes++;});
+  42 |   await page.route(url=>url.pathname==='/templates',async route=>{count++;if(mode==='hold')await new Promise<void>(done=>{release=done;});if(mode==='success')await route.continue();else await route.abort('internetdisconnected');});
+> 43 |   try{await page.goto('/app/loops');await expect.poll(()=>count).toBeGreaterThan(0);await expect(page.getByText('Loading templatesâ€¦',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry loading templates',exact:true})).toHaveCount(0);await shot(page,260,'catalogue-loading');mode='fail';release?.();
+     |                                                                                                                                                       ^ Error: expect(locator).toBeVisible() failed
+  44 |   const retry=page.getByRole('button',{name:'Retry loading templates',exact:true});await expect(retry).toBeVisible({timeout:20000});await expect(page.getByText('Templates did not load.',{exact:true})).toBeVisible();const notice=page.locator('[data-notice]').filter({hasText:/templates/i});await expect(notice).toHaveCount(1);await notice.getByRole('button',{name:'Dismiss notice'}).click();await expect(notice).toHaveCount(0);await expect(retry).toBeVisible();await page.getByRole('textbox',{name:'New loop name'}).fill('Kept QA first-loop draft');await page.evaluate(()=>(window as any).__qaSameDocument='first-loop');
+  45 |   const before=count;await retry.focus();await page.keyboard.press('Enter');await expect(notice).toHaveCount(1,{timeout:20000});await expect(retry).toBeFocused();expect(count).toBeGreaterThan(before);await shot(page,260,'catalogue-repeated-failure');mode='success';await page.keyboard.press('Enter');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeFocused({timeout:20000});await expect(retry).toHaveCount(0);await expect(notice).toHaveCount(0);await expect(page.getByRole('textbox',{name:'New loop name'})).toHaveValue('Kept QA first-loop draft');expect(await page.evaluate(()=>(window as any).__qaSameDocument)).toBe('first-loop');await opener.press('Enter');await expect(page.getByRole('region',{name:'Choose a template'})).toBeVisible();expect(writes).toBe(0);record(260,'catalogue-recovery',{result:'pass',catalogueRequests:count,loopWrites:writes,layout:await shot(page,260,'catalogue-recovered')});
+  46 |   }finally{mode='fail';release?.();}
+  47 | });
+  48 | 
+  49 | 
+```

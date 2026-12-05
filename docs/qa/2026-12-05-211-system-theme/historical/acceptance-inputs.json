@@ -1,0 +1,44 @@
+{
+  "observedUtc": "2026-12-03T17:57:45Z",
+  "issue": {
+    "number": 211,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/211",
+    "title": "[L04/B125] Settings: add a System option for the application theme",
+    "body": "Part of #329\n\n## Current owner direction\n\nOffer System in Settings alongside explicit Dark and Light, without a new header toggle. Preserve the established default until the user chooses otherwise. Resolve the theme before first paint and follow OS changes only in System mode. This remains low-priority pre-1.0 work, separate from light-mode appearance.\n\nThe owner's 2026-11-28 palette agreement completes the parent theme discussion. Use #329's accepted palette and #699's shared magenta focus/selection treatment.\n\n## Acceptance\n\n- Settings offers labelled, keyboard-operable System, Dark and Light choices.\n- Persist the selection. Explicit Dark/Light remains stable across OS-theme changes; System follows them.\n- Cold load/reload resolves the selected theme before first paint and does not flash the wrong theme.\n- Preserve the established default until the user makes a choice; add no header toggle.\n- Verify persistence, first paint, live OS-theme changes, selection/focus states and the affected Settings presentation. Update the user guidance.\n\n## Delivery and owner sign-off\n\nRefined for the planned L04 work; no implementation dispatched by this edit. Implementer: Claude Opus 5.5, xhigh. Reviewer: GPT-6.1 Sol, xhigh. QA: a separate GPT-6.1 Sol session.\n\nAutomated/browser checks establish the behavior. The owner's requested post-implementation sign-off for #329 covers the final Settings presentation and palette: show the merged build with the three choices and resulting themes, and record whether the presentation is clear and visually consistent. Use \"Part of\" and retain this tracker until that sign-off.",
+    "state": "open",
+    "labels": [
+      "aidlc-ready",
+      "human-in-the-loop",
+      "qa:touched-systems",
+      "impl:claude-opus-5.5",
+      "review:gpt-6.1-sol",
+      "type:feature",
+      "area:web",
+      "area:settings",
+      "kind:bolt"
+    ],
+    "comments": [
+      {
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/211#issuecomment-7235403749",
+        "body": "Owner decision 2026-11-28 (backlog review): the look-and-feel work is out of the backlog and placed before the installer intents (L02/L03). Accessibility (L07) stays deferred. Refine before dispatch."
+      },
+      {
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/211#issuecomment-7367304806",
+        "body": "Implementing System in an isolated checkout on the shared magenta focus and selection draft #771. Add System to Settings Appearance. Keep Dark as the default, preserve explicit choices and follow system preferences only on System. Resolve the page and browser chrome before first paint in the app and Goblin. Verify cross-tab behavior, storage failures, keyboard focus and switching while open. Retain the owner's merged-build Settings and palette sign-off on #329. The implementation route is Claude Code Opus 5.5 xhigh. Sol review, separate QA, CI and signed merge remain required."
+      },
+      {
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/211#issuecomment-7368497439",
+        "body": "Draft [#785](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/785) at `05a19c53501b0e9963a44effd78b69c92e91c92a`. Settings offers System, Dark and Light. Dark is the initial default. Only System follows live operating-system changes. The main app and paired Goblin resolve the selected preference and browser theme color before the body appears. The selection follows storage changes across tabs.\n\nBeyond the regular suite, a paired Edge client observed both light and dark at body creation. Neither reload had a later palette change. A second tab selected an explicit dark preference while the emulated operating system was light, and dark persisted across reload. The Settings tests cover keyboard operation, 320-pixel width with enlarged text, blocked storage and clearing storage.\n\nOwner review is pending on #329 and #211. On the merged build, check all three choices in Settings, switch the system palette, reload both clients and confirm the selection, focus and resulting palettes look clear at narrow and desktop widths. Record the build and the owner's observations before closing the tracker. Local checks passed 88 unit tests and 6 Edge cases.\n\nHosted Browser recorded 561 passes, 1 skips, 0 failures and 0 flaky cases. Web tests passed 3,304 cases in 239 suites. Browser success, macOS launcher success, Repository checks failure, Windows launcher success, Template image success, Coverage success, Gates failure. The dependency audit listed 4 blocking advisories. Independent review, touched-systems QA, the final audit and verified signed merge are pending. Formal scans used 0 of 3. [Hosted CI](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47037072087)"
+      }
+    ]
+  },
+  "pr": {
+    "number": 785,
+    "title": "Follow the system theme when selected in Settings",
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/785",
+    "head": "05a19c53501b0e9963a44effd78b69c92e91c92a",
+    "base": "e11212d23569f066c19e2946cc57d888c2d88d32",
+    "body": "Part of #211. Stacked on #771 at `e11212d23569f066c19e2946cc57d888c2d88d32`.\n\nSettings offers System, Dark and Light. Dark is the initial default. Only System follows live operating-system changes. The main app and paired Goblin resolve the selected preference and browser theme color before the body appears. The selection follows storage changes across tabs.\n\nBeyond the regular suite, a paired Edge client observed both light and dark at body creation. Neither reload had a later palette change. A second tab selected an explicit dark preference while the emulated operating system was light, and dark persisted across reload. The Settings tests cover keyboard operation, 320-pixel width with enlarged text, blocked storage and clearing storage.\n\nOwner review is pending on #329 and #211. On the merged build, check all three choices in Settings, switch the system palette, reload both clients and confirm the selection, focus and resulting palettes look clear at narrow and desktop widths. Record the build and the owner's observations before closing the tracker.\n\nClaude Code Opus 5.5 xhigh authored the change. Local verification passed 88 unit cases and 6 Edge cases with zero browser retries. The format, type, lint, layering, token, contrast, documentation, build and QA packet checks passed.\n\nIndependent Sol review, separate touched-systems QA, the final audit, current-target CI and verified signed merge are required. Formal scans used 0 of 3.\n\n\n## Hosted verification at 05a19c535\n\nHosted Browser recorded 561 passes, 1 skips, 0 failures and 0 flaky cases. Web tests passed 3,304 cases in 239 suites. Browser success, macOS launcher success, Repository checks failure, Windows launcher success, Template image success, Coverage success, Gates failure. The dependency audit listed 4 blocking advisories. [Hosted CI](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47037072087)"
+  },
+  "ownerGate": "Owner merged-build Settings and palette sign-off remains required on #211 and #329."
+}

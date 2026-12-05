@@ -1,7 +1,14 @@
 import { GraphGoblinApiError, loops } from '@graphgoblin/api-client';
 import type { ChatDevice } from '@graphgoblin/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useOwnerChatClient } from '../app/useOwnerChatClient.js';
 import { useApi } from '../api/context.js';
@@ -14,7 +21,7 @@ import {
   LoopNameTakenHelp,
   refusedNow,
 } from '../components/loop-name-conflict.js';
-import { QueryState, RunStatusBadge } from '../components/status.js';
+import { ErrorState, QueryState, RunStatusBadge } from '../components/status.js';
 import { TemplateGallery } from './TemplateGallery.js';
 import {
   Badge,
@@ -718,6 +725,153 @@ function LoopTable({
   );
 }
 
+type Catalogue = NonNullable<ReturnType<typeof useTemplates>['data']>;
+
+/** The public guide to connecting an agent to GraphGoblin over MCP (#260). */
+const MCP_GUIDE_URL =
+  'https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md';
+
+/** The gallery's opener: a recovered catalogue returns focus there when it left with Retry. */
+const TEMPLATE_OPENER_ID = 'template-gallery-opener';
+
+/**
+ * The first-run card (#260), shown only once the loop list has loaded with no loop of the owner's
+ * own. Asking an agent to design a loop over GraphGoblin MCP comes first; templates, Create and
+ * Import follow. It says how to connect an agent, never that one is connected.
+ */
+function FirstLoopGuide({ systemOnly }: { systemOnly: boolean }) {
+  return (
+    <Card title="Start your first loop">
+      <div className="grid justify-items-start gap-3 text-sm">
+        <p className="text-muted">
+          {systemOnly
+            ? 'You have no loops of your own yet. System loops are listed below.'
+            : 'You have no loops yet.'}
+        </p>
+        <p>
+          <strong>Ask your agent to build one.</strong> Connect your coding agent to GraphGoblin
+          with MCP, then ask it to design a loop for your task. It saves an unpublished draft, which
+          appears on this page.
+        </p>
+        <a className={buttonStyles({})} href={MCP_GUIDE_URL}>
+          Read the MCP guide
+        </a>
+        <p className="text-muted">
+          Or start below: choose New from template, create a loop by name, or import an export.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/** An explicit retry: its number, the error count it started from, and the failure then shown. */
+interface CatalogueRetry {
+  attempt: number;
+  from: number;
+  shown: number;
+}
+
+/**
+ * The template catalogue's own states (#260): loading, loaded and failed. A loaded catalogue stays
+ * through a failed refresh, with the gallery and any review in it. A failed load keeps a line and
+ * Retry beside its notice, so closing the notice leaves the way back. Retry asks for the catalogue
+ * alone; typed names, drafts and the loop list stay. A re-read without data passes through
+ * pending, so the last failure is held while one runs, whether Retry, a reconnect or a refocus
+ * started it: Retry stays mounted, busy and focused, and the notice stays as it was. Each explicit
+ * retry that fails is a new failure, shown and said once even in the same words (#626); a
+ * background re-read that fails the same way is the same failure (see ErrorState). A load ends the
+ * hold. While the loop list's Offline warning shows (`listOffline`), it speaks for an offline
+ * catalogue too, until a retry fails.
+ */
+function TemplateCatalogue({
+  query,
+  listOffline,
+  children,
+}: {
+  query: ReturnType<typeof useTemplates>;
+  listOffline: boolean;
+  children: (templates: Catalogue) => ReactNode;
+}) {
+  // One retry at a time, even when activated twice before the next render.
+  const retryingRef = useRef(false);
+  const focusOpenerRef = useRef(false);
+  const [retry, setRetry] = useState<CatalogueRetry>();
+  // The last failure without data, held while a re-read passes through pending (#260).
+  const [held, setHeld] = useState<{ error: unknown }>();
+  const loaded = query.isSuccess;
+  useLayoutEffect(() => {
+    if (!loaded || !focusOpenerRef.current) return;
+    focusOpenerRef.current = false;
+    // Only focus that left with the Retry button moves; a deliberate move elsewhere stays.
+    const active = document.activeElement;
+    if (!active || active === document.body || !active.isConnected) focusById(TEMPLATE_OPENER_ID);
+  }, [loaded]);
+  if (query.isError && query.data === undefined && held?.error !== query.error) {
+    setHeld({ error: query.error });
+  } else if (loaded && (held !== undefined || retry !== undefined)) {
+    // A load ends the failure: neither its hold nor its retry count outlives it.
+    setHeld(undefined);
+    setRetry(undefined);
+  }
+  // A re-read without data passes through pending: the failure it follows stays until it settles.
+  const failed =
+    query.data === undefined && (query.isError || (query.isPending && held !== undefined));
+  if (!failed)
+    return (
+      <QueryState query={query} what="Templates" keepDataOnError>
+        {children}
+      </QueryState>
+    );
+  const error = query.isError ? query.error : held?.error;
+  // While the loop list's Offline warning shows, it speaks for an offline catalogue too.
+  const quiet = listOffline && isOfflineError(error);
+  // The notice shown stays while a retry runs, and is replaced once, by that retry's failure.
+  const failure =
+    retry === undefined ? 0 : query.errorUpdateCount > retry.from ? retry.attempt : retry.shown;
+  const busy = query.fetchStatus !== 'idle';
+  return (
+    <div className="grid gap-3">
+      {!quiet || failure > 0 ? <ErrorState key={failure} error={error} what="Templates" /> : null}
+      {/* The failure's lasting words: they describe Retry and outlast the notice. */}
+      <p id="template-catalogue-failed" className="text-sm text-muted">
+        Templates did not load.
+      </p>
+      <Button
+        variant="outline"
+        className="justify-self-start"
+        aria-label="Retry loading templates"
+        aria-describedby="template-catalogue-failed"
+        aria-disabled={busy}
+        aria-busy={busy}
+        onClick={() => {
+          if (retryingRef.current || busy) return;
+          retryingRef.current = true;
+          focusOpenerRef.current = true;
+          setRetry({
+            attempt: (retry?.attempt ?? 0) + 1,
+            from: query.errorUpdateCount,
+            shown: failure,
+          });
+          void query.refetch({ cancelRefetch: false }).then((result) => {
+            retryingRef.current = false;
+            if (result.isError) focusOpenerRef.current = false;
+          });
+        }}
+      >
+        {busy ? 'Retrying…' : 'Retry'}
+      </Button>
+      {/* The retry's actual progress, not a notice (#626). */}
+      <span role="status" className="sr-only">
+        {query.fetchStatus === 'paused'
+          ? 'Templates will load when the network returns.'
+          : busy
+            ? 'Loading templates…'
+            : ''}
+      </span>
+    </div>
+  );
+}
+
 export function LoopsPage() {
   const exports = useLoopExports();
   const loopsQuery = useLoops(5000);
@@ -732,46 +886,46 @@ export function LoopsPage() {
   const createTemplateDraft = useCreateTemplateDraft();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Only a loaded list can be empty; loading and a failed load keep their own words (#260).
+  const firstRun = loopsQuery.isSuccess && !loopsQuery.data.some((loop) => !loop.system);
   return (
     <Page>
       <PageHeader title="Loops" titleId="loops-heading" />
+      {firstRun ? <FirstLoopGuide systemOnly={(loopsQuery.data?.length ?? 0) > 0} /> : null}
       <Card>
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
           <CreateLoop />
           <ImportLoop />
         </div>
         <div className="mt-5 border-t border-default pt-5">
-          {loopsQuery.isError &&
-          templatesQuery.isError &&
-          isOfflineError(loopsQuery.error) &&
-          isOfflineError(templatesQuery.error) ? null : (
-            <QueryState query={templatesQuery} what="Templates">
-              {(items) => (
-                <TemplateGallery
-                  templates={items}
-                  onCreateDraft={(templateId, name) =>
-                    createTemplateDraft.mutateAsync(
-                      name === undefined ? { templateId } : { templateId, name },
-                    )
-                  }
-                  onCreated={async (loopId) => {
-                    await queryClient.invalidateQueries({ queryKey: keys.loops });
-                    await navigate(`/loops/${loopId}/edit`);
-                  }}
-                  onCreateFailed={() => queryClient.invalidateQueries({ queryKey: keys.loops })}
-                />
-              )}
-            </QueryState>
-          )}
+          <TemplateCatalogue
+            query={templatesQuery}
+            // While the loop list's Offline warning shows, it speaks for an offline catalogue too.
+            listOffline={loopsQuery.isError && isOfflineError(loopsQuery.error)}
+          >
+            {(items) => (
+              <TemplateGallery
+                openerId={TEMPLATE_OPENER_ID}
+                templates={items}
+                onCreateDraft={(templateId, name) =>
+                  createTemplateDraft.mutateAsync(
+                    name === undefined ? { templateId } : { templateId, name },
+                  )
+                }
+                onCreated={async (loopId) => {
+                  await queryClient.invalidateQueries({ queryKey: keys.loops });
+                  await navigate(`/loops/${loopId}/edit`);
+                }}
+                onCreateFailed={() => queryClient.invalidateQueries({ queryKey: keys.loops })}
+              />
+            )}
+          </TemplateCatalogue>
         </div>
       </Card>
       <QueryState query={loopsQuery} what="Loops">
         {(items) =>
-          items.length === 0 ? (
-            <p className="text-sm text-muted">
-              No loops yet. Create one above or import an export.
-            </p>
-          ) : (
+          // An empty list is said once, by the first-run card above (#260).
+          items.length === 0 ? null : (
             <div className="grid gap-section">
               {items.some((loop) => !loop.system) ? (
                 <LoopTable
@@ -779,11 +933,7 @@ export function LoopsPage() {
                   devices={devices.data}
                   exports={exports}
                 />
-              ) : (
-                <p className="text-sm text-muted">
-                  No loops of your own yet. Create one above or import an export.
-                </p>
-              )}
+              ) : null}
               {items.some((loop) => loop.system) ? (
                 <LoopTable
                   system

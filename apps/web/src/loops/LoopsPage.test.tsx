@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeApi, problem, starterTemplateEntry, TS } from '../__fixtures__/fake-api.js';
 import { renderApp, renderWith } from '../__fixtures__/render.js';
+import { keys } from '../api/queries.js';
 import { NoticeAnnouncer } from '../components/ui/index.js';
 import { LoopsPage } from './LoopsPage.js';
 
@@ -120,7 +121,7 @@ describe('LoopsPage', () => {
     const user = userEvent.setup();
     const api = new FakeApi();
     renderApp('/loops', api);
-    expect(await screen.findByText(/No loops yet/)).toBeInTheDocument();
+    expect(await screen.findByText('You have no loops yet.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('New loop name'), '  triage  ');
     await user.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() =>
@@ -433,6 +434,10 @@ describe('LoopsPage', () => {
     );
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Loops' })).toHaveFocus());
     expect(screen.getByRole('heading', { name: 'System loops' })).toBeVisible();
+    // Only system loops remain: the first-run card says so without calling the list empty (#260).
+    expect(screen.getByRole('region', { name: 'Start your first loop' })).toHaveTextContent(
+      'You have no loops of your own yet. System loops are listed below.',
+    );
     await user.tab();
     expect(screen.getByRole('heading', { name: 'Loops' })).not.toHaveAttribute('tabindex');
   });
@@ -820,5 +825,182 @@ describe('LoopsPage notice lifetimes (#626)', () => {
     ).toHaveTextContent('first failure');
     expect(pending).toHaveAttribute('aria-disabled', 'false');
     expect(api.callsTo('GET', /\/export$/)).toHaveLength(2);
+  });
+});
+
+describe('LoopsPage first run and template catalogue (#260)', () => {
+  const guideUrl =
+    'https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md';
+  const unavailable = () =>
+    problem(503, 'CATALOGUE_UNAVAILABLE', 'The template catalogue is unavailable.');
+
+  it('leads an empty page, once loaded, with asking an agent over MCP and keeps every other start', async () => {
+    const api = new FakeApi();
+    api.templates = [starterTemplateEntry()];
+    renderLoops(api);
+    // Loading is not empty: the card waits for the list.
+    expect(screen.getByText('Loading loops…')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Start your first loop' })).not.toBeInTheDocument();
+
+    const guide = await screen.findByRole('region', { name: 'Start your first loop' });
+    expect(guide).toHaveTextContent('You have no loops yet.');
+    expect(guide).toHaveTextContent('Ask your agent to build one.');
+    expect(screen.queryByText('Loading loops…')).not.toBeInTheDocument();
+    const link = within(guide).getByRole('link', { name: 'Read the MCP guide' });
+    expect(link).toHaveAttribute('href', guideUrl);
+    // The agent route comes first; templates, Create and Import follow it and stay available.
+    const opener = await screen.findByRole('button', { name: 'New from template' });
+    expect(link.compareDocumentPosition(opener) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(screen.getByRole('textbox', { name: 'New loop name' })).toBeEnabled();
+    expect(screen.getByLabelText('Import an exported loop (JSON)')).toBeEnabled();
+    expect(guide).toHaveTextContent(
+      'Or start below: choose New from template, create a loop by name, or import an export.',
+    );
+  });
+
+  it('retries a failed catalogue on its own request, shows a repeated failure once more and recovers in place', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.templates = [starterTemplateEntry()];
+    api.override('GET /templates', unavailable);
+    renderLoops(api);
+    const title = 'Could not load templates';
+    const failed = await screen.findByRole('group', { name: title });
+    expect(failed).toHaveTextContent('The template catalogue is unavailable.');
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent(title));
+    const said = spoken('assertive').firstElementChild;
+    const retry = screen.getByRole('button', { name: 'Retry loading templates' });
+    expect(retry).toHaveAccessibleDescription('Templates did not load.');
+    expect(screen.queryByRole('button', { name: 'New from template' })).not.toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: 'New loop name' });
+    await user.type(name, 'half-typed');
+
+    // Closing the notice leaves the failure's line and its Retry.
+    await user.click(within(failed).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(retry).toBeVisible();
+
+    // One request per retry, even when activated twice. The closed notice stays closed while it
+    // runs; failing in the same words, it is a new failure, shown and said once more.
+    let answer!: (response: Response) => void;
+    api.override(
+      'GET /templates',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await user.click(retry);
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    expect(retry).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Loading templates…')).toHaveAttribute('role', 'status');
+    fireEvent.click(retry);
+    expect(api.callsTo('GET', '/templates')).toHaveLength(2);
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    await act(() => Promise.resolve(answer(unavailable())));
+    expect(await screen.findByRole('group', { name: title })).toHaveTextContent(
+      'The template catalogue is unavailable.',
+    );
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent(title));
+    expect(spoken('assertive').children).toHaveLength(1);
+    expect(spoken('assertive').firstElementChild).not.toBe(said);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-disabled', 'false');
+
+    // The catalogue answers again: Retry shows the gallery in place and hands focus to its opener.
+    api.override('GET /templates', (call) => api.builtIn(call));
+    await user.click(retry);
+    const opener = await screen.findByRole('button', { name: 'New from template' });
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(retry).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(screen.queryByText('Templates did not load.')).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(name).toHaveValue('half-typed');
+    expect(api.callsTo('GET', '/templates')).toHaveLength(3);
+  });
+
+  it('holds a failure and its focused Retry through an automatic re-read and says a same failure once', async () => {
+    const api = new FakeApi();
+    api.templates = [starterTemplateEntry()];
+    api.override('GET /templates', unavailable);
+    const { queryClient } = renderLoops(api);
+    const title = 'Could not load templates';
+    const failed = await screen.findByRole('group', { name: title });
+    await waitFor(() => expect(spoken('assertive')).toHaveTextContent(title));
+    const said = spoken('assertive').firstElementChild;
+    const retry = screen.getByRole('button', { name: 'Retry loading templates' });
+    act(() => retry.focus());
+
+    // A reconnect or refocus re-reads the catalogue, passing through pending: the failure, its
+    // notice and Retry stay in place, with focus, while it runs.
+    let answer!: (response: Response) => void;
+    api.override(
+      'GET /templates',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    let reread!: Promise<void>;
+    act(() => {
+      reread = queryClient.refetchQueries({ queryKey: keys.templates });
+    });
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    expect(retry).toHaveFocus();
+    expect(screen.getByRole('group', { name: title })).toBe(failed);
+    expect(screen.getByText('Loading templates…')).toHaveAttribute('role', 'status');
+    fireEvent.click(retry);
+    expect(api.callsTo('GET', '/templates')).toHaveLength(2);
+
+    // The same outcome is the same failure: not shown or said again.
+    await act(async () => {
+      answer(unavailable());
+      await reread;
+    });
+    await waitFor(() => expect(retry).toHaveAttribute('aria-disabled', 'false'));
+    expect(screen.getByRole('group', { name: title })).toBe(failed);
+    expect(retry).toHaveFocus();
+    expect(spoken('assertive').children).toHaveLength(1);
+    await waitFor(() => expect(spoken('assertive').firstElementChild).toBe(said));
+
+    // A re-read that loads ends the hold: the gallery shows and the failure goes.
+    api.override('GET /templates', (call) => api.builtIn(call));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: keys.templates });
+    });
+    expect(await screen.findByRole('button', { name: 'New from template' })).toBeVisible();
+    expect(retry).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: title })).not.toBeInTheDocument();
+    expect(screen.queryByText('Templates did not load.')).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
+    expect(api.callsTo('GET', '/templates')).toHaveLength(3);
+  });
+
+  it('keeps a loaded gallery open and in use through a failed catalogue refresh', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.templates = [starterTemplateEntry()];
+    const { queryClient } = renderLoops(api);
+    await user.click(await screen.findByRole('button', { name: 'New from template' }));
+    const use = await screen.findByRole('button', { name: 'Use Quick start' });
+    api.override('GET /templates', unavailable);
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: keys.templates });
+    });
+    expect(api.callsTo('GET', '/templates')).toHaveLength(2);
+    expect(use).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Hide templates' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(
+      screen.queryByRole('group', { name: 'Could not load templates' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry loading templates' }),
+    ).not.toBeInTheDocument();
+    expect(spoken('assertive')).toBeEmptyDOMElement();
   });
 });

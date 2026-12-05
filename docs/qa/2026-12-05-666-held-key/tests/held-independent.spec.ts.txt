@@ -1,0 +1,112 @@
+import { minimalLoop } from '@graphgoblin/contracts/testing';
+import { test, expect, control, showLoopPanel } from './fixtures.js';
+
+test.use({ serviceWorkers: 'block' });
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        enumerateDevices: async () => [],
+        getUserMedia: async () => { throw new Error('Independent QA prohibits capture'); },
+        addEventListener: () => {}, removeEventListener: () => {},
+      },
+    });
+  });
+});
+
+test('#666 independent: refused keys retain exact accepted values and release only their own hold', async ({ page, request }, info) => {
+  const app = await control(request, '/apps');
+  const url = String(app['url']);
+  const definition = {
+    ...minimalLoop(), name: 'QA 666 independent held keys',
+    variables: {
+      alpha: { type: 'string', description: 'kept alpha', minLength: 2 },
+      beta: { type: 'number', description: 'kept beta', minimum: 0 },
+    },
+  };
+  const created = await request.post(url + '/loops', { data: { definition } });
+  expect(created.status()).toBe(201);
+  const { loop } = await created.json() as { loop: { id: string } };
+  const readVariables = async () => {
+    const response = await request.get(url + '/loops/' + loop.id);
+    expect(response.status()).toBe(200);
+    const detail = await response.json() as { draft?: { definition: { variables: Record<string, unknown> } }; current?: { definition: { variables: Record<string, unknown> } } };
+    const accepted = detail.draft ?? detail.current;
+    expect(accepted).toBeTruthy();
+    return accepted!.definition.variables;
+  };
+  const baseline = await readVariables();
+  const saves: unknown[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'PUT' && r.url().endsWith('/loops/' + loop.id + '/draft')) {
+      const body = r.postDataJSON() as { definition: { variables: unknown } };
+      saves.push(body.definition.variables);
+    }
+  });
+  await page.goto(url + '/app/loops/' + loop.id + '/edit');
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  await showLoopPanel(page);
+  const first = page.getByLabel('Variables key 1', { exact: true });
+  const second = page.getByLabel('Variables key 2', { exact: true });
+  const held = page.getByTestId('held-input-state');
+  const checkpoint = async (name: string) => {
+    await info.attach(name + '-receipt', {
+      body: JSON.stringify({
+        saveState: await page.getByTestId('save-state').innerText(),
+        first: await first.inputValue(), second: await second.inputValue(),
+        heldCount: await held.count(), draftSaves: saves.length,
+        acceptedVariables: await readVariables(),
+        fieldRendering: await first.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return { tag: element.tagName, box: { x: box.x, y: box.y, width: box.width, height: box.height }, display: style.display, visibility: style.visibility };
+        }),
+      }, null, 2), contentType: 'application/json',
+    });
+    await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true });
+  };
+  await first.fill('__proto__');
+  await second.fill('__proto__');
+  await expect(first).toHaveValue('__proto__');
+  await expect(first).toHaveAttribute('aria-invalid', 'true');
+  await expect(second).toHaveAttribute('aria-invalid', 'true');
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await expect(held).toContainText('Field input kept in this window only');
+  await expect(page.getByTestId('draft-state')).toHaveText('Draft saved');
+  await expect(page.getByTestId('save-state')).not.toContainText('All changes saved');
+  // Three current 600ms autosave intervals: refused-only edits must not produce a delayed PUT.
+  await page.waitForTimeout(1800);
+  expect(saves).toEqual([]);
+  expect(await readVariables()).toEqual(baseline);
+  await checkpoint('two-refused');
+
+  const accepted = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/loops/' + loop.id + '/draft'));
+  await first.fill('renamed-alpha');
+  expect((await accepted).status()).toBe(200);
+  await expect(first).not.toHaveAttribute('aria-invalid');
+  await expect(second).toHaveValue('__proto__');
+  await expect(held).toBeVisible();
+  await expect(page.getByTestId('draft-state')).toHaveText('Draft saved');
+  const corrected = { 'renamed-alpha': baseline['alpha'], beta: baseline['beta'] };
+  expect(await readVariables()).toEqual(corrected);
+  expect(saves).toEqual([corrected]);
+  await checkpoint('first-corrected-second-held');
+
+  await second.fill('beta');
+  await expect(held).toHaveCount(0);
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  await first.fill('beta');
+  await expect(first).toHaveAttribute('aria-invalid', 'true');
+  await expect(held).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(first).toHaveValue('renamed-alpha');
+  await expect(held).toHaveCount(0);
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  await page.waitForTimeout(1800);
+  expect(saves).toEqual([corrected]);
+  expect(await readVariables()).toEqual(corrected);
+  await checkpoint('resolved-and-duplicate-discarded');
+  await info.attach('final-request-receipt', { body: JSON.stringify({ initialRefusedQuietMs: 1800, finalQuietMs: 1800, draftSaves: saves, baseline, corrected, appPort: new URL(url).port }), contentType: 'application/json' });
+});

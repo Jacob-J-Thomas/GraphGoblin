@@ -662,9 +662,24 @@ test('focus stays in the repaired form, and unfinished input elsewhere survives 
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await saved(page);
 
+  // A refused Key rename is held input too (#666): while the Key shows `__proto__`, the indicator
+  // says so and never reads "All changes saved"; returned to its key, it does again, and nothing is
+  // sent (`saves`, below).
+  await showLoopPanel(page);
+  const refusedKey = page.getByLabel('Variables key 1', { exact: true });
+  await refusedKey.fill('__proto__');
+  await expect(refusedKey).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('held-input-state')).toContainText(
+    'Field input kept in this window only',
+  );
+  await expect(page.getByTestId('draft-state')).toHaveText('Draft saved');
+  await refusedKey.fill('key');
+  await expect(refusedKey).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('held-input-state')).toHaveCount(0);
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+
   // Unfinished input in two other places: the variables JSON and the trigger's schedule. The
   // variables text replaces the selected value in one input (see holdCode).
-  await showLoopPanel(page);
   await holdCode(page, page, 'Variables value 1', '[1, ');
   await expect(codeText(page, 'Variables value 1')).toHaveText('[1, ');
   const start = await openNode(page, 'start');

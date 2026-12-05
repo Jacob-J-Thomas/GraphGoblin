@@ -1,0 +1,276 @@
+{
+  "schema": "graphgoblin-666-fresh-completion-v1",
+  "head": "9d155e9b3590954c5734540c8a2655d2b995f8e7",
+  "tree": "0bdf080656b229af2461eee0693186f777e4682c",
+  "checkedAtUtc": "2026-12-05T20:24:35.807415+00:00",
+  "componentCases": [
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "held field input beside the complete draft (#526, #527) keeps a held Variables Value in this window, saves the rest without it, and saves it whole once renamed",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "held field input beside the complete draft (#526, #527) ends the window-only claim on Discard, and a reload restores only the complete draft",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "held field input beside the complete draft (#526, #527) announces held input in the node dialog, and passive JSON diagnostics claim nothing (#522)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "a refused record Key as held input (#666) holds refused Keys beside a held Value until each is corrected, returned to its key or its Value discarded",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "a refused record Key as held input (#666) holds a duplicate Key until blur reverts it, ends a hold with its removed row, and keeps none across a reload",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "a refused record Key as held input (#666) holds a refused Key in a nested record of a step, announced in the node dialog, until the dialog closes",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/EditorPage.held-input.test.tsx",
+      "title": "a refused record Key as held input (#666) counts each reporting field once under StrictMode until its input ends or it unmounts, and reports nothing without a provider",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/save-status.test.ts",
+      "title": "save status: the server copy, and where the edits are besides finds the device copy from the revision written and the storage state",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/save-status.test.ts",
+      "title": "save status: the server copy, and where the edits are besides labels the three places: this window only, this device only, and the server",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/save-status.test.ts",
+      "title": "save status: the server copy, and where the edits are besides finds held field input in any form scope of the editor\u00e2\u20ac\u2122s field errors (#526)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/save-status.test.ts",
+      "title": "save status: the server copy, and where the edits are besides names the complete draft apart from held field input, and never says all changes are saved (#526)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/save-status.test.ts",
+      "title": "save status: the server copy, and where the edits are besides claims device persistence in a notice only once the device write succeeded",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/save-status.test.ts",
+      "title": "save status: the server copy, and where the edits are besides tells the user to close other GraphGoblin windows, with the reason when storage failed",
+      "status": "passed"
+    }
+  ],
+  "browserCases": [
+    {
+      "title": "#666 independent: refused keys retain exact accepted values and release only their own hold",
+      "source": "held-independent.spec.ts",
+      "line": 18,
+      "status": "passed",
+      "durationMs": 6067,
+      "retry": 0,
+      "kind": "independent"
+    },
+    {
+      "title": "focus stays in the repaired form, and unfinished input elsewhere survives the rename",
+      "source": "rename-held.qa.spec.ts",
+      "line": 616,
+      "status": "passed",
+      "durationMs": 4329,
+      "retry": 0,
+      "kind": "maintained"
+    }
+  ],
+  "observations": [
+    {
+      "name": "two-refused-receipt",
+      "case": "#666 independent: refused keys retain exact accepted values and release only their own hold",
+      "value": {
+        "saveState": "Draft saved\n.\nField input kept in this window only",
+        "first": "__proto__",
+        "second": "__proto__",
+        "heldCount": 1,
+        "draftSaves": 0,
+        "acceptedVariables": {
+          "alpha": {
+            "type": "string",
+            "description": "kept alpha",
+            "minLength": 2
+          },
+          "beta": {
+            "type": "number",
+            "description": "kept beta",
+            "minimum": 0
+          }
+        },
+        "fieldRendering": {
+          "tag": "INPUT",
+          "box": {
+            "x": 1112,
+            "y": 598.921875,
+            "width": 251,
+            "height": 36
+          },
+          "display": "block",
+          "visibility": "visible"
+        }
+      }
+    },
+    {
+      "name": "first-corrected-second-held-receipt",
+      "case": "#666 independent: refused keys retain exact accepted values and release only their own hold",
+      "value": {
+        "saveState": "Draft saved\n.\nField input kept in this window only",
+        "first": "renamed-alpha",
+        "second": "__proto__",
+        "heldCount": 1,
+        "draftSaves": 1,
+        "acceptedVariables": {
+          "renamed-alpha": {
+            "type": "string",
+            "description": "kept alpha",
+            "minLength": 2
+          },
+          "beta": {
+            "type": "number",
+            "description": "kept beta",
+            "minimum": 0
+          }
+        },
+        "fieldRendering": {
+          "tag": "INPUT",
+          "box": {
+            "x": 1112,
+            "y": 598.921875,
+            "width": 251,
+            "height": 36
+          },
+          "display": "block",
+          "visibility": "visible"
+        }
+      }
+    },
+    {
+      "name": "resolved-and-duplicate-discarded-receipt",
+      "case": "#666 independent: refused keys retain exact accepted values and release only their own hold",
+      "value": {
+        "saveState": "All changes saved",
+        "first": "renamed-alpha",
+        "second": "beta",
+        "heldCount": 0,
+        "draftSaves": 1,
+        "acceptedVariables": {
+          "renamed-alpha": {
+            "type": "string",
+            "description": "kept alpha",
+            "minLength": 2
+          },
+          "beta": {
+            "type": "number",
+            "description": "kept beta",
+            "minimum": 0
+          }
+        },
+        "fieldRendering": {
+          "tag": "INPUT",
+          "box": {
+            "x": 1112,
+            "y": 598.921875,
+            "width": 251,
+            "height": 36
+          },
+          "display": "block",
+          "visibility": "visible"
+        }
+      }
+    },
+    {
+      "name": "final-request-receipt",
+      "case": "#666 independent: refused keys retain exact accepted values and release only their own hold",
+      "value": {
+        "initialRefusedQuietMs": 1800,
+        "finalQuietMs": 1800,
+        "draftSaves": [
+          {
+            "renamed-alpha": {
+              "type": "string",
+              "description": "kept alpha",
+              "minLength": 2
+            },
+            "beta": {
+              "type": "number",
+              "description": "kept beta",
+              "minimum": 0
+            }
+          }
+        ],
+        "baseline": {
+          "alpha": {
+            "type": "string",
+            "description": "kept alpha",
+            "minLength": 2
+          },
+          "beta": {
+            "type": "number",
+            "description": "kept beta",
+            "minimum": 0
+          }
+        },
+        "corrected": {
+          "renamed-alpha": {
+            "type": "string",
+            "description": "kept alpha",
+            "minLength": 2
+          },
+          "beta": {
+            "type": "number",
+            "description": "kept beta",
+            "minimum": 0
+          }
+        },
+        "appPort": "49936"
+      }
+    }
+  ],
+  "browserVersion": "1.63.0",
+  "browserChannel": "msedge",
+  "teardown": {
+    "ownOrE2eServerNodeProcesses": 0,
+    "capturedPorts": [
+      {
+        "port": 49936,
+        "listeningSockets": 0
+      },
+      {
+        "port": 54193,
+        "listeningSockets": 0
+      }
+    ],
+    "limit": "Two observed app ports checked. Separate control listener port not captured; maintained teardown completed and E2E server process absent."
+  },
+  "builtAssetsUnchanged": 56,
+  "trackedSourceUnchanged": true,
+  "dependencyMetadataUnchanged": true,
+  "historicalRecordsUnchanged": true,
+  "historicalGenericFieldsSuite": {
+    "path": "apps/web/src/forms/fields.test.tsx",
+    "historicalAssertions": 14,
+    "rerun": false,
+    "wholeFileBlobs": {
+      "1c27ced8505e1389786ebb92f180aa31aacf49a8": "dbad4d47db206d72c5c11b86f1c8e93d13f9afb0",
+      "9d155e9b3590954c5734540c8a2655d2b995f8e7": "dbad4d47db206d72c5c11b86f1c8e93d13f9afb0"
+    },
+    "reason": "The two selected current suites directly cover original666 state/registry lifecycle; the historical general schema-control suite is unchanged source and is not counted as fresh."
+  },
+  "workingTreeStatus": "?? apps/web/e2e/held-independent.spec.ts\n?? apps/web/e2e/rename-held.qa.spec.ts",
+  "formalScansConsumed": 0
+}

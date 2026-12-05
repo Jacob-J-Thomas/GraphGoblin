@@ -1,0 +1,18 @@
+{
+  "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/211",
+  "title": "[L04/B125] Settings: add a System option for the application theme",
+  "state": "open",
+  "body": "Part of #329\n\n## Current owner direction\n\nOffer System in Settings alongside explicit Dark and Light, without a new header toggle. Preserve the established default until the user chooses otherwise. Resolve the theme before first paint and follow OS changes only in System mode. This remains low-priority pre-1.0 work, separate from light-mode appearance.\n\nThe owner's 2026-11-28 palette agreement completes the parent theme discussion. Use #329's accepted palette and #699's shared magenta focus/selection treatment.\n\n## Acceptance\n\n- Settings offers labelled, keyboard-operable System, Dark and Light choices.\n- Persist the selection. Explicit Dark/Light remains stable across OS-theme changes; System follows them.\n- Cold load/reload resolves the selected theme before first paint and does not flash the wrong theme.\n- Preserve the established default until the user makes a choice; add no header toggle.\n- Verify persistence, first paint, live OS-theme changes, selection/focus states and the affected Settings presentation. Update the user guidance.\n\n## Delivery and owner sign-off\n\nRefined for the planned L04 work; no implementation dispatched by this edit. Implementer: Claude Opus 5.5, xhigh. Reviewer: GPT-6.1 Sol, xhigh. QA: a separate GPT-6.1 Sol session.\n\nAutomated/browser checks establish the behavior. The owner's requested post-implementation sign-off for #329 covers the final Settings presentation and palette: show the merged build with the three choices and resulting themes, and record whether the presentation is clear and visually consistent. Use \"Part of\" and retain this tracker until that sign-off.",
+  "labels": [
+    "aidlc-ready",
+    "human-in-the-loop",
+    "qa:touched-systems",
+    "impl:claude-opus-5.5",
+    "review:gpt-6.1-sol",
+    "type:feature",
+    "area:web",
+    "area:settings",
+    "kind:bolt"
+  ],
+  "readMethod": "Connected GitHub fetch_issue, read-only"
+}

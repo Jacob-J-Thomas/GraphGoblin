@@ -1,0 +1,962 @@
+{
+  "schema": "graphgoblin-621-main-applicability-v1",
+  "recordedAtUtc": "2026-12-05T20:01:28.795030+00:00",
+  "testedHead": "020c84091b65f6c0619956f52ef65cc1cc59782f",
+  "testedTree": "0dcef9936844a3064d210da77feb3c67788e3a44",
+  "evidenceCommit": "b84f29043c87e492e9be407de2cf272616fb63dc",
+  "newMain": "0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc",
+  "candidate": "3b83dc103181bea1b02788053b842a73673f7718",
+  "candidateTree": "960ea8383d2065476afdb1ff1a743143ffb31e5b",
+  "parents": [
+    "b84f29043c87e492e9be407de2cf272616fb63dc",
+    "0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc"
+  ],
+  "mergeBase": "99385462bb313882f4eda5d326e3c907705bc2a7",
+  "mechanicalMergeTree": "960ea8383d2065476afdb1ff1a743143ffb31e5b",
+  "cleanAtAdmission": true,
+  "evidenceOnlyCommitPaths": [
+    "docs/qa/2026-12-05-621-effort/.gitattributes",
+    "docs/qa/2026-12-05-621-effort/MANIFEST.json",
+    "docs/qa/2026-12-05-621-effort/README.md",
+    "docs/qa/2026-12-05-621-effort/REPORT.md.txt",
+    "docs/qa/2026-12-05-621-effort/criteria.json",
+    "docs/qa/2026-12-05-621-effort/dependency-isolation.json",
+    "docs/qa/2026-12-05-621-effort/documentation-check.json",
+    "docs/qa/2026-12-05-621-effort/execution-receipts.json",
+    "docs/qa/2026-12-05-621-effort/fresh-results.json",
+    "docs/qa/2026-12-05-621-effort/private-originals-hashes.json",
+    "docs/qa/2026-12-05-621-effort/screenshots/effort-focused-inference.png",
+    "docs/qa/2026-12-05-621-effort/screenshots/effort-focused-llm.png",
+    "docs/qa/2026-12-05-621-effort/screenshots/kept-max-inference.png",
+    "docs/qa/2026-12-05-621-effort/screenshots/kept-max-llm.png",
+    "docs/qa/2026-12-05-621-effort/screenshots/refused-max-inference.png",
+    "docs/qa/2026-12-05-621-effort/screenshots/refused-max-llm.png",
+    "docs/qa/2026-12-05-621-effort/source-and-build.json",
+    "docs/qa/2026-12-05-621-effort/test-copy-proof.json",
+    "docs/qa/2026-12-05-621-effort/tests/model-effort.original.spec.ts.txt",
+    "docs/qa/2026-12-05-621-effort/tests/model-effort.qa.spec.ts.txt"
+  ],
+  "mainIntroducedPaths": [
+    "apps/web/e2e/inspector-availability.spec.ts",
+    "apps/web/e2e/shutdown.spec.ts",
+    "apps/web/src/runs/RunInspectorPage.credentials.test.tsx",
+    "apps/web/src/runs/RunInspectorPage.offline.test.tsx",
+    "apps/web/src/runs/inspector/RunControls.focus.test.tsx",
+    "apps/web/src/runs/inspector/RunControls.tsx",
+    "docs/09-frontend-and-pwa.md",
+    "docs/qa/2026-12-03-620-client/.gitattributes",
+    "docs/qa/2026-12-03-620-client/MANIFEST.json",
+    "docs/qa/2026-12-03-620-client/README.md",
+    "docs/qa/2026-12-03-620-client/REPORT.md.txt",
+    "docs/qa/2026-12-03-620-client/browser-cases.json",
+    "docs/qa/2026-12-03-620-client/harness-recheck.md.txt",
+    "docs/qa/2026-12-03-620-client/independent-cases.json",
+    "docs/qa/2026-12-03-620-client/live-criteria.json",
+    "docs/qa/2026-12-03-620-client/restarted-interruption.json",
+    "docs/qa/2026-12-03-620-client/screenshots/620-last-observed.png",
+    "docs/qa/2026-12-03-620-client/screenshots/force-confirmation.png",
+    "docs/qa/2026-12-03-620-client/source-linkage.json",
+    "docs/qa/2026-12-03-620-client/tests/independent-probes.first.ts.txt",
+    "docs/qa/2026-12-03-620-client/tests/independent-probes.spec.ts.txt",
+    "docs/qa/2026-12-03-620-client/tests/inspector-availability.spec.ts.txt",
+    "docs/qa/2026-12-03-620-client/tests/inspector-truthfulness.spec.ts.txt",
+    "docs/qa/2026-12-03-620-client/tests/shutdown.spec.ts.txt",
+    "docs/qa/2026-12-03-620-client/unit-cases.json",
+    "docs/qa/2026-12-05-620-focus/.gitattributes",
+    "docs/qa/2026-12-05-620-focus/README.md",
+    "docs/qa/2026-12-05-620-focus/public-baseline/.gitattributes",
+    "docs/qa/2026-12-05-620-focus/public-baseline/MANIFEST.json",
+    "docs/qa/2026-12-05-620-focus/public-baseline/README.md",
+    "docs/qa/2026-12-05-620-focus/public-baseline/measurements.json",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/command-removed.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/draft-after-recovery.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/draft-during-loss.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/externally-paused.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/failure-dismissed-offline.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/pause-before-loss.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/replay-cancel.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/replay-escape.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/screenshots/replay-expired.png",
+    "docs/qa/2026-12-05-620-focus/public-baseline/specs/baseline-v1.spec.ts",
+    "docs/qa/2026-12-05-620-focus/public-baseline/specs/baseline-v2.spec.ts",
+    "docs/qa/2026-12-05-620-focus/public-candidate/.gitattributes",
+    "docs/qa/2026-12-05-620-focus/public-candidate/MANIFEST.json",
+    "docs/qa/2026-12-05-620-focus/public-candidate/README.md",
+    "docs/qa/2026-12-05-620-focus/public-candidate/REPORT.md.txt",
+    "docs/qa/2026-12-05-620-focus/public-candidate/measurements.json",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/command-recovered.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/command-removed.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/draft-after-recovery.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/draft-during-loss.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/externally-paused.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/externally-resumed.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/failure-dismissal-recovered.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/failure-dismissed-offline.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/pause-before-loss.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/replay-cancel.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/replay-escape.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/replay-expired.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/screenshots/replay-recovered.png",
+    "docs/qa/2026-12-05-620-focus/public-candidate/source-linkage.json",
+    "docs/qa/2026-12-05-620-focus/public-candidate/specs/focus-independent.spec.ts",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/.gitattributes",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/MANIFEST.json",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/README.md",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/REPORT.md.txt",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/helper-after.js",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/helper-after.ts",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/helper-before.js",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/helper-before.ts",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/result.json",
+    "docs/qa/2026-12-05-620-focus/public-type-binding/verify-type-binding.cjs"
+  ],
+  "nonEvidenceMainChanges": [
+    "apps/web/e2e/inspector-availability.spec.ts",
+    "apps/web/e2e/shutdown.spec.ts",
+    "apps/web/src/runs/RunInspectorPage.credentials.test.tsx",
+    "apps/web/src/runs/RunInspectorPage.offline.test.tsx",
+    "apps/web/src/runs/inspector/RunControls.focus.test.tsx",
+    "apps/web/src/runs/inspector/RunControls.tsx",
+    "docs/09-frontend-and-pwa.md"
+  ],
+  "allIncomingPathsExactlyMain": true,
+  "featureBindings": [
+    {
+      "path": "apps/web/e2e/model-effort.spec.ts",
+      "testedBlob": "c155daa169930b1958308bb29f19c940591a9ec2",
+      "candidateBlob": "c155daa169930b1958308bb29f19c940591a9ec2",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/editor/EditorPage.tsx",
+      "testedBlob": "6eee4d3aa241df419fcdca0827929d928ac130fb",
+      "candidateBlob": "6eee4d3aa241df419fcdca0827929d928ac130fb",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/editor/effort-issues.test.tsx",
+      "testedBlob": "7eea1b20aa1e06ea99faf588a91eae4ee52af497",
+      "candidateBlob": "7eea1b20aa1e06ea99faf588a91eae4ee52af497",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/editor/effort-issues.ts",
+      "testedBlob": "e0a2fee61a1a2ad5657a25884ee784a7854db5cf",
+      "candidateBlob": "e0a2fee61a1a2ad5657a25884ee784a7854db5cf",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/editor/store.ts",
+      "testedBlob": "f2db66f9a751566359b06709b5f541fef5256514",
+      "candidateBlob": "f2db66f9a751566359b06709b5f541fef5256514",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/editor/useAutosave.ts",
+      "testedBlob": "49fdc2f39ca8be04b0549e9af161e82e4977d3aa",
+      "candidateBlob": "49fdc2f39ca8be04b0549e9af161e82e4977d3aa",
+      "identical": true
+    },
+    {
+      "path": "docs/06-harness-integration.md",
+      "testedBlob": "ebb939cea8c6e36b216676e713491b0a8550cab9",
+      "candidateBlob": "ebb939cea8c6e36b216676e713491b0a8550cab9",
+      "identical": true
+    },
+    {
+      "path": "docs/guide/07-troubleshooting.md",
+      "testedBlob": "acc45ea6139abbb00641103879563deee81e6652",
+      "candidateBlob": "acc45ea6139abbb00641103879563deee81e6652",
+      "identical": true
+    }
+  ],
+  "supportingObjects": [
+    {
+      "path": "apps/api",
+      "testedObject": "5cc084158b9c400702a43fb1b3cf447dc5917f7f",
+      "candidateObject": "5cc084158b9c400702a43fb1b3cf447dc5917f7f",
+      "identical": true
+    },
+    {
+      "path": "packages",
+      "testedObject": "36b398aa709bcb7774810b7acb7b3a1992c36e46",
+      "candidateObject": "36b398aa709bcb7774810b7acb7b3a1992c36e46",
+      "identical": true
+    },
+    {
+      "path": "tooling",
+      "testedObject": "a1da22d25121197094756cb0e64bc85aa4da8968",
+      "candidateObject": "a1da22d25121197094756cb0e64bc85aa4da8968",
+      "identical": true
+    },
+    {
+      "path": "patches",
+      "testedObject": "03123b3369dff13dd610e578803060be2ddbd8e3",
+      "candidateObject": "03123b3369dff13dd610e578803060be2ddbd8e3",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/editor",
+      "testedObject": "23f98f04ddab9ff058d931ac914e09c8d743010e",
+      "candidateObject": "23f98f04ddab9ff058d931ac914e09c8d743010e",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/components",
+      "testedObject": "2323cbb752095832aceaac248d40427e4535ab57",
+      "candidateObject": "2323cbb752095832aceaac248d40427e4535ab57",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/api",
+      "testedObject": "c7e60373c3a93c1a0441db60f00ce5dc5908e091",
+      "candidateObject": "c7e60373c3a93c1a0441db60f00ce5dc5908e091",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/app",
+      "testedObject": "3f9c9e578730f9314ebc7e20db5081853a041ac9",
+      "candidateObject": "3f9c9e578730f9314ebc7e20db5081853a041ac9",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/forms",
+      "testedObject": "bc7f48f9da5daf585a86c66b00912348bc255d1d",
+      "candidateObject": "bc7f48f9da5daf585a86c66b00912348bc255d1d",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/lib",
+      "testedObject": "14c8c8cde59e51c739536f2f8866ac84686e70f3",
+      "candidateObject": "14c8c8cde59e51c739536f2f8866ac84686e70f3",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/styles",
+      "testedObject": "7dfbd2490923a688244cf97ba36fd678f60baa62",
+      "candidateObject": "7dfbd2490923a688244cf97ba36fd678f60baa62",
+      "identical": true
+    },
+    {
+      "path": "apps/web/src/index.css",
+      "testedObject": "09b105fc918f8aab1a669445c61049ce0f9f24f7",
+      "candidateObject": "09b105fc918f8aab1a669445c61049ce0f9f24f7",
+      "identical": true
+    },
+    {
+      "path": "apps/web/e2e/fixtures.ts",
+      "testedObject": "5f07eae92d263ebd675e584a164c758e042fc035",
+      "candidateObject": "5f07eae92d263ebd675e584a164c758e042fc035",
+      "identical": true
+    },
+    {
+      "path": "apps/web/e2e/server.ts",
+      "testedObject": "edb2feb76af9c1ce398e08c0c378515a002756ba",
+      "candidateObject": "edb2feb76af9c1ce398e08c0c378515a002756ba",
+      "identical": true
+    },
+    {
+      "path": "apps/web/e2e/global-setup.ts",
+      "testedObject": "705c0b1c2308ba2e38af706c753f60a093c0b5b5",
+      "candidateObject": "705c0b1c2308ba2e38af706c753f60a093c0b5b5",
+      "identical": true
+    },
+    {
+      "path": "apps/web/playwright.config.ts",
+      "testedObject": "1d80daef02c5e1c3fb1b7fa337548bbed05a40a5",
+      "candidateObject": "1d80daef02c5e1c3fb1b7fa337548bbed05a40a5",
+      "identical": true
+    }
+  ],
+  "unchangedConfigs": [
+    {
+      "path": ".npmrc",
+      "blob": "4c2f52b3be71c9fc6c2d21cb8e25c26d151b8678"
+    },
+    {
+      "path": ".prettierignore",
+      "blob": "7b9e27817d7462ce4f7afe2427788f1d51c1dc2e"
+    },
+    {
+      "path": "apps/api/package.json",
+      "blob": "a3f3cf2d3b12c1a532030f97f13b078353db5032"
+    },
+    {
+      "path": "apps/api/tsconfig.build.json",
+      "blob": "a8e2a0d53263cd3e2aa8df2a34ccf8da681e1ea7"
+    },
+    {
+      "path": "apps/api/tsconfig.json",
+      "blob": "52ffc58c976b8a366109bdf87507ec12bfdc193b"
+    },
+    {
+      "path": "apps/api/vitest.config.ts",
+      "blob": "9aa6223b1b8489d52ca96ceb538d2a8094e65281"
+    },
+    {
+      "path": "apps/mcp/package.json",
+      "blob": "d4c8a9985f92e2dbe460a4de5f88a0a6590efaf1"
+    },
+    {
+      "path": "apps/mcp/tsconfig.build.json",
+      "blob": "251a7ff4f9dbbad46ccf2c027609f797f210e217"
+    },
+    {
+      "path": "apps/mcp/tsconfig.json",
+      "blob": "48192f6ca4941773fddd6a3827feb3958906380d"
+    },
+    {
+      "path": "apps/mcp/vitest.config.ts",
+      "blob": "9891689df5e985b5ce4f8194b9f5e7ff751ee124"
+    },
+    {
+      "path": "apps/plugin-claude/package.json",
+      "blob": "1c9111289090f680cf62e8fcda7162319ad5450e"
+    },
+    {
+      "path": "apps/plugin-claude/tsconfig.build.json",
+      "blob": "d1fd79b85b2ea7e987e8b5c423373142d4d7a4f2"
+    },
+    {
+      "path": "apps/plugin-claude/tsconfig.json",
+      "blob": "48192f6ca4941773fddd6a3827feb3958906380d"
+    },
+    {
+      "path": "apps/plugin-claude/vitest.config.ts",
+      "blob": "83553fd7ee110bc59753ff26630fd2301200bc3e"
+    },
+    {
+      "path": "apps/plugin-codex/package.json",
+      "blob": "1fc34d8684b9754a283d2029936af56cfc74a0cf"
+    },
+    {
+      "path": "apps/plugin-codex/tsconfig.build.json",
+      "blob": "a00a570d28a76bd363ddaae36ed774450dc13e96"
+    },
+    {
+      "path": "apps/plugin-codex/tsconfig.json",
+      "blob": "48192f6ca4941773fddd6a3827feb3958906380d"
+    },
+    {
+      "path": "apps/plugin-codex/vitest.config.ts",
+      "blob": "3c410d64a87c05feddd1852c3455cff46cd5257f"
+    },
+    {
+      "path": "apps/web/package.json",
+      "blob": "3a8a2d2aa51bbaeb2eb7ddeabc215200db76f2a5"
+    },
+    {
+      "path": "apps/web/playwright.config.ts",
+      "blob": "1d80daef02c5e1c3fb1b7fa337548bbed05a40a5"
+    },
+    {
+      "path": "apps/web/tsconfig.json",
+      "blob": "fcb96b5eff8f827aab2e861f807537acfec493af"
+    },
+    {
+      "path": "apps/web/vite.config.ts",
+      "blob": "730fc41a819c87585999501195699bc3ade9adbf"
+    },
+    {
+      "path": "apps/web/vitest.config.ts",
+      "blob": "e13a1c496341c37d6b7de46e6d9e807016c07be9"
+    },
+    {
+      "path": "eslint.config.js",
+      "blob": "dff07df70988aa944180b499b5ff4120b59b4e32"
+    },
+    {
+      "path": "package.json",
+      "blob": "f77569e5d0995e1002c8c545b6d6b6c48f3322e9"
+    },
+    {
+      "path": "packages/adapter-codex/package.json",
+      "blob": "4ef683b98058f90dd306a485d31eee7940491bdb"
+    },
+    {
+      "path": "packages/adapter-codex/tsconfig.build.json",
+      "blob": "89f273e5bb44bd2921c2671a4ff5b6bd25c0f695"
+    },
+    {
+      "path": "packages/adapter-codex/tsconfig.json",
+      "blob": "48192f6ca4941773fddd6a3827feb3958906380d"
+    },
+    {
+      "path": "packages/adapter-codex/vitest.config.ts",
+      "blob": "2ee5a5361fc3db7b44a378381853127e37ef3b09"
+    },
+    {
+      "path": "packages/adapter-jev/package.json",
+      "blob": "d128555fd86571b7f4d9c8dbae13a9925c538f53"
+    },
+    {
+      "path": "packages/adapter-jev/tsconfig.build.json",
+      "blob": "89f273e5bb44bd2921c2671a4ff5b6bd25c0f695"
+    },
+    {
+      "path": "packages/adapter-jev/tsconfig.json",
+      "blob": "48192f6ca4941773fddd6a3827feb3958906380d"
+    },
+    {
+      "path": "packages/adapter-jev/vitest.config.ts",
+      "blob": "83553fd7ee110bc59753ff26630fd2301200bc3e"
+    },
+    {
+      "path": "packages/api-client/package.json",
+      "blob": "a076137751ada64c6f1816d6fca76413d4672400"
+    },
+    {
+      "path": "packages/api-client/tsconfig.build.json",
+      "blob": "230a530670983e1db10e66ff698db696e43c2d50"
+    },
+    {
+      "path": "packages/api-client/tsconfig.json",
+      "blob": "f6ce8e66bfb6392dccd8e503dae0f1f6dbae7a50"
+    },
+    {
+      "path": "packages/api-client/vitest.config.ts",
+      "blob": "8feba47f84a8378262779d965a209b2a4f20bd06"
+    },
+    {
+      "path": "packages/contracts/package.json",
+      "blob": "3dc43e795e8d1b0830cd0ae37fba19b73d41ef7e"
+    },
+    {
+      "path": "packages/contracts/tsconfig.build.json",
+      "blob": "e12e29e6b7a7ea84d26722b77a969edd194adde3"
+    },
+    {
+      "path": "packages/contracts/tsconfig.json",
+      "blob": "47019d7aae5dc067b0be21890295b02fa80369f1"
+    },
+    {
+      "path": "packages/contracts/vitest.config.ts",
+      "blob": "83553fd7ee110bc59753ff26630fd2301200bc3e"
+    },
+    {
+      "path": "packages/domain/package.json",
+      "blob": "1b45f6e09968b73c09021d8cd2c2d33da5acb31e"
+    },
+    {
+      "path": "packages/domain/tsconfig.build.json",
+      "blob": "8115a4ff6d1f09c418663fd5d940b9bdfe003fa4"
+    },
+    {
+      "path": "packages/domain/tsconfig.json",
+      "blob": "47019d7aae5dc067b0be21890295b02fa80369f1"
+    },
+    {
+      "path": "packages/domain/vitest.config.ts",
+      "blob": "83553fd7ee110bc59753ff26630fd2301200bc3e"
+    },
+    {
+      "path": "packages/engine/package.json",
+      "blob": "99a7a4fb0be623b66829a1a055cc6253becaa4e0"
+    },
+    {
+      "path": "packages/engine/tsconfig.build.json",
+      "blob": "55b51a3d6becfed217c2f594a11477ac524c1cc8"
+    },
+    {
+      "path": "packages/engine/tsconfig.json",
+      "blob": "48192f6ca4941773fddd6a3827feb3958906380d"
+    },
+    {
+      "path": "packages/engine/vitest.config.ts",
+      "blob": "83553fd7ee110bc59753ff26630fd2301200bc3e"
+    },
+    {
+      "path": "packages/infrastructure/package.json",
+      "blob": "a7d5768f37ba7ceaa5f660e6374d3898ce3a9713"
+    },
+    {
+      "path": "packages/infrastructure/tsconfig.build.json",
+      "blob": "89f273e5bb44bd2921c2671a4ff5b6bd25c0f695"
+    },
+    {
+      "path": "packages/infrastructure/tsconfig.json",
+      "blob": "2ef63e492bc4d5b6c9e62fea5bba5d3d79651446"
+    },
+    {
+      "path": "packages/infrastructure/vitest.config.ts",
+      "blob": "7350d0e786969e5e316d460dce716a88d62f17a5"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "blob": "0ed32f0a4a33cbe31914db4829c67684e1f15243"
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "blob": "a784037224ca4e00da67ae6e9163555dd1eb2d6a"
+    },
+    {
+      "path": "tooling/eslint.config.mjs",
+      "blob": "2c6c7057c4f1a08011c8b78be774e7ab83596eab"
+    },
+    {
+      "path": "tooling/package.json",
+      "blob": "64016bae3f152aca20291c64eb2f8773cde0c739"
+    },
+    {
+      "path": "tooling/scripts/__fixtures__/design-tokens/clean/apps/web/vite.config.ts",
+      "blob": "da0238bc45620d1caeb96496ada0e9115f566ec7"
+    },
+    {
+      "path": "tooling/scripts/__fixtures__/design-tokens/violations/apps/web/vite.config.ts",
+      "blob": "4ae7c5613ccbd05b17a85acb472d278b54965825"
+    },
+    {
+      "path": "tooling/vitest.config.mjs",
+      "blob": "7e35f7abe3b70e043faf843d17c9d21fc229ca6e"
+    },
+    {
+      "path": "tsconfig.base.json",
+      "blob": "f5c9fd5cc197bd042293d323c7b5d7da7a77eb40"
+    },
+    {
+      "path": "tsconfig.json",
+      "blob": "e3718b166081ae33c012297cdf83b7c8cc0a16bc"
+    },
+    {
+      "path": "turbo.json",
+      "blob": "3144bec4c9da0a656b8ebe7058d9b116973f2643"
+    }
+  ],
+  "dependencies": {
+    "moduleMetadataSha256": "e2c284dac60a35fa001b71c58d96f43b0becdd219bae99a632e6c576f5f17109",
+    "lockfileSha256": "e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f",
+    "equalsTestedInstall": true,
+    "originalIsolationEvidence": "docs/qa/2026-12-05-621-effort/dependency-isolation.json",
+    "noNewInstall": true
+  },
+  "preserved621Packet": [
+    {
+      "path": "docs/qa/2026-12-05-621-effort/.gitattributes",
+      "sha256": "6fd461a2114c0952aa559d84e8d424fbb25ed15ed84f5773dcdec3eee70311d8",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/criteria.json",
+      "sha256": "e5c646bbcf9f723d2174ac2d5b898dfe9013c9d60987fe8fa441c8dd510a69d8",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/dependency-isolation.json",
+      "sha256": "2aadd7daf6312a59931b0b48dab4d9fb78ff367c99ec47f3a25e2f34f7fe1d13",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/documentation-check.json",
+      "sha256": "6ccb05519cf7a75b0484d6fa00be641b6fda29f1fe021e65f080dd06d18b8658",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/execution-receipts.json",
+      "sha256": "bce11a04b34f16b8f48ab571dab4a4d51cb2782529bb152874a990efd2834053",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/fresh-results.json",
+      "sha256": "710d3a53062037e52c353678ccca05de2a1ba7fe5df838ba9b3782ad913cc420",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/private-originals-hashes.json",
+      "sha256": "dcf5df2598cd7970a8f50b36e5f8e4327115796a9a2626c4e3b3075e26ddcc9f",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/README.md",
+      "sha256": "4097cc19b70f0a611a78012857a7a7a4b1c187d680d6d2f419fca2bded0dd82c",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/REPORT.md.txt",
+      "sha256": "4097cc19b70f0a611a78012857a7a7a4b1c187d680d6d2f419fca2bded0dd82c",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/screenshots/effort-focused-inference.png",
+      "sha256": "17c8c769429025a61180b8748d4f334a346e296e4981cee4a5eba4350d27bf50",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/screenshots/effort-focused-llm.png",
+      "sha256": "7a9463ce5afe94e3510cf81b9aaa9c17349c19313b2a7adb35cfbfdc050bbc1d",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/screenshots/kept-max-inference.png",
+      "sha256": "a023ccdbaa62066a670c72e829e3aefb33898f2aaabe34bc3992fdbcde17d5b8",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/screenshots/kept-max-llm.png",
+      "sha256": "2cae67d2a1205ed5ff8f627069decac02158dd5ceaccb5d6045393bf45fcdf71",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/screenshots/refused-max-inference.png",
+      "sha256": "ed10f6bc1022c3919a66bf4ae7f8f6d4579a5d0e27c83af75b49141d3d7d630b",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/screenshots/refused-max-llm.png",
+      "sha256": "7bc2434bb7397580877bec0a076d439a9a7a74da286f7c2db8576ecc757e18dd",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/source-and-build.json",
+      "sha256": "17655256e231b1827f9f3bffc3bb319558533014b992a21c0df135ae2c3d8241",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/test-copy-proof.json",
+      "sha256": "9c926b73a7c21ee120341f469abe7ac55b43122ce9508dbc34b884a4bc92cb70",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/tests/model-effort.original.spec.ts.txt",
+      "sha256": "33dd971d2cdf9b8266521e6255ba4a9de5b30713a7b7c7bf4882ac85064fda30",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/tests/model-effort.qa.spec.ts.txt",
+      "sha256": "bf9e142eee2eb1e2cbdfa2373abc1b3bc5335e6a40dcb2aec0e79b87a2316ce5",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    },
+    {
+      "path": "docs/qa/2026-12-05-621-effort/MANIFEST.json",
+      "sha256": "91a3b5b0a4590dac684c644c438b5875c340da74e5aeeacd4687aa5edb6893ac",
+      "copiesVerified": [
+        "localOriginal",
+        "evidenceCommit",
+        "currentCommit",
+        "workingTree"
+      ]
+    }
+  ],
+  "existingAssetComparison": [
+    {
+      "path": "apps/web/dist/assets/index-BMAAjCUQ.css",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/assets/index-BvjsKiV4.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/assets/index-BvjsKiV4.js.map",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/chat-update-worker.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/favicon.svg",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/ChakraPetch-Bold.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/ChakraPetch-SemiBold.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/Geist-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/GeistMono-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/Inter-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OFL-ChakraPetch.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OFL-Inter.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OFL-OpenDyslexic.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OFL-SpaceGrotesk.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OFL.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OpenDyslexic-Bold.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/OpenDyslexic-Regular.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/fonts/SpaceGrotesk-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/icons/icon-192.png",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/icons/icon-512.png",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/index.html",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/manifest.webmanifest",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/sw.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/sw.js.map",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/workbox-2fbc6a65.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist/workbox-2fbc6a65.js.map",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/assets/index-8DvbrBJD.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/assets/index-8DvbrBJD.js.map",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/assets/index-DM27XfVQ.css",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/chat-update-worker.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/favicon.svg",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/ChakraPetch-Bold.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/ChakraPetch-SemiBold.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/Geist-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/GeistMono-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/Inter-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OFL-ChakraPetch.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OFL-Inter.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OFL-OpenDyslexic.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OFL-SpaceGrotesk.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OFL.txt",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OpenDyslexic-Bold.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/OpenDyslexic-Regular.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/fonts/SpaceGrotesk-Variable.woff2",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/icons/icon-192.png",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/icons/icon-512.png",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/index.html",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/manifest.webmanifest",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/sw.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/sw.js.map",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/workbox-5f44db27.js",
+      "equalsEarlierBuild": true
+    },
+    {
+      "path": "apps/web/dist-goblin/workbox-5f44db27.js.map",
+      "equalsEarlierBuild": true
+    }
+  ],
+  "applicability": "Earlier 26 component and5 browser passes remain evidence for unchanged #621 feature inputs and fixtures. No current-tree build/browser execution is claimed. Incoming RunControls code changes the whole web build input; surviving prior assets are not a rebuilt current candidate.",
+  "formalScansConsumed": 0
+}

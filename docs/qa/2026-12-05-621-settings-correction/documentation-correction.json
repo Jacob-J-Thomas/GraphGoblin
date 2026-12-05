@@ -1,0 +1,61 @@
+{
+  "scope": "621-DOC-1 / scan 2 F1 (P2), documentation and evidence assertion correction only",
+  "head": "a9169f877b8815a1fc5226e7d04771a7330985e9",
+  "preservedOriginal": {
+    "path": "docs/qa/2026-12-05-621-effort/documentation-check.json",
+    "sha256": "6ccb05519cf7a75b0484d6fa00be641b6fda29f1fe021e65f080dd06d18b8658",
+    "selector": "contracts[operation='PUT /settings']",
+    "incorrectAssertion": "errors[].code EFFORT_UNSUPPORTED",
+    "disposition": "Withdraw only this Settings nested-path assertion and its claim of correct source checking. Preserve original bytes and every other separately limited observation."
+  },
+  "correctedSettings": {
+    "outer": "HTTP 400 EVALUATION_INVALID_CONFIGURATION",
+    "itemShape": "{ level, harness, resolution }",
+    "nestedCode": "errors[].resolution.code = EFFORT_UNSUPPORTED",
+    "nestedPath": "errors[].resolution.path = effort",
+    "evidence": "Source-inspected Settings route passes validateHarnessDefaults issues unchanged into problem(); problem preserves the errors member. No new runtime execution."
+  },
+  "separateDraftSave": {
+    "outer": "HTTP 400 EVALUATION_INVALID_CONFIGURATION",
+    "nestedCode": "errors[].code = EFFORT_UNSUPPORTED",
+    "evidence": "Source-inspected modelIssues maps resolution.code to each LoopIssue code, loopPublicationIssues preserves it, and draft route passes admission into problem(). Original fresh disposable API/browser responses exercised this separate shape."
+  },
+  "existingTestsInspected": [
+    {
+      "path": "packages/domain/src/model-resolution.test.ts",
+      "lines": [
+        132,
+        139
+      ],
+      "establishesInSource": "Expected owner defaults issue has resolution.code EFFORT_UNSUPPORTED and resolution.path effort.",
+      "newExecution": false
+    },
+    {
+      "path": "apps/api/src/catalog.test.ts",
+      "lines": [
+        482,
+        518
+      ],
+      "establishesInSource": "Public Settings request asserts HTTP400 and body contains EFFORT_UNSUPPORTED; it does not assert the nested member path.",
+      "newExecution": false
+    }
+  ],
+  "historicalExecutedEvidence": {
+    "head": "020c84091b65f6c0619956f52ef65cc1cc59782f",
+    "componentPassed": 26,
+    "edgeBrowserPassed": 5,
+    "retries": 0,
+    "newExecution": false,
+    "settingsRuntimeClaim": false
+  },
+  "retainedAdverseAudit": {
+    "file": "AUDIT.md.txt",
+    "verdict": "CHANGES REQUIRED",
+    "scan": 2,
+    "finding": "F1 P2",
+    "publishedComment": "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/780#issuecomment-7445457969",
+    "notRewrittenOrSupersededByAFormalVerdict": true
+  },
+  "sourceCheckedVerdict": "Corrected paragraph matches the owning Settings and draft paths.",
+  "runtimeRerunReason": "No runtime source, response contract or test changed for this correction, and the disputed path is directly established by the owning source chain. No specific remaining runtime uncertainty requires a new product test for this documentation-only delta."
+}
