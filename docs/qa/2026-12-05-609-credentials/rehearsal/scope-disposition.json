@@ -1,0 +1,80 @@
+{
+  "schema": "graphgoblin-609-failure-admission-v2",
+  "supersedes": "diagnosis.json contract.mapping and proposedMinimumRemedy as an admission conclusion; original observation remains preserved",
+  "ancestry": [
+    {
+      "subject": "main",
+      "head": "99385462bb313882f4eda5d326e3c907705bc2a7",
+      "path": "apps/web/src/runs/RunInspectorPage.tsx",
+      "firstLine": 319,
+      "lastLine": 333,
+      "sha256": "0d7abc8584ce1ad328e04c9c7d8b44cd8be4717c8c3a8ce59818497f326a4259",
+      "text": "  // A credential change empties the receipt's loss as well: remember the newest boundary seen for\n  // the run shown, so only a later qualified read of it can release it. Another run opened in this\n  // view starts from its own receipts; the browser's loss applies to every run.\n  const [latch, setLatch] = useState({ runId, loss: 0 });\n  const remembered = latch.runId === runId ? latch.loss : 0;\n  const boundary = Math.max(lastBrowserLoss, runRead.loss, remembered);\n  if (latch.runId !== runId || boundary > latch.loss) setLatch({ runId, loss: boundary });\n  const run = runQuery.data;\n  const down = !online || runQuery.fetchStatus === 'paused' || isOfflineError(runQuery.error);\n  const fresh = boundary === 0 || runRead.committed > boundary;\n  const outage = down || !fresh;\n  // A definitive refusal keeps its ordinary error; a later transport error cannot resurrect it.\n  const refused = runQuery.isError && !isOfflineError(runQuery.error);\n  // Whether the run section presents the run: during an outage a cold or unproved row never is.\n  const presented = run !== undefined && !refused && (!outage || runRead.committed > 0);\n",
+      "conditionalMount": true
+    },
+    {
+      "subject": "original609",
+      "head": "8736a5bef830114d4b8ac914e42c7f76f7e20fa7",
+      "path": "apps/web/src/runs/RunInspectorPage.tsx",
+      "firstLine": 316,
+      "lastLine": 330,
+      "sha256": "0d7abc8584ce1ad328e04c9c7d8b44cd8be4717c8c3a8ce59818497f326a4259",
+      "text": "  // A credential change empties the receipt's loss as well: remember the newest boundary seen for\n  // the run shown, so only a later qualified read of it can release it. Another run opened in this\n  // view starts from its own receipts; the browser's loss applies to every run.\n  const [latch, setLatch] = useState({ runId, loss: 0 });\n  const remembered = latch.runId === runId ? latch.loss : 0;\n  const boundary = Math.max(lastBrowserLoss, runRead.loss, remembered);\n  if (latch.runId !== runId || boundary > latch.loss) setLatch({ runId, loss: boundary });\n  const run = runQuery.data;\n  const down = !online || runQuery.fetchStatus === 'paused' || isOfflineError(runQuery.error);\n  const fresh = boundary === 0 || runRead.committed > boundary;\n  const outage = down || !fresh;\n  // A definitive refusal keeps its ordinary error; a later transport error cannot resurrect it.\n  const refused = runQuery.isError && !isOfflineError(runQuery.error);\n  // Whether the run section presents the run: during an outage a cold or unproved row never is.\n  const presented = run !== undefined && !refused && (!outage || runRead.committed > 0);\n",
+      "conditionalMount": true
+    },
+    {
+      "subject": "published620",
+      "head": "52f1ddb1e14d17cf97f1a20f12793df3dc096e41",
+      "path": "apps/web/src/runs/RunInspectorPage.tsx",
+      "firstLine": 319,
+      "lastLine": 333,
+      "sha256": "0d7abc8584ce1ad328e04c9c7d8b44cd8be4717c8c3a8ce59818497f326a4259",
+      "text": "  // A credential change empties the receipt's loss as well: remember the newest boundary seen for\n  // the run shown, so only a later qualified read of it can release it. Another run opened in this\n  // view starts from its own receipts; the browser's loss applies to every run.\n  const [latch, setLatch] = useState({ runId, loss: 0 });\n  const remembered = latch.runId === runId ? latch.loss : 0;\n  const boundary = Math.max(lastBrowserLoss, runRead.loss, remembered);\n  if (latch.runId !== runId || boundary > latch.loss) setLatch({ runId, loss: boundary });\n  const run = runQuery.data;\n  const down = !online || runQuery.fetchStatus === 'paused' || isOfflineError(runQuery.error);\n  const fresh = boundary === 0 || runRead.committed > boundary;\n  const outage = down || !fresh;\n  // A definitive refusal keeps its ordinary error; a later transport error cannot resurrect it.\n  const refused = runQuery.isError && !isOfflineError(runQuery.error);\n  // Whether the run section presents the run: during an outage a cold or unproved row never is.\n  const presented = run !== undefined && !refused && (!outage || runRead.committed > 0);\n",
+      "conditionalMount": true
+    },
+    {
+      "subject": "rehearsal",
+      "head": "bdde9119257c181d3f5ff5a91a14e0f20af5d582",
+      "path": "apps/web/src/runs/RunInspectorPage.tsx",
+      "firstLine": 319,
+      "lastLine": 333,
+      "sha256": "0d7abc8584ce1ad328e04c9c7d8b44cd8be4717c8c3a8ce59818497f326a4259",
+      "text": "  // A credential change empties the receipt's loss as well: remember the newest boundary seen for\n  // the run shown, so only a later qualified read of it can release it. Another run opened in this\n  // view starts from its own receipts; the browser's loss applies to every run.\n  const [latch, setLatch] = useState({ runId, loss: 0 });\n  const remembered = latch.runId === runId ? latch.loss : 0;\n  const boundary = Math.max(lastBrowserLoss, runRead.loss, remembered);\n  if (latch.runId !== runId || boundary > latch.loss) setLatch({ runId, loss: boundary });\n  const run = runQuery.data;\n  const down = !online || runQuery.fetchStatus === 'paused' || isOfflineError(runQuery.error);\n  const fresh = boundary === 0 || runRead.committed > boundary;\n  const outage = down || !fresh;\n  // A definitive refusal keeps its ordinary error; a later transport error cannot resurrect it.\n  const refused = runQuery.isError && !isOfflineError(runQuery.error);\n  // Whether the run section presents the run: during an outage a cold or unproved row never is.\n  const presented = run !== undefined && !refused && (!outage || runRead.committed > 0);\n",
+      "conditionalMount": true
+    }
+  ],
+  "relevantParentBlockIdenticalAcrossAllFourSubjects": true,
+  "admission": "No product repair admitted by this evidence. Underlying lifecycle observation is real, but introduced/worsened behavior and a necessary link to the two original #609 wording corrections are not established.",
+  "preciseCriterionMapping": {
+    "F1": "Earlier sent attempts must never be described as nothing sent. The observed earlier-sent branch remained truthful before and after outage and notice dismissal. The final failing review was newly opened and had no sent attempt, so its missing message does not violate this false-claim criterion directly.",
+    "F2": "Own 401 must report a known refusal rather than unknown outcome. That independent browser case had not run at the first failure; component coverage passed.",
+    "preservationComment": "The implementation admission comment says to preserve genuinely unsent/unknown outcomes, focus, drafts and request boundaries. It supports regression controls, but does not explicitly require a new durable-message lifetime across post-outage credential-read withholding. Since the responsible parent lifecycle is unchanged in main/original609/current620, it does not by itself authorize repairing pre-existing separate debt.",
+    "oracleConclusion": "The final fresh-review assertion demands behavior not demonstrated in the pre-change runtime. It remains a failed unresolved extension control; do not relabel it a proven harness flaw or silently weaken it."
+  },
+  "focusEvidence": {
+    "finalActiveElementKnown": false,
+    "reason": "The test failed at copy assertion before the following focused-element assertion and measurement; no trace evaluation or focused assertion after the third-key event captured activeElement.",
+    "visibleFrameObservation": "The last retained remounted-run frame has no evident magenta focus ring at its captured resolution, but this is insufficient to prove the final active element or a new #620 focus regression.",
+    "establishedEarlierObservations": 4
+  },
+  "minimalOptionalRuntimeComparison": {
+    "authorization": "prepared only; no execution or new checkout authorized by this note",
+    "subjects": [
+      "99385462bb313882f4eda5d326e3c907705bc2a7",
+      "bdde9119257c181d3f5ff5a91a14e0f20af5d582"
+    ],
+    "casesPerSubject": 2,
+    "cases": [
+      "Fresh unsent Replay, no prior outage: switch accepted fixture generation; capture copy, request count and rendered active-element geometry/outline before, while new-key read is held, and after fresh read.",
+      "One outage followed by confirmed recovery, then open a fresh unsent Replay and switch fixture generation: same captures. Hold only the new-generation run read long enough to distinguish withheld/remounted phases; release in finally."
+    ],
+    "totalBrowserCases": 4,
+    "whyMinimal": "Separates ordinary key-change control from retained-outage lifecycle and compares old signed main with current combined rehearsal. No earlier 409 or third generation is needed to trigger the unchanged presentation gate.",
+    "limits": "Two builds/subject identities would need explicit coordinator provisioning. No broad regression, behavioral repair or new product surface is proposed."
+  },
+  "actions": {
+    "newTestsInTriage": 0,
+    "newFormalScans": 0,
+    "productEdits": 0
+  }
+}
