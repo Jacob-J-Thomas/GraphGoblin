@@ -1,0 +1,65 @@
+[
+  {
+    "name": "corrected-installer",
+    "started": "2026-12-04T17:16:36.586Z",
+    "ended": "2026-12-04T17:17:45.868Z",
+    "command": "node",
+    "args": [
+      "--test",
+      "--test-concurrency=1",
+      "--test-name-pattern=PowerShell 5.1 installer",
+      "--test-skip-pattern=a PWA source or existing output observed as a reparse point is refused before its digest|the late source check re-observes the original selected lexical leaf as a link to the same target",
+      "tooling/scripts/windows-launcher.acceptance.mjs"
+    ],
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  },
+  {
+    "name": "sibling-helper-inherited-pipes",
+    "started": "2026-12-04T17:17:45.868Z",
+    "ended": "2026-12-04T17:18:01.774Z",
+    "command": "node",
+    "args": [
+      "--test",
+      "--test-concurrency=1",
+      "--test-name-pattern=a descendant holding the helper pipes",
+      "tooling/scripts/windows-launcher-helper.acceptance.mjs"
+    ],
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  },
+  {
+    "name": "current-fixture-compile",
+    "started": "2026-12-04T17:18:01.821Z",
+    "ended": "2026-12-04T17:18:01.975Z",
+    "command": "existing Windows C# compiler",
+    "args": [
+      "/nologo",
+      "/target:exe",
+      "/platform:x64",
+      "/out:<QA_ROOT>\\private-temp\\direct-fixture\\current.exe",
+      "<CANDIDATE>\\tooling\\scripts\\__fixtures__\\launcher-pipe-holder.cs"
+    ],
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  },
+  {
+    "name": "previous-fixture-compile",
+    "started": "2026-12-04T17:18:02.379Z",
+    "ended": "2026-12-04T17:18:02.529Z",
+    "command": "existing Windows C# compiler",
+    "args": [
+      "/nologo",
+      "/target:exe",
+      "/platform:x64",
+      "/out:<QA_ROOT>\\private-temp\\direct-fixture\\previous.exe",
+      "<QA_ROOT>\\private-temp\\direct-fixture\\previous.cs"
+    ],
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  }
+]

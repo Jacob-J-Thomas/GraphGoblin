@@ -136,9 +136,10 @@ waiting, and a `gateway log records dropped` record counts them (ADR-0081).
 - **Not enrolled for its current Repo, Node, DataDir, Port and `GG_*` overrides:** the launcher JSON
   was edited, or was written by an earlier installer. Rerun `install-windows-launcher.ps1` with the
   intended values; the launcher never updates its enrollment itself.
-- **Current effective gateway settings differ from this launcher's enrollment:** a cold start
-  found that the checkout now resolves different settings (for example a changed default, serving
-  root, store target or protocol). Rerun the installer to enroll them deliberately.
+- **Configured gateway inputs or resolved store differ from this launcher's enrollment:** a cold start
+  found different explicit settings or store targets. Ordinary build-default or instance-protocol
+  changes preserve enrollment. Rerun the installer only to enroll intended inputs or store targets
+  deliberately. This cutover's old v1 records require one enrollment in format 2.
 - **Gateway no longer resolves to the enrolled store:** the gateway on the port has the enrolled
   settings, but the configured data directory or database path now leads elsewhere (a moved store
   or a retargeted junction or link). Restore the path, or stop that gateway deliberately and rerun

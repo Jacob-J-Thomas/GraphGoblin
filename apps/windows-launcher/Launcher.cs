@@ -30,7 +30,7 @@ namespace GraphGoblin.Desktop
     /// </summary>
     public sealed class Enrollment
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
         public int Version { get; set; }
         public string Launch { get; set; }
         public string DataDir { get; set; }
@@ -44,7 +44,7 @@ namespace GraphGoblin.Desktop
     {
         public static bool IsLaunchDigest(string value)
         {
-            return value != null && System.Text.RegularExpressions.Regex.IsMatch(value, "\\Av1:[a-f0-9]{64}\\z");
+            return value != null && System.Text.RegularExpressions.Regex.IsMatch(value, "\\Av2:[a-f0-9]{64}\\z");
         }
 
         public static bool IsInstanceDigest(string value)
@@ -207,14 +207,14 @@ namespace GraphGoblin.Desktop
         static readonly string[] Names = { "version", "launch", "instance", "dataDir", "database", "lookup", "target" };
         public string Launch, Instance, DataDir, Database, Lookup, Target;
 
-        /// <summary>Strict: version 1, both digests, rooted store paths, file lookup/target or non-file only.</summary>
+        /// <summary>Strict: version 2, both digests, rooted store paths, file lookup/target or non-file only.</summary>
         public static bool TryRead(string text, out EnrollmentObservation observed)
         {
             observed = null;
             var members = FlatStringObject.Read(text, Names);
             if (members == null) return false;
             string version, launch, instance, dataDir, database, lookup = null, target = null;
-            if (!members.TryGetValue("version", out version) || version != "1" ||
+            if (!members.TryGetValue("version", out version) || version != "2" ||
                 !members.TryGetValue("launch", out launch) || !EnrollmentText.IsLaunchDigest(launch) ||
                 !members.TryGetValue("instance", out instance) || !EnrollmentText.IsInstanceDigest(instance) ||
                 !members.TryGetValue("dataDir", out dataDir) || !EnrollmentText.IsRootedPath(dataDir) ||
@@ -240,7 +240,7 @@ namespace GraphGoblin.Desktop
             };
         }
 
-        /// <summary>Ordinal equality with the installed enrollment's digest and store metadata.</summary>
+        /// <summary>Immutable configured inputs and resolved store; build fingerprint may change.</summary>
         public bool Matches(Enrollment enrolled)
         {
             return enrolled != null && Launch == enrolled.Launch && DataDir == enrolled.DataDir &&
@@ -1858,7 +1858,7 @@ namespace GraphGoblin.Desktop
             var fresh = ReadEnrollment(config, enrollmentWork);
             NoteSlow("enrollment", enrollmentWork);
             if (!fresh.Matches(enrollment))
-                throw new LauncherFailure("settings-drift", "GraphGoblin's current effective gateway settings differ from this launcher's enrollment (for example a changed default, serving root, store target or protocol). Re-run install-windows-launcher.ps1 to enroll the current settings deliberately. No gateway was started.");
+                throw new LauncherFailure("settings-drift", "GraphGoblin's configured gateway inputs or resolved store differ from this launcher's enrollment. Re-run install-windows-launcher.ps1 to enroll the intended settings deliberately. No gateway was started.");
             var sampleClock = Stopwatch.StartNew();
             var ownershipWork = HelperProcess.WorkDeadline.Start(allowance);
             bool held = StoreHasLiveOwner(ownershipWork);
