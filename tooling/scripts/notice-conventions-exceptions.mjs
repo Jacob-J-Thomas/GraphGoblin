@@ -483,6 +483,15 @@ export const NOTICE_EXCEPTIONS = Object.freeze([
       'Export of this loop in progress, announced from the row actions until the request settles; an export failure uses Notice.',
   },
   {
+    name: 'template-catalogue-retry-progress',
+    file: 'apps/web/src/loops/LoopsPage.tsx',
+    owner: 'TemplateCatalogue',
+    identity: 'v1:a74b61908237737b958442ee40127ac52e0e2a858221743968237cfff8ae6657',
+    category: 'ongoing-progress',
+    purpose:
+      'Re-read of the failed template catalogue in progress, or waiting for the network, said beside its Retry until the read settles; the failure itself uses Notice through ErrorState.',
+  },
+  {
     name: 'template-draft-progress',
     file: 'apps/web/src/loops/TemplateGallery.tsx',
     owner: 'TemplateGallery',

@@ -15,6 +15,8 @@ import { errorMessage } from '../lib/utils.js';
 
 export interface TemplateGalleryProps {
   templates: readonly TemplateCatalogEntry[];
+  /** A fixed opener id, so the page can return focus there (#260); otherwise generated. */
+  openerId?: string;
   /** Create a draft; `name` is the user's explicit choice after a name refusal, else the template's. */
   onCreateDraft: (templateId: string, name?: string) => Promise<TemplateDraftResponse>;
   onCreated: (loopId: string) => void | Promise<void>;
@@ -55,6 +57,7 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 
 export function TemplateGallery({
   templates,
+  openerId: fixedOpenerId,
   onCreateDraft,
   onCreated,
   onCreateFailed,
@@ -68,7 +71,8 @@ export function TemplateGallery({
   const [draftErrors, setDraftErrors] = useState<Record<string, Failure>>({});
   const [handoffErrors, setHandoffErrors] = useState<Record<string, Failure>>({});
   const [nameConflicts, setNameConflicts] = useState<Record<string, NameReview>>({});
-  const openerId = useId();
+  const generatedOpenerId = useId();
+  const openerId = fixedOpenerId ?? generatedOpenerId;
   const actionId = (templateId: string) => `${openerId}-use-${templateId}`;
 
   const openCreatedDraft = async (templateId: string, loopId: string) => {
