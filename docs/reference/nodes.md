@@ -21,17 +21,39 @@ Ports: `out`.
 
 ### `type: "cron"`
 
-| Field              | Type                                     | Required | Default  | Description                                             |
-| ------------------ | ---------------------------------------- | -------- | -------- | ------------------------------------------------------- |
-| `expression`       | string                                   | yes      |          | Cron expression, five or six fields.                    |
-| `timezone`         | string                                   | no       | `"UTC"`  | IANA time zone the expression is evaluated in.          |
-| `missedFirePolicy` | `"skip"` \| `"run-once"` \| `"run-each"` | no       | `"skip"` | What to do with fires missed while the server was down. |
-| `enabled`          | boolean                                  | no       | `true`   | Whether the schedule is armed.                          |
+| Field              | Type                                      | Required | Default  | Description                                                                       |
+| ------------------ | ----------------------------------------- | -------- | -------- | --------------------------------------------------------------------------------- |
+| `expression`       | string                                    | yes      |          | Cron expression, five or six fields.                                              |
+| `timezone`         | string                                    | no       | `"UTC"`  | IANA time zone the expression is evaluated in.                                    |
+| `missedFirePolicy` | `"skip"` \| `"run-once"` \| `"run-each"`  | no       | `"skip"` | What to do with fires missed while the server was down.                           |
+| `enabled`          | boolean                                   | no       | `true`   | Whether the schedule is armed.                                                    |
+| `scheduledTask`    | { task, resultDestination?, provenance? } | no       |          | Saved task meaning and separate result routing; context is retrieved by the loop. |
+
+### `type: "cron"` (inactive)
+
+| Field              | Type                                      | Required | Default  | Description                                                                       |
+| ------------------ | ----------------------------------------- | -------- | -------- | --------------------------------------------------------------------------------- |
+| `expression`       | string                                    | no       |          | Cron expression, five or six fields.                                              |
+| `timezone`         | string                                    | no       | `"UTC"`  | IANA time zone the expression is evaluated in.                                    |
+| `missedFirePolicy` | `"skip"` \| `"run-once"` \| `"run-each"`  | no       | `"skip"` | What to do with fires missed while the server was down.                           |
+| `enabled`          | `false`                                   | yes      |          | Inactive entries are never registered or executed.                                |
+| `scheduledTask`    | { task, resultDestination?, provenance? } | no       |          | Saved task meaning and separate result routing; context is retrieved by the loop. |
+
+### `type: "webhook"` (inactive)
+
+| Field            | Type                                                              | Required | Default | Description                                                         |
+| ---------------- | ----------------------------------------------------------------- | -------- | ------- | ------------------------------------------------------------------- |
+| `enabled`        | `false`                                                           | yes      |         | Inactive entries never accept deliveries.                           |
+| `authentication` | one of `"none"` \| `"hmac-sha256"` \| `"hmac-sha256"` by `type`   | no       |         | How the sender authenticates the raw request.                       |
+| `body`           | { type? }                                                         | no       |         | Representation of the trigger payload.                              |
+| `eventType`      | one of `"constant"` \| `"header"` \| `"json-pointer"` by `source` | no       |         | Invocation metadata; does not publish an Event.                     |
+| `dedupeKey`      | string                                                            | no       |         | JSONata producing a key; a repeated key does not start another run. |
 
 ### `type: "webhook"`
 
 | Field            | Type                                                              | Required | Default | Description                                                         |
 | ---------------- | ----------------------------------------------------------------- | -------- | ------- | ------------------------------------------------------------------- |
+| `enabled`        | boolean                                                           | no       | `true`  | Whether the webhook is armed.                                       |
 | `authentication` | one of `"none"` \| `"hmac-sha256"` \| `"hmac-sha256"` by `type`   | no       | `{}`    | How the sender authenticates the raw request.                       |
 | `body`           | { type? }                                                         | no       | `{}`    | Representation of the trigger payload.                              |
 | `eventType`      | one of `"constant"` \| `"header"` \| `"json-pointer"` by `source` | no       | `{}`    | Invocation metadata; does not publish an Event.                     |
@@ -39,10 +61,19 @@ Ports: `out`.
 
 ### `type: "event"`
 
-| Field       | Type   | Required | Default | Description                                                         |
-| ----------- | ------ | -------- | ------- | ------------------------------------------------------------------- |
-| `eventType` | string | yes      |         | Inbound event type that fires the trigger.                          |
-| `dedupeKey` | string | no       |         | JSONata producing a key; a repeated key does not start another run. |
+| Field       | Type    | Required | Default | Description                                                         |
+| ----------- | ------- | -------- | ------- | ------------------------------------------------------------------- |
+| `enabled`   | boolean | no       | `true`  | Whether the event entry accepts deliveries.                         |
+| `eventType` | string  | yes      |         | Inbound event type that fires the trigger.                          |
+| `dedupeKey` | string  | no       |         | JSONata producing a key; a repeated key does not start another run. |
+
+### `type: "event"` (inactive)
+
+| Field       | Type    | Required | Default | Description                                                         |
+| ----------- | ------- | -------- | ------- | ------------------------------------------------------------------- |
+| `enabled`   | `false` | yes      |         | Inactive entries are never registered or executed.                  |
+| `eventType` | string  | no       |         | Inbound event type that fires the trigger.                          |
+| `dedupeKey` | string  | no       |         | JSONata producing a key; a repeated key does not start another run. |
 
 ### `type: "poll"`
 
@@ -54,6 +85,17 @@ Ports: `out`.
 | `dedupeKey`       | string                                                                  | no       |         | JSONata producing a key; a repeated key does not start another run.                         |
 | `items`           | { select, dedupeKey, maxRunsPerPoll? }                                  | no       |         | Optional bounded item fanout; validate all per-item keys before dedupe lookup or admission. |
 | `enabled`         | boolean                                                                 | no       | `true`  | Whether the poller is armed.                                                                |
+
+### `type: "poll"` (inactive)
+
+| Field             | Type                                                                    | Required | Default | Description                                                                                 |
+| ----------------- | ----------------------------------------------------------------------- | -------- | ------- | ------------------------------------------------------------------------------------------- |
+| `intervalSeconds` | integer                                                                 | no       |         | Seconds between probes.                                                                     |
+| `probe`           | one of `"http"` \| `"script"` \| `"signal-count"` \| `"none"` by `kind` | no       |         | What to call on each poll: HTTP, a script, a signal count, or nothing.                      |
+| `fireWhen`        | string                                                                  | no       |         | JSONata over the probe result; a run starts when it is true.                                |
+| `dedupeKey`       | string                                                                  | no       |         | JSONata producing a key; a repeated key does not start another run.                         |
+| `items`           | { select, dedupeKey, maxRunsPerPoll? }                                  | no       |         | Optional bounded item fanout; validate all per-item keys before dedupe lookup or admission. |
+| `enabled`         | `false`                                                                 | yes      |         | Inactive entries are never registered or executed.                                          |
 
 ## Decision (`decision`)
 

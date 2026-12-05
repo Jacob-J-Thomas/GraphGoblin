@@ -111,8 +111,8 @@ describe('the Font control', () => {
     render(<AppearanceSection />);
     const face = (name: string) => screen.getByRole('radio', { name }).nextElementSibling;
     const shared = [
-      'peer-checked:bg-accent-subtle',
-      'peer-checked:ring-accent-strong',
+      'peer-checked:bg-selection-bg',
+      'peer-checked:ring-selection-border',
       'peer-focus-visible:outline-focus',
       'forced-colors:peer-checked:outline',
       'peer-disabled:opacity-45',

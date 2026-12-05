@@ -320,11 +320,14 @@ export function ShutdownNotice() {
     staleTime: 1000,
     // A running gateway is checked every ten seconds, a shutting-down one every two, so
     // ready/exiting still observe HTTP closure. Only the exact closing-listener 503 after a
-    // validated non-running snapshot permits one more GET at the same two-second cadence.
+    // validated non-running snapshot permits one more GET at the same two-second cadence;
+    // an observed stop ends polling, and no later error or closing 503 resumes it.
     // Other failures stop polling: an explicit check or reachability recovery reads again.
     // No action is ever retried, and a 503 is never reported as confirmed closure.
     refetchInterval: (query) =>
-      query.state.error instanceof ClosingShutdownRead && query.state.error.followUpAvailable
+      query.state.data?.phase !== 'stopped' &&
+      query.state.error instanceof ClosingShutdownRead &&
+      query.state.error.followUpAvailable
         ? 2000
         : query.state.error || query.state.data?.phase === 'stopped'
           ? false
@@ -387,7 +390,10 @@ export function ShutdownNotice() {
   const failedForce = state?.phase === 'force-failed';
   const ids = state?.activeRunIds ?? [];
   const unconfirmed = state?.unconfirmedRunIds ?? [];
-  const title = closing
+  // A confirmed stop and a connection lost after a snapshot share one final heading, whichever
+  // read ended observation; the notices and detail below keep the two outcomes distinct.
+  const ended = closing || (!status.error && state?.phase === 'stopped');
+  const title = ended
     ? 'Gateway stopped or disconnected'
     : status.error
       ? 'Cannot read gateway shutdown state'

@@ -1,0 +1,24 @@
+import type {components, paths} from './generated/src/generated/schema.js';
+type InCron=Extract<Extract<components['schemas']['LoopDefinitionInput']['nodes'][number],{kind:'trigger'}>['config'],{type:'cron'}>;
+type OutCron=Extract<Extract<components['schemas']['LoopDefinition']['nodes'][number],{kind:'trigger'}>['config'],{type:'cron'}>;
+type Task=NonNullable<InCron['scheduledTask']>;
+const task:Task={"task":{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","instructions":"Read current fixture invoices.","inputs":{"customer":"Fixture"},"contextReferences":[{"kind":"source","reference":"explicit:source"},{"kind":"prior-result","reference":"explicit:prior-result"},{"kind":"preferences","reference":"explicit:preferences"},{"kind":"session-history","reference":"explicit:session-history"}]},"resultDestination":{"kind":"conversation","conversationId":"01ARZ3NDEKTSV4RRFFQ69G5FAV"},"provenance":{"conversationId":"01ARZ3NDEKTSV4RRFFQ69G5FAV"}};
+const configured:InCron={type:'cron',expression:'0 9 * * *',scheduledTask:task};
+const inactive:InCron={type:'cron',enabled:false};
+const output:OutCron={type:'cron',enabled:true,expression:'0 9 * * *',timezone:'UTC',missedFirePolicy:'skip',scheduledTask:task};
+const invocation:components['schemas']['ContextThread']['invocation']['scheduledTask']=task;
+const local:components['schemas']['VoiceTranscription']={route:'local',text:'Fixture'};
+const cloud:components['schemas']['VoiceTranscriptionInput']={route:'cloud',cloudProvider:'OpenAI',text:'Fixture'};
+const response:paths['/chat/audio/transcribe']['post']['responses'][200]['content']['application/json']=local;
+// @ts-expect-error Stable task IDs are strings.
+const badId:Task={task:{id:3,instructions:'Fixture',inputs:{},contextReferences:[]}};
+// @ts-expect-error The saved task requires its instructions.
+const missingMeaning:Task={task:{id:'fixture',inputs:{},contextReferences:[]}};
+// @ts-expect-error Context selection must use an explicit supported reference kind.
+const badContext:Task={task:{id:'fixture',instructions:'Fixture',inputs:{},contextReferences:[{kind:'implicit-history',reference:'origin'}]}};
+// @ts-expect-error Routing metadata does not accept a provider session.
+const implicitSession:Task={...task,providerSessionId:'origin'};
+// @ts-expect-error Cloud transcription requires the provider discriminator.
+const missingProvider:components['schemas']['VoiceTranscription']={route:'cloud',text:'Fixture'};
+// @ts-expect-error Transcription does not carry a private path.
+const leakedPath:components['schemas']['VoiceTranscriptionInput']={route:'local',text:'Fixture',path:'private-path'};

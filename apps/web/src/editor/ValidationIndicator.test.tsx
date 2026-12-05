@@ -161,6 +161,8 @@ describe('ValidationIndicator', () => {
     const remove = screen.getAllByRole('button', { name: /^Remove edge/ });
     expect(remove.map((b) => b.textContent)).toEqual(['Remove edge ghost']);
     expect(group).toContainElement(remove[0]!);
+    expect(remove[0]).toBeEnabled();
+    expect(remove[0]).not.toHaveAttribute('aria-describedby');
     await user.click(remove[0]!);
     const after = useEditorStore.getState().definition!;
     expect(after.edges).toEqual(before.edges.filter((e) => e.id !== 'ghost'));
@@ -275,7 +277,12 @@ describe('ValidationIndicator', () => {
     await user.click(screen.getByRole('button', { name: '1 error' }));
     const remove = screen.getByRole('button', { name: 'Remove edge v1' });
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAttribute('title', VOICE_STEP_MESSAGE);
+    // The reason is persistent text under the button, not a tooltip (#629).
+    expect(remove).not.toHaveAttribute('title');
+    const reason = screen.getByText(VOICE_STEP_MESSAGE);
+    expect(remove).toHaveAttribute('aria-describedby', reason.id);
+    expect(remove).toHaveAccessibleDescription(VOICE_STEP_MESSAGE);
+    expect(remove.closest('li')).toContainElement(reason);
     useEditorStore.setState({ systemChat: false });
   });
 

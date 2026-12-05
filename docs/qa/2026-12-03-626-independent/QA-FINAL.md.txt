@@ -1,0 +1,53 @@
+# Independent #626 functional QA
+
+**PASS for the bounded functional QA scope; no substantive product defect found.** QA identity: `qa626_shared`, independent of author and formal reviewers. Includes folded #627 and #421. This adds no formal scan and claims no owner acceptance, deployment, native platform qualification or current CI result.
+
+Candidate `1d7ea56b12861def6ecc1d05783d60aa611f94d7`; target `8792ed009b03c459800df80149a0ff5dcca2f6db`; tree `dd3a62cc4c7fd233c5c01fbb682c5a303b619731`; lock SHA-256 `e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f`. Root's `qa-subject.json` is retained in the binding files.
+
+## Executed checks
+
+| Check | Result | Raw evidence |
+| --- | --- | --- |
+| Supported Node 22.23.4 workspace build | 12/12 tasks passed, 45.99 s | `command-build/`, `stages.json` |
+| Public component/screen tests | 849/849 passed across 38 files, 397.53 s | `consumers.json`, `command-consumers/` |
+| Independently authored causal probes | 2/2 passed, 3.55 s | `independent-corrected.json`, `independent.test.ts` |
+| Notice guard positive/negative fixtures | 28/28 passed, 17.23 s | `guard.json`, `command-guard/` |
+| Production notice convention scan | Passed, 5.47 s | `command-notice-scan/` |
+| Served Edge integration | 3/3 passed, zero retries/skips, 25.45 s | `browser-final.json`, `command-browser-final/`, `browser-final-results/` |
+
+The independent probes combine overlapping hover and descendant-focus holds, exact remaining report time, identical rerender, form dismissal, retained invalidity/help, no implicit submit, persistent decisions, Escape and focus fallback. The three served cases use the real built application and API with disposable storage and controlled fixtures: (1) a 260-character unbroken failure at 320px/reduced motion, right-side X, keyboard close, preserved graph and actual report focus/time; (2) name refusal dismissal retaining authored input, invalid help, server draft and no-write publish gate; (3) the Space cards right-side close and measured silent shield blocking a second native pointer press, preserving node positions, then retiring on an outside press. Both retained screenshots were visually inspected.
+
+## Acceptance coverage
+
+| Criteria | Evidence and result |
+| --- | --- |
+| C01 shared ownership/kind meaning | Shared Notice tests, all direct consumers, App/Goblin tests and production guard pass. |
+| C02-C03 lifetime/pause | Core 34-case Notice file and independent I01 pass; served B01 confirms focus holds and eventual expiry. |
+| C04 persistent errors/warnings | Consumer positive/negative tests pass; served B02 retains name invalidity, values and write gates. |
+| C05 required choices | Conflict, device/set-aside, shutdown, update and voice-preview public tests plus I02 pass; no implicit answer. |
+| C06 silent removal/no domain action | I02, consumer dismissal cases and served B01-B03 pass; no replacement dismissed text. |
+| C07 central announcement | Notice StrictMode/occurrence/modal tests, App/Goblin and consumer tests pass; served B01 observes one announcer. This proves DOM/events, not human screen-reader speech. |
+| C08 focus | Shared fallback/modal tests, editor/shutdown tests and I02 pass; served keyboard dismissal does not leave BODY focused or lose field state. |
+| C09 geometry/readability | Served B01 measured right-side X, wrapped long body, no horizontal overflow at 320px; reduced-motion preference set; screenshot inspected. Native zoom is outside this scope. |
+| C10 consumers/durable state | 22/22 direct consumer files, covering the frozen 62-call-site inventory, have passing mapped public tests. `consumer-results.json` lists exact test names and source hashes. Additional App/Goblin, shutdown/storage/system audio/Space cards/settings/update tests pass. |
+| C11 Space cards | Public canvas/gate tests and served B03 pass for silent close, measured shield, second press, unchanged nodes and outside retirement. Pan/settle action suppression is proved by controlled public gate tests; this run did not separately drive a native browser pan/settle gesture. |
+| C12 folded #421 | Public ShutdownNotice tests pass for direct stopped, quick drain, exact closing-listener 503 then one bounded transport read, generic/repeated 503, unknown phases, intervening errors/auth, stale state/incarnation tokens, explicit force/wait confirmation, no action retry/post-terminal polling, retained truth and focus. No actual gateway/OS shutdown. |
+| C13 enforcement/docs | 28 guard fixtures and production scanner pass. App-wide convention/AGENTS are source-equivalent to the retained hosted candidate; no raw-button or skeleton migration added by QA. |
+
+The consumer index maps each source to passing public tests and their notice/preservation case names; `test-case-index.json` contains all 879 passing component/independent/guard assertions. The frozen plan and acceptance remain in `work/qa626-plan`. Existing public component/screen proof is used where it directly establishes the criterion; no additional human acceptance gate is inferred.
+
+## Retained unsuccessful harness attempts
+
+1. Initial independent config failed before collection because the out-of-tree package had no ESM scope. Added an out-of-tree `package.json` with `type: module`; only the affected two tests ran again and passed. Original config failure, runner and binding retained.
+2. Initial B01 synthetic HTTP 500 omitted Problem Details `status/detail` and represented an uncertain publish. The product truthfully showed **Publish not confirmed** after readback. Corrected the fixture to a supported deterministic HTTP 400 Problem Details refusal; the intended long-error and preservation assertions stayed intact. Original spec, JSON, trace and logs retained.
+3. The first fixture-correction shell command failed to create the corrected file; its next browser invocation collected zero tests. A standalone correction script created and hashed the file. Only corrected B01 plus previously unrun B02/B03 then executed. The zero-test output remains retained.
+
+Root explicitly approved diagnosed harness-only corrections and affected-target rechecks. No unchanged product test was replayed until green, timeout increased, acceptance weakened, product source edited or failed product assertion waived.
+
+## Evidence boundaries and cleanup
+
+Fresh controlled component tests and served Edge evidence are distinguished from historical hosted evidence. `hosted-source-equivalence.json` confirms no `apps/web`, notice-tooling, docs09 or AGENTS source delta from hosted head `03a5858476953161a5b7b4da6e904c765571e73d`; `hosted-evidence-reuse.json` retains exact historical head/base/log hashes. That historical evidence supports wider unchanged coverage and does not pass the current-head/current-target CI gate by inheritance.
+
+Each command used a fresh disposable home/temp, supported Node runtime, the verified Windows kill-on-close Job backend, recorded command/exit/duration and complete stdout/stderr. All command Jobs ended with zero active processes, zero retained handles, and native parent environment restored. The tracked checkout and test-source hashes remained unchanged; see `final-source-cleanliness.json`. Heavy slot released to root before this read-only report.
+
+No owner apps/profile/store, external provider, microphone, owner ports 4747/4748, source change, dependency installation, Git mutation, publication or formal review was performed. Browser evidence uses a built app over the repository's controlled API fixtures. No actual OS permissions, native wake/workload, real assistive-technology experience or owner acceptance is claimed.

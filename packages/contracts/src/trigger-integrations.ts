@@ -106,6 +106,7 @@ export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 export const WebhookConfigSchema = z
   .strictObject({
     type: z.literal('webhook'),
+    enabled: z.boolean().default(true).meta(field('Whether the webhook is armed.')),
     authentication: WebhookAuthenticationSchema.prefault({}).meta(
       field('How the sender authenticates the raw request.'),
     ),
@@ -120,6 +121,25 @@ export const WebhookConfigSchema = z
     message: 'JSON pointers require JSON body mode',
   });
 export type WebhookConfig = z.infer<typeof WebhookConfigSchema>;
+
+export const InactiveWebhookConfigSchema = z
+  .strictObject({
+    type: z.literal('webhook'),
+    enabled: z.literal(false).meta(field('Inactive entries never accept deliveries.')),
+    authentication: WebhookAuthenticationSchema.optional().meta(
+      field('How the sender authenticates the raw request.'),
+    ),
+    body: WebhookBodySchema.optional().meta(field('Representation of the trigger payload.')),
+    eventType: WebhookEventTypeSchema.optional().meta(
+      field('Invocation metadata; does not publish an Event.'),
+    ),
+    dedupeKey,
+  })
+  .meta(
+    field('An inactive webhook entry with optional configuration.', {
+      title: 'webhook (inactive)',
+    }),
+  );
 
 /** Optional bounded fanout over a curated JSON probe result. */
 export const PollItemsSchema = z.strictObject({

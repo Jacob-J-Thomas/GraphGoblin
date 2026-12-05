@@ -4,7 +4,15 @@ import {
   type LoopDefinitionInput,
   type NodeInput,
 } from '@graphgoblin/contracts';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshModelDefaults } from '../api/queries.js';
 import { Icon } from '../components/icons/index.js';
@@ -66,7 +74,7 @@ import {
   SYSTEM_CHAT_SUBLOOP_FIELDS,
   SystemChatTriggerType,
 } from './SystemChatFields.js';
-import { hasChatVoiceSteps, isProtectedVoiceNode } from './chat-protection.js';
+import { hasChatVoiceSteps, isProtectedVoiceNode, VOICE_STEP_MESSAGE } from './chat-protection.js';
 import { RenameNotice } from './RenameNotice.js';
 import { ID_FORMAT_MESSAGE, useEditorStore } from './store.js';
 import { keepFocusThrough } from './useUndoShortcuts.js';
@@ -95,6 +103,8 @@ const DECISION_FIELD_LABELS = {
 const DEFAULT_FIELD_LABELS = {};
 const DECISION_REORDERABLE = ['routes', 'answer.options', 'answer.bands'];
 const NO_REORDERABLE: readonly string[] = [];
+/** What a protected Chat voice step's editor still offers while Delete node is refused (#629). */
+const VOICE_NODE_ALTERNATIVE = 'You can still change its label and settings here.';
 
 export function idProblem(
   draft: string,
@@ -198,6 +208,15 @@ export function NodeEditorDialog({
   const formRef = useRef<SchemaFormHandle>(null);
   const generation = useEditorStore((s) => s.generation);
   const bodyRef = useRef<HTMLElement>(null);
+  // Delete node stays disabled on a protected voice step, described by the guidance in the body
+  // (#629). Disabled while focused (#269), it hands focus to the dialog's heading, which the
+  // guidance follows in reading order.
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const deleteHelpId = useId();
+  useLayoutEffect(() => {
+    if (protectedVoice && document.activeElement === deleteRef.current)
+      dialogHeading(bodyRef.current)?.focus();
+  }, [protectedVoice]);
   const [epoch, setEpoch] = useState(0);
   const [review, setReview] = useState<{
     title: string;
@@ -379,6 +398,20 @@ export function NodeEditorDialog({
   };
 
   const reviewEdit = (request: FormEditRequest, apply: FormEditApply) => {
+    if (
+      node.kind === 'trigger' &&
+      node.config.type !== 'manual' &&
+      request.type === 'variant' &&
+      request.path === '' &&
+      record(request.value)['type'] === node.config.type
+    ) {
+      // Changing readiness within one trigger kind does not replace its authored configuration.
+      const next = record(request.value);
+      return apply(
+        { ...next, ...node.config, enabled: next['enabled'] !== false },
+        Object.keys(node.config).filter((key) => key !== 'enabled'),
+      );
+    }
     if (node.kind !== 'decision') return apply(request.value);
     reviewReturnRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -520,8 +553,9 @@ export function NodeEditorDialog({
           <Button
             size="sm"
             variant="destructive"
+            ref={deleteRef}
             disabled={protectedVoice}
-            title={protectedVoice ? 'Voice steps stay. Use Turn off voice messages.' : undefined}
+            aria-describedby={protectedVoice ? deleteHelpId : undefined}
             onClick={() => removeNode(node.id)}
           >
             <Icon name="trash" />
@@ -544,8 +578,14 @@ export function NodeEditorDialog({
           }}
           onDismissed={() => document.getElementById('node-id')?.focus()}
         />
-        {protectedCheck ? (
-          <HelpText>Protected voice check. Turn off voice messages removes it.</HelpText>
+        {/* Why Delete node is unavailable, and what still works (#629): a voice check's own help,
+            or the voice-step message for the normalize step. */}
+        {protectedVoice ? (
+          <HelpText id={deleteHelpId}>
+            {protectedCheck
+              ? 'Protected voice check. Turn off voice messages removes it.'
+              : `${VOICE_STEP_MESSAGE} ${VOICE_NODE_ALTERNATIVE}`}
+          </HelpText>
         ) : null}
         <RequiredNote />
         {/* Issue paths `id` and `label` name these fields (focus-field.ts). */}

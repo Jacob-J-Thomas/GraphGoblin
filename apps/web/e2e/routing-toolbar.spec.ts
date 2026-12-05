@@ -612,7 +612,7 @@ test.describe('desktop 1280 x 900', () => {
 
       // Fit, flips, pans and a zoom wrote nothing and made no history.
       expect(writes, 'saves from camera moves').toHaveLength(0);
-      await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await expect(undoButton(page)).toHaveCount(0);
 
       // The acceptance click, with no pan or zoom after the reproduced Fit.
       await fitView(page);
@@ -624,7 +624,7 @@ test.describe('desktop 1280 x 900', () => {
     });
   }
 
-  test('Reset route below its label, over a card corner: three trusted presses reset once, each later press lands on the held Reset route, and one Undo restores the manual route (#479, #207)', async ({
+  test('Reset route below its label, over a card corner: three trusted presses reset once, each later press lands on an empty shield, and one Undo restores the manual route (#479, #207)', async ({
     page,
     request,
   }, info) => {
@@ -663,20 +663,18 @@ test.describe('desktop 1280 x 900', () => {
     );
     info.annotations.push({ type: 'card under Reset route', description: String(beneath) });
     await select(page);
-    const held = await reset.elementHandle();
-    const hitsHeld = () =>
-      page.evaluate(
-        ({ button, x, y }) => {
-          const hit = document.elementFromPoint(x, y);
-          return (
-            !!button &&
-            !!hit &&
-            button.contains(hit) &&
-            button.getAttribute('aria-disabled') === 'true'
-          );
-        },
-        { button: held, ...at },
-      );
+    const shield = connection.locator('[data-reset-route-slot]');
+    const hitsShield = () =>
+      page.evaluate(({ x, y }) => {
+        const hit = document.elementFromPoint(x, y);
+        return (
+          !!hit?.closest('[data-reset-route-slot]') &&
+          !hit.closest('button, a, [role="button"], .react-flow__node')
+        );
+      }, at);
+    const original = await stored(request, loopId);
+    const automatic = structuredClone(original);
+    delete automatic.edges.find((item) => item.id === EDGE)!.ui;
 
     const writes = draftWrites(page, loopId);
     const saved = draftSaved(page, loopId);
@@ -687,37 +685,77 @@ test.describe('desktop 1280 x 900', () => {
     expect(
       (await stored(request, loopId)).edges.find((item) => item.id === EDGE)?.ui,
     ).toBeUndefined();
+    await expect(reset).toHaveCount(0);
+    await expect(shield).toHaveAttribute('aria-hidden', 'true');
+    await expect(shield).not.toHaveAttribute('tabindex');
+    await expect(shield).not.toHaveAttribute('role');
+    expect(await shield.boundingBox()).toEqual(box);
     for (const press of ['second', 'third']) {
-      // The automatic route has its label elsewhere; the held row stays, with Reset route in its
-      // slot, unavailable, under the point the first press found.
-      expect(
-        await hitsHeld(),
-        `before the ${press} press, the point hits the held Reset route`,
-      ).toBe(true);
+      // The row and empty shield stay over the card corner where Reset route was.
+      expect(await hitsShield(), `before the ${press} press, the point hits the shield`).toBe(true);
       await page.mouse.click(at.x, at.y);
       await expect(connection).toHaveClass(/selected/);
-      // A press on the held button keeps focus there, as a browser's mousedown gives it.
-      await expect(reset).toBeFocused();
+      await expect(connection).toBeFocused();
+      await expect(reset).toHaveCount(0);
     }
     await expect(remove).not.toBeFocused();
     await expect(connection).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(writes, 'saves of three presses').toHaveLength(1);
+    await page.mouse.dblclick(at.x, at.y);
+    await page.mouse.click(at.x, at.y, { clickCount: 3 });
+    await expect(connection).toHaveClass(/selected/);
+    await expect(connection).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await hitsShield()).toBe(true);
+    expect(writes, 'saves after double and triple presses on the shield').toHaveLength(1);
+    expect(await stored(request, loopId)).toEqual(automatic);
     const after = await measure(connection, 'reset-held-after');
     await record(page, info, log, after);
     expect(after.row).toEqual(geometry.row);
+    expect(after.remove).toEqual(geometry.remove);
+    expect(after.viewport).toBe(geometry.viewport);
     expect(after.label.y, 'the automatic label moved up').toBeLessThan(geometry.label.y - 5);
 
     // One history entry: one Undo brings the manual route back and leaves nothing to undo.
     const undone = draftSaved(page, loopId);
-    await undoButton(page).click();
+    const undoBox = (await undoButton(page).boundingBox())!;
+    const undoAt = { x: undoBox.x + undoBox.width / 2, y: undoBox.y + undoBox.height / 2 };
+    await page.mouse.click(undoAt.x, undoAt.y);
     expect((await undone).status()).toBe(200);
     await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
-    await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+    // Undo went with its one step and Redo came in its own slot: a second trusted press where
+    // Undo was meets the empty slot and redoes nothing (#629).
+    await expect(undoButton(page)).toHaveCount(0);
+    await expect(page.locator('[data-history="redo"]')).toBeVisible();
+    await page.mouse.click(undoAt.x, undoAt.y);
+    await page.waitForTimeout(1_000);
     expect((await stored(request, loopId)).edges.find((item) => item.id === EDGE)?.ui).toEqual({
       route,
     });
     expect(writes).toHaveLength(2);
+    expect(await stored(request, loopId)).toEqual(original);
+    await expect(reset).toBeVisible();
+    // Redo has exactly the same draft effect. Deliberate Remove is a separate undoable action.
+    const redone = draftSaved(page, loopId);
+    await page.locator('[data-history="redo"]').click();
+    expect((await redone).status()).toBe(200);
+    await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+    await expect(reset).toHaveCount(0);
+    expect(await stored(request, loopId)).toEqual(automatic);
+    const removed = draftSaved(page, loopId);
+    await remove.click();
+    expect((await removed).status()).toBe(200);
+    await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+    expect((await stored(request, loopId)).edges).toEqual(
+      automatic.edges.filter((item) => item.id !== EDGE),
+    );
+    const restored = draftSaved(page, loopId);
+    await undoButton(page).click();
+    expect((await restored).status()).toBe(200);
+    await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+    expect(await stored(request, loopId)).toEqual(automatic);
+    expect(writes).toHaveLength(5);
   });
 
   test('a shared id’s note goes under controls below the label, inside the pane, and the unavailable Remove connection changes nothing (#479, #481)', async ({
@@ -813,7 +851,7 @@ test.describe('coarse pointer 1024 x 768', () => {
     expectBeside(geometry, 'above');
     expectReachable(geometry, true);
     expect(writes, 'saves from camera moves').toHaveLength(0);
-    await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(undoButton(page)).toHaveCount(0);
 
     await fitView(page);
     geometry = await stage('acceptance');
@@ -895,7 +933,7 @@ test.describe('narrow 320 x 800', () => {
       expectBeside(geometry, 'below');
       expectReachable(geometry, false);
       expect(writes, 'saves from camera moves').toHaveLength(0);
-      await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await expect(undoButton(page)).toHaveCount(0);
       const [right, , left] = await automaticRoute(page);
       await removeAndUndo(page, request, loopId, geometry, false);
 

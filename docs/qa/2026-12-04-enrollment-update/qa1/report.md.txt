@@ -1,0 +1,54 @@
+# Independent #710 QA - correction required
+
+Candidate `dde111a00e6f372a2b8d86866eba5629746d8fbf`, target/base `bc25feb68d12b08dc02308838aa398f0cbc0c87e`. QA agent: `qa_launch_identity`. Executed on Windows, 2026-12-04, with existing Node 22.23.4 and an empty environment rebuilt from an explicit allowlist. No adversarial scan was performed.
+
+**Disposition: correction required.** Twenty of the 22 acceptance rows passed; one failed and one remains inconclusive. The disposable installer acceptance still asserts enrollment version 1 at `tooling/scripts/windows-launcher.acceptance.mjs:997`, while the candidate correctly publishes version 2. This stops that suite before its remaining validation and rollback checks. The author must correct the assertion and release an immutable head for an installer-focused rerun. QA made no product or test edits.
+
+Directory-symbolic-link qualification is **inconclusive** on this host: fixture creation returned `EPERM` before any product execution. Junction cold/warm/direct-alias behavior passed. No privilege, Developer Mode, OS setting or other workaround was attempted. Demonstrated hosted native CI can supply the missing symbolic-link evidence; a scheduled or green unrelated job cannot.
+
+## Results
+
+| Check | Observation |
+| --- | --- |
+| Independent build | PASS, 12/12 tasks, no cache hits. Build artifact SHA-256 inventory retained. |
+| API identity | PASS, 23/23 tests. Includes exact protocol-2 full-fingerprint bytes, explicit-versus-default inputs, secret exclusion, one-snapshot enrollment and health identity. |
+| Tooling identity and evidence | First run: 44 passed, four failed because QA omitted Git from the empty PATH. Exactly those four passed after the explicit Git prerequisite correction. Both runs retained; no product change. |
+| Real API / native update | PASS: unchanged enrollment across disposable build default and full-protocol changes; older running v2 build reused; deliberate stop followed by cold adoption of the fresh full fingerprint and different PID. Settings bytes unchanged. Cold retargeted store refused and both stores preserved. |
+| Native readiness | PASS: parent and all 19 subtests. Covers concurrent startup, settings/store mismatch, warm reuse, lock-wait rechecks, missing shell, database alias retarget, calibrated job restriction, foreign/silent listeners and live/unknown/reused-PID ownership. |
+| Checkout alias | Junction PASS, including both cold spellings, warm reuse, wrong settings/store refusal and owner-bound managed cleanup. SymbolicLink fixture creation EPERM; no product result for that spelling. Native TAP totals are 22 pass / 2 fail, with both failures representing the one unavailable SymbolicLink child and its parent. |
+| Independent public CLI controls | PASS, 22/22. Compiled production launcher plus controlled helper/listener fixtures. Missing/v1/future enrollment, input tampering, explicit setting edits, duplicate overrides, old/foreign headers, unknown phase, physical retarget and cold PID/full-fingerprint mismatch all refused without changing installer-owned settings. These controlled listeners are not real-API or authentication evidence. |
+| Native helper | PASS, 7/7. Configured allowance, bounded output, failures, malformed records, descendants and held rechecks retain their refusal behavior. |
+| Disposable installer | FAIL: actual Enrollment.Version is 2, stale test expectation is 1. The observed publication is correct; the failing test prevents qualification of the remaining suite. |
+| Cleanup | No matching owned native processes remained in a read-only post-run inspection. Native owner-bound cleanup established stopped PID/creation identity, listener and lease release for its real gateways. No process was stopped by a port alone. |
+
+## Acceptance trace
+
+| Plan rows | Status | Evidence |
+| --- | --- | --- |
+| Q01-Q02 | PASS | `api-identity.log.txt`, `tooling-identity-evidence.log.txt`, `independent-controls.json` S01-S03 |
+| Q03-Q05 | PASS | `native-update-readiness-alias.log.txt` stable-launch-update and cold-retarget observations; API exact full-fingerprint tests |
+| Q06-Q08 | PASS | API configured-input/projection tests; independent S08-S11 and S09 per immutable input; compiled native enrollment checks |
+| Q09-Q10 | PASS | Real API cold data-store retarget and warm relative database retarget; independent S13 |
+| Q11 | INCONCLUSIVE | Junction and actual NTFS case alias/full file identity PASS; distinct-case/ReFS-shaped/unavailable-ID comparison is explicitly controlled. Native directory SymbolicLink prerequisite EPERM. No claim of native ReFS collision or actual distinct-case-directory qualification. |
+| Q12-Q14 | PASS | Native readiness/ownership subtests; independent S12/S14; observed process creation identity, lease hashes and shutdown incarnations in native alias cleanup |
+| Q15-Q18 | PASS | Independent S04-S11/S15; compiled strict enrollment/snapshot checks; native settings recheck and contention/refusal cases |
+| Q19 | PASS | `native-helper.log.txt` |
+| Q20 | FAIL | `native-installer.log.txt`, stale version assertion at line 997; focused correction required |
+| Q21 | PASS | Evidence recorder tests including four exact prerequisite-correction cases; source and built-input binding JSON |
+| Q22 | PASS | CHANGELOG, ADR-0090, security and troubleshooting describe deliberate v2 API+launcher enrollment once, no store reset, refusal of absent/v1 enrollment and reuse/adoption for subsequent v2 updates. No Mac/Ubuntu native claim. |
+
+## Preserved failures and remaining gates
+
+Three QA harness preflight failures occurred before candidate tests: two Windows command-line quoting failures and one incomplete/non-normalized empty-environment setup. Their original diagnostics are retained. Explicit Windows paths and task-private profile/AppData/temp directories corrected the setup. The later four evidence failures were caused by a separately identified missing Git prerequisite; the first run and the exact four-case retry remain separate.
+
+The coordinator identified the author's first unqualified test-pool attempt. It is not counted as independently qualified evidence. The later author probes and passes do not erase that attempt. This QA separately reserved and released an unused dynamic loopback pool of 20 ports, passed `GG_TEST_PORT_START` and `GG_TEST_PORT_COUNT`, and excluded owner ports. The native suite consumes a fixed 20-port range; COUNT is a harness control, not a new product requirement. The stable-update case also obtains an OS-assigned port. Reservation proves availability at the probe time, not immunity from a later external race.
+
+The author's full API coverage remains an unresolved gate: 2,588 passed / 42 skipped / one 20-second `afterEach` timeout in the retained-path CLI diagnostic case of `create-api-key-cleanup.test.ts`. A six-test focused uninstrumented run passed; a bounded single-worker full coverage retry reproduced the hook timeout and was stopped. QA did not run another full coverage attempt, change limits, or classify the gate as green. Author checkpoint and original source log hashes are retained in the local restricted evidence; the sanitized history summary is in `author-gates.json`.
+
+Independent opposite-family review, current target/head CI, the batch sign-off and signed merge remain root-owned gates. No owner installation, store, browser/profile, shortcut, auth/account, provider turn, OS setting or Mac-owned action was performed. No Mac/Ubuntu qualification, replacement runtime selection, deployment, owner acceptance or requirement downgrade is implied.
+
+## Packet use
+
+`release-binding.json` binds the candidate source, Node executable, lockfile and prepared plan; `built-inputs.json` binds the independent build; `stages.json` retains actual stage outcomes. `independent-controls.json` contains reproducible per-case expectations and results. `run-qa.mjs`, `supplemental-controls.mjs`, the portable bootstrap and retry source are included. The bootstrap reflects the final explicit allowlist; the main run's initial PATH lacked Git, as its original failure proves. Repository tests are identified by immutable candidate and relative path rather than duplicated without provenance.
+
+Published text has sanitized local paths. `manifest.json` hashes the actual published bytes; restricted raw originals have separate hashes and are not claimed byte-identical to sanitized copies. `report.md.txt` is the immutable original of this report. The root coordinator integrates the packet and records results on the issue/PR; this QA agent made no GitHub writes. Tests and the heavy slot are released pending the targeted correction.

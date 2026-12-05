@@ -1,0 +1,268 @@
+{
+  "evidenceTier": "compiled native Windows CLI + controlled protocol fixtures",
+  "cases": [
+    {
+      "id": "S01",
+      "detail": "shared protocol vector and unsupported version",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:18.748Z",
+      "ended": "2026-12-04T16:12:19.022Z",
+      "observations": {
+        "vectorSha256": "ba3858b6354e3cc77cbee87182124a3517505a43faad48aa47f8ac46681b55e5",
+        "nativeExit": 0
+      }
+    },
+    {
+      "id": "S02",
+      "detail": "compiled enrollment strictness and configuration snapshot controls",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:19.023Z",
+      "ended": "2026-12-04T16:12:19.153Z",
+      "observations": {
+        "nativeExit": 0,
+        "stdout": "store-identity controlled-comparison distinct-object=refused equal-low-different-high=refused equal-full-id=accepted other-volume=refused unavailable-id=refused; real-handle case-alias=accepted different-object=refused\r\nNative enrollment, input binding, strict record and configuration snapshot checks passed."
+      }
+    },
+    {
+      "id": "S03",
+      "detail": "native cold success and unchanged installer record",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:19.542Z",
+      "ended": "2026-12-04T16:12:20.090Z",
+      "observations": {
+        "status": 200,
+        "pid": "5612",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "launch": "v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "S04",
+      "detail": "missing enrollment while warm",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.091Z",
+      "ended": "2026-12-04T16:12:20.180Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S05",
+      "detail": "enrollment version 1 is refused while warm",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.181Z",
+      "ended": "2026-12-04T16:12:20.266Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S06",
+      "detail": "v1 digest is refused while warm",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.267Z",
+      "ended": "2026-12-04T16:12:20.347Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S07",
+      "detail": "future enrollment is refused while warm",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.348Z",
+      "ended": "2026-12-04T16:12:20.433Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S08",
+      "detail": "tampered Inputs is refused",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.433Z",
+      "ended": "2026-12-04T16:12:20.517Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S09-Repo",
+      "detail": "changed Repo requires enrollment",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.518Z",
+      "ended": "2026-12-04T16:12:20.601Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S09-Node",
+      "detail": "changed Node requires enrollment",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.602Z",
+      "ended": "2026-12-04T16:12:20.685Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S09-DataDir",
+      "detail": "changed DataDir requires enrollment",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.686Z",
+      "ended": "2026-12-04T16:12:20.770Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S09-Port",
+      "detail": "changed Port requires enrollment",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.771Z",
+      "ended": "2026-12-04T16:12:20.856Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S10",
+      "detail": "changed explicit setting equal to build default requires enrollment",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.856Z",
+      "ended": "2026-12-04T16:12:20.946Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "This launcher configuration is not enrolled for its current Repo, Node, DataDir, Port and GG_* overrides. Re-run install-windows-launcher.ps1 to enroll them. No gateway was started.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S11",
+      "detail": "duplicate override spelling is refused",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:20.946Z",
+      "ended": "2026-12-04T16:12:21.028Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "Launcher Environment repeats a GG_* override with different letter case. Keep one spelling and re-run install-windows-launcher.ps1.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S12-missing",
+      "detail": "controlled older/foreign listener is retained",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:21.029Z",
+      "ended": "2026-12-04T16:12:21.146Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "Port 63502 belongs to an unrelated or differently configured service (or an older GraphGoblin build). Stop the intended gateway deliberately or correct the launcher configuration. No process was stopped.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S12-v1",
+      "detail": "controlled older/foreign listener is retained",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:21.148Z",
+      "ended": "2026-12-04T16:12:21.264Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "Port 63502 belongs to an unrelated or differently configured service (or an older GraphGoblin build). Stop the intended gateway deliberately or correct the launcher configuration. No process was stopped.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S12-foreign",
+      "detail": "controlled older/foreign listener is retained",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:21.266Z",
+      "ended": "2026-12-04T16:12:21.381Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "Port 63502 belongs to an unrelated or differently configured service (or an older GraphGoblin build). Stop the intended gateway deliberately or correct the launcher configuration. No process was stopped.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S12-phase",
+      "detail": "controlled older/foreign listener is retained",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:21.383Z",
+      "ended": "2026-12-04T16:12:21.501Z",
+      "observations": {
+        "exitCode": 1,
+        "existingPidPreserved": true,
+        "diagnostic": "The gateway returned an unrecognized shutdown phase. Inspect it before starting another gateway.\r\n\r\nConfiguration: <FIXTURE>\\install\\launcher.json"
+      }
+    },
+    {
+      "id": "S13",
+      "detail": "warm data alias retarget refuses and restoration reuses same PID",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:21.502Z",
+      "ended": "2026-12-04T16:12:21.732Z",
+      "observations": {
+        "refusalExit": 1,
+        "pidPreserved": true,
+        "originalBytes": "original-db-sentinel",
+        "otherBytes": "other-db-sentinel"
+      }
+    },
+    {
+      "id": "S14-wrong-pid",
+      "detail": "cold readiness refuses wrong spawned PID or fresh full fingerprint",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:21.791Z",
+      "ended": "2026-12-04T16:12:22.296Z",
+      "observations": {
+        "exitCode": 1,
+        "fixtureStillListening": true,
+        "settingsUnchanged": true
+      }
+    },
+    {
+      "id": "S14-stale-full",
+      "detail": "cold readiness refuses wrong spawned PID or fresh full fingerprint",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:22.360Z",
+      "ended": "2026-12-04T16:12:22.879Z",
+      "observations": {
+        "exitCode": 1,
+        "fixtureStillListening": true,
+        "settingsUnchanged": true
+      }
+    },
+    {
+      "id": "S15",
+      "detail": "cold missing enrollment refuses without fixture spawn",
+      "status": "PASS",
+      "started": "2026-12-04T16:12:22.938Z",
+      "ended": "2026-12-04T16:12:23.025Z",
+      "observations": {
+        "exitCode": 1,
+        "spawnReceiptUnchanged": true
+      }
+    }
+  ]
+}

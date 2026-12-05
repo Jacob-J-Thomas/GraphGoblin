@@ -1,0 +1,21 @@
+# Independent #421 correction QA
+
+**PASS for the targeted heading and presentation correction under #626.** All three scenarios are qualified: A passed in the original run; B and previously unrun C passed after an approved fixture correction. The original unsuccessful B result remains retained and explained below. No product source or checkout was edited by QA.
+
+Candidate: `384348ce884b9e4d913286a87b1c0e7df3a8075c` against `32f0f7826f14fbc4a058c5602f035eee1fe47193`. Corrected `ShutdownNotice.tsx` SHA-256: `f2c36e197896fd9cea88add5e92b1a418ff51b8cc6d1e89146c22bc510d68240`. The binding records tree, source/test/config, dependency lock, copied build, supported Node runtime and containment hashes.
+
+| Served Edge scenario | Observed result |
+| --- | --- |
+| A: `200 stopped` | Durable heading **Gateway stopped or disconnected**; distinct **Gateway confirmed stopped** report and confirmed detail. Report stays while focused, expires after remaining active time, and leaves heading/detail intact. Exactly one shutdown GET and zero writes through the observation interval. |
+| B: validated `200 draining` → exact closing-listener `503` → transport loss | The 503 first remains **Cannot read gateway shutdown state**. After transport loss the durable heading matches A, while warning/detail remain explicitly uncertain. Warning persists beyond six seconds and closes manually; heading, last observed work and Check remain. Exactly three shutdown GETs, one bounded follow-up, no subsequent shutdown GETs and zero writes. The original **Force stop active work?** confirmation title and Go back behavior remain. |
+| C: initial exact `503`, then explicit `GET 500` | Both remain unavailable/error states, never the terminal heading or confirmed closure. Exactly two explicitly accounted GETs, no automatic follow-up, zero writes. |
+
+The confirmed report was visible after 1.5 active seconds, held through 6.5 seconds of descendant focus, then absent after 4.7 further active seconds. This served timing check supports the approximately six-second lifetime without claiming millisecond precision. Two final screenshots were visually inspected.
+
+The first B fixture aborted only the shutdown route while leaving health checks healthy. It reached the correct heading, uncertain warning and confirmation title, then failed the unchanged read bound: five shutdown GETs instead of three. Existing global reachability uses healthy `/healthz` responses to retry active transport-failed reads with backoff. That was a stuck-route scenario, not whole-gateway closure. The approved correction also aborted health checks once transport loss began, retaining every shutdown bound and presentation assertion. Only affected B and unrun C executed again; A was not repeated. The corrected B observed two failed health probes and no extra shutdown read. Original logs, JSON, trace, fixture and correction receipt remain in the evidence archive.
+
+The original command took 35.66 seconds; the targeted correction command took 29.09 seconds. Both used fresh disposable settings/temp and a copied web build. All owned Jobs closed with zero active processes and no retained handles; parent environment restored. Pinned source, working patch, lock and original build remained unchanged. No shutdown write reached an endpoint: unexpected non-GET shutdown requests were blocked and would fail the case.
+
+This is controlled served-app presentation and read-sequence evidence, not actual gateway process termination, OS shutdown, owner acceptance, CI, provider/device qualification or deployment. No live/owner application received a stop command. Healthy-transport recovery remains a distinct retained observation; no no-reads claim is made for that different condition.
+
+Public companions: `qa421-summary.json`, `qa421-binding.json`, `qa421-cases.json`, `qa421-evidence.zip` and `MANIFEST.json`. Archive entries preserve exact test/config, response attachments, raw outputs, cleanup receipts, traces and screenshots. No personal filesystem path is included in this report or public binding.

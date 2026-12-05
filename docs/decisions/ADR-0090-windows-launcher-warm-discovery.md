@@ -1,6 +1,6 @@
 # ADR-0090 - Windows launcher warm discovery through an enrolled launch identity
 
-Date: 2026-11-24. Status: Accepted under coordinator admission for #566 and #544, from the plan on
+Date: 2026-11-24. Amended 2026-12-04 for approved #710. Status: Accepted under coordinator admission for #566 and #544, from the plan on
 `d2df8600c2c8574bec420947de686b936910b245`. Independent review, independent QA, hosted CI and the
 #459 owner obligations remain separate gates; Mac PR #501 is separate.
 
@@ -24,28 +24,38 @@ process creation, even a warm click was refused although it needed no new proces
 
 ### Launch identity
 
-`/healthz` adds `X-GraphGoblin-Launch-Identity: v1:<sha256>`. The route captures it and the full
-fingerprint once, from the loaded effective configuration and one observation of its store and
-serving paths, so an alias changed between two resolutions cannot split the two headers. The
-hashed text is an ordered list of `[name, value]` pairs: the
-projection version, the current `INSTANCE_PROTOCOL`, the canonical checkout root, and then every
-`ApiConfig` field in declaration order. A compile-time exhaustiveness check over `ApiConfig`
-requires a deliberate projection or secret exclusion for each new field; `masterKey` and
-`jevApiKey` are the excluded secrets. Paths are canonical: the data directory, a file database's
-target and the web and Goblin serving roots when effective, including a bundled root selected
-because its build exists. A non-file database contributes an internal hash of its configuration
-and is published only as its kind. Nested objects are key-sorted, so equivalent manually
-configured settings agree. A golden vector pins the projection and its digest.
+`/healthz` publishes `X-GraphGoblin-Launch-Identity: v2:<sha256>`. The route captures it
+and the full fingerprint once, from the loaded configuration and one observation of its store
+and serving paths. The hashed text is an ordered list of `[name, value]` pairs: projection version,
+canonical checkout root, host, port, canonical data directory and resolved database identity,
+then only the other fields explicitly configured by the caller, in `ApiConfig` declaration order.
+`loadConfig` retains the explicit non-secret input values separately from effective values.
+Host and port use their loaded network values; other explicit scalar inputs keep their exact text.
+Explicit `GG_DEFAULTS` contributes its parsed JSON before schema defaults, with nested keys sorted.
+Canonical path projections use the one path snapshot. Exhaustive
+mappings require a deliberate decision for every supported environment variable and configuration
+field. Secrets (`masterKey` and `jevApiKey`) and the provenance metadata itself never enter either
+digest. Nested objects are key-sorted. Explicit serving paths are canonical; implicit bundled
+serving roots and every other build default are excluded. A non-file database contributes an
+internal hash of its configuration and is published only as its kind.
 
-The digest excludes the Node executable path and version, the entry file name, build bytes,
-startup markers and secret values. It attests configuration equality against an ordinary wrong
-listener; it does not authenticate a peer. The full `X-GraphGoblin-Instance` fingerprint keeps
-its protocol-2 bytes, and the JSON body, PID and phase headers and Mac consumers are unchanged. A
-change of `INSTANCE_PROTOCOL` changes the launch digest too.
+The digest excludes `INSTANCE_PROTOCOL`, Node executable path and version, entry file name,
+build bytes, startup markers and secret values. Thus a build changing defaults or its full-instance
+protocol preserves an unchanged enrolled installation. An explicit input or resolved store change
+still changes its launch identity. It attests configuration equality against an ordinary wrong
+listener; it does not authenticate a peer. The full `X-GraphGoblin-Instance` fingerprint keeps its
+protocol-2 serialization and includes the current instance protocol, effective configuration and
+runtime. Existing full-fingerprint consumers, including the Mac-owned launcher, keep their contract.
+The Windows cold spawn proves the fresh fingerprint and child's PID before reporting readiness.
+
+The shared [v2 protocol vector](../../tooling/fixtures/launch-identity-v2.json) pins the exact
+projection text, digest and flat enrollment record. API tests and compiled Windows checks consume
+the same vector. It is available to Mac-owned parity work and Ubuntu consumers; it does not claim
+native qualification or change either platform's ownership.
 
 ### Enrollment
 
-The built helper's `--launch-enrollment` mode returns one flat string-only JSON line from one path
+The built helper's `--launch-enrollment` mode returns one version-2 flat string-only JSON line from one path
 snapshot: the launch digest, the full fingerprint, the canonical data directory and either the
 file database's lookup and canonical target or the non-file kind. The lookup is the decoded
 absolute path from the existing SQLite resolver (`databaseFilePath`), keeping a relative or alias
@@ -102,8 +112,9 @@ changed bytes. It then observes again: a matching ready gateway succeeds without
 still ambiguous or occupied unusable endpoint is refused and never treated as free, and a closing
 gateway gets the existing release bounds. Only a confirmed free port reaches cold prerequisites:
 Node, the built entry, helper and web files and the log protocol. A fresh contained enrollment
-must match the installed one; drift of the actual effective settings or store targets is refused
-with re-enrollment guidance. The ownership parser, held-store rechecks and deadlines are
+must match the installed configured-input identity and store metadata. Build-derived defaults or
+full-instance protocol changes may change the fresh full fingerprint without requiring enrollment;
+changed explicit settings or resolved store targets are refused with re-enrollment guidance. The ownership parser, held-store rechecks and deadlines are
 unchanged, and the configuration is checked once more before the detached spawn. Readiness
 requires the launch digest, the fresh full fingerprint and the spawned child's PID. A mismatch
 never stops a process. The store and port mutexes are released before Chrome opens.
@@ -127,12 +138,20 @@ selected PWA source.
 
 ### Cutover
 
-Install the updated API and enroll the new launcher together. An older gateway without the launch
-header needs one deliberate stop; there is no helper fallback, legacy converter or store reset. An
-updated manually started gateway with matching settings is reused at once. Selecting a different
-runtime path needs updated launcher configuration, while replacing the runtime or build in place
-keeps the enrollment when settings and store agree. Changed effective defaults, serving
-selections or store targets need deliberate enrollment.
+The #710 cutover introduces enrollment format 2 and launch projection 2. Install the updated API
+and launcher together and deliberately run the installer once to create the new record. A v1 or
+missing enrollment is refused: there is no runtime rewrite, old-format reader or converter, and no
+store reset. An older gateway without a v2 header needs one deliberate stop. After this cutover,
+a still-running older v2 build with the same configured inputs and verified resolved store is
+reused, even when the installed build's defaults or instance protocol have changed. Once the old
+gateway has deliberately stopped, a cold launch verifies the new helper observation and adopts its
+fresh full fingerprint without changing the enrollment file.
+
+Selecting a different runtime path or editing Repo, DataDir, Port or any override requires the
+installer to enroll those exact launcher inputs. Replacing runtime/build bytes in place does not.
+Explicit serving-root changes or changed resolved store targets still require deliberate enrollment.
+This changes neither update consent nor idle/drain/restart policy; deployment into an owner's
+environment is a separate authorized action.
 
 ## Consequences
 

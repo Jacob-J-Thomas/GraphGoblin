@@ -1,0 +1,25 @@
+# #623: Voice composer and cumulative dictation
+
+Independent functional QA, not a formal review. Exact cumulative subject: `2e411510f92395ec116a1a7356b914fc65f96a32`. Original PR #779: `abde2239305cb88c80b0753aa560202359e35e8b`. Live issue and PR JSON are retained in `../intake/`.
+
+## Acceptance checks
+
+- Microphone left of empty input and hidden while typing; default Voice message.
+- Done/discard, several retained clips, reduced-motion meter, full capture and exactly one explicit send.
+- Settings Dictation uses configured GraphGoblin transcription off-turn; editable text only, cancellation/refusal and no automatic retries or sends.
+
+## Execution
+
+- Maintained real AudioWorklet public-sample composer and dictation browser cases; public API/service/client/controller/recorder cases.
+- Independent typing/whitespace and reduced-motion checks, empty-transcription recovery and mode persistence.
+
+Build/unit/browser execution starts only after the coordinator releases the heavy slot. Node 22.23.4; installed dependencies only; no publication or source changes. Tests use ephemeral loopback servers/stores and fresh browser profiles. Ports 4747/4748 and owner devices/data are excluded.
+
+## Limits and pending observations
+
+- PR779 original head contains only the manual composer; cumulative candidate includes new dictation source. Report candidate-only checks explicitly.
+- No browser speech recognition, real provider quality, ambient microphone, replacement runtime or deployment qualification.
+
+## Source authority
+
+`source-linkage.json` distinguishes unchanged original blobs from cumulative replacements. A cumulative pass is never reported as execution of the original head. Hosted results are historical supporting evidence, separately from this QA execution.

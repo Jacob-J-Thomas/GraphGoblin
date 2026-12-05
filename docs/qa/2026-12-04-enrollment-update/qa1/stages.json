@@ -1,0 +1,90 @@
+[
+  {
+    "name": "independent-build",
+    "command": "existing pnpm.exe (pnpm.cmd forwarding target)",
+    "args": [
+      "build"
+    ],
+    "started": "2026-12-04T16:07:27.194Z",
+    "ended": "2026-12-04T16:07:43.424Z",
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  },
+  {
+    "name": "api-identity",
+    "command": "node",
+    "args": [
+      "<CANDIDATE>\\node_modules\\vitest\\vitest.mjs",
+      "run",
+      "src/instance-identity.test.ts",
+      "--maxWorkers=1",
+      "--no-file-parallelism"
+    ],
+    "started": "2026-12-04T16:07:43.550Z",
+    "ended": "2026-12-04T16:07:50.780Z",
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  },
+  {
+    "name": "tooling-identity-evidence",
+    "command": "node",
+    "args": [
+      "<CANDIDATE>\\node_modules\\vitest\\vitest.mjs",
+      "run",
+      "scripts/launcher-identity.test.mjs",
+      "scripts/windows-launcher-evidence.test.mjs",
+      "--maxWorkers=1",
+      "--no-file-parallelism"
+    ],
+    "started": "2026-12-04T16:07:50.781Z",
+    "ended": "2026-12-04T16:08:29.644Z",
+    "exitCode": 1,
+    "expired": false,
+    "status": "FAIL"
+  },
+  {
+    "name": "native-update-readiness-alias",
+    "command": "node",
+    "args": [
+      "--test",
+      "--test-concurrency=1",
+      "--test-name-pattern=stable enrollment|readiness, reuse|junction and directory symlink",
+      "tooling/scripts/windows-launcher.acceptance.mjs"
+    ],
+    "started": "2026-12-04T16:08:29.675Z",
+    "ended": "2026-12-04T16:12:18.164Z",
+    "exitCode": 1,
+    "expired": false,
+    "status": "FAIL"
+  },
+  {
+    "name": "independent-cli-controls",
+    "command": "node",
+    "args": [
+      "<QA_ROOT>\\supplemental-controls.mjs",
+      "<CANDIDATE>",
+      "<QA_ROOT>\\packet"
+    ],
+    "started": "2026-12-04T16:12:18.164Z",
+    "ended": "2026-12-04T16:12:23.038Z",
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  },
+  {
+    "name": "native-helper",
+    "command": "node",
+    "args": [
+      "--test",
+      "--test-concurrency=1",
+      "tooling/scripts/windows-launcher-helper.acceptance.mjs"
+    ],
+    "started": "2026-12-04T16:12:23.039Z",
+    "ended": "2026-12-04T16:13:30.059Z",
+    "exitCode": 0,
+    "expired": false,
+    "status": "PASS"
+  }
+]

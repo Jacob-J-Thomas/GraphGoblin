@@ -82,7 +82,11 @@ export interface UnionPickerProps {
  * A picker drawn in place of a nested union's select. With `drawsHelp` it places the union's help
  * itself (`help` under `helpId`), where its own layout needs it, rather than after the picker.
  */
-export type UnionPicker = ComponentType<UnionPickerProps> & { drawsHelp?: boolean };
+export type UnionPicker = ComponentType<UnionPickerProps> & {
+  drawsHelp?: boolean;
+  /** Resolve overlapping editor variants without changing the contract's parsing/defaults. */
+  matchOption?: (options: Schema[], value: unknown, discriminator?: string) => number;
+};
 export type UnionPickers = Readonly<Record<string, UnionPicker>>;
 
 export const UnionPickersContext = createContext<UnionPickers>({});

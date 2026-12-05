@@ -1,0 +1,1989 @@
+{
+  "kind": "PUBLIC REDACTED DERIVATIVE",
+  "independentBudget": "19/20 frozen",
+  "qaOwner": "/root/qa698_windows",
+  "sourceRecords": [
+    {
+      "sourceId": "independent/admission.json",
+      "originalSha256": "3a177195f268a418975e1f2b44b4fa944bbe5f10f07c7fc8f6b955821fdfef7c",
+      "data": {
+        "owner": "/root/qa698_windows",
+        "coordinator": "/root",
+        "source": "fb649233953263cc9894b21752debba63fbf40dc",
+        "manifest": "a3cd35381a58242ff59869dba95b6a14a5b306e901b2c5d578895378e1971717",
+        "publicCallCap": 20,
+        "plannedCalls": 14,
+        "perCallDeadlineSeconds": 45,
+        "authorBudgetFrozen": "35/36",
+        "oldD02Revival": false,
+        "scope": "two seeds plus both public builders lock, denied-create and combined failure/recovery pairs",
+        "scriptSha256": "b5d2ca148d0ba6a80079e6373a71298d6840aebbba8a2aa5d83a863b71f20d1b",
+        "restorerSha256": "dd60f5de600240693dc8ae122791ff04420811579f7c16a130719821ad712e43",
+        "startedUtc": "2026-12-03T16:37:14.0148378Z"
+      }
+    },
+    {
+      "sourceId": "independent/correction.json",
+      "originalSha256": "513e71cdf5dffa85fe5d6cd68a3ac1af4a6d39e6d5f9acfd97f76829e1a3da7b",
+      "data": {
+        "priorEpisode": "episode/result.json",
+        "priorStatus": "FAIL",
+        "priorPublicCalls": 5,
+        "priorArtifactUnchanged": true,
+        "cause": "Immediate Job accounting had active1 after signaled root; no bounded drain in first harness",
+        "correction": "Fixed up to5second drain retains zero active process assertion and45second public deadline",
+        "originalScriptSha256": "b5d2ca148d0ba6a80079e6373a71298d6840aebbba8a2aa5d83a863b71f20d1b",
+        "correctedScriptSha256": "56bebb3ce8061e0bbaf748412e6520d2717878afe615c85b114780953eb01b1c",
+        "replacements": [
+          [
+            "$episode=Join-Path $root 'episode'",
+            "$episode=Join-Path $root 'episode02'"
+          ],
+          [
+            "Require ($script:calls-le 20)",
+            "Require (($script:calls+5)-le 20)"
+          ],
+          [
+            "independentCall=$script:calls;cap=20;deadlineSeconds=45",
+            "independentCall=$script:calls;cumulativeIndependentCalls=5+$script:calls;cap=20;deadlineSeconds=45;closureDeadlineSeconds=5"
+          ],
+          [
+            "$counts=[QaJob]::Counts($job)",
+            "$counts=[QaJob]::Counts($job);$initialCounts=@($counts);$drain=[Diagnostics.Stopwatch]::StartNew()\n  while($counts[1]-gt 0-and$drain.Elapsed.TotalSeconds-lt 5){Start-Sleep -Milliseconds 5;$counts=[QaJob]::Counts($job)}"
+          ],
+          [
+            "activeJobProcesses=$counts[1];stagedHandle",
+            "activeJobProcesses=$counts[1];jobCountsAtRootExit=$initialCounts;closureDrainSeconds=$drain.Elapsed.TotalSeconds;stagedHandle"
+          ],
+          [
+            "independentPublicCalls=$calls;independentCap=20",
+            "independentPublicCalls=$calls;cumulativeIndependentCalls=5+$calls;independentCap=20;priorEpisodeFailed=$true"
+          ]
+        ],
+        "freshEpisode": "episode02",
+        "plannedNewCalls": 14,
+        "cumulativePlanned": 19,
+        "cap": 20
+      }
+    },
+    {
+      "sourceId": "independent/episode/result.json",
+      "originalSha256": "80feafa7da3c9fd4e8b576266e307daecba2d6eb120dd0e01e12fb2db06eff6e",
+      "data": {
+        "independentQaOwner": "/root/qa698_windows",
+        "status": "FAIL",
+        "failure": {
+          "message": "Owned Job has remaining activity",
+          "stack": "at Require, <QA_ROOT>\\native-qa.ps1: line 13\r\nat Run, <QA_ROOT>\\native-qa.ps1: line 75\r\nat <ScriptBlock>, <QA_ROOT>\\native-qa.ps1: line 140"
+        },
+        "permissionTargetsOnlyNewEmptyOwnedLeaves": true,
+        "source": "fb649233953263cc9894b21752debba63fbf40dc",
+        "commands": [
+          {
+            "stdout": "",
+            "tag": "codex-seed",
+            "jobAssignedAtSeconds": 0.0158753,
+            "stderr": "Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.\nInstall: codex plugin marketplace add \"<QA_ROOT>\\episode\\codex-seed\\output\"\n         codex plugin add graphgoblin@graphgoblin-local\n",
+            "activeJobProcesses": 0,
+            "stagedHandle": null,
+            "pid": 26280,
+            "jobTotalDiagnosticOnly": 1,
+            "exitCode": 0,
+            "rootExited": true,
+            "timedOut": false,
+            "elapsedSeconds": 0.9667928,
+            "builder": "codex"
+          },
+          {
+            "stdout": "",
+            "tag": "codex-lock-refusal",
+            "jobAssignedAtSeconds": 0.0081064,
+            "stderr": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode\\codex-lock\\output' -> '<QA_ROOT>\\episode\\codex-lock\\.output.graphgoblin-build\\previous'\n",
+            "activeJobProcesses": 0,
+            "stagedHandle": null,
+            "pid": 16376,
+            "jobTotalDiagnosticOnly": 6,
+            "exitCode": 1,
+            "rootExited": true,
+            "timedOut": false,
+            "elapsedSeconds": 2.2549673,
+            "builder": "codex"
+          },
+          {
+            "stdout": "",
+            "tag": "codex-lock-recovery",
+            "jobAssignedAtSeconds": 0.0061886,
+            "stderr": "Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.\nInstall: codex plugin marketplace add \"<QA_ROOT>\\episode\\codex-lock\\output\"\n         codex plugin add graphgoblin@graphgoblin-local\n",
+            "activeJobProcesses": 0,
+            "stagedHandle": null,
+            "pid": 5896,
+            "jobTotalDiagnosticOnly": 6,
+            "exitCode": 0,
+            "rootExited": true,
+            "timedOut": false,
+            "elapsedSeconds": 1.2716943,
+            "builder": "codex"
+          },
+          {
+            "stdout": "",
+            "tag": "codex-denied-create-refusal",
+            "jobAssignedAtSeconds": 0.0062478,
+            "stderr": "EPERM: operation not permitted, open '<QA_ROOT>\\episode\\codex-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'\n",
+            "activeJobProcesses": 0,
+            "stagedHandle": null,
+            "pid": 25908,
+            "jobTotalDiagnosticOnly": 2,
+            "exitCode": 1,
+            "rootExited": true,
+            "timedOut": false,
+            "elapsedSeconds": 0.2399728,
+            "builder": "codex"
+          }
+        ],
+        "D02Resumed": false,
+        "authorBudgetUnchanged": "35/36 frozen",
+        "independentCap": 20,
+        "noExternalAccess": true,
+        "independentPublicCalls": 5,
+        "cases": [
+          {
+            "existingOutputPreserved": true,
+            "restrictionReleased": true,
+            "nativeDiagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode\\codex-lock\\output' -> '<QA_ROOT>\\episode\\codex-lock\\.output.graphgoblin-build\\previous'\n",
+            "recoveryExit": 0,
+            "builder": "codex",
+            "sentinelPreserved": true,
+            "mode": "lock",
+            "changedMcpRecovery": true,
+            "status": "PASS",
+            "missingOutputStayedMissing": false
+          }
+        ],
+        "elapsedSeconds": 7.790843
+      }
+    },
+    {
+      "sourceId": "independent/episode/failure.json",
+      "originalSha256": "7f1bac7a302a01989a8f502a7569a7a93ede4ced24b89cb5ff1686b85e3cb43a",
+      "data": {
+        "message": "Owned Job has remaining activity",
+        "stack": "at Require, <QA_ROOT>\\native-qa.ps1: line 13\r\nat Run, <QA_ROOT>\\native-qa.ps1: line 75\r\nat <ScriptBlock>, <QA_ROOT>\\native-qa.ps1: line 140"
+      }
+    },
+    {
+      "sourceId": "independent/episode02/result.json",
+      "originalSha256": "f831d9b43d30907065d85d1679717a061c00523d38e8674ec725e1b830fcbebb",
+      "data": {
+        "noExternalAccess": true,
+        "commands": [
+          {
+            "tag": "codex-seed",
+            "jobAssignedAtSeconds": 0.0161445,
+            "exitCode": 0,
+            "closureDrainSeconds": 0.0016485,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.2380756,
+            "jobTotalDiagnosticOnly": 1,
+            "builder": "codex",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 4232,
+            "stdout": "",
+            "stderr": "Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.\nInstall: codex plugin marketplace add \"<QA_ROOT>\\episode02\\codex-seed\\output\"\n         codex plugin add graphgoblin@graphgoblin-local\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              1,
+              0
+            ]
+          },
+          {
+            "tag": "codex-lock-refusal",
+            "jobAssignedAtSeconds": 0.0054798,
+            "exitCode": 1,
+            "closureDrainSeconds": 3.02e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.7805764,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "codex",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 19496,
+            "stdout": "",
+            "stderr": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-lock\\output' -> '<QA_ROOT>\\episode02\\codex-lock\\.output.graphgoblin-build\\previous'\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "codex-lock-recovery",
+            "jobAssignedAtSeconds": 0.0054336,
+            "exitCode": 0,
+            "closureDrainSeconds": 3.61e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.7348918,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "codex",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 29152,
+            "stdout": "",
+            "stderr": "Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.\nInstall: codex plugin marketplace add \"<QA_ROOT>\\episode02\\codex-lock\\output\"\n         codex plugin add graphgoblin@graphgoblin-local\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "codex-denied-create-refusal",
+            "jobAssignedAtSeconds": 0.0054439,
+            "exitCode": 1,
+            "closureDrainSeconds": 2.24e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.2262869,
+            "jobTotalDiagnosticOnly": 2,
+            "builder": "codex",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 6580,
+            "stdout": "",
+            "stderr": "EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\codex-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              2,
+              0
+            ]
+          },
+          {
+            "tag": "codex-denied-create-recovery",
+            "jobAssignedAtSeconds": 0.0053062,
+            "exitCode": 0,
+            "closureDrainSeconds": 2.37e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.20717,
+            "jobTotalDiagnosticOnly": 2,
+            "builder": "codex",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 8388,
+            "stdout": "",
+            "stderr": "Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.\nInstall: codex plugin marketplace add \"<QA_ROOT>\\episode02\\codex-denied-create\\denied-parent\\output\"\n         codex plugin add graphgoblin@graphgoblin-local\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              2,
+              0
+            ]
+          },
+          {
+            "tag": "codex-combined-refusal",
+            "jobAssignedAtSeconds": 0.0052555,
+            "exitCode": 1,
+            "closureDrainSeconds": 2.21e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.7772131,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "codex",
+            "stagedHandle": {
+              "deleteSharing": false,
+              "path": "<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json",
+              "acquiredSeconds": 0.2147709,
+              "heldUntilRootExit": true
+            },
+            "rootExited": true,
+            "pid": 12788,
+            "stdout": "",
+            "stderr": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-combined\\output' -> '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "codex-combined-recovery",
+            "jobAssignedAtSeconds": 0.00543,
+            "exitCode": 0,
+            "closureDrainSeconds": 2.46e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.948203,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "codex",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 20600,
+            "stdout": "",
+            "stderr": "Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.\nInstall: codex plugin marketplace add \"<QA_ROOT>\\episode02\\codex-combined\\output\"\n         codex plugin add graphgoblin@graphgoblin-local\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "claude-seed",
+            "jobAssignedAtSeconds": 0.0055161,
+            "exitCode": 0,
+            "closureDrainSeconds": 1.74e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.1115842,
+            "jobTotalDiagnosticOnly": 2,
+            "builder": "claude",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 25088,
+            "stdout": "",
+            "stderr": "Assembled GraphGoblin for Claude Code. Load with claude --plugin-dir \"<QA_ROOT>\\episode02\\claude-seed\\output\"\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              2,
+              0
+            ]
+          },
+          {
+            "tag": "claude-lock-refusal",
+            "jobAssignedAtSeconds": 0.0052774,
+            "exitCode": 1,
+            "closureDrainSeconds": 2.13e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.590754,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "claude",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 23296,
+            "stdout": "",
+            "stderr": "Error: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-lock\\output' -> '<QA_ROOT>\\episode02\\claude-lock\\.output.graphgoblin-build\\previous'\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "claude-lock-recovery",
+            "jobAssignedAtSeconds": 0.0053707,
+            "exitCode": 0,
+            "closureDrainSeconds": 1.93e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.6638435,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "claude",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 29592,
+            "stdout": "",
+            "stderr": "Assembled GraphGoblin for Claude Code. Load with claude --plugin-dir \"<QA_ROOT>\\episode02\\claude-lock\\output\"\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "claude-denied-create-refusal",
+            "jobAssignedAtSeconds": 0.0052942,
+            "exitCode": 1,
+            "closureDrainSeconds": 1.9e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.2812797,
+            "jobTotalDiagnosticOnly": 2,
+            "builder": "claude",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 17260,
+            "stdout": "",
+            "stderr": "Error: EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\claude-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              2,
+              0
+            ]
+          },
+          {
+            "tag": "claude-denied-create-recovery",
+            "jobAssignedAtSeconds": 0.0050452,
+            "exitCode": 0,
+            "closureDrainSeconds": 1.68e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.1011249,
+            "jobTotalDiagnosticOnly": 2,
+            "builder": "claude",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 2004,
+            "stdout": "",
+            "stderr": "Assembled GraphGoblin for Claude Code. Load with claude --plugin-dir \"<QA_ROOT>\\episode02\\claude-denied-create\\denied-parent\\output\"\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              2,
+              0
+            ]
+          },
+          {
+            "tag": "claude-combined-refusal",
+            "jobAssignedAtSeconds": 0.0051057,
+            "exitCode": 1,
+            "closureDrainSeconds": 1.63e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.5447378,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "claude",
+            "stagedHandle": {
+              "deleteSharing": false,
+              "path": "<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json",
+              "acquiredSeconds": 0.1044896,
+              "heldUntilRootExit": true
+            },
+            "rootExited": true,
+            "pid": 3876,
+            "stdout": "",
+            "stderr": "AggregateError: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-combined\\output' -> '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          },
+          {
+            "tag": "claude-combined-recovery",
+            "jobAssignedAtSeconds": 0.0061604,
+            "exitCode": 0,
+            "closureDrainSeconds": 1.6e-05,
+            "activeJobProcesses": 0,
+            "elapsedSeconds": 0.7272129,
+            "jobTotalDiagnosticOnly": 6,
+            "builder": "claude",
+            "stagedHandle": null,
+            "rootExited": true,
+            "pid": 28316,
+            "stdout": "",
+            "stderr": "Assembled GraphGoblin for Claude Code. Load with claude --plugin-dir \"<QA_ROOT>\\episode02\\claude-combined\\output\"\n",
+            "timedOut": false,
+            "jobCountsAtRootExit": [
+              6,
+              0
+            ]
+          }
+        ],
+        "independentCap": 20,
+        "elapsedSeconds": 8.433981,
+        "cumulativeIndependentCalls": 19,
+        "authorBudgetUnchanged": "35/36 frozen",
+        "independentPublicCalls": 14,
+        "D02Resumed": false,
+        "failure": null,
+        "independentQaOwner": "/root/qa698_windows",
+        "cases": [
+          {
+            "sentinelPreserved": true,
+            "existingOutputPreserved": true,
+            "nativeDiagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-lock\\output' -> '<QA_ROOT>\\episode02\\codex-lock\\.output.graphgoblin-build\\previous'\n",
+            "builder": "codex",
+            "status": "PASS",
+            "recoveryExit": 0,
+            "changedMcpRecovery": true,
+            "restrictionReleased": true,
+            "mode": "lock",
+            "missingOutputStayedMissing": false
+          },
+          {
+            "sentinelPreserved": true,
+            "existingOutputPreserved": false,
+            "nativeDiagnostic": "EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\codex-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'\n",
+            "builder": "codex",
+            "status": "PASS",
+            "recoveryExit": 0,
+            "changedMcpRecovery": true,
+            "restrictionReleased": true,
+            "mode": "denied-create",
+            "missingOutputStayedMissing": true
+          },
+          {
+            "sentinelPreserved": true,
+            "existingOutputPreserved": true,
+            "nativeDiagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-combined\\output' -> '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+            "builder": "codex",
+            "status": "PASS",
+            "recoveryExit": 0,
+            "changedMcpRecovery": true,
+            "restrictionReleased": true,
+            "mode": "combined",
+            "missingOutputStayedMissing": false
+          },
+          {
+            "sentinelPreserved": true,
+            "existingOutputPreserved": true,
+            "nativeDiagnostic": "Error: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-lock\\output' -> '<QA_ROOT>\\episode02\\claude-lock\\.output.graphgoblin-build\\previous'\n",
+            "builder": "claude",
+            "status": "PASS",
+            "recoveryExit": 0,
+            "changedMcpRecovery": true,
+            "restrictionReleased": true,
+            "mode": "lock",
+            "missingOutputStayedMissing": false
+          },
+          {
+            "sentinelPreserved": true,
+            "existingOutputPreserved": false,
+            "nativeDiagnostic": "Error: EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\claude-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'\n",
+            "builder": "claude",
+            "status": "PASS",
+            "recoveryExit": 0,
+            "changedMcpRecovery": true,
+            "restrictionReleased": true,
+            "mode": "denied-create",
+            "missingOutputStayedMissing": true
+          },
+          {
+            "sentinelPreserved": true,
+            "existingOutputPreserved": true,
+            "nativeDiagnostic": "AggregateError: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-combined\\output' -> '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+            "builder": "claude",
+            "status": "PASS",
+            "recoveryExit": 0,
+            "changedMcpRecovery": true,
+            "restrictionReleased": true,
+            "mode": "combined",
+            "missingOutputStayedMissing": false
+          }
+        ],
+        "priorEpisodeFailed": true,
+        "status": "PASS",
+        "permissionTargetsOnlyNewEmptyOwnedLeaves": true,
+        "source": "fb649233953263cc9894b21752debba63fbf40dc"
+      }
+    },
+    {
+      "sourceId": "independent/final-verification.json",
+      "originalSha256": "d39d994a1c917f592b5e5ae4a3a815b1b1db2c0565d9b87994be6a2bf3250dac",
+      "data": {
+        "status": "PASS",
+        "sourceAndAuthorInputsUnchanged": true,
+        "sourceFilesVerified": 444,
+        "candidatePayloadsVerified": 33,
+        "independentCompiledOutputsEqualAuthorArchive": [
+          "apps\\plugin-codex\\dist\\assemble.d.ts",
+          "apps\\plugin-codex\\dist\\assemble.d.ts.map",
+          "apps\\plugin-codex\\dist\\assemble.js",
+          "apps\\plugin-codex\\dist\\assemble.js.map",
+          "apps\\plugin-codex\\dist\\cli.d.ts",
+          "apps\\plugin-codex\\dist\\cli.d.ts.map",
+          "apps\\plugin-codex\\dist\\cli.js",
+          "apps\\plugin-codex\\dist\\cli.js.map",
+          "apps\\plugin-codex\\dist\\index.d.ts",
+          "apps\\plugin-codex\\dist\\index.d.ts.map",
+          "apps\\plugin-codex\\dist\\index.js",
+          "apps\\plugin-codex\\dist\\index.js.map",
+          "apps\\plugin-codex\\dist\\manifest.d.ts",
+          "apps\\plugin-codex\\dist\\manifest.d.ts.map",
+          "apps\\plugin-codex\\dist\\manifest.js",
+          "apps\\plugin-codex\\dist\\manifest.js.map",
+          "apps\\plugin-claude\\dist\\cli.d.ts",
+          "apps\\plugin-claude\\dist\\cli.d.ts.map",
+          "apps\\plugin-claude\\dist\\cli.js",
+          "apps\\plugin-claude\\dist\\cli.js.map",
+          "apps\\plugin-claude\\dist\\index.d.ts",
+          "apps\\plugin-claude\\dist\\index.d.ts.map",
+          "apps\\plugin-claude\\dist\\index.js",
+          "apps\\plugin-claude\\dist\\index.js.map"
+        ],
+        "cases": [
+          {
+            "builder": "codex",
+            "mode": "lock",
+            "independentlyRecheckedPreservationMarkerSentinelRecovery": true,
+            "retainedTreeVerified": false
+          },
+          {
+            "builder": "codex",
+            "mode": "denied-create",
+            "independentlyRecheckedPreservationMarkerSentinelRecovery": true,
+            "retainedTreeVerified": false
+          },
+          {
+            "builder": "codex",
+            "mode": "combined",
+            "independentlyRecheckedPreservationMarkerSentinelRecovery": true,
+            "retainedTreeVerified": true
+          },
+          {
+            "builder": "claude",
+            "mode": "lock",
+            "independentlyRecheckedPreservationMarkerSentinelRecovery": true,
+            "retainedTreeVerified": false
+          },
+          {
+            "builder": "claude",
+            "mode": "denied-create",
+            "independentlyRecheckedPreservationMarkerSentinelRecovery": true,
+            "retainedTreeVerified": false
+          },
+          {
+            "builder": "claude",
+            "mode": "combined",
+            "independentlyRecheckedPreservationMarkerSentinelRecovery": true,
+            "retainedTreeVerified": true
+          }
+        ],
+        "all19ClosureReceipts": [
+          {
+            "episode": "episode",
+            "path": "episode/codex-denied-create-recovery.json.closure",
+            "pid": 11188
+          },
+          {
+            "episode": "episode",
+            "path": "episode/codex-denied-create-refusal.json.closure",
+            "pid": 25908
+          },
+          {
+            "episode": "episode",
+            "path": "episode/codex-lock-recovery.json.closure",
+            "pid": 5896
+          },
+          {
+            "episode": "episode",
+            "path": "episode/codex-lock-refusal.json.closure",
+            "pid": 16376
+          },
+          {
+            "episode": "episode",
+            "path": "episode/codex-seed.json.closure",
+            "pid": 26280
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-combined-recovery.json.closure",
+            "pid": 28316
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-combined-refusal.json.closure",
+            "pid": 3876
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-denied-create-recovery.json.closure",
+            "pid": 2004
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-denied-create-refusal.json.closure",
+            "pid": 17260
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-lock-recovery.json.closure",
+            "pid": 29592
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-lock-refusal.json.closure",
+            "pid": 23296
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/claude-seed.json.closure",
+            "pid": 25088
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-combined-recovery.json.closure",
+            "pid": 20600
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-combined-refusal.json.closure",
+            "pid": 12788
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-denied-create-recovery.json.closure",
+            "pid": 8388
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-denied-create-refusal.json.closure",
+            "pid": 6580
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-lock-recovery.json.closure",
+            "pid": 29152
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-lock-refusal.json.closure",
+            "pid": 19496
+          },
+          {
+            "episode": "episode02",
+            "path": "episode02/codex-seed.json.closure",
+            "pid": 4232
+          }
+        ],
+        "finalEpisodeRootsExited": 14,
+        "finalEpisodeZeroActiveJobs": 14,
+        "cumulativePublicCalls": 19,
+        "publicCallCap": 20,
+        "firstEpisodeFailedRetained": true
+      }
+    },
+    {
+      "sourceId": "independent/post-run-permissions.json",
+      "originalSha256": "765369dd40b07873879067f436e4ab0ed72d2993a189e95e931dfcbdf9738fb1",
+      "data": [
+        {
+          "record": "episode\\codex-denied-create\\permission.json",
+          "fullPreparedSddlEqual": true
+        },
+        {
+          "record": "episode02\\claude-denied-create\\permission.json",
+          "fullPreparedSddlEqual": true
+        },
+        {
+          "record": "episode02\\codex-denied-create\\permission.json",
+          "fullPreparedSddlEqual": true
+        }
+      ]
+    },
+    {
+      "sourceId": "independent/episode02/codex-lock/before.json",
+      "originalSha256": "f407136bb24d51a3b3a3b06a83fea8f6b547afa7e3aed05956be6152066aef22",
+      "data": {
+        "mode": "lock",
+        "sentinelSha256": "4568F1024754F465F5C0806E5250A8DDBD9B0791CA2F299943F2A00B724479C1",
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".agents"
+          },
+          {
+            "kind": "directory",
+            "path": ".agents\\plugins"
+          },
+          {
+            "sha256": "51174FC58C40BB37208DC0F7E478AF4DAA86EBB3075368DAE04DA4E679423CF1",
+            "path": ".agents\\plugins\\marketplace.json",
+            "kind": "file",
+            "bytes": 397
+          },
+          {
+            "sha256": "647F4DE4A94A3F8CEB1216992CB153AE41FBBB21A17447263CDC4F913C55C36A",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 713
+          },
+          {
+            "kind": "directory",
+            "path": "plugins"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\.codex-plugin"
+          },
+          {
+            "sha256": "EBB51DEE77AD9F76B2A22050DB5C942136A7067DE43DEBBCB1F7B5747F0CCFF3",
+            "path": "plugins\\graphgoblin\\.codex-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 1100
+          },
+          {
+            "sha256": "62158ADB62A18F58B4FD1216C52D12FF9B9A38D93AD36306E8C9954B28B764DA",
+            "path": "plugins\\graphgoblin\\.mcp.json",
+            "kind": "file",
+            "bytes": 328
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\design-loop"
+          },
+          {
+            "sha256": "A446820E1EA709098CE8D519CB8991E05F10A96CBC3E84B8C105AC4C9DAB0510",
+            "path": "plugins\\graphgoblin\\skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12550
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run"
+          },
+          {
+            "sha256": "79F2F96CA3D6D01021EB9D77CE5B14E4C0A2C5D53B999D0D93DF1A399B4D90C4",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2547
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\run-loop"
+          },
+          {
+            "sha256": "5782ADE403B7FED07F932ABF64E39F85FE8E252F6A518EB07AB10278CACAA128",
+            "path": "plugins\\graphgoblin\\skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4335
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-lock/after-refusal.json",
+      "originalSha256": "9ea18476ee2da863d1208113dbb17fdc0495d2b9e40dadb8e865792815039385",
+      "data": {
+        "diagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-lock\\output' -> '<QA_ROOT>\\episode02\\codex-lock\\.output.graphgoblin-build\\previous'\n",
+        "staging": null,
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".agents"
+          },
+          {
+            "kind": "directory",
+            "path": ".agents\\plugins"
+          },
+          {
+            "sha256": "51174FC58C40BB37208DC0F7E478AF4DAA86EBB3075368DAE04DA4E679423CF1",
+            "path": ".agents\\plugins\\marketplace.json",
+            "kind": "file",
+            "bytes": 397
+          },
+          {
+            "sha256": "647F4DE4A94A3F8CEB1216992CB153AE41FBBB21A17447263CDC4F913C55C36A",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 713
+          },
+          {
+            "kind": "directory",
+            "path": "plugins"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\.codex-plugin"
+          },
+          {
+            "sha256": "EBB51DEE77AD9F76B2A22050DB5C942136A7067DE43DEBBCB1F7B5747F0CCFF3",
+            "path": "plugins\\graphgoblin\\.codex-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 1100
+          },
+          {
+            "sha256": "62158ADB62A18F58B4FD1216C52D12FF9B9A38D93AD36306E8C9954B28B764DA",
+            "path": "plugins\\graphgoblin\\.mcp.json",
+            "kind": "file",
+            "bytes": 328
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\design-loop"
+          },
+          {
+            "sha256": "A446820E1EA709098CE8D519CB8991E05F10A96CBC3E84B8C105AC4C9DAB0510",
+            "path": "plugins\\graphgoblin\\skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12550
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run"
+          },
+          {
+            "sha256": "79F2F96CA3D6D01021EB9D77CE5B14E4C0A2C5D53B999D0D93DF1A399B4D90C4",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2547
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\run-loop"
+          },
+          {
+            "sha256": "5782ADE403B7FED07F932ABF64E39F85FE8E252F6A518EB07AB10278CACAA128",
+            "path": "plugins\\graphgoblin\\skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4335
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-lock/restriction-release.json",
+      "originalSha256": "780d6a620c3ee8a6d4defb7f693a5472d9d4cbef7e3b295cb69a47c9d203e121",
+      "data": {
+        "permissionRestored": true,
+        "incumbentHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-lock/result.json",
+      "originalSha256": "7c461b0bcbc72e6db93cb7364be7aae517257fcb72074807ee935fcea6e6ab3c",
+      "data": {
+        "sentinelPreserved": true,
+        "existingOutputPreserved": true,
+        "nativeDiagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-lock\\output' -> '<QA_ROOT>\\episode02\\codex-lock\\.output.graphgoblin-build\\previous'\n",
+        "builder": "codex",
+        "status": "PASS",
+        "recoveryExit": 0,
+        "changedMcpRecovery": true,
+        "restrictionReleased": true,
+        "mode": "lock",
+        "missingOutputStayedMissing": false
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create/before.json",
+      "originalSha256": "aaad42c43b03bbbda796a4f17f252ca6a28f352443337230b2f3ddc33dbbb4cf",
+      "data": {
+        "mode": "denied-create",
+        "sentinelSha256": "05C4988DEF7E2F94FDEB88808C2B14B558E29CB7366DF0E2F1E8CDAC26E09299",
+        "output": null
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create/after-refusal.json",
+      "originalSha256": "99b89fc2a6eb8276936d6373bac78d8c52c4d6092408432c518f1dd3d7a4063e",
+      "data": {
+        "diagnostic": "EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\codex-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'\n",
+        "staging": null,
+        "output": null
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create/restriction-release.json",
+      "originalSha256": "780d6a620c3ee8a6d4defb7f693a5472d9d4cbef7e3b295cb69a47c9d203e121",
+      "data": {
+        "permissionRestored": true,
+        "incumbentHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create/result.json",
+      "originalSha256": "94b37ec2ca42b01db1e4b3609d14f7893beb9429f592efc3f00f4d872e97d9ea",
+      "data": {
+        "sentinelPreserved": true,
+        "existingOutputPreserved": false,
+        "nativeDiagnostic": "EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\codex-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'\n",
+        "builder": "codex",
+        "status": "PASS",
+        "recoveryExit": 0,
+        "changedMcpRecovery": true,
+        "restrictionReleased": true,
+        "mode": "denied-create",
+        "missingOutputStayedMissing": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create/permission.json",
+      "originalSha256": "531eaf6d0d2fa2001c504a2d778a3bd63a06e3c31e5211deabc6d913195ac75f",
+      "data": {
+        "preparedSddl": "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)",
+        "target": "<QA_ROOT>\\episode02\\codex-denied-create\\denied-parent",
+        "empty": true,
+        "preparationSddls": [
+          "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)",
+          "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)"
+        ],
+        "asCreatedSddl": "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)"
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create/restored.json",
+      "originalSha256": "6b0a6b278a58f469befd1597ec5df000030227d04c01648f349f4b4bc9a22ce0",
+      "data": {
+        "fullPreparedSddlEqual": true,
+        "actualSddl": "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)",
+        "restored": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-combined/before.json",
+      "originalSha256": "502d2216be407873bda120ea0262c6e8ffd47a2a711b1798a65c0448846239ed",
+      "data": {
+        "mode": "combined",
+        "sentinelSha256": "B0E94885CDD3AEAE0686B1EC6E0C08ABE9661EB6C0FA1ECC771868A0C7E98A45",
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".agents"
+          },
+          {
+            "kind": "directory",
+            "path": ".agents\\plugins"
+          },
+          {
+            "sha256": "51174FC58C40BB37208DC0F7E478AF4DAA86EBB3075368DAE04DA4E679423CF1",
+            "path": ".agents\\plugins\\marketplace.json",
+            "kind": "file",
+            "bytes": 397
+          },
+          {
+            "sha256": "647F4DE4A94A3F8CEB1216992CB153AE41FBBB21A17447263CDC4F913C55C36A",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 713
+          },
+          {
+            "kind": "directory",
+            "path": "plugins"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\.codex-plugin"
+          },
+          {
+            "sha256": "EBB51DEE77AD9F76B2A22050DB5C942136A7067DE43DEBBCB1F7B5747F0CCFF3",
+            "path": "plugins\\graphgoblin\\.codex-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 1100
+          },
+          {
+            "sha256": "62158ADB62A18F58B4FD1216C52D12FF9B9A38D93AD36306E8C9954B28B764DA",
+            "path": "plugins\\graphgoblin\\.mcp.json",
+            "kind": "file",
+            "bytes": 328
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\design-loop"
+          },
+          {
+            "sha256": "A446820E1EA709098CE8D519CB8991E05F10A96CBC3E84B8C105AC4C9DAB0510",
+            "path": "plugins\\graphgoblin\\skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12550
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run"
+          },
+          {
+            "sha256": "79F2F96CA3D6D01021EB9D77CE5B14E4C0A2C5D53B999D0D93DF1A399B4D90C4",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2547
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\run-loop"
+          },
+          {
+            "sha256": "5782ADE403B7FED07F932ABF64E39F85FE8E252F6A518EB07AB10278CACAA128",
+            "path": "plugins\\graphgoblin\\skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4335
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-combined/after-refusal.json",
+      "originalSha256": "f3ff0392b48d09fc27ef59d664c726578e2447f41197efef8a459002f9225825",
+      "data": {
+        "diagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-combined\\output' -> '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+        "staging": [
+          {
+            "kind": "directory",
+            "path": "next"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\.agents"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\.agents\\plugins"
+          },
+          {
+            "sha256": "51174FC58C40BB37208DC0F7E478AF4DAA86EBB3075368DAE04DA4E679423CF1",
+            "path": "next\\.agents\\plugins\\marketplace.json",
+            "kind": "file",
+            "bytes": 397
+          },
+          {
+            "sha256": "A432C9105197F0491FB8A43A98390EBCD139E34C85441C677C84F8E975E96B33",
+            "path": "next\\.graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 713
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins\\graphgoblin"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins\\graphgoblin\\.codex-plugin"
+          },
+          {
+            "sha256": "EBB51DEE77AD9F76B2A22050DB5C942136A7067DE43DEBBCB1F7B5747F0CCFF3",
+            "path": "next\\plugins\\graphgoblin\\.codex-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 1100
+          },
+          {
+            "sha256": "9989E071B6D39E2A1F4160F9AC64FC1809ABC1D9DA24022674C6F44F2B474108",
+            "path": "next\\plugins\\graphgoblin\\.mcp.json",
+            "kind": "file",
+            "bytes": 337
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins\\graphgoblin\\skills"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins\\graphgoblin\\skills\\design-loop"
+          },
+          {
+            "sha256": "A446820E1EA709098CE8D519CB8991E05F10A96CBC3E84B8C105AC4C9DAB0510",
+            "path": "next\\plugins\\graphgoblin\\skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12550
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins\\graphgoblin\\skills\\inspect-run"
+          },
+          {
+            "sha256": "79F2F96CA3D6D01021EB9D77CE5B14E4C0A2C5D53B999D0D93DF1A399B4D90C4",
+            "path": "next\\plugins\\graphgoblin\\skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2547
+          },
+          {
+            "kind": "directory",
+            "path": "next\\plugins\\graphgoblin\\skills\\run-loop"
+          },
+          {
+            "sha256": "5782ADE403B7FED07F932ABF64E39F85FE8E252F6A518EB07AB10278CACAA128",
+            "path": "next\\plugins\\graphgoblin\\skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4335
+          }
+        ],
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".agents"
+          },
+          {
+            "kind": "directory",
+            "path": ".agents\\plugins"
+          },
+          {
+            "sha256": "51174FC58C40BB37208DC0F7E478AF4DAA86EBB3075368DAE04DA4E679423CF1",
+            "path": ".agents\\plugins\\marketplace.json",
+            "kind": "file",
+            "bytes": 397
+          },
+          {
+            "sha256": "647F4DE4A94A3F8CEB1216992CB153AE41FBBB21A17447263CDC4F913C55C36A",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 713
+          },
+          {
+            "kind": "directory",
+            "path": "plugins"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\.codex-plugin"
+          },
+          {
+            "sha256": "EBB51DEE77AD9F76B2A22050DB5C942136A7067DE43DEBBCB1F7B5747F0CCFF3",
+            "path": "plugins\\graphgoblin\\.codex-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 1100
+          },
+          {
+            "sha256": "62158ADB62A18F58B4FD1216C52D12FF9B9A38D93AD36306E8C9954B28B764DA",
+            "path": "plugins\\graphgoblin\\.mcp.json",
+            "kind": "file",
+            "bytes": 328
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills"
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\design-loop"
+          },
+          {
+            "sha256": "A446820E1EA709098CE8D519CB8991E05F10A96CBC3E84B8C105AC4C9DAB0510",
+            "path": "plugins\\graphgoblin\\skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12550
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run"
+          },
+          {
+            "sha256": "79F2F96CA3D6D01021EB9D77CE5B14E4C0A2C5D53B999D0D93DF1A399B4D90C4",
+            "path": "plugins\\graphgoblin\\skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2547
+          },
+          {
+            "kind": "directory",
+            "path": "plugins\\graphgoblin\\skills\\run-loop"
+          },
+          {
+            "sha256": "5782ADE403B7FED07F932ABF64E39F85FE8E252F6A518EB07AB10278CACAA128",
+            "path": "plugins\\graphgoblin\\skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4335
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-combined/restriction-release.json",
+      "originalSha256": "780d6a620c3ee8a6d4defb7f693a5472d9d4cbef7e3b295cb69a47c9d203e121",
+      "data": {
+        "permissionRestored": true,
+        "incumbentHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-combined/result.json",
+      "originalSha256": "0c80893d782a3ce2b52bf9b2105506f0c95d46217817766bc5e551368343e532",
+      "data": {
+        "sentinelPreserved": true,
+        "existingOutputPreserved": true,
+        "nativeDiagnostic": "EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\codex-combined\\output' -> '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\\.agents\\plugins\\marketplace.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\codex-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+        "builder": "codex",
+        "status": "PASS",
+        "recoveryExit": 0,
+        "changedMcpRecovery": true,
+        "restrictionReleased": true,
+        "mode": "combined",
+        "missingOutputStayedMissing": false
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-lock/before.json",
+      "originalSha256": "0b5d54408a5e9ca3131ca4158980b3442fc7e543405445a7ae9f21ee728bc841",
+      "data": {
+        "mode": "lock",
+        "sentinelSha256": "DB426A391CF3C2031600A5C35B7405C8191CC6EAE1389F1F7A98BCF34E9DCF0F",
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".claude-plugin"
+          },
+          {
+            "sha256": "B784B847485520AD0250CAE44E3706CF8B5E6589CCD9B8860D99FA2B84B9AA38",
+            "path": ".claude-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 190
+          },
+          {
+            "sha256": "0625A83AC954116264FC52CB73833681267385F51AC396148E5DF12B1A269EE0",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 674
+          },
+          {
+            "sha256": "C2078DEC20B108FD174222C09B9C10A87667C15DE46119128C11F4CBDFBAB1CF",
+            "path": ".mcp.json",
+            "kind": "file",
+            "bytes": 327
+          },
+          {
+            "sha256": "BE2B8BD8310AD6BA9FA64E38DBF8CCBAACEC511C1A00C7A2010E31643CFBF040",
+            "path": "check-runtime.cjs",
+            "kind": "file",
+            "bytes": 952
+          },
+          {
+            "sha256": "11869703136CE0400A4571305FC0F1E8D5CF4ED00D2861C6DA020F7190F0BA1D",
+            "path": "README.md",
+            "kind": "file",
+            "bytes": 4371
+          },
+          {
+            "kind": "directory",
+            "path": "skills"
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\design-loop"
+          },
+          {
+            "sha256": "EB5CCB87264875123CE13BD164B6E4618A1A95B4DFA1EAC0B6EDD8919276D17F",
+            "path": "skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12905
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\inspect-run"
+          },
+          {
+            "sha256": "2F240B1A0C51C314795BE9E666B611DCDF30A6013B81DFBF0D7506A91D3250CD",
+            "path": "skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2600
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\run-loop"
+          },
+          {
+            "sha256": "F177C4FC82C5F07DEE1DD9DFCCFDFB5F5A8780DF971F47F9D58E3A8ECEAEBAC2",
+            "path": "skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4985
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-lock/after-refusal.json",
+      "originalSha256": "9048bb6e1afac0d8436c3736547957e90ab338a49d2dfec5e0a4ae2184d0b569",
+      "data": {
+        "diagnostic": "Error: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-lock\\output' -> '<QA_ROOT>\\episode02\\claude-lock\\.output.graphgoblin-build\\previous'\n",
+        "staging": null,
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".claude-plugin"
+          },
+          {
+            "sha256": "B784B847485520AD0250CAE44E3706CF8B5E6589CCD9B8860D99FA2B84B9AA38",
+            "path": ".claude-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 190
+          },
+          {
+            "sha256": "0625A83AC954116264FC52CB73833681267385F51AC396148E5DF12B1A269EE0",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 674
+          },
+          {
+            "sha256": "C2078DEC20B108FD174222C09B9C10A87667C15DE46119128C11F4CBDFBAB1CF",
+            "path": ".mcp.json",
+            "kind": "file",
+            "bytes": 327
+          },
+          {
+            "sha256": "BE2B8BD8310AD6BA9FA64E38DBF8CCBAACEC511C1A00C7A2010E31643CFBF040",
+            "path": "check-runtime.cjs",
+            "kind": "file",
+            "bytes": 952
+          },
+          {
+            "sha256": "11869703136CE0400A4571305FC0F1E8D5CF4ED00D2861C6DA020F7190F0BA1D",
+            "path": "README.md",
+            "kind": "file",
+            "bytes": 4371
+          },
+          {
+            "kind": "directory",
+            "path": "skills"
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\design-loop"
+          },
+          {
+            "sha256": "EB5CCB87264875123CE13BD164B6E4618A1A95B4DFA1EAC0B6EDD8919276D17F",
+            "path": "skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12905
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\inspect-run"
+          },
+          {
+            "sha256": "2F240B1A0C51C314795BE9E666B611DCDF30A6013B81DFBF0D7506A91D3250CD",
+            "path": "skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2600
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\run-loop"
+          },
+          {
+            "sha256": "F177C4FC82C5F07DEE1DD9DFCCFDFB5F5A8780DF971F47F9D58E3A8ECEAEBAC2",
+            "path": "skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4985
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-lock/restriction-release.json",
+      "originalSha256": "780d6a620c3ee8a6d4defb7f693a5472d9d4cbef7e3b295cb69a47c9d203e121",
+      "data": {
+        "permissionRestored": true,
+        "incumbentHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-lock/result.json",
+      "originalSha256": "ccfdce84bcb8418d5fb899ab2f8fac035322631f7e292b3e05e521a58895cdb0",
+      "data": {
+        "sentinelPreserved": true,
+        "existingOutputPreserved": true,
+        "nativeDiagnostic": "Error: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-lock\\output' -> '<QA_ROOT>\\episode02\\claude-lock\\.output.graphgoblin-build\\previous'\n",
+        "builder": "claude",
+        "status": "PASS",
+        "recoveryExit": 0,
+        "changedMcpRecovery": true,
+        "restrictionReleased": true,
+        "mode": "lock",
+        "missingOutputStayedMissing": false
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create/before.json",
+      "originalSha256": "e4ae13dbcf4f87437ba9fd4860f1a04092c40ecce1ee66bd2658e62dd6d0d173",
+      "data": {
+        "mode": "denied-create",
+        "sentinelSha256": "2EC6AE7D069BE4E136235FDDC08B8D08246702C31D8A41084C763CCC9BBD8E58",
+        "output": null
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create/after-refusal.json",
+      "originalSha256": "897628b5d8325ce6d39b81444320293e906824fb69e5a6e64a3e7da1b9262f7e",
+      "data": {
+        "diagnostic": "Error: EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\claude-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'\n",
+        "staging": null,
+        "output": null
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create/restriction-release.json",
+      "originalSha256": "780d6a620c3ee8a6d4defb7f693a5472d9d4cbef7e3b295cb69a47c9d203e121",
+      "data": {
+        "permissionRestored": true,
+        "incumbentHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create/result.json",
+      "originalSha256": "53f347868cbd0421c911842322723534092eeb6c356656943ca47a4198adc465",
+      "data": {
+        "sentinelPreserved": true,
+        "existingOutputPreserved": false,
+        "nativeDiagnostic": "Error: EPERM: operation not permitted, open '<QA_ROOT>\\episode02\\claude-denied-create\\denied-parent\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'\n",
+        "builder": "claude",
+        "status": "PASS",
+        "recoveryExit": 0,
+        "changedMcpRecovery": true,
+        "restrictionReleased": true,
+        "mode": "denied-create",
+        "missingOutputStayedMissing": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create/permission.json",
+      "originalSha256": "e0d987eb8d276ecbe435511154f84ae8da93e659063c9ea23cc63183bdf2931e",
+      "data": {
+        "preparedSddl": "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)",
+        "target": "<QA_ROOT>\\episode02\\claude-denied-create\\denied-parent",
+        "empty": true,
+        "preparationSddls": [
+          "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)",
+          "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)"
+        ],
+        "asCreatedSddl": "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)"
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create/restored.json",
+      "originalSha256": "6b0a6b278a58f469befd1597ec5df000030227d04c01648f349f4b4bc9a22ce0",
+      "data": {
+        "fullPreparedSddlEqual": true,
+        "actualSddl": "O:<REDACTED_SECURITY_ID_1>-1002G:<REDACTED_SECURITY_ID_1>-513D:AI(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)",
+        "restored": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-combined/before.json",
+      "originalSha256": "d545aa8585c31947dda43be2c123af9a1f75633128528100fa3a68e4fda98e95",
+      "data": {
+        "mode": "combined",
+        "sentinelSha256": "39D1377B784D1EA0DE4283088BFFA9E2B192C0FA740B99620555CE264E35BD58",
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".claude-plugin"
+          },
+          {
+            "sha256": "B784B847485520AD0250CAE44E3706CF8B5E6589CCD9B8860D99FA2B84B9AA38",
+            "path": ".claude-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 190
+          },
+          {
+            "sha256": "0625A83AC954116264FC52CB73833681267385F51AC396148E5DF12B1A269EE0",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 674
+          },
+          {
+            "sha256": "C2078DEC20B108FD174222C09B9C10A87667C15DE46119128C11F4CBDFBAB1CF",
+            "path": ".mcp.json",
+            "kind": "file",
+            "bytes": 327
+          },
+          {
+            "sha256": "BE2B8BD8310AD6BA9FA64E38DBF8CCBAACEC511C1A00C7A2010E31643CFBF040",
+            "path": "check-runtime.cjs",
+            "kind": "file",
+            "bytes": 952
+          },
+          {
+            "sha256": "11869703136CE0400A4571305FC0F1E8D5CF4ED00D2861C6DA020F7190F0BA1D",
+            "path": "README.md",
+            "kind": "file",
+            "bytes": 4371
+          },
+          {
+            "kind": "directory",
+            "path": "skills"
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\design-loop"
+          },
+          {
+            "sha256": "EB5CCB87264875123CE13BD164B6E4618A1A95B4DFA1EAC0B6EDD8919276D17F",
+            "path": "skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12905
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\inspect-run"
+          },
+          {
+            "sha256": "2F240B1A0C51C314795BE9E666B611DCDF30A6013B81DFBF0D7506A91D3250CD",
+            "path": "skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2600
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\run-loop"
+          },
+          {
+            "sha256": "F177C4FC82C5F07DEE1DD9DFCCFDFB5F5A8780DF971F47F9D58E3A8ECEAEBAC2",
+            "path": "skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4985
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-combined/after-refusal.json",
+      "originalSha256": "c3b575a2e732b9cf84f408ee6b49f2ce263c85a3289a796b58de65517bf86d93",
+      "data": {
+        "diagnostic": "AggregateError: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-combined\\output' -> '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+        "staging": [
+          {
+            "kind": "directory",
+            "path": "next"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\.claude-plugin"
+          },
+          {
+            "sha256": "B784B847485520AD0250CAE44E3706CF8B5E6589CCD9B8860D99FA2B84B9AA38",
+            "path": "next\\.claude-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 190
+          },
+          {
+            "sha256": "B2A8C71635F0C325CE8CCE4306A27B6E99862E2341D10D03FEE349C7A418A869",
+            "path": "next\\.graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 674
+          },
+          {
+            "sha256": "81ED4A3E9F441BF3E875B2D3FD27C782F6D882029410C05CAE4F7743C954DA75",
+            "path": "next\\.mcp.json",
+            "kind": "file",
+            "bytes": 336
+          },
+          {
+            "sha256": "BE2B8BD8310AD6BA9FA64E38DBF8CCBAACEC511C1A00C7A2010E31643CFBF040",
+            "path": "next\\check-runtime.cjs",
+            "kind": "file",
+            "bytes": 952
+          },
+          {
+            "sha256": "11869703136CE0400A4571305FC0F1E8D5CF4ED00D2861C6DA020F7190F0BA1D",
+            "path": "next\\README.md",
+            "kind": "file",
+            "bytes": 4371
+          },
+          {
+            "kind": "directory",
+            "path": "next\\skills"
+          },
+          {
+            "kind": "directory",
+            "path": "next\\skills\\design-loop"
+          },
+          {
+            "sha256": "EB5CCB87264875123CE13BD164B6E4618A1A95B4DFA1EAC0B6EDD8919276D17F",
+            "path": "next\\skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12905
+          },
+          {
+            "kind": "directory",
+            "path": "next\\skills\\inspect-run"
+          },
+          {
+            "sha256": "2F240B1A0C51C314795BE9E666B611DCDF30A6013B81DFBF0D7506A91D3250CD",
+            "path": "next\\skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2600
+          },
+          {
+            "kind": "directory",
+            "path": "next\\skills\\run-loop"
+          },
+          {
+            "sha256": "F177C4FC82C5F07DEE1DD9DFCCFDFB5F5A8780DF971F47F9D58E3A8ECEAEBAC2",
+            "path": "next\\skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4985
+          }
+        ],
+        "output": [
+          {
+            "kind": "directory",
+            "path": ".claude-plugin"
+          },
+          {
+            "sha256": "B784B847485520AD0250CAE44E3706CF8B5E6589CCD9B8860D99FA2B84B9AA38",
+            "path": ".claude-plugin\\plugin.json",
+            "kind": "file",
+            "bytes": 190
+          },
+          {
+            "sha256": "0625A83AC954116264FC52CB73833681267385F51AC396148E5DF12B1A269EE0",
+            "path": ".graphgoblin-plugin-output.json",
+            "kind": "file",
+            "bytes": 674
+          },
+          {
+            "sha256": "C2078DEC20B108FD174222C09B9C10A87667C15DE46119128C11F4CBDFBAB1CF",
+            "path": ".mcp.json",
+            "kind": "file",
+            "bytes": 327
+          },
+          {
+            "sha256": "BE2B8BD8310AD6BA9FA64E38DBF8CCBAACEC511C1A00C7A2010E31643CFBF040",
+            "path": "check-runtime.cjs",
+            "kind": "file",
+            "bytes": 952
+          },
+          {
+            "sha256": "11869703136CE0400A4571305FC0F1E8D5CF4ED00D2861C6DA020F7190F0BA1D",
+            "path": "README.md",
+            "kind": "file",
+            "bytes": 4371
+          },
+          {
+            "kind": "directory",
+            "path": "skills"
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\design-loop"
+          },
+          {
+            "sha256": "EB5CCB87264875123CE13BD164B6E4618A1A95B4DFA1EAC0B6EDD8919276D17F",
+            "path": "skills\\design-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 12905
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\inspect-run"
+          },
+          {
+            "sha256": "2F240B1A0C51C314795BE9E666B611DCDF30A6013B81DFBF0D7506A91D3250CD",
+            "path": "skills\\inspect-run\\SKILL.md",
+            "kind": "file",
+            "bytes": 2600
+          },
+          {
+            "kind": "directory",
+            "path": "skills\\run-loop"
+          },
+          {
+            "sha256": "F177C4FC82C5F07DEE1DD9DFCCFDFB5F5A8780DF971F47F9D58E3A8ECEAEBAC2",
+            "path": "skills\\run-loop\\SKILL.md",
+            "kind": "file",
+            "bytes": 4985
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-combined/restriction-release.json",
+      "originalSha256": "780d6a620c3ee8a6d4defb7f693a5472d9d4cbef7e3b295cb69a47c9d203e121",
+      "data": {
+        "permissionRestored": true,
+        "incumbentHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-combined/result.json",
+      "originalSha256": "c3daccd55943166099bbeaafd61afc46eee7f9c5eab384af8b972388871fac34",
+      "data": {
+        "sentinelPreserved": true,
+        "existingOutputPreserved": true,
+        "nativeDiagnostic": "AggregateError: EPERM: operation not permitted, rename '<QA_ROOT>\\episode02\\claude-combined\\output' -> '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\previous'. Cleanup also failed: EBUSY: resource busy or locked, unlink '<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\\.claude-plugin\\plugin.json'. The unpublished new output remains at \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\\next\". Staging directory \"<QA_ROOT>\\episode02\\claude-combined\\.output.graphgoblin-build\" remains; once no build is running, keep anything you need from it and move it aside before rebuilding this destination.\n",
+        "builder": "claude",
+        "status": "PASS",
+        "recoveryExit": 0,
+        "changedMcpRecovery": true,
+        "restrictionReleased": true,
+        "mode": "combined",
+        "missingOutputStayedMissing": false
+      }
+    },
+    {
+      "sourceId": "independent/episode/codex-denied-create-recovery.json.closure",
+      "originalSha256": "bea49b1ec1eaf17dc0f5741b5e5ec5289f8bdba19ba737e7f400fd9ad3352762",
+      "data": {
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true,
+        "processObjectDisposed": true,
+        "rootPid": 11188
+      }
+    },
+    {
+      "sourceId": "independent/episode/codex-denied-create-refusal.json.closure",
+      "originalSha256": "2246bc174961f2e85d42b4109f554f30a495ba66a3ec9c22f4172f94bad617df",
+      "data": {
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true,
+        "processObjectDisposed": true,
+        "rootPid": 25908
+      }
+    },
+    {
+      "sourceId": "independent/episode/codex-lock-recovery.json.closure",
+      "originalSha256": "64c2c04602ac910d3b977694d4f2643d9e2db29af1fde4a404d23e8d74c11aa2",
+      "data": {
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true,
+        "processObjectDisposed": true,
+        "rootPid": 5896
+      }
+    },
+    {
+      "sourceId": "independent/episode/codex-lock-refusal.json.closure",
+      "originalSha256": "61b1683c243ec234ead473a2b6eacdca223ed8729ba2b538d79607e73bd69051",
+      "data": {
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true,
+        "processObjectDisposed": true,
+        "rootPid": 16376
+      }
+    },
+    {
+      "sourceId": "independent/episode/codex-seed.json.closure",
+      "originalSha256": "3c0b46030f4631f189bc9d7f8f2314b698074cdfafd2cdf1947760d24e97f35e",
+      "data": {
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true,
+        "processObjectDisposed": true,
+        "rootPid": 26280
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-combined-recovery.json.closure",
+      "originalSha256": "5fa35a8814e71414008c4368d69db619ba87ed97ca19f041fc08a5524a542ae6",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 28316,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-combined-refusal.json.closure",
+      "originalSha256": "d350f432ee71e399b9764da269df560c5c2c6c0a04cacf22e6b12a30881e9101",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 3876,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create-recovery.json.closure",
+      "originalSha256": "a78341ea258a7b7b8cfd2a016053882c37aba8de838d9e2fe101e549d385248c",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 2004,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-denied-create-refusal.json.closure",
+      "originalSha256": "0dbcbc0150746840c20360631f6e1f4ff6a64252d2f21ed81c801da740ec289d",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 17260,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-lock-recovery.json.closure",
+      "originalSha256": "b46193503bdf76ab2a54ed6404c973e89036faa49dc86d53df8053a6647ce643",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 29592,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-lock-refusal.json.closure",
+      "originalSha256": "b0ea55d7c858d587080386e684bef32b87de59b15f045a5028e3325f164a151e",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 23296,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/claude-seed.json.closure",
+      "originalSha256": "84302ba318023699eab904d57e4203cadc0cf7577a5deb7cab2f4c470fe110e9",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 25088,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-combined-recovery.json.closure",
+      "originalSha256": "3e40b99cdb5dd4e626ac9a552c1998f902bfb4513a5e0df821cd112cf0ab11f8",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 20600,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-combined-refusal.json.closure",
+      "originalSha256": "42993268490afcb70926886f9440766a831a9b24f9e56c596b5d5a6f5eeb9e1e",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 12788,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create-recovery.json.closure",
+      "originalSha256": "29a5ed64fe537c2a207b5b8256fc273c8bd120ee90a7ccdf8c980e5ec670261a",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 8388,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-denied-create-refusal.json.closure",
+      "originalSha256": "2963f4104baaa807bf2833dad7971b474716a0842a8d1cab172216d125b7c8ff",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 6580,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-lock-recovery.json.closure",
+      "originalSha256": "dc9ca4116d148dc050d0d93c516f1cce996b3238f311d94a8d5fabbaf93624a1",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 29152,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-lock-refusal.json.closure",
+      "originalSha256": "4cc0d35b0c66d09aad8968069269ec03b3211ebd1ff5fa217b3a58a7f13f3ecf",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 19496,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    },
+    {
+      "sourceId": "independent/episode02/codex-seed.json.closure",
+      "originalSha256": "be815d8cd6c36479c8d28c6914025fa3b7e4f26748a8848757351b893858ab1e",
+      "data": {
+        "processObjectDisposed": true,
+        "rootPid": 4232,
+        "stagedHandleClosed": true,
+        "jobHandleClosed": true
+      }
+    }
+  ]
+}

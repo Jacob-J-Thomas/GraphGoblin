@@ -1,0 +1,65 @@
+
+Running 2 tests using 1 worker
+
+(node:9012) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e\qa717-independent.spec.ts:2:31 › independent inactive entry picker persists, activates, undoes and reloads at 360px (3.3s)
+(node:17840) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  2 [chromium] › e2e\qa717-independent.spec.ts:2:31 › independent inactive entry picker persists, activates, undoes and reloads at 1440px (2.8s)
+
+
+  1) [chromium] › e2e\qa717-independent.spec.ts:2:31 › independent inactive entry picker persists, activates, undoes and reloads at 360px 
+
+    TypeError: expect(...).toHaveDisplayValue is not a function
+
+       8 |  const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};
+       9 |  for(const kind of ['cron','poll','event','webhook']){
+    > 10 |   await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();
+         |                                                                ^
+      11 |   await expect.poll(stored).toMatchObject({type:kind,enabled:false});
+      12 |  }
+      13 |  await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();
+        at <checkout>\apps\web\e2e\qa717-independent.spec.ts:10:64
+
+    Error Context: ..\..\..\qa-private-v1\browser-independent-output\qa717-independent-independ-da3c3-undoes-and-reloads-at-360px-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\qa-private-v1\browser-independent-output\qa717-independent-independ-da3c3-undoes-and-reloads-at-360px-chromium\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ..\..\..\qa-private-v1\browser-independent-output\qa717-independent-independ-da3c3-undoes-and-reloads-at-360px-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › e2e\qa717-independent.spec.ts:2:31 › independent inactive entry picker persists, activates, undoes and reloads at 1440px 
+
+    TypeError: expect(...).toHaveDisplayValue is not a function
+
+       8 |  const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};
+       9 |  for(const kind of ['cron','poll','event','webhook']){
+    > 10 |   await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();
+         |                                                                ^
+      11 |   await expect.poll(stored).toMatchObject({type:kind,enabled:false});
+      12 |  }
+      13 |  await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();
+        at <checkout>\apps\web\e2e\qa717-independent.spec.ts:10:64
+
+    Error Context: ..\..\..\qa-private-v1\browser-independent-output\qa717-independent-independ-01331-ndoes-and-reloads-at-1440px-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\qa-private-v1\browser-independent-output\qa717-independent-independ-01331-ndoes-and-reloads-at-1440px-chromium\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ..\..\..\qa-private-v1\browser-independent-output\qa717-independent-independ-01331-ndoes-and-reloads-at-1440px-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium] › e2e\qa717-independent.spec.ts:2:31 › independent inactive entry picker persists, activates, undoes and reloads at 360px 
+    [chromium] › e2e\qa717-independent.spec.ts:2:31 › independent inactive entry picker persists, activates, undoes and reloads at 1440px 
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in <absolute-path>
+  │ implementation\717\GraphGoblin\apps\web
+

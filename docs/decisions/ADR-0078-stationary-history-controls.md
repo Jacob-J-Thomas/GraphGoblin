@@ -31,3 +31,9 @@ The owner's #208 asks that Undo and Redo not move while they are used. A native 
 - Inside a loaded editor the canvas gives up the banner's height (36 to 80 px at the measured widths) instead of the document growing taller than the window. On a very short window that leaves the canvas less room; the editor's existing minimum height is unchanged.
 - The breadcrumb starts after the history slot (about 84 px, 108 px under a coarse pointer), so the name has that much less room before it truncates.
 - Geometry, hit testing and announcement are not proved by the component tests that cover this; independent native checks at the sizes above, a coarse pointer and 200% reflow remain, as do the baseline's own limits (one engine, root font 16 px, no real text-size enlargement, unresolved touch hold).
+
+## Amendment, 2026-12-04 (#629)
+
+The owner's principle of 2026-11-27 in #629 hides a control that can do nothing. A history button with no step to undo or redo is therefore no longer rendered, where this decision kept it `aria-disabled` with a plain "Undo" or "Redo" name. Each button has its own place in the group, 32 px for a mouse and 44 px under a coarse pointer, and an empty place keeps that size with no role, name or Tab stop. Neither button moves when the other comes or goes, the history slot keeps its width, and a pointer held where it pressed meets an empty place, never the opposite action (#479). The group is named by what is not possible ("History, nothing to undo") and is not a Tab stop. When the focused button loses its last step, focus moves to the group, not to the opposite action or the page (#269, folded into #629). A shown button still comes first in the bar's Tab order. The leading slot, the press override and the one-owner banner stand as decided above.
+
+This records the source in `apps/web/src/editor/UndoRedo.tsx`. Review, independent native checks of the hidden states and owner acceptance of #629 are not recorded here.

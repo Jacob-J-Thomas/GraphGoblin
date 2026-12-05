@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { FieldGroup, HelpText, Label, Select } from '../components/ui/index.js';
 import type { UnionPickerProps } from '../forms/fields.js';
-import { discriminatorValue } from '../forms/introspect.js';
+import { discriminatorValue, matchOption, type Schema } from '../forms/introspect.js';
 
 const TYPES = [
   {
@@ -27,12 +27,13 @@ const TYPES = [
   },
 ] as const;
 
-/** Presentation only: the schema stores `type`, with one configuration per type. */
+/** Presentation only: configured entries keep their enabled control; inactive entries need no placeholders. */
 export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps) {
   const id = useId();
   const variants = options.map((option) => ({
     ...option,
     type: option.schema ? discriminatorValue(option.schema, 'type') : undefined,
+    inactive: option.schema ? discriminatorValue(option.schema, 'enabled') === 'false' : false,
   }));
   const selected = variants.find((option) => option.value === value);
   const type = TYPES.find((candidate) => candidate.value === selected?.type);
@@ -48,21 +49,43 @@ export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps
           aria-required="true"
           aria-describedby={[
             `${id}-help`,
+            ...(selected?.inactive ? [`${id}-inactive-help`] : []),
             ...(poll ? [`${id}-poll-help`, `${id}-poll-runtime`] : []),
           ].join(' ')}
-          value={type?.value ?? ''}
+          value={type ? `${type.value}${selected?.inactive ? '-inactive' : ''}` : ''}
           onChange={(event) => {
-            const next = variants.find((option) => option.type === event.target.value);
-            if (next && event.target.value !== type?.value) onChange(next.value);
+            const next = variants.find(
+              (option) =>
+                `${option.type}${option.inactive ? '-inactive' : ''}` === event.target.value,
+            );
+            if (next && next.value !== value) onChange(next.value);
           }}
         >
-          {TYPES.map((candidate) => (
-            <option key={candidate.value} value={candidate.value}>
-              {candidate.label}
-            </option>
-          ))}
+          {TYPES.flatMap((candidate) =>
+            [false, true].flatMap((inactive) =>
+              variants.some(
+                (option) => option.type === candidate.value && option.inactive === inactive,
+              )
+                ? [
+                    <option
+                      key={`${candidate.value}-${inactive}`}
+                      value={`${candidate.value}${inactive ? '-inactive' : ''}`}
+                    >
+                      {candidate.label}
+                      {inactive ? ' (inactive)' : ''}
+                    </option>,
+                  ]
+                : [],
+            ),
+          )}
         </Select>
         <HelpText id={`${id}-help`}>{type?.description}</HelpText>
+        {selected?.inactive ? (
+          <HelpText id={`${id}-inactive-help`}>
+            This entry stays inactive until you choose its configured trigger type and complete the
+            required fields.
+          </HelpText>
+        ) : null}
         {poll ? (
           <>
             <HelpText id={`${id}-poll-help`}>
@@ -78,6 +101,31 @@ export function TriggerTypePicker({ options, value, onChange }: UnionPickerProps
     </div>
   );
 }
+
+/** A complete paused webhook keeps its Enabled control; unfinished entries stay inactive. */
+TriggerTypePicker.matchOption = (
+  options: Schema[],
+  value: unknown,
+  discriminator?: string,
+): number => {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const config = value as Record<string, unknown>;
+    if (
+      config['type'] === 'webhook' &&
+      config['enabled'] === false &&
+      ['authentication', 'body', 'eventType'].every((key) => config[key] !== undefined)
+    ) {
+      const configured = options.findIndex(
+        (option) =>
+          discriminatorValue(option, 'type') === 'webhook' &&
+          discriminatorValue(option, 'enabled') !== 'false' &&
+          option.safeParse(value).success,
+      );
+      if (configured >= 0) return configured;
+    }
+  }
+  return matchOption(options, value, discriminator);
+};
 
 /** Native selects share the schema form's commit, focus and undo handling. */
 function WebhookPicker({

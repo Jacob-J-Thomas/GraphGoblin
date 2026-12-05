@@ -7,16 +7,16 @@ import { isPhysicalEntry } from './entry-point.js';
 import { databaseFilePath } from '@graphgoblin/infrastructure/sqlite';
 
 /**
- * Opaque instance protocol. 2 is the bounded Windows log cutover (#438): a launcher refuses warm
- * reuse of a still-serving earlier gateway, which must be stopped deliberately before upgrade.
+ * Full-instance protocol. 2 is the bounded Windows log cutover (#438). Fresh cold readiness
+ * checks it through the full fingerprint; the stable v2 launch identity excludes it (#710).
  */
 export const INSTANCE_PROTOCOL = 2;
 
 /**
- * Version of the launch-identity projection below; the published digest carries it as a `v1:`
- * prefix (#566). Change it with the projection's shape, never silently.
+ * Version of the launch-identity projection below; the published digest carries it as a `v2:`
+ * prefix (#710). Change it with the projection's shape, never silently.
  */
-export const LAUNCH_IDENTITY_VERSION = 1;
+export const LAUNCH_IDENTITY_VERSION = 2;
 
 /** The checkout root of this module, in both `src` and `dist`. */
 const CHECKOUT_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -40,7 +40,12 @@ export function instanceIdentity(
 ): string {
   // Property order is explicit: the protocol-2 serialization keeps the configuration's own key
   // order, the raw non-file database value and omitted absent serving roots. Secrets never enter.
-  const { masterKey: _masterKey, jevApiKey: _jevApiKey, ...publicConfig } = config;
+  const {
+    masterKey: _masterKey,
+    jevApiKey: _jevApiKey,
+    configuredInputs: _configuredInputs,
+    ...publicConfig
+  } = config;
   return createHash('sha256')
     .update(
       JSON.stringify({
@@ -95,15 +100,17 @@ export function launchPaths(config: ApiConfig, checkout: string = CHECKOUT_ROOT)
   };
 }
 
-type LaunchField = ((config: ApiConfig, paths: LaunchPaths) => unknown) | 'secret';
+type LaunchField =
+  ((config: ApiConfig, paths: LaunchPaths) => unknown) | 'input' | 'secret' | 'provenance';
 
 /**
  * Every ApiConfig field, in projection order, with a deliberate decision. Adding a field to
- * ApiConfig fails compilation here until it is either projected or excluded as a secret. The
+ * ApiConfig fails compilation here until it has a resolved/input, secret or provenance decision. The
  * runtime executable, Node version, entry file, build bytes and startup markers are not
  * configuration fields and never enter the projection.
  */
 const LAUNCH_FIELDS = {
+  configuredInputs: 'provenance',
   host: (config) => config.host,
   port: (config) => config.port,
   dataDir: (_config, paths) => paths.dataDir,
@@ -111,20 +118,20 @@ const LAUNCH_FIELDS = {
     paths.database.kind === 'file'
       ? { kind: 'file', target: paths.database.target }
       : { kind: 'non-file', configuration: paths.database.configuration },
-  requireApiKey: (config) => config.requireApiKey,
+  requireApiKey: 'input',
   masterKey: 'secret',
-  logLevel: (config) => config.logLevel,
-  maxConcurrentRuns: (config) => config.maxConcurrentRuns,
-  defaults: (config) => config.defaults,
-  timerPollMs: (config) => config.timerPollMs,
-  shutdownGraceMs: (config) => config.shutdownGraceMs,
-  hookRateLimitPerMinute: (config) => config.hookRateLimitPerMinute,
-  swaggerUi: (config) => config.swaggerUi,
-  publicUrl: (config) => config.publicUrl ?? null,
-  codexBinary: (config) => config.codexBinary ?? null,
-  claudeBinary: (config) => config.claudeBinary ?? null,
-  ollamaEnabled: (config) => config.ollamaEnabled,
-  ollamaUrl: (config) => config.ollamaUrl,
+  logLevel: 'input',
+  maxConcurrentRuns: 'input',
+  defaults: 'input',
+  timerPollMs: 'input',
+  shutdownGraceMs: 'input',
+  hookRateLimitPerMinute: 'input',
+  swaggerUi: 'input',
+  publicUrl: 'input',
+  codexBinary: 'input',
+  claudeBinary: 'input',
+  ollamaEnabled: 'input',
+  ollamaUrl: 'input',
   webDist: (_config, paths) => paths.webDist,
   goblinDist: (_config, paths) => paths.goblinDist,
   jevApiKey: 'secret',
@@ -145,33 +152,34 @@ function canonicalJson(value: unknown): string {
 }
 
 /** The exact hashed text: an ordered list of `[name, value]` pairs. Exported for golden vectors. */
-export function launchProjection(
-  config: ApiConfig,
-  paths: LaunchPaths,
-  protocol: number = INSTANCE_PROTOCOL,
-): string {
+export function launchProjection(config: ApiConfig, paths: LaunchPaths): string {
   const entries: [string, unknown][] = [
     ['version', LAUNCH_IDENTITY_VERSION],
-    ['protocol', protocol],
     ['checkout', paths.checkout],
   ];
-  for (const [name, field] of Object.entries(LAUNCH_FIELDS) as [keyof ApiConfig, LaunchField][])
-    if (field !== 'secret') entries.push([name, field(config, paths)]);
+  // Network location and resolved storage always participate. Everything else participates only
+  // when explicitly configured, so a new build's defaults, protocol or bundled roots cannot turn
+  // an unchanged enrolled installation into a foreign gateway. No runtime enrollment is written.
+  const always = new Set<string>(['host', 'port', 'dataDir', 'dbUrl']);
+  for (const [name, field] of Object.entries(LAUNCH_FIELDS) as [keyof ApiConfig, LaunchField][]) {
+    if (field === 'secret' || field === 'provenance' || name === 'configuredInputs') continue;
+    if (always.has(name) || Object.hasOwn(config.configuredInputs, name))
+      entries.push([
+        name,
+        typeof field === 'function' ? field(config, paths) : config.configuredInputs[name],
+      ]);
+  }
   return canonicalJson(entries);
 }
 
 /**
- * Versioned digest of effective non-secret launch settings (#566). It attests configuration
- * equality against an ordinary wrong listener; it does not authenticate a peer. Unlike
+ * Versioned digest of explicit non-secret launch settings and resolved storage (#710). It attests
+ * configured-input and store equality against an ordinary wrong listener, without authenticating a peer. Unlike
  * `instanceIdentity`, it is independent of the runtime executable, Node version and entry file,
  * so an in-place runtime or build replacement keeps a launcher's enrollment.
  */
-export function launchIdentity(
-  config: ApiConfig,
-  paths: LaunchPaths,
-  protocol: number = INSTANCE_PROTOCOL,
-): string {
-  const digest = createHash('sha256').update(launchProjection(config, paths, protocol));
+export function launchIdentity(config: ApiConfig, paths: LaunchPaths): string {
+  const digest = createHash('sha256').update(launchProjection(config, paths));
   return `v${LAUNCH_IDENTITY_VERSION}:${digest.digest('hex')}`;
 }
 
