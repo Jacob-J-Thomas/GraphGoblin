@@ -1,0 +1,272 @@
+import { appendFile } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
+import {
+  CHAT_PROTOCOL,
+  NodeSchema,
+  VOICE_CONFIG_KEY,
+  VOICE_NORMALIZER_COMMAND,
+  type ChatSendInput,
+} from '@graphgoblin/contracts';
+import { fakeUlid, samplePin } from '@graphgoblin/contracts/testing';
+import { createSystemChatDefinition, enableChatAudio, stableStringify } from '@graphgoblin/domain';
+import { createInitialThread, type RunAdmission } from '@graphgoblin/engine';
+import { FakeClock, FakeIds } from '@graphgoblin/engine/testing';
+import { openMemoryDatabase, openDatabase, type DatabaseHandle } from './db.js';
+import { SqliteChatRepository, type ChatScope } from './chat.js';
+import { SqliteLoopRepository } from './loops.js';
+import { SqliteTriggerAdmission } from './admission.js';
+import { SqliteEventStore } from './events.js';
+import {
+  chatAudio,
+  settings,
+  chatPairings,
+  chatTurns,
+  loopVersions,
+  loops,
+  runEvents,
+  runs,
+} from './schema.js';
+import { deleteRuns } from './delete-runs.js';
+import { SqliteRunRepository } from './runs.js';
+import { chatConversations, chatPendingInputs } from './schema.js';
+let handle: DatabaseHandle,
+  repo: SqliteChatRepository,
+  loopRepo: SqliteLoopRepository,
+  admission: SqliteTriggerAdmission;
+const clock = new FakeClock(Date.parse('2030-01-01T00:00:00.000Z'));
+let ids: FakeIds;
+const scope: ChatScope = { ownerId: 'local', audienceKey: 'gateway' };
+const def = () => createSystemChatDefinition({ name: 'Gateway Chat', harness: 'codex' });
+const hash = (value: unknown) => createHash('sha256').update(stableStringify(value)).digest('hex');
+beforeEach(async () => {
+  clock.set('2030-01-01T00:00:00.000Z');
+  handle = await openMemoryDatabase();
+  ids = new FakeIds();
+  repo = new SqliteChatRepository(handle.db, clock, ids);
+  loopRepo = new SqliteLoopRepository(handle.db, clock, ids);
+  admission = new SqliteTriggerAdmission(handle.db, new SqliteEventStore(handle.db, clock), clock);
+});
+afterEach(() => handle.close());
+async function prepare(
+  input: ChatSendInput = { kind: 'text', text: 'Hello' },
+  requestId: string = randomUUID(),
+  conversationId?: string,
+  expectedLastTurn = 0,
+  audience = scope,
+): Promise<RunAdmission> {
+  const binding =
+    (await repo.getBinding(audience)) ?? (await repo.ensureGateway(audience.ownerId, def()));
+  const loop = await loopRepo.getLoop(binding.loopId);
+  const versionId = loop!.currentVersionId!;
+  const conversation = conversationId ?? (await repo.createConversation(audience)).id;
+  const now = clock.now().toISOString(),
+    runId = ids.next(),
+    invocationId = ids.next();
+  const audio = input.kind === 'audio' ? await repo.getAudio(audience, input.audioId) : undefined;
+  const payload = {
+    protocol: CHAT_PROTOCOL,
+    conversationId: conversation,
+    requestId,
+    turn: expectedLastTurn + 1,
+    input:
+      input.kind === 'text'
+        ? input
+        : {
+            kind: 'audio',
+            audio: {
+              id: audio!.id,
+              mimeType: audio!.mimeType,
+              bytes: audio!.bytes,
+              path: audio!.path,
+            },
+            ...(input.caption ? { caption: input.caption } : {}),
+          },
+    history: [],
+  };
+  const initialThread = createInitialThread({
+    runId,
+    loopId: binding.loopId,
+    versionId,
+    invocation: {
+      id: invocationId,
+      source: 'manual.api',
+      trigger: { nodeId: 'chat-input', kind: 'manual', payload, receivedAt: now },
+    },
+  });
+  const run = {
+    id: runId,
+    ownerId: audience.ownerId,
+    loopId: binding.loopId,
+    versionId,
+    pinned: samplePin(),
+    invocationId,
+    status: 'queued' as const,
+    iteration: 1,
+    createdAt: now,
+    lastEventSeq: 0,
+  };
+  return {
+    run,
+    initialThread,
+    queued: { type: 'run.queued', versionId, pinned: run.pinned, initialThread },
+    pinnedLoopIds: [run.loopId],
+    conversationTurn: {
+      id: ids.next(),
+      conversationId: conversation,
+      requestId,
+      requestHash: hash(input),
+      expectedLastTurn,
+      audienceKey: audience.audienceKey,
+      input,
+      ...(input.kind === 'audio' ? { audioId: input.audioId } : {}),
+    },
+  };
+}
+async function upload(audience = scope) {
+  const id = await repo.reserveAudio(audience);
+  await repo.completeAudio(audience, id, {
+    mimeType: 'audio/webm',
+    bytes: 3,
+    sha256: 'a'.repeat(64),
+    path: '/tmp/chat-audio/' + id + '.audio',
+  });
+  return id;
+}
+function audioDefinition() {
+  const normalizer = NodeSchema.parse({
+    id: 'chat-normalize',
+    kind: 'script',
+    label: 'Normalize',
+    config: { command: 'normalize', stdin: 'thread', stdout: 'last-output' },
+  });
+  if (normalizer.kind !== 'script') throw new Error('fixture');
+  return enableChatAudio(def(), normalizer);
+}
+function replay(source: RunAdmission): RunAdmission {
+  const result = structuredClone(source);
+  delete result.conversationTurn;
+  result.run.id = ids.next();
+  result.run.invocationId = ids.next();
+  result.initialThread.run.id = result.run.id;
+  result.initialThread.invocation.id = result.run.invocationId;
+  const replayOf = { runId: source.run.id, nodeId: 'chat-input' };
+  result.initialThread.invocation.replayOf = replayOf;
+  result.queued = { ...result.queued, initialThread: result.initialThread, replayOf };
+  result.replayIntent = { sourceRunId: source.run.id, nodeId: 'chat-input', observedSeq: 1 };
+  return result;
+}
+async function finish(runId: string) {
+  await handle.db.update(runs).set({ status: 'succeeded' }).where(eq(runs.id, runId));
+}
+
+const observation = async (label: string, value: unknown) => {
+  await appendFile(process.env.QA_OBSERVATIONS!, JSON.stringify({ label, variant: process.env.QA_VARIANT, value }) + '\n');
+};
+describe('QA held-diagnostic', () => {
+  const actor = { kind: 'user' as const, id: 'local' };
+  const earlier = { code: 'CHAT_NOT_READY', message: 'Earlier readiness refusal.' };
+  const obsolete = { code: 'CHAT_AUDIO_UNAVAILABLE', message: 'Obsolete dispatch refusal.' };
+  async function fixture() {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const row = await repo.queue.submit(scope, cid, { requestId: randomUUID(), input: { kind: 'text', text: 'retain this exact input' } }, actor);
+    return { cid, row };
+  }
+  async function intent(row: Awaited<ReturnType<typeof fixture>>['row']) {
+    const prepared = await prepare(row.input!, row.requestId, row.conversationId);
+    prepared.conversationTurn!.id = row.id;
+    prepared.conversationTurn!.pendingInputId = row.id;
+    prepared.conversationTurn!.pendingGeneration = row.dispatchGeneration;
+    return prepared;
+  }
+  it('same hold keeps the first refusal and exact stored input', async () => {
+    const { cid, row } = await fixture();
+    const staleSnapshot = structuredClone(row);
+    await repo.queue.blocked(scope, row, earlier);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, staleSnapshot, obsolete);
+    const after = await repo.queue.state(scope, cid);
+    const stored = await repo.queue.find(scope, cid, row.requestId);
+    await observation('same-hold', { held, after, storedError: stored?.error, inputRetained: JSON.stringify(stored?.input) === JSON.stringify(row.input), actorRetained: JSON.stringify(stored?.actor) === JSON.stringify(row.actor) });
+    expect(after).toEqual(held);
+    expect(stored?.error).toEqual(earlier);
+    expect(stored?.input).toEqual(row.input);
+    expect(stored?.actor).toEqual(row.actor);
+  });
+  it('obsolete pre-Continue refusal cannot re-hold or reject the fresh in-flight admission', async () => {
+    const { cid, row } = await fixture();
+    const staleSnapshot = structuredClone(row);
+    let release!: () => void;
+    const gate = new Promise<void>(done => { release = done; });
+    const lateWriter = gate.then(() => repo.queue.blocked(scope, staleSnapshot, obsolete));
+    await repo.queue.blocked(scope, row, earlier);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const continued = await repo.queue.state(scope, cid);
+    const freshHead = (await repo.queue.head(scope, cid))!;
+    const freshIntent = await intent(freshHead);
+    release(); await lateWriter;
+    const afterLate = await repo.queue.state(scope, cid);
+    let admissionResult: { status: string; code?: string; runId?: string };
+    try { const run = await admission.create(freshIntent); admissionResult = { status: 'admitted', runId: run.id }; }
+    catch (error) { admissionResult = { status: 'refused', code: error instanceof Error && 'code' in error ? String(error.code) : 'unknown' }; }
+    const afterAdmission = await repo.queue.state(scope, cid);
+    const stored = await repo.queue.find(scope, cid, row.requestId);
+    const observed = { continued, afterLate, afterAdmission, admissionResult, staleAndFreshIdentityEqual: staleSnapshot.id === freshHead.id && staleSnapshot.requestHash === freshHead.requestHash, storedState: stored?.state, inputRetained: JSON.stringify(stored?.input) === JSON.stringify(row.input), actorRetained: JSON.stringify(stored?.actor) === JSON.stringify(row.actor), runs: (await handle.db.select().from(runs)).length };
+    await observation('cross-Continue-pre-admission', observed);
+    expect(continued.hold).toBeUndefined();
+    expect(afterLate.hold).toBeUndefined();
+    expect(admissionResult.status).toBe('admitted');
+    expect(afterAdmission.items).toEqual([]);
+  });
+  it('obsolete pre-Continue refusal cannot corrupt an already admitted active turn', async () => {
+    const { cid, row } = await fixture();
+    const staleSnapshot = structuredClone(row);
+    await repo.queue.blocked(scope, row, earlier);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const active = await admission.create(await intent((await repo.queue.head(scope, cid))!));
+    const before = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, staleSnapshot, obsolete);
+    const after = await repo.queue.state(scope, cid);
+    const stored = await repo.queue.find(scope, cid, row.requestId);
+    const run = await new SqliteRunRepository(handle.db).get(active.id);
+    await observation('cross-Continue-post-admission', { before, after, storedState: stored?.state, error: stored?.error, runStatus: run?.status, runs: (await handle.db.select().from(runs)).length });
+    expect(after).toEqual(before);
+    expect(after.hold).toBeUndefined();
+    expect(stored?.state).toBe('admitted');
+    expect(run?.status).toBe('queued');
+  });
+  it('a genuinely fresh refusal after Continue creates a new hold', async () => {
+    const { cid, row } = await fixture();
+    await repo.queue.blocked(scope, row, earlier);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const fresh = (await repo.queue.head(scope, cid))!;
+    await repo.queue.blocked(scope, fresh, obsolete);
+    const renewed = await repo.queue.state(scope, cid);
+    await observation('fresh-Continue-refusal', { held, renewed });
+    expect(renewed.hold?.reason).toBe('unavailable');
+    expect(renewed.hold?.token).not.toBe(held.hold!.token);
+    expect(renewed.items[0]?.error).toEqual(obsolete);
+  });
+  it('an obsolete refusal cannot overwrite the fresh failure already holding the next attempt', async () => {
+    const { cid, row } = await fixture();
+    const stale = structuredClone(row);
+    await repo.queue.blocked(scope, row, earlier);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const fresh = (await repo.queue.head(scope, cid))!;
+    await repo.queue.blocked(scope, fresh, earlier);
+    const renewed = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, stale, obsolete);
+    const after = await repo.queue.state(scope, cid);
+    await observation('fresh-hold-late-loser', { renewed, after });
+    expect(after).toEqual(renewed);
+  });
+});

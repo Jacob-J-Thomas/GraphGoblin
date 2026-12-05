@@ -1,0 +1,79 @@
+
+ RUN  v5.0.3 <QA_WORK_ROOT>/source/apps/api
+
+ ❯ src/chat/voice-boundaries.test.ts (27 tests | 1 failed | 11 skipped) 14652ms
+   ❯ cloud voice admission and pinned execution (11)
+     ✓ retains queued gateway audio when its credential changes before admission, then Continues once 3118ms
+     ✓ retains queued gateway audio when its configuration changes before admission, then Continues once 1636ms
+     ✓ retains queued device audio when its credential changes before admission, then Continues once 1552ms
+     ✓ retains queued device audio when its configuration changes before admission, then Continues once 1535ms
+     × retains queued gateway audio when its publication changes before admission, then Continues once 452ms
+     ✓ retains queued device audio when its publication changes before admission, then Continues once 1583ms
+     ✓ retains queued gateway audio when its commit-configuration changes before admission, then Continues once 1547ms
+     ✓ retains queued device audio when its commit-configuration changes before admission, then Continues once 1509ms
+     ✓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection 581ms
+     ↓ requires explicit permission for automatic cloud routing and fresh qualification after each policy change
+     ↓ does not cache a cloud qualification if the credential changes during the sample
+   ↓ guided setup failures and acknowledgement recovery (7)
+     ↓ rejects relative local paths and admits only one concurrent configuration revision
+     ↓ keeps missing connections unavailable and never dispatches their sample to another route
+     ↓ offers model download for a qualified runtime but refuses an unverified selected model
+     ↓ does not qualify an installed model with an unreviewed or changed runtime
+     ↓ retains a sanitized failed operation without replaying a provider or an unexpected exception
+     ↓ returns a bounded admission error when setup identity capacity is exhausted
+     ↓ does not install after configuration changes during setup, and preserves failed installation identity
+   ↓ refreshes an existing preset precisely and refuses stale or foreign editor previews
+   ↓ protected normalizer input (1)
+     ↓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work
+   ✓ off-turn dictation boundary (7)
+     ✓ returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route 174ms
+     ✓ pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud 216ms
+     ✓ never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails 165ms
+     ✓ refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing 201ms
+     ✓ propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work 131ms
+     ✓ refuses a cloud dictation whose credential is deleted after route selection without contacting the provider 131ms
+     ✓ aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch 118ms
+ ✓ src/chat-queue.test.ts (9 tests | 8 skipped) 1614ms
+   ✓ discards obsolete prepared success across Continue while fresh overlapping dispatches admit once 1612ms
+ ✓ src/qa-generation-public.test.ts (1 test) 1227ms
+   ✓ QA generation stays private in actual pending queue and request responses 1225ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+AssertionError: expected { hold: 'unavailable', …(5) } to match object { hold: 'unavailable', …(5) }
+
+- Expected
++ Received
+
+@@ -2,11 +2,11 @@
+    "audio": {
+      "state": "ready",
+    },
+    "hold": "unavailable",
+    "normalizations": 1,
+-   "providerCalls": 2,
++   "providerCalls": 1,
+    "receipt": {
+      "id": "01M3Y7RKG0MAYA79GBXEKZJZ0J",
+      "input": {
+        "audioId": "01M3Y7RKG0MAYA79GBXEKZJZ0C",
+        "caption": "Keep this caption",
+
+ ❯ src/chat/voice-boundaries.test.ts:218:10
+    216|         normalizations: normalization.mock.calls.length,
+    217|         providerCalls: fetcher.mock.calls.length,
+    218|       }).toMatchObject({
+       |          ^
+    219|         hold: 'unavailable',
+    220|         receipt: { id: accepted.id, state: 'pending', input: request.i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 17 passed | 19 skipped (37)
+   Start at  01:55:24
+   Duration  28.25s (tests 63%, import 24%, transform 12%)
+
+JSON report written to <QA_WORK_ROOT>/runtime/api/results.json

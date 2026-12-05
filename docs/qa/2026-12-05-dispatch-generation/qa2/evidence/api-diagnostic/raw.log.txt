@@ -1,0 +1,91 @@
+
+ RUN  v5.0.3 <QA_WORK_ROOT>/source/apps/api
+
+stdout | src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+QA_DIAGNOSTIC publication hook entered
+
+stdout | src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+QA_DIAGNOSTIC native preflight resolved
+
+stdout | src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+QA_DIAGNOSTIC held {"change":"publication","audience":"gateway","held":{"items":[{"id":"01M3Y7RKG07A85FDY0S7556RY1","conversationId":"01M3Y7RKG07A85FDY0S7556RXT","requestId":"244b2ef3-b144-4e4b-8523-79b152fc5146","position":2,"createdAt":"2026-10-02T12:00:00.000Z","state":"pending","input":{"kind":"audio","audioId":"01M3Y7RKG07A85FDY0S7556RXV","caption":"Keep this caption"},"error":{"code":"CHAT_AUDIO_UNAVAILABLE","message":"Review and publish voice settings for this chat loop."}}],"hold":{"token":"e206e66c-49c8-447c-b605-117bb1e8e473","reason":"unavailable"}},"providerCalls":1,"preflightCalls":3}
+
+stdout | src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+QA_DIAGNOSTIC configuration changed
+
+stdout | src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+QA_DIAGNOSTIC revision2 qualification completed
+
+stdout | src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+QA_DIAGNOSTIC revision2 publication completed
+
+ ❯ src/chat/qa-voice-diagnostic.test.ts (27 tests | 1 failed | 26 skipped) 1936ms
+   ❯ cloud voice admission and pinned execution (11)
+     ↓ retains queued gateway audio when its credential changes before admission, then Continues once
+     ↓ retains queued gateway audio when its configuration changes before admission, then Continues once
+     ↓ retains queued device audio when its credential changes before admission, then Continues once
+     ↓ retains queued device audio when its configuration changes before admission, then Continues once
+     × retains queued gateway audio when its publication changes before admission, then Continues once 1934ms
+     ↓ retains queued device audio when its publication changes before admission, then Continues once
+     ↓ retains queued gateway audio when its commit-configuration changes before admission, then Continues once
+     ↓ retains queued device audio when its commit-configuration changes before admission, then Continues once
+     ↓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection
+     ↓ requires explicit permission for automatic cloud routing and fresh qualification after each policy change
+     ↓ does not cache a cloud qualification if the credential changes during the sample
+   ↓ guided setup failures and acknowledgement recovery (7)
+     ↓ rejects relative local paths and admits only one concurrent configuration revision
+     ↓ keeps missing connections unavailable and never dispatches their sample to another route
+     ↓ offers model download for a qualified runtime but refuses an unverified selected model
+     ↓ does not qualify an installed model with an unreviewed or changed runtime
+     ↓ retains a sanitized failed operation without replaying a provider or an unexpected exception
+     ↓ returns a bounded admission error when setup identity capacity is exhausted
+     ↓ does not install after configuration changes during setup, and preserves failed installation identity
+   ↓ refreshes an existing preset precisely and refuses stale or foreign editor previews
+   ↓ protected normalizer input (1)
+     ↓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work
+   ↓ off-turn dictation boundary (7)
+     ↓ returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route
+     ↓ pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud
+     ↓ never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails
+     ↓ refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing
+     ↓ propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work
+     ↓ refuses a cloud dictation whose credential is deleted after route selection without contacting the provider
+     ↓ aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/chat/qa-voice-diagnostic.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its publication changes before admission, then Continues once
+AssertionError: expected { …(8) } to match object { …(4) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+@@ -1,8 +1,8 @@
+  {
+    "error": {
+-     "code": "CHAT_NOT_READY",
++     "code": "CHAT_AUDIO_UNAVAILABLE",
+    },
+    "id": "01M3Y7RKG07A85FDY0S7556RY1",
+    "input": {
+      "audioId": "01M3Y7RKG07A85FDY0S7556RXV",
+      "caption": "Keep this caption",
+
+ ❯ src/chat/qa-voice-diagnostic.test.ts:233:29
+    231|       });
+    232|       expect(held.items).toHaveLength(1);
+    233|       expect(held.items[0]).toMatchObject({
+       |                             ^
+    234|         id: accepted.id,
+    235|         requestId: request.requestId,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 26 skipped (27)
+   Start at  01:57:53
+   Duration  7.21s (import 47%, tests 28%, transform 24%, setup 1%)
+
+JSON report written to <QA_WORK_ROOT>/runtime/api-diagnostic/results.json

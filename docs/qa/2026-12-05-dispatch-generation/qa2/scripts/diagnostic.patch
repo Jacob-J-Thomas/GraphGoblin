@@ -1,0 +1,26 @@
+--- voice-boundaries.test.ts
++++ qa-voice-diagnostic.test.ts
+@@ -189,10 +189,15 @@
+         } else if (change === 'publication') {
+           const preflight = t.harness.preflight.bind(t.harness);
+           vi.spyOn(t.harness, 'preflight').mockImplementationOnce(async () => {
++            console.log('QA_DIAGNOSTIC publication hook entered');
+             const result = await preflight();
++            console.log('QA_DIAGNOSTIC native preflight resolved');
+             await changeConfiguration();
++            console.log('QA_DIAGNOSTIC configuration changed');
+             await voice.probe('local', 'cloud', 2, true);
++            console.log('QA_DIAGNOSTIC revision2 qualification completed');
+             await publishCurrent(2);
++            console.log('QA_DIAGNOSTIC revision2 publication completed');
+             return result;
+           });
+         } else if (change === 'commit-configuration') {
+@@ -208,6 +213,7 @@
+       await t.idle();
+       await advance();
+       const held = await queue();
++      console.log('QA_DIAGNOSTIC held ' + JSON.stringify({ change, audience, held, providerCalls: fetcher.mock.calls.length, preflightCalls: vi.isMockFunction(t.harness.preflight) ? vi.mocked(t.harness.preflight).mock.calls.length : null }));
+       expect({
+         hold: held.hold?.reason,
+         receipt: await recover(request.requestId),
