@@ -553,6 +553,7 @@ export const chatPendingInputs = sqliteTable(
     requestId: text('request_id').notNull(),
     requestHash: text('request_hash').notNull(),
     position: integer('position').notNull(),
+    dispatchGeneration: integer('dispatch_generation').notNull().default(0),
     input: text('input', { mode: 'json' }).$type<ChatSendInput>(),
     actor: text('actor', { mode: 'json' }).$type<Actor>().notNull(),
     state: text('state', { enum: ['pending', 'admitted', 'removed'] }).notNull(),

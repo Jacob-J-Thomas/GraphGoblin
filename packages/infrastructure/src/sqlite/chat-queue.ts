@@ -9,7 +9,7 @@ import {
 import { stableStringify } from '@graphgoblin/domain';
 import type { Actor, ClockPort, IdPort } from '@graphgoblin/engine';
 import { ChatAdmissionError } from '@graphgoblin/engine';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, SqliteTransaction } from './db.js';
 import type { ChatScope } from './chat-scope.js';
 import {
@@ -192,6 +192,7 @@ export class SqliteChatQueue {
         requestId: request.requestId,
         requestHash,
         position: conversation.lastInput + 1,
+        dispatchGeneration: 0,
         input: request.input,
         actor,
         state: 'pending',
@@ -336,10 +337,30 @@ export class SqliteChatQueue {
           ),
         )
         .returning({ id: chatConversations.id });
-      if (changed.length)
+      if (changed.length) {
+        const [exhausted] = await tx
+          .select({ id: chatPendingInputs.id })
+          .from(chatPendingInputs)
+          .where(
+            and(
+              scoped(scope),
+              eq(chatPendingInputs.conversationId, conversationId),
+              eq(chatPendingInputs.state, 'pending'),
+              gte(chatPendingInputs.dispatchGeneration, Number.MAX_SAFE_INTEGER),
+            ),
+          )
+          .limit(1);
+        if (exhausted)
+          throw new ChatAdmissionError(
+            'CHAT_NOT_READY',
+            'Pending dispatch generation is exhausted',
+          );
         await tx
           .update(chatPendingInputs)
-          .set({ error: null })
+          .set({
+            error: null,
+            dispatchGeneration: sql`${chatPendingInputs.dispatchGeneration} + 1`,
+          })
           .where(
             and(
               scoped(scope),
@@ -347,6 +368,7 @@ export class SqliteChatQueue {
               eq(chatPendingInputs.state, 'pending'),
             ),
           );
+      }
     });
   }
 
@@ -357,7 +379,11 @@ export class SqliteChatQueue {
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const [head] = await tx
-        .select({ id: chatPendingInputs.id, requestHash: chatPendingInputs.requestHash })
+        .select({
+          id: chatPendingInputs.id,
+          requestHash: chatPendingInputs.requestHash,
+          generation: chatPendingInputs.dispatchGeneration,
+        })
         .from(chatPendingInputs)
         .where(
           and(
@@ -368,7 +394,12 @@ export class SqliteChatQueue {
         )
         .orderBy(asc(chatPendingInputs.position))
         .limit(1);
-      if (head?.id !== row.id || head.requestHash !== row.requestHash) return;
+      if (
+        head?.id !== row.id ||
+        head.requestHash !== row.requestHash ||
+        head.generation !== row.dispatchGeneration
+      )
+        return;
       const [active] = await tx
         .select({ id: chatTurns.id })
         .from(chatTurns)

@@ -638,6 +638,21 @@ describe('durable chat identities', () => {
       ).toBe(frozen.run.id);
       expect(await durable.db.select().from(runs)).toHaveLength(1);
       expect(await events.read(frozen.run.id)).toHaveLength(1);
+      await new SqliteRunRepository(durable.db).transition(frozen.run.id, ['queued'], {
+        status: 'cancelled',
+      });
+      await storage.queue.continue(scope, conversation.id, queueBeforeRestart.hold!.token);
+      expect((await storage.queue.head(scope, conversation.id))?.dispatchGeneration).toBe(1);
+      durable.close();
+      durable = openDatabase({ url: 'file:' + join(dir, 'db.sqlite') });
+      await durable.migrate();
+      storage = new SqliteChatRepository(durable.db, clock, new FakeIds());
+      await storage.queue.blocked(scope, pending, {
+        code: 'CHAT_NOT_READY',
+        message: 'Obsolete before restart.',
+      });
+      expect((await storage.queue.state(scope, conversation.id)).hold).toBeUndefined();
+      expect((await storage.queue.head(scope, conversation.id))?.dispatchGeneration).toBe(1);
     } finally {
       durable.close();
       // Release closed native statements before unlinking the disposable Windows database.
@@ -1043,6 +1058,7 @@ describe('durable conversation FIFO (#707)', () => {
     const intent = await prepare(row.input!, row.requestId, row.conversationId, lastTurn);
     intent.conversationTurn!.id = row.id;
     intent.conversationTurn!.pendingInputId = row.id;
+    intent.conversationTurn!.pendingGeneration = row.dispatchGeneration;
     return intent;
   }
   it('persists FIFO and deduplicates without pretending a run exists', async () => {
@@ -1131,7 +1147,7 @@ describe('durable conversation FIFO (#707)', () => {
         repo.queue.continue(scope, cid, held.hold!.token),
         repo.queue.continue(scope, cid, held.hold!.token),
       ]);
-      const next = await preparedPending(a, 1);
+      const next = await preparedPending((await repo.queue.head(scope, cid))!, 1);
       await admission.create(next);
       await native.transition(next.run.id, ['queued'], { status: 'failed' });
       const later = (await repo.queue.state(scope, cid)).hold;
@@ -1145,7 +1161,7 @@ describe('durable conversation FIFO (#707)', () => {
     const first = await prepare();
     const cid = first.conversationTurn!.conversationId;
     await admission.create(first);
-    const next = await queued(cid);
+    await queued(cid);
     const native = new SqliteRunRepository(handle.db);
     expect(
       await native.claimCancel(first.run.id, ['queued'], clock.now().toISOString()),
@@ -1157,7 +1173,7 @@ describe('durable conversation FIFO (#707)', () => {
     await native.transition(first.run.id, ['queued'], { status: 'cancelled' });
     expect((await repo.queue.state(scope, cid)).hold).toEqual(hold);
     await repo.queue.continue(scope, cid, hold.token);
-    const admitted = await preparedPending(next, 1);
+    const admitted = await preparedPending((await repo.queue.head(scope, cid))!, 1);
     await admission.create(admitted);
     expect(
       await native.claimCancel(first.run.id, ['queued'], clock.now().toISOString()),
@@ -1281,16 +1297,94 @@ describe('durable conversation FIFO (#707)', () => {
     await repo.queue.blocked(scope, row, error);
     expect(await repo.queue.state(scope, cid)).toEqual(failed);
     await repo.queue.continue(scope, cid, failed.hold!.token);
-    await repo.queue.blocked(scope, row, error);
+    await repo.queue.blocked(scope, (await repo.queue.head(scope, cid))!, error);
     const renewed = await repo.queue.state(scope, cid);
     expect(renewed.hold?.reason).toBe('unavailable');
     expect(renewed.hold?.token).not.toBe(failed.hold!.token);
     expect(renewed.items[0]?.error).toEqual(error);
     await repo.queue.continue(scope, cid, renewed.hold!.token);
-    await admission.create(await preparedPending(row, 1));
+    await admission.create(await preparedPending((await repo.queue.head(scope, cid))!, 1));
     await repo.queue.blocked(scope, row, error);
     expect(await repo.queue.state(scope, cid)).toEqual({ items: [] });
     expect((await repo.queue.find(scope, cid, row.requestId))?.state).toBe('admitted');
+  });
+  it('rejects an obsolete blocked snapshot after Continue without holding a fresh prepared admission', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const obsolete = await queued(cid, 'original input');
+    const error = { code: 'CHAT_NOT_READY', message: 'First refusal.' };
+    await repo.queue.blocked(scope, obsolete, error);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const fresh = (await repo.queue.head(scope, cid))!;
+    const intent = await preparedPending(fresh);
+    const continued = await repo.queue.state(scope, cid);
+    await repo.queue.blocked(scope, obsolete, {
+      code: 'CHAT_AUDIO_UNAVAILABLE',
+      message: 'Obsolete refusal.',
+    });
+    expect(await repo.queue.state(scope, cid)).toEqual(continued);
+    expect((await repo.queue.find(scope, cid, fresh.requestId))?.actor).toEqual(obsolete.actor);
+    expect((await admission.create(intent)).id).toBe(intent.run.id);
+    expect(await repo.queue.state(scope, cid)).toEqual({ items: [] });
+  });
+  it('rejects an obsolete successful admission after Continue while a fresh intent admits once', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const obsolete = await queued(cid, 'same identity and original input');
+    const staleIntent = await preparedPending(obsolete);
+    await repo.queue.blocked(scope, obsolete, {
+      code: 'CHAT_NOT_READY',
+      message: 'First refusal.',
+    });
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const fresh = (await repo.queue.head(scope, cid))!;
+    const currentIntent = await preparedPending(fresh);
+    await expect(admission.create(staleIntent)).rejects.toMatchObject({
+      code: 'CHAT_DISPATCH_STALE',
+    });
+    expect(await handle.db.select().from(runs)).toEqual([]);
+    expect((await repo.queue.find(scope, cid, fresh.requestId))?.input).toEqual(obsolete.input);
+    expect((await repo.queue.state(scope, cid)).hold).toBeUndefined();
+    // A duplicate/stale Continue must not invalidate the freshly prepared authority.
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const admitted = await admission.create(currentIntent);
+    expect(admitted.id).toBe(currentIntent.run.id);
+    expect((await admission.create(staleIntent)).id).toBe(admitted.id);
+    expect(await handle.db.select().from(runs)).toHaveLength(1);
+  });
+  it('invalidates every surviving generation across repeated Continue and keeps exhaustion atomic', async () => {
+    const first = await prepare();
+    const cid = first.conversationTurn!.conversationId;
+    const old = await queued(cid);
+    const later = await queued(cid, 'later');
+    const error = { code: 'CHAT_NOT_READY', message: 'Fresh refusal.' };
+    const snapshots = [old];
+    for (let generation = 0; generation < 2; generation++) {
+      const fresh = (await repo.queue.head(scope, cid))!;
+      await repo.queue.blocked(scope, fresh, error);
+      const held = await repo.queue.state(scope, cid);
+      await repo.queue.continue(scope, cid, held.hold!.token);
+      snapshots.push((await repo.queue.head(scope, cid))!);
+    }
+    const before = await repo.queue.state(scope, cid);
+    expect((await repo.queue.find(scope, cid, later.requestId))?.dispatchGeneration).toBe(2);
+    expect(before.items[0]).not.toHaveProperty('dispatchGeneration');
+    for (const stale of snapshots.slice(0, -1)) await repo.queue.blocked(scope, stale, error);
+    expect(await repo.queue.state(scope, cid)).toEqual(before);
+    const fresh = snapshots.at(-1)!;
+    await repo.queue.blocked(scope, fresh, error);
+    const held = await repo.queue.state(scope, cid);
+    await handle.db
+      .update(chatPendingInputs)
+      .set({ dispatchGeneration: Number.MAX_SAFE_INTEGER })
+      .where(eq(chatPendingInputs.id, later.id));
+    await expect(repo.queue.continue(scope, cid, held.hold!.token)).rejects.toMatchObject({
+      code: 'CHAT_NOT_READY',
+    });
+    expect(await repo.queue.state(scope, cid)).toEqual(held);
+    expect((await repo.queue.head(scope, cid))?.dispatchGeneration).toBe(2);
   });
 });
 
@@ -1311,6 +1405,7 @@ describe('queued input qualification boundaries (#707)', () => {
     const intent = await prepare(input, pending.requestId, pending.conversationId);
     intent.conversationTurn!.id = pending.id;
     intent.conversationTurn!.pendingInputId = pending.id;
+    intent.conversationTurn!.pendingGeneration = pending.dispatchGeneration;
     await admission.create(intent);
     expect(
       (await repo.findRequest(scope, pending.conversationId, pending.requestId))?.input,
@@ -1337,6 +1432,7 @@ describe('queued input qualification boundaries (#707)', () => {
     const intent = await prepare(row.input!, row.requestId, conversation.id, 0, deviceScope);
     intent.conversationTurn!.id = row.id;
     intent.conversationTurn!.pendingInputId = row.id;
+    intent.conversationTurn!.pendingGeneration = row.dispatchGeneration;
     await repo.revokeDevice('local', device.id);
     await expect(admission.create(intent)).rejects.toMatchObject({ code: 'CHAT_DEVICE_REVOKED' });
     expect((await repo.queue.state(deviceScope, conversation.id)).items[0]?.input).toEqual(

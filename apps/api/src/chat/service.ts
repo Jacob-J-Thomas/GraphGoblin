@@ -659,7 +659,8 @@ export class ChatService {
     } catch (error) {
       if (await chat.findRequest(scope, conversationId, pending.requestId)) return;
       const code = error instanceof Error && 'code' in error ? String(error.code) : '';
-      if (['CHAT_BUSY', 'CHAT_QUEUE_HELD', 'SHUTTING_DOWN'].includes(code)) return;
+      if (['CHAT_BUSY', 'CHAT_QUEUE_HELD', 'CHAT_DISPATCH_STALE', 'SHUTTING_DOWN'].includes(code))
+        return;
       const refusal =
         error instanceof ChatError ||
         error instanceof ChatAdmissionError ||
@@ -763,6 +764,7 @@ export class ChatService {
               conversationTurn: {
                 id: pending.id,
                 pendingInputId: pending.id,
+                pendingGeneration: pending.dispatchGeneration,
                 conversationId,
                 requestId: request.requestId,
                 requestHash,

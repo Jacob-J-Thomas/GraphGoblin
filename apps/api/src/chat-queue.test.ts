@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CHAT_PROTOCOL,
   CURRENT_DEFINITION_FORMAT,
@@ -48,6 +48,92 @@ const admitted = (receipt: ChatRequest): ChatTurn => {
   if ('state' in receipt) throw new Error('Expected an actual native turn');
   return receipt;
 };
+
+it('discards obsolete prepared success across Continue while fresh overlapping dispatches admit once', async () => {
+  t = await createTestApp();
+  const cid = await conversation();
+  const pending = await t.container.repos.chat.queue.submit(
+    scope,
+    cid,
+    {
+      requestId: randomUUID(),
+      input: { kind: 'text', text: 'retain original sender and input' },
+    },
+    auth.actor,
+  );
+  let releaseOld!: () => void;
+  let releaseFresh!: () => void;
+  const oldGate = new Promise<void>((resolve) => {
+    releaseOld = resolve;
+  });
+  const freshGate = new Promise<void>((resolve) => {
+    releaseFresh = resolve;
+  });
+  const generations: number[] = [];
+  const create = t.container.ports.admission.create.bind(t.container.ports.admission);
+  const spy = vi
+    .spyOn(t.container.ports.admission, 'create')
+    .mockImplementation(async (input, receiptId) => {
+      const generation = input.conversationTurn?.pendingGeneration;
+      if (generation !== undefined) {
+        generations.push(generation);
+        await (generation === 0 ? oldGate : freshGate);
+      }
+      return create(input, receiptId);
+    });
+  let obsolete: Promise<string> | undefined;
+  let continued: Promise<{ statusCode: number }> | undefined;
+  try {
+    obsolete = new ChatService(t.container).advanceQueues();
+    await vi.waitFor(() => expect(generations).toContain(0));
+    await t.container.repos.chat.queue.blocked(scope, pending, {
+      code: 'CHAT_NOT_READY',
+      message: 'First refusal.',
+    });
+    const held = await queue(cid);
+    const continuing = t.app.inject({
+      method: 'POST',
+      url: `/chat/conversations/${cid}/queue/continue`,
+      payload: { holdToken: held.hold!.token },
+    });
+    continued = continuing;
+    // Continue commits independently of the manager pin lock held by the obsolete admission.
+    await vi.waitFor(async () =>
+      expect((await t.container.repos.chat.queue.head(scope, cid))?.dispatchGeneration).toBe(1),
+    );
+    releaseOld();
+    await obsolete;
+    await vi.waitFor(() => expect(generations).toContain(1));
+    expect(await t.container.repos.runs.list({})).toHaveLength(0);
+    expect((await queue(cid)).hold).toBeUndefined();
+    expect(await recover(cid, pending.requestId)).toMatchObject({
+      state: 'pending',
+      input: pending.input,
+    });
+    t.harness.script([{ finalText: 'fresh admitted result' }]);
+    releaseFresh();
+    expect((await continuing).statusCode).toBe(200);
+    await t.idle();
+    const turn = admitted(await recover(cid, pending.requestId));
+    expect(turn).toMatchObject({
+      id: pending.id,
+      turn: 1,
+      runStatus: 'succeeded',
+      response: { reply: 'fresh admitted result' },
+    });
+    expect(turn).not.toHaveProperty('pendingGeneration');
+    expect((await t.container.repos.runs.getInitialThread(turn.runId))?.invocation.caller).toEqual(
+      auth.actor,
+    );
+    expect(t.harness.started).toHaveLength(1);
+  } finally {
+    releaseOld();
+    releaseFresh();
+    await obsolete;
+    if (continued) await continued;
+    spy.mockRestore();
+  }
+});
 
 it('holds a bound invalid reply before completion while independent native runs keep their own outcome', async () => {
   t = await createTestApp();

@@ -70,6 +70,8 @@ describe('frozen native conversation attachments', () => {
     const audioId = fakeUlid('audio');
     const audio = { ...attachment(), input: { kind: 'audio' as const, audioId }, audioId };
     expect(parseConversationTurn(audio)).toEqual(audio);
+    const pending = { ...attachment(), pendingInputId: fakeUlid('pending'), pendingGeneration: 0 };
+    expect(parseConversationTurn(pending)).toEqual(pending);
     for (const value of [
       null,
       [],
@@ -83,6 +85,11 @@ describe('frozen native conversation attachments', () => {
       { ...audio, audioId: fakeUlid('different') },
       { ...audio, audioId: undefined },
       { ...attachment(), input: { kind: 'text', text: '' } },
+      { ...pending, pendingGeneration: undefined },
+      { ...pending, pendingGeneration: -1 },
+      { ...pending, pendingGeneration: 0.5 },
+      { ...pending, pendingGeneration: Number.MAX_SAFE_INTEGER + 1 },
+      { ...attachment(), pendingGeneration: 0 },
     ])
       expect(() => parseConversationTurn(value)).toThrow();
     const child = intent();

@@ -6,6 +6,7 @@ CREATE TABLE `chat_pending_inputs` (
 	`request_id` text NOT NULL,
 	`request_hash` text NOT NULL,
 	`position` integer NOT NULL,
+	`dispatch_generation` integer DEFAULT 0 NOT NULL,
 	`input` text,
 	`actor` text NOT NULL,
 	`state` text NOT NULL,

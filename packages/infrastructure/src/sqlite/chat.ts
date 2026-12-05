@@ -1025,6 +1025,11 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
         'CHAT_STALE_CONTEXT',
         'Pending input changed; refresh its receipt',
       );
+    if (head.dispatchGeneration !== turn.pendingGeneration)
+      throw new ChatAdmissionError(
+        'CHAT_DISPATCH_STALE',
+        'This pending dispatch was superseded by Continue',
+      );
     await assertQueuedActor(tx, scope, head.actor);
   } else if (head)
     throw new ChatAdmissionError('CHAT_BUSY', 'Earlier pending input must be admitted first');

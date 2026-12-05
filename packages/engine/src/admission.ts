@@ -23,6 +23,8 @@ import { stableStringify } from '@graphgoblin/domain';
 export interface ConversationTurnAdmission {
   id: string;
   pendingInputId?: string;
+  /** Private authority captured from the pending row; invalidated by explicit Continue. */
+  pendingGeneration?: number;
   conversationId: string;
   requestId: string;
   requestHash: string;
@@ -39,6 +41,7 @@ export class ChatAdmissionError extends Error {
       | 'CHAT_BUSY'
       | 'CHAT_QUEUE_HELD'
       | 'CHAT_STALE_CONTEXT'
+      | 'CHAT_DISPATCH_STALE'
       | 'CHAT_AUDIO_EXPIRED'
       | 'CHAT_AUDIO_CONSUMED'
       | 'CHAT_NOT_FOUND'
@@ -375,6 +378,9 @@ export function parseConversationTurn(value: unknown): ConversationTurnAdmission
   if (
     !UlidSchema.safeParse(row.id).success ||
     (row.pendingInputId !== undefined && !UlidSchema.safeParse(row.pendingInputId).success) ||
+    (row.pendingInputId !== undefined
+      ? !Number.isSafeInteger(row.pendingGeneration) || Number(row.pendingGeneration) < 0
+      : row.pendingGeneration !== undefined) ||
     !UlidSchema.safeParse(row.conversationId).success ||
     typeof row.requestId !== 'string' ||
     !ChatSendRequestSchema.shape.requestId.safeParse(row.requestId).success ||
@@ -390,7 +396,9 @@ export function parseConversationTurn(value: unknown): ConversationTurnAdmission
     throw new AdmissionConflictError();
   return {
     id: row.id as string,
-    ...(typeof row.pendingInputId === 'string' ? { pendingInputId: row.pendingInputId } : {}),
+    ...(typeof row.pendingInputId === 'string'
+      ? { pendingInputId: row.pendingInputId, pendingGeneration: Number(row.pendingGeneration) }
+      : {}),
     conversationId: row.conversationId as string,
     requestId: row.requestId,
     requestHash: row.requestHash,
