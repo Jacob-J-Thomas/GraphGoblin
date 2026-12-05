@@ -1,0 +1,20 @@
+import { approvalLoop, chooseOptionByKeyboard, expect, openNode, test } from './fixtures.js';
+for(const width of [360,1440])test(`independent inactive entry picker persists, activates, undoes and reloads at ${width}px`,async({page,request},info)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width,height:900});
+ const def=approvalLoop(`qa717 independent picker ${width}`);def.nodes[0]!.config={type:'cron',enabled:false} as typeof def.nodes[0]['config'];
+ const created=await request.post('/loops',{data:{definition:def}});expect(created.status()).toBe(201);const id=(await created.json() as {loop:{id:string}}).loop.id;
+ await page.goto(`/app/loops/${id}/edit`);const dialog=await openNode(page,'start');const type=dialog.getByLabel('Trigger type',{exact:true});
+ await expect(type.locator('option')).toHaveText(['Manual','Cron','Cron (inactive)','Poll','Poll (inactive)','Event','Event (inactive)','Webhook','Webhook (inactive)']);
+ const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};
+ for(const kind of ['cron','poll','event','webhook']){
+  await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();
+  await expect.poll(stored).toMatchObject({type:kind,enabled:false});
+ }
+ await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();
+ await dialog.getByLabel('Event type',{exact:true}).fill('qa-ready');await expect.poll(stored).toMatchObject({type:'event',enabled:true,eventType:'qa-ready'});
+ await type.focus();await page.keyboard.press('Control+z');await expect(dialog.getByLabel('Event type',{exact:true})).not.toHaveValue('qa-ready');await page.keyboard.press('Control+y');await expect(dialog.getByLabel('Event type',{exact:true})).toHaveValue('qa-ready');
+ await expect(page.getByTestId('save-state')).toHaveText('All changes saved');await page.screenshot({path:info.outputPath('active-event.png')});
+ await type.selectOption('cron-inactive');await expect.poll(stored).toMatchObject({type:'cron',enabled:false});await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+ await page.reload();const reopened=await openNode(page,'start');await expect(reopened.getByLabel('Trigger type')).toHaveDisplayValue('Cron (inactive)');await expect(reopened.getByText(/stays inactive until/)).toBeVisible();
+ await page.screenshot({path:info.outputPath('inactive-cron.png')});expect(errors).toEqual([]);
+});

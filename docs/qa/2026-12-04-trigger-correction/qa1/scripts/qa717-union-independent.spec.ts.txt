@@ -1,0 +1,17 @@
+import {LoopDefinitionSchema} from '@graphgoblin/contracts';
+import {approvalLoop,expect,openNode,test} from './fixtures.js';
+
+test('independent incomplete body signature remains configured through a real editor reload and repair',async({page,request},info)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ const original={type:'webhook',enabled:true,authentication:{type:'hmac-sha256',message:'body',header:'x-qa-authored-signature',secretRef:'qa-original-hook'}};
+ const base=approvalLoop('qa717 incomplete signature');const definition=LoopDefinitionSchema.parse({...base,nodes:base.nodes.map(node=>node.id==='start'?{...node,config:original}:node)});
+ const created=await request.post('/loops',{data:{definition}});expect(created.status()).toBe(201);const id=(await created.json() as {loop:{id:string}}).loop.id;
+ const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.status()).toBe(200);return(await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config};
+ await page.goto(`/app/loops/${id}/edit`);let dialog=await openNode(page,'start');let type=dialog.getByLabel('Trigger type',{exact:true});
+ await expect(type).toHaveValue('webhook');await expect(dialog.getByLabel('Authentication recipe').locator('option:checked')).toHaveText('Body HMAC');
+ await dialog.getByLabel('Secret name',{exact:true}).fill('');await expect(type).toHaveValue('webhook');await expect(page.getByTestId('save-state')).toHaveText('Saved on this device only');expect(await stored()).toMatchObject(original);
+ await page.screenshot({path:info.outputPath('incomplete-configured-signature.png')});
+ await page.reload();dialog=await openNode(page,'start');type=dialog.getByLabel('Trigger type',{exact:true});await expect(type).toHaveValue('webhook');await expect(dialog.getByLabel('Authentication recipe').locator('option:checked')).toHaveText('Body HMAC');await expect(dialog.getByLabel('Secret name',{exact:true})).toHaveValue('');expect(await stored()).toMatchObject(original);
+ await dialog.getByLabel('Secret name',{exact:true}).fill('qa-repaired-hook');await expect.poll(stored).toMatchObject({...original,authentication:{...original.authentication,secretRef:'qa-repaired-hook'}});await expect(page.getByTestId('save-state')).toHaveText('All changes saved');await expect(type).toHaveValue('webhook');await expect(dialog.getByLabel('Enabled',{exact:true})).toBeChecked();
+ await page.screenshot({path:info.outputPath('repaired-configured-signature.png')});expect(errors).toEqual([]);
+});

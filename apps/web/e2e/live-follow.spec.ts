@@ -190,12 +190,23 @@ test('following live stays quiet for screen readers and keyboard focus can alway
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByRole('button', { name: 'Go to event' })).toBeFocused();
 
-    // Follow live from the keyboard keeps focus on the control.
+    // Follow live from the keyboard: an ordinary focused button while paused. Following, it can
+    // do nothing, so it leaves the accessibility tree, hidden in its kept slot, and its focus
+    // goes to the following state there, never to another action: a repeated Enter does
+    // nothing, and Tab still leaves for the next control (#629, #269).
     const follow = page.getByRole('button', { name: 'Follow live' });
     await follow.focus();
-    await page.keyboard.press('Enter');
-    await expect(follow).toHaveAttribute('aria-disabled', 'true');
     await expect(follow).toBeFocused();
+    await expect(follow).toBeEnabled();
+    await page.keyboard.press('Enter');
+    await expect(follow).toHaveCount(0);
+    const following = page.getByText('Following live', { exact: true });
+    await expect(following).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(following).toBeFocused();
+    await expect(follow).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('spinbutton', { name: 'Event sequence' })).toBeFocused();
     await expect(page.getByText('Following live.', { exact: true })).toBeAttached();
   } finally {
     await request.post(`/runs/${run.id}/cancel`);

@@ -72,8 +72,8 @@ test('WCAG reference results, symmetry and both channel transfer branches', () =
 
 test('pair data validates all groups and preserves the sample with focus on every surface', () => {
   validatePairs(pairs);
-  assert.equal(pairs.text.length, 111);
-  assert.equal(pairs.nonText.length, 132);
+  assert.equal(pairs.text.length, 121);
+  assert.equal(pairs.nonText.length, 143);
   assert.equal(pairs.decorative.length, 18);
   // The editor's issue badges (#15): their edge, for errors and warnings, and the focus ring hold
   // 3:1 on every node kind's header band, and the popover's severity chips on the overlay.
@@ -116,7 +116,8 @@ test('pair data validates all groups and preserves the sample with focus on ever
   // new alias (the header hairline's stops) without changing what it resolves to. The light
   // surfaces, borders, and warn edge below were retuned on the owner's feedback (#11, 2026-10-04:
   // a white page with warm tinted surfaces and dark-brown accents); they, and only they, may differ
-  // from the sample, and each must still differ, so the list stays exact.
+  // from the sample for #11, and each must still differ, so the list stays exact. The separate
+  // #699 focus/selection exceptions are enumerated below for both themes.
   const lightTuned = [
     '--surface-app',
     '--surface-raised',
@@ -128,6 +129,13 @@ test('pair data validates all groups and preserves the sample with focus on ever
     '--border-subtle',
     '--status-warn-border',
   ];
+  // #699 changes only these sample colours in both themes. Node selection already used the
+  // accepted magenta, so its exact sample equality remains enforced below.
+  const magentaTuned = {
+    '--focus-ring': '--focus-ring',
+    '--code-active-line': '--selection-bg',
+    '--canvas-edge-selected': '--selection-border',
+  };
   const approved = readThemes(sample);
   const actual = readThemes(shipped);
   const expand = (tokens, value) =>
@@ -140,10 +148,62 @@ test('pair data validates all groups and preserves the sample with focus on ever
         assert.notEqual(shippedValue, expand(approved[theme], value), `light ${name} is tuned`);
         continue;
       }
+      if (Object.hasOwn(magentaTuned, name)) {
+        assert.notEqual(shippedValue, expand(approved[theme], value), `${theme} ${name} is tuned`);
+        assert.equal(
+          shippedValue,
+          resolveToken(
+            actual[theme],
+            name === '--focus-ring'
+              ? theme === 'dark'
+                ? '--magenta-400'
+                : '--magenta-450'
+              : magentaTuned[name],
+          ),
+        );
+        continue;
+      }
       assert.equal(shippedValue, expand(approved[theme], value), `${theme} ${name}`);
     }
   }
   for (const name of lightTuned) assert.ok(approved.light[name] !== undefined, name);
+  for (const theme of ['dark', 'light']) {
+    const tokens = actual[theme];
+    assert.equal(
+      resolveToken(tokens, '--focus-ring'),
+      resolveToken(tokens, theme === 'dark' ? '--magenta-400' : '--magenta-450'),
+    );
+    for (const name of Object.keys(magentaTuned)) assert.ok(approved[theme][name] !== undefined);
+    assert.equal(
+      resolveToken(tokens, '--selection-border'),
+      resolveToken(tokens, theme === 'dark' ? '--magenta-400' : '--magenta-500'),
+    );
+    assert.equal(
+      resolveToken(tokens, '--selection-bg'),
+      resolveToken(tokens, theme === 'dark' ? '--magenta-950' : '--magenta-50'),
+    );
+    assert.notEqual(resolveToken(tokens, '--selection-border'), resolveToken(tokens, '--accent'));
+    assert.equal(
+      resolveToken(tokens, '--code-match-selected'),
+      resolveToken(tokens, '--selection-bg'),
+    );
+    assert.equal(
+      resolveToken(tokens, '--code-match-selected-border'),
+      resolveToken(tokens, '--selection-border'),
+    );
+    assert.ok(has(pairs.text, '--selection-fg', '--selection-bg'));
+    for (const background of [
+      '--surface-app',
+      '--surface-raised',
+      '--surface-sunken',
+      '--surface-overlay',
+      '--selection-bg',
+      '--canvas-bg',
+    ]) {
+      assert.ok(has(pairs.nonText, '--selection-border', background));
+    }
+    assert.ok(has(pairs.nonText, '--selection-inverse', '--surface-inverse'));
+  }
   for (const name of Object.keys(readThemes(shipped).light).filter((name) =>
     name.startsWith('--surface-'),
   )) {
@@ -174,7 +234,7 @@ test('report measures both themes, enforcing unrounded ratios and listing decora
   assert.equal(result.failures.length, 0);
   assert.match(
     result.markdown,
-    /111 text pairs \(0 below 4.5:1\), 132 non-text pairs \(0 below 3:1\)/,
+    /121 text pairs \(0 below 4.5:1\), 143 non-text pairs \(0 below 3:1\)/,
   );
   const chatRows = result.markdown
     .split('\n')

@@ -64,12 +64,15 @@
   --grey-975: #15120f;
   --grey-990: #0e0c0a;
 
-  /* Magenta: highlight moments only, never a surface or a primary action. */
+  /* Magenta: focus, selection and highlight moments; never a primary action. */
   --magenta-50: #fdf0fa;
   --magenta-100: #fadcf2;
   --magenta-200: #f5b5e4;
   --magenta-300: #ee85d0;
   --magenta-400: #e254ba;
+  /* Midpoint for light-theme focus: 500 is too dark on inverse-raised, while 400 is too
+     light on surface-head. This keeps one 3:1 ring across both header and light surfaces. */
+  --magenta-450: #d741ad;
   --magenta-500: #cc2e9f;
   --magenta-600: #ad1e85;
   --magenta-700: #8c186c;
@@ -273,14 +276,24 @@
   --kind-exit: var(--grey-900);
   --kind-exit-subtle: var(--grey-100);
 
+  /* Selection is independent of green actions and operational on/off state. The solid edge
+     carries selection; its subtle fill and optional glow never have to carry it alone. */
+  --selection-bg: var(--magenta-50);
+  --selection-fg: var(--magenta-800);
+  --selection-border: var(--magenta-500);
+  --selection-hover: var(--magenta-600);
+  --selection-on-solid: var(--grey-0);
+  /* Navigation sits on an inverse surface in both themes. */
+  --selection-inverse: var(--magenta-400);
+
   /* Focus: one ring colour per theme that holds 3:1 on every surface of that theme. */
-  --focus-ring: var(--green-600);
+  --focus-ring: var(--magenta-450);
   --focus-ring-width: 2px;
   --focus-offset: 2px;
 
   /* Code (CodeMirror theme hooks) */
   --code-bg: var(--grey-25);
-  --code-active-line: var(--green-50);
+  --code-active-line: var(--selection-bg);
   --code-fg: var(--grey-900);
   --code-gutter: var(--grey-600);
   --code-keyword: var(--violet-700);
@@ -291,17 +304,17 @@
   /* Search matches (Ctrl+F): every match, and the selected one. */
   --code-match: var(--amber-100);
   --code-match-border: var(--amber-600);
-  --code-match-selected: var(--green-100);
-  --code-match-selected-border: var(--green-700);
+  --code-match-selected: var(--selection-bg);
+  --code-match-selected-border: var(--selection-border);
 
   /* Canvas (xyflow theme hooks) */
   --canvas-bg: var(--grey-25);
   --canvas-grid: var(--brown-200);
   --canvas-edge: var(--grey-500);
-  --canvas-edge-selected: var(--green-700);
+  --canvas-edge-selected: var(--selection-border);
   --canvas-edge-loop: var(--brown-500);
   --canvas-handle: var(--grey-700);
-  --canvas-node-selected: var(--magenta-500);
+  --canvas-node-selected: var(--selection-border);
 
   /* Mascot (placeholder until #10): the same in both themes. */
   --mascot-skin: var(--green-400);
@@ -417,12 +430,18 @@
   --kind-exit: var(--grey-200);
   --kind-exit-subtle: var(--grey-850);
 
-  /* Focus */
-  --focus-ring: var(--green-400);
+  /* Selection and focus */
+  --selection-bg: var(--magenta-950);
+  --selection-fg: var(--magenta-200);
+  --selection-border: var(--magenta-400);
+  --selection-hover: var(--magenta-300);
+  --selection-on-solid: var(--grey-950);
+  --selection-inverse: var(--magenta-400);
+  --focus-ring: var(--selection-border);
 
   /* Code */
   --code-bg: var(--grey-990);
-  --code-active-line: var(--green-950);
+  --code-active-line: var(--selection-bg);
   --code-fg: var(--grey-100);
   --code-gutter: var(--grey-400);
   --code-keyword: var(--violet-300);
@@ -432,17 +451,17 @@
   --code-operator: var(--brown-300);
   --code-match: var(--amber-950);
   --code-match-border: var(--amber-500);
-  --code-match-selected: var(--green-950);
-  --code-match-selected-border: var(--green-400);
+  --code-match-selected: var(--selection-bg);
+  --code-match-selected-border: var(--selection-border);
 
   /* Canvas */
   --canvas-bg: var(--grey-975);
   --canvas-grid: var(--grey-800);
   --canvas-edge: var(--grey-500);
-  --canvas-edge-selected: var(--green-400);
+  --canvas-edge-selected: var(--selection-border);
   --canvas-edge-loop: var(--brown-400);
   --canvas-handle: var(--grey-300);
-  --canvas-node-selected: var(--magenta-400);
+  --canvas-node-selected: var(--selection-border);
 
   /* Elevation: black shadows carry the depth; a faint top rim lifts raised surfaces. */
   --shadow-color: 0 0 0;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ChatPairClaimRequestSchema, ChatPairClaimResponseSchema } from '@graphgoblin/contracts';
+import { randomRequestId, type RandomSource } from '../lib/request-id.js';
 
 /** Never share this key with the management application's owner API key. */
 export const DEVICE_CREDENTIAL_KEY = 'graphgoblin.goblin.device.v1';
@@ -88,12 +89,16 @@ export function beginPairing(
   code: string,
   deviceLabel: string,
   storage: CredentialStorage = deviceStorage(),
-  random: Pick<Crypto, 'getRandomValues' | 'randomUUID'> = crypto,
+  random: RandomSource = crypto,
 ): PendingPairing {
   const cleanCode = z.string().trim().min(1).max(512).parse(code);
   const cleanLabel = label.parse(deviceLabel);
   const existing = readDeviceRecord(storage);
   if (existing?.kind === 'pending' && existing.code === cleanCode) return existing;
+  // The device token is this peripheral's bearer secret: 256 bits straight from getRandomValues,
+  // which every browser offers, in its existing format. The claim ID is not a secret, only the
+  // retry identity of this one claim, so it comes from the ordinary-identifier generator, which
+  // also works where a non-secure origin withholds randomUUID (#678).
   const bytes = random.getRandomValues(new Uint8Array(32));
   const encoded = btoa(String.fromCharCode(...bytes))
     .replaceAll('+', '-')
@@ -103,7 +108,7 @@ export function beginPairing(
     kind: 'pending',
     code: cleanCode,
     label: cleanLabel,
-    claimId: random.randomUUID(),
+    claimId: randomRequestId(random),
     deviceToken: `ggd_${encoded}`,
   };
   writeRecord(record, storage);

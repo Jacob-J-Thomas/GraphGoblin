@@ -1,0 +1,250 @@
+import { resolve } from 'node:path';
+import { ChatConversationSchema, ChatTurnSchema } from '../../../../../packages/contracts/src/index.js';
+import { control, expect, test } from '../../../../../apps/web/e2e/fixtures.js';
+
+const WEB=resolve(process.env.GG_QA_REPO ?? process.cwd(),'apps/web');
+
+// The only capture boundary is this local oscillator. It is never connected to an output.
+// Neither browser launch nor these checks ask for an ambient input device or OS permission.
+async function syntheticSignal(page) {
+  await page.addInitScript(() => {
+    const devices = new EventTarget();
+    const fixture = { calls: [], stopped: 0, contexts: 0, gains: [], outcome: 'success', amplitude: 0.2 };
+    window.qaAudio = fixture;
+    Object.assign(devices, {
+      enumerateDevices: async () => [
+        {kind:'audioinput',deviceId:'default',groupId:'qa',label:'Synthetic system input'},
+        {kind:'audioinput',deviceId:'qa2',groupId:'qa2',label:'Synthetic alternate input'}
+      ],
+      getUserMedia: async (constraints) => {
+        fixture.calls.push(constraints);
+        if (fixture.outcome==='busy') throw new DOMException('Synthetic busy device','NotReadableError');
+        const context=new AudioContext();
+        fixture.contexts++;
+        const oscillator=context.createOscillator();
+        const gain=context.createGain();
+        gain.gain.value=fixture.amplitude;
+        const sink=context.createMediaStreamDestination();
+        oscillator.connect(gain).connect(sink);
+        oscillator.start();
+        fixture.gains.push(gain);
+        await context.resume();
+        const track=sink.stream.getAudioTracks()[0];
+        const stop=track.stop.bind(track);
+        let stopped=false;
+        track.stop=()=>{ if(stopped)return; stopped=true; fixture.stopped++; stop(); oscillator.stop(); void context.close(); };
+        return sink.stream;
+      }
+    });
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:devices});
+    Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>Object.assign(new EventTarget(),{state:'granted'})}});
+  });
+}
+
+async function newGoblin(page,request) {
+  const instance=await control(request,'/apps',{requireApiKey:true,env:{GG_GOBLIN_DIST:resolve(WEB,'dist-goblin')}});
+  const url=String(instance.url);
+  const pairing=await request.post(`${url}/chat/pairings`,{headers:{authorization:`Bearer ${instance.token}`},data:{}});
+  expect(pairing.status()).toBe(201);
+  const code=await pairing.json();
+  await page.goto(code.url);
+  await page.getByRole('button',{name:'Pair this browser instead',exact:true}).click();
+  await page.getByLabel('Device name',{exact:true}).fill('Independent synthetic QA client');
+  await page.getByRole('button',{name:'Pair this browser',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Set up your microphone',exact:true})).toBeVisible();
+  return {instance,url};
+}
+async function later(page) {
+  await page.getByRole('dialog',{name:'Set up your microphone',exact:true}).getByRole('button',{name:'Not now',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toBeVisible();
+}
+async function lease(page) {
+  await expect.poll(()=>page.evaluate(async()=>{
+    const {held=[]}=await navigator.locks.query();
+    return held.some(x=>x.name===`graphgoblin-chat-update-v1:${new URL('/goblin/',location.origin).href}`&&x.mode==='shared');
+  })).toBe(true);
+}
+async function shot(page,info,name){await page.screenshot({path:info.outputPath(name+'.png'),fullPage:true});}
+
+for(const audience of ['owner','goblin']) {
+  test(`#679 independent ${audience} caption boundaries remain literal without a transcript action`,async({page,request},info)=>{
+    await syntheticSignal(page);
+    const id=n=>'01JQASTACK'+String(n).padStart(16,'0');
+    const stamp='2026-12-03T10:00:00.000Z';
+    const conversation=ChatConversationSchema.parse({id:id(1),title:'Independent transcript boundaries',createdAt:stamp,updatedAt:stamp,lastTurn:3});
+    const equal='Tea & <b>words</b>';
+    const near='A prefix\nwithout the preset separator';
+    const literal='  literal <script>bad()</script>\n**raw**  ';
+    const turns=[{caption:equal,transcript:equal},{caption:'A prefix',transcript:near},{transcript:literal}].map((x,n)=>ChatTurnSchema.parse({id:id(n+2),conversationId:conversation.id,requestId:`00000000-0000-4000-8000-${String(n+1).padStart(12,'0')}`,runId:id(n+20),createdAt:stamp,turn:n+1,input:{kind:'audio',audioId:id(n+40),...(x.caption===undefined?{}:{caption:x.caption})},inputTranscript:x.transcript,runStatus:'succeeded',response:{protocol:'graphgoblin.chat.v1',reply:`Synthetic reply ${n+1}`}}));
+    await page.route(url=>url.pathname.startsWith('/chat/conversations'),async route=>{
+      if(route.request().method()!=='GET')return route.fallback();
+      const path=new URL(route.request().url()).pathname;
+      if(path==='/chat/conversations')return route.fulfill({json:{items:[conversation]}});
+      if(path===`/chat/conversations/${conversation.id}/turns`)return route.fulfill({json:{items:turns}});
+      return route.fallback();
+    });
+    if(audience==='goblin'){await newGoblin(page,request);await later(page);}
+    else {
+      const instance=await control(request,'/apps',{requireApiKey:true});
+      await page.addInitScript(key=>localStorage.setItem('graphgoblin-api-key',key),String(instance.token));
+      await page.goto(`${instance.url}/app/chat`);
+    }
+    const rows=page.getByRole('list',{name:'Conversation',exact:true}).locator(':scope > li');
+    await expect(rows).toHaveCount(3);
+    const bubbles=rows.locator(':scope > article:first-child');
+    await expect(bubbles.locator('details,summary')).toHaveCount(0);
+    await expect(bubbles.getByText(/^(Voice message|Transcript)$/)).toHaveCount(0);
+    expect(await bubbles.nth(0).locator('p').first().textContent()).toBe(`You: ${equal}`);
+    expect((await bubbles.nth(0).textContent()).split(equal)).toHaveLength(2);
+    expect(await bubbles.nth(1).locator('p').nth(1).textContent()).toBe(near);
+    expect(await bubbles.nth(2).locator('p').first().textContent()).toBe(`You: ${literal}`);
+    await expect(bubbles.locator('b,script,strong')).toHaveCount(0);
+    await shot(page,info,`679-${audience}-literal-boundaries`);
+    expect(await page.evaluate(()=>window.qaAudio.calls)).toEqual([]);
+    await info.attach('679-independent-boundaries',{contentType:'application/json',body:JSON.stringify({audience,equal,near,literal,rows:3,captureCalls:0,readBoundary:'contract-shaped deterministic turn fixtures; real built shell and pairing'})});
+  });
+}
+
+test('#672 independent real analyser receives synthetic signal, changes input, refuses busy and cleans up',async({page,request},info)=>{
+  await syntheticSignal(page);
+  await newGoblin(page,request);
+  const dialog=page.getByRole('dialog',{name:'Set up your microphone',exact:true});
+  expect(await page.evaluate(()=>window.qaAudio.calls)).toEqual([]);
+  const mutations=[];
+  page.on('request',r=>{if(r.method()==='POST')mutations.push(new URL(r.url()).pathname);});
+  await dialog.getByLabel('Microphone',{exact:true}).selectOption('qa2');
+  expect(await page.evaluate(()=>window.qaAudio.calls)).toEqual([]);
+  await dialog.getByRole('button',{name:'Check microphone',exact:true}).click();
+  const meter=dialog.getByLabel('Local input level',{exact:true});
+  await expect.poll(()=>meter.evaluate(e=>e.value)).toBeGreaterThan(0.03);
+  const high=await meter.evaluate(e=>e.value);
+  await page.evaluate(()=>{window.qaAudio.gains[0].gain.value=0.001;});
+  await expect.poll(()=>meter.evaluate(e=>e.value)).toBeLessThan(0.01);
+  const low=await meter.evaluate(e=>e.value);
+  expect(await page.evaluate(()=>window.qaAudio.calls)).toEqual([{audio:{deviceId:{exact:'qa2'}},video:false}]);
+  await dialog.getByLabel('Microphone',{exact:true}).selectOption('');
+  await expect.poll(()=>page.evaluate(()=>window.qaAudio.stopped)).toBe(1);
+  expect(await page.evaluate(()=>window.qaAudio.calls.length)).toBe(1);
+  await page.evaluate(()=>{window.qaAudio.outcome='busy';});
+  await dialog.getByRole('button',{name:'Check microphone',exact:true}).click();
+  await expect(dialog.getByTestId('microphone-capture')).toContainText('could not be opened');
+  await expect(dialog.getByRole('button',{name:'Retry microphone',exact:true})).toBeVisible();
+  await shot(page,info,'672-busy-recovery');
+  await page.evaluate(()=>{window.qaAudio.outcome='success';window.qaAudio.amplitude=0.3;});
+  await dialog.getByRole('button',{name:'Retry microphone',exact:true}).click();
+  await expect.poll(()=>meter.evaluate(e=>e.value)).toBeGreaterThan(0.05);
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.qaAudio.stopped)).toBe(2);
+  const calls=await page.evaluate(()=>window.qaAudio.calls);
+  await page.getByRole('textbox',{name:'Message',exact:true}).fill('Synthetic unsent draft');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  expect(await page.evaluate(()=>window.qaAudio.calls.length)).toBe(3);
+  await expect(page.getByRole('combobox',{name:'Microphone',exact:true})).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue('Synthetic unsent draft');
+  expect(mutations).toEqual([]);
+  await info.attach('672-independent-signal',{contentType:'application/json',body:JSON.stringify({source:'local silent oscillator, no physical input',high,low,calls,stopped:2,postRequests:mutations})});
+});
+
+test('#680 independent drawer resize restores keyboard focus and preserves the unsent draft',async({page,request},info)=>{
+  await syntheticSignal(page);
+  await newGoblin(page,request);await later(page);
+  const box=page.getByRole('textbox',{name:'Message',exact:true});
+  await box.fill('Draft retained across navigation presentation changes');
+  await page.getByRole('button',{name:'Hide chats',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Show chats',exact:true})).toBeFocused();
+  await page.setViewportSize({width:320,height:640});
+  const open=page.getByRole('button',{name:'Open chats',exact:true});
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  const drawer=page.getByRole('dialog',{name:'Chats',exact:true});
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(drawer).toBeVisible();
+  await page.setViewportSize({width:1280,height:860});
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole('button',{name:'Show chats',exact:true})).toBeFocused();
+  await expect(box).toHaveValue('Draft retained across navigation presentation changes');
+  await page.setViewportSize({width:320,height:640});
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  await box.scrollIntoViewIfNeeded();
+  const geometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,composer:document.querySelector('form')?.getBoundingClientRect().toJSON()}));
+  expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width+1);
+  await shot(page,info,'680-320-enlarged-draft');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Settings',exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveValue('Draft retained across navigation presentation changes');
+  expect(await page.evaluate(()=>window.qaAudio.calls)).toEqual([]);
+  await info.attach('680-independent-geometry',{contentType:'application/json',body:JSON.stringify(geometry)});
+});
+
+test('#623 independent typing, reduced motion and rejected dictation never submit or retry',async({page,request},info)=>{
+  await syntheticSignal(page);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.route('**/chat/session',async route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    const response=await route.fetch();
+    const s=await response.json();
+    await route.fulfill({response,json:{...s,readiness:{...s.readiness,audio:{ready:true}},voice:{ready:true,route:'local',cloudFallbackAllowed:false,message:'Synthetic configured route'}}});
+  });
+  await newGoblin(page,request);await later(page);await lease(page);
+  const box=page.getByRole('textbox',{name:'Message',exact:true});
+  const record=page.getByRole('button',{name:'Record voice message',exact:true});
+  await expect(record).toBeEnabled();
+  const positions=await Promise.all([record.boundingBox(),box.boundingBox()]);
+  expect(positions[0].x+positions[0].width).toBeLessThanOrEqual(positions[1].x+1);
+  await box.fill(' ');await expect(record).toHaveCount(0);
+  await box.fill('');await expect(record).toBeEnabled();
+  await record.click();
+  await expect(page.getByRole('button',{name:'Done recording',exact:true})).toBeVisible();
+  const animation=await page.locator('.voice-level').first().evaluate(e=>({animation:getComputedStyle(e).animationName,children:[...e.children].map(x=>({display:getComputedStyle(x).display,transition:getComputedStyle(x).transitionDuration}))}));
+  expect(animation.animation).toBe('none');
+  // The global accessibility rule uses 0.01 ms with !important; the level remains one steady bar.
+  expect(Number.parseFloat(animation.children[0].transition)).toBeLessThanOrEqual(0.00001);
+  expect(animation.children.slice(1).every(x=>x.display==='none')).toBe(true);
+  await expect(page.getByRole('status').filter({hasText:/^Recording /})).toContainText('0:01');
+  await shot(page,info,'623-reduced-motion-recording');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('list',{name:'Voice recordings',exact:true}).getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('button',{name:'Remove recording 1',exact:true}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'Confirm delete recording 1',exact:true}).click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await expect(page.getByRole('radio',{name:'Voice message',exact:true})).toBeChecked();
+  await page.locator('label').filter({has:page.getByRole('radio',{name:'Dictation',exact:true})}).click();
+  await page.keyboard.press('Escape');await lease(page);
+  let transcriptions=0;let replyKind='malformed';const posts=[];
+  page.on('request',r=>{if(r.method()==='POST')posts.push(new URL(r.url()).pathname);});
+  await page.route(url=>url.pathname.startsWith('/chat/')&&url.pathname.includes('transcri'),async route=>{
+    transcriptions++;
+    // Whitespace is deliberately invalid under the success schema. A real no-speech result
+    // is the service's fixed 502 VOICE_TRANSCRIPT_INVALID failure, tested on the next action.
+    await route.fulfill(replyKind==='malformed'?{json:{text:' \n\t ',route:'local'}}:{status:502,json:{code:'VOICE_TRANSCRIPT_INVALID',message:'No usable transcript was produced.'}});
+  });
+  await page.getByRole('button',{name:'Dictate message',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Done dictating',exact:true})).toBeFocused();
+  await expect.poll(()=>page.evaluate(()=>window.qaAudio.stopped)).toBe(1);
+  await expect(page.locator('#chat-dictation-status')).toContainText('0:01');
+  await page.getByRole('button',{name:'Done dictating',exact:true}).click();
+  await expect(page.getByRole('group',{name:'Dictation recovery',exact:true})).toContainText('Nothing was sent.');
+  await expect(box).toHaveValue('');
+  await expect(page.getByRole('group',{name:'Dictation needs attention',exact:true})).toContainText('The gateway returned an invalid chat response.');
+  expect(transcriptions).toBe(1);
+  expect(posts.filter(x=>!x.includes('transcri'))).toEqual([]);
+  replyKind='no-speech';
+  await page.getByRole('button',{name:'Dictate message',exact:true}).click();
+  await expect(page.locator('#chat-dictation-status')).toContainText('0:01');
+  await page.getByRole('button',{name:'Done dictating',exact:true}).click();
+  await expect(page.getByRole('group',{name:'Dictation needs attention',exact:true})).toContainText('No usable transcript was produced.');
+  await expect(box).toHaveValue('');
+  expect(transcriptions).toBe(2);
+  expect(posts.filter(x=>!x.includes('transcri'))).toEqual([]);
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await expect(page.getByRole('radio',{name:'Dictation',exact:true})).toBeChecked();
+  await page.keyboard.press('Escape');
+  expect(transcriptions).toBe(2);
+  await shot(page,info,'623-no-speech-recovery');
+  await info.attach('623-independent-compose',{contentType:'application/json',body:JSON.stringify({positions,animation,transcriptions,posts,source:'synthetic oscillator only; configured-route response fixture'})});
+});

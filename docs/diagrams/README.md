@@ -90,7 +90,7 @@ Each dashed band is a layer from `tooling/layers.json`, with the imports it allo
 
 <!-- diagram-03:start -->
 
-![Run execution: a trigger fires, the run is admitted with its version pinned, queued and executed node by node; handlers return done, decision, park or exit; finalization can end after execution; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
+![Run execution: a trigger fires, the run is admitted with its version pinned, queued and executed node by node; handlers return done, decision, park or exit; an invalid bound Chat reply fails before completion or returns; finalization can end after execution; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
 
 Follow the numbered steps. A trigger fires (1), the run is admitted with its definition version pinned (2) and queued (3), and the executor runs one node at a time (4, 5). A handler that returns done or decision is recorded and routed to the next node (6); a wait, heartbeat or subloop can park until its timer, input, signal or child arrives (7). A parked handler executes again when woken; it can complete or park again, such as for another heartbeat. An exit finishes execution (8); finalization (9) starts or continues return delivery, notifies a waiting parent, and marks the run finalized only once all delivery and cleanup have settled, so it can end well after execution. Every step lands in the event log, which observers follow over SSE; the red strip lists how runs fail and recover.
 
@@ -101,6 +101,19 @@ Follow the numbered steps. A trigger fires (1), the run is admitted with its def
 - `packages/infrastructure/src/sqlite/admission.ts`, `packages/infrastructure/src/sqlite/events.ts`, `apps/api/src/triggers/`, `apps/api/src/sse.ts`, `apps/api/src/shutdown.ts`
 
 **Update it when** admission, version pinning, the executor loop, a node kind or its result, the event log or its projections, the SSE contract, or a failure or recovery rule changes.
+
+For #717, step 1 includes only active entries: inactive cron, webhook and poll entries are not
+registered, inactive Events do not match intake, and direct inactive starts are refused. Step 2
+freezes optional saved task meaning from the pinned cron entry in `invocation.scheduledTask`;
+conversation result/provenance metadata does not select provider history. Before step 8's
+completion append, a loop with a system-chat binding validates the actual exit result for manual
+and automatic entries: a success exit, or any returned payload, must contain the canonical reply
+envelope. A missing or malformed reply records `run.failed` with nonresumable
+`OUTPUT_SCHEMA_MISMATCH`, without `run.finished`, return delivery or malformed-value details.
+Quiet failure exits without a payload remain allowed. Custom interior nodes and IDs are editable;
+the binding selects the guard, and ordinary unbound loops keep their own result contracts.
+These refine the existing admission and exit paths without adding a communication boundary.
+See [ADR-0095](../decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md).
 
 <!-- diagram-03:end -->
 

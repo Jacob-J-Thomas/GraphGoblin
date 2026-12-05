@@ -15,6 +15,24 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   ordinary updates retain this record. Mac-owned launch behavior is unchanged; the shared
   `tooling/fixtures/launch-identity-v2.json` is the parity contract for Mac and Ubuntu consumers.
 
+- New system-chat definitions include inactive cron, webhook, event and poll entries alongside
+  immediately usable manual chat (#717). Inactive entries need no runnable placeholders and
+  create no registrations; publication, pause and restart retain central gateway ownership.
+  Cron entries can freeze saved task instructions, inputs and explicit references into the
+  invocation, separately from conversation result/provenance metadata. Origin-chat messages and
+  provider sessions are never attached implicitly. Bound system-chat runs, manual or automatic,
+  fail with nonresumable `OUTPUT_SCHEMA_MISMATCH` if a success exit or any returned payload lacks
+  a valid reply envelope. The engine records `run.failed` instead of `run.finished` and delivers
+  no result. Quiet failures without a payload and ordinary unbound loops remain supported.
+  **Upgrade:** no reset or data migration is needed; existing system-loop edits, including old
+  prompts, are preserved. Only newly generated
+  definitions get the entries and automatic-invocation prompt. To use automatic entries in an
+  existing loop, explicitly edit its graph and downstream prompts, including an old `respond`
+  template, to handle nonmanual saved-task/payload context; adding a trigger alone does not update
+  a manual-chat prompt. No stored loop is rewritten or activated automatically. Canonical-template
+  provisioning/replacement remains #718. Conversational schedule management and durable
+  task/result delivery remain separate work (#703/#719).
+
 - The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`
   prop, breaking a value with no break of its own anywhere; without it a button keeps its
   one-line label ending in an ellipsis (#668). The run controls and their reviews, the history

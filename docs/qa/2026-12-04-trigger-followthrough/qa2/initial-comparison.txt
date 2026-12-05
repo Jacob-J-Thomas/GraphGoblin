@@ -1,0 +1,4 @@
+Initial read-only diagnostic: a strict XmlDocument.OuterXml comparison after removing two changed label groups reported a difference.
+First difference was namespace-attribute order on the SVG root; after sorting attributes, the remaining difference was <tspan ...></tspan> versus <tspan ... />.
+These serialization forms are semantically identical. The final verifier normalizes attribute order and empty-element spelling on both documents before comparing the artwork, while checking the embedded model separately.
+No product execution, source edit or diagram retry occurred.
