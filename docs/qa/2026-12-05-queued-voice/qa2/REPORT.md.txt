@@ -1,0 +1,44 @@
+# Independent #707 queued-voice SQL-guard recheck
+
+**PASS for the targeted regression** at `ed1de52483004423f2c62657f867760cb4affda5`, tree `342458020408d2486e4a3a2b956759cdef6302a1`, parent `086ccd3d793f73937ca6376d0c6d2d686d91d047`. No new finding was observed in the requested scope. The earlier nonpassing candidate and report remain unchanged.
+
+## Unchanged failed reproducer
+
+The original publication-race probe ran byte-for-byte unchanged: SHA-256 `4c7c79caa37de664df5ff3aa88448535d166680e99c04b6304c5a74a6dd75d5f`. It still changes, qualifies and publishes revision 2 during the asynchronous preflight, after the native plan pins revision 1. The original actor's latest readiness still reports true.
+
+At `086ccd3d7`, that consumed audio and created a failing second run with `VOICE_CONFIG_CHANGED`. At `ed1de5248`, SQL refuses with **`CHAT_NOT_READY`, ready upload, pending receipt, unavailable hold, one predecessor run and one text normalization**. Only the two explicit fake qualification probes occurred. The original ready/pending assertions now pass, without moving the mutation or weakening the expectations.
+
+The unchanged raw probe retains its original candidate/console labels; current execution is bound by the launcher receipt and release/build hashes. Its optional `pinnedVersionIsCurrent` field compares absent run fields after refusal, so it is not evidence of pin equality. Ready/pending state, no new run, exact source identity and the separate authority controls establish this result.
+
+## SQL authority and recovery
+
+**155/155 selected component cases passed**: 108 API/voice/queue cases and 47 SQLite cases. SQL cases cover missing, malformed, disabled, changed, republished and malformed-pinned guided configuration; prior admitted identity recovery; and custom audio/text pins. The API timing matrix covers both original audiences for credentials, configuration, preflight publication and final-commit configuration.
+
+**14 independent controls passed**:
+
+| Scope | Passed |
+| --- | ---: |
+| Exact unchanged failed probe |1 |
+| Unchanged credential/configuration controls, gateway/device |4 |
+| Publication refusal, retained private state and recovery, both audiences |2 |
+| Same-revision field mutation immediately before original admission.create, both audiences |2 |
+| Unchanged early/post-selection revocation and failure-hold controls |3 |
+| Unchanged queued custom normalizer and #623 off-turn refusal |2 |
+
+The final-commit controls let the complete asynchronous readiness check succeed, then change one stored configuration field without changing its revision. SQL rejects that stale authority before audio/run mutation. Full configuration equality is required; a revision-only comparison would not satisfy these controls. Restoring configuration preserves the hold until explicit Continue.
+
+Both publication-recovery controls preserve exact upload bytes/metadata, caption, identity, request hash and original actor, with no audio invocation while held. Three concurrent Continues admit once; a different gateway key can Continue while the admitted thread still records the original sender. Private paths, keys and actors remain absent from public pending receipts.
+
+Post-selection revocation remains the existing `VOICE_SECRET_MISSING` native failure without transcription dispatch or automatic retry. Custom normalizers still admit queued audio with guided voice disabled; their off-turn #623 endpoint refuses without new runs, turns, transcription files or dispatch. The four original protocols have unchanged hashes in the release receipt. New final-commit/publication-recovery controls are additive; they do not replace the original failure or alter its timing.
+
+## Binding and limits
+
+All 1,238 capsule members and 1,205 supplied build files verified. All supplied files still matched after execution; both lock hashes and tracked source stayed unchanged. From `086ccd3d7`, only infrastructure SQL executable code and its compile metadata/maps changed; ChatService source and executable bytes are identical. The guard reads exact current publication and parsed stored configuration under the admission transaction before run/audio mutation, with no provider/capability I/O added there. Text/custom pins and already admitted recovery retain their existing path.
+
+The prior nonpassing packet's manifest `163dcca254aceda56c952b74e6c41b868392b9a6eabb8d623353fd333235fbe5` and derivative map `702ec3f16cb07776c1f7938bfd56e44feca5f32a465e5d79cfc1cfa896f89260` are unchanged. Its failed observation/log are included here, alongside the author's preserved four adverse controls and formatting failure. No adverse result was removed or relabeled as a pass.
+
+Execution used direct pinned Node 22.23.4, existing dependencies, synthetic WAV, controlled inference/transport, real SQLite/RunManager and fresh isolated homes/stores/temp. Custom ScriptPort evidence is labeled; no real transcription provider or device was used. No install, owner access, product-source edit, publication, browser/media/clipboard operation or formal review/scan occurred. Cleanup found zero owned processes and zero listeners across six observed ports; the heavy slot was explicitly released.
+
+This closes the requested targeted recheck, not full coverage, current-head hosted CI, standing independent reviews, actual provider/PWA/platform qualification, owner acceptance or deployment. Later provider revocation remains bounded by the separately tested native failure contract.
+
+The sanitized derivative contains no archives or ignored data folders. Artifact privacy checks cover text diagnostics, embedded JSON, credential patterns and stored fixture values. Original and derivative hashes are in `derivative-map.json`; bootstrap placeholders in scripts require an explicitly isolated environment before future use.
