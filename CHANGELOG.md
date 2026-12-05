@@ -4,6 +4,16 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Codex readiness prospectively records temporary-folder ownership and retries released Windows
+  probes on later checks, including after restart (#614). Its Windows readiness process tree is
+  associated with a native Job before execution; cleanup needs a release receipt and matching
+  physical identities, and removes only empty directories. Opaque, uncertain, replaced, foreign
+  and old unmarked folders are preserved. On non-Windows, a started command's folder is retained
+  even after successful root/output close; readiness stays available. Retained folders and their
+  archived records can accumulate without a storage bound. Genuine no-start cleanup remains
+  eligible. Full POSIX descendant/restart recovery and external Windows broker processes remain
+  uncovered, so this does not complete #614. No reset, migration or runtime installation is required.
+
 - The Windows installer makes its new or reused launcher folder private before publishing
   (#687). It removes inherited and extra ACL principals from the verified current-user-owned
   local NTFS directory, launcher executable/configuration and four existing bounded logs, granting

@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { mock } from 'node:test';
+
+const [mode] = process.argv.slice(2);
+const root = resolve(process.env.QA614_CASE_ROOT ?? '');
+const scratch = resolve(process.env.QA614_SCRATCH ?? '');
+const repo = resolve(process.env.QA614_REPOSITORY ?? '');
+const head = '2d10331bc8723ff1a585171df0f2fd2f7d288fd0';
+assert.equal(process.version, 'v22.23.4'); assert.equal(process.platform, 'win32');
+assert.equal(process.env.QA614_CANDIDATE, head);
+const inside = (base, path) => { const rel = relative(base, path); return !!rel && rel !== '..' && !rel.startsWith('..\\') && !rel.startsWith('../') && !isAbsolute(rel); };
+assert(inside(scratch, root)); assert(!inside(repo, root));
+for (const path of [scratch, root]) { const st = await fs.lstat(path); assert(st.isDirectory() && !st.isSymbolicLink()); assert.equal(resolve(await fs.realpath(path)), path); }
+for (const key of ['TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'CODEX_HOME']) assert(inside(root, resolve(process.env[key])) || resolve(process.env[key]) === root);
+const moduleUrl = name => pathToFileURL(join(repo, 'packages/adapter-codex/dist', name + '.js')).href;
+const fixture = fileURLToPath(new URL('./native-fixture-02.mjs', import.meta.url));
+const temp = join(root, 'temp');
+const OWNER = 'gg-codex-probe-owner-';
+const ACTION = ' Check that the Codex CLI starts and responds, then retry preflight.';
+const LEFT = 'Codex readiness check could not remove its temporary folder.' + ACTION;
+const NOT_STOPPED = 'Codex CLI check process did not confirm that it stopped.' + ACTION;
+const FLAGS = '--json --model --sandbox --cd --skip-git-repo-check --output-schema --config';
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function waitFor(predicate) { for (let i=0;i<80;i++) { const result=await predicate(); if(result)return result; await delay(25); } throw new Error('bounded fixture observation unavailable'); }
+async function exists(path) { return fs.lstat(path).then(()=>true, e=>{ if(e.code==='ENOENT')return false; throw e; }); }
+async function id(path) { const s=await fs.lstat(path,{bigint:true}); assert(!s.isSymbolicLink()); return {volumeRoot:parse(resolve(path)).root.toLowerCase(),dev:String(s.dev),ino:String(s.ino)}; }
+async function route(path) { const out=[]; for(let here=path;;here=dirname(here)) {out.unshift({path:here,identity:await id(here)});if(here===parse(here).root)break;} return out; }
+async function slots() { return (await fs.readdir(temp)).filter(name=>/^gg-codex-probe-owner-\d+\.json$/.test(name)).sort(); }
+async function record() { const names=await slots(); assert.equal(names.length,1);const path=join(temp,names[0]);return {path,text:await fs.readFile(path,'utf8'),data:JSON.parse(await fs.readFile(path,'utf8'))}; }
+const env = scenario => ({...process.env,QA614_SCENARIO:scenario});
+const cliModule = () => import(moduleUrl('cli'));
+async function command(scenario='ready') { const c=await cliModule();return c.standardJobTreeCli({command:process.execPath,prefix:[fixture],env:env(scenario)}); }
+async function synthetic(name='1234abcd', state='released', slot=0) {
+  const directory=join(temp,`gg-codex-probe-${name}`);await fs.mkdir(directory);
+  const parents=await route(temp);const data={kind:'graphgoblin-codex-probe',version:1,token:'a'.repeat(32),creator:process.pid,name:basename(directory),route:parents.map(p=>p.identity),directory:await id(directory),state};
+  const marker=join(temp,`${OWNER}${slot}.json`);const text=JSON.stringify(data);await fs.writeFile(marker,text,{flag:'wx'});
+  return {directory,marker,text,data,request:{ancestors:parents.map(p=>({path:p.path,ino:p.identity.ino})),directory:{path:directory,ino:data.directory.ino},record:{path:marker,ino:(await id(marker)).ino,text}}};
+}
+let facts={case:mode,pass:false};
+try {
+  if(mode==='long-normal') {
+    let long=temp;while(long.length<205)long=join(long,'segment-abcdefghij');long=join(long,'x'.repeat(226-long.length-1));assert.equal(long.length,226);await fs.mkdir(long,{recursive:true});
+    for(const k of ['TEMP','TMP','TMPDIR'])process.env[k]=long;
+    const c=await cliModule();const result=await c.preflightCli(await command(),c.runCli,5000);
+    assert.deepEqual(result,{state:'ready',ok:true,version:'0.160.0',authenticated:true,problems:[]});assert.deepEqual(await fs.readdir(long),[]);
+    facts={...facts,temp_characters:226,cwd_characters:250,ready:true,probe_and_record_removed:true};
+  } else if(mode==='opaque-foreign') {
+    const foreign=join(temp,'gg-codex-probe-01020304');const empty=join(temp,'gg-codex-probe-02030405');await fs.mkdir(foreign);await fs.mkdir(empty);await fs.writeFile(join(foreign,'foreign'),'FOREIGN_SENTINEL');const before=await id(empty);
+    const c=await cliModule();let cwd;
+    const opaque=async(command,args)=>{cwd??=command.cwd;return args[0]==='--version'?{code:0,output:'codex-cli 0.160.0',stdout:''}:args.includes('--help')?{code:0,output:FLAGS,stdout:''}:{code:null,output:'PRIVATE_QA614_OUTPUT',stdout:'',spawnError:'timed out after 10 ms PRIVATE_QA614_ERROR',terminationUnconfirmed:true};};
+    const first=await c.preflightCli({command:process.execPath,prefix:[]},opaque,10);assert.equal(first.state,'unknown');assert.equal(first.problems.length,2);assert.equal(first.problems[1],NOT_STOPPED);assert(!JSON.stringify(first).includes('PRIVATE'));assert(!JSON.stringify(first).includes(basename(cwd)));
+    const frozen=JSON.stringify(first);await c.preflightCli(undefined,c.runCli,1000);assert(await exists(cwd));assert.equal(JSON.stringify(first),frozen);assert.equal(await fs.readFile(join(foreign,'foreign'),'utf8'),'FOREIGN_SENTINEL');assert.deepEqual(await id(empty),before);assert.equal((await slots()).length,0);
+    facts={...facts,opaque_retained:true,unmarked_unchanged:true,foreign_bytes_intact:true,diagnostic_order:true,canaries_hidden:true};
+  } else if(mode==='seed-ready' || mode==='seed-auth') {
+    const c=await cliModule();const auth=mode==='seed-auth';const first=await c.preflightCli(await command(auth?'auth-payload':'payload'),c.runCli,5000);
+    if(auth){assert.equal(first.state,'auth');assert.equal(first.authenticated,false);assert.equal(first.problems.length,2);assert.equal(first.problems[1],LEFT);}else assert.deepEqual(first,{state:'unknown',ok:false,problems:[LEFT]});
+    const owned=await record();assert.equal(owned.data.state,'released');assert(await exists(join(temp,owned.data.name,'synthetic-payload')));assert(!JSON.stringify(first).includes('PRIVATE'));
+    await fs.writeFile(join(root,'seed.json'),JSON.stringify({first,record:owned.path,directory:join(temp,owned.data.name),identity:await id(join(temp,owned.data.name))}));
+    facts={...facts,released_receipt:true,current_failure_precedence:true,processes_settled_before_restart:true};
+  } else if(mode==='restart-held' || mode==='restart-free') {
+    const seed=JSON.parse(await fs.readFile(join(root,'seed.json'),'utf8'));const c=await cliModule();const result=await c.preflightCli(undefined,c.runCli,1000);assert.equal(result.state,'cli-missing');
+    if(mode==='restart-held'){assert.deepEqual(await id(seed.directory),seed.identity);assert(await exists(seed.record));assert.equal(await fs.readFile(join(seed.directory,'synthetic-payload'),'utf8'),'independent owned payload');}
+    else {assert(!(await exists(seed.directory)));assert(!(await exists(seed.record)));}
+    facts={...facts,missing_cli_preserved:true,held_preserved:mode==='restart-held',released_removed:mode==='restart-free',separate_process:true};
+  } else if(mode==='job-descendant') {
+    const directory=join(temp,'job-cwd');await fs.mkdir(directory);const native=await import(moduleUrl('windows-probe-runner'));
+    const execution=await native.runWindowsProbe({command:process.execPath,prefix:[fixture],cwd:directory,env:env('descendant')},['login','status'],3000);
+    assert(await exists(join(root,'descendant-witness')));assert(execution.result.output.includes('DESCENDANT_STARTED'));assert.equal(execution.result.spawnError,'timed out after 3000 ms');assert.equal(execution.releaseConfirmed,true);assert.equal(await execution.released,true);await execution.closed;
+    facts={...facts,real_descendant_started:true,root_and_pipes_insufficient:true,job_zero_release_observed:true,original_timeout_retained:true};
+  } else if(mode==='cwd-holder') {
+    const entry=await synthetic();const native=await import(moduleUrl('windows-probe-cleanup'));
+    const witness=join(root,'holder-witness');const release=join(root,'holder-release');
+    const source='const fs=require("node:fs");fs.writeFileSync(process.argv[1],"started");const timer=setInterval(()=>{if(fs.existsSync(process.argv[2])){clearInterval(timer);process.exit(0)}},20);setTimeout(()=>process.exit(74),12000)';
+    const child=spawn(process.execPath,['-e',source,witness,release],{cwd:entry.directory,env:process.env,stdio:'ignore',windowsHide:true});const closed=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal})));
+    await waitFor(()=>exists(witness));assert.equal(child.exitCode,null);const held=await native.cleanupWindowsProbes([entry.request]);assert.deepEqual(held,['held']);assert.equal(child.exitCode,null);assert.equal(await fs.readFile(entry.marker,'utf8'),entry.text);
+    await fs.writeFile(release,'release',{flag:'wx'});assert.deepEqual(await closed,{code:0,signal:null});assert.deepEqual(await native.cleanupWindowsProbes([entry.request]),['removed']);assert(!(await exists(entry.directory)));assert(!(await exists(entry.marker)));
+    facts={...facts,closed_pipe_live_holder_preserved:true,holder_released_itself:true,same_identity_removed_after_close:true};
+  } else if(mode==='replacements') {
+    const entry=await synthetic();const native=await import(moduleUrl('windows-probe-cleanup'));const old=entry.directory+'-old';await fs.rename(entry.directory,old);await fs.mkdir(entry.directory);const replacement=await id(entry.directory);
+    assert.deepEqual(await native.cleanupWindowsProbes([entry.request]),['changed']);assert.deepEqual(await id(entry.directory),replacement);assert(await exists(old));assert.equal(await fs.readFile(entry.marker,'utf8'),entry.text);
+    await fs.rmdir(entry.directory);await fs.rename(old,entry.directory);const markerOld=entry.marker+'.old';await fs.rename(entry.marker,markerOld);await fs.writeFile(entry.marker,entry.text,{flag:'wx'});const replacementMarker=await id(entry.marker);
+    assert.deepEqual(await native.cleanupWindowsProbes([entry.request]),['changed']);assert.deepEqual(await id(entry.marker),replacementMarker);assert(await exists(entry.directory));
+    await fs.unlink(entry.marker);await fs.rename(markerOld,entry.marker);const outside=join(root,'outside');await fs.mkdir(outside);await fs.writeFile(join(outside,'sentinel'),'UNCHANGED');await fs.rename(entry.directory,old);await fs.symlink(outside,entry.directory,'junction');
+    assert.deepEqual(await native.cleanupWindowsProbes([entry.request]),['changed']);assert.equal(await fs.readFile(join(outside,'sentinel'),'utf8'),'UNCHANGED');assert((await fs.lstat(entry.directory)).isSymbolicLink());
+    facts={...facts,empty_replacement_preserved:true,marker_replacement_preserved:true,junction_target_unchanged:true};
+  } else if(mode==='public-race') {
+    const entry=await synthetic('aabbccdd');const actual=await import(moduleUrl('windows-probe-cleanup'));let swaps=0;const old=entry.directory+'-old';let replacement;
+    mock.module(moduleUrl('windows-probe-cleanup'),{namedExports:{...actual,cleanupWindowsProbes:async(requests)=>{swaps++;assert.equal(requests.length,1);await fs.rename(entry.directory,old);await fs.mkdir(entry.directory);replacement=await id(entry.directory);return actual.cleanupWindowsProbes(requests);}}});
+    const c=await cliModule();assert.equal((await c.preflightCli(undefined,c.runCli,1000)).state,'cli-missing');assert.equal(swaps,1);assert.deepEqual(await id(entry.directory),replacement);assert(await exists(old));assert.equal(await fs.readFile(entry.marker,'utf8'),entry.text);
+    facts={...facts,controlled_swap_after_public_validation:true,native_final_identity_refused:true,both_directory_generations_preserved:true,marker_unchanged:true};
+  } else if(mode==='bounded-slots') {
+    const actual=await import('node:fs/promises');const {default:defaultFs,...named}=actual;const probes=[];let enumeration=0;
+    mock.module('node:fs/promises',{defaultExport:defaultFs,namedExports:{...named,lstat:async(path,...rest)=>{if(basename(String(path)).startsWith(OWNER))probes.push(basename(String(path)));return actual.lstat(path,...rest);},readdir:async()=>{enumeration++;throw new Error('TEMP enumeration prohibited');}}});
+    for(let i=0;i<64;i++)await fs.writeFile(join(temp,`${OWNER}${i}.json`),'FOREIGN_'+i,{flag:'wx'});
+    const c=await cliModule();let admitted=0;await assert.rejects(c.preflightCli({command:process.execPath,prefix:[]},async()=>{admitted++;throw new Error('not allowed');},1000),/slots unavailable/);await fs.writeFile(join(root,'slot-counts.json'),JSON.stringify({distinct_slots:new Set(probes).size,nonfollowing_identity_checks:probes.length,enumerations:enumeration,runner_admissions:admitted}));assert.equal(admitted,0);assert.equal(enumeration,0);assert.equal(new Set(probes).size,64);assert.equal(probes.length,128);
+    for(let i=0;i<64;i++)assert.equal(await fs.readFile(join(temp,`${OWNER}${i}.json`),'utf8'),'FOREIGN_'+i);
+    facts={...facts,fixed_slots:64,nonfollowing_identity_checks:probes.length,checks_per_existing_slot:2,temp_enumerations:0,runner_admissions:0,foreign_slots_intact:true};
+  } else if(mode==='malformed-records') {
+    const c=await cliModule();const dir=join(temp,'gg-codex-probe-11223344');await fs.mkdir(dir);const values=['{', 'x'.repeat(4097),JSON.stringify({kind:'foreign',name:basename(dir)}),'null'];for(let i=0;i<values.length;i++)await fs.writeFile(join(temp,`${OWNER}${i}.json`),values[i]);
+    const before=await id(dir);assert.equal((await c.preflightCli(undefined,c.runCli,1000)).state,'cli-missing');assert.deepEqual(await id(dir),before);for(let i=0;i<values.length;i++)assert.equal(await fs.readFile(join(temp,`${OWNER}${i}.json`),'utf8'),values[i]);
+    const uncertain=await synthetic('33445566','managed',4);uncertain.data.creator=123456789;await fs.writeFile(uncertain.marker,JSON.stringify(uncertain.data));const uncertainBefore=await fs.readFile(uncertain.marker,'utf8');const originalKill=process.kill.bind(process);mock.method(process,'kill',(pid,signal)=>{if(pid===123456789 && signal===0)throw Object.assign(new Error('synthetic unavailable liveness'),{code:'EPERM'});return originalKill(pid,signal);});
+    await c.preflightCli(undefined,c.runCli,1000);assert.equal(await fs.readFile(uncertain.marker,'utf8'),uncertainBefore);assert(await exists(uncertain.directory));
+    const ancestor=join(temp,'ancestor');await fs.mkdir(ancestor);const leaf=join(ancestor,'leaf');await fs.mkdir(leaf);const marker=join(ancestor,'marker');await fs.writeFile(marker,'ancestor sentinel');const parents=await route(ancestor);const request={ancestors:parents.map(p=>({path:p.path,ino:p.identity.ino})),directory:{path:leaf,ino:(await id(leaf)).ino},record:{path:marker,ino:(await id(marker)).ino,text:'ancestor sentinel'}};const moved=ancestor+'-old';await fs.rename(ancestor,moved);await fs.symlink(moved,ancestor,'junction');const native=await import(moduleUrl('windows-probe-cleanup'));assert.deepEqual(await native.cleanupWindowsProbes([request]),['changed']);assert.equal(await fs.readFile(join(moved,'marker'),'utf8'),'ancestor sentinel');assert(await exists(join(moved,'leaf')));
+    facts={...facts,malformed_truncated_oversized_foreign_preserved:true,unavailable_liveness_retained:true,ancestor_junction_preserved:true};
+  } else if(mode==='late-controlled') {
+    let release;const released=new Promise(resolve=>release=resolve);let calls=0;
+    const nativeCleanup=await import(moduleUrl('windows-probe-cleanup'));let unavailable=false;let failedAttempts=0;mock.module(moduleUrl('windows-probe-cleanup'),{namedExports:{...nativeCleanup,cleanupWindowsProbes:async(requests)=>{if(unavailable){failedAttempts++;return requests.map(()=>'unavailable');}return nativeCleanup.cleanupWindowsProbes(requests);}}});
+    mock.module(moduleUrl('windows-probe-runner'),{namedExports:{PROBE_LATE_RELEASE_MS:5000,runWindowsProbe:async(_cli,args)=>{calls++;const answer=args[0]==='--version'?'codex-cli 0.160.0':FLAGS;return args[0]==='login'?{result:{code:null,output:'PRIVATE_LATE',stdout:'',spawnError:'timed out after 10 ms',terminationUnconfirmed:true},releaseConfirmed:false,released,closed:Promise.resolve()}:{result:{code:0,output:answer,stdout:answer},releaseConfirmed:true,released:Promise.resolve(true),closed:Promise.resolve()};}}});
+    const c=await cliModule();const first=await c.preflightCli(await command(),c.runCli,10);assert.equal(first.state,'unknown');assert.equal(first.problems[1],NOT_STOPPED);const original=JSON.stringify(first);const owned=await record();assert.equal(owned.data.state,'managed');assert(await exists(join(temp,owned.data.name)));release(true);
+    await waitFor(async()=>JSON.parse(await fs.readFile(owned.path,'utf8')).state==='released');assert(await exists(join(temp,owned.data.name)));assert.equal(JSON.stringify(first),original);unavailable=true;let deferred=0;assert.equal((await c.preflightCli(undefined,c.runCli,1000,()=>{deferred++;})).state,'cli-missing');assert.equal(deferred,1);assert.equal(failedAttempts,1);assert(await exists(join(temp,owned.data.name)));unavailable=false;assert.equal((await c.preflightCli(undefined,c.runCli,1000)).state,'cli-missing');assert(!(await exists(join(temp,owned.data.name))));assert.equal(calls,4);
+    facts={...facts,controlled_release:true,managed_retained_before_release:true,published_without_removing:true,deferred_cleanup_one_attempt:true,deferred_diagnostic_once:true,new_prerequisite_state_preserved:true,distinct_call_removed:true,old_result_unchanged:true};
+  } else if(mode==='interrupt-seed') {
+    const c=await cliModule();const hold=setInterval(()=>{},1000);process.on('message',value=>{if(value==='interrupt')process.exit(76);});
+    void c.preflightCli({command:process.execPath,prefix:[]},async(current)=>{await fs.writeFile(join(root,'interrupt-witness'),JSON.stringify({cwd:current.cwd}));process.send?.({ready:true});return new Promise(()=>{});},1000);
+    await new Promise(()=>{});clearInterval(hold);
+  } else if(mode==='interrupt-recover') {
+    const witness=JSON.parse(await fs.readFile(join(root,'interrupt-witness'),'utf8'));const c=await cliModule();assert.equal((await c.preflightCli(undefined,c.runCli,1000)).state,'cli-missing');assert(await exists(witness.cwd));assert.equal((await slots()).length,0);assert((await fs.readdir(temp)).some(n=>n.endsWith('.retained')));
+    facts={...facts,creator_interruption_did_not_authorize_delete:true,abandoned_metadata_archived:true};
+  } else if(mode==='same-user-limit') {
+    const entry=await synthetic('55667788');const c=await cliModule();assert.equal((await c.preflightCli(undefined,c.runCli,1000)).state,'cli-missing');assert(!(await exists(entry.directory)));assert(!(await exists(entry.marker)));
+    facts={...facts,documented_limit:true,complete_same_user_forgery_is_not_authenticated:true,only_synthetic_empty_objects_removed:true};
+  } else throw new Error('unknown fixed QA case');
+  facts.pass=true;await fs.writeFile(join(root,`${mode}.facts.json`),JSON.stringify(facts,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify({case:mode,pass:true}));
+} catch(error) {
+  await fs.writeFile(join(root,`${mode}.failure.txt`),error?.stack??String(error),{flag:'wx'});console.log(JSON.stringify({case:mode,pass:false,error_name:error?.name??'Error'}));process.exitCode=1;
+} finally {mock.restoreAll();}
