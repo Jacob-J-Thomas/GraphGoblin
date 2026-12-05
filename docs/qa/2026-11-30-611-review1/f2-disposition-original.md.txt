@@ -1,0 +1,47 @@
+# #611 review 1 F2 disposition preparation
+
+## Finding and disposition
+
+Formal review 1 identified that the immutable integration README at `docs/qa/2026-11-30-611-post607-integration/README.md` describes the integration as adding only signed #663/#607 test, helper, and documentation changes plus the integration proof. The merge commit `ebc426fbd55f1d37041b14477e561012c0e93646` also introduced the #611 independent QA packet. This preparation records that omission additively; it does not edit or reseal the existing integration README, packet manifest, or any evidence artifact.
+
+Root's local committed-byte verification receipt (`work/611-post607-committed-proof.json`) reports `new_packet_paths: 18`, verifies all committed packet bytes, and binds both packet manifests by SHA-256:
+
+- `docs/qa/2026-11-30-611-independent/MANIFEST.json` — `1de11d37aff4dc60e269683bdf9137935572f4e687d1b801e60304bb681ade8a`
+- `docs/qa/2026-11-30-611-post607-integration/MANIFEST.json` — `d21aab8d1b658e1f531f76cb4e8b50c67e15079e12c145e0e72355460f11320d`
+
+The 18 paths counted by that proof are the 13 files in the independent packet, including its manifest, and the five files in the integration packet, including its manifest. The list below is the exact path inventory. It describes these two #611 packets only, not every path changed by the merge commit.
+
+## Exact packet paths
+
+### Independent QA packet (13)
+
+- `docs/qa/2026-11-30-611-independent/.gitattributes`
+- `docs/qa/2026-11-30-611-independent/611-originals-001.zip`
+- `docs/qa/2026-11-30-611-independent/ARCHIVE-INDEX.json`
+- `docs/qa/2026-11-30-611-independent/CLOSED-INVENTORIES.json`
+- `docs/qa/2026-11-30-611-independent/HISTORICAL-LINKS.json`
+- `docs/qa/2026-11-30-611-independent/MANIFEST.json`
+- `docs/qa/2026-11-30-611-independent/ORIGINALS-MANIFEST.json`
+- `docs/qa/2026-11-30-611-independent/README.md`
+- `docs/qa/2026-11-30-611-independent/report-original.md.txt`
+- `docs/qa/2026-11-30-611-independent/root-publication-verification.json`
+- `docs/qa/2026-11-30-611-independent/staging-manifest-original.json`
+- `docs/qa/2026-11-30-611-independent/staging-manifest-original.sha256`
+- `docs/qa/2026-11-30-611-independent/staging-reader-original.md.txt`
+
+### Integration packet (5)
+
+- `docs/qa/2026-11-30-611-post607-integration/.gitattributes`
+- `docs/qa/2026-11-30-611-post607-integration/MANIFEST.json`
+- `docs/qa/2026-11-30-611-post607-integration/README.md`
+- `docs/qa/2026-11-30-611-post607-integration/merge-attempt.log.txt`
+- `docs/qa/2026-11-30-611-post607-integration/proof.json`
+
+## Evidence references
+
+- `work/review611-opus-1/review.md.txt` — F2 finding and its accepted additive-record option.
+- Root's local committed-byte verification receipt (`work/611-post607-committed-proof.json`) — merge head and parents, 18-path count, manifest hashes, committed-byte verification, and explicit limits on claims.
+- `docs/qa/2026-11-30-611-independent/MANIFEST.json` — the independent packet's exact files and hashes.
+- `docs/qa/2026-11-30-611-post607-integration/MANIFEST.json` — the integration packet's exact files and hashes.
+- `docs/qa/2026-11-30-611-post607-integration/proof.json` — preservation of candidate/incoming blobs and exact replay of overlapping documents.
+

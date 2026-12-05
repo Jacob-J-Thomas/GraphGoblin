@@ -40,11 +40,17 @@ async function recipe() {
   const selected = configs.find(
     (config) =>
       config?.type === 'poll' &&
+      config.enabled &&
       config.items &&
       config.probe.kind === 'script' &&
       config.probe.command === 'node',
   );
-  if (!selected || selected.type !== 'poll' || selected.probe.kind !== 'script')
+  if (
+    !selected ||
+    selected.type !== 'poll' ||
+    !selected.enabled ||
+    selected.probe.kind !== 'script'
+  )
     throw new Error('documented gh items recipe missing');
   return selected;
 }

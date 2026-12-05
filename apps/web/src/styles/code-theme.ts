@@ -65,7 +65,7 @@ const ROLE_STYLES: Record<SyntaxRole, Record<string, string>> = {
   invalid: { color: 'var(--status-bad-fg)', textDecoration: 'underline wavy' },
 };
 
-const SELECTION = 'var(--accent-subtle)';
+const SELECTION = 'var(--selection-bg)';
 
 const FOCUS_RING = {
   outline: 'var(--focus-ring-width) solid var(--focus-ring)',
@@ -100,7 +100,7 @@ const SEARCH_PANEL = {
     cursor: 'pointer',
   },
   '.cm-panel.cm-search input[type=checkbox]': {
-    accentColor: 'var(--accent)',
+    accentColor: 'var(--selection-border)',
     margin: '0',
     cursor: 'pointer',
   },
@@ -116,7 +116,7 @@ const SEARCH_PANEL = {
   },
   '.cm-textfield::placeholder': { color: 'var(--text-subtle)', opacity: '1' },
   '.cm-textfield:hover': { borderColor: 'var(--text-muted)' },
-  '.cm-textfield:focus': { ...FOCUS_RING, borderColor: 'var(--accent-strong)' },
+  '.cm-textfield:focus': { ...FOCUS_RING, borderColor: 'var(--focus-ring)' },
   '.cm-button': {
     backgroundImage: 'none',
     backgroundColor: 'var(--surface-control)',
@@ -188,13 +188,15 @@ export const codeTheme: Extension = [
       borderRight: '1px solid var(--border-default)',
     },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 12px' },
-    '.cm-activeLine': { backgroundColor: 'var(--code-active-line)' },
+    // Only the gutter marks the active line. Lines are drawn above the selection layer, so any
+    // line fill (including CodeMirror's default tint) would hide a selection on that line.
+    '.cm-activeLine': { backgroundColor: 'transparent' },
     '.cm-activeLineGutter': { backgroundColor: 'var(--code-active-line)', color: 'var(--code-fg)' },
     '.cm-selectionLayer .cm-selectionBackground': { backgroundColor: SELECTION },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
       backgroundColor: SELECTION,
     },
-    '.cm-content ::selection': { backgroundColor: SELECTION },
+    '.cm-content ::selection': { backgroundColor: SELECTION, color: 'var(--selection-fg)' },
     '.cm-selectionMatch': { backgroundColor: 'var(--surface-hover)' },
     '&.cm-focused .cm-matchingBracket': {
       backgroundColor: 'var(--surface-hover)',
@@ -214,11 +216,29 @@ export const codeTheme: Extension = [
       borderRadius: 'var(--radius-md)',
       boxShadow: 'var(--shadow-2)',
     },
-    '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-      backgroundColor: 'var(--accent-subtle)',
-      color: 'var(--accent-on-subtle)',
+    '.cm-tooltip-autocomplete > ul > li[aria-selected=true]': {
+      backgroundColor: 'var(--selection-bg)',
+      color: 'var(--selection-fg)',
     },
     ...SEARCH_PANEL,
+    '@media (forced-colors: active)': {
+      '.cm-selectionLayer .cm-selectionBackground': {
+        backgroundColor: 'Highlight',
+        forcedColorAdjust: 'none',
+        opacity: '0.35',
+      },
+      '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
+        backgroundColor: 'Highlight',
+      },
+      '.cm-content ::selection': { backgroundColor: 'Highlight', color: 'HighlightText' },
+      '.cm-searchMatch': { outline: '1px solid CanvasText' },
+      '.cm-searchMatch.cm-searchMatch-selected': { outline: '2px solid Highlight' },
+      '.cm-tooltip-autocomplete > ul > li[aria-selected=true]': {
+        backgroundColor: 'Highlight',
+        color: 'HighlightText',
+        forcedColorAdjust: 'none',
+      },
+    },
     ...Object.fromEntries(
       Object.entries(ROLE_STYLES).map(([role, style]) => [`.gg-tok-${role}`, style]),
     ),

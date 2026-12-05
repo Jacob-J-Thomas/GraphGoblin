@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "tier": "retained-help-declarations-only",
+  "limit": "Advertised is not parser acceptance or execution. Negative claims mean absent only from the named captured help surface.",
+  "claims": [
+    {
+      "family": "codex",
+      "args": ["--help"],
+      "flags": ["--config", "--enable", "--disable", "--dangerously-bypass-hook-trust"],
+      "commands": ["app-server", "features"],
+      "present": true
+    },
+    {
+      "family": "codex",
+      "args": ["exec", "--help"],
+      "flags": ["--ignore-user-config", "--ignore-rules", "--output-schema"],
+      "commands": [],
+      "present": true
+    },
+    {
+      "family": "codex",
+      "args": ["app-server", "generate-json-schema", "--help"],
+      "flags": ["--experimental", "--out"],
+      "commands": [],
+      "present": true
+    },
+    {
+      "family": "claude",
+      "args": ["--help"],
+      "flags": [
+        "--setting-sources",
+        "--settings",
+        "--restricted",
+        "--tools",
+        "--allowedTools",
+        "--disallowedTools",
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "--plugin-dir",
+        "--disable-slash-commands",
+        "--agent",
+        "--agents",
+        "--bare"
+      ],
+      "commands": ["plugin", "mcp", "agents"],
+      "present": true
+    },
+    {
+      "family": "claude",
+      "args": ["agents", "--help"],
+      "flags": ["--setting-sources", "--settings", "--restricted"],
+      "commands": [],
+      "present": true
+    },
+    {
+      "family": "claude",
+      "args": ["plugin", "--help"],
+      "flags": [],
+      "commands": ["details", "enable", "disable"],
+      "present": true
+    },
+    {
+      "family": "claude",
+      "args": ["--help"],
+      "flags": ["--goal"],
+      "commands": ["goal"],
+      "present": false
+    }
+  ]
+}

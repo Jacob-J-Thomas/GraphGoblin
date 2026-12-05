@@ -110,7 +110,8 @@ for (const scenario of [
     expect((await storedCron(request, id)).expression).toBe(scenario.expression);
     await closeNode(page);
     await page.getByRole('button', { name: /^Undo / }).click();
-    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Redo / })).toBeEnabled();
     await expect(page.getByText('Ready to publish', { exact: true })).toBeVisible();
     dialog = await openNode(page, 'start');
     if (scenario.name === 'weekly days') await expect(dialog.getByLabel('Monday')).toBeChecked();

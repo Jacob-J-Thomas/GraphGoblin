@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultScheduler, notifyManager } from '@tanstack/react-query';
 import { CODEX_PLUGIN_OBSERVABILITY_NOTICE } from '@graphgoblin/domain';
 import { FakeApi, problem, TS } from '../__fixtures__/fake-api.js';
@@ -8,6 +8,12 @@ import { renderApp, renderWith } from '../__fixtures__/render.js';
 import { App } from '../app/App.js';
 import { NoticeAnnouncer } from '../components/ui/index.js';
 import { useApiKeyStore } from '../api/api-key.js';
+import {
+  COMPOSITION_MODE_STORAGE_KEY,
+  currentCompositionMode,
+  DEFAULT_COMPOSITION_MODE,
+  setCompositionMode,
+} from '../lib/composition-mode.js';
 
 /** Every element whose whole text is the shared Codex notice (its commands are inner code). */
 const codexNotices = (scope: HTMLElement) =>
@@ -90,6 +96,122 @@ function seeded(source: 'harness' | 'litellm' = 'harness'): FakeApi {
   ];
   return api;
 }
+
+describe('Chat input composition mode (#623)', () => {
+  afterEach(() => {
+    // A choice storage refused outlives its test otherwise: remember the default, then forget it.
+    act(() => {
+      setCompositionMode(DEFAULT_COMPOSITION_MODE);
+    });
+    localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+  });
+
+  it('offers Voice message and Dictation in a card of its own, Voice message by default', async () => {
+    renderApp('/settings', seeded());
+    const section = await screen.findByRole('region', { name: 'Chat input' });
+    const group = within(section).getByRole('radiogroup', { name: 'Microphone' });
+    expect(group).toHaveAccessibleDescription(
+      /Voice message is the default.*Voice setup below.*remembered in this browser/,
+    );
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toHaveAccessibleName('Voice message');
+    expect(radios[1]).toHaveAccessibleName('Dictation');
+    expect(radios[0]).toBeChecked();
+    expect(radios[1]).not.toBeChecked();
+    for (const radio of radios) expect(radio).toHaveAttribute('name', 'composition-mode');
+    // A browser preference, apart from the gateway owner's voice setup and provider routing.
+    expect(section).not.toContainElement(
+      screen.getByRole('button', { name: /^(Set up|Manage) voice$/ }),
+    );
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('switches at once from a click or the arrow keys, and remembers it only in this browser', async () => {
+    const api = seeded();
+    const { queryClient } = renderApp('/settings', api);
+    const user = userEvent.setup();
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    const dictation = screen.getByRole('radio', { name: 'Dictation' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const before = api.calls.length;
+
+    await user.click(dictation);
+    expect(dictation).toBeChecked();
+    expect(voice).not.toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('dictation');
+    expect(currentCompositionMode()).toBe('dictation');
+
+    dictation.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(voice).toBeChecked();
+    expect(voice).toHaveFocus();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('voice-message');
+    expect(currentCompositionMode()).toBe('voice-message');
+
+    // Nothing is written to the gateway: no settings or voice setup change.
+    expect(api.calls.slice(before).filter((call) => call.method !== 'GET')).toEqual([]);
+    expect(api.callsTo('PUT', '/settings')).toHaveLength(0);
+  });
+
+  it('shows the mode remembered in this browser, and Voice message for a value it does not know', async () => {
+    localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'dictation');
+    const first = renderApp('/settings', seeded());
+    expect(await screen.findByRole('radio', { name: 'Dictation' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Voice message' })).not.toBeChecked();
+    first.unmount();
+
+    localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'browser-speech');
+    renderApp('/settings', seeded());
+    expect(await screen.findByRole('radio', { name: 'Voice message' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Dictation' })).not.toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('browser-speech');
+  });
+
+  it('keeps the chosen mode for this page when storage refuses to remember it', async () => {
+    const first = renderApp('/settings', seeded());
+    const user = userEvent.setup();
+    const dictation = await screen.findByRole('radio', { name: 'Dictation' });
+    await waitFor(() => expect(first.queryClient.isFetching()).toBe(0));
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    try {
+      await user.click(dictation);
+      expect(dictation).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Voice message' })).not.toBeChecked();
+      expect(currentCompositionMode()).toBe('dictation');
+    } finally {
+      refused.mockRestore();
+    }
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBeNull();
+
+    // The live choice outlives this render; once storage works again, the next one is remembered.
+    first.unmount();
+    renderApp('/settings', seeded());
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    expect(screen.getByRole('radio', { name: 'Dictation' })).toBeChecked();
+    await user.click(voice);
+    expect(voice).toBeChecked();
+    expect(localStorage.getItem(COMPOSITION_MODE_STORAGE_KEY)).toBe('voice-message');
+  });
+
+  it('follows a mode chosen in another tab of this browser', async () => {
+    renderApp('/settings', seeded());
+    const voice = await screen.findByRole('radio', { name: 'Voice message' });
+    const dictation = screen.getByRole('radio', { name: 'Dictation' });
+    act(() => {
+      localStorage.setItem(COMPOSITION_MODE_STORAGE_KEY, 'dictation');
+      window.dispatchEvent(new StorageEvent('storage', { key: COMPOSITION_MODE_STORAGE_KEY }));
+    });
+    expect(dictation).toBeChecked();
+    act(() => {
+      localStorage.removeItem(COMPOSITION_MODE_STORAGE_KEY);
+      window.dispatchEvent(new StorageEvent('storage', { key: COMPOSITION_MODE_STORAGE_KEY }));
+    });
+    expect(voice).toBeChecked();
+  });
+});
 
 describe('SettingsPage', () => {
   it.each([
@@ -1196,6 +1318,150 @@ function renderSettingsWithNotices(api: FakeApi) {
     api,
   );
 }
+
+describe('focus when Set secret disables while pending (#629, #269)', () => {
+  /** A disposable fixture value, never a real credential. */
+  const VALUE = 'fake-value-for-test';
+  /** Settings whose PUT /secrets/:name waits for `finish`, then stores it or is refused. */
+  function holdWrite(refused = false) {
+    const api = seeded();
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    api.override('PUT /secrets/:name', async (call) => {
+      await gate;
+      return refused ? problem(403, 'FORBIDDEN', 'The write was refused.') : api.builtIn(call);
+    });
+    return { api, finish, gate };
+  }
+
+  it('keeps focus on Name, never the value, when Enter on a focused Set secret disables it', async () => {
+    const { api, finish, gate } = holdWrite();
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    await within(section).findByText('jev-api-key');
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    const set = within(section).getByRole('button', { name: 'Set secret' });
+    const announcer = () => document.querySelector('[data-notice-announcer]');
+    try {
+      await user.type(name, 'ci-hook');
+      await user.type(value, VALUE);
+      await user.tab();
+      expect(set).toHaveFocus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(set).toBeDisabled());
+      expect(name).toHaveFocus();
+      expect(name).toHaveValue('ci-hook');
+      expect(value).toHaveValue(VALUE);
+      // The pending words name neither the secret nor its value, and nothing announces them.
+      expect(set).toHaveAccessibleName('Saving…');
+      expect(announcer()).not.toHaveTextContent('Saving…');
+      expect(announcer()).not.toHaveTextContent(VALUE);
+      await waitFor(() => expect(api.callsTo('PUT', '/secrets/ci-hook')).toHaveLength(1));
+      // Enter again, now from the field, sends nothing more while pending.
+      await user.keyboard('{Enter}');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      expect(api.callsTo('PUT', '/secrets/ci-hook')).toHaveLength(1);
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      expect(await within(section).findByText('ci-hook')).toBeInTheDocument();
+      await waitFor(() => expect(name).toHaveValue(''));
+      expect(name).toHaveFocus();
+      expect(value).toHaveValue('');
+      expect(set).toHaveAccessibleName('Set secret');
+      expect(set).toBeDisabled();
+      expect(api.callsTo('PUT', '/secrets/ci-hook')[0]?.body).toEqual({ value: VALUE });
+    } finally {
+      finish();
+    }
+  });
+
+  it('leaves a move made while Set secret is pending, and shows the failure as before', async () => {
+    const { api, finish, gate } = holdWrite(true);
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    await within(section).findByRole('button', { name: 'Delete secret jev-api-key' });
+    const form = within(section).getByRole('form', { name: 'Set secret' });
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    const set = within(section).getByRole('button', { name: 'Set secret' });
+    try {
+      await user.type(name, 'ci-hook');
+      await user.type(value, VALUE);
+      await user.tab();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(set).toBeDisabled());
+      expect(name).toHaveFocus();
+      // Out of the form, past the value and the disabled button: settling keeps that move.
+      await user.tab();
+      await user.tab();
+      const moved = document.activeElement;
+      expect(moved).not.toBe(document.body);
+      expect(form.contains(moved)).toBe(false);
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      const notice = await within(section).findByRole('group', {
+        name: 'Settings operation failed',
+      });
+      expect(notice).toHaveTextContent('The write was refused. (FORBIDDEN)');
+      expect(notice).not.toHaveTextContent(VALUE);
+      expect(moved).toHaveFocus();
+      expect(name).toHaveValue('ci-hook');
+      expect(value).toHaveValue(VALUE);
+      expect(set).toBeEnabled();
+      expect(set).toHaveAccessibleName('Set secret');
+      expect(api.callsTo('PUT', '/secrets/ci-hook')).toHaveLength(1);
+    } finally {
+      finish();
+    }
+  });
+
+  it('keeps the name rule, and focus in the field that pressed Enter, sending one write', async () => {
+    const { api, finish, gate } = holdWrite();
+    renderSettingsWithNotices(api);
+    const user = userEvent.setup();
+    const section = await screen.findByRole('region', { name: 'Secrets' });
+    const name = within(section).getByLabelText('Name');
+    const value = within(section).getByLabelText('Value');
+    const set = within(section).getByRole('button', { name: 'Set secret' });
+    const writes = () => api.calls.filter((call) => call.method === 'PUT');
+    try {
+      // A name the API would refuse still blocks Enter from the value field, its rule shown.
+      await user.type(name, 'bad name');
+      await user.type(value, `${VALUE}{Enter}`);
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      expect(name).toHaveAttribute('aria-invalid', 'true');
+      expect(set).toBeDisabled();
+      expect(value).toHaveFocus();
+      expect(writes()).toHaveLength(0);
+      // Enter from the value field submits; focus the button never held stays in that field.
+      await user.clear(name);
+      await user.type(name, 'ci-hook');
+      await user.click(value);
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(set).toHaveAccessibleName('Saving…'));
+      expect(set).toBeDisabled();
+      expect(value).toHaveFocus();
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      await waitFor(() => expect(value).toHaveValue(''));
+      expect(value).toHaveFocus();
+      expect(writes()).toHaveLength(1);
+    } finally {
+      finish();
+    }
+  });
+});
 
 describe('Settings optional operation feedback', () => {
   it('closes an API-key creation failure without clearing its label or changing the accepted browser key', async () => {

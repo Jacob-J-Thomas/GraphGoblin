@@ -17,6 +17,24 @@ identity controls. A passing bounded built-app workload does not establish that 
 libsql fork access violation is test-only; #601 remains open for that investigation. Its original
 coverage-run failures and current non-reproduction are retained separately.
 
+The Windows launcher CI job also runs `apps/api/src/reset/reset-sidecars.test.ts` after the build,
+serially and with verbose test names, under a three-minute step timeout (#602). Its Windows block
+uses real hard links and the native `realpathSync.native` final-path lookup to prove which listed
+SQLite sidecar is removed and which other name is kept. Refusal cases use controlled lookup
+answers and changed locked plans to verify the store stays intact. The full file runs without a test-name filter, and its JSON result is
+checked for one passing instance of each of the nine required Windows cases. This catches an empty
+selection, a skipped mandatory case, or a misrouted file. PowerShell starts with `TEMP`, `TMP` and
+`TMPDIR` on runner-owned `RUNNER_TEMP`; the requested private test-temp path is passed separately,
+checked to be an absent child of `RUNNER_TEMP`, and created before those process-local variables are
+switched to it. Node and pnpm probes and the test command run only after that preparation succeeds.
+CI retains the JSON result, original verbose log, and a receipt binding the command, exit, timing,
+tested source, runtime, runner and case summary in a separate exact-file artifact on success or
+failure when the workflow can finish writing evidence. A timeout or an existing evidence
+directory can prevent a complete receipt. A failed temp preflight records a preflight-not-run result with zero cases and a refusal
+log, and makes no Node or pnpm calls; other evidence preflight failures also never invoke Vitest.
+No fixture or temp tree is uploaded. Linux reset acceptance and the package coverage policy remain
+separate and unchanged.
+
 `pnpm test:macos-launcher` is the additional built-app acceptance entry for the **macOS
 launcher** CI job on arm64 macOS 15. The job records the exact checkout and toolchain, builds
 the application, runs the affected API tests, runs the Swift engine/installer/presentation
@@ -79,6 +97,43 @@ configuration/store/listener refusal, shared external SQLite ownership, preserve
 detached lifetime and stdout/stderr EOF, normal drain and cold relaunch. Native shell-link readback
 and HWND COM property-store checks execute the read-back relaunch command through the launcher.
 The cross-process HWND case reads/exercises metadata after the stamping process has exited.
+The PowerShell 5.1 installer fixture (#687) starts with an extra principal inherited from its
+disposable parent and four existing bounded logs. It verifies exact private ACLs after installation,
+retained log bytes and root identity through reinstall, then starts the installed launcher and
+checks the gateway. `windows-installer-privacy.acceptance.mjs`, included in the same command,
+also compiles the public native privacy API without building or starting a gateway. Fully isolated
+fixture homes and temp directories contain new/reused roots, inherited permissions, identity
+mismatches, hard-linked configuration/log files and a directory at a managed name. It checks
+click-time admission, all three principals, idempotence, retained bytes/timestamps and root identity,
+and unchanged ACLs on the parent and unrelated descendants. All six exclusive-handle cases refuse
+before root ACL changes. Deterministic after-copy hard-link creation retains the alias's original
+identity, ACL and bytes while publishing a private replacement. Named streams, read-only metadata
+and copy byte limits refuse without changing the source. Injected copy/rename faults test rollback;
+an unexpected entry tests retained-original recovery. Separate native subprocess exits after copy
+and after original rename skip cleanup and require retained originals/private copies plus a closed
+recovery refusal on retry. The actual PowerShell stage factory is extracted and called without
+installer top-level, proving private creation before the compiled stage ever runs. The full install-to-launch proof remains the
+hosted Windows acceptance obligation; these bounded API probes alone do not establish it.
+The factory explicitly chooses current-user ownership on new directories and files, and the
+compiler/serializer must retain the exact prepared output identities. Positive disposable
+fixtures also choose their owner at creation, rather than assume an elevated runner's default
+owner is its user SID. Native output records the token's default-owner category. When it is a
+group, separate naturally group-owned root/leaf fixtures must remain refused with unchanged ACLs;
+that hosted case never transfers ownership or changes token privileges. A local run whose default
+owner is the current user does not qualify the elevated group-owner case.
+The PowerShell 5.1 installer fixture uses native .NET ACL setup/readback rather than security-module
+cmdlets, requires terminating setup errors, and proves its logs actually inherited the extra
+principal before installation. Failed final readback identifies only the root or known managed
+filename with owner/protection/rule-count facts; it never treats unavailable ACL inspection as a
+passing privacy check.
+The same hosted cohort broadens both existing current-user-owned EXE/config files with a proven
+extra allow principal while retaining their bytes and identities, then reinstalls through the
+real PowerShell entry. It checks private replacement/publication, stable enrollment and shortcut
+bindings. A separate case seeds a retained recovery marker, invokes that entry, requires the
+complete recovery guidance without generic fallback or success, and preserves root/file ACLs,
+original bytes/identities and the marker. The cohort's final `--ensure-gateway` then exercises
+those accepted outputs. The existing absent-root/intermediate-parent first-install cases remain
+separate; these hosted scenarios are not replaced by native-API-only evidence.
 Reboot/PID-reuse regressions seed a former creation identity onto a real unrelated live PID in
 both locks and their UUID-marker directory guards. Three trials race five independent API lock
 processes through stale recovery and retain every successful owner until all contenders report;
@@ -122,15 +177,22 @@ checkouts, helpers, stores and ports; its configurations carry an enrollment com
 exact inputs, so no helper runs before the click. In #458's reproduction the enrollment and
 ownership checks each answer after 16 seconds under a 25-second startup timeout; the click starts
 the matching stub gateway and leaves one closed slow-check note per check in `launcher.log`.
-About 256 KiB of stderr before each valid answer still reaches the spawn. A valid answer padded
-past the 256 KiB stdout cap, a malformed enrollment and an ownership helper exiting 7 refuse at
-once. An ownership helper that answers and then hangs, and a descendant holding the helper's
-inherited stdout and stderr after its root exits, refuse at the 15-second floor with neither left
-running. Each refusal's text and launcher record name the stage, outcome, measured time,
-allowance and exact byte counts, and a canary written to both streams appears in neither. A
+About 256 KiB of stderr before each valid answer still reaches the spawn. A valid enrollment JSON
+line followed only by legal whitespace beyond the 256 KiB stdout cap is refused; its second,
+ownership-mode response remains valid and its canary is sent on stderr, so removing the size guard
+lets the click reach gateway startup. A malformed enrollment and an ownership helper exiting 7
+also refuse at once. An ownership helper that answers and then hangs, and a descendant holding the
+helper's inherited stdout and stderr after its root exits, refuse at the 15-second floor with
+neither left running. Each refusal's text and launcher record name the stage, outcome, measured
+time, allowance and exact byte counts, and a canary written to both streams appears in neither. A
 failed held-store retry keeps the held reason and lock location and appends its own observation.
 Strict ownership JSON, held-retry budgets, retained guidance after a stalled or malformed retry
-and real WMI stay with the native suite and are not repeated there.
+and real WMI stay with the native suite and are not repeated there. The maintained evidence
+classifier covers enrollment timeouts, and its command inventory assigns explicit closed modes to
+the launcher and `NativeChecks` dispatch flags, including install enrollment and native enrollment
+and handoff checks. Positional and default launch routes keep their existing closed fallback modes.
+The public acceptance summary retains only the legacy or launcher-measured closed `helper-refused`
+message; other command output remains suppressed.
 
 Warm discovery (#566, ADR-0090) has API unit tests that pin the launch projection and digest with
 a golden vector and its exhaustive `ApiConfig` decisions. They check equality across Node and
@@ -410,6 +472,26 @@ The web unit and coverage suites use at most two isolated Vitest thread workers,
 
 `packages/engine` ships a `FakeHarness` that replays scripted sessions: items, usage, a final text, an optional structured result, and optional failures. It is used by engine tests, API tests, and E2E, so the whole product is testable without tokens. The Codex adapter's fixtures are JSONL captures of real sessions used only by the adapter's own tests.
 
+## Chat voice composer and off-turn dictation (#623)
+
+The two clients share the composer. Check the default manual path and the opt-in dictation path separately.
+Use disposable gateway stores and synthetic audio.
+
+- In Voice message, record, finish and append a clip. Check playback, animation, reduced motion, cancellation
+  and confirmation. Only Send submits the complete message. Check keyboard focus and reuse of a kept draft.
+- Choose Dictation in Settings. Verify the guided route, finish a recording, edit the draft and explicitly send.
+  The transcription request must create no upload, turn or run. Check cancellation, a failed response,
+  a late result after a conversation change, and an unavailable guided route.
+- Check gateway admission with the owner and a paired client. Verify bounded WAV input, a single transcription,
+  busy and unavailable responses, route selection and cleanup. Exercise malformed and oversized input,
+  unavailable provider configuration and shutdown. Compare the generated response schema with the contract.
+
+The web tests live in `apps/web/src/chat`, `apps/web/src/lib/composition-mode.test.ts` and
+`apps/web/e2e/chat-voice.spec.ts`. API tests use `apps/api/src/chat.test.ts` and `apps/api/src/chat`.
+The browser cases exercise the audio worklet with public fixture audio. Controlled transcription results
+exercise draft handling. Physical microphone continuity and wake and speech qualification belong to #720.
+See [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md).
+
 ## Adversarial QA (Decided)
 
 The owner's chosen strategy for UI quality is heavy evaluation by adversarial QA agents rather than restructuring the UI for testability. Each milestone that touches the UI ends with a QA pass run by subagents equipped with the Playwright MCP server and computer use. The playbook:
@@ -427,6 +509,8 @@ Exit evidence after the decision-gate redesign (#129) has a [capability inventor
 
 Reset removal checks (`apps/api/src/reset/tree.test.ts` and `reset-identity.test.ts`) use real disposable temp directories, junctions on Windows and symbolic links elsewhere. They replace a planned file, the data-directory root, kept ancestors and a planned directory, with untouched replacement/outside-byte controls and an unchanged-plan control. The public `runResetCli.write` boundary changes the tree at `Removing:` or after an earlier target; exit 1 names the changed path and reports completed, partial and remaining targets, and a fresh plan on rerun finishes. Each entry carries the bigint `lstat` identities of the root, all physical ancestors (even kept database folders), and itself, captured while planning under the lock and checked root first immediately before removal. Node has no handle-relative removal: the checks narrow but cannot eliminate an external-process race between the check and `unlink`/`rmdir`. GraphGoblin itself cannot change the tree concurrently because reset holds the data-directory lock. `pnpm test:reset` remains the built CLI process control. `reset-sockets.test.ts` creates real Windows AF_UNIX reparse points with the native fixture (Node's pipe listener cannot create them on this runtime), and checks actionable refusals at the root, in a run workspace and as the database, in both modes, with all bytes and the socket preserved. Inspectable special files retain the existing `other` policy; uninspectable entries are never followed or blindly removed. `reset-copy-lifecycle.test.ts` kills real built CLI processes with Node's `child.kill()` while the dry-run or locked plan has a complete store copy. The copy owner independently supervises a SQLite worker, checks CLI liveness every 250 ms, waits for worker exit and removes its copy. The next reset reaps only exact-prefix, marked physical directories with matching identities and provably dead owner/worker PIDs, rejecting links and unexpected contents and removing the marker last. Live, malformed, unmarked and similarly named controls remain untouched. Temp housekeeping can change only proven reset copies during a dry run; no data-directory byte changes. The tests do not replace real termination with callbacks or taskkill.
 
+Issue #611's versioned native verifier is kept in `docs/qa/2026-11-30-reset-tooling-611/`. It assigns separate physical temp directories to the real fixture seeder and the six existing built reset CLI calls, inventories all residue without filtering, and refuses incomplete candidate/source/build bindings. Its committed contract and admission examples do not authorize a run. The [independent QA record](qa/2026-11-30-611-independent/README.md) reports the single admitted native qualification as `verified:true` for candidate `79afe7d163821c563c3334d588dd3bfd028f62a2` against `0f8a1f97a3f43c4d96619b0862f9f80276e24f90` on one Windows/NTFS host: six positive reset CLI calls and one refused mismatch. The verifier changes test tooling only; no product reset change was made. The historical sidecar failure's cause remains UNKNOWN, and no other platform or filesystem is qualified.
+
 Locked-plan safety is tested through the public `runResetCli.readStore` dependency in `reset-locked-plan.test.ts`. A readable preview followed by an unreadable locked read refuses before removal (even with no matched workspace), naming the cause and requesting a rerun. The command also refuses if the locked plan would keep a preview-selected run workspace path or its parent, including when two successful reads yield different run IDs. The acquired lock is released and a full tree snapshot proves that the database, all sidecars, artifacts, all workspaces and unrelated bytes remain unchanged. Both reads unreadable still allow the damaged-store reset, keeping unmatched workspaces; an unreadable preview followed by a readable locked read uses the locked IDs. A real built copy owner is killed using Node's `child.kill()` while its full copy exists during the locked read. A native Windows file-sharing lock exercises actionable stale-copy cleanup refusal, subsequent successful cleanup and the precise unchanged-data-directory message. UTF-8 baseline failures and gate evidence are in the [D3 record](qa/2026-10-19-wp-b3-reset/d3/README.md).
 
 The [WP-B3 QA record](qa/2026-10-19-wp-b3-reset/README.md) holds the owner's manual check of the current-format refusals and the explicit reset (#266, #188) on port 5650 with disposable directories, its seed helper `seed-format3-store.mjs` (QA tooling that writes a format-3 store; nothing in the build or the gates imports it), and a summary of the automated evidence: the real-filesystem reset tests, the device-draft Edge spec and `pnpm test:reset`.
@@ -441,7 +525,7 @@ The `repository-checks` job (**Repository checks**, 30-minute job budget) runs:
 
 1. Install with a frozen lockfile.
 2. Build every package and app (`pnpm build`).
-3. Reset, recovery, Chat restart, wait restart, prompt restart, webhook retry and current-format migration acceptance (`pnpm test:reset`, `pnpm test:recovery-process`, `pnpm test:chat-restart`, `pnpm test:wait-restart`, `pnpm test:prompt-restart`, `pnpm test:webhook-retry`, `pnpm test:upgrade`).
+3. Reset, recovery, atomic owner publication, Chat restart, wait restart, prompt restart, webhook retry and current-format migration acceptance (`pnpm test:reset`, `pnpm test:recovery-process`, `pnpm test:owner-publication`, `pnpm test:chat-restart`, `pnpm test:wait-restart`, `pnpm test:prompt-restart`, `pnpm test:webhook-retry`, `pnpm test:upgrade`).
 4. Typecheck every TypeScript package, test files included (`pnpm typecheck`; `tooling` is JavaScript and is covered by lint and its coverage gate).
 5. Lint and formatting (`pnpm lint`, which runs the Turbo lint pipeline and then `pnpm check:notices`, and `pnpm format:check`).
 6. Declared workspace layer rules (`pnpm check:layers`).
@@ -451,9 +535,10 @@ The `repository-checks` job (**Repository checks**, 30-minute job budget) runs:
 10. Shipped templates and deliberate-invalid refusal (`pnpm check:templates`).
 11. Licence allowlist check over the full dependency tree (`pnpm check:licenses`).
 12. Generated reference docs are current (`pnpm check:docs`).
-13. Every draw.io diagram opens and is linked from a doc, and no Markdown link points at a missing diagram (`pnpm check:diagrams`).
-14. Design token contrast table is current and every enforced pair passes (`pnpm check:contrast`).
-15. Dependency audit for known vulnerabilities, failing on high and critical (`pnpm audit --audit-level=high`). An advisory may be accepted only when the vulnerable package is test-only and unreachable from shipped code; each accepted advisory is listed under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with its reason and the condition for removing it, and recorded in the CHANGELOG.
+13. The decision index links every ADR and gives each row a title and recorded status (`pnpm check:decisions`).
+14. Every draw.io diagram opens and is linked from a doc, and no Markdown link points at a missing diagram (`pnpm check:diagrams`).
+15. Design token contrast table is current and every enforced pair passes (`pnpm check:contrast`).
+16. Dependency audit for known vulnerabilities, failing on high and critical (`pnpm audit --audit-level=high`). An advisory may be accepted only when the vulnerable package is test-only and unreachable from shipped code; each accepted advisory is listed under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with its reason and the condition for removing it, and recorded in the CHANGELOG.
 
 A failing step stops the job and GitHub records the later steps as skipped. A failure therefore leaves the rest of that job unreported, never passed.
 
@@ -461,9 +546,11 @@ The `coverage` job (**Coverage**, 30-minute job budget) runs:
 
 1. Install with a frozen lockfile.
 2. Build every package and app (`pnpm build`), the same full build as Repository checks, so every suite sees the original built inputs.
-3. Install Chromium for the tooling browser measurements (`pnpm --filter @graphgoblin/web exec playwright install --with-deps chromium`).
+3. Install the locked Chromium build for the tooling browser measurements (`pnpm --filter @graphgoblin/web exec playwright install chromium`) and verify real headless startup and shutdown.
 4. Unit tests with coverage thresholds, with one package at a time (`pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task`). Output streams with task prefixes so a timeout retains the active suite's available output. The step has a 25-minute cap inside the job budget.
 5. Upload the package `coverage-summary.json` files as the `coverage` artifact after every outcome (a warning when none exist), and write the coverage step's outcome and the number of retained summaries to the job summary. Summaries from a failed, cancelled or timed-out step are partial and never establish a passing gate.
+
+Coverage relies on Chromium's shared libraries already present on GitHub's hosted `ubuntu-latest` image (#794). It downloads the browser pinned by the frozen Playwright dependency without installing OS packages. The smoke uses the tooling measurement's `dependency('@playwright/test', 'web')` helper with Node's `--experimental-import-meta-resolve` flag and launches the same default Chromium executable with `headless: true`. It prints success only after `browser.close()` completes. A missing executable or shared library, or a failed launch or close, fails the step and Coverage; there is no alternate browser or skipped smoke. The separate Browser job retains its Edge installation with OS dependencies.
 
 The workload is unchanged: the same packages, tests, thresholds, worker settings and serial order, with no sharding, retry or remote cache.
 
@@ -549,6 +636,8 @@ A fixture that proves a data migration upgrades stored rows starts from a genuin
 `pnpm docs:contrast` generates `docs/qa/design-contrast.md` from `apps/web/src/styles/tokens.css` and `tooling/scripts/design-contrast.pairs.json`; `check:contrast` rejects a missing/stale table or an enforced pair below 4.5:1 for text or 3:1 for non-text, in either theme. Focus-ring pairs cover every declared surface; decorative pairs are reported without enforcement. The approved palette uses opaque sRGB hex values; unsupported colours fail clearly. Use `--tokens <css>` or `GG_DESIGN_TOKENS` to override the input and `--output <md>` for a temporary test table. Vitest discovers the tooling unit and CLI fixture tests through the existing `tooling` test commands. The separate built-app acceptance suite still runs with `node --test`.
 
 `pnpm check:diagrams` (`tooling/scripts/check-diagrams.mjs`, logic in `diagrams.mjs`) checks the draw.io diagrams (#624). It reads the files a commit of the whole working tree would hold: tracked files still present plus untracked files Git does not ignore, which in a clean checkout are exactly the tracked files. Every `*.drawio.svg` must open: well-formed XML with an `<svg>` root whose `content` attribute holds a well-formed `<mxfile>` with at least one `<diagram>` page, every page's graph model decoding to well-formed XML from its inline (uncompressed) or base64, raw-deflated, URI-encoded (compressed) form, and some page drawing a vertex or edge that belongs, through its parent cells, to a layer of the model's root cell. All three XML layers are held to the XML 1.0 rules for characters and character references, comments, the XML declaration and DOCTYPE, character data, tags and attributes, by a small well-formedness scanner using Node built-ins rather than a general XML parser. Every diagram must also be the target of a link that renders in a Markdown file outside `docs/diagrams/`. Markdown is parsed with micromark, a CommonMark parser, and its GFM extensions (`mdast-util-from-markdown`, `micromark-extension-gfm`, `mdast-util-gfm`), and each raw HTML node with parse5, after GFM's tag filter and with scripting off (so `<noscript>` content counts, as GitHub renders it), so block boundaries, containers, code, raw HTML and references are read as a renderer reads them. A link counts where it renders an `<a href>` or `<img src>`: an inline link or image; a full, collapsed or shortcut reference, through the first definition of its label; or an `<img src>` or `<a href>` in raw HTML. Links in a GFM footnote count only when it renders. As in cmark-gfm, the definition GFM selects for a footnote label is the first to close (so one nested inside another definition wins over it), and it renders once a call to its label is parsed anywhere in the document, even inside another footnote that does not render; each rendered footnote's body is read once, without the definitions nested in it. Nothing in code, HTML comments, raw HTML text or attributes, an image description, an unused definition, an unused footnote or a footnote definition GFM does not select counts. Destinations are read with escapes and every HTML character reference decoded. Any rendered link to a `.drawio.svg` that does not exist fails. Links with a scheme or host are not checked, and `__fixtures__` paths are skipped. A document is parsed only when "drawio" appears in it once numeric character references, percent escapes and the only two named references that can produce its letters (`&fjlig;` and `&percnt;`) are decoded; no other document can link a diagram. The one known difference from GitHub's cmark-gfm is an escaped `&` followed by a character reference in a Markdown destination (`a\&#46;drawio.svg`): cmark-gfm decodes the reference, and micromark keeps it as text. The check says nothing about whether a diagram is accurate; [Keeping the diagrams accurate](diagrams/README.md#keeping-the-diagrams-accurate) gives the review rule and owner approval that cover that.
+
+`pnpm check:decisions` (`tooling/scripts/check-decisions.mjs`, #606) compares the ADR files in `docs/decisions/` with the relative destinations in the three-column ADR table in `docs/decisions/README.md`. Each indexed row must link to an existing ADR and include a title and nonempty recorded status; omitted and broken destinations fail. It discovers the files present at run time, so gaps in ADR numbering and later additions need no script update. Missing index or source inputs fail rather than pass an empty comparison. The check ignores rows inside fenced code and HTML comments, and it does not adjudicate status wording or infer a status taxonomy; reviewers compare each summary with its ADR, including qualifications and pending work. Broader documentation drift remains separate under #625.
 
 ### Dependency-aware task caching (#127)
 

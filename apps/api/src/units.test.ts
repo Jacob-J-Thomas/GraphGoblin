@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '@graphgoblin/engine/testing';
 import { MAX_MODEL_NAME_LENGTH } from '@graphgoblin/contracts';
 import { loadConfig } from './config.js';
@@ -138,6 +138,23 @@ describe('emitOpenApi', () => {
     const inline = JSON.parse(await emitOpenApi()) as { paths: Record<string, unknown> };
     expect(Object.keys(inline.paths)).toEqual(Object.keys(document.paths));
   }, 30_000);
+
+  it('emits the document without contacting any external service', async () => {
+    // Fail fast instead of reaching a real service, such as the owner's local Ollama.
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    fetchSpy.mockImplementation(() => Promise.reject(new Error('unexpected external fetch')));
+    try {
+      const document = JSON.parse(await emitOpenApi()) as {
+        paths: Record<string, unknown>;
+        info: { title: string };
+      };
+      expect(document.info.title).toBe('GraphGoblin API');
+      expect(Object.keys(document.paths).length).toBeGreaterThan(20);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  }, 30_000);
 });
 
 describe('main', () => {
@@ -153,6 +170,7 @@ describe('main', () => {
       GG_SWAGGER_UI: 'false',
       GG_HOST: '0.0.0.0',
       GG_MASTER_KEY: Buffer.alloc(32, 2).toString('base64'),
+      GG_OLLAMA_ENABLED: 'false',
     });
     try {
       const { app, container } = await main();

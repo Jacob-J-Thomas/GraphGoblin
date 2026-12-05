@@ -1,6 +1,6 @@
 import type { ChatDevice, ChatPairingCreated, ChatPairingReadiness } from '@graphgoblin/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { GoblinMark } from '../components/icons/Logo.js';
 import { Icon } from '../components/icons/index.js';
 import { Page, PageHeader } from '../components/layout/index.js';
@@ -39,6 +39,27 @@ interface Failure {
 let occurrences = 0;
 const nextOccurrence = () => (occurrences += 1);
 const failed = (message: string): Failure => ({ id: nextOccurrence(), message });
+/**
+ * A `#device-{id}` link (#680) names at most one device. It targets a row only when the loaded
+ * list has that device; any other, empty or malformed fragment names none.
+ */
+function fragmentDevice(hash: string): string | undefined {
+  if (!hash.startsWith('#device-')) return undefined;
+  try {
+    return decodeURIComponent(hash.slice('#device-'.length)) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+/**
+ * One navigation to this page, by router location key. Its first loaded device list settles it,
+ * once. `from` held focus as it began: focus the user moves after that makes the arrival stale.
+ */
+interface Arrival {
+  key: string;
+  from: Element | null;
+  settled: boolean;
+}
 function PairDialog({ client, onClose }: { client: ChatClient; onClose: () => void }) {
   const [pairing, setPairing] = useState<ChatPairingCreated>();
   const [readiness, setReadiness] = useState<ChatPairingReadiness>();
@@ -409,6 +430,11 @@ export function DevicesPage({ client }: { client: ChatClient }) {
   const [error, setError] = useState<Failure>();
   const [pairing, setPairing] = useState(false);
   const [renaming, setRenaming] = useState<ChatDevice>();
+  const location = useLocation();
+  const targetId = fragmentDevice(location.hash);
+  const targetLinkRef = useRef<HTMLAnchorElement>(null);
+  const arrivalRef = useRef<Arrival | undefined>(undefined);
+  const dialogOpen = pairing || renaming !== undefined;
   const load = useCallback(async () => {
     try {
       setDevices(await client.devices());
@@ -420,6 +446,31 @@ export function DevicesPage({ client }: { client: ChatClient }) {
   useEffect(() => {
     void load();
   }, [load]);
+  // A `#device-{id}` link can arrive before its row: after owner sign-in or while the list loads.
+  // Only when that device is in this list does its existing loop link take focus and come into
+  // view, once per navigation: never out of a dialog or from focus the user moved since then.
+  // A refresh, rename, revoke or unrelated fragment never refocuses it.
+  useEffect(() => {
+    let arrival = arrivalRef.current;
+    if (!arrival || arrival.key !== location.key) {
+      arrival = { key: location.key, from: document.activeElement, settled: false };
+      arrivalRef.current = arrival;
+    }
+    if (arrival.settled || !devices) return;
+    arrival.settled = true;
+    const link = targetLinkRef.current;
+    const active = document.activeElement;
+    const moved = active !== null && active !== document.body && active !== arrival.from;
+    if (
+      !link ||
+      dialogOpen ||
+      moved ||
+      active?.closest('dialog, [role="dialog"], [role="alertdialog"]')
+    )
+      return;
+    link.focus({ preventScroll: true });
+    link.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }, [devices, dialogOpen, location.key]);
   const sorted = devices?.toSorted(
     (a, b) =>
       Number(Boolean(a.revokedAt)) - Number(Boolean(b.revokedAt)) ||
@@ -501,7 +552,12 @@ export function DevicesPage({ client }: { client: ChatClient }) {
                     </Badge>
                   </Td>
                   <Td label="Chat loop">
-                    <Link to={`/loops/${device.loopId}/edit`}>Open chat loop</Link>
+                    <Link
+                      ref={device.id === targetId ? targetLinkRef : undefined}
+                      to={`/loops/${device.loopId}/edit`}
+                    >
+                      Open chat loop
+                    </Link>
                   </Td>
                   <Td label="Last seen">
                     {device.lastSeenAt ? (

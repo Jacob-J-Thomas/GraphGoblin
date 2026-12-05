@@ -369,10 +369,8 @@ test('a shared id shows why and how to repair it as soon as its connection is se
   await page.screenshot({ path: test.info().outputPath('shared-id-refused.png') });
 
   // Nothing changed: no undo step, no save, the same server draft.
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: /^Undo\b/ })).toHaveCount(0);
+  await expect(page.locator('[data-history-slot="undo"] > *')).toHaveCount(0);
   await page.waitForTimeout(1_500);
   expect(puts).toEqual([]);
   expect(await serverDraft(request, loopId)).toEqual(before);

@@ -1,0 +1,30 @@
+# #699 independent functional QA
+
+**PASS for tested functional styling; owner visual judgment remains open.**
+
+| System | Passing public behavior |
+| --- | --- |
+| Gateway Chat and shell | Dark/light at 360 and 1440 px: magenta keyboard outline, native text selection, top accent; green Send retained. |
+| Paired Goblin | Independent dark/light at 320 px with 200% root text and 1440 px: accent anchored to its positioned header, pointer word selection, retained draft, visible two-pixel focus with glow removed, zero microphone calls. |
+| Shared controls | Both themes: native radio selection/current navigation page, form/select focus, tabs, checkbox, and shared component tests. |
+| Editor and Timeline | Both themes: CodeMirror selection and search, selected node/edge, lasso, Timeline selection and keyboard focus. |
+| Accessibility settings | Forced-colors outline and boundary remain visible; reduced-motion focus stays usable. These are emulated settings. |
+
+Goblin header/composer crops are included; remaining computed styling assertions are catalogued in the test index. No aesthetic conclusion is drawn from screenshots. The owner still must judge streak/glow consistency on the exact merged build in both themes, Goblin, gateway Chat and shared selectors. #699 remains open for that sign-off.
+
+## Evidence boundary
+
+Tested exact cumulative forecast `9861ff536c10306ef3ab320cae3274415dc378f1`, tree `9d04f26a5821436ac0ff60cc5001b59797328d08`, on Windows using Node 22.23.4 and actual Edge channel `msedge` (installed executable 158.0.4370.45). The checkout stayed clean. One uncached workspace build passed 12/12 tasks; 471 focused public-interface unit tests passed across 18 suites. Twenty-four distinct maintained Edge cases and six distinct independently written Edge cases have passing results. One additional acceptance case failed for the empty-input Send gap. No retries were enabled.
+
+This is disposable cumulative source, not current-target CI, formal review, signed merge, owner acceptance or deployment. API/store fixtures were disposable and local; harness behavior was fake. No native microphone, personal stores, clipboard, providers or ports 4747/4748 were used. Forced colors and reduced motion were browser emulation. The 200% cases enlarge root text, not browser zoom.
+
+Source PR mapping and retained-run hashes are in `provenance.json` and `manifest.json`. Original PR heads are ancestors of the tested forecast; integrated files are not represented as byte-identical to each individual PR. Public JSON and source copies are redacted extracts. Original logs/results/source bytes remain in the local QA evidence root.
+
+Live acceptance and owner decisions were refreshed on December 3 from [#699](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/699), [#629](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/629), [#680](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/680), [#668](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/668) and [#626](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/626), including their comments. Corresponding source PRs are [#771](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/771), [#773](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/773), [#778](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/778), [#770](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/770) and [#772](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/772). The exact source and cumulative hashes are mapped in provenance.
+
+## Attempts and diagnosis
+
+- Independent attempt 1 collected no tests because the external fixture directory had no ESM package marker. Adding a local `type: module` marker fixed collection; candidate source was unchanged.
+- Attempt 2 passed five independent cases and failed the Replay-error probe because the harness omitted the RFC 9457 status/detail shape. The app correctly showed its generic HTTP fallback. Correcting only the fixture produced a targeted pass; the original result remains retained.
+- Attempt 4 repeated only that passing Replay probe to add a notice crop. This is one evidence-only duplicate, not another distinct behavior case.
+- The empty-Send acceptance failure is a product scope gap, not a harness failure. It was not retried or fixed here.

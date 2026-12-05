@@ -1,0 +1,112 @@
+{
+  "head": "dbad15e69f37d10a7d4df0266938e46c5c6ca14b",
+  "cases": [
+    {
+      "id": "E1-publication-refuses-dead-end",
+      "passed": false,
+      "error": {
+        "name": "AssertionError",
+        "message": "Expected values to be strictly equal:\n\n422 !== 400\n"
+      }
+    },
+    {
+      "id": "E1-gate-limit-routes-through-guard",
+      "passed": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"array\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"config\",\n      \"operations\"\n    ],\n    \"message\": \"Too small: expected array to have >=1 items\"\n  }\n]"
+      }
+    },
+    {
+      "id": "E2-public-text-positive",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "succeeded",
+      "replyPresent": true,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-text-bypass",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-text-empty",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-text-whitespace",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-positive",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "succeeded",
+      "replyPresent": true,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-bypass",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-empty",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-whitespace",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E5-saved-webhook-admission-survives-pause",
+      "passed": true,
+      "savedBeforePause": true,
+      "pinnedOldVersion": true,
+      "status": "succeeded",
+      "rawTokenPublished": false,
+      "syntheticInProcessHttpOnly": true
+    },
+    {
+      "id": "E5-in-flight-poll-survives-pause",
+      "passed": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"number\",\n    \"code\": \"too_small\",\n    \"minimum\": 5,\n    \"inclusive\": true,\n    \"path\": [\n      \"config\",\n      \"intervalSeconds\"\n    ],\n    \"message\": \"Too small: expected number to be >=5\"\n  }\n]"
+      }
+    }
+  ]
+}

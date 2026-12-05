@@ -1,0 +1,112 @@
+{
+  "source": "fc982ac20d9c56661aba7d3326ccefe7e583c12b",
+  "baseline": "c89e6b79db458d5f2a2e398dce2d9671db330e3e",
+  "timestampUtc": "2026-12-04T01:56:01.652469+00:00",
+  "scope": "NativeChecks.HelperChecks only; delayed paired case0 then one unmodified candidate run",
+  "executions": [
+    {
+      "name": "baseline-delayed-case0",
+      "pairedDiagnosticCopy": true,
+      "nativeSourceSha256": "a08e69e06c5f587bb1bb46bdb55bba39f737b09a93babf03fb176780c60baa9d",
+      "executableSha256": "6dd14ccbe59f4563ae9ecf35f27b83e02a192bfafadcbbbcfde965d161633e30",
+      "supervisorExit": 0,
+      "wallElapsedMs": 1704,
+      "supervisorStderr": "",
+      "childExit": 1,
+      "exactHandleSettled": true,
+      "withinBound": true,
+      "elapsedMs": 1597,
+      "stdout": "qa-positive-control passed\r\nqa-case0 {\"code\":\"helper-timeout\",\"observation\":\"(identity check timed out after 1214 ms of its 1200 ms allowance; stdout 0 bytes, stderr 0 bytes)\",\"childExit\":0}\r\n",
+      "stderr": "System.Exception: Unexpected closed helper outcome at case 0: helper-timeout\r\n   at NativeChecks.Check(Boolean valid, String message)\r\n   at NativeChecks.HelperChecks(String work, String node)\r\n   at NativeChecks.Main(String[] args)\r\n",
+      "outerFlags": 8192,
+      "outerActiveLimit": 0,
+      "outerActiveAfter": 1,
+      "outerTotal": 7,
+      "outerTerminated": 0,
+      "case0": {
+        "code": "helper-timeout",
+        "observation": "(identity check timed out after 1214 ms of its 1200 ms allowance; stdout 0 bytes, stderr 0 bytes)",
+        "childExit": 0
+      }
+    },
+    {
+      "name": "candidate-delayed-case0",
+      "pairedDiagnosticCopy": true,
+      "nativeSourceSha256": "dd43cfca135479a48ba05d2523bd8bf125921c7f6eb5e1ad104b7d8d8c32eac7",
+      "executableSha256": "d13ff947a59a61680336a2065f611544011c03333e4634fdb362bf225f8c159b",
+      "supervisorExit": 0,
+      "wallElapsedMs": 2062,
+      "supervisorStderr": "",
+      "childExit": 0,
+      "exactHandleSettled": true,
+      "withinBound": true,
+      "elapsedMs": 1985,
+      "stdout": "qa-positive-control passed\r\nqa-case0 {\"code\":\"helper-invalid\",\"observation\":\"(identity check returned invalid or oversized output after 1577 ms of its 3000 ms allowance; stdout 1 bytes, stderr 0 bytes)\",\"childExit\":0}\r\nNative helper job, pipe and deadline checks passed.\r\n",
+      "stderr": "",
+      "outerFlags": 8192,
+      "outerActiveLimit": 0,
+      "outerActiveAfter": 1,
+      "outerTotal": 7,
+      "outerTerminated": 0,
+      "case0": {
+        "code": "helper-invalid",
+        "observation": "(identity check returned invalid or oversized output after 1577 ms of its 3000 ms allowance; stdout 1 bytes, stderr 0 bytes)",
+        "childExit": 0
+      }
+    },
+    {
+      "name": "candidate-unmodified-helper-checks",
+      "pairedDiagnosticCopy": false,
+      "nativeSourceSha256": "379d18c52e33fd53f7df4bf6f7a581d2a508ece23175524d1f048ac248ad711a",
+      "executableSha256": "487d1bb9a050a82f2adf2ed74291f368dc84b4d2d5260b1dd554b248a7d0a110",
+      "supervisorExit": 0,
+      "wallElapsedMs": 32937,
+      "supervisorStderr": "",
+      "childExit": 0,
+      "exactHandleSettled": true,
+      "withinBound": true,
+      "elapsedMs": 32877,
+      "stdout": "helper-fixture both cleanup-confirmed elapsed-ms=2570\r\nhelper-fixture stdout cleanup-confirmed elapsed-ms=2588\r\nhelper-fixture stderr cleanup-confirmed elapsed-ms=2591\r\nhelper-fixture neither cleanup-confirmed elapsed-ms=2572\r\nNative helper job, pipe and deadline checks passed.\r\n",
+      "stderr": "",
+      "outerFlags": 8192,
+      "outerActiveLimit": 0,
+      "outerActiveAfter": 1,
+      "outerTotal": 62,
+      "outerTerminated": 0
+    }
+  ],
+  "environmentKeys": [
+    "APPDATA",
+    "HOME",
+    "LOCALAPPDATA",
+    "PATH",
+    "SystemRoot",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "WINDIR"
+  ],
+  "runtime": {
+    "sha256Before": "dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f",
+    "fileSize": 87034184,
+    "version": "v22.23.4",
+    "sha256After": "dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f"
+  },
+  "checkoutStatusBefore": "",
+  "checkoutHeadBefore": "fc982ac20d9c56661aba7d3326ccefe7e583c12b",
+  "runtimeSourceUnchanged": {
+    "Launcher.csSha256": "ef86c09ed928dd7446983e68b109d97e9766bfcfebc365c8d521ae0c553104c8",
+    "onlyChangedPath": "apps/windows-launcher/NativeChecks.cs",
+    "baselineNativeSha256": "3dfcb68940a31f57fd1bbdbda9cd739e5652661d4c95e5d069e32cd289a3eed3",
+    "candidateNativeSha256": "379d18c52e33fd53f7df4bf6f7a581d2a508ece23175524d1f048ac248ad711a"
+  },
+  "priorHostedFailure": {
+    "fullLogSha256": "3765d5ad4ab52deca71b574f175387ae4b4d752c0f8c5030972e2b76bf983610",
+    "retainedExcerpt": "2026-12-04T01:35:17.9329058Z         System.Exception: Unexpected closed helper outcome at case 0: helper-timeout",
+    "source": "https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47243445676/job/144739841610"
+  },
+  "supervisorSourceSha256": "bca2ec7a911f994a8067770ce79fd48eacc495a2e1d1d9e64a97e158f59d283a",
+  "checkoutStatusAfter": "",
+  "checkoutHeadAfter": "fc982ac20d9c56661aba7d3326ccefe7e583c12b",
+  "result": "pass"
+}

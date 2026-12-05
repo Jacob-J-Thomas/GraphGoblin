@@ -300,6 +300,7 @@ describe('node config schemas', () => {
     });
     expect(
       hook.type === 'webhook' &&
+        hook.enabled &&
         hook.authentication.type === 'hmac-sha256' &&
         hook.authentication.message === 'timestamp-body' &&
         hook.authentication.windowSeconds,
@@ -313,7 +314,9 @@ describe('node config schemas', () => {
       probe: { kind: 'http', url: 'https://example.test/status' },
       fireWhen: 'probe.body.ready',
     });
-    expect(poll.type === 'poll' && poll.probe.kind === 'http' && poll.probe.method).toBe('GET');
+    expect(
+      poll.type === 'poll' && poll.enabled && poll.probe.kind === 'http' && poll.probe.method,
+    ).toBe('GET');
   });
 
   it('node envelope defaults ui position', () => {

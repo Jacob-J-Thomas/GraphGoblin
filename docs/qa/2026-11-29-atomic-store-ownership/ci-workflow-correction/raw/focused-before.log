@@ -1,0 +1,61 @@
+
+ RUN  v5.0.3 G:/ggq/gg-618/GraphGoblin/tooling
+
+ ❯ scripts/windows-launcher-evidence.test.mjs (44 tests | 1 failed) 7023ms
+   × the Windows job runs the exact native command after a successful build whatever evidence preparation does 14ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  scripts/windows-launcher-evidence.test.mjs > the Windows job runs the exact native command after a successful build whatever evidence preparation does
+AssertionError: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+    'install',
+    'build',
+    'sqlite_paths',
+    'database_config',
++   '#7',
+    'evidence',
+    'native',
+    'finalize',
+    'upload',
+    'api-entry'
+
+
+- Expected
++ Received
+
+@@ -1,10 +1,11 @@
+  [
+    "install",
+    "build",
+    "sqlite_paths",
+    "database_config",
++   "#7",
+    "evidence",
+    "native",
+    "finalize",
+    "upload",
+    "api-entry",
+
+ ❯ scripts/windows-launcher-evidence.test.mjs:2061:10
+    2059|   const nominal = prepared();
+    2060|   const passing = schedule(steps, nominal);
+    2061|   assert.deepEqual(ran(passing).slice(3), [
+       |          ^
+    2062|     'install',
+    2063|     'build',
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 43 passed (44)
+   Start at  23:11:43
+   Duration  7.38s (tests 98%, transform 1%, import 1%)
+
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in G:\ggq\gg-618\GraphGoblin\tooling
+
