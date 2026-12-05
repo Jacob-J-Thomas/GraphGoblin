@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "baseCapture": "installed-capture.v1.json",
+  "kind": "Synthetic deterministic mutations; no CLI spawn",
+  "cases": [
+    {
+      "id": "codex-installed",
+      "family": "codex",
+      "action": "none",
+      "expected": "installed",
+      "value": null
+    },
+    {
+      "id": "codex-missing",
+      "family": "codex",
+      "action": "version-error",
+      "expected": "missing",
+      "value": "ENOENT"
+    },
+    {
+      "id": "codex-old",
+      "family": "codex",
+      "action": "version-text",
+      "expected": "old-version",
+      "value": "codex-cli 0.159.0\n"
+    },
+    {
+      "id": "codex-newer",
+      "family": "codex",
+      "action": "version-text",
+      "expected": "unqualified-version",
+      "value": "codex-cli 0.161.0\n"
+    },
+    {
+      "id": "codex-malformed-banner",
+      "family": "codex",
+      "action": "version-text",
+      "expected": "malformed",
+      "value": "codex-cli 0.160.0\nunexpected extra line\n"
+    },
+    {
+      "id": "codex-empty-banner",
+      "family": "codex",
+      "action": "version-text",
+      "expected": "malformed",
+      "value": ""
+    },
+    {
+      "id": "codex-timeout",
+      "family": "codex",
+      "action": "version-error",
+      "expected": "discovery-failed",
+      "value": "ETIMEDOUT"
+    },
+    {
+      "id": "codex-version-exit",
+      "family": "codex",
+      "action": "version-exit",
+      "expected": "discovery-failed",
+      "value": 2
+    },
+    {
+      "id": "codex-help-exit",
+      "family": "codex",
+      "action": "help-exit",
+      "expected": "discovery-failed",
+      "value": 2
+    },
+    {
+      "id": "codex-missing-help",
+      "family": "codex",
+      "action": "missing-help",
+      "expected": "malformed",
+      "value": null
+    },
+    {
+      "id": "codex-duplicate-help",
+      "family": "codex",
+      "action": "duplicate-help",
+      "expected": "malformed",
+      "value": null
+    },
+    {
+      "id": "codex-missing-control",
+      "family": "codex",
+      "action": "remove-control",
+      "expected": "unsupported-interface",
+      "value": "--config"
+    },
+    {
+      "id": "claude-installed",
+      "family": "claude",
+      "action": "none",
+      "expected": "installed",
+      "value": null
+    },
+    {
+      "id": "claude-missing",
+      "family": "claude",
+      "action": "version-error",
+      "expected": "missing",
+      "value": "ENOENT"
+    },
+    {
+      "id": "claude-old",
+      "family": "claude",
+      "action": "version-text",
+      "expected": "old-version",
+      "value": "2.1.325 (Claude Code)\n"
+    },
+    {
+      "id": "claude-newer",
+      "family": "claude",
+      "action": "version-text",
+      "expected": "unqualified-version",
+      "value": "2.1.333 (Claude Code)\n"
+    },
+    {
+      "id": "claude-malformed-banner",
+      "family": "claude",
+      "action": "version-text",
+      "expected": "malformed",
+      "value": "2.1.332 (Claude Code)\nunexpected extra line\n"
+    },
+    {
+      "id": "claude-empty-banner",
+      "family": "claude",
+      "action": "version-text",
+      "expected": "malformed",
+      "value": ""
+    },
+    {
+      "id": "claude-timeout",
+      "family": "claude",
+      "action": "version-error",
+      "expected": "discovery-failed",
+      "value": "ETIMEDOUT"
+    },
+    {
+      "id": "claude-version-exit",
+      "family": "claude",
+      "action": "version-exit",
+      "expected": "discovery-failed",
+      "value": 2
+    },
+    {
+      "id": "claude-help-exit",
+      "family": "claude",
+      "action": "help-exit",
+      "expected": "discovery-failed",
+      "value": 2
+    },
+    {
+      "id": "claude-missing-help",
+      "family": "claude",
+      "action": "missing-help",
+      "expected": "malformed",
+      "value": null
+    },
+    {
+      "id": "claude-duplicate-help",
+      "family": "claude",
+      "action": "duplicate-help",
+      "expected": "malformed",
+      "value": null
+    },
+    {
+      "id": "claude-missing-control",
+      "family": "claude",
+      "action": "remove-control",
+      "expected": "unsupported-interface",
+      "value": "--safe-mode"
+    },
+    {
+      "id": "codex-malformed-features",
+      "family": "codex",
+      "action": "malformed-features",
+      "expected": "malformed"
+    },
+    {
+      "id": "codex-duplicate-features",
+      "family": "codex",
+      "action": "duplicate-features",
+      "expected": "malformed"
+    },
+    {
+      "id": "codex-missing-feature",
+      "family": "codex",
+      "action": "missing-feature",
+      "expected": "unsupported-interface"
+    }
+  ]
+}

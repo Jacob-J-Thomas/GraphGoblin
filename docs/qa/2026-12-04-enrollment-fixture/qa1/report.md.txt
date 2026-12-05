@@ -1,0 +1,68 @@
+# Independent #806 fixture-correction QA
+
+**PASS for this bounded fixture and diagnostic correction. Fresh hosted Windows qualification remains OPEN.** Candidate `4bf3ccd4f6e9361b425781e81a1f632a033d4d72` changes only `tooling/scripts/windows-launcher.acceptance.mjs` relative to its parent `3850b82879227e24a7677c756093bf9fa36f3b1c`. The earlier commit adds the preserved QA packets. No production, native helper, deadline, ownership, CI or installer source changed from the previously qualified product inputs.
+
+Independent lightweight controls passed: nine extracted diagnostic-function cases and two synthetic Node module-layout cases. No gateway, native launcher, compiler, browser, provider, build, coverage suite or listener was started. No production or GitHub writes were made. Git porcelain remained empty at the supplied candidate.
+
+## Copied fixture layout
+
+The stable-update fixture now copies the API package boundary and links both workspace-root and API-local dependency locations. It resolves junction targets before linking, permits only the optional API-local dependency directory to be absent, and leaves a missing workspace-root dependency directory as an error. Cleanup unlinks each newly created fixture junction; it never recursively deletes a shared dependency target.
+
+The independent synthetic Node fixture established both relevant mechanisms:
+
+| Layout                                           | API-local dependency | Root-only dependency | API package self-reference                |
+| ------------------------------------------------ | -------------------- | -------------------- | ----------------------------------------- |
+| Previous incomplete copy                         | Resolved             | `MODULE_NOT_FOUND`   | `ERR_MODULE_NOT_FOUND`                    |
+| Root fallback and API package boundary preserved | Resolved             | Resolved             | Resolved to its own exported fixture file |
+
+These controls use harmless synthetic packages and actual Node resolution. They establish the structural defect and repair, not the identity of the suppressed hosted module error. The supplied hosted log reports enrollment helper exit 1 after 86 ms, with 964 stderr bytes suppressed. The exact module is still unknown. The author's local fixed-update log reports a pass, but this review does not promote that unsealed working-phase log into an exact-head hosted pass.
+
+Evidence: `layout-controls.json`, `binding.json`, `candidate-diff.patch.txt`, `author-ci806-layout-proof.log.txt`, `author-ci806-update-fixed.log.txt`.
+
+## Alias diagnostics and their proof roles
+
+The added `startupObservation` is attached only after a cold/warm alias round has already failed. Removing that one assignment makes `checkLauncherAlias` identical to the prior source. The original error is still thrown; startup observations do not turn a failure into a pass or supply an owner for cleanup.
+
+| Observation                                       | What it establishes                                                                                                                          | Limit or governing proof                                                                                                                                                                                                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Link kind, native reparse flags and target match  | The fixture alias was created and observed as the intended physical link.                                                                    | Does not establish gateway startup or reuse.                                                                                                                                                                                                              |
+| Command status and sanitized stdout/stderr        | Exact CLI result; only recognized digest/free-state or closed guidance is exposed, with other bytes suppressed.                              | A suppressed byte count does not identify a missing module or causal failure. Assertions still use the original command result.                                                                                                                           |
+| Store-entry count before cold start               | Helper/import observations left the disposable store empty when the equality assertion passes.                                               | Not ownership or readiness.                                                                                                                                                                                                                               |
+| `startup.leases`                                  | `lstat` observed presence, absence or an unavailable observation for each fixture lease path.                                                | Presence includes a link or arbitrary entry. No PID, creation identity, lease bytes or ownership is established.                                                                                                                                          |
+| `startup.log`, `listening`, `stage`, `cause`      | Read/parse state; whether a matching listening record exists; closed categories from the last matching failure record.                       | Historical file observations, not a current HTTP probe or an attempt-bound root cause. A listening record and later failure may coexist; old/rotated records may remain. No raw log, error, path, detail or environment value is returned by this helper. |
+| Verified `owner` snapshot                         | Full/launch identity, PID, Windows creation identity, executable, command line, lease hashes and shutdown incarnation were jointly observed. | These existing checks are unchanged and are revalidated before shutdown on one retained connection.                                                                                                                                                       |
+| Round failure stage and release failure           | Where the harness stopped and whether its required release proof failed.                                                                     | Not permission to stop an unverified listener. Original failure and uncertainty remain visible.                                                                                                                                                           |
+| Release, link disposition and typed CI projection | Managed release and guarded unlink results; bounded normalized reporting of the observed facts.                                              | A port/digest/diagnostic alone never authorizes release. An unverified gateway/link is retained. The new startup object is console diagnostic context, not a new typed CI authorization field.                                                            |
+
+The nine independent controls cover absent/unavailable files, link-like lease presence, recognized categories, unknown canaries, non-string categories, truncated/null records, historical listening plus a later failure, and a trailing-newline category. Returned observations stayed closed and excluded the canary detail. The historical-listening case deliberately returns `listening: true` alongside a failure category, demonstrating why the field must not be treated as live readiness.
+
+Evidence: `diagnostic-controls.json`, `proof-vocabulary.json`, unchanged-function hashes in `binding.json`.
+
+## Earlier native product checks
+
+Earlier product evidence remains applicable as historical source-bound behavior evidence. All earlier production-input hashes matched, all 414 previously bound API/web build artifacts matched, and the unchanged proof functions include `observeOwner`, `ownedAliasGateway`, `releaseAliasGateway`, `observeRelease`, the one-connection session, command assertion and launch watchdog. Native C# helpers, owner-publication code and startup allowances are unchanged.
+
+The local warm/cold update, readiness, PID/generation, settings/store refusal, junction, installer and inherited-pipe results therefore remain relevant. They do not establish the new copied-fixture setup or the hosted venue's current behavior. This lightweight QA does not repeat or widen their acceptance claims.
+
+The supplied historical hosted log is bound to event head `3850b82879227e24a7677c756093bf9fa36f3b1c`, tested through merge checkout `b7d12027` into base `4c37c4cb5fc7d73a89830bdaa06bfc8c4f44e93a`. It shows:
+
+- The two previously unavailable installer file-symlink guard cases passed there, as did the installer parent and all 19 readiness subtests. These are historical passes at that tested checkout.
+- Both junction and directory-SymbolicLink checkout fixtures were created, and direct/alias identity, free-store and import checks agreed. Both cold starts then timed out before any warm assertion; release proof failed and unverified starts were retained. This does not qualify the complete alias lifecycle.
+- The forced Windows `MoveFileExW` publication case failed with `ETIMEDOUT`, and finite invalid-byte helper case 0 returned `helper-timeout` instead of required `helper-invalid`. This fixture correction changes neither path. Cold startup, compilation, scheduling, stream/job completion or interaction with retained starts remain hypotheses; cause and independence were not established.
+
+## Required fresh hosted evidence
+
+The unchanged Windows workflow still runs unfiltered `pnpm test:windows-launcher` after a successful build, without `continue-on-error`. Fresh exact-head/current-target hosted Windows evidence is required. This review leaves these claims explicitly open:
+
+1. The corrected copied fixture enrolls and completes the stable warm/cold update and refusal checks on the hosted dependency layout. The earlier suppressed module identity remains unproven.
+2. Junction and SymbolicLink direct/alias cold starts, both warm routes, mismatch refusals and verified managed cleanup all complete. New log context alone does not meet these criteria or resolve a timeout.
+3. Required publication and finite-helper outcomes pass, including the separate `#800` publication failure and the finite invalid-byte outcome. No deadline, assertion, containment or cleanup guard was weakened to obtain a pass.
+4. The mandatory native job and its evidence finalize successfully for the current head and target. Historical installer symlink passes remain evidence, not a substitute for this current job.
+
+No current-head hosted pass was observed or inferred. The original full-API coverage disposition is also unchanged by this limited task.
+
+## Packet and release
+
+The original QA archives retain hashes `77a74abaa138c5d90e4e20acd36a68cf9fc0788e98bddbec65eead7e6194e295` and `be61cac6c4948ccab3e4355d16db3547fe7bd373c3d8dd57137a536359f0d66e`. The supplied raw hosted log hash is `2687bb9b7d61a7a5aac351a11c53f942453648882e7514940ab6751612a5f448`. `binding.json`, source-line excerpts and the source-input inventory retain provenance; published paths are sanitized and their hashes apply to published bytes. Restricted original hashes are distinct.
+
+Only lightweight controlled work was performed, with a cleared explicit environment and disposable synthetic files. Only verified fixture junctions were unlinked; no recursive target deletion, OS change, account or owner installation occurred. No native-test slot is held and no native processes/listeners were created. This packet is returned to root for normal evidence integration and fresh hosted verification; QA made no production edits, further delegation, CI changes or merge decision.

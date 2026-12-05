@@ -12,6 +12,11 @@ How agents drive GraphGoblin over MCP, and how the engine reaches Codex, Claude 
 
 **Current implementation note.** The diagram follows the code, and a few passages below predate it. [Jev decider](#jev-decider-decided-m4) says `packages/adapter-jev` implements `DeciderPort` (`id: 'jev'`); `JevDecider` implements `ClassifierPort` and is reached through the classifier registry, and `ports.deciders` holds only `CodexDecider` (`apps/api/src/container.ts`). [The harness port](#the-harness-port-decided) sketch omits the optional `contextWindow?()` method and shows an older `usage` event shape (`packages/engine/src/ports.ts`). The documentation refresh is tracked separately in [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625).
 
+The [#712 static capability qualification](research/2026-12-04-harness-controls/README.md)
+records installed Codex/Claude interfaces, versioned discovery fixtures and limitations.
+[ADR-0096](decisions/ADR-0096-proposed-harness-capability-policy.md) proposes a replacement
+policy for owner review; it changes no runtime behavior and supersedes no accepted ADR yet.
+
 ## Native Chat workflow integration (#443)
 
 Native Chat is an entry point into the existing engine, not a second inference implementation.

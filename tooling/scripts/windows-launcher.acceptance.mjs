@@ -7,6 +7,7 @@ import {
   access,
   chmod,
   copyFile,
+  cp,
   link,
   lstat,
   mkdir,
@@ -32,6 +33,10 @@ import process from 'node:process';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import {
+  diagnoseCopiedHelper,
+  reportOnHelperFailure,
+} from './windows-launcher-fixture-diagnostic.mjs';
 import {
   CONFIGURATION_REFUSAL as configRefusal,
   FREE_STORE_LINE as freeStoreLine,
@@ -244,7 +249,7 @@ function gatewayInputsDigest({ Repo, Node, DataDir, Port, Environment = {} }) {
 }
 
 /** Disposable helper protocol stub: one fixed, valid non-file enrollment for its store. */
-const stubEnrollment = `if(process.argv[2]==='--launch-enrollment'){process.stdout.write(JSON.stringify({version:'1',launch:'v1:'+'c'.repeat(64),instance:'a'.repeat(64),dataDir:process.env.GG_DATA_DIR,database:'non-file'})+'\\n');process.exit(0);}\n`;
+const stubEnrollment = `if(process.argv[2]==='--launch-enrollment'){process.stdout.write(JSON.stringify({version:'2',launch:'v2:'+'c'.repeat(64),instance:'a'.repeat(64),dataDir:process.env.GG_DATA_DIR,database:'non-file'})+'\\n');process.exit(0);}\n`;
 
 /**
  * A disposable stand-in for a built checkout: the guarded entry marker, guard module and web shell
@@ -993,8 +998,8 @@ test(
       'Target',
       'Inputs',
     ]);
-    assert.equal(config.Enrollment.Version, 1);
-    assert.match(config.Enrollment.Launch, /^v1:[a-f0-9]{64}$/);
+    assert.equal(config.Enrollment.Version, 2);
+    assert.match(config.Enrollment.Launch, /^v2:[a-f0-9]{64}$/);
     assert.equal(config.Enrollment.DataDir.toLowerCase(), (await realpath(store)).toLowerCase());
     assert.equal(config.Enrollment.Database, 'file');
     assert.equal(config.Enrollment.Lookup, join(store, 'graphgoblin.db'));
@@ -1429,7 +1434,7 @@ test(
           assert.match(persisted.LauncherAppUserModelId, /^GraphGoblin\.[a-f0-9]{24}$/);
           // Each install embeds one enrollment bound to its own exact gateway inputs (#566).
           assert.equal(persisted.Enrollment.Inputs, gatewayInputsDigest(persisted));
-          assert.match(persisted.Enrollment.Launch, /^v1:[a-f0-9]{64}$/);
+          assert.match(persisted.Enrollment.Launch, /^v2:[a-f0-9]{64}$/);
           await assertLauncherLinks(reinstallLinks, reinstallExe, persisted);
           installed.push(persisted);
           assert.deepEqual(await sourceState(), sourceStateBefore);
@@ -2073,6 +2078,279 @@ test(
       assert.ok(!(await readFile(join(install, 'gateway.log'), 'utf8')).includes(secretCanary));
     } finally {
       await stop(config);
+    }
+  }),
+);
+
+const updateWorkspacePackages = [
+  'adapter-codex',
+  'adapter-jev',
+  'contracts',
+  'domain',
+  'engine',
+  'infrastructure',
+];
+
+async function linkUpdateWorkspacePackages(source, copy, after) {
+  // pnpm's relative workspace links traverse through the mirrored node_modules junction using
+  // the copied checkout's spelling. Preserve those known package paths with absolute targets.
+  await mkdir(join(copy, 'packages'), { recursive: true });
+  for (const name of updateWorkspacePackages) {
+    const target = await realpath(join(source, 'packages', name));
+    const junction = join(copy, 'packages', name);
+    await symlink(target, junction, 'junction');
+    // Only unlink this exact fixture junction; never recurse into a workspace package.
+    after(() => unlink(junction));
+    assert.ok((await realpath(junction)) === target, `Copied ${name} junction target differs.`);
+  }
+  for (const name of [...updateWorkspacePackages.map((name) => `@graphgoblin/${name}`), 'zod']) {
+    const targets = [];
+    for (const checkout of [source, copy]) {
+      let target;
+      for (const modules of ['apps/api/node_modules', 'node_modules']) {
+        try {
+          target = await realpath(join(checkout, modules, name));
+          break;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      assert.ok(target, `Required fixture dependency ${name} is unavailable.`);
+      targets.push(target);
+    }
+    assert.ok(targets[0] === targets[1], `Copied ${name} dependency target differs.`);
+  }
+}
+
+test(
+  'copied Windows update fixture retains physical workspace package targets (#710)',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    await mkdir(join(root, '.tmp'), { recursive: true });
+    const base = await mkdtemp(join(root, '.tmp', 'launch-workspace-links-'));
+    for (const layout of ['api-local', 'root-hoisted']) {
+      const source = join(base, layout, 'source');
+      const copy = join(base, layout, 'copy');
+      const modules = layout === 'api-local' ? 'apps/api/node_modules' : 'node_modules';
+      await mkdir(join(source, modules, '@graphgoblin'), { recursive: true });
+      await mkdir(join(copy, 'apps/api'), { recursive: true });
+      const sentinels = [];
+      for (const name of updateWorkspacePackages) {
+        const target = join(source, 'packages', name);
+        await mkdir(target, { recursive: true });
+        const sentinel = join(target, 'fixture.txt');
+        await writeFile(sentinel, name);
+        sentinels.push([sentinel, name]);
+        const junction = join(source, modules, '@graphgoblin', name);
+        await symlink(target, junction, 'junction');
+        t.after(() => unlink(junction));
+      }
+      await mkdir(join(source, modules, 'zod'));
+      const dependencyJunction = join(copy, modules);
+      await symlink(await realpath(join(source, modules)), dependencyJunction, 'junction');
+      t.after(() => unlink(dependencyJunction));
+      const cleanups = [];
+      await linkUpdateWorkspacePackages(source, copy, (cleanup) => cleanups.push(cleanup));
+      for (const cleanup of cleanups) await cleanup();
+      for (const name of updateWorkspacePackages)
+        await assert.rejects(lstat(join(copy, 'packages', name)), { code: 'ENOENT' });
+      for (const [sentinel, value] of sentinels)
+        assert.equal(await readFile(sentinel, 'utf8'), value);
+    }
+  },
+);
+
+test(
+  'native Windows stable enrollment across ordinary build changes (#710)',
+  { skip: process.platform !== 'win32', timeout: 180_000 },
+  ciEvidence.observeTest('stable-enrollment', async (t) => {
+    await mkdir(join(root, '.tmp'), { recursive: true });
+    const base = await privateDirectory(await mkdtemp(join(root, '.tmp', 'launch-update-')));
+    ciEvidence.fixture('launcher', base);
+    const repo = join(base, 'checkout');
+    for (const path of ['apps/api/dist', 'apps/web/dist', 'apps/web/dist-goblin'])
+      await cp(join(root, path), join(repo, path), { recursive: true });
+    await copyFile(join(root, 'package.json'), join(repo, 'package.json'));
+    await copyFile(join(root, 'apps/api/package.json'), join(repo, 'apps/api/package.json'));
+    // Preserve both package-local dependencies and the workspace fallback. A valid pnpm layout
+    // may satisfy an API dependency from the root; linking only apps/api/node_modules loses it.
+    for (const path of ['node_modules', 'apps/api/node_modules']) {
+      let target;
+      try {
+        target = await realpath(join(root, path));
+      } catch (error) {
+        if (path !== 'node_modules' && error.code === 'ENOENT') continue;
+        throw error;
+      }
+      const dependencyLink = join(repo, path);
+      await symlink(target, dependencyLink, 'junction');
+      // Unlink only this fixture's junction, never recurse into workspace dependencies.
+      t.after(() => unlink(dependencyLink));
+    }
+    await linkUpdateWorkspacePackages(root, repo, (cleanup) => t.after(cleanup));
+    const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+    const exe = join(base, 'GraphGoblin.exe');
+    const checks = join(base, 'NativeChecks.exe');
+    await compileLauncher(compiler, exe);
+    await compileChecks(compiler, checks);
+    await execute(
+      checks,
+      ['--launch-contract', join(root, 'tooling/fixtures/launch-identity-v2.json')],
+      {
+        env,
+        windowsHide: true,
+        timeout: 10_000,
+      },
+    );
+    // The OS assigns a disposable loopback port; no installed service or fixed owner port is used.
+    const reservation = createServer();
+    await new Promise((resolve) => reservation.listen(0, '127.0.0.1', resolve));
+    const port = reservation.address().port;
+    await new Promise((resolve) => reservation.close(resolve));
+    const path = join(base, 'launcher.json');
+    const store = join(base, 'store');
+    const storeTarget = join(base, 'store-target');
+    await mkdir(storeTarget);
+    await symlink(storeTarget, store, 'junction');
+    t.after(() => unlink(store));
+    const inputs = {
+      Repo: repo,
+      Node: process.execPath,
+      DataDir: store,
+      Port: port,
+      StartupTimeoutSeconds: 30,
+      WindowTimeoutSeconds: 2,
+      Environment: { GG_LOG_LEVEL: 'info', ...providerFree },
+    };
+    const config = await reportOnHelperFailure(
+      () => enroll(exe, path, inputs),
+      (nativeError) =>
+        diagnoseCopiedHelper({
+          execute,
+          sourceRoot: root,
+          fixtureRoot: repo,
+          config: inputs,
+          environment: env,
+          nativeError,
+        }),
+      (diagnostic) =>
+        console.log(
+          JSON.stringify({ evidence: 'stable-launch-enrollment-diagnostic', ...diagnostic }),
+        ),
+    );
+    const installed = await readFile(path);
+    let running;
+    let owner;
+    try {
+      await launchNative(exe, path);
+      running = await health(config);
+      owner = await ownedAliasGateway(config, running.identity);
+      const old = running;
+      const identityFile = join(repo, 'apps/api/dist/instance-identity.js');
+      const identity = await readFile(identityFile, 'utf8');
+      assert.ok(identity.includes('export const INSTANCE_PROTOCOL = 2;'));
+      await writeFile(
+        identityFile,
+        identity.replace(
+          'export const INSTANCE_PROTOCOL = 2;',
+          'export const INSTANCE_PROTOCOL = 3;',
+        ),
+      );
+      const configFile = join(repo, 'apps/api/dist/config.js');
+      const source = await readFile(configFile, 'utf8');
+      assert.ok(source.includes("model: 'gpt-6-luna'"));
+      await writeFile(configFile, source.replace("model: 'gpt-6-luna'", "model: 'gpt-6.1-sol'"));
+      const fresh = JSON.parse(
+        (
+          await execute(process.execPath, [identityFile, '--launch-enrollment'], {
+            cwd: repo,
+            env: {
+              ...env,
+              ...config.Environment,
+              GG_HOST: '127.0.0.1',
+              GG_PORT: String(port),
+              GG_DATA_DIR: config.DataDir,
+              GG_WEB_DIST: join(repo, 'apps/web/dist'),
+            },
+            windowsHide: true,
+            timeout: 15_000,
+          })
+        ).stdout,
+      );
+      assert.equal(fresh.launch, config.Enrollment.Launch);
+      assert.notEqual(fresh.instance, old.identity);
+      await launchNative(exe, path);
+      assert.deepEqual(await health(config), old, 'An older same-install gateway must be reused.');
+      await releaseAliasGateway({ config }, old.identity, owner);
+      running = owner = undefined;
+      await launchNative(exe, path);
+      running = await health(config);
+      owner = await ownedAliasGateway(config, running.identity);
+      assert.equal(
+        running.identity,
+        fresh.instance,
+        'Cold readiness must adopt the fresh build fingerprint.',
+      );
+      assert.equal(running.launch, old.launch);
+      assert.notEqual(running.pid, old.pid);
+      assert.deepEqual(
+        await readFile(path),
+        installed,
+        'An update must never rewrite installer-owned enrollment.',
+      );
+      await writeFile(
+        path,
+        JSON.stringify({
+          ...config,
+          Environment: { ...config.Environment, GG_LOG_LEVEL: 'debug' },
+        }),
+      );
+      await assert.rejects(launchNative(exe, path), /not enrolled for its current/);
+      assert.deepEqual(await health(config), running);
+      await writeFile(path, installed);
+      console.log(
+        JSON.stringify({
+          evidence: 'stable-launch-update',
+          port,
+          old,
+          updated: running,
+          enrollmentUnchanged: true,
+        }),
+      );
+      await releaseAliasGateway({ config }, running.identity, owner);
+      running = owner = undefined;
+      const database = join(storeTarget, 'graphgoblin.db');
+      const databaseBefore = await readFile(database);
+      const replacement = join(base, 'other-store-target');
+      await mkdir(replacement);
+      await writeFile(join(replacement, 'marker.txt'), 'untouched replacement store');
+      await unlink(store);
+      await symlink(replacement, store, 'junction');
+      await assert.rejects(
+        launchNative(exe, path),
+        /configured gateway inputs or resolved store differ/,
+      );
+      assert.equal(await listening(port), false);
+      assert.deepEqual(await readdir(replacement), ['marker.txt']);
+      assert.equal(
+        await readFile(join(replacement, 'marker.txt'), 'utf8'),
+        'untouched replacement store',
+      );
+      assert.deepEqual(await readFile(database), databaseBefore);
+      assert.deepEqual(await readFile(path), installed);
+      console.log(
+        JSON.stringify({
+          evidence: 'stable-launch-cold-retarget-refusal',
+          port,
+          listener: false,
+          originalStoreUnchanged: true,
+          replacementUntouched: true,
+          enrollmentUnchanged: true,
+        }),
+      );
+    } finally {
+      await writeFile(path, installed);
+      if (running && owner) await releaseAliasGateway({ config }, running.identity, owner);
     }
   }),
 );
@@ -3364,6 +3642,92 @@ function sameFile(current, original) {
   );
 }
 
+/** Closed observations from this fixture's files, never raw log records or error text. */
+async function startupObservation(start) {
+  const observation = {};
+  observation.leases = await Promise.all(
+    gatewayLeases(start.config).map((path) =>
+      lstat(path).then(
+        () => 'present',
+        (error) => (error.code === 'ENOENT' ? 'absent' : 'unavailable'),
+      ),
+    ),
+  );
+  let contents;
+  try {
+    contents = await readFile(join(dirname(start.path), 'gateway.log'), 'utf8');
+  } catch (error) {
+    return { ...observation, log: error.code === 'ENOENT' ? 'absent' : 'unavailable' };
+  }
+  try {
+    const records = logRecords(contents);
+    const failure = records.findLast(
+      (record) =>
+        record.msg === 'GraphGoblin startup failed' ||
+        record.msg === 'GraphGoblin application import failed',
+    );
+    const stages = ['configuration', 'store', 'recovery', 'http', 'bind', 'import'];
+    const causes =
+      /^(?:module-not-found|native-module-failed|module-load-failed|invalid-configuration|store-held|store-ownership-unverified|store-refused|defaults-refused|process-identity-unavailable|key-source-unavailable|store-unavailable|recovery-failed|http-setup-failed|port-in-use|port-denied|bind-failed|unexpected)$/;
+    return {
+      ...observation,
+      log: 'present',
+      listening: records.some((record) => record.msg === 'GraphGoblin API listening'),
+      stage: failure
+        ? stages.includes(failure.stage)
+          ? failure.stage
+          : 'unrecognized'
+        : 'not-recorded',
+      cause: failure
+        ? typeof failure.cause === 'string' && causes.test(failure.cause)
+          ? failure.cause
+          : 'unrecognized'
+        : 'not-recorded',
+    };
+  } catch {
+    return { ...observation, log: 'unparseable' };
+  }
+}
+
+test('failed cold-start diagnostics keep only closed categories and lease states', async () => {
+  await mkdir(join(root, '.tmp'), { recursive: true });
+  const directory = await mkdtemp(join(root, '.tmp', 'startup-observation-'));
+  const start = { config: { DataDir: directory }, path: join(directory, 'launcher.json') };
+  assert.deepEqual(await startupObservation(start), {
+    leases: ['absent', 'absent'],
+    log: 'absent',
+  });
+  for (const path of gatewayLeases(start.config)) await writeFile(path, 'fixture lease');
+  const log = join(directory, 'gateway.log');
+  const record = {
+    msg: 'GraphGoblin startup failed',
+    stage: 'store',
+    cause: 'process-identity-unavailable',
+    detail: 'PRIVATE_DIAGNOSTIC_CANARY',
+  };
+  await writeFile(log, JSON.stringify(record) + '\n');
+  assert.deepEqual(await startupObservation(start), {
+    leases: ['present', 'present'],
+    log: 'present',
+    listening: false,
+    stage: 'store',
+    cause: 'process-identity-unavailable',
+  });
+  await writeFile(
+    log,
+    JSON.stringify({ ...record, stage: record.detail, cause: record.detail }) + '\n',
+  );
+  const unknown = await startupObservation(start);
+  assert.equal(unknown.stage, 'unrecognized');
+  assert.equal(unknown.cause, 'unrecognized');
+  assert.ok(!JSON.stringify(unknown).includes(record.detail));
+  await writeFile(log, '{"partial":');
+  assert.deepEqual(await startupObservation(start), {
+    leases: ['present', 'present'],
+    log: 'unparseable',
+  });
+});
+
 async function checkLauncherAlias(exe, sandbox, repo, kind, linkType) {
   const fixture = await privateDirectory(await mkdtemp(join(sandbox, `${kind}-`)));
   const alias = join(fixture, 'checkout alias-α');
@@ -3529,6 +3893,7 @@ async function checkLauncherAlias(exe, sandbox, repo, kind, linkType) {
         assert.deepEqual(await readdir(wrongDataDir), []);
       } catch (error) {
         roundFailure = error;
+        observation.startup = await startupObservation(start);
       }
       try {
         observation.release = await releaseAliasGateway(start, digest, owner, {

@@ -1,0 +1,49 @@
+# Independent #710 corrected QA
+
+**Targeted correction: PASS. Hosted native prerequisites remain pending.** Candidate `31ad7d9e9d79fad21c2e66fe9ceac9462d2eb4c2` differs from the original QA candidate `dde111a00e6f372a2b8d86866eba5629746d8fbf` only in the installer version assertion and the sibling pipe-holder fixture response. All earlier production-input hashes and all 414 earlier built-artifact hashes matched. No build or full regression/coverage suite was repeated.
+
+The original packet, failure report and archive remain unchanged. The stale installer version-1 assertion failure is resolved by this corrected-head execution. This report supplements the first packet; it does not erase its failures or complete the outstanding hosted qualification.
+
+## Corrected installer
+
+PASS: the Windows PowerShell 5.1 installer parent and seven registered subtests, eight TAP entries in total, passed in 69.2 seconds. The corrected assertion observes version 2 and the v2 launch digest. The remaining local checks cover staged publication, input/environment validation, rollback/resource diagnostics, fixture-owned default folder discovery, collision refusal and actual provider-free cold startup with retained configuration/store boundaries.
+
+Exactly two named, unavailable symlink prerequisites were excluded with `--test-skip-pattern`:
+
+- `a PWA source or existing output observed as a reparse point is refused before its digest`
+- `the late source check re-observes the original selected lexical leaf as a link to the same target`
+
+These cases are **INCONCLUSIVE**, not passes. Node omitted them from the registered TAP results, which therefore report zero skipped tests; the explicit exclusion list and invocation preserve their actual disposition. No privileged symlink attempt, privilege grant or OS setting change was made. The original packet's directory-SymbolicLink checkout case also remains inconclusive locally; its junction case passed.
+
+Evidence: `corrected-installer.log.txt`, `stages.json`, `unavailable-prerequisites.json`.
+
+## Sibling helper fixture
+
+PASS: exactly the inherited-helper-pipes native case ran and passed in 15.8 seconds. The corrected fixture supplies the expected v2 response bytes while its descendant holds the pipes. The launcher refuses the enrollment check at the work budget, starts no gateway and collects the descendant with the contained job. The other six helper cases were not rerun.
+
+Four independent direct fixture controls also passed:
+
+| Control                        | Result                                                                                                                                                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Corrected enrollment           | One ASCII flat JSON response with version 2, v2 digest, exact synthetic instance fingerprint, non-file database kind and Unicode data-directory round trip. Descendant opened and closed naturally under a 100 ms fixture limit. |
+| Store-state response           | Exactly `{ "state": "free" }`, 17 bytes including its newline; owned descendant closed naturally. The Unicode path is setup only for this mode, whose response contains no data-directory field.                                 |
+| Prior fixture negative control | The earlier fixture emits version 1/v1 and fails the explicit current-v2 protocol criterion. It is used only as a disposable test negative control.                                                                              |
+| Equal-length distinction       | Both enrollment responses are 322 bytes for the same fixture path, but their SHA-256 hashes differ and the semantic v2/v1 verdicts differ. Byte count alone cannot qualify this correction.                                      |
+
+The raw control JSON's `unicodeDataDirRoundTrip` field is applicable to enrollment responses; its value on the free-state control describes the Unicode fixture setup and must not be read as a returned-path assertion. The response assertions and table above state the evidence limit.
+
+This is compiled native-fixture/public-launcher evidence, not a real-provider turn or a new full-API acceptance claim. Evidence: `sibling-helper-inherited-pipes.log.txt`, `independent-fixture-controls.json`, native compile receipts and `run-v2.mjs`.
+
+## Hosted Windows prerequisites
+
+The candidate's unchanged `.github/workflows/ci.yml` defines the `Windows launcher` job on `windows-latest`. Its native step runs the unfiltered `pnpm test:windows-launcher` after a successful build, with no `continue-on-error`. The root script includes both complete Windows native suites without local skip arguments. Source hashes and the exact step are retained in `hosted-windows-obligation.json`.
+
+This establishes the required execution path, not a hosted pass. Root must verify exact-head hosted execution and the named omitted installer cases plus the earlier directory-SymbolicLink case. No CI file or requirement was changed by QA. The original full-API coverage timeout disposition also remains separate; this recheck did not rerun or clear that gate.
+
+## Controls, cleanup and handoff
+
+QA used the existing Node 22.23.4 executable, a fresh explicit empty-environment allowlist including Git, private home/AppData/TEMP, and a verified-and-released dynamic 20-port pool at 61725 through 61744. Owner ports were excluded. Only disposable fixture installations and their exact private log-root ACLs were used. No owner profile, installed app, OS permission, account/auth, provider, Mac-owned environment or GitHub write was touched.
+
+Execution began only after `qa_goblin_triggers` explicitly released the shared slot. After completion, a read-only inspection at 11:18:32 Chicago found zero matching owned native processes and zero listeners in the pool. Git porcelain was empty at the immutable candidate; the original archive hash still matched. No process was stopped by a port alone. The heavy slot was released directly to `impl707`, and root was notified before prose sealing. No further native tests were run.
+
+`binding.json` carries source/build/runtime and prior-packet hashes; `completion.json` and `cleanup.json` retain final observations. `manifest.json` hashes the final published bytes and separately identifies restricted originals. `report.md.txt` preserves this report's sealed bytes. Local paths in published copies are sanitized; sanitized and original hashes are deliberately distinct.

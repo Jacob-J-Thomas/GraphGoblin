@@ -473,14 +473,14 @@ public static class NativeChecks
         Refuses(() => duplicate.Validate(true), "configuration", "Case-insensitive duplicate overrides were admitted.");
 
         // The installed record: complete, current, rooted and bound to these exact inputs.
-        string launch = "v1:" + new string('a', 64);
-        Func<Enrollment> valid = () => new Enrollment { Version = 1, Launch = launch, DataDir = config.DataDir, Database = "file",
+        string launch = "v2:" + new string('a', 64);
+        Func<Enrollment> valid = () => new Enrollment { Version = 2, Launch = launch, DataDir = config.DataDir, Database = "file",
             Lookup = Path.Combine(work, "alias", "graphgoblin.db"), Target = Path.Combine(config.DataDir, "graphgoblin.db"), Inputs = digest };
         config.Enrollment = valid(); config.ValidateEnrollment();
-        config.Enrollment = new Enrollment { Version = 1, Launch = launch, DataDir = config.DataDir, Database = "non-file", Inputs = digest };
+        config.Enrollment = new Enrollment { Version = 2, Launch = launch, DataDir = config.DataDir, Database = "non-file", Inputs = digest };
         config.ValidateEnrollment();
         foreach (Action<Enrollment> damage in new Action<Enrollment>[] {
-            e => e.Version = 2, e => e.Launch = "v2:" + new string('a', 64), e => e.Launch = "v1:" + new string('A', 64),
+            e => e.Version = 1, e => e.Launch = "v1:" + new string('a', 64), e => e.Launch = "v2:" + new string('A', 64),
             e => e.Launch = new string('a', 64), e => e.DataDir = "relative", e => e.DataDir = null, e => e.Database = "memory",
             e => e.Target = null, e => e.Lookup = "relative.db", e => e.Inputs = new string('0', 64), e => e.Inputs = null,
             e => { e.Database = "non-file"; },
@@ -498,22 +498,22 @@ public static class NativeChecks
         var json = new System.Web.Script.Serialization.JavaScriptSerializer();
         string dir = json.Serialize(config.DataDir), lookup = json.Serialize(Path.Combine(work, "alias", "graphgoblin.db")),
             target = json.Serialize(Path.Combine(config.DataDir, "graphgoblin.db")), instance = new string('b', 64);
-        string fileRecord = "{\"version\":\"1\",\"launch\":\"" + launch + "\",\"instance\":\"" + instance + "\",\"dataDir\":" + dir +
+        string fileRecord = "{\"version\":\"2\",\"launch\":\"" + launch + "\",\"instance\":\"" + instance + "\",\"dataDir\":" + dir +
             ",\"database\":\"file\",\"lookup\":" + lookup + ",\"target\":" + target + "}\n";
-        string nonFileRecord = "{\"version\":\"1\",\"launch\":\"" + launch + "\",\"instance\":\"" + instance + "\",\"dataDir\":" + dir + ",\"database\":\"non-file\"}\n";
+        string nonFileRecord = "{\"version\":\"2\",\"launch\":\"" + launch + "\",\"instance\":\"" + instance + "\",\"dataDir\":" + dir + ",\"database\":\"non-file\"}\n";
         EnrollmentObservation observed;
         Check(EnrollmentObservation.TryRead(fileRecord, out observed) && observed.Instance == instance && observed.Target == Path.Combine(config.DataDir, "graphgoblin.db"), "A valid file enrollment was refused.");
         Check(observed.Matches(valid()) && observed.ToEnrollment(config).Inputs == digest, "A file observation did not match its own record.");
         var moved = valid(); moved.Target += "x";
         Check(!observed.Matches(moved), "A different store target matched.");
         Check(EnrollmentObservation.TryRead(nonFileRecord, out observed) && observed.Database == "non-file" && observed.Lookup == null, "A valid non-file enrollment was refused.");
-        Check(EnrollmentObservation.TryRead(" \t{ \"v\\u0065rsion\" : \"1\" ," + nonFileRecord.Substring(15), out observed), "Legal JSON whitespace and escapes were refused.");
+        Check(EnrollmentObservation.TryRead(" \t{ \"v\\u0065rsion\" : \"2\" ," + nonFileRecord.Substring(15), out observed), "Legal JSON whitespace and escapes were refused.");
         foreach (string invalid in new[] {
-            nonFileRecord.Replace("\"version\":\"1\"", "\"version\":\"2\""),
-            nonFileRecord.Replace("\"version\":\"1\"", "\"version\":1"),
-            nonFileRecord.Replace("\"version\":\"1\",", "\"version\":\"1\",\"vers\\u0069on\":\"1\","),
+            nonFileRecord.Replace("\"version\":\"2\"", "\"version\":\"1\""),
+            nonFileRecord.Replace("\"version\":\"2\"", "\"version\":2"),
+            nonFileRecord.Replace("\"version\":\"2\",", "\"version\":\"2\",\"vers\\u0069on\":\"2\","),
             nonFileRecord.Replace("}", ",\"extra\":\"x\"}"),
-            nonFileRecord.Replace(launch, launch.ToUpperInvariant().Replace("V1:", "v1:")),
+            nonFileRecord.Replace(launch, launch.ToUpperInvariant().Replace("V2:", "v2:")),
             nonFileRecord.Replace(launch, launch.Substring(3)),
             nonFileRecord.Replace(instance, instance.Substring(1)),
             nonFileRecord.Replace(dir, "\"relative\\\\store\""),
@@ -553,6 +553,18 @@ public static class NativeChecks
         Refuses(() => snapshot.Recheck(path), "configuration-changed", "A removed configuration passed its recheck.");
 
         StoreIdentityChecks(work);
+    }
+
+    /// <summary>The shared wire vector is consumed here without rebuilding its expected digest.</summary>
+    static void LaunchContractChecks(string path)
+    {
+        var fixture = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string, object>>(File.ReadAllText(path));
+        string projection = (string)fixture["projection"], digest = (string)fixture["digest"];
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            Check(digest == "v2:" + Program.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(projection))), "The shared launch projection digest differs.");
+        EnrollmentObservation observed;
+        Check(EnrollmentObservation.TryRead((string)fixture["record"], out observed) && observed.Launch == digest, "The shared v2 enrollment wire record was refused.");
+        Check(!EnrollmentObservation.TryRead(((string)fixture["record"]).Replace("\"version\":\"2\"", "\"version\":\"1\""), out observed), "A previous enrollment schema was accepted.");
     }
 
     /// <summary>Stands in for a held store handle and reports its release.</summary>
@@ -1328,6 +1340,11 @@ public static class NativeChecks
                 // A copy of this executable as a fake chrome_proxy.exe: record the start beside it, open nothing.
                 File.AppendAllText(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "spawns.log"), Process.GetCurrentProcess().Id + "\n");
                 return 0;
+            }
+            if (args[0] == "--launch-contract")
+            {
+                LaunchContractChecks(args[1]);
+                Console.WriteLine("Native shared launch identity v2 contract checks passed."); return 0;
             }
             if (args[0] == "--enrollment-checks")
             {

@@ -11,6 +11,17 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   schema migration on gateway startup and update clients for pending/removed request receipts
   and the queue endpoints. No store reset or stored-content correction is required.
 
+- Windows launch enrollment remains stable across ordinary build-default and instance-protocol
+  changes (#710). Warm clicks reuse an older same-install v2 gateway only with the enrolled
+  configured-input digest and verified store targets. Cold starts adopt the fresh full fingerprint
+  and require the spawned child's PID. Changed explicit settings, retargeted stores and unrelated
+  listeners remain refused; the launcher never rewrites enrollment. **Upgrade:** update API and
+  Windows launcher together and deliberately run `scripts/install-windows-launcher.ps1` once for
+  enrollment format 2. Older records and gateways without the v2 launch header are refused; stop
+  the intended older gateway deliberately before enrolling. No store reset or conversion. Later
+  ordinary updates retain this record. Mac-owned launch behavior is unchanged; the shared
+  `tooling/fixtures/launch-identity-v2.json` is the parity contract for Mac and Ubuntu consumers.
+
 - New system-chat definitions include inactive cron, webhook, event and poll entries alongside
   immediately usable manual chat (#717). Inactive entries need no runnable placeholders and
   create no registrations; publication, pause and restart retain central gateway ownership.

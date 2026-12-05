@@ -47,6 +47,8 @@ const EnvSchema = z.object({
 });
 
 export interface ApiConfig {
+  /** Explicit non-secret input values, before build defaults and bundled roots. */
+  configuredInputs: Readonly<Partial<Record<keyof Omit<ApiConfig, 'configuredInputs'>, unknown>>>;
   host: string;
   port: number;
   dataDir: string;
@@ -76,6 +78,34 @@ export interface ApiConfig {
   /** Seeds the local owner's Jev secret at startup only when it is absent. */
   jevApiKey?: { value: string; source: 'GG_JEV_API_KEY' | 'JEV_API_KEY' };
 }
+
+/** Keep provenance exhaustive when the supported environment contract grows; secrets stay out. */
+const CONFIGURED_FIELDS = {
+  GG_HOST: 'host',
+  GG_PORT: 'port',
+  GG_DATA_DIR: 'dataDir',
+  GG_DB_URL: 'dbUrl',
+  GG_REQUIRE_API_KEY: 'requireApiKey',
+  GG_MASTER_KEY: 'secret',
+  GG_LOG_LEVEL: 'logLevel',
+  GG_MAX_CONCURRENT_RUNS: 'maxConcurrentRuns',
+  GG_DEFAULTS: 'defaults',
+  GG_SHUTDOWN_GRACE_MS: 'shutdownGraceMs',
+  GG_TIMER_POLL_MS: 'timerPollMs',
+  GG_HOOK_RATE_LIMIT: 'hookRateLimitPerMinute',
+  GG_SWAGGER_UI: 'swaggerUi',
+  GG_PUBLIC_URL: 'publicUrl',
+  GG_CODEX_BINARY: 'codexBinary',
+  GG_CLAUDE_BINARY: 'claudeBinary',
+  GG_OLLAMA_ENABLED: 'ollamaEnabled',
+  GG_OLLAMA_URL: 'ollamaUrl',
+  GG_WEB_DIST: 'webDist',
+  GG_GOBLIN_DIST: 'goblinDist',
+  GG_JEV_API_KEY: 'secret',
+} as const satisfies Record<
+  keyof typeof EnvSchema.shape,
+  keyof Omit<ApiConfig, 'configuredInputs'> | 'secret'
+>;
 
 export class ConfigurationUpgradeRequiredError extends Error {
   readonly code = 'CONFIGURATION_UPGRADE_REQUIRED';
@@ -140,6 +170,13 @@ export function loadConfig(
   const jevApiKey = e.GG_JEV_API_KEY ?? env.JEV_API_KEY;
   const jevApiKeySource = e.GG_JEV_API_KEY !== undefined ? 'GG_JEV_API_KEY' : 'JEV_API_KEY';
   return {
+    configuredInputs: Object.fromEntries(
+      Object.entries(CONFIGURED_FIELDS).flatMap(([name, field]) =>
+        field !== 'secret' && env[name] !== undefined
+          ? [[field, field === 'defaults' ? rawDefaults : env[name]]]
+          : [],
+      ),
+    ),
     host: e.GG_HOST,
     port: e.GG_PORT,
     dataDir,

@@ -142,10 +142,13 @@ non-secret overrides remain supported; inherited `GG_*` variables are still clea
 than copied into launcher configuration or its child environment
 ([ADR-0085](decisions/ADR-0085-refuse-launcher-secret-overrides.md)).
 
-The installer enrolls the gateway's public launch identity: a versioned SHA-256 of effective
-non-secret settings and canonical store and serving paths, bound to a digest of the launcher's
-exact Repo, Node, DataDir, Port and `GG_*` inputs. Secrets, raw database URLs, the runtime and
-build bytes never enter it. A warm click reuses only a gateway publishing that identity whose
+The installer enrolls the gateway's public v2 launch identity: a SHA-256 of explicit non-secret
+settings, canonical checkout, network location and resolved store targets, bound to a digest of the
+launcher's exact Repo, Node, DataDir, Port and `GG_*` inputs. Build-derived defaults, the instance
+protocol, implicit bundled serving roots, secrets, raw database URLs and runtime/build bytes do
+not enter it. An ordinary build update preserves enrollment; cold readiness still requires the
+new helper's full fingerprint and the spawned child's PID. Enrollment format 2 needs one deliberate
+installer enrollment at this cutover; old records are refused without conversion or runtime writes. A warm click reuses only a gateway publishing that identity whose
 configured data directory and database still resolve to the enrolled targets; a target that
 differs only in letter case must open to the same file-system object, so distinct case-only
 objects in a case-sensitive directory are never confused and an unverifiable one is refused. Any
