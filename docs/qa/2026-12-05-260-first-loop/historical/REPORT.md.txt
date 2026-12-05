@@ -1,0 +1,11 @@
+# #260 First-loop guidance and retry functional QA
+
+Objective checks passed on cumulative disposable forecast `1c27ced8505e1389786ebb92f180aa31aacf49a8` (tree `8f733c183931d7e9efee97520c94471926abefda`), with Node 22.23.4 and installed Edge 158.0.4370.45. This is independent functional QA.
+
+47 public unit/component cases and 4 served Edge cases passed, with zero browser retries. A fresh system-only gateway and a controlled empty list both led with asking an agent to build a loop over MCP. The connection/use guide target and its position before the alternative template route were verified; naming and import remained available.
+
+An independently held catalogue request showed loading. Failure exposed Retry; dismissing the notice preserved the failure explanation and control. Repeated failure restored the notice and kept keyboard focus. Recovery loaded the real catalogue on the same document, restored focus to its opener and preserved the typed name, with zero loop writes. Public component cases additionally kept a loaded gallery usable through a failed background refresh.
+
+[Evidence and case outcomes](evidence.json), [source mappings](source-linkage.json), [first-loop receipts](first-loop.json), [recovery receipt](catalogue-recovery.json), [empty guidance](empty.png), [failure](catalogue-repeated-failure.png), [recovered catalogue](catalogue-recovered.png).
+
+The real served frontend/API ran with disposable in-memory storage and fake harnesses. Catalogue failure was browser request interception; it was not an actual platform/network outage. No external guide navigation, MCP connection or provider call was made. The guided example remains deferred on #697. No additional human QA gate applies to these objective criteria; later PR heads, CI and merge provenance require their own checks.

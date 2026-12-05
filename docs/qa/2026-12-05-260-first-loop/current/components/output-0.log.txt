@@ -1,0 +1,35 @@
+Public path-redacted derivative; raw SHA256 d3368db80808cadd0dbbd9f2db90dad387c14deb68457b2b27074bd783cb5ecd
+
+
+ RUN  v5.0.3 <checkout>/apps/web
+
+ ✓ src/loops/LoopsPage.test.tsx (32 tests) 9671ms
+   ✓ LoopsPage (21)
+     ✓ lists loops with publish state and last run status 461ms
+     ✓ creates a loop and opens it in the editor 375ms
+     ✓ keeps all gallery actions guarded while creating and opening a draft 396ms
+     ✓ shows an empty gallery and still creates a template draft without typed settings defaults 307ms
+     ✓ imports an export file and reports bad files and server errors 369ms
+     ✓ exports the published version or the draft as a download 425ms
+     ✓ deletes a loop after confirmation and shows refusals 887ms
+     ✓ returns focus to Loops when deleting the last ordinary loop removes its whole group 417ms
+   ✓ LoopsPage notice lifetimes (#626) (7)
+     ✓ closes a create failure silently without changing its name, invalidity or stored loops 628ms
+     ✓ expires a clean import report after six active seconds, pausing hover and focus without undoing the import 342ms
+     ✓ retains export dismissal and speech identity across list failures and shows a repeated explicit failure 806ms
+     ✓ keeps the export guard across a temporary table absence and allows a different row to export 454ms
+   ✓ LoopsPage first run and template catalogue (#260) (4)
+     ✓ retries a failed catalogue on its own request, shows a repeated failure once more and recovers in place 605ms
+ ✓ src/loops/TemplateGallery.test.tsx (15 tests) 4320ms
+   ✓ TemplateGallery (15)
+     ✓ offers one Use action for quick-start and opens the returned ordinary draft 569ms
+     ✓ keeps each card’s closed failure closed across Hide templates and a new template version 477ms
+     ✓ closes an editor-opening failure and keeps the created draft, its link and its reopening 363ms
+     ✓ closes a name-in-use warning without ending the review, its field, its help or its choices 819ms
+
+ Test Files  2 passed (2)
+      Tests  47 passed (47)
+   Start at  14:33:34
+   Duration  28.39s (tests 50%, environment 19%, transform 14%, import 9%, setup 8%)
+
+JSON report written to <qa-work>/execution/components/tests.json

@@ -1,0 +1,90 @@
+{
+  "head": "98d1fc230341b92c1357877ba83ee2fe238ccb7f",
+  "tree": "bc1a15ad6d253b61c9066495f34acb68c0338465",
+  "node": "v22.23.4",
+  "pnpm": "12.8.1",
+  "functionalTestsRerun": false,
+  "install": {
+    "status": "PASS after diagnosed environment remedy 667-ENV-1",
+    "receipt": "gates/install-cache/result.json",
+    "packagesReused": 857,
+    "downloaded": 0,
+    "frozenLock": true,
+    "ignoreScripts": true,
+    "copyImport": true,
+    "privateVirtualTree": true,
+    "explicitChatStoreAndPrivateCache": true,
+    "supplyChainPolicyPreserved": true
+  },
+  "dependencyIsolation": {
+    "receipt": "environment/dependency-isolation.json",
+    "regularFiles": 33585,
+    "links": 2942,
+    "externalBrokenOrHardlinked": 0
+  },
+  "typecheck": {
+    "status": "PASS",
+    "receipt": "gates/typecheck/result.json"
+  },
+  "lint": {
+    "status": "PASS",
+    "receipt": "gates/lint/result.json"
+  },
+  "changedSourceFormatting": {
+    "status": "PASS",
+    "receipt": "gates/format/result.json"
+  },
+  "layerAndDecisionGuards": {
+    "status": "PASS",
+    "receipt": "gates/guards/result.json"
+  },
+  "dependencyGuard": {
+    "status": "PASS",
+    "receipt": "gates/deps/result.json",
+    "warnings": 4,
+    "errors": 0
+  },
+  "diagramFilesystemCLI": {
+    "status": "FAILED: sparse checkout missing docs/architecture/README.md",
+    "receipt": "gates/guards/output-2.log.txt",
+    "notRelabeledAsPassing": true
+  },
+  "diagramObjectBackedEquivalent": {
+    "status": "PASS on exact HEAD source",
+    "receipt": "environment/object-diagrams-result.json",
+    "diagrams": 10,
+    "markdownDocuments": 1995,
+    "problems": 0,
+    "sameExportedPureFunction": true,
+    "fullCheckoutHostedStandardGateStillRequired": true
+  },
+  "prepublicationQAGate": {
+    "requiredAfterSeal": true,
+    "base": "0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc",
+    "recordedSeparatelyByDeliveryOrchestrator": true
+  },
+  "preservedEnvironmentFailures": [
+    {
+      "receipt": "gates/install/result.json",
+      "error": "Offline private APPDATA metadata miss for @adobe/css-tools",
+      "remedy": "Hash-verified copies of only public-registry metadata and policy cache from current-chat private cache; explicit cache-dir. No downloads, policy weakening or blind retry."
+    },
+    {
+      "receipt": "environment/dependency-isolation-first-failure.json",
+      "error": "Verifier assumed YAML-shaped .modules.yaml and parsed undefined storeDir",
+      "remedy": "Retained v1; recognize actual JSON representation. Corrected isolation verifier passes, with no reinstall."
+    },
+    {
+      "receipt": "gates/guards/result.json",
+      "error": "Diagram filesystem CLI cannot read sparse excluded Markdown",
+      "remedy": "Authorized read-only object-backed equivalent using exact HEAD inventory/blobs and unchanged pure helper; original CLI failure retained."
+    }
+  ],
+  "formalScansUsed": 0,
+  "formalScanCap": 3,
+  "publicationDerivative": {
+    "reexecuted": false,
+    "originalSha256": "cb4714ae4bf3bf9ca0b777fe1ff64a715aa29280feb97e314831ec500ffb933c",
+    "changes": "Receipt links now point to .log.txt copies; other verdicts/counts/limits unchanged. Environment summaries are explicitly derived."
+  }
+}

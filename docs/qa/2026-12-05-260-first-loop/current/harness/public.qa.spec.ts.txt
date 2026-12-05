@@ -1,0 +1,32 @@
+Public path-redacted derivative; raw SHA256 4b87ef0fbb6606e0f291a919ef1660679a490c64d76b06a0aee0e223dbcf95b0
+
+import { test, expect } from '<checkout>/apps/web/e2e/fixtures.ts';
+import '<checkout>/apps/web/e2e/template-gallery.spec.ts';
+
+const loopWrites = new WeakMap();
+test.beforeEach(async ({context,page}) => {
+  const writes=[];loopWrites.set(page,writes);
+  page.on('request',request=>{
+    const path=new URL(request.url()).pathname;
+    if(request.method()!=='GET' && (path.startsWith('/loops') || /^\/templates\/[^/]+\/draft$/.test(path)))writes.push({method:request.method(),path});
+  });
+  await context.route('**/*', async route=>{
+    const host=new URL(route.request().url()).hostname;
+    if(host==='127.0.0.1'||host==='localhost')await route.continue();else await route.abort('blockedbyclient');
+  });
+  await context.addInitScript(()=>{
+    window.__qaCaptureAttempts=0;
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+      enumerateDevices:async()=>[],
+      getUserMedia:async()=>{window.__qaCaptureAttempts++;throw new Error('QA prohibits capture');},
+      addEventListener:()=>{},removeEventListener:()=>{},
+    }});
+  });
+});
+test.afterEach(async ({page},info)=>{
+  const captureAttempts=await page.evaluate(()=>window.__qaCaptureAttempts ?? 0);
+  const loopMutations=loopWrites.get(page)??[];
+  const endpoints=[process.env.GG_E2E_BASE_URL,process.env.GG_E2E_CONTROL_URL,page.url()].filter(Boolean).map(value=>{const u=new URL(value);return {hostname:u.hostname,port:u.port};});
+  await info.attach('bounded-fixture-observations',{body:JSON.stringify({captureAttempts,loopMutations,endpoints}),contentType:'application/json'});
+  expect(captureAttempts).toBe(0);expect(loopMutations).toEqual([]);
+});

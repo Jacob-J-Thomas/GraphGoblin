@@ -346,7 +346,7 @@ function ConfirmDialog({
       }}
       className={`fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%_-_2rem)] max-w-[520px] overflow-y-auto rounded-lg border border-strong bg-surface-overlay p-5 text-left whitespace-normal text-default shadow-3 backdrop:bg-surface-inverse/75 ${pending ? 'select-none' : ''}`}
     >
-      <h2 id={`${id}-title`} className="mb-3 text-lg font-semibold wrap-anywhere">
+      <h2 id={`${id}-title`} className="mb-3 text-lg font-semibold text-heading wrap-anywhere">
         {title}
       </h2>
       <div id={`${id}-description`} className="grid gap-3 text-sm wrap-anywhere">

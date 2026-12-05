@@ -1,0 +1,88 @@
+# Prepared only. This file does nothing until parent explicitly invokes it.
+param(
+  [Parameter(Mandatory=$true)][ValidateSet('Preflight','Build','BuiltPreflight','QA')][string]$Mode,
+  [Parameter(Mandatory=$true)][string]$Repository,
+  [Parameter(Mandatory=$true)][string]$NodeExecutable,
+  [string]$PnpmExecutable,
+  [string]$ChatStore,
+  [string]$AuthorizedHead
+)
+$ErrorActionPreference = 'Stop'
+$qaDirectory = $PSScriptRoot
+$binding = Get-Content -LiteralPath (Join-Path $qaDirectory 'source-binding.json') -Raw | ConvertFrom-Json
+if (($Mode -eq 'Build' -or $Mode -eq 'QA') -and $AuthorizedHead -ne $binding.head) {
+  throw 'Parent authorization for the bound exact candidate is required.'
+}
+$qaRepository = (Resolve-Path -LiteralPath $Repository).Path
+$actualHead = (& git --no-optional-locks -C $qaRepository rev-parse HEAD).Trim()
+$actualTree = (& git --no-optional-locks -C $qaRepository rev-parse 'HEAD^{tree}').Trim()
+$status = & git --no-optional-locks -C $qaRepository status --porcelain=v1
+if ($actualHead -ne $binding.head -or $actualTree -ne $binding.tree -or $status) { throw 'Candidate no longer matches admission.' }
+$command = (Resolve-Path -LiteralPath $NodeExecutable).Path
+$nodeDirectory = Split-Path -Parent $command
+$commandArgs = [Collections.Generic.List[string]]::new()
+switch ($Mode) {
+  'Preflight' { $commandArgs.Add((Join-Path $qaDirectory 'preflight.mjs')); $commandArgs.Add($qaRepository) }
+  'BuiltPreflight' { $commandArgs.Add((Join-Path $qaDirectory 'preflight.mjs')); $commandArgs.Add($qaRepository); $commandArgs.Add('--built') }
+  'QA' { $commandArgs.Add((Join-Path $qaDirectory 'run-independent.mjs')); $commandArgs.Add($qaRepository); $commandArgs.Add('--parent-authorized-' + $binding.head) }
+  'Build' {
+    if (!$PnpmExecutable -or !$ChatStore) { throw 'Build requires the existing native pnpm executable and chat-only store.' }
+    $command = (Resolve-Path -LiteralPath $PnpmExecutable).Path
+    $qaStore = (Resolve-Path -LiteralPath $ChatStore).Path
+    foreach ($arg in @('--config.verify-deps-before-run=false', '--config.enable-global-virtual-store=false', '--config.virtual-store-dir=node_modules/.pnpm', '--config.package-import-method=copy', '--config.offline=true', '--store-dir', $qaStore, '--filter', '@graphgoblin/adapter-codex...', '--workspace-concurrency=1', 'run', 'build')) { $commandArgs.Add($arg) }
+  }
+}
+$launchRoot = Join-Path $qaDirectory ('launch-' + $Mode.ToLowerInvariant() + '-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $launchRoot | Out-Null
+foreach ($part in @('home','temp','appdata','localappdata','data','home\codex','home\claude')) {
+  New-Item -ItemType Directory -Path (Join-Path $launchRoot $part) -Force | Out-Null
+}
+$startInfo = [Diagnostics.ProcessStartInfo]::new()
+$startInfo.FileName = $command
+$startInfo.WorkingDirectory = $qaRepository
+$startInfo.UseShellExecute = $false
+$startInfo.CreateNoWindow = $true
+$startInfo.RedirectStandardOutput = $true
+$startInfo.RedirectStandardError = $true
+foreach ($arg in $commandArgs) { $startInfo.ArgumentList.Add($arg) }
+foreach ($key in @($startInfo.Environment.Keys)) {
+  if ($key -match '^(QA614_|GG_|JEV_|OPENAI|ANTHROPIC|GEMINI|GOOGLE_API|CODEX_API|CLAUDE_CODE_OAUTH|PNPM_|NPM_CONFIG_)' -or $key -in @('NODE_OPTIONS','NODE_PATH','CODEX_CONFIG','CODEX_HOME','CLAUDE_CONFIG_DIR')) {
+    $startInfo.Environment.Remove($key) | Out-Null
+  }
+}
+$privateHome = Join-Path $launchRoot 'home'
+$environment = @{
+  PATH = $nodeDirectory + ';' + $startInfo.Environment['PATH'];
+  HOME=$privateHome; USERPROFILE=$privateHome; HOMEDRIVE=$privateHome.Substring(0,2); HOMEPATH=$privateHome.Substring(2);
+  TEMP=(Join-Path $launchRoot 'temp'); TMP=(Join-Path $launchRoot 'temp'); TMPDIR=(Join-Path $launchRoot 'temp');
+  APPDATA=(Join-Path $launchRoot 'appdata'); LOCALAPPDATA=(Join-Path $launchRoot 'localappdata');
+  XDG_CONFIG_HOME=(Join-Path $launchRoot 'appdata'); XDG_CACHE_HOME=(Join-Path $launchRoot 'localappdata');
+  XDG_DATA_HOME=(Join-Path $launchRoot 'data'); XDG_STATE_HOME=(Join-Path $launchRoot 'data');
+  CODEX_HOME=(Join-Path $privateHome 'codex'); CLAUDE_CONFIG_DIR=(Join-Path $privateHome 'claude');
+  GG_DATA_DIR=(Join-Path $launchRoot 'data'); LIVE='0'; CI='true'; NO_COLOR='1'; COREPACK_ENABLE_NETWORK='0'; DO_NOT_TRACK='1';
+  PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN='false'; PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE='false';
+  PNPM_CONFIG_VIRTUAL_STORE_DIR='node_modules/.pnpm'; PNPM_CONFIG_PACKAGE_IMPORT_METHOD='copy';
+  PNPM_CONFIG_OFFLINE='true'; PNPM_CONFIG_MANAGE_PACKAGE_MANAGER_VERSIONS='false';
+}
+foreach ($key in $environment.Keys) { $startInfo.Environment[$key] = $environment[$key] }
+if ($Mode -eq 'Build') { $startInfo.Environment['PNPM_CONFIG_STORE_DIR'] = $qaStore }
+$startUtc = [DateTimeOffset]::UtcNow.ToString('o')
+$privateCommand = @{ mode=$Mode; executable=$command; arguments=[string[]]$commandArgs; cwd=$qaRepository; head=$binding.head; tree=$binding.tree; startUtc=$startUtc }
+$privateCommand | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $launchRoot 'command-private.json') -Encoding utf8
+$process = [Diagnostics.Process]::new()
+$process.StartInfo = $startInfo
+if (!$process.Start()) { throw 'Child failed to start.' }
+$stdout = $process.StandardOutput.ReadToEndAsync()
+$stderr = $process.StandardError.ReadToEndAsync()
+$finished = $process.WaitForExit(360000)
+if (!$finished) { $process.Kill(); $process.WaitForExit(10000) | Out-Null }
+if (!$stdout.IsCompleted -or !$stderr.IsCompleted) {
+  @{ status='INCOMPLETE_OUTPUT_OR_CHILD_CLOSE'; mode=$Mode; head=$binding.head; retained=$true } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $launchRoot 'receipt.json') -Encoding utf8
+  throw 'Child/output did not close; preserve this private launch tree and inspect before further work.'
+}
+$stdout.Result | Set-Content -LiteralPath (Join-Path $launchRoot 'stdout-private.log') -Encoding utf8
+$stderr.Result | Set-Content -LiteralPath (Join-Path $launchRoot 'stderr-private.log') -Encoding utf8
+$receipt = @{ mode=$Mode; head=$binding.head; tree=$binding.tree; startUtc=$startUtc; finishUtc=[DateTimeOffset]::UtcNow.ToString('o'); exitCode=$process.ExitCode; timedOut=(!$finished); rawLogsPrivate=$true; retained=$true }
+$receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $launchRoot 'receipt.json') -Encoding utf8
+$receipt | ConvertTo-Json -Compress
+if (!$finished -or $process.ExitCode -ne 0) { throw 'Prepared command failed; original logs are retained. No automatic retry.' }

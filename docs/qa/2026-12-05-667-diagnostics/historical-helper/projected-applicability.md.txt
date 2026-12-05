@@ -1,0 +1,27 @@
+# #667 projected behavioral QA applicability
+
+Independent source/evidence applicability assessment, 2026-12-03T22:27:55+00:00. Read-only Git-object and live issue inspection; no product, browser, native or provider execution, checkout edits or publication. This is not formal review, CI adjudication, merge authority or owner acceptance.
+
+## Exact subject
+
+- Forecast: `work/forecast38.json`, entry `667`. Synthetic head `69280862650ad344f36e495cc7eb91f84c5e6476`; preceding forecast/base `8e710f98ce2b4a4a8e792c7f218ce5f39c3295d5`; verified tree `8e21a1b789c8b386a7ea7345f152582535c123e5`. These are projected Git objects, not a claim about a published PR head.
+- Live [issue #667](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/667) is open and `aidlc-ready`, with touched-systems QA and its assigned implementation/review routes retained.
+
+## Qualified result
+
+Applicable to the bounded nested-cleanup diagnostic contract. The corrected combined-fault test and direct controls support the projected change; this does not settle native/platform qualification or the separate Windows fixture teardown issue.
+
+## Evidence and cases
+
+Repository evidence: `docs/qa/2026-12-03-667-cleanup-diagnostics/` at the projected head. All four manifest payload hashes and packet inventory verified; manifest SHA-256 `e9d1531e32504b7a350ac8a44c7e2b1dca462a1bba2ddc531ae5f47787df8e8b`.
+
+- `FUNCTIONAL-QA.md.txt` and preserved logs record initial source `7e6429cff1125eca781eaa2ef239b79869f40cfe`: 107 passed, 1 failed. The failure expected retained public `graphgoblin.lock`; #618's atomic publication actually retains a private staging artifact and leaves the public lock absent.
+- Corrected source `439a3ae4587d61867a1db5152eace9d460860056`, against `e178169e10d42517218967c53ebecd597bd66780`: 117/117 focused API cases passed. The nine-line test correction follows the private file and explicitly checks public ENOENT; it preserves primary/cause identity, cleanup order, probe projection, private retained bytes, single guard-removal attempt and held-state assertions. The 16 container cases passed before that test-only correction; their production/test inputs are unchanged.
+- Six independent pure-helper controls passed: vetted code forms/64-character bound/UNKNOWN; unchanged ordinary cleanup text; closed probe labels and causal ordering; secondary message/path exclusion; nested cleanup identity/flattening; held refusal, ordinary AggregateError and display-control handling. Its first incorrect util.inspect expectation and failure are retained and adjudicated as a harness fault.
+- Projected `data-dir-lock.ts`, `startup-cleanup.ts`, combined-fault tests and `serve-failure-output.test.ts` are byte-identical to corrected tested source. Container cleanup test bytes match the initial passing source. API package and lockfile match. Root-package and unrelated web differences are outside this diagnostic qualification. Source inspection confirms closed operation labels and `/^[A-Z][A-Z0-9_]{0,63}$/` vetted codes in the existing ordered summary.
+
+## Open criteria and limits
+
+No issue-specific human visual decision is held. The chosen #667 acceptance is covered by these controlled positive/negative checks, including primary-failure preservation and safe nested diagnostics. Earlier conclusions treating an unpublished public record as residue cannot transfer unchanged. Historical native evidence is not a fresh projected-head native run.
+
+[The live corrected-QA comment](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/667#issuecomment-7386916150) agrees with this distinction. [#777](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/777) remains open/needs-refinement: Windows create-api-key fixture recursive removal exceeded the existing teardown deadline on baseline and candidate. Its cause is unproven, its original assertion/deadline remains required, and this report neither resolves it nor assigns a product/libsql defect. Current hosted CI, required review and signed integration remain separate gates.

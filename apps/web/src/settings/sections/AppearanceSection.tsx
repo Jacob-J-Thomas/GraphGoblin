@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import { Card, ChoiceGroup, HelpText, SegmentedControl } from '../../components/ui/index.js';
 import { FONTS, useFont, type Font } from '../../lib/font.js';
-import { THEMES, useTheme, type Theme } from '../../lib/theme.js';
+import { THEME_PREFERENCES, useThemePreference, type ThemePreference } from '../../lib/theme.js';
 
-const LABELS: Record<Theme, string> = { dark: 'Dark', light: 'Light' };
-const OPTIONS = THEMES.map((theme) => ({ value: theme, label: LABELS[theme] }));
+const LABELS: Record<ThemePreference, string> = { system: 'System', dark: 'Dark', light: 'Light' };
+const OPTIONS = THEME_PREFERENCES.map((value) => ({ value, label: LABELS[value] }));
 
 /** Each face's name (its radio's accessible name) and what it is for. */
 const FACES: Record<Font, { name: string; description: string }> = {
@@ -61,13 +61,13 @@ function FontControl({ describedBy }: { describedBy: string }) {
 }
 
 /**
- * The look of the app in this browser: the colour theme on the shared segmented control (two native
- * radios; the arrow keys move between them and choose at once) and the font. Both apply without a
- * reload and are remembered in this browser (lib/theme.ts, lib/font.ts). "System" is reserved for
- * the installer.
+ * The look of the app in this browser: the colour theme on the shared segmented control (three
+ * native radios, System, Dark and Light; the arrow keys move between them and choose at once) and
+ * the font. Both apply without a reload and are remembered in this browser (lib/theme.ts,
+ * lib/font.ts). System follows the operating system's light or dark setting while it is chosen.
  */
 export function AppearanceSection() {
-  const [theme, setTheme] = useTheme();
+  const [theme, setTheme] = useThemePreference();
   const themeHelpId = useId();
   const fontHelpId = useId();
   return (
@@ -83,7 +83,8 @@ export function AppearanceSection() {
             describedBy={themeHelpId}
           />
           <HelpText id={themeHelpId}>
-            Dark is the default. The choice applies at once and is remembered in this browser.
+            Dark is the default. System follows the light or dark setting of this device. The choice
+            applies at once and is remembered in this browser.
           </HelpText>
         </div>
         <div className="grid gap-1.5">
