@@ -1,0 +1,137 @@
+// Executed Q13 reproducer; untouched executed bytes are also retained in as-run/.
+// Required: QA_SOURCE_ROOT, QA_WORK_ROOT. No package installation or host changes.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+if (!process.env.QA_SOURCE_ROOT || !process.env.QA_WORK_ROOT) throw new Error('Explicit isolated source/work roots required');
+const source = resolve(process.env.QA_SOURCE_ROOT);
+const work = resolve(process.env.QA_WORK_ROOT);
+const require = createRequire(join(source, 'apps/web/package.json'));
+const { test, expect } = require('@playwright/test');
+test.describe.configure({ mode: 'default', retries: 0, timeout: 120000 });
+let child;
+let closed;
+let server;
+const messages = [];
+const systemKeys = new Set(['SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMDATA', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME']);
+async function until(read, predicate, label) {
+  const end = Date.now() + 20000;
+  for (;;) { const value = await read(); if (predicate(value)) return value; assert.ok(Date.now() < end, label); await delay(100); }
+}
+test.beforeAll(async () => {
+  assert.match(process.version, /^v22\./);
+  const data = join(work, `independent-native-${randomUUID()}`); await mkdir(data, { recursive: true });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => systemKeys.has(key.toUpperCase())));
+  Object.assign(env, { QA_SOURCE_ROOT: source, QA_DATA_DIR: data, QA_BOOTSTRAP: '1', QA_CRASH_HOLD: '0' });
+  child = spawn(process.execPath, [fileURLToPath(new URL('./gateway.fixture.mjs', import.meta.url))], { cwd: source, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  let diagnostic = '';
+  child.stdout.on('data', (bytes) => { diagnostic += bytes; }); child.stderr.on('data', (bytes) => { diagnostic += bytes; });
+  child.on('message', (message) => messages.push(message));
+  closed = new Promise((done, reject) => { child.once('error', reject); child.once('close', done); }); void closed.catch(() => undefined);
+  server = await until(() => { assert.equal(child.exitCode, null, diagnostic); return messages.find((message) => message.type === 'ready'); }, Boolean, 'native gateway ready');
+  assert.match(server.origin, /^http:\/\/127\.0\.0\.1:\d+$/); assert.ok(![4747, 4748].includes(Number(new URL(server.origin).port)));
+});
+test.afterAll(async () => {
+  if (!child) return;
+  if (child.exitCode === null && child.signalCode === null) child.send({ type: 'stop' });
+  const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }, 10000);
+  try { await closed; } finally { clearTimeout(timer); }
+});
+async function call(token, method, path, body, expected = 200) {
+  const response = await fetch(server.origin + path, { method, signal: AbortSignal.timeout(10000), headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  expect(response.status).toBe(expected);
+  return response.json();
+}
+for (const surface of ['owner', 'goblin']) test(`${surface}: remote Continue and another failure produce a fresh status event`, async ({ browser }, info) => {
+  const token = surface === 'owner' ? server.ownerToken : server.deviceToken;
+  const cid = (await call(token, 'POST', '/chat/conversations', {}, 201)).id;
+  const queue = () => call(token, 'GET', `/chat/conversations/${cid}/queue`);
+  const turns = () => call(token, 'GET', `/chat/conversations/${cid}/turns`);
+  const send = (text) => call(token, 'POST', `/chat/conversations/${cid}/turns`, { requestId: randomUUID(), input: { kind: 'text', text } }, 202);
+  const first = await send('First native failure [fail]');
+  await until(turns, (value) => value.items.find((turn) => turn.requestId === first.requestId)?.runStatus === 'failed', 'first native failure');
+  const next = await send('Second native failure [fail]');
+  const renewed = await send('Third native failure [fail]');
+  await send('Retained unsent survivor');
+  const hold1 = (await queue()).hold.token;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, permissions: [], serviceWorkers: 'block' });
+  try {
+    await context.addInitScript(({ origin, surface, ownerToken, deviceToken, deviceId, label }) => {
+      window.__qaMedia = { enumeration: 0, capture: 0, display: 0 };
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+        enumerateDevices: async () => { window.__qaMedia.enumeration++; return []; },
+        getUserMedia: async () => { window.__qaMedia.capture++; throw new DOMException('Synthetic guard', 'NotAllowedError'); },
+        getDisplayMedia: async () => { window.__qaMedia.display++; throw new DOMException('Synthetic guard', 'NotAllowedError'); },
+        getSupportedConstraints: () => ({}), addEventListener() {}, removeEventListener() {},
+      } });
+      if (location.origin !== origin) return;
+      localStorage.setItem('deliberate-mute', 'true');
+      if (surface === 'owner') localStorage.setItem('graphgoblin-api-key', ownerToken);
+      else localStorage.setItem('graphgoblin.goblin.device.v1', JSON.stringify({ kind: 'device', deviceId, deviceToken, label }));
+    }, { surface, ...server });
+    await context.route('**/*', (route) => new URL(route.request().url()).origin === server.origin ? route.continue() : route.abort('blockedbyclient'));
+    const watching = await context.newPage(); const remote = await context.newPage();
+    const home = server.origin + (surface === 'owner' ? '/app/chat' : '/goblin/');
+    await watching.goto(home); await remote.goto(home);
+    await expect(watching.getByRole('button', { name: 'Continue queue', exact: true })).toBeVisible();
+    const status = watching.locator('p.sr-only[role="status"]').filter({ hasText: 'Waiting messages are held.' });
+    await expect(status).toBeAttached();
+    const beforeText = await status.textContent();
+    const draft = watching.getByRole('textbox', { name: 'Message', exact: true });
+    await draft.fill('Draft stays while another client continues');
+    await draft.focus();
+    await draft.evaluate((element) => element.setSelectionRange(2, 7));
+    await status.evaluate((element) => {
+      window.__qaLiveMutations = [];
+      window.__qaLiveRegion = element;
+      window.__qaPriorTextNode = element.firstChild;
+      const isStatus = (node) => node.nodeType === 1 && (node.matches('p.sr-only[role="status"]') || node.querySelector('p.sr-only[role="status"]'));
+      window.__qaObserver = new MutationObserver((records) => { for (const record of records) {
+        const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        if (target?.closest('p.sr-only[role="status"]') || [...record.addedNodes, ...record.removedNodes].some(isStatus)) window.__qaLiveMutations.push({ type: record.type, text: document.querySelector('p.sr-only[role="status"]')?.textContent, added: [...record.addedNodes].map((node) => node.textContent) });
+      } });
+      window.__qaObserver.observe(element.parentElement, { childList: true, characterData: true, subtree: true });
+    });
+    await remote.getByRole('button', { name: 'Continue queue', exact: true }).click();
+    const hold2 = await until(queue, (value) => value.hold?.token && value.hold.token !== hold1, 'later native failure hold');
+    await until(turns, (value) => value.items.find((turn) => turn.requestId === next.requestId)?.runStatus === 'failed', 'second native failure');
+    await expect(watching.getByRole('button', { name: 'Remove waiting message: Second native failure [fail]', exact: true })).toHaveCount(0);
+    await expect(watching.getByRole('button', { name: 'Remove waiting message: Retained unsent survivor', exact: true })).toBeVisible();
+    const mutations = await watching.evaluate(() => window.__qaLiveMutations);
+    const firstEvent = { mutations, additions: mutations.flatMap((record) => record.added).filter((text) => text === beforeText).length };
+    expect(firstEvent.additions, 'One fresh text-node addition for the second hold').toBe(1);
+    expect(await status.evaluate((element) => element === window.__qaLiveRegion)).toBe(true);
+    expect(await status.evaluate((element) => element.firstChild !== window.__qaPriorTextNode)).toBe(true);
+    await expect(draft).toHaveValue('Draft stays while another client continues');
+    expect(await draft.evaluate((element) => [element.selectionStart, element.selectionEnd])).toEqual([2, 7]);
+    await watching.evaluate(() => { window.__qaLiveMutations = []; });
+    await watching.bringToFront();
+    // One held-queue polling interval plus an explicit focus/full refresh must add no status.
+    await watching.waitForTimeout(5500);
+    const stableMutations = await watching.evaluate(() => window.__qaLiveMutations);
+    expect(stableMutations).toEqual([]);
+    await remote.getByRole('button', { name: 'Remove waiting message: Third native failure [fail]', exact: true }).waitFor({ state: 'visible' });
+    await remote.getByRole('button', { name: 'Remove waiting message: Second native failure [fail]', exact: true }).waitFor({ state: 'detached' });
+    await remote.getByRole('button', { name: 'Continue queue', exact: true }).click();
+    const hold3 = await until(queue, (value) => value.hold?.token && value.hold.token !== hold2.hold.token, 'third native failure hold');
+    await until(turns, (value) => value.items.find((turn) => turn.requestId === renewed.requestId)?.runStatus === 'failed', 'third native failure');
+    await expect(watching.getByRole('button', { name: 'Remove waiting message: Third native failure [fail]', exact: true })).toHaveCount(0);
+    await expect(watching.getByRole('button', { name: 'Remove waiting message: Retained unsent survivor', exact: true })).toBeVisible();
+    const renewedMutations = await watching.evaluate(() => window.__qaLiveMutations);
+    expect(renewedMutations.flatMap((record) => record.added).filter((text) => text === beforeText)).toHaveLength(1);
+    await expect(draft).toHaveValue('Draft stays while another client continues');
+    expect(await draft.evaluate((element) => [element.selectionStart, element.selectionEnd])).toEqual([2, 7]);
+    for (const token of [hold1, hold2.hold.token, hold3.hold.token]) expect(await watching.locator('body').textContent()).not.toContain(token);
+    const media = await Promise.all(context.pages().map((page) => page.evaluate(() => window.__qaMedia)));
+    await info.attach('remote-hold-dom-observations', { contentType: 'application/json', body: Buffer.from(JSON.stringify({ beforeText, afterText: await status.textContent(), holdGenerationChanged: hold1 !== hold2.hold.token && hold2.hold.token !== hold3.hold.token, mutations, stableMutations, renewedMutations, firstEventAdditions: firstEvent.additions, draftAndSelectionRetained: true, holdTokensHidden: true, media, actualAssistiveTechnologyObserved: false }, null, 2)) });
+    await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });
+    expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);
+    expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);
+  } finally { await context.close(); }
+});

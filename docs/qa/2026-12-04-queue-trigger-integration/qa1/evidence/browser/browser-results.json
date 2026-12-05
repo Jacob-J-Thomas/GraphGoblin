@@ -1,0 +1,489 @@
+{
+  "config": {
+    "argv": [
+      "<LOCAL_PATH>",
+      "<LOCAL_PATH>",
+      "test",
+      "--config",
+      "<LOCAL_PATH>"
+    ],
+    "configFile": "<LOCAL_PATH>",
+    "rootDir": "<LOCAL_PATH>",
+    "failOnFlakyTests": false,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": "<LOCAL_PATH>",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<LOCAL_PATH>",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "<LOCAL_PATH>",
+        "testIgnore": [],
+        "testMatch": [
+          "magenta-focus.spec.ts",
+          "trigger-types.spec.ts",
+          "independent-queue.spec.mjs",
+          "diagram.spec.ts"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "<LOCAL_PATH>"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "diagram.spec.ts",
+      "file": "diagram.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "diagram03 renders combined FIFO and bound reply validation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1772,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T03:28:46.630Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "independent-media-isolation",
+                      "contentType": "application/json",
+                      "body": "WwogIHsKICAgICJvcmlnaW4iOiAiaHR0cDovLzEyNy4wLjAuMTo2MjQ1MyIsCiAgICAic3RhdHMiOiB7CiAgICAgICJlbnVtZXJhdGlvbnMiOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfQogIH0KXQ=="
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "9cfd06231f7c5ce761bf-99ba15bc0b47c4193521",
+          "file": "diagram.spec.ts",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "independent-queue.spec.mjs",
+      "file": "independent-queue.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "owner: remote Continue and another failure produce a fresh status event",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 18635,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T03:28:48.536Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFsKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFtdCiAgICB9LAogICAgewogICAgICAidHlwZSI6ICJjaGlsZExpc3QiLAogICAgICAidGV4dCI6ICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIiwKICAgICAgImFkZGVkIjogWwogICAgICAgICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIgogICAgICBdCiAgICB9CiAgXSwKICAic3RhYmxlTXV0YXRpb25zIjogW10sCiAgInJlbmV3ZWRNdXRhdGlvbnMiOiBbCiAgICB7CiAgICAgICJ0eXBlIjogImNoaWxkTGlzdCIsCiAgICAgICJ0ZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICAgICAiYWRkZWQiOiBbXQogICAgfSwKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFsKICAgICAgICAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIKICAgICAgXQogICAgfQogIF0sCiAgImZpcnN0RXZlbnRBZGRpdGlvbnMiOiAxLAogICJkcmFmdEFuZFNlbGVjdGlvblJldGFpbmVkIjogdHJ1ZSwKICAiaG9sZFRva2Vuc0hpZGRlbiI6IHRydWUsCiAgIm1lZGlhIjogWwogICAgewogICAgICAiZW51bWVyYXRpb24iOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfSwKICAgIHsKICAgICAgImVudW1lcmF0aW9uIjogMCwKICAgICAgImNhcHR1cmUiOiAwLAogICAgICAiZGlzcGxheSI6IDAKICAgIH0KICBdLAogICJhY3R1YWxBc3Npc3RpdmVUZWNobm9sb2d5T2JzZXJ2ZWQiOiBmYWxzZQp9"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4d2c7aa5490d24b21e12-6e261c35578a9dd7fdda",
+          "file": "independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        },
+        {
+          "title": "goblin: remote Continue and another failure produce a fresh status event",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 17414,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T03:29:11.245Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFsKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFtdCiAgICB9LAogICAgewogICAgICAidHlwZSI6ICJjaGlsZExpc3QiLAogICAgICAidGV4dCI6ICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIiwKICAgICAgImFkZGVkIjogWwogICAgICAgICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIgogICAgICBdCiAgICB9CiAgXSwKICAic3RhYmxlTXV0YXRpb25zIjogW10sCiAgInJlbmV3ZWRNdXRhdGlvbnMiOiBbCiAgICB7CiAgICAgICJ0eXBlIjogImNoaWxkTGlzdCIsCiAgICAgICJ0ZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICAgICAiYWRkZWQiOiBbXQogICAgfSwKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFsKICAgICAgICAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIKICAgICAgXQogICAgfQogIF0sCiAgImZpcnN0RXZlbnRBZGRpdGlvbnMiOiAxLAogICJkcmFmdEFuZFNlbGVjdGlvblJldGFpbmVkIjogdHJ1ZSwKICAiaG9sZFRva2Vuc0hpZGRlbiI6IHRydWUsCiAgIm1lZGlhIjogWwogICAgewogICAgICAiZW51bWVyYXRpb24iOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfSwKICAgIHsKICAgICAgImVudW1lcmF0aW9uIjogMCwKICAgICAgImNhcHR1cmUiOiAwLAogICAgICAiZGlzcGxheSI6IDAKICAgIH0KICBdLAogICJhY3R1YWxBc3Npc3RpdmVUZWNobm9sb2d5T2JzZXJ2ZWQiOiBmYWxzZQp9"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4d2c7aa5490d24b21e12-6bc34c664e268337a184",
+          "file": "independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        }
+      ]
+    },
+    {
+      "title": "magenta-focus.spec.ts",
+      "file": "magenta-focus.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "dark, 360px",
+          "file": "magenta-focus.spec.ts",
+          "line": 248,
+          "column": 10,
+          "specs": [
+            {
+              "title": "gateway Chat shares magenta focus, selection and the shell hairline",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1072,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-05T03:29:28.730Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "398c8a80c875130968d2-07c0e364d82c6c379d5a",
+              "file": "magenta-focus.spec.ts",
+              "line": 251,
+              "column": 7
+            },
+            {
+              "title": "paired Goblin reuses the hairline and keeps its native composer",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1079,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-05T03:29:29.817Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "398c8a80c875130968d2-8c9cc508031a957f299d",
+              "file": "magenta-focus.spec.ts",
+              "line": 260,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "light, 360px",
+          "file": "magenta-focus.spec.ts",
+          "line": 248,
+          "column": 10,
+          "specs": [
+            {
+              "title": "gateway Chat shares magenta focus, selection and the shell hairline",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 983,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-05T03:29:30.911Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "398c8a80c875130968d2-a6eb0eeccc6ecbffc72b",
+              "file": "magenta-focus.spec.ts",
+              "line": 251,
+              "column": 7
+            },
+            {
+              "title": "paired Goblin reuses the hairline and keeps its native composer",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1025,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-05T03:29:31.907Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "398c8a80c875130968d2-a2effd13edc17080e952",
+              "file": "magenta-focus.spec.ts",
+              "line": 260,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "trigger-types.spec.ts",
+      "file": "trigger-types.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "trigger types and optional preset keyboard review in light",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2401,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T03:29:32.968Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-199ad2c6565e8659d56a",
+          "file": "trigger-types.spec.ts",
+          "line": 11,
+          "column": 3
+        },
+        {
+          "title": "trigger types and optional preset keyboard review in dark",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2374,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T03:29:35.381Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-6b47ad2fd8133e196e38",
+          "file": "trigger-types.spec.ts",
+          "line": 11,
+          "column": 3
+        },
+        {
+          "title": "an incomplete inactive Event persists and only a valid published activation accepts input",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4924,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T03:29:37.770Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-7fa1b8822435139df9c3",
+          "file": "trigger-types.spec.ts",
+          "line": 138,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-05T03:28:40.655Z",
+    "duration": 62340.159999999996,
+    "expected": 10,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
