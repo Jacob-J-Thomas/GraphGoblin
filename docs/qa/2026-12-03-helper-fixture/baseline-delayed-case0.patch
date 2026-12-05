@@ -1,0 +1,116 @@
+--- baseline-delayed-case0/committed
++++ baseline-delayed-case0/diagnostic-copy
+@@ -209,32 +209,9 @@
+             return HelperProcess.Read(node, "-e " + Program.Quote(script), work, env, "identity", deadline, text => text.Trim() == "ok");
+         };
+         Check(run("process.stdout.write('ok')", 5000) == "ok", "A clean helper did not succeed.");
+-        string expiredMarker = Path.Combine(work, "expired-helper-must-not-start");
+-        try {
+-            var expired = HelperProcess.WorkDeadline.Start(0);
+-            HelperProcess.Read(node, "-e " + Program.Quote("require('fs').writeFileSync(process.argv[1],'started')") + " " + Program.Quote(expiredMarker),
+-                work, env, "identity", expired, text => true);
+-            throw new Exception("An expired caller deadline admitted a helper.");
+-        }
+-        catch (LauncherFailure refused) { Check(refused.Code == "helper-timeout" && !File.Exists(expiredMarker), "Expired work started a helper or changed its refusal."); }
+-        long validationClock = 0;
+-        try {
+-            HelperProcess.Read(node, "-e " + Program.Quote("process.stdout.write('ok')"), work, env, "identity",
+-                new HelperProcess.WorkDeadline(() => validationClock, 5000), text => { validationClock = 5000; return text == "ok"; });
+-            throw new Exception("Validation at the caller deadline succeeded.");
+-        }
+-        catch (LauncherFailure refused) { Check(refused.Code == "helper-timeout", "Late validation changed the closed refusal."); }
+-        string raw = null;
+-        var paddedWork = HelperProcess.WorkDeadline.Start(5000);
+-        Check(HelperProcess.Read(node, "-e " + Program.Quote("process.stdout.write(' \\tok\\n')"), work, env, "identity", paddedWork,
+-            text => { raw = text; return text == " \tok\n"; }) == "ok" && raw == " \tok\n", "The validator did not receive the untrimmed decoded response.");
+-        Check(run("process.stdout.write('ok'+' '.repeat(262142))", 5000) == "ok", "The exact byte-cap identity padding behavior changed.");
+-        var slow = Stopwatch.StartNew();
+-        Check(run("setTimeout(()=>process.stdout.write('ok'),700)", 3000) == "ok" && slow.ElapsedMilliseconds >= 700, "Slow successful work was not awaited.");
+-        Check(run("process.stderr.write('PRIVATE_CANARY'.repeat(100000));process.stdout.write('ok')", 5000) == "ok", "An in-budget stderr flood deadlocked.");
+-        Check(run("const{spawn}=require('child_process');spawn(process.execPath,['-e','setTimeout(()=>{},250)'],{stdio:'ignore'});process.stdout.write('ok')", 5000) == "ok", "An ordinary short-lived member did not quiesce.");
++        Console.WriteLine("qa-positive-control passed");
+         string[] scripts = {
+-            "process.stdout.write(Buffer.from([0xff]))",
++            "setTimeout(()=>process.stdout.write(Buffer.from([0xff])),1500)",
+             "process.stdout.write('x'.repeat(262145))",
+             "process.stdout.write('not-the-protocol')",
+             "process.exit(17)",
+@@ -246,10 +223,11 @@
+         const string invalidOutcome = "returned invalid or oversized output";
+         string[] outcomes = { invalidOutcome, invalidOutcome, invalidOutcome, "exited with code 17", invalidOutcome, "timed out" };
+         long[] stdoutCounts = { 1, 262145, 16, 0, -1, 0 }; // -1: anything beyond the 256 KiB cap
+-        for (int i = 0; i < scripts.Length; i++) {
++        for (int i = 0; i < 1; i++) {
+             var clock = Stopwatch.StartNew();
+             try { run(scripts[i], 1200); throw new Exception("Invalid helper succeeded."); }
+             catch (LauncherFailure refused) {
++                Console.WriteLine("qa-case0 " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new { code = refused.Code, observation = refused.Observation, childExit = refused.ChildExit }));
+                 Check(refused.Code == codes[i], "Unexpected closed helper outcome at case " + i + ": " + refused.Code);
+                 Check(!Program.Present(refused, "gateway", @"C:\fixture\launcher.json").Contains("PRIVATE_CANARY"), "Helper output reached presentation.");
+                 Check(!Encoding.UTF8.GetString(LauncherLog.Build(DateTime.UtcNow, 1, refused, "gateway", @"C:\fixture\launcher.json")).Contains("PRIVATE_CANARY"), "Helper output reached the bounded log.");
+@@ -264,65 +242,6 @@
+             }
+             Check(clock.ElapsedMilliseconds < 4500, "A helper exceeded work plus shared cleanup allowance.");
+         }
+-        // The same executable survives outside the helper's private job. No PID walk is used.
+-        using (var sentinel = Process.Start(new ProcessStartInfo(node, "-e " + Program.Quote("setInterval(()=>{},1000)")) { UseShellExecute = false, CreateNoWindow = true }))
+-        try {
+-            foreach (string mode in new[] { "both", "stdout", "stderr", "neither" }) {
+-                string token = Guid.NewGuid().ToString("N"), marker = Path.Combine(work, token), nested = marker + "nested";
+-                Process member = null, grandchild = null, helperRoot = null; Exception observedError = null;
+-                var observer = new System.Threading.Thread(() => {
+-                    try {
+-                        foreach (string file in new[] { marker, nested }) {
+-                            var clock = Stopwatch.StartNew();
+-                            while (!File.Exists(file)) { Check(clock.ElapsedMilliseconds < 7000, "Fixture handshake missing."); System.Threading.Thread.Sleep(2); }
+-                            int pid = 0;
+-                            while (pid == 0) {
+-                                try { int.TryParse(File.ReadAllText(file), out pid); } catch (IOException) { }
+-                                Check(clock.ElapsedMilliseconds < 7000, "Fixture handshake bytes missing.");
+-                                if (pid == 0) System.Threading.Thread.Sleep(2);
+-                            }
+-                            var exact = Process.GetProcessById(pid); IntPtr handle = exact.Handle;
+-                            using (var ack = System.Threading.EventWaitHandle.OpenExisting(@"Local\GG.Check." + token + (file == nested ? "n" : ""))) ack.Set();
+-                            if (file == marker) member = exact; else grandchild = exact;
+-                        }
+-                        helperRoot = Process.GetProcessById(int.Parse(File.ReadAllText(marker + ".root")));
+-                        IntPtr rootHandle = helperRoot.Handle;
+-                        File.WriteAllText(marker + ".root-ack", "ready");
+-                    } catch (Exception error) { observedError = error; }
+-                });
+-                observer.Start();
+-                var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+-                string stdio = mode == "both" ? "['ignore','inherit','inherit']" : mode == "stdout" ? "['ignore','inherit','ignore']" : mode == "stderr" ? "['ignore','ignore','inherit']" : "'ignore'";
+-                string script = "const fs=require('fs'),{spawn}=require('child_process');fs.writeFileSync(" + json.Serialize(marker + ".root") + ",String(process.pid));" +
+-                    "spawn(" + json.Serialize(Application.ExecutablePath) + ",[ '--helper-member'," + json.Serialize(token) + "," + json.Serialize(marker) + "," + json.Serialize(nested) + "],{stdio:" + stdio + ",windowsHide:true,detached:true});" +
+-                    "const t=setInterval(()=>{if(fs.existsSync(" + json.Serialize(nested + ".ready") + ")&&fs.existsSync(" + json.Serialize(marker + ".root-ack") + ")){clearInterval(t);process.stdout.write('ok');process.exit(23)}},5);";
+-                var elapsed = Stopwatch.StartNew();
+-                try { run(script, 2500); throw new Exception("A helper with a live descendant succeeded."); }
+-                catch (LauncherFailure refused) { Check(refused.Code == "helper-timeout", "A live member did not exhaust the work budget: " + refused.Code); }
+-                observer.Join();
+-                if (observedError != null) throw observedError;
+-                using (helperRoot) { Check(helperRoot.WaitForExit(0) && helperRoot.ExitCode == 23, "An exited root lost its natural exit status."); }
+-                Check(elapsed.ElapsedMilliseconds < 5500, "Nested cleanup exceeded the shared allowance.");
+-                foreach (Process exact in new[] { member, grandchild }) using (exact) {
+-                    Check(exact.WaitForExit((int)Math.Max(0, 4500 - elapsed.ElapsedMilliseconds)), "A known descendant survived cleanup.");
+-                    uint actual; Check(GetExitCodeProcess(exact.Handle, out actual), "Could not query the retained fixture handle.");
+-                    Check(actual == HelperProcess.TerminationExit, "A descendant was not collected by the owned job: " + actual);
+-                }
+-                Check(!sentinel.HasExited, "An unrelated same-executable sentinel was stopped.");
+-                Check(run("process.stdout.write('ok')", 5000) == "ok", "A separate repeated helper was affected.");
+-                Console.WriteLine("helper-fixture " + mode + " cleanup-confirmed elapsed-ms=" + elapsed.ElapsedMilliseconds);
+-            }
+-        } finally { if (!sentinel.HasExited) { sentinel.Kill(); sentinel.WaitForExit(2000); } }
+-        // Synthetic latency, deliberately separate from real WMI. At the 15-second floor (the
+-        // installer's enrollment allowance, and a cold click whose StartupTimeoutSeconds is 15 or
+-        // less) four serial five-second probes still cannot fit, even if each would succeed.
+-        // Larger configured allowances are driven through the public CLI (ADR-0092).
+-        var fourProbes = Stopwatch.StartNew();
+-        try {
+-            run("let n=0;const t=setInterval(()=>{if(++n===4){clearInterval(t);process.stdout.write('ok')}},5000)", HelperProcess.WorkMilliseconds);
+-            throw new Exception("Four slow probes escaped the 15-second work floor.");
+-        } catch (LauncherFailure refused) { Check(refused.Code == "helper-timeout", "Synthetic four-probe timeout was misclassified."); }
+-        Check(fourProbes.ElapsedMilliseconds >= 15000 && fourProbes.ElapsedMilliseconds < 18000, "The 15-second work floor changed.");
+     }
+ 
+     /// <summary>The same immutable cutoff and operation guard used by caller preparation.</summary>

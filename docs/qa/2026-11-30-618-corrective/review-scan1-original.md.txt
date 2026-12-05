@@ -1,0 +1,129 @@
+# #618 / PR #750: opposite-family review, formal scan 1 of 3
+
+**Verdict: CHANGES REQUIRED**
+
+- Head: `69bde637b14b21ce0826fe48e446a4c9ad077c14`
+- Target: `5a92e0f165694ecc08462331b7d1ee5b1e63446f`
+- Reviewer: Claude Opus 5.5, from the opposite family to the GPT-6.1 Sol implementation.
+- This review uses formal scan 1. Two scans remain, including the required fresh Astra MAX final audit.
+- This is not merge authorization.
+
+The core design is sound. A complete record is staged and closed under the existing `.reclaim` guard, then published exclusively. The directory and database leases share that path. Cleanup keeps the original failure first and removes nothing it cannot prove is its own. Legacy unreadable records stay refused without deletion advice.
+
+Two defects in the new Windows publication helper block the PR. Both are cheap to fix in one round.
+
+## Blocking findings
+
+### F1 — High — FIX-IN-PR: the Windows no-hard-link fallback is probably never reached on FAT32/exFAT
+
+**Where:**
+- `apps/api/src/owner-record-publication.ts:7`: the error set that triggers the fallback.
+- `owner-record-publication.ts:44-57`: line 49 rethrows any other error.
+- `apps/api/src/data-dir-lock.ts:790-816`: the caller.
+- The unit table `owner-record-publication.test.ts:32-40` pins `EINVAL` as "not missing support".
+
+**Reachable case:** a Windows user whose data directory or SQLite file is on a FAT32 or exFAT volume, such as USB, SD or a VHD. This is the case the owner assigned to this bolt: "the fallback on filesystems without hard links".
+
+**Mechanism:**
+- On FAT and exFAT, `CreateHardLinkW` fails because the file-system driver does not support `FileLinkInformation`. NT reports `STATUS_INVALID_DEVICE_REQUEST`, which Win32 surfaces as `ERROR_INVALID_FUNCTION`.
+- libuv translates `ERROR_INVALID_FUNCTION` to `EISDIR`. That is the same mapping behind the known "EISDIR … realpath" failures on RAM-disk volumes.
+- `EISDIR` is not in `{ENOTSUP, EOPNOTSUPP, ENOSYS, EPERM}`, so line 49 rethrows it.
+- `acquireFile` then removes its staging file and startup fails with `EISDIR: illegal operation on a directory, link …`. This happens on every start. The shell prints it as an unexpected failure with a stack.
+- Before this PR, `open(path, 'wx')` worked on these volumes.
+
+**Evidence status:**
+- I could not run anything. The mapping comes from my recollection of the libuv error table and the FAT driver, so this is a substantiated risk, not a proven failure.
+- The PR has no evidence the other way either. The author's tests, both independent QA passes and the Windows CI test all injected exactly the codes the implementation expects. Physical FAT, exFAT and network volumes were NOT RUN.
+- The ADR, the CHANGELOG and the docs all claim the fallback works "when hard links are unavailable". That claim rests on an unverified error-code assumption.
+
+**Consequence if confirmed:** a strict regression for those users, and dead fallback code.
+
+**Fix:**
+- Stop guessing the error code. `MoveFileExW(…, 0)` already refuses to replace and to copy, so taking the fallback on `win32` adds no overwrite risk.
+- Fall back for every link failure except `EEXIST` (and possibly `ENOENT`). If the move also fails, keep the link error as the primary error or its `cause`.
+- At minimum, add `EISDIR`, and consider `EINVAL`, for Windows.
+- Then qualify once on a real FAT32 volume and a real exFAT volume. A diskpart-created VHD on the Windows runner or the QA host would do. Record the observed link error, one successful publication and one no-replace collision.
+
+### F2 — Medium (latent, high consequence) — FIX-IN-PR: a failed move can be reported as a successful acquisition
+
+**Where:**
+- `owner-record-publication.ts:12-16`: the helper's failure branch.
+- `owner-record-publication.ts:88`: `if (output === 'GG_MOVE:0') return 'moved'`.
+- `data-dir-lock.ts:790-797`: the caller.
+- ADR-0093:39-41 describes the response as "one exact closed success marker or numeric native error".
+
+**Mechanism:**
+- When `Move` returns false, the helper prints `'GG_MOVE:' + [Marshal]::GetLastWin32Error()`.
+- If that value is 0, the output is byte-for-byte `GG_MOVE:0`, the success marker.
+- Reading `GetLastWin32Error()` in a later script expression is only correct if no other P/Invoke with `SetLastError` runs on that thread in between. That is a PowerShell engine detail with no guarantee. A successful overwriting call would store 0.
+- Node never checks that the public path holds this acquisition's record after a `'moved'` response.
+
+**Reachable case:** any `MoveFileExW` failure on the Windows fallback path whose error code reads as 0. Examples are access denied, a sharing violation, a staging file removed by antivirus, or a destination that appeared.
+
+**Consequence:**
+- Acquisition returns a lease while the public path holds no record, or a foreign one.
+- The guard is then released, and a second process can acquire the same store.
+- The result is two writers on one store, which is the invariant this module exists to prevent.
+
+**Status:** not observed. QA saw code 183 in its one native collision. Even so, the failure and success encodings should never overlap.
+
+**Fix:**
+- Make the markers disjoint. Capture the error inside the C# method and never emit 0 for a failure, for example `GG_MOVE:OK` versus `GG_MOVE:E<n>`.
+- After `'moved'`, confirm the public path's bytes equal `record` before taking the lease. The record carries a random token, so a byte match is proof.
+- Route a mismatch into the existing ambiguous-publication cleanup.
+- Add unit tests for a failure with code 0 and for a post-move mismatch.
+
+## Non-blocking findings (recommended in the same fix round)
+
+### F3 — Low-Medium — FIX-IN-PR: the upgrade note omits a deliberate regression
+
+**Where:** the `CHANGELOG.md` #618 bullet, `docs/guide/01-install-and-first-run.md` (the new paragraph) and `owner-record-publication.ts:50-56`.
+
+**What changes for users:** some stores that started before this PR now refuse every start. These are stores on file systems that refuse hard links: Linux vfat or exFAT (`EPERM`), CIFS without Unix extensions (`EOPNOTSUPP`), container bind mounts without hard-link support, and Windows FAT/exFAT until F1 is fixed.
+
+**Gaps:**
+- The note "**Upgrade:** no stored format, migration, reset or owner-store change" tells these users nothing changed.
+- The refusal is printed as an unexpected failure with a stack and no remedy.
+- AGENTS.md requires upgrade notes to say what users must change.
+
+**Fix:** add an upgrade note and an actionable message. The store must be on a volume that supports hard links on that platform, or be moved there. This asks users to move a store, not delete files.
+
+### F4 — Low — FIX-IN-PR (bundle) or DEFER-ISSUE: original errors are not fully preserved
+
+- `owner-record-publication.ts:59-96`: after a Windows link refusal, helper failures drop the original link error.
+- `data-dir-lock.ts:807-809`: `EEXIST` is replaced by a `held()` refusal without a `cause`.
+- This conflicts with "preserve original errors". The fix is to attach `cause` in both places.
+
+## Follow-ups to track separately (DEFER-ISSUE, not blocking)
+
+1. **Helper robustness.**
+   - The 5000 ms cap includes `Add-Type` C# compilation (csc), which is out of line with ADR-0092's PowerShell helper allowances.
+   - `Add-Type` is blocked under Constrained Language Mode (AppLocker/WDAC), which would make the fallback fail every time.
+   - The 128-byte buffer leaves no room for CLIXML progress output.
+   - A compile-free no-replace move would remove all three risks.
+2. **Retained staging wording.** Retained staging files are reported as "ownership retained: lock record `<…tmp>`", while the docs say they reserve nothing. A distinct resource kind would fix the contradiction, but check how the launcher classifies retained resources first.
+3. **Ambiguous cleanup after deterministic failures.** Link `EEXIST` and native error codes are unambiguous: nothing was published. Even so, the code still runs the ambiguous cleanup on the public path. A failed lookup there leaves an in-process reservation on a foreign path. The effect is harmless because the process exits, but the report is wrong.
+4. **Staging debris accumulates.** Each interrupted acquisition leaves a `*.lock.<uuid>.tmp` file that nothing removes, and reset keeps it as data.
+5. **Owner-visible scope note.** The "reclaim when provable" branch is delivered as "never provable". Records that were already stranded before the upgrade, which is the reporter's original symptom, remain stuck, and the docs now intentionally give no recovery path. This is consistent with the stated constraints (no invented proof, no inferring death from malformed bytes) and is not a code finding. The owner should accept it knowingly.
+
+## Areas reviewed with no findings
+
+- **Publication and recovery:** staging under the guard, single close, link then single staging unlink (`nlink` = 1 kept for Mac attestation), no-replace `EEXIST` refusal, dual-path token-checked cleanup with no retried unlink, and in-process reservation handling.
+- **Concurrency:** guard serialization; a late helper from a killed parent can only publish a dead owner's record or fail with 183; Node's timeout kill ends `powershell.exe` before the exit is observed.
+- **Lease behavior:** database lease parity, release outcomes (removed, missing, kept), and Windows identity rules are unchanged.
+- **Tests:** test retargeting to staging paths is faithful, and no coverage was weakened. The integration harness, the CI step wiring for Windows and Ubuntu, and the workflow schedule tests are sound.
+- **Docs and process:** docs, ADR index and `.prettierignore` are consistent apart from F1/F3. The diagrams and dependencies are unaffected.
+
+## Evidence disposition
+
+- **Current CI:** I accept the appended receipt for run 46363649694 as supplied. It reports seven of seven jobs green on synthetic merge `3f951c55`, with parents equal to the target and head. Package coverage is at or above 90/90, and the Mac line and region coverage is 96.4/91.3. I did not verify it independently.
+- **Original Mac failure:** CI run 46358665653 failed at `LoopbackTests.swift:58`, codes 72 and 75. That is a launcher port-refusal witness, and #618 changes no Mac source. Its cause remains unproven. It stays under #456, and the later green run does not explain it. It is not a #618 finding.
+- **Independent QA:** QA thoroughly establishes NTFS behavior. Its fallback evidence uses injected error codes, which is exactly where F1 sits.
+
+## Limits of this review
+
+- I had no tools. I ran no tests, builds or probes, and verified no hash, blob or CI log. I reviewed source by reading the supplied complete files and diff.
+- F1's mechanism and F2's last-error behavior come from my knowledge of libuv, Windows and PowerShell. Both need empirical confirmation, which the recommended fixes make unnecessary for safety.
+- Native worker files, opaque artifacts and omitted historical text were not available to me. Their absence is inconclusive, not a pass.
+
+After the fix, the new head needs QA rechecks for F1 (physical FAT32/exFAT probe) and F2 (unit tests), plus fresh CI on the exact head and target, before the Astra MAX final audit.

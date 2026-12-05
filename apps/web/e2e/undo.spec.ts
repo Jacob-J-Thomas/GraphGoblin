@@ -4,7 +4,7 @@
  * CodeMirror, a pointer drag as one step, deletion and rename, the draft saves an undo makes, a
  * draft conflict, and the 100-step limit.
  */
-import type { APIRequestContext, Page, Request } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Request } from '@playwright/test';
 import { approvalLoop, expect, openNode, showLoopPanel, test } from './fixtures.js';
 
 async function createLoop(request: APIRequestContext, definition: unknown): Promise<string> {
@@ -31,6 +31,47 @@ async function serverDraft(request: APIRequestContext, loopId: string) {
 const card = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const undoButton = (page: Page) => page.getByRole('button', { name: /^Undo/ });
 const redoButton = (page: Page) => page.getByRole('button', { name: /^Redo/ });
+/** A history button's slot, kept in place while the button is hidden (#629). */
+const historySlot = (page: Page, direction: 'undo' | 'redo') =>
+  page.locator(`[data-history-slot="${direction}"]`);
+/** The history group by its exact name, which says what is not possible (#269). */
+const historyGroup = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
+
+/**
+ * With nothing to undo (or redo) its button is absent from the page and the accessibility tree,
+ * and its empty slot stays (#629).
+ */
+async function expectIdle(page: Page, direction: 'undo' | 'redo') {
+  await expect((direction === 'undo' ? undoButton : redoButton)(page)).toHaveCount(0);
+  await expect(page.locator(`button[data-history="${direction}"]`)).toHaveCount(0);
+  await expect(historySlot(page, direction)).toHaveCount(1);
+  await expect(historySlot(page, direction).locator('*')).toHaveCount(0);
+}
+
+/** A target's box in whole CSS pixels. */
+async function boxOf(target: Locator) {
+  const box = (await target.boundingBox())!;
+  return {
+    x: Math.round(box.x),
+    y: Math.round(box.y),
+    width: Math.round(box.width),
+    height: Math.round(box.height),
+  };
+}
+type Box = Awaited<ReturnType<typeof boxOf>>;
+const centre = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+/** What the browser hits at a box's centre: the history slot there and any history button. */
+function historyHit(page: Page, box: Box) {
+  const at = centre(box);
+  return page.evaluate(({ x, y }) => {
+    const hit = document.elementFromPoint(x, y);
+    return {
+      slot: hit?.closest('[data-history-slot]')?.getAttribute('data-history-slot') ?? null,
+      button: hit?.closest('button')?.getAttribute('data-history') ?? null,
+    };
+  }, at);
+}
 
 /** Every draft save the page sends, in order. */
 function draftSaves(page: Page, loopId: string): Request[] {
@@ -122,7 +163,8 @@ test('incomplete weekly Monday 07:30 blocks publish, survives dialog remount, an
   await expect(dialog.getByRole('alert')).toHaveText('Choose at least one day.');
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await undoButton(page).click();
-  await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+  await expectIdle(page, 'undo');
+  await expect(redoButton(page)).toBeVisible();
   await expect(page.getByText('Ready to publish')).toBeVisible();
   expect(
     (await serverDraft(request, loopId)).draft.definition.nodes.find((n) => n.id === 'start')!
@@ -140,10 +182,11 @@ test('undo and redo from the toolbar and the keys, saved like any edit', async (
   await expect(card(page, 'approve')).toBeVisible();
   const undo = undoButton(page);
   const redo = redoButton(page);
-  await expect(undo).toHaveAccessibleName('Undo');
-  await expect(undo).toHaveAttribute('aria-disabled', 'true');
-  await expect(undo).toHaveAttribute('aria-keyshortcuts', 'Control+Z');
-  await expect(redo).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Z Control+Y');
+  // Nothing to undo or redo yet: both buttons are absent from the page and the accessibility
+  // tree, and their empty slots stay (#629).
+  await expectIdle(page, 'undo');
+  await expectIdle(page, 'redo');
+  await expect(historyGroup(page, 'History, nothing to undo or redo')).toBeVisible();
 
   // A fresh loop has nothing to undo: the keys change and save nothing.
   await page.keyboard.press('Control+z');
@@ -156,11 +199,21 @@ test('undo and redo from the toolbar and the keys, saved like any edit', async (
   await expect(card(page, 'wait')).toBeVisible();
   await expect(undo).toHaveAccessibleName('Undo add wait');
   await expect(undo).toHaveAttribute('title', 'Undo add wait');
+  await expect(undo).toHaveAttribute('aria-keyshortcuts', 'Control+Z');
+  // Shown, Undo is an ordinary button: enabled and in the accessibility tree.
+  await expect(undo).toBeEnabled();
+  await expect(undo).not.toHaveAttribute('aria-disabled');
+  await expect(undo).not.toHaveAttribute('aria-hidden');
+  await expectIdle(page, 'redo');
+  await expect(historyGroup(page, 'History, nothing to redo')).toBeVisible();
   await undo.click();
   await expect(card(page, 'wait')).toHaveCount(0);
-  await expect(undo).toHaveAttribute('aria-disabled', 'true');
+  // Undo went with its last step; the focus it held is on the history group, which says what is
+  // not possible, never on Redo or the page (#269).
+  await expectIdle(page, 'undo');
+  await expect(historyGroup(page, 'History, nothing to undo')).toBeFocused();
   await expect(redo).toHaveAccessibleName('Redo add wait');
-  await expect(undo).toBeFocused();
+  await expect(redo).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Z Control+Y');
   await page.keyboard.press('Control+Shift+z');
   await expect(card(page, 'wait')).toBeVisible();
   await page.keyboard.press('Control+z');
@@ -175,6 +228,16 @@ test('undo and redo from the toolbar and the keys, saved like any edit', async (
   expect(await undo.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
   await page.keyboard.press('Enter');
   await expect(card(page, 'wait')).toHaveCount(0);
+  // The pressed button went with its last step: the group holds the focus and shows its ring,
+  // and a repeated Enter or Space redoes nothing (#269).
+  const idle = historyGroup(page, 'History, nothing to undo');
+  await expect(idle).toBeFocused();
+  expect(await idle.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(' ');
+  await expect(idle).toBeFocused();
+  await expect(card(page, 'wait')).toHaveCount(0);
+  await expect(redo).toHaveAccessibleName('Redo add wait');
 
   // The undo is saved with If-Match, and the server draft is the restored definition.
   await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
@@ -187,8 +250,8 @@ test('undo and redo from the toolbar and the keys, saved like any edit', async (
   // A new edit after an undo leaves nothing to redo.
   await expect(redo).toHaveAccessibleName('Redo add wait');
   await page.getByRole('button', { name: 'Add Exit node' }).click();
-  await expect(redo).toHaveAccessibleName('Redo');
-  await expect(redo).toHaveAttribute('aria-disabled', 'true');
+  await expectIdle(page, 'redo');
+  await expect(historyGroup(page, 'History, nothing to redo')).toBeVisible();
 });
 
 test('each pointer drag undoes and redoes in one step', async ({ page, request }) => {
@@ -222,7 +285,7 @@ test('each pointer drag undoes and redoes in one step', async ({ page, request }
   await page.keyboard.press('Control+z');
   await expect.poll(at).toEqual(before);
   // Each drag was one step.
-  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  await expectIdle(page, 'undo');
   await page.keyboard.press('Control+Shift+z');
   await expect.poll(at).toEqual(first);
   await page.keyboard.press('Control+Shift+z');
@@ -280,7 +343,7 @@ test('typing a label, then Ctrl+Z outside the field, restores the label in one s
   await page.keyboard.press('Control+z');
   await expect(label).toHaveValue('Approve');
   await expect(card(page, 'approve').getByText('Approve', { exact: true })).toBeVisible();
-  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  await expectIdle(page, 'undo');
   await page.keyboard.press('Control+Shift+z');
   await expect(label).toHaveValue('hello');
   await expect(dialog.getByRole('button', { name: 'Done' })).toBeFocused();
@@ -510,16 +573,29 @@ test('nested message focus falls back to the surviving operation without reveali
   await expect(toggle(2)).toBeFocused();
 });
 
-test('the Undo and Redo buttons are 32 px for a mouse and 44 px for touch', async ({
+test('the Undo and Redo buttons and their kept slots are 32 px for a mouse and 44 px for touch (#629)', async ({
   page,
   request,
 }) => {
   const loopId = await createLoop(request, approvalLoop('qa undo targets'));
   await page.goto(`/app/loops/${loopId}/edit`);
-  for (const button of [undoButton(page), redoButton(page)]) {
-    const box = (await button.boundingBox())!;
-    expect([Math.round(box.width), Math.round(box.height)]).toEqual([32, 32]);
+  await expect(card(page, 'approve')).toBeVisible();
+  // Nothing to undo or redo: each empty slot keeps the size of the button it holds (#629).
+  for (const direction of ['undo', 'redo'] as const) {
+    const slot = await boxOf(historySlot(page, direction));
+    expect([slot.width, slot.height]).toEqual([32, 32]);
   }
+  // A step each way: each button fills its own slot exactly.
+  await page.getByRole('button', { name: 'Add Wait node' }).click();
+  await page.getByRole('button', { name: 'Add Exit node' }).click();
+  await undoButton(page).click();
+  await expect(redoButton(page)).toBeVisible();
+  for (const direction of ['undo', 'redo'] as const) {
+    const box = await boxOf(page.locator(`button[data-history="${direction}"]`));
+    expect([box.width, box.height]).toEqual([32, 32]);
+    expect(box).toEqual(await boxOf(historySlot(page, direction)));
+  }
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
   const context = await page
     .context()
     .browser()!
@@ -531,11 +607,17 @@ test('the Undo and Redo buttons are 32 px for a mouse and 44 px for touch', asyn
   const touch = await context.newPage();
   await touch.goto(`/app/loops/${loopId}/edit`);
   expect(await touch.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-  for (const button of [undoButton(touch), redoButton(touch)]) {
-    const box = (await button.boundingBox())!;
-    expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
-    expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
+  await expect(card(touch, 'approve')).toBeVisible();
+  for (const direction of ['undo', 'redo'] as const) {
+    const slot = await boxOf(historySlot(touch, direction));
+    expect(slot.width).toBeGreaterThanOrEqual(44);
+    expect(slot.height).toBeGreaterThanOrEqual(44);
   }
+  await touch.getByRole('button', { name: 'Add Wait node' }).click();
+  const shown = await boxOf(undoButton(touch));
+  expect(shown.width).toBeGreaterThanOrEqual(44);
+  expect(shown.height).toBeGreaterThanOrEqual(44);
+  expect(shown).toEqual(await boxOf(historySlot(touch, 'undo')));
   await context.close();
 });
 
@@ -627,14 +709,71 @@ test('an undo after another client saved meets the conflict; a reload clears the
   // Reloading the server draft starts the history afresh.
   await page.getByRole('button', { name: 'Reload server draft' }).click();
   await expect(conflict).toBeHidden();
-  await expect(undoButton(page)).toHaveAccessibleName('Undo');
-  await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+  await expectIdle(page, 'undo');
+  await expectIdle(page, 'redo');
+  await expect(historyGroup(page, 'History, nothing to undo or redo')).toBeVisible();
   await showLoopPanel(page);
   await expect(page.getByLabel('Description')).toHaveValue('from elsewhere');
   await page.getByTestId('canvas').focus();
   await page.keyboard.press('Control+z');
   await expect(card(page, 'wait')).toBeVisible();
   await expect(page.getByLabel('Description')).toHaveValue('from elsewhere');
+});
+
+test('a press repeated where Undo or Redo was meets its kept empty slot, never the opposite action (#629, #269)', async ({
+  page,
+  request,
+}) => {
+  const loopId = await createLoop(request, approvalLoop('qa undo slots'));
+  const saves = draftSaves(page, loopId);
+  await page.goto(`/app/loops/${loopId}/edit`);
+  await showLoopPanel(page);
+  const description = page.getByLabel('Description');
+  const saved = () => expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  await description.fill('kept slots');
+  await expect(undoButton(page)).toBeVisible();
+  await saved();
+  const step = (await undoButton(page).getAttribute('title'))!.replace(/^Undo /, '');
+  const undoSlot = await boxOf(historySlot(page, 'undo'));
+  const redoSlot = await boxOf(historySlot(page, 'redo'));
+  const undoAt = centre(undoSlot);
+  const redoAt = centre(redoSlot);
+  // Undo fills its own slot exactly; Redo's empty slot hits no button.
+  expect(await boxOf(undoButton(page))).toEqual(undoSlot);
+  expect(await historyHit(page, undoSlot)).toEqual({ slot: 'undo', button: 'undo' });
+  expect(await historyHit(page, redoSlot)).toEqual({ slot: 'redo', button: null });
+
+  // A trusted press on Undo undoes once. Redo comes in its own slot, not under the pointer, and
+  // the same press again, single or double, meets Undo's empty slot and redoes nothing.
+  await page.mouse.click(undoAt.x, undoAt.y);
+  await expect(description).toHaveValue('');
+  await saved();
+  await expect(redoButton(page)).toHaveAccessibleName(`Redo ${step}`);
+  expect(await boxOf(redoButton(page))).toEqual(redoSlot);
+  expect(await boxOf(historySlot(page, 'undo'))).toEqual(undoSlot);
+  expect(await historyHit(page, undoSlot)).toEqual({ slot: 'undo', button: null });
+  let writes = saves.length;
+  await page.mouse.click(undoAt.x, undoAt.y);
+  await page.mouse.dblclick(undoAt.x, undoAt.y);
+  await page.waitForTimeout(900);
+  await expect(description).toHaveValue('');
+  await expect(redoButton(page)).toHaveAccessibleName(`Redo ${step}`);
+  expect(saves).toHaveLength(writes);
+
+  // Redo likewise: one press redoes once, and presses repeated where it was undo nothing.
+  await page.mouse.click(redoAt.x, redoAt.y);
+  await expect(description).toHaveValue('kept slots');
+  await saved();
+  await expect(undoButton(page)).toHaveAccessibleName(`Undo ${step}`);
+  expect(await boxOf(undoButton(page))).toEqual(undoSlot);
+  expect(await historyHit(page, redoSlot)).toEqual({ slot: 'redo', button: null });
+  writes = saves.length;
+  await page.mouse.click(redoAt.x, redoAt.y);
+  await page.mouse.dblclick(redoAt.x, redoAt.y);
+  await page.waitForTimeout(900);
+  await expect(description).toHaveValue('kept slots');
+  await expect(undoButton(page)).toHaveAccessibleName(`Undo ${step}`);
+  expect(saves).toHaveLength(writes);
 });
 
 test('on Apple platforms the keys are Cmd+Z and Cmd+Shift+Z', async ({ page, request }) => {
@@ -655,16 +794,19 @@ test('on Apple platforms the keys are Cmd+Z and Cmd+Shift+Z', async ({ page, req
   });
   const mac = await context.newPage();
   await mac.goto(`/app/loops/${loopId}/edit`);
+  await expect(mac.getByRole('button', { name: 'Add Wait node' })).toBeVisible();
   const undo = undoButton(mac);
-  await expect(undo).toHaveAttribute('aria-keyshortcuts', 'Meta+Z');
-  await expect(redoButton(mac)).toHaveAttribute('aria-keyshortcuts', 'Meta+Shift+Z');
+  await expect(undo).toHaveCount(0);
+  await expect(redoButton(mac)).toHaveCount(0);
   await mac.getByRole('button', { name: 'Add Wait node' }).click();
   await expect(card(mac, 'wait')).toBeVisible();
+  await expect(undo).toHaveAttribute('aria-keyshortcuts', 'Meta+Z');
   // Ctrl+Z is not the shortcut here.
   await mac.keyboard.press('Control+z');
   await expect(card(mac, 'wait')).toBeVisible();
   await mac.keyboard.press('Meta+z');
   await expect(card(mac, 'wait')).toHaveCount(0);
+  await expect(redoButton(mac)).toHaveAttribute('aria-keyshortcuts', 'Meta+Shift+Z');
   await mac.keyboard.press('Meta+Shift+z');
   await expect(card(mac, 'wait')).toBeVisible();
   await context.close();
@@ -687,6 +829,6 @@ test('keeps the last 100 steps: 101 edits and 101 undos leave the first edit', a
   for (let i = 0; i < 101; i += 1) await page.keyboard.press('Control+z');
   await expect(name).toHaveValue('edit 1');
   await expect(description).toHaveValue('');
-  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  await expectIdle(page, 'undo');
   await expect(page.getByRole('heading', { name: 'Loop settings', exact: true })).toBeFocused();
 });

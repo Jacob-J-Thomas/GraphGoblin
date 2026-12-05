@@ -1,6 +1,6 @@
 import { apiKeys, GraphGoblinApiError } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useApiKeyStore } from '../../api/api-key.js';
 import { useApi } from '../../api/context.js';
 import { keys, useApiKeys } from '../../api/queries.js';
@@ -67,6 +67,10 @@ export function ApiKeysSection() {
   const stored = useApiKeyStore((s) => s.key);
   const warnStoredKey = Boolean(stored) && !query.data?.some((key) => key.current);
   const [label, setLabel] = useState('');
+  /** Create key's focus target and repeat guard while pending (#269). */
+  const keyLabelRef = useRef<HTMLInputElement>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
+  const createPendingRef = useRef(false);
   /** The latest successful creation's report, while the result it reports is shown. */
   const [created, setCreated] = useState<NoticeOccurrence>();
   const createOccurrence = useMutationOccurrence();
@@ -81,6 +85,9 @@ export function ApiKeysSection() {
       setCreated(createNoticeOccurrence());
       invalidate(keys.apiKeys);
     },
+    onSettled: () => {
+      createPendingRef.current = false;
+    },
   });
   return (
     <Card title="API keys">
@@ -90,6 +97,12 @@ export function ApiKeysSection() {
           aria-label="Create API key"
           onSubmit={(e) => {
             e.preventDefault();
+            // A repeat Enter or click before the pending state renders sends nothing more.
+            if (createPendingRef.current) return;
+            createPendingRef.current = true;
+            // Disabling the focused button would drop focus to the page (#269): the Label field
+            // takes it first. Focus anywhere else stays where the user put it.
+            if (document.activeElement === createButtonRef.current) keyLabelRef.current?.focus();
             create.mutate();
           }}
         >
@@ -99,14 +112,15 @@ export function ApiKeysSection() {
               Label
             </Label>
             <Input
+              ref={keyLabelRef}
               id="key-label"
               aria-required
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
           </FieldGroup>
-          <Button type="submit" disabled={!label || create.isPending}>
-            Create key
+          <Button ref={createButtonRef} type="submit" disabled={!label || create.isPending}>
+            {create.isPending ? 'Creating…' : 'Create key'}
           </Button>
         </form>
         {created ? (

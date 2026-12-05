@@ -19,7 +19,10 @@ import {
 import type { ClockPort, HttpProbePort, Logger, RunManager, ScriptPort } from '@graphgoblin/engine';
 import { PROBE_MAX_BODY_BYTES, ProbeBodyOverflowError } from '@graphgoblin/engine';
 
-type PollConfig = Extract<Extract<Node, { kind: 'trigger' }>['config'], { type: 'poll' }>;
+type PollConfig = Exclude<
+  Extract<Extract<Node, { kind: 'trigger' }>['config'], { type: 'poll' }>,
+  { enabled: false }
+>;
 
 export interface PollTarget {
   ownerId: string;

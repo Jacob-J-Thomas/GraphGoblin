@@ -461,6 +461,144 @@ describe('the API key just created (#626: required data, not a notice)', () => {
   });
 });
 
+describe('focus when Create key disables while pending (#629, #269)', () => {
+  /** Settings whose POST /api-keys waits for `finish`, then answers the fixture's fake token. */
+  function holdCreation() {
+    const api = seeded();
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    api.override('POST /api-keys', async (call) => {
+      await gate;
+      return api.builtIn(call);
+    });
+    return { api, finish, gate };
+  }
+
+  it('keeps focus on Label when Enter on a focused Create key disables it, through success', async () => {
+    const { api, finish, gate } = holdCreation();
+    renderSettings(api);
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: 'Revoke B' });
+    const section = screen.getByRole('region', { name: 'API keys' });
+    const label = screen.getByLabelText('Label');
+    const create = screen.getByRole('button', { name: 'Create key' });
+    try {
+      await user.type(label, 'ci');
+      await user.tab();
+      expect(create).toHaveFocus();
+      await user.keyboard('{Enter}');
+      // The button disables while pending; the Label field, not the page, holds focus.
+      await waitFor(() => expect(create).toBeDisabled());
+      expect(label).toHaveFocus();
+      expect(label).toHaveValue('ci');
+      // Its own words say the work is under way, outside every notice and live region.
+      expect(create).toHaveAccessibleName('Creating…');
+      expect(create.closest(NOTICE_OR_LIVE)).toBeNull();
+      expect(spoken('polite')).not.toHaveTextContent('Creating…');
+      expect(spoken('assertive')).not.toHaveTextContent('Creating…');
+      await waitFor(() => expect(api.callsTo('POST', '/api-keys')).toHaveLength(1));
+      // Enter again, now from the field, sends nothing more while pending.
+      await user.keyboard('{Enter}');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      expect(api.callsTo('POST', '/api-keys')).toHaveLength(1);
+      expect(label).toHaveFocus();
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      const report = await within(section).findByRole('group', { name: created });
+      fireEvent.mouseEnter(report);
+      await screen.findByTestId('new-api-key');
+      // Success leaves focus in the emptied field; the report is said once, as before.
+      expect(label).toHaveFocus();
+      expect(label).toHaveValue('');
+      expect(create).toHaveAccessibleName('Create key');
+      expect(create).toBeDisabled();
+      await waitFor(() =>
+        expect(said('polite').filter((words) => words === created)).toHaveLength(1),
+      );
+      expect(api.callsTo('POST', '/api-keys').map((call) => call.body)).toEqual([
+        { label: 'ci', scopes: ['*'] },
+      ]);
+    } finally {
+      finish();
+    }
+  });
+
+  it('leaves a deliberate move made while Create key is pending where the user put it', async () => {
+    const { api, finish, gate } = holdCreation();
+    renderSettings(api);
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: 'Revoke B' });
+    const form = screen.getByRole('form', { name: 'Create API key' });
+    const label = screen.getByLabelText('Label');
+    const create = screen.getByRole('button', { name: 'Create key' });
+    try {
+      await user.type(label, 'ci');
+      await user.tab();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(create).toBeDisabled());
+      expect(label).toHaveFocus();
+      // Tab passes the disabled button and leaves the form; settling keeps that move.
+      await user.tab();
+      const moved = document.activeElement;
+      expect(moved).not.toBe(document.body);
+      expect(form.contains(moved)).toBe(false);
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      await screen.findByTestId('new-api-key');
+      await screen.findByRole('button', { name: 'Revoke ci' });
+      expect(moved).toHaveFocus();
+      expect(api.callsTo('POST', '/api-keys')).toHaveLength(1);
+    } finally {
+      finish();
+    }
+  });
+
+  it('keeps the Label gate, leaves focus the button did not hold, and sends a repeat activation nowhere', async () => {
+    const { api, finish, gate } = holdCreation();
+    renderSettings(api);
+    const user = userEvent.setup();
+    const revokeA = await screen.findByRole('button', { name: 'Revoke A' });
+    const label = screen.getByLabelText('Label');
+    const create = screen.getByRole('button', { name: 'Create key' });
+    try {
+      // The required label still gates creation: Enter in the empty field sends nothing.
+      await user.click(label);
+      await user.keyboard('{Enter}');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+      expect(label).toHaveFocus();
+      expect(create).toBeDisabled();
+      expect(api.callsTo('POST', '/api-keys')).toHaveLength(0);
+      // A pointer activation that left focus elsewhere moves nothing, and a second one before
+      // the pending state renders sends nothing more.
+      await user.type(label, 'ci');
+      revokeA.focus();
+      fireEvent.click(create);
+      fireEvent.click(create);
+      expect(revokeA).toHaveFocus();
+      await waitFor(() => expect(create).toHaveAccessibleName('Creating…'));
+      expect(create).toBeDisabled();
+      expect(revokeA).toHaveFocus();
+      await act(async () => {
+        finish();
+        await gate;
+      });
+      await screen.findByTestId('new-api-key');
+      expect(revokeA).toHaveFocus();
+      expect(api.callsTo('POST', '/api-keys').map((call) => call.body)).toEqual([
+        { label: 'ci', scopes: ['*'] },
+      ]);
+    } finally {
+      finish();
+    }
+  });
+});
+
 describe('current browser key in Settings', () => {
   it('marks A and revokes B without the browser warning or losing access', async () => {
     useApiKeyStore.getState().save('gg_A');

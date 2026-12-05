@@ -192,7 +192,7 @@ export class TriggerService {
   checkDefinition(definition: LoopDefinition): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
     for (const node of nodesOfKind(definition, 'trigger')) {
-      if (node.config.type !== 'cron') continue;
+      if (node.config.type !== 'cron' || node.config.enabled === false) continue;
       const problem = CronScheduler.validate(node.config.expression, node.config.timezone);
       if (problem) {
         issues.push({
@@ -219,12 +219,11 @@ export class TriggerService {
     const hookDrafts: WebhookEndpointDraft[] = [];
     for (const node of triggers) {
       const config = node.config;
+      if (config.type === 'manual' || config.enabled === false) continue;
       if (config.type === 'cron') {
         let next: Date | undefined;
         try {
-          next = config.enabled
-            ? CronScheduler.nextFire(config.expression, config.timezone, now)
-            : undefined;
+          next = CronScheduler.nextFire(config.expression, config.timezone, now);
         } catch (error) {
           this.deps.logger.warn(
             { loopId: loop.id, nodeId: node.id, error: describe(error) },
@@ -597,7 +596,10 @@ export class TriggerService {
     if (!version || version.loopId !== loop.id || version.status !== 'published')
       throw new EngineRequestError('VERSION_NOT_PUBLISHED', 'target loop has no published version');
     const eligible = nodesOfKind(version.definition, 'trigger').filter(
-      (node) => node.config.type === 'event' && node.config.eventType === input.type,
+      (node) =>
+        node.config.type === 'event' &&
+        node.config.enabled !== false &&
+        node.config.eventType === input.type,
     );
     const node = input.triggerNodeId
       ? eligible.find((n) => n.id === input.triggerNodeId)
@@ -613,7 +615,7 @@ export class TriggerService {
           ? 'multiple matching event triggers; specify triggerNodeId'
           : 'no eligible event trigger matches this destination and type',
       );
-    const config = node.config as Config<'event'>;
+    const config = node.config as Exclude<Config<'event'>, { enabled: false }>;
     let nodeKey: string | undefined;
     try {
       nodeKey = config.dedupeKey
@@ -730,7 +732,9 @@ export class TriggerService {
     const node = nodesOfKind(version.definition, 'trigger').find(
       (node) => node.id === endpoint.triggerNodeId,
     );
-    return node?.config.type === 'webhook' ? node.config : undefined;
+    return node?.config.type === 'webhook' && node.config.enabled !== false
+      ? node.config
+      : undefined;
   }
 
   /** String header metadata for expressions; the configured signing credential stays private. */

@@ -1,0 +1,226 @@
+diff --git a/apps/web/src/editor/TriggerEditor.test.tsx b/apps/web/src/editor/TriggerEditor.test.tsx
+index b8d551e30..96fa4e6ff 100644
+--- a/apps/web/src/editor/TriggerEditor.test.tsx
++++ b/apps/web/src/editor/TriggerEditor.test.tsx
+@@ -74,7 +74,7 @@ it.each([
+ });
+ 
+ describe('trigger authoring', () => {
+-  it('starts with five types, shows only their fields, and keeps signing under Webhook', async () => {
++  it('offers all nine trigger choices, shows only their fields, and keeps signing under Webhook', async () => {
+     const user = userEvent.setup();
+     const dialog = await openTrigger();
+     const type = within(dialog).getByLabelText('Trigger type');
+@@ -82,7 +82,17 @@ describe('trigger authoring', () => {
+       within(type)
+         .getAllByRole('option')
+         .map((option) => option.textContent),
+-    ).toEqual(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);
++    ).toEqual([
++      'Manual',
++      'Cron',
++      'Cron (inactive)',
++      'Poll',
++      'Poll (inactive)',
++      'Event',
++      'Event (inactive)',
++      'Webhook',
++      'Webhook (inactive)',
++    ]);
+     expect(type).toHaveAccessibleDescription('Start a run yourself from the web app, API or MCP.');
+     expect(within(dialog).getByLabelText('Input schema')).toBeVisible();
+     expect(dialog.querySelector('[data-field="exposeTo"]')).toBeVisible();
+diff --git a/apps/web/src/forms/SchemaForm.test.tsx b/apps/web/src/forms/SchemaForm.test.tsx
+index 21c18d55f..43daa5549 100644
+--- a/apps/web/src/forms/SchemaForm.test.tsx
++++ b/apps/web/src/forms/SchemaForm.test.tsx
+@@ -454,35 +454,43 @@ describe('SchemaForm', () => {
+     expect(last(spy)).toMatchObject({ type: 'cron', expression: '0 2 * * *', enabled: false });
+   });
+ 
+-  it('retains the selected body-signature branch while its secret is incomplete', async () => {
+-    const user = userEvent.setup();
+-    const spy = vi.fn();
+-    render(
+-      <Harness
+-        schema={NodeConfigSchemas.trigger}
+-        initial={{
+-          type: 'webhook',
+-          authentication: {
+-            type: 'hmac-sha256',
+-            message: 'body',
+-            header: 'x-hub-signature-256',
+-            secretRef: '',
+-          },
+-        }}
+-        spy={spy}
+-      />,
+-    );
++  it.each([undefined, true, false])(
++    'retains the selected body-signature branch while its secret is incomplete (enabled=%s)',
++    async (enabled) => {
++      const user = userEvent.setup();
++      const spy = vi.fn();
++      render(
++        <Harness
++          schema={NodeConfigSchemas.trigger}
++          initial={{
++            type: 'webhook',
++            ...(enabled === undefined ? {} : { enabled }),
++            authentication: {
++              type: 'hmac-sha256',
++              message: 'body',
++              header: 'x-hub-signature-256',
++              secretRef: '',
++            },
++          }}
++          spy={spy}
++        />,
++      );
+ 
+-    const type = screen.getByLabelText('Type');
+-    expect(type).toHaveDisplayValue('webhook');
+-    expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMAC');
+-    expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDocument();
+-    await user.type(screen.getByLabelText('Secret ref'), 'github-key');
+-    expect(last(spy)).toMatchObject({
+-      type: 'webhook',
+-      authentication: { type: 'hmac-sha256', message: 'body', secretRef: 'github-key' },
+-    });
+-  });
++      const type = screen.getByLabelText('Type');
++      expect(type).toHaveDisplayValue(enabled === false ? 'webhook (inactive)' : 'webhook');
++      expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMAC');
++      expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDocument();
++      if (enabled !== false) expect(screen.getByLabelText('Enabled')).toBeChecked();
++      expect(spy).not.toHaveBeenCalled();
++      await user.type(screen.getByLabelText('Secret ref'), 'github-key');
++      expect(last(spy)).toMatchObject({
++        type: 'webhook',
++        authentication: { type: 'hmac-sha256', message: 'body', secretRef: 'github-key' },
++      });
++      if (enabled === undefined) expect(last(spy)['enabled']).not.toBe(false);
++      else expect(last(spy)).toHaveProperty('enabled', enabled);
++    },
++  );
+ 
+   it('keeps an unknown stored signing scheme visible in raw form data without coercing it', () => {
+     const spy = vi.fn();
+@@ -497,6 +505,7 @@ describe('SchemaForm', () => {
+       />,
+     );
+ 
++    expect(screen.getByLabelText('Type')).toHaveDisplayValue('webhook');
+     expect(screen.getByTestId('value')).toHaveTextContent('"type":"custom-hmac"');
+     expect(spy).not.toHaveBeenCalled();
+     setCode('Dedupe key', 'id');
+diff --git a/apps/web/src/forms/introspect.test.ts b/apps/web/src/forms/introspect.test.ts
+index ba4163538..f875d21ba 100644
+--- a/apps/web/src/forms/introspect.test.ts
++++ b/apps/web/src/forms/introspect.test.ts
+@@ -212,6 +212,39 @@ describe('introspect', () => {
+     ).toBe(2);
+   });
+ 
++  it.each([undefined, true, false])(
++    'requires an explicit inactive marker while webhook fields are incomplete: %s',
++    (enabled) => {
++      const trigger = shapeOf(NodeConfigSchemas.trigger);
++      if (trigger.kind !== 'union') throw new Error('Expected trigger union');
++      const input = {
++        type: 'webhook',
++        ...(enabled === undefined ? {} : { enabled }),
++        authentication: { type: 'hmac-sha256', message: 'body', secretRef: '' },
++      };
++      const before = structuredClone(input);
++      for (const discriminator of [trigger.discriminator, undefined]) {
++        const index = matchOption(trigger.options, input, discriminator);
++        expect(optionLabel(trigger.options[index]!, 'type')).toBe(
++          enabled === false ? 'webhook (inactive)' : 'webhook',
++        );
++      }
++      expect(input).toEqual(before);
++    },
++  );
++
++  it('keeps defaulted literal selectors eligible without an authored value', () => {
++    const options = [
++      z.object({ type: z.literal('job'), enabled: z.literal(false), text: z.string().min(1) }),
++      z.object({
++        type: z.literal('job'),
++        enabled: z.literal(true).default(true),
++        text: z.string().min(1),
++      }),
++    ];
++    expect(matchOption(options, { type: 'job', text: '' }, 'type')).toBe(1);
++  });
++
+   it('humanizes keys and strips the unset sentinel', () => {
+     expect(humanize('maxIterations')).toBe('Max iterations');
+     expect(humanize('on-timeout')).toBe('On timeout');
+diff --git a/apps/web/src/forms/introspect.ts b/apps/web/src/forms/introspect.ts
+index 978856a32..655183ec0 100644
+--- a/apps/web/src/forms/introspect.ts
++++ b/apps/web/src/forms/introspect.ts
+@@ -389,6 +389,17 @@ function partialLiteralScore(schema: Schema, value: unknown): number | undefined
+   return score;
+ }
+ 
++/** A partial branch still needs its required literal selectors, such as enabled: false. */
++function hasLiteralSelectors(schema: Schema, value: object): boolean {
++  const shape = shapeOf(schema);
++  if (shape.kind !== 'object') return true;
++  return Object.entries(shape.shape).every(([key, child]) => {
++    if (shapeOf(child).kind !== 'literal') return true;
++    if (!Object.hasOwn(value, key)) return unwrap(child).optional;
++    return partialLiteralScore(child, (value as Record<string, unknown>)[key]) !== undefined;
++  });
++}
++
+ /** Which option of a union the current value belongs to. Defaults to the first. */
+ export function matchOption(options: Schema[], value: unknown, discriminator?: string): number {
+   if (discriminator) {
+@@ -402,11 +413,13 @@ export function matchOption(options: Schema[], value: unknown, discriminator?: s
+     const exact = tagged.find(({ option }) => option.safeParse(value).success);
+     if (exact) return exact.index;
+     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+-      const partial = tagged
++      const selected = tagged.filter(({ option }) => hasLiteralSelectors(option, value));
++      const partial = selected
+         .map(({ option, index }) => ({ index, score: partialLiteralScore(option, value) }))
+         .filter(({ score }) => score !== undefined && score > 0)
+         .sort((a, b) => b.score! - a.score!);
+       if (partial[0]) return partial[0].index;
++      if (selected[0]) return selected[0].index;
+     }
+     return tagged[0]?.index ?? 0;
+   }
+@@ -414,7 +427,9 @@ export function matchOption(options: Schema[], value: unknown, discriminator?: s
+   if (exact >= 0) return exact;
+   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+     const partial = options
+-      .map((option, index) => ({ index, score: partialLiteralScore(option, value) }))
++      .map((option, index) => ({ option, index }))
++      .filter(({ option }) => hasLiteralSelectors(option, value))
++      .map(({ option, index }) => ({ index, score: partialLiteralScore(option, value) }))
+       .filter(({ score }) => score !== undefined && score > 0)
+       .sort((a, b) => b.score! - a.score!);
+     if (partial[0]) return partial[0].index;
+diff --git a/docs/09-frontend-and-pwa.md b/docs/09-frontend-and-pwa.md
+index 30987aa31..c30ad841c 100644
+--- a/docs/09-frontend-and-pwa.md
++++ b/docs/09-frontend-and-pwa.md
+@@ -448,8 +448,11 @@ blocks publication/admission, so incomplete exit/wiring edits do not lose autosa
+ New system-loop definitions also include inactive cron, webhook, event and poll entries.
+ The trigger picker exposes explicit inactive choices for unfinished configuration; configured
+ entries retain their Enabled control. Automatic entries join the same ordinary response workflow
+-and preserve its response envelope. Saved-task routing metadata never selects origin-chat
+-messages or a provider session ([ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md)).
++and preserve its response envelope. An unfinished required field does not classify a configured
++entry as inactive: its inactive choice needs the explicit `enabled: false` marker. Omitted
++`enabled` retains the configured schema's default without rewriting the authored input.
++Saved-task routing metadata never selects origin-chat messages or a provider session
++([ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md)).
+ System loops cannot be deleted (`SYSTEM_LOOP_PROTECTED`). Exporting or cloning a
+ definition creates an ordinary loop without its server-owned system binding. See
+ [ADR-0065](decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md).

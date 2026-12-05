@@ -1,16 +1,18 @@
 import { minimalLoop } from '@graphgoblin/contracts/testing';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { approvalLoop, control, expect, publishLoop, test, uniqueLoopName } from './fixtures.js';
 
 const STALE = 'Last observed, may be out of date';
 /** The header's run commands, which it offers only while the run is current (#620). */
-const RUN_COMMANDS = [/Pause/, /Resume/, /Cancel run/, 'Replay...'];
+const RUN_COMMANDS = [/Pause/, /Resume/, /Cancel run/, 'Replay...'] as const;
 
 /** The run header's command buttons, found by name as a reader would. */
-function runCommands(page: Page, runId: string) {
+function runCommands(page: Page, runId: string): [Locator, Locator, Locator, Locator] {
   const heading = page.getByRole('heading', { name: `Run ${runId}` });
   const header = page.locator('header').filter({ has: heading });
-  return RUN_COMMANDS.map((name) => header.getByRole('button', { name }));
+  const button = (name: RegExp | string) => header.getByRole('button', { name });
+  const [pause, resume, cancel, replay] = RUN_COMMANDS;
+  return [button(pause), button(resume), button(cancel), button(replay)];
 }
 
 async function runStatus(request: APIRequestContext, runId: string, base = ''): Promise<string> {
@@ -214,6 +216,206 @@ test('a run read begun before the stream loses the listener cannot make the run 
     await submit.click();
     await expect.poll(() => writes).toEqual([`POST /runs/${run.id}/input`]);
     await expect.poll(status, { timeout: 30_000 }).toBe('succeeded');
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+/** A waiting approval run on its own API, so only this test's page loses its listener. */
+async function isolatedWaitingRun(request: APIRequestContext, name: string) {
+  const instance = await control(request, '/apps');
+  const url = String(instance['url']);
+  const instanceId = String(instance['instanceId']);
+  const loopId = await publishLoop(request, approvalLoop(uniqueLoopName(name)), url);
+  const started = await request.post(`${url}/loops/${loopId}/runs`, {
+    data: { triggerNodeId: 'start', input: {} },
+  });
+  expect(started.ok()).toBe(true);
+  const { run } = (await started.json()) as { run: { id: string } };
+  await expect.poll(() => runStatus(request, run.id, url), { timeout: 30_000 }).toBe('waiting');
+  const listen = (listening: boolean) =>
+    control(request, '/api/listener', { instanceId, listening });
+  return { url, runId: run.id, listen };
+}
+
+/** Presses Tab, as a keyboard user does, until `target` has focus. */
+async function tabTo(page: Page, target: Locator) {
+  for (let presses = 0; presses < 60; presses += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error('Tab did not reach the control');
+}
+
+/**
+ * The keyboard location is visible (#620): the focused element contains `text`, is drawn at a
+ * readable size with its centre in the viewport and uncovered, and shows a focus ring of at least
+ * 2 px. `toBeFocused()` alone also passes on an element only assistive technology perceives.
+ */
+async function expectVisibleFocus(page: Page, text: string) {
+  const focused = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement) || element === document.body) return null;
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const centre = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return {
+      text: (element.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      width: box.width,
+      height: box.height,
+      uncovered: centre !== null && element.contains(centre),
+      focusVisible: element.matches(':focus-visible'),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: parseFloat(style.outlineWidth),
+      outlineColor: style.outlineColor,
+    };
+  });
+  expect(focused, 'keyboard focus is on an element').not.toBeNull();
+  expect(focused!.text).toContain(text);
+  expect(focused!.width).toBeGreaterThan(8);
+  expect(focused!.height).toBeGreaterThan(8);
+  expect(focused!.uncovered).toBe(true);
+  expect(focused!.focusVisible).toBe(true);
+  expect(focused!.outlineStyle).not.toBe('none');
+  expect(focused!.outlineWidth).toBeGreaterThanOrEqual(2);
+  expect(focused!.outlineColor).not.toBe('rgba(0, 0, 0, 0)');
+}
+
+test('keyboard focus a hidden run command or a Replay review held stays visible on the run heading through an outage and reconnection (#620)', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const { url, runId, listen } = await isolatedWaitingRun(request, 'Outage focus');
+  await page.goto(`${url}/app/runs/${runId}`);
+  const heading = page.getByRole('heading', { name: `Run ${runId}` });
+  const stale = page.getByText(STALE, { exact: true });
+  const feedback = page.locator('[data-run-command-feedback]');
+  const [pause, , , replay] = runCommands(page, runId);
+  await expect(heading).toBeVisible();
+  await expect(pause).toBeVisible();
+
+  // A keyboard user is on Pause when the listener stops. Pause is hidden, and its focus moves to
+  // the run heading, drawn with its focus ring, not to the hidden command feedback line.
+  await tabTo(page, pause);
+  await listen(false);
+  try {
+    await expect(stale).toBeVisible({ timeout: 20_000 });
+    await expect(pause).toHaveCount(0);
+    await expect(heading).toBeFocused();
+    await expect(feedback).not.toBeFocused();
+    await expectVisibleFocus(page, `Run ${runId}`);
+  } finally {
+    await listen(true);
+  }
+  // Read again, the commands return and take no focus back.
+  await expect(stale).toBeHidden({ timeout: 45_000 });
+  await expect(pause).toBeVisible();
+  await expect(heading).toBeFocused();
+  await expectVisibleFocus(page, `Run ${runId}`);
+
+  // The keyboard opens the Replay review; the next loss closes it, and focus returns to the run
+  // heading, since Replay... is hidden then.
+  await expect(replay).toBeEnabled();
+  await tabTo(page, replay);
+  await page.keyboard.press('Enter');
+  const review = page.getByRole('dialog', { name: 'Replay as a new run' });
+  await expect(review).toBeVisible();
+  await listen(false);
+  try {
+    await expect(stale).toBeVisible({ timeout: 20_000 });
+    await expect(review).toBeHidden();
+    await expect(replay).toHaveCount(0);
+    await expect(heading).toBeFocused();
+    await expect(feedback).not.toBeFocused();
+    await expectVisibleFocus(page, `Run ${runId}`);
+  } finally {
+    await listen(true);
+  }
+  await expect(stale).toBeHidden({ timeout: 45_000 });
+  await expect(replay).toBeVisible();
+  await expect(review).toBeHidden();
+  await expect(heading).toBeFocused();
+  await expectVisibleFocus(page, `Run ${runId}`);
+});
+
+test('closing a run command failure while the run commands are hidden returns keyboard focus to the visible run heading (#620)', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { url, runId, listen } = await isolatedWaitingRun(request, 'Outage dismissal focus');
+  // Pause is refused only once released, so its failure settles while the run is last observed
+  // and the run commands are hidden.
+  const pauses = { sent: 0 };
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (target) => target.pathname === `/runs/${runId}/pause`,
+    async (route) => {
+      pauses.sent += 1;
+      await released;
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          code: 'RUN_NOT_PAUSABLE',
+          detail: 'This run cannot be paused now.',
+        }),
+      });
+    },
+  );
+  try {
+    await page.goto(`${url}/app/runs/${runId}`);
+    const heading = page.getByRole('heading', { name: `Run ${runId}` });
+    const stale = page.getByText(STALE, { exact: true });
+    const feedback = page.locator('[data-run-command-feedback]');
+    const failure = page.getByRole('group', { name: 'Run command failure' });
+    const [pause] = runCommands(page, runId);
+    await expect(pause).toBeVisible();
+
+    // The chosen command hands focus to the run heading before it disables (#269).
+    await tabTo(page, pause);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => pauses.sent).toBe(1);
+    await expect(heading).toBeFocused();
+
+    await listen(false);
+    try {
+      await expect(stale).toBeVisible({ timeout: 20_000 });
+      await expect(pause).toHaveCount(0);
+      release();
+      await expect(failure).toBeVisible();
+      // A refusal gives the feedback line no guidance: it stays drawn hidden.
+      expect(
+        await feedback.evaluate((element) => element.getBoundingClientRect().width),
+      ).toBeLessThanOrEqual(1);
+
+      // The keyboard closes the failure; focus goes to the run heading, with its focus ring.
+      await tabTo(page, failure.getByRole('button', { name: 'Dismiss notice' }));
+      await page.keyboard.press('Enter');
+      await expect(failure).toHaveCount(0);
+      await expect(heading).toBeFocused();
+      await expect(feedback).not.toBeFocused();
+      await expectVisibleFocus(page, `Run ${runId}`);
+    } finally {
+      release();
+      await listen(true);
+    }
+
+    // Read again, the commands return, the closed failure stays closed and focus stays put.
+    await expect(stale).toBeHidden({ timeout: 45_000 });
+    await expect(pause).toBeVisible();
+    await expect(failure).toHaveCount(0);
+    await expect(heading).toBeFocused();
+    await expectVisibleFocus(page, `Run ${runId}`);
+    expect(pauses.sent).toBe(1);
   } finally {
     release();
     await page.unrouteAll({ behavior: 'wait' });

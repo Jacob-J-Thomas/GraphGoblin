@@ -1,0 +1,36 @@
+const net = require('node:net');
+const fs = require('node:fs');
+const pool = process.env.GG_QA_POOL.split(',').map(Number);
+let cursor = 2;
+const log = (kind, host, port) => fs.appendFileSync(process.env.GG_QA_NETWORK_LOG, JSON.stringify({ time: new Date().toISOString(), pid: process.pid, kind, host, port }) + '\n');
+const listen = net.Server.prototype.listen;
+net.Server.prototype.listen = function (...args) {
+  const first = args[0];
+  if (typeof first === 'string' && first.startsWith('\\\\.\\pipe\\')) return listen.apply(this, args);
+  const options = typeof first === 'object' ? { ...first } : { port: first, host: typeof args[1] === 'string' ? args[1] : undefined };
+  if (!['127.0.0.1', '::1', 'localhost'].includes(options.host)) throw new Error('QA refused non-loopback or unbound listener');
+  if (Number(options.port) === 0) options.port = pool[cursor++];
+  if (!pool.includes(Number(options.port))) throw new Error('QA refused port outside verified dynamic pool');
+  if (typeof first === 'object') args[0] = options;
+  else { args[0] = options.port; args[1] = options.host; }
+  this.once('listening', () => log('listen', options.host, options.port));
+  this.once('close', () => log('close', options.host, options.port));
+  return listen.apply(this, args);
+};
+const connect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function (...args) {
+  let normalized = Array.isArray(args[0]) ? args[0] : args;
+  const first = normalized[0];
+  if (typeof first === 'string' && first.startsWith('\\\\.\\pipe\\')) return connect.apply(this, args);
+  const options = typeof first === 'object' ? first : { port: first, host: normalized[1] };
+  if (options.path && String(options.path).startsWith('\\\\.\\pipe\\')) return connect.apply(this, args);
+  const host = options.host ?? 'localhost';
+  if (!['127.0.0.1', '::1', 'localhost'].includes(host) || !pool.includes(Number(options.port))) {
+    log('refused-connect', host, options.port);
+    throw new Error('QA refused connection outside verified loopback pool');
+  }
+  return connect.apply(this, args);
+};
+
+
+

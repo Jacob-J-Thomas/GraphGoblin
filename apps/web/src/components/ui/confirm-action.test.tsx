@@ -20,6 +20,197 @@ const closeOf = (notice: HTMLElement) =>
   within(notice).getByRole('button', { name: 'Dismiss notice' });
 
 describe('ConfirmAction', () => {
+  describe('icon-only opener', () => {
+    const resolved = () => Promise.resolve();
+
+    it('leaves the labelled default opener unchanged without an icon trigger', () => {
+      render(
+        <>
+          <ConfirmAction name="nightly" consequences="Gone." onConfirm={resolved} />
+          <ConfirmAction
+            name="recording 1"
+            accessibleName="Remove recording 1"
+            triggerLabel="Remove"
+            consequences="Gone."
+            onConfirm={resolved}
+          />
+        </>,
+      );
+      for (const [name, label] of [
+        ['Delete nightly', 'Delete'],
+        ['Remove recording 1', 'Remove'],
+      ] as const) {
+        const trigger = screen.getByRole('button', { name });
+        expect(trigger).toHaveTextContent(label);
+        expect(trigger).toHaveClass('h-8', 'pointer-coarse:h-11', 'bg-danger-subtle');
+        expect(trigger).not.toHaveClass('size-8');
+        expect(trigger.querySelectorAll('svg')).toHaveLength(1);
+        expect(trigger.querySelector('[data-icon="trash"]')).not.toBeNull();
+      }
+    });
+
+    it('draws only the named icon, stays in the tab order and opens the same modal', async () => {
+      const user = userEvent.setup();
+      const confirm = vi.fn(resolved);
+      render(
+        <>
+          <button type="button">Before</button>
+          <ConfirmAction
+            name="recording"
+            accessibleName="Discard recording"
+            iconTrigger="close"
+            consequences={<p>Nothing is kept.</p>}
+            onConfirm={confirm}
+          />
+        </>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Discard recording' });
+      expect(trigger.textContent).toBe('');
+      expect(trigger.querySelectorAll('svg')).toHaveLength(1);
+      expect(trigger.querySelector('[data-icon="close"]')).not.toBeNull();
+      expect(trigger).toHaveAttribute('type', 'button');
+      expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+      // The shared square icon button: 32 px, 44 px on coarse pointers, the usual focus ring.
+      expect(trigger).toHaveClass(
+        'size-8',
+        'pointer-coarse:size-11',
+        'bg-danger-subtle',
+        'focus-visible:outline-2',
+      );
+      expect(trigger).not.toHaveClass('h-8');
+      expect(trigger).not.toHaveAttribute('tabindex');
+      await user.tab();
+      await user.tab();
+      expect(trigger).toHaveFocus();
+      await user.keyboard('{Enter}');
+      const dialog = screen.getByRole('alertdialog', { name: 'Delete “recording”?' });
+      expect(dialog).toHaveAccessibleDescription('Nothing is kept. This cannot be undone.');
+      const keep = screen.getByRole('button', { name: 'Keep' });
+      const confirmButton = screen.getByRole('button', { name: 'Confirm delete recording' });
+      expect(keep).toHaveFocus();
+      // Only the opener changed: the confirmation keeps the action's own control.
+      expect(confirmButton).toHaveTextContent('Confirm delete');
+      expect(confirmButton.querySelector('[data-icon="trash"]')).not.toBeNull();
+      fireEvent.keyDown(dialog, { key: 'Tab' });
+      expect(confirmButton).toHaveFocus();
+      fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+      expect(keep).toHaveFocus();
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(dialog, escape);
+      expect(escape.defaultPrevented).toBe(false);
+      fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      await user.click(trigger);
+      await user.click(screen.getByRole('button', { name: 'Keep' }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('keeps pending protection, failure retry and removal focus behind it', async () => {
+      const user = userEvent.setup();
+      let finish!: (outcome: 'fail' | 'remove') => void;
+      function Composer() {
+        const [recording, setRecording] = useState(true);
+        return (
+          <div>
+            {recording ? (
+              <ConfirmAction
+                name="voice draft"
+                accessibleName="Discard voice draft"
+                iconTrigger="close"
+                consequences="Every recording in this draft is removed."
+                onConfirm={() =>
+                  new Promise<void>((resolve, reject) => {
+                    finish = (outcome) => {
+                      if (outcome === 'fail') reject(new Error('Still sending.'));
+                      else {
+                        setRecording(false);
+                        resolve();
+                      }
+                    };
+                  })
+                }
+                returnFocusTo="message"
+              />
+            ) : null}
+            <textarea id="message" aria-label="Message" />
+          </div>
+        );
+      }
+      render(<Composer />);
+      const trigger = screen.getByRole('button', { name: 'Discard voice draft' });
+      await user.click(trigger);
+      const dialog = screen.getByRole('alertdialog');
+      const confirmButton = screen.getByRole('button', { name: 'Confirm delete voice draft' });
+      await user.click(confirmButton);
+      expect(confirmButton).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(dialog, escape);
+      expect(escape.defaultPrevented).toBe(true);
+      fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      expect(dialog).toHaveAttribute('aria-busy', 'true');
+      expect(dialog).toHaveFocus();
+      await act(() => Promise.resolve(finish('fail')));
+      expect(
+        await within(dialog).findByRole('group', { name: 'Could not delete “voice draft”.' }),
+      ).toHaveTextContent('Still sending.');
+      expect(dialog).toHaveAttribute('aria-busy', 'false');
+      expect(trigger).toBeInTheDocument();
+      await user.click(confirmButton);
+      expect(
+        within(dialog).queryByRole('group', { name: 'Could not delete “voice draft”.' }),
+      ).not.toBeInTheDocument();
+      await act(() => Promise.resolve(finish('remove')));
+      expect(trigger).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
+    });
+
+    it('requires a name, refuses a visible label and disables like any opener', () => {
+      const unnamed = {
+        name: 'draft',
+        iconTrigger: 'close',
+        consequences: 'Gone.',
+        onConfirm: resolved,
+      } as const;
+      const labelled = {
+        ...unnamed,
+        name: 'clip',
+        accessibleName: 'Discard clip',
+        triggerLabel: 'Discard',
+      } as const;
+      render(
+        <>
+          {/* @ts-expect-error An icon-only opener has no visible text, so it must be named. */}
+          <ConfirmAction {...unnamed} />
+          {/* @ts-expect-error An icon-only opener shows no visible label. */}
+          <ConfirmAction {...labelled} />
+          <ConfirmAction
+            name="busy"
+            accessibleName="Discard busy"
+            iconTrigger="close"
+            disabled
+            consequences="Gone."
+            onConfirm={resolved}
+          />
+        </>,
+      );
+      // An untyped caller still gets the derived name, and the icon wins over a stray label.
+      expect(screen.getByRole('button', { name: 'Delete draft' }).textContent).toBe('');
+      expect(screen.getByRole('button', { name: 'Discard clip' }).textContent).toBe('');
+      expect(screen.getByRole('button', { name: 'Discard busy' })).toBeDisabled();
+    });
+  });
+
   it.each(['Keep', 'Escape'] as const)(
     'starts no removal watch after plain %s, even when unrelated content renders',
     async (cancel) => {

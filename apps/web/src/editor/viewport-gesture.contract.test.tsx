@@ -725,10 +725,11 @@ describe('Reset route on the installed xyflow and d3 (#207)', () => {
     return { definition, rendered, wrapper };
   }
   const resetButton = () => screen.getByRole('button', { name: 'Reset route' });
+  const resetSlot = () => document.querySelector<HTMLElement>('[data-reset-route-slot]')!;
   const toolbarAt = () =>
     remove().closest('foreignObject')!.parentElement!.getAttribute('transform');
 
-  it('keeps the first-clicked Reset route under the second press of a double click, so nothing removes until Remove connection is clicked on purpose', async () => {
+  it('keeps an empty shield under the second press of a double click, so nothing removes until Remove connection is clicked on purpose', async () => {
     const { definition, rendered, wrapper } = await selectedByPath();
     const reset = resetButton();
     const button = remove();
@@ -743,18 +744,19 @@ describe('Reset route on the installed xyflow and d3 (#207)', () => {
     await microtasks();
     expect(store().past.map((step) => step.label)).toEqual(['reset route of start to done']);
     expect(store().definition!.edges[0]!.ui).toBeUndefined();
-    // The same attached buttons where they were: nothing was remounted, and e1 is still selected.
-    expect(resetButton()).toBe(reset);
+    // Remove stays attached where it was. Reset leaves a shield and e1 stays selected.
+    expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
     expect(remove()).toBe(button);
-    expect(reset.isConnected && button.isConnected && wrapper.isConnected).toBe(true);
+    expect(reset.isConnected).toBe(false);
+    expect(button.isConnected && wrapper.isConnected).toBe(true);
     expect(wrapper).toHaveClass('selected');
     expect(toolbarAt()).toBe(at);
-    expect(reset).toHaveAttribute('aria-disabled', 'true');
+    expect(resetSlot()).toHaveAttribute('aria-hidden', 'true');
     expect(button).not.toHaveAttribute('aria-disabled');
 
-    // The second press (detail 2, with its double click) lands on that same unavailable button.
-    expect(press(reset, 2).delivered).toBe(true);
-    reset.dispatchEvent(
+    // The second press (detail 2, with its double click) lands on the empty shield.
+    expect(press(resetSlot(), 2).delivered).toBe(true);
+    resetSlot().dispatchEvent(
       new MouseEvent('dblclick', {
         bubbles: true,
         cancelable: true,
@@ -767,7 +769,7 @@ describe('Reset route on the installed xyflow and d3 (#207)', () => {
     await queuedTask(() => undefined);
     expect(stored()).toEqual(['e1']);
     expect(store().past.map((step) => step.label)).toEqual(['reset route of start to done']);
-    expect(resetButton()).toBe(reset);
+    expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
     expect(remove()).toBe(button);
     expect(wrapper).toHaveClass('selected');
     expect(toolbarAt()).toBe(at);
@@ -801,14 +803,14 @@ describe('Reset route on the installed xyflow and d3 (#207)', () => {
       await microtasks();
       expect(store().past.map((step) => step.label)).toEqual(['reset route of start to done']);
       expect(wrapper).toHaveClass('selected');
-      expect(resetButton()).toBe(reset);
+      expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
       expect(remove()).toBe(button);
       expect(toolbarAt()).toBe(at);
-      press(reset, 2, CONTROL);
-      press(reset, 3, CONTROL);
+      press(resetSlot(), 2, CONTROL);
+      press(resetSlot(), 3, CONTROL);
       await microtasks();
       expect(wrapper).toHaveClass('selected');
-      expect(resetButton()).toBe(reset);
+      expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
       expect(stored()).toEqual(['e1']);
       expect(store().past).toHaveLength(1);
     } finally {

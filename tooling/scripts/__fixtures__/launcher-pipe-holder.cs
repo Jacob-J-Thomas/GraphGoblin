@@ -87,7 +87,7 @@ static class LauncherPipeHolder
     static string Response(string mode)
     {
         if (mode == "--store-state") return "{\"state\":\"free\"}\n";
-        return "{\"version\":\"1\",\"launch\":\"v1:" + new string('c', 64) + "\",\"instance\":\"" +
+        return "{\"version\":\"2\",\"launch\":\"v2:" + new string('c', 64) + "\",\"instance\":\"" +
             new string('a', 64) + "\",\"dataDir\":" + AsciiJson(Environment.GetEnvironmentVariable("GG_DATA_DIR")) +
             ",\"database\":\"non-file\"}\n";
     }

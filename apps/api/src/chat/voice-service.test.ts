@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID, createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ChatError } from './errors.js';
 import { VoiceService, VoiceScripts } from './voice-service.js';
 import { voiceProbeSample } from './voice-sample.js';
 import type { ScriptRunResult } from '@graphgoblin/engine';
 import {
+  CHAT_MAX_AUDIO_BYTES,
   VOICE_CONFIG_KEY,
   VOICE_NORMALIZER_COMMAND,
   VoicePreviewSchema,
+  VoiceTranscriptionSchema,
 } from '@graphgoblin/contracts';
 import { stableHash } from '@graphgoblin/domain';
 import { createTestApp, type TestApp } from '../testing/test-app.js';
@@ -700,4 +703,269 @@ it('refuses legacy raw-input prompts and accepts explicitly normalized custom pr
   expect(saved?.kind === 'inference' ? saved.config.prompt.template : undefined).toBe(
     node.config.prompt.template,
   );
+});
+
+describe('off-turn configured transcription', () => {
+  const transcript = 'My fellow Americans ask what your country can do';
+  const success: ScriptRunResult = {
+    state: 'completed',
+    exitCode: 0,
+    stdout: transcript,
+    stderr: '',
+    stdoutBytes: transcript.length,
+    stderrBytes: 0,
+    timedOut: false,
+    stdoutOverflow: false,
+    stderrOverflow: false,
+  };
+  const live = () => new AbortController().signal;
+  const transcriptions = () => readdir(join(t.dataDir, 'voice', 'transcriptions'));
+  const failure = async (promise: Promise<unknown>) => {
+    const error = await promise.then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    if (!(error instanceof ChatError)) throw new Error('expected a bounded ChatError');
+    return error;
+  };
+  async function localVoice(options: ConstructorParameters<typeof VoiceService>[3] = {}) {
+    const executable = join(t.dataDir, 'fake-whisper');
+    const modelPath = join(t.dataDir, 'tiny.bin');
+    await writeFile(executable, 'fixture', { mode: 0o700 });
+    await writeFile(modelPath, 'model');
+    const runner = { run: vi.fn().mockResolvedValue(success) };
+    const fetcher = vi.fn<typeof fetch>();
+    const voice = new VoiceService(t.container, runner, fetcher, {
+      ...options,
+      inspectModel: () =>
+        Promise.resolve({ qualified: true, message: 'fixture', fingerprint: 'model-fixture' }),
+    });
+    vi.spyOn(voice.installer, 'inspect').mockResolvedValue({
+      qualified: true,
+      message: 'fixture',
+      fingerprint: 'runtime-fixture',
+    });
+    await voice.update('local', {
+      expectedRevision: 0,
+      enabled: true,
+      mode: 'local',
+      cloudFallbackAllowed: false,
+      local: { executable, modelPath },
+    });
+    expect((await voice.probe('local', 'local', 1)).suitable).toBe(true);
+    runner.run.mockClear();
+    return { voice, runner, fetcher };
+  }
+  it('transcribes one canonical WAV on the pinned local route without a Chat run or kept audio', async () => {
+    const { voice, runner, fetcher } = await localVoice();
+    const result = await voice.transcribe('local', voiceProbeSample(), live());
+    expect(VoiceTranscriptionSchema.parse(result)).toEqual({ text: transcript, route: 'local' });
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(t.harness.started).toHaveLength(0);
+    expect(await transcriptions()).toEqual([]);
+    const invalid = Buffer.from(voiceProbeSample());
+    invalid.writeUInt32LE(48000, 24);
+    expect(await failure(voice.transcribe('local', invalid, live()))).toMatchObject({
+      code: 'CHAT_AUDIO_INVALID_WAV',
+      status: 400,
+    });
+    const oversized = new Uint8Array(CHAT_MAX_AUDIO_BYTES + 1);
+    expect(await failure(voice.transcribe('local', oversized, live()))).toMatchObject({
+      code: 'CHAT_AUDIO_TOO_LARGE',
+      status: 413,
+    });
+    const stranger = await failure(voice.transcribe('other-owner', voiceProbeSample(), live()));
+    expect(stranger).toMatchObject({ code: 'VOICE_NOT_READY', status: 409 });
+    expect(runner.run).toHaveBeenCalledTimes(1);
+  });
+  it('admits one transcription per owner and reports cancellation without quarantine', async () => {
+    const { voice, runner } = await localVoice();
+    const first = voice.transcribe('local', voiceProbeSample(), live());
+    expect(await failure(voice.transcribe('local', voiceProbeSample(), live()))).toMatchObject({
+      code: 'CHAT_AUDIO_BUSY',
+      status: 429,
+    });
+    await expect(first).resolves.toMatchObject({ route: 'local' });
+    const aborted = new AbortController();
+    aborted.abort();
+    const cancelled = await failure(voice.transcribe('local', voiceProbeSample(), aborted.signal));
+    expect(cancelled.code).toBe('VOICE_TRANSCRIPTION_CANCELLED');
+    const caller = new AbortController();
+    runner.run.mockImplementationOnce(() => {
+      caller.abort();
+      return Promise.resolve({ ...success, exitCode: 1, stdout: '' });
+    });
+    const stopped = await failure(voice.transcribe('local', voiceProbeSample(), caller.signal));
+    expect(stopped.code).toBe('VOICE_TRANSCRIPTION_CANCELLED');
+    expect(runner.run).toHaveBeenCalledTimes(2);
+    expect((await voice.route('local')).ready).toBe(true);
+    expect(await transcriptions()).toEqual([]);
+  });
+  it('reports native uncertainty without private output and quarantines the local route', async () => {
+    const { voice, runner, fetcher } = await localVoice();
+    runner.run.mockResolvedValueOnce({
+      ...success,
+      state: 'outcome-uncertain',
+      exitCode: null,
+      terminationUnconfirmed: true,
+      stdout: 'PRIVATE',
+    });
+    const error = await failure(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(error).toMatchObject({ code: 'SCRIPT_TERMINATION_UNCONFIRMED', status: 502 });
+    expect(`${error.code} ${error.message}`).not.toContain('PRIVATE');
+    expect((await voice.route('local')).ready).toBe(false);
+    const blocked = await failure(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(blocked).toMatchObject({ code: 'VOICE_NOT_READY', status: 409 });
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await transcriptions()).toEqual([]);
+  });
+  it('uses the selected cloud route with its dedicated secret and sanitizes provider failures', async () => {
+    const runner = { run: vi.fn() };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ text: transcript }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    const voice = new VoiceService(t.container, runner, fetcher);
+    await t.container.repos
+      .secretsFor('local')
+      .set('voice.openai.transcription', 'PRIVATE_CLOUD_KEY');
+    await voice.update('local', {
+      expectedRevision: 0,
+      enabled: true,
+      mode: 'cloud',
+      cloudFallbackAllowed: false,
+      cloud: {
+        provider: 'openai',
+        model: 'gpt-transcribe',
+        secretName: 'voice.openai.transcription',
+      },
+    });
+    expect((await voice.probe('local', 'cloud', 1, true)).suitable).toBe(true);
+    expect(await voice.transcribe('local', voiceProbeSample(), live())).toEqual({
+      text: transcript,
+      route: 'cloud',
+      cloudProvider: 'OpenAI',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1]?.[0]).toBe('https://api.openai.com/v1/audio/transcriptions');
+    expect(fetcher.mock.calls[1]?.[1]?.headers).toEqual({
+      Authorization: 'Bearer PRIVATE_CLOUD_KEY',
+    });
+    fetcher.mockResolvedValueOnce(new Response('PRIVATE_PROVIDER_ERROR', { status: 401 }));
+    const error = await failure(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(error.status).toBe(502);
+    expect(`${error.code} ${error.message}`).not.toContain('PRIVATE');
+    expect((await voice.route('local')).route).toBe('cloud');
+    expect(runner.run).not.toHaveBeenCalled();
+  });
+  it('creates its file exclusively and never overwrites or removes a colliding file', async () => {
+    const { voice, runner } = await localVoice();
+    const directory = join(t.dataDir, 'voice', 'transcriptions');
+    await mkdir(directory, { recursive: true });
+    const taken = join(directory, 'dictation-taken.wav');
+    await writeFile(taken, 'someone else');
+    const ids = vi.spyOn(t.container.ports.ids, 'next').mockReturnValueOnce('taken');
+    expect(await voice.transcribe('local', voiceProbeSample(), live())).toEqual({
+      text: transcript,
+      route: 'local',
+    });
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    expect(await readFile(taken, 'utf8')).toBe('someone else');
+    expect(await transcriptions()).toEqual(['dictation-taken.wav']);
+    ids.mockClear();
+    ids.mockReturnValue('taken');
+    const exhausted = await failure(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(exhausted).toMatchObject({ code: 'VOICE_TRANSCRIPTION_FAILED', status: 502 });
+    expect(`${exhausted.code} ${exhausted.message}`).not.toMatch(/taken|EEXIST|transcriptions/);
+    expect(ids).toHaveBeenCalledTimes(3);
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    expect(await readFile(taken, 'utf8')).toBe('someone else');
+    expect(await transcriptions()).toEqual(['dictation-taken.wav']);
+    expect((await voice.route('local')).ready).toBe(true);
+  });
+  it('closes the handle and removes only its own partial file after an incomplete write', async () => {
+    let closed = 0;
+    const diagnostic = vi.fn();
+    const { voice, runner } = await localVoice({
+      diagnostic,
+      openFile: async (path, flags, mode) => {
+        const file = await open(path, flags, mode);
+        const close = file.close.bind(file);
+        file.close = () => {
+          closed += 1;
+          return close();
+        };
+        file.writeFile = async () => {
+          await file.write(Buffer.from('partial'));
+          throw Object.assign(new Error('PRIVATE disk detail'), { code: 'ENOSPC' });
+        };
+        return file;
+      },
+    });
+    const error = await failure(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(error).toMatchObject({ code: 'VOICE_TRANSCRIPTION_FAILED', status: 502 });
+    expect(`${error.code} ${error.message}`).not.toContain('PRIVATE');
+    expect(closed).toBe(1);
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(diagnostic).not.toHaveBeenCalled();
+    expect(await transcriptions()).toEqual([]);
+    expect((await voice.route('local')).ready).toBe(true);
+  });
+  it('retries transient cleanup briefly with a non-recursive unlink and keeps the transcript', async () => {
+    const busy = () => Object.assign(new Error('PRIVATE raw detail'), { code: 'EBUSY' });
+    const removeFile = vi
+      .fn<(path: string) => Promise<void>>()
+      .mockRejectedValueOnce(busy())
+      .mockRejectedValueOnce(busy())
+      .mockImplementation(unlink);
+    const diagnostic = vi.fn();
+    const { voice } = await localVoice({ removeFile, diagnostic });
+    expect(await voice.transcribe('local', voiceProbeSample(), live())).toEqual({
+      text: transcript,
+      route: 'local',
+    });
+    expect(removeFile).toHaveBeenCalledTimes(3);
+    expect(new Set(removeFile.mock.calls.map(([path]) => path)).size).toBe(1);
+    expect(removeFile.mock.calls[0]?.[0]).toContain('dictation-');
+    expect(diagnostic).not.toHaveBeenCalled();
+    expect(await transcriptions()).toEqual([]);
+  });
+  it('reports one fixed diagnostic when cleanup still fails and keeps each dispatch outcome', async () => {
+    const removeFile = vi
+      .fn<(path: string) => Promise<void>>()
+      .mockRejectedValue(Object.assign(new Error('PRIVATE raw detail'), { code: 'EBUSY' }));
+    const diagnostic = vi.fn();
+    const { voice, runner, fetcher } = await localVoice({ removeFile, diagnostic });
+    expect(await voice.transcribe('local', voiceProbeSample(), live())).toEqual({
+      text: transcript,
+      route: 'local',
+    });
+    expect(removeFile).toHaveBeenCalledTimes(5);
+    expect(diagnostic.mock.calls).toEqual([['VOICE_DICTATION_CLEANUP_FAILED']]);
+    removeFile.mockClear();
+    diagnostic.mockClear();
+    removeFile.mockRejectedValue(
+      Object.assign(new Error('PRIVATE raw detail'), { code: 'EACCES' }),
+    );
+    runner.run.mockResolvedValueOnce({
+      ...success,
+      state: 'outcome-uncertain',
+      exitCode: null,
+      terminationUnconfirmed: true,
+      stdout: 'PRIVATE',
+    });
+    const error = await failure(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(error).toMatchObject({ code: 'SCRIPT_TERMINATION_UNCONFIRMED', status: 502 });
+    expect(`${error.code} ${error.message}`).not.toContain('PRIVATE');
+    expect(removeFile).toHaveBeenCalledTimes(1);
+    expect(diagnostic.mock.calls).toEqual([['VOICE_DICTATION_CLEANUP_FAILED']]);
+    expect((await voice.route('local')).ready).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await transcriptions()).toHaveLength(2);
+  });
 });

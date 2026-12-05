@@ -1,0 +1,45 @@
+# #610 independent native QA adjudication — 2026-12-03
+
+**Disposition: PASS for the admitted label-only touched-system behavior, carried forward to the integrated product tree below.** No remaining demonstrated behavioral gap blocks that scope. Runtime provider no-call was not observed and is not claimed. This adjudication adds zero product executions, native resets, formal review scans, source edits or GitHub writes.
+
+## Product scope and exact subject
+
+Live issue [#610](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/610) and all nine comments were refreshed. Owner refinement [7234962481](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/610#issuecomment-7234962481) requires own-path labels for `workspaces`, `artifacts`, and `chat-audio`, preserving existing removal behavior. Neither that requirement nor `docs/15-issue-workflow.md` requires provider-wide no-call qualification. The workflow expressly accepts public-method tests that directly establish a criterion.
+
+- Integrated product HEAD: `83cfcdeb039518b146375da6f726b425cd19bdc3`; tree: `7846da425faa4224ef216f0d54bea66240bc80ea`.
+- Current target/base: `fb649233953263cc9894b21752debba63fbf40dc`; remote `main` still matches at this check.
+- Delivery checkout: `D:/ggq-20261130-implementation/610-integrated/GraphGoblin`.
+- Actual integrated reset run checkout: `D:/ggq-20261130-implementation/610-integrated-qa/GraphGoblin`, same HEAD/tree, with only the known `tooling/scripts/reset.acceptance.mjs` overlay, SHA-256 `721005860ed751985fd872a86085a46edb7ecce2364134113666aabcc2f27f91`.
+- Earlier full native candidate: `9acc17d383a09f780cd5b48008f35aabbd7583b7`, tree `bd7845879022e60b81377e119356614abc69ea95`. Causal baseline: `6bcd978bfe39a28f8c4c089d694ea9e2c2985883`.
+
+All integrated source70/context19 records and the complete 31-file reset source manifest still match their sealed inputs. The earlier candidate's production reset/runtime/test/configuration blobs are preserved by integration; the frozen-context change is testing documentation. The integrated build retains the same three compiled reset/main/SQLite bodies. This justifies carrying forward behavioral evidence without another reset. Command-scoped `core.longpaths=true` avoids misleading historical long-path deletion entries from plain Git status.
+
+## Native matrix and causal controls
+
+The prior independent baseline and candidate adjudications remain valid: each covers 76 fixtures, 150 public CLI calls and 1,738 assertions. Baseline retains 46 expected wrong-label receipts; candidate passes all assertions. All 21 native baseline causal receipts have candidate-green counterparts across the three roots. This turn rehashed all 1,985 raw inventory files per phase: **3,970 unchanged, zero mismatches**.
+
+The real-source reversion is the original baseline `reset.ts` bytes in a separate H9acc clone, not a surrogate algorithm. Its actual 56 CLI calls produce 24 expected wrong-label receipts across all three roots. Raw output hashes, completed captures, native hard-link identities/order and exact dry/confirmed survivor snapshots reconcile; non-label failures are zero. Normal-directory/removal controls remain correct.
+
+Evidence: `work/610-{baseline,candidate}-native-independent-adjudication-v1/`; `work/610-label-revert-source-mutation-application.json`; `D:/ggq-20261130-implementation/qa610-label-revert-native-D-01/execution/`.
+
+## Controlled and oracle checks
+
+Each controlled phase has eight tests and 15 real public-method calls. Independently checked raw output, actual/delivered order sets, native file identities and snapshots establish baseline's six alias-first negatives and candidate's correct labels in both orders. Equal-byte/different-identity replacement is refused with truthful partial-state output; other entries survive, and restoring the original permits the fresh planned rerun. These are method returns, not native CLI exit evidence; no external check/unlink race is claimed eliminated.
+
+The original oracle source and retained controls qualify two positives and nine rejected corrupt observations: three substituted labels, duplicate/moved rows, hash/inode/path changes, and a same-byte independent-file precondition. They are oracle sensitivity evidence, separate from application causality.
+
+Evidence: `D:/ggq-20261130-implementation/qa610-{baseline,candidate}-controlled-D-01/execution/`; `D:/ggq-20261130-implementation/qa610-candidate-oracle-D-01/execution/oracle-controls.json`. This turn's independent read-only reconciliation records **336 checks passed, zero failed** in `work/qa610-native-adjudication-checks-20261203.json`.
+
+## Maintained reset and provider boundary
+
+Maintained raw results support 386 tests passed / five declared capability/platform skips across 16 files. Integrated `test:reset` raw TAP supports 1/1 pass, including old-store refusal, dry-run preservation, wrong-directory refusal, exact confirmed removal, and fresh initialization. All 11 receipt-bound integrated raw files rehash correctly. Actual root receipts retain successful owned closure: outer 36 / inner 34 processes, zero remaining handles/Jobs. The original S9 stop, COPY/refusal history and D01 missing-watchdog failure remain negative evidence; they are not overwritten by later results.
+
+The overlaid helper forces `GG_OLLAMA_ENABLED=false` after its extra environment values. The actual outer/inner environment digest comparison and named credential omission support the configured boundary. They do **not** observe universal provider no-call. Fresh-server stdio is ignored, and no call monitor is retained. No fake provider was invoked or instrumented no-call result recorded. Native successful-path closure also does not prove every hypothetical cleanup/interruption path; retain the tooling review's limitations.
+
+The frozen QA plan's no-provider wording was an execution-protocol precaution for regression support, not an issue acceptance criterion. This dated independent scope disposition preserves that wording and its unobserved limit while accepting the actual label/removal criteria. No additional provider probe or native reset is necessary for #610 behavioral QA. If a separately required no-call assurance is later commissioned, use a newly admitted isolated evidence-only fresh-server probe with an observed provider-call boundary; do not reuse consumed grants or describe prevention configuration as runtime observation.
+
+## Submission and remaining delivery work
+
+Submit from the delivery checkout above. Its bounded change paths are `CHANGELOG.md`, `apps/api/src/reset/reset.ts`, `apps/api/src/reset/reset-sidecars.test.ts`, `docs/11-security-and-distribution.md`, `docs/delivery/2026-11-30-610-reserved-root-labels.md`, and the existing `docs/qa/2026-11-30-610-post605-integration/` packet. Publish this adjudication, its checks JSON and linked raw provenance through the repository's opaque-original/QA-packet conventions.
+
+Keep the reset helper overlay identified as QA-only restricted configuration unless the routed implementer deliberately includes those exact bytes in the delivery tree. It is absent from H83; never call the acceptance run an unmodified-H83 fixture run. Bind any final submitted head to these unchanged product bytes and disclose the fixture treatment. Required opposite-family product review, current complete CI, exact-head/current-target Astra MAX final audit, QA publication check and signed merge remain. Product formal scans remain 0/3. Windows evidence does not imply Mac qualification, owner acceptance, deployment or issue closure.

@@ -4,7 +4,8 @@ import {
   type NodeInput,
 } from '@graphgoblin/contracts';
 import { kitchenSinkLoop } from '@graphgoblin/contracts/testing';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { manualTriggerConfig } from '../__fixtures__/triggers.js';
@@ -13,13 +14,71 @@ import { getCode, setCode } from '../__fixtures__/codemirror.js';
 import { renderNodeEditor } from '../__fixtures__/node-editor.js';
 import { renderApp } from '../__fixtures__/render.js';
 import { pasteInto } from '../__fixtures__/user.js';
+import { VOICE_STEP_MESSAGE } from './chat-protection.js';
 import { LOOP_PANEL_STORAGE_KEY } from './LoopPanel.js';
+import { NodeEditorDialog } from './NodeEditorDialog.js';
 import { defaultConfig, newLoopDefinition, validateDraft } from './model.js';
 import { useEditorStore } from './store.js';
 
 const UNDO = '{Control>}z{/Control}';
 const REDO = '{Control>}{Shift>}z{/Shift}{/Control}';
 const store = () => useEditorStore.getState();
+
+describe('Delete node on a protected Chat voice step (#629, #269)', () => {
+  const chat = {
+    schemaVersion: 4,
+    name: 'Chat',
+    nodes: [
+      { id: 'chat-input', kind: 'trigger', label: 'In', config: { type: 'manual' } },
+      { id: 'chat-normalize', kind: 'mutate', label: 'Norm', config: { operations: [] } },
+    ],
+    edges: [
+      { id: 'v1', from: { node: 'chat-input', port: 'out' }, to: { node: 'chat-normalize' } },
+    ],
+  } as unknown as LoopDefinitionInput;
+  const client = new QueryClient();
+  const dialog = (system: boolean) => (
+    <QueryClientProvider client={client}>
+      <NodeEditorDialog
+        node={chat.nodes[1]!}
+        definition={chat}
+        issues={[]}
+        loopId="L1"
+        system={system}
+      />
+    </QueryClientProvider>
+  );
+
+  it('stays disabled, described by visible guidance, and hands focus on if it disables while focused', () => {
+    store().load('L1', chat);
+    useEditorStore.setState({ systemChat: true });
+    try {
+      const view = render(dialog(true));
+      const remove = screen.getByRole('button', { name: 'Delete node' });
+      expect(remove).toBeDisabled();
+      expect(remove).not.toHaveAttribute('title');
+      const guidance = screen.getByText(
+        `${VOICE_STEP_MESSAGE} You can still change its label and settings here.`,
+      );
+      expect(remove).toHaveAttribute('aria-describedby', guidance.id);
+      // What it says still works does: the label stays editable.
+      expect(document.getElementById('node-label')).not.toHaveAttribute('readonly');
+      // Voice messages off: Delete node is available, with no guidance.
+      view.rerender(dialog(false));
+      expect(remove).toBeEnabled();
+      expect(remove).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByText(VOICE_STEP_MESSAGE, { exact: false })).toBeNull();
+      // Disabled again while focused (#269): focus goes to the dialog's heading, not the page.
+      remove.focus();
+      view.rerender(dialog(true));
+      expect(remove).toBeDisabled();
+      const heading = remove.closest('dialog')?.getAttribute('aria-labelledby') ?? '';
+      expect(document.getElementById(heading)).toHaveFocus();
+    } finally {
+      useEditorStore.setState({ systemChat: false });
+    }
+  });
+});
 
 /** A loop with one more node; triggers have a valid successor for preset admission. */
 function loopWith(extra: NodeInput): LoopDefinitionInput {

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { databaseFilePath } from '@graphgoblin/infrastructure/sqlite';
@@ -101,7 +102,12 @@ it('identifies runtime configuration and the actual database, without fingerprin
 
 it('keeps the protocol-2 full fingerprint bytes for existing full-identity consumers', () => {
   const config = loadConfig({ GG_DATA_DIR: '/test/store', GG_MASTER_KEY: 'private' });
-  const { masterKey: _masterKey, jevApiKey: _jevApiKey, ...publicConfig } = config;
+  const {
+    masterKey: _masterKey,
+    jevApiKey: _jevApiKey,
+    configuredInputs: _configuredInputs,
+    ...publicConfig
+  } = config;
   const legacy = JSON.stringify({
     protocol: 2,
     runtime: canonicalPath(process.execPath),
@@ -123,6 +129,7 @@ it('keeps the protocol-2 full fingerprint bytes for existing full-identity consu
 
 /** Keys deliberately outside loadConfig order: the protocol-2 text keeps this own order. */
 const reorderedConfig: ApiConfig = {
+  configuredInputs: {},
   swaggerUi: false,
   dbUrl: 'libsql://remote.example/store',
   port: 4831,
@@ -216,7 +223,7 @@ it('derives both enrollment digests from a supplied snapshot when a later resolu
   };
   const enrollment = launchEnrollment(config, snapshot);
   expect(enrollment).toEqual({
-    version: '1',
+    version: '2',
     launch: launchIdentity(config, snapshot),
     instance: instanceIdentity(config, snapshot),
     dataDir: snapshot.dataDir,
@@ -232,6 +239,23 @@ it('derives both enrollment digests from a supplied snapshot when a later resolu
 
 /** A complete explicit configuration, independent of loadConfig defaults and this host. */
 const goldenConfig: ApiConfig = {
+  configuredInputs: {
+    requireApiKey: 'false',
+    logLevel: 'info',
+    maxConcurrentRuns: '4',
+    defaults: { byHarness: { codex: { model: 'gpt-6-luna', effort: 'low' } } },
+    timerPollMs: '1000',
+    shutdownGraceMs: '300000',
+    hookRateLimitPerMinute: '60',
+    swaggerUi: 'true',
+    publicUrl: 'https://gateway.example',
+    codexBinary: '/gg/bin/codex',
+    claudeBinary: '/gg/bin/claude',
+    ollamaEnabled: 'false',
+    ollamaUrl: 'http://127.0.0.1:11434',
+    webDist: '/gg/checkout/apps/web/dist',
+    goblinDist: '/gg/checkout/apps/web/dist-goblin',
+  },
   host: '127.0.0.1',
   port: 4747,
   dataDir: '/gg/store',
@@ -245,6 +269,9 @@ const goldenConfig: ApiConfig = {
   shutdownGraceMs: 300000,
   hookRateLimitPerMinute: 60,
   swaggerUi: true,
+  publicUrl: 'https://gateway.example',
+  codexBinary: '/gg/bin/codex',
+  claudeBinary: '/gg/bin/claude',
   ollamaEnabled: false,
   ollamaUrl: 'http://127.0.0.1:11434',
   webDist: '/gg/checkout/apps/web/dist',
@@ -264,20 +291,28 @@ const goldenPaths: LaunchPaths = {
   goblinDist: '/gg/checkout/apps/web/dist-goblin',
 };
 const goldenProjection =
-  '[["version",1],["protocol",2],["checkout","/gg/checkout"],["host","127.0.0.1"],' +
+  '[["version",2],["checkout","/gg/checkout"],["host","127.0.0.1"],' +
   '["port",4747],["dataDir","/gg/store"],' +
-  '["dbUrl",{"kind":"file","target":"/gg/store/graphgoblin.db"}],["requireApiKey",false],' +
-  '["logLevel","info"],["maxConcurrentRuns",4],' +
+  '["dbUrl",{"kind":"file","target":"/gg/store/graphgoblin.db"}],["requireApiKey","false"],' +
+  '["logLevel","info"],["maxConcurrentRuns","4"],' +
   '["defaults",{"byHarness":{"codex":{"effort":"low","model":"gpt-6-luna"}}}],' +
-  '["timerPollMs",1000],["shutdownGraceMs",300000],["hookRateLimitPerMinute",60],' +
-  '["swaggerUi",true],["publicUrl",null],["codexBinary",null],["claudeBinary",null],' +
-  '["ollamaEnabled",false],["ollamaUrl","http://127.0.0.1:11434"],' +
+  '["timerPollMs","1000"],["shutdownGraceMs","300000"],["hookRateLimitPerMinute","60"],' +
+  '["swaggerUi","true"],["publicUrl","https://gateway.example"],["codexBinary","/gg/bin/codex"],["claudeBinary","/gg/bin/claude"],' +
+  '["ollamaEnabled","false"],["ollamaUrl","http://127.0.0.1:11434"],' +
   '["webDist","/gg/checkout/apps/web/dist"],["goblinDist","/gg/checkout/apps/web/dist-goblin"]]';
 
 it('pins the ordered launch projection and its versioned digest with a golden vector', () => {
   // The exact hashed text is the golden vector; the digest is an independent SHA-256 of it.
   expect(launchProjection(goldenConfig, goldenPaths)).toBe(goldenProjection);
-  expect(launchIdentity(goldenConfig, goldenPaths)).toBe(`v1:${sha256(goldenProjection)}`);
+  expect(launchIdentity(goldenConfig, goldenPaths)).toBe(`v2:${sha256(goldenProjection)}`);
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL('../../../tooling/fixtures/launch-identity-v2.json', import.meta.url),
+      'utf8',
+    ),
+  ) as { projection: string; digest: string };
+  expect(fixture.projection).toBe(goldenProjection);
+  expect(fixture.digest).toBe(launchIdentity(goldenConfig, goldenPaths));
   // The database lookup spelling, secrets and the runtime are not projected.
   expect(goldenProjection).not.toContain('alias');
   expect(goldenProjection).not.toContain('GOLDEN_SECRET_CANARY');
@@ -285,7 +320,46 @@ it('pins the ordered launch projection and its versioned digest with a golden ve
   expect(goldenProjection).not.toContain(process.version);
 });
 
-it('changes the launch digest for store, database, API-key, serving roots and protocol', () => {
+it('keeps enrolled inputs across changed build defaults while rejecting explicit changes', () => {
+  const config = loadConfig({ GG_DATA_DIR: '/test/store' });
+  const paths = launchPaths(config);
+  const updated: ApiConfig = {
+    ...config,
+    defaults: { byHarness: { codex: { model: 'new-build-default' } } },
+    requireApiKey: true,
+    timerPollMs: 2000,
+    webDist: '/new/bundled/web',
+    goblinDist: '/new/bundled/goblin',
+  };
+  expect(launchIdentity(updated, launchPaths(updated))).toBe(launchIdentity(config, paths));
+  expect(instanceIdentity(updated)).not.toBe(instanceIdentity(config));
+  for (const explicit of [
+    { GG_REQUIRE_API_KEY: 'false' },
+    { GG_DEFAULTS: JSON.stringify(config.defaults) },
+    { GG_TIMER_POLL_MS: '1000' },
+    { GG_WEB_DIST: '' },
+  ]) {
+    const changed = loadConfig({ GG_DATA_DIR: '/test/store', ...explicit });
+    expect(launchIdentity(changed, launchPaths(changed))).not.toBe(launchIdentity(config, paths));
+  }
+  // Provenance itself carries no secret values and survives ordinary configuration copies.
+  expect(config.configuredInputs).toEqual({ dataDir: '/test/store' });
+  expect(instanceIdentity({ ...config, configuredInputs: {} })).toBe(instanceIdentity(config));
+  const partialDefaults = { byHarness: { codex: { model: 'gpt-6-luna' } } };
+  const explicit = loadConfig({
+    GG_DATA_DIR: '/test/store',
+    GG_DEFAULTS: JSON.stringify(partialDefaults),
+    GG_MASTER_KEY: 'SECRET_CANARY',
+    JEV_API_KEY: 'SECRET_CANARY',
+  });
+  expect(explicit.configuredInputs.defaults).toEqual(partialDefaults);
+  expect(JSON.stringify(explicit.configuredInputs)).not.toContain('SECRET_CANARY');
+  expect(launchIdentity({ ...explicit, defaults: updated.defaults }, launchPaths(explicit))).toBe(
+    launchIdentity(explicit, launchPaths(explicit)),
+  );
+});
+
+it('changes the launch digest for store, database, API-key, explicit serving roots and configuration', () => {
   const digest = launchIdentity(goldenConfig, goldenPaths);
   const nonFile = (dbUrl: string): [ApiConfig, LaunchPaths] => [
     { ...goldenConfig, dbUrl },
@@ -299,24 +373,44 @@ it('changes the launch digest for store, database, API-key, serving roots and pr
     ],
     nonFile(':memory:'),
     nonFile('libsql://remote.example'),
-    [{ ...goldenConfig, requireApiKey: true }, goldenPaths],
+    [
+      {
+        ...goldenConfig,
+        configuredInputs: { ...goldenConfig.configuredInputs, requireApiKey: 'true' },
+      },
+      goldenPaths,
+    ],
     [goldenConfig, { ...goldenPaths, webDist: '/gg/other/web' }],
     [goldenConfig, { ...goldenPaths, webDist: null }],
     [goldenConfig, { ...goldenPaths, goblinDist: '/gg/other/goblin' }],
     [goldenConfig, { ...goldenPaths, goblinDist: null }],
     [goldenConfig, { ...goldenPaths, checkout: '/gg/other-checkout' }],
     [{ ...goldenConfig, port: 4831 }, goldenPaths],
-    [{ ...goldenConfig, ollamaEnabled: true }, goldenPaths],
-    [{ ...goldenConfig, defaults: { byHarness: { codex: { model: 'other' } } } }, goldenPaths],
+    [
+      {
+        ...goldenConfig,
+        configuredInputs: { ...goldenConfig.configuredInputs, ollamaEnabled: 'true' },
+      },
+      goldenPaths,
+    ],
+    [
+      {
+        ...goldenConfig,
+        configuredInputs: {
+          ...goldenConfig.configuredInputs,
+          defaults: { byHarness: { codex: { model: 'other' } } },
+        },
+      },
+      goldenPaths,
+    ],
   ];
   const seen = new Set([digest]);
   for (const [config, paths] of changed) {
     const other = launchIdentity(config, paths);
-    expect(other).toMatch(/^v1:[a-f0-9]{64}$/);
+    expect(other).toMatch(/^v2:[a-f0-9]{64}$/);
     expect(seen.has(other)).toBe(false);
     seen.add(other);
   }
-  expect(launchIdentity(goldenConfig, goldenPaths, INSTANCE_PROTOCOL + 1)).not.toBe(digest);
 });
 
 it('keeps the launch digest across secrets, lookup spelling, runtime and nested key order', () => {
@@ -347,7 +441,20 @@ it('keeps the launch digest across secrets, lookup spelling, runtime and nested 
       },
     },
   };
-  expect(launchIdentity(reordered, goldenPaths)).toBe(launchIdentity(ordered, goldenPaths));
+  expect(
+    launchIdentity(
+      {
+        ...reordered,
+        configuredInputs: { ...reordered.configuredInputs, defaults: reordered.defaults },
+      },
+      goldenPaths,
+    ),
+  ).toBe(
+    launchIdentity(
+      { ...ordered, configuredInputs: { ...ordered.configuredInputs, defaults: ordered.defaults } },
+      goldenPaths,
+    ),
+  );
 
   // A Node or build replacement changes the full fingerprint, never the launch digest.
   const config = loadConfig({ GG_DATA_DIR: '/test/store' });
@@ -375,7 +482,7 @@ it('enrolls from one path snapshot with the SQLite lookup as-is and no raw datab
   });
   expect(paths.checkout).toBe(canonicalPath('/test/checkout'));
   expect(launchEnrollment(config, paths)).toEqual({
-    version: '1',
+    version: '2',
     launch: launchIdentity(config, paths),
     instance: instanceIdentity(config),
     dataDir: canonicalPath('/test/store'),
@@ -388,8 +495,8 @@ it('enrolls from one path snapshot with the SQLite lookup as-is and no raw datab
   const nonFile = loadConfig({ GG_DATA_DIR: '/test/store', GG_DB_URL: remote });
   const enrollment = launchEnrollment(nonFile);
   expect(enrollment).toEqual({
-    version: '1',
-    launch: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
+    version: '2',
+    launch: expect.stringMatching(/^v2:[a-f0-9]{64}$/),
     instance: expect.stringMatching(/^[a-f0-9]{64}$/),
     dataDir: canonicalPath('/test/store'),
     database: 'non-file',
@@ -421,7 +528,7 @@ it('publishes opaque identities and current shutdown phase on the public health 
   expect(health.headers['x-graphgoblin-launch-identity']).toBe(
     launchIdentity(config, launchPaths(config)),
   );
-  expect(health.headers['x-graphgoblin-launch-identity']).toMatch(/^v1:[a-f0-9]{64}$/);
+  expect(health.headers['x-graphgoblin-launch-identity']).toMatch(/^v2:[a-f0-9]{64}$/);
   expect(health.headers['x-graphgoblin-pid']).toBe(String(process.pid));
   expect(health.headers['x-graphgoblin-phase']).toBe('running');
 });

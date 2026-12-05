@@ -1,4 +1,5 @@
 import { CURRENT_DEFINITION_FORMAT } from '@graphgoblin/contracts';
+import { createSystemChatDefinition } from '@graphgoblin/domain';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -206,11 +207,9 @@ describe('arming on publish', () => {
     const id = await t.publishLoop(loop);
     const first = await triggersOf(t, id);
     expect(first.schedules.map((s) => [s.triggerNodeId, s.enabled, s.nextFireAt])).toEqual(
-      expect.arrayContaining([
-        ['trig', true, '2026-10-02T13:00:00.000Z'],
-        ['off', false, undefined],
-      ]),
+      expect.arrayContaining([['trig', true, '2026-10-02T13:00:00.000Z']]),
     );
+    expect(first.schedules.some((schedule) => schedule.triggerNodeId === 'off')).toBe(false);
     expect(first.webhooks).toHaveLength(1);
     const path = first.webhooks[0]!.path;
     expect(path).toMatch(/^\/hooks\/[A-Za-z0-9_-]{43}$/);
@@ -389,6 +388,20 @@ describe('boot', () => {
     });
     const id = created.json<{ loop: { id: string } }>().loop.id;
     await app.inject({ method: 'POST', url: `/loops/${id}/publish` });
+    const inactiveCreated = await app.inject({
+      method: 'POST',
+      url: '/loops',
+      payload: {
+        definition: createSystemChatDefinition({
+          name: 'Inactive after restart',
+          harness: 'codex',
+        }),
+      },
+    });
+    const inactiveId = inactiveCreated.json<{ loop: { id: string } }>().loop.id;
+    expect(
+      (await app.inject({ method: 'POST', url: `/loops/${inactiveId}/publish` })).statusCode,
+    ).toBe(200);
     await app.close();
     await first.stop();
 
@@ -408,6 +421,12 @@ describe('boot', () => {
     clock.set('2026-10-02T15:10:00.000Z');
     const live = await boot(clock, true);
     await live.manager.waitForIdle();
+    expect(await live.triggers.listForLoop(inactiveId)).toEqual({
+      schedules: [],
+      webhooks: [],
+      polls: [],
+    });
+    expect(await live.repos.runs.list({ loopId: inactiveId })).toEqual([]);
     const runs = await live.repos.runs.list({ loopId: id });
     expect(runs).toHaveLength(1);
     const [row] = await live.repos.schedules.listForLoop(id);

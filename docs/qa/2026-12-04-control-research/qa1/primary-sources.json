@@ -1,0 +1,20 @@
+{
+  "checkedOn": "2026-12-04",
+  "method": "Independent primary web documentation checks using the openai-docs skill; pinned schema additionally fetched and hash-checked. Rolling docs are not installed-binary evidence.",
+  "checks": [
+    { "id": "codex-pinned-config", "result": "PASS", "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.160.0/codex-rs/core/config.schema.json", "observation": "Exact source hash and every retained definition property/additionalProperties projection match." },
+    { "id": "codex-plugin-inventory", "result": "PASS", "url": "https://learn.chatgpt.com/docs/app-server", "observation": "Plugin inventory methods are under development with a production-use caution. Schema presence is separate from executable behavior." },
+    { "id": "codex-skills", "result": "PASS", "url": "https://learn.chatgpt.com/docs/build-skills", "observation": "Absolute path and exact-name selectors differ; a name can match several skills. Matching entries use precedence." },
+    { "id": "codex-mcp", "result": "PASS", "url": "https://learn.chatgpt.com/docs/extend/mcp?surface=cli", "observation": "Direct servers and plugin-owned server policy occupy different configuration namespaces; server and tool state differ." },
+    { "id": "codex-instructions", "result": "PASS", "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md", "observation": "Global and ancestor/project instruction discovery is layered. File selection is not old-context erasure." },
+    { "id": "codex-hooks", "result": "PASS", "url": "https://learn.chatgpt.com/docs/hooks", "observation": "Managed hooks can retain enforced authority; plugin hooks have source ownership." },
+    { "id": "codex-apps", "result": "PASS", "url": "https://learn.chatgpt.com/docs/config-file/config-reference", "observation": "App and tool policies are documented, including enabled state. This does not establish account entitlement." },
+    { "id": "claude-cli", "result": "PASS", "url": "https://code.claude.com/docs/en/cli-reference", "observation": "Documents setting-sources and settings input, safe mode, built-in selection and the EndConversation exception. Independent installed help omits setting-sources; parser behavior remains unqualified." },
+    { "id": "claude-permissions", "result": "PASS", "url": "https://code.claude.com/docs/en/permissions", "observation": "Bare-tool removal, patterned call denial and OS sandboxing are different. EndConversation has a documented exception." },
+    { "id": "claude-instructions-memory", "result": "PASS", "url": "https://code.claude.com/docs/en/memory", "observation": "Instruction exclusions retain managed precedence; auto-memory defaults and ability to enable it depend on background/nested context." },
+    { "id": "claude-hooks", "result": "PASS", "url": "https://code.claude.com/docs/en/hooks", "observation": "Global hook suppression respects managed hierarchy; no individual-handler disable is described while retaining its configuration." },
+    { "id": "claude-connectors", "result": "PASS", "url": "https://code.claude.com/docs/en/mcp", "observation": "Connector suppression applies to CLI-fetched connectors and does not universally control desktop/cloud-delivered connectors." },
+    { "id": "claude-plugin-components", "result": "PASS", "url": "https://code.claude.com/docs/en/plugins/manifest-reference", "observation": "Plugin manifests can own skills, agent definitions, hooks and MCP components; names do not erase source ownership." },
+    { "id": "claude-skill-coverage", "result": "FAIL", "url": "https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings", "observation": "The matrix omits documented skillOverrides controls for personal/project skill visibility. Plugin skills are excluded from that mechanism. Installed-binary and runtime/session behavior remain unqualified." }
+  ]
+}

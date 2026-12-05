@@ -1,0 +1,119 @@
+# CHANGES REQUIRED: formal review 1 of 3, #611 / PR769
+
+| | |
+|---|---|
+| **H** | `ebc426fbd55f1d37041b14477e561012c0e93646` (merge commit; parents `79afe7d…` and `fb649233…`) |
+| **T** | `fb649233953263cc9894b21752debba63fbf40dc` |
+| **Formal scans** | This is scan 1 of 3. A fresh Astra MAX final audit still follows. |
+
+The verifier, its controls and the external contract/admission meet the stated contract. The evidence packet is internally consistent. One documentation finding blocks: the living docs still describe the evidence in the same tree as pending. A second documentation finding is minor. Both fixes are docs only: no verifier, test, product, evidence, native or QA re-execution is needed.
+
+## Scope and limits
+- I read only the supplied text. I used no tools, ran nothing and computed no hashes. I did not open the ZIP, LLVM exports or raw CI logs.
+- The two packet `.gitattributes` files were not supplied, so I did not assess them.
+- The current-CI appendix is accepted as root's receipt. My own reconciliation of its numbers:
+  - 7/7 jobs succeeded. The synthetic merge parents are T and H. Gates performs no checkout, which is expected.
+  - All 13 V8 summaries are at or above 90 on all four metrics. The lowest are API branches 91.49, engine branches 91.65 and API functions 92.16.
+  - Swift: lines 3645/3782 = 96.38%; regions 1953/2140 = 91.26%.
+  - Browser: 545 passed, 1 skipped.
+- No merge, acceptance or deployment conclusion is implied.
+
+## Findings
+
+### F1 (P2, fix in this PR): stale "pending" claims in the living docs
+
+**Where**
+- `CHANGELOG.md:7-9`: "native execution remains pending".
+- `docs/10-testing-and-quality.md:418`: "This is source preparation only; the later root-owned external grant, bounded process-containment wrapper, native evidence, review and independent QA are still required."
+
+**Trigger.** H also contains `docs/qa/2026-11-30-611-independent/`. That packet publishes:
+- the admitted native run on 79afe7d/0f8a1f97, which reported `verified:true` with 6 positive calls and 1 negative;
+- the A1–A13 PASS adjudication.
+
+Neither living doc links to that packet.
+
+**Consequence**
+- After merge, the changelog and the testing doc permanently misstate the evidence state.
+- A maintainer reading them could conclude a native run is still owed. That would invite an unbudgeted second native invocation, against the max-one-invocation contract.
+
+**Violated contract.** Truthful evidence boundaries, and the AGENTS.md rule "Keep docs in sync".
+
+**Introducedness.** Introduced by this PR. The lines were written before QA, in cc8c119/79afe7d. They were then carried unchanged into ebc426 by exact replay, in the same commit that published the QA packet.
+
+**Fix.** Rewrite only these two passages:
+- State the single admitted native qualification on candidate `79afe7d` against `0f8a1f97`: one Windows/NTFS host, six reset CLI calls plus one refused mismatch.
+- Link `docs/qa/2026-11-30-611-independent/README.md`.
+- Keep: test tooling only, no product reset change, sidecar cause UNKNOWN, no other platform qualified.
+- Remove the "still required" list. Do not add review or merge claims.
+- Do not touch `verify-native-candidate.v2.mjs`. It is bound by `scriptSha256 aded9f89…`.
+- Optional (P3): add a one-line forward pointer to the evidence in `docs/qa/2026-11-30-reset-tooling-611/README.md:5`, which says NOT RUN.
+
+### F2 (P3, fix in this PR or record): integration README omits part of the merge commit
+
+**Where.** `docs/qa/2026-11-30-611-post607-integration/README.md:5` says the integration adds "only signed #663/#607 test/helper and documentation changes and this proof".
+
+**Trigger.** Merge commit ebc426 also adds the 13-file `2026-11-30-611-independent` packet, which is not from either parent. Root's committed proof confirms this: `new_packet_paths: 18`, with both manifests listed.
+
+**Consequence.** The integration record understates what the merge commit contains.
+
+**Introducedness.** Introduced in ebc426.
+
+**Fix.** Either:
+- amend the sentence and regenerate that packet's `MANIFEST.json`, or
+- disclose it in the new append-only integration or current-CI record.
+
+## No-change dispositions
+
+None of these warrants a change: editing the script or test would invalidate the QA hash binding, and the only native invocation is already used.
+
+1. **Dead code.** `verify-native-candidate.v2.mjs:290-294`: `assertRuntime()` is unused and duplicates `:441-443`. It has no effect on behaviour.
+2. **Silent no-op entry guard.** `:486` compares `argv[1]` with `import.meta.url` naively. If the two are spelled differently (for example through an alias or a different drive-letter case), the script exits 0 and writes no result.
+   - The actual run used a matching relative path from the worktree.
+   - Consumers must require `NATIVE-CANDIDATE-RESULT.json` and stdout `verified:true`, not just exit 0. The adjudication did require both.
+3. **Weak obsolete-authority test.** `verify-native-candidate.v2.test.mjs:87-105`: the #538 authority test fails at the key-set check, so it never reaches the schema or state checks. No unit test covers a valid admission being accepted; native A1 covers that route instead.
+4. **Fragile manifest parsing.** `manifestHas` (`:224-227`) breaks on paths of 38 or more characters. The paths it actually checks (WAL and alias) are shorter.
+5. **Partial built-output witness.** Only 2 compiled files are hashed.
+   - Tracked-source drift is still fully refused, because a clean git status is required before and after.
+   - Freshness of the other `dist` modules rests on the coordinator's same-session build in a fresh checkout.
+6. **Tuple-bound evidence.** The verifier hard-binds TARGET `0f8a1f97…` and the branch.
+   - The evidence applies to 79afe7d/0f8a, as disclosed. It does not natively requalify the reset path integrated at H.
+   - The sibling test is not part of CI.
+
+## Confirmed against the contract
+- **Separate temp roots.** The seeder receives only `seeder-temp`. All seven reset children receive only `reset-temp`.
+- **Strict reset-temp check.** The inventory is unfiltered and nothing is deleted.
+- **Positive oracle.** It requires status 0, no signal and no error, empty stderr, and an empty full inventory.
+- **Negative control.** The mismatch must exit nonzero with the `--data-dir names` refusal, leave its fixture unchanged and its inventory empty, and be rejected by the positive oracle.
+- **Drift refusal.** Witnesses are checked before and after; HEAD, branch and clean status are checked before and after; target ancestry is checked.
+- **One invocation.** A fresh direct-child evidence root is created with non-recursive `mkdir`, and the result is written with `wx`.
+- **Old authority refused.** #538/FUP083 inputs cannot pass the v2 key sets.
+
+**Raw native result**, reconciled by me from the supplied JSON:
+- Preview snapshots equal the before snapshots.
+- WAL/alias identities and link counts go 2→1 with the same identity and bytes; the ordinary WAL has nlink 1.
+- Removes and Keeps rows are as expected.
+- The negative control's before and after trees are equal.
+- The seeder cache's after-seed and final inventories match (134 entries).
+- All 11 witnesses are equal before, after and in the contract. The two dist hashes match #538's, consistent with reset being unchanged.
+
+**Historical negatives** are preserved unchanged:
+- #538 result `1f7fa1fd…` (`verified:false`).
+- Journal log `881138bb…` (exit 1), with cause UNKNOWN.
+- The rejected v1 preparation, which was never executed.
+- The two non-authoritative calculation intermediates.
+- The 59-vs-57 count refusal.
+
+**Packet counts reconcile:**
+- 167 originals equal the README table total.
+- Adjudication: 57 payloads + 2 manifest files = 59.
+- Coordinator check execution: 38. Native wrapper: 8.
+- v1: 8 + seal = 9. v2: 13 + seal = 14.
+- Historical counterparts: 15 of 17.
+- 18 new packet paths.
+
+## Next step (root's decision)
+1. Apply the docs-only F1 fix, and F2 if root chooses. Per the capped review route, the orchestrator may make this fix itself.
+2. Run format:check and full CI on the new head.
+3. Run the fresh Astra MAX final audit as scan 2.
+
+No native, QA or product re-execution is warranted. QA rechecks only the edited docs.

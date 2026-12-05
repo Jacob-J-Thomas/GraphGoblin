@@ -249,12 +249,28 @@ export async function storedSpelling(dataDir: string, database: string): Promise
   return stored;
 }
 
-/** The directory's own spelling of `name` (the entry with the same identity), or `name` when absent. */
+/** The reserved path's listed spelling; a hard-link alias never stands in for its own path. */
 async function listedName(dir: string, name: string): Promise<string> {
   const identity = await identityOf(resolve(dir, name));
   if (identity === undefined) return name;
-  for (const entry of await readdir(dir))
-    if ((await identityOf(resolve(dir, entry))) === identity) return entry;
+  const names = await readdir(dir);
+  if (names.includes(name)) return name;
+  const matches: string[] = [];
+  for (const entry of names)
+    if ((await identityOf(resolve(dir, entry))) === identity) matches.push(entry);
+  if (matches.length === 1) return matches[0]!;
+  if (matches.length > 1) {
+    // Case-insensitive and short-name aliases can resolve to the reserved path without the
+    // directory listing that spelling. Use the filesystem's spelling for this queried path, not
+    // the first hard link returned by readdir. If it cannot identify that entry, do not relabel it
+    // as some other name that happens to share its identity.
+    try {
+      const canonical = basename(canonicalPath(resolve(dir, name)));
+      if (matches.includes(canonical)) return canonical;
+    } catch {
+      // Keep the reserved path spelling when the filesystem cannot provide a canonical name.
+    }
+  }
   return name;
 }
 

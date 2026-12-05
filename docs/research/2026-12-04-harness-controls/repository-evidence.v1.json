@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "adfe55e8bd728ba3dbfe5eb63a1952228b611079",
+  "limit": "Source inspection only unless explicitly marked historical ADR report; no runtime invocation.",
+  "files": {
+    "packages/adapter-codex/package.json": {
+      "sha256": "cd15ff8d27334b630c2b7e6356f6e620408aabacdb927c9d288e27afebccda78",
+      "tier": "repository-source",
+      "startLine": 26,
+      "endLine": 32,
+      "excerpt": "    \"@graphgoblin/contracts\": \"workspace:*\",\n    \"@graphgoblin/domain\": \"workspace:*\",\n    \"@graphgoblin/engine\": \"workspace:*\",\n    \"@openai/codex-sdk\": \"0.160.0\"\n  },\n  \"devDependencies\": {\n    \"@graphgoblin/tooling\": \"workspace:*\","
+    },
+    "packages/adapter-codex/src/structured.ts": {
+      "sha256": "a471fdb0c9ce929620a9a27dea8d968ed88d131b55d86935eccf9adc9e93445e",
+      "tier": "repository-source",
+      "startLine": 44,
+      "endLine": 75,
+      "excerpt": "export class CodexStructured implements StructuredPort {\n  constructor(\n    private readonly harness: HarnessPort,\n    private readonly options: CodexStructuredOptions = {},\n  ) {}\n\n  async complete(\n    request: {\n      prompt: string;\n      schema: JsonSchema;\n      model?: string;\n      effort?: Effort;\n      workingDirectory?: string;\n    },\n    signal: AbortSignal,\n  ): Promise<{ value: unknown; usage?: Usage }> {\n    signal.throwIfAborted();\n    const fixed = request.workingDirectory ?? this.options.workingDirectory;\n    const temp = fixed ? undefined : await (this.options.tempDir ?? freshTempDir)();\n    try {\n      signal.throwIfAborted();\n      const session = this.harness.start(\n        {\n          workingDirectory: fixed ?? (temp as { path: string }).path,\n          ...(request.model ? { model: request.model } : {}),\n          ...(request.effort ? { effort: request.effort } : {}),\n          options: {\n            sandbox: 'read-only',\n            approval: 'never',\n            networkAccess: false,\n            webSearch: false,\n          },"
+    },
+    "packages/adapter-codex/src/decider.ts": {
+      "sha256": "bfbe7dec9bc4c0505814f04c5473fdc75d0ee85e0e572b99043e3781509eb3dc",
+      "tier": "repository-source",
+      "startLine": 88,
+      "endLine": 104,
+      "excerpt": "\n  async route(request: LlmRouteRequest, signal: AbortSignal): Promise<LlmRouteResult> {\n    signal.throwIfAborted();\n    const labels = request.routes.map((o) => o.id);\n    const { value } = await this.structured\n      .complete(\n        {\n          prompt: routePrompt(request),\n          schema: routeSchema(labels),\n          model: request.model,\n          effort: request.effort,\n        },\n        signal,\n      )\n      .catch((error: unknown) => {\n        throw completionFailure(error);\n      });"
+    },
+    "packages/engine/src/handlers/common.ts": {
+      "sha256": "bb6298a27258ac869aa66b89bb0ad244ebcf0e5b940bbb7c53f37a2aca4e4c68",
+      "tier": "repository-source",
+      "startLine": 239,
+      "endLine": 249,
+      "excerpt": "      if (!rendered.ok) {\n        if (input.onPromptFact) throw input.onPromptFact(rendered.fact);\n        throw input.onPromptFailure ? input.onPromptFailure(rendered.error) : rendered.error;\n      }\n      const prompt = rendered.value;\n      const completion = await completeWithDeadline(\n        (signal) => structured.complete({ prompt, schema: input.schema, model, effort }, signal),\n        ctx.signal,\n        ctx.run.pinned.limits.structuredTimeoutMs,\n        ctx.ports.logger,\n        { runId: ctx.run.id, nodeId: ctx.node.id },"
+    },
+    "docs/decisions/ADR-0063-loop-turns-without-personal-extensions.md": {
+      "sha256": "fd2a9b35995d71cc819f1c3d267c189941273d02c4ad29e10b4b1734052181fb",
+      "tier": "historical-ADR-report",
+      "startLine": 58,
+      "endLine": 61,
+      "excerpt": "\n- **Needed for the turn to run.** The machine's login (`auth.json`, or the Claude login), the model catalog and the account's model access, and the CLI's Windows sandbox mode.\n- **Built into the CLI, not personal.** The CLI's other features, with the defaults any user gets. This includes the code-mode host (`codex-code-mode-host.exe`), which is the CLI's own tool host, not an extension. It ships in the CLI package beside `codex.exe` and starts when the model runs a tool. With `features.code_mode_host=false`, a real turn ran no shell command at all, so the host stays on.\n- **Not covered by this decision.** The rest of `config.toml` that no node setting covers: project trust, model providers and profiles, `service_tier`, `personality`, `shell_environment_policy`, `prevent_idle_sleep`, the skills under `CODEX_HOME`, and the personal `AGENTS.md`. These are open for an owner decision."
+    }
+  },
+  "sdk": {
+    "package": "@openai/codex-sdk",
+    "version": "0.160.0",
+    "source": "dist/index.d.ts",
+    "sourceSha256": "954d28bec3db17316c2f6acbbd157210ded9f75143c50827215739110327c7ac",
+    "tier": "installed-type-declaration",
+    "threadOptions": "type ThreadOptions = {\n    model?: string;\n    /** Source classification applied when this thread is first created. */\n    threadSource?: string;\n    sandboxMode?: SandboxMode;\n    workingDirectory?: string;\n    skipGitRepoCheck?: boolean;\n    modelReasoningEffort?: ModelReasoningEffort;\n    networkAccessEnabled?: boolean;\n    webSearchMode?: WebSearchMode;\n    webSearchEnabled?: boolean;\n    approvalPolicy?: ApprovalMode;\n    additionalDirectories?: string[];\n};",
+    "limit": "Type surface only. Does not prove all raw config or alternative interfaces are absent."
+  }
+}

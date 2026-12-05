@@ -180,8 +180,11 @@ const runRead = (view: Rendered, runId: string) =>
 /** The header's run commands, which it offers only while the run is current (#620). */
 const RUN_COMMANDS = [/Pause/, /Resume/, /Cancel run/, 'Replay...'];
 
-/** The run's command feedback line, where the run controls keep keyboard focus (#620). */
+/** The run's command feedback line, hidden while it has no guidance to show (#620). */
 const commandFeedback = () => document.querySelector('[data-run-command-feedback]');
+
+/** The run heading, where a hidden run command or a closed review hands focus (#620). */
+const runHeading = (runId: string) => screen.getByRole('heading', { name: 'Run ' + runId });
 
 /** The header of run `runId` offers none of its run commands. */
 function expectNoRunCommands(runId: string) {
@@ -858,8 +861,10 @@ describe('run inspector through an outage (#416)', () => {
       act(() => onlineManager.setOnline(false));
       expect(await screen.findByText(/This browser is offline\./)).toBeVisible();
       expectNoRunCommands(run.id);
-      // Pause, hidden while it had focus, hands it to the command feedback (#620).
-      expect(commandFeedback()).toHaveFocus();
+      // Pause, hidden while it had focus, hands it to the visible run heading rather than the
+      // command feedback line, which has nothing to show (#620).
+      expect(runHeading(run.id)).toHaveFocus();
+      expect(commandFeedback()).not.toHaveFocus();
       // Being online again is not a read: the view stays last observed.
       act(() => onlineManager.setOnline(true));
       expect(await screen.findByText(/Reconnecting: reading this run again\./)).toBeVisible();
@@ -868,8 +873,8 @@ describe('run inspector through an outage (#416)', () => {
       reads.release();
       await waitFor(() => expect(screen.queryByText(STALE)).not.toBeInTheDocument());
       expect(button(/Pause/)).toBeEnabled();
-      // Offered again, Pause does not take focus back from the command feedback.
-      expect(commandFeedback()).toHaveFocus();
+      // Offered again, Pause does not take focus back from the run heading.
+      expect(runHeading(run.id)).toHaveFocus();
       // The held read started before the disconnect and could not unlock: exactly one did.
       expect(runGets() - before).toBe(1);
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -1189,12 +1194,13 @@ describe('run inspector through an outage (#416)', () => {
       await loseApi(view, run.id);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       // Its opener, Replay..., is hidden while the run is last observed: focus returns to the
-      // command feedback instead (#620).
-      await waitFor(() => expect(commandFeedback()).toHaveFocus());
+      // visible run heading instead, not to the empty command feedback line (#620).
+      await waitFor(() => expect(runHeading(run.id)).toHaveFocus());
+      expect(commandFeedback()).not.toHaveFocus();
       await restoreApi(view, run.id);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       // Offered again, Replay... does not take focus back.
-      expect(commandFeedback()).toHaveFocus();
+      expect(runHeading(run.id)).toHaveFocus();
       expect(api.callsTo('POST', `/runs/${run.id}/replay`)).toHaveLength(0);
       // A review opened under the current read sends once.
       await user.click(button('Replay...'));

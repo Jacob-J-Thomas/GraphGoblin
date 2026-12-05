@@ -1,0 +1,29 @@
+diff --git a/apps/web/e2e/magenta-focus.spec.ts b/qa-copy/magenta-focus.spec.ts
+index 73d70bf..7320f9c 100644
+--- a/apps/web/e2e/magenta-focus.spec.ts
++++ b/qa-copy/magenta-focus.spec.ts
+@@ -9,7 +9,7 @@ import {
+   publishLoop,
+   test,
+   uniqueLoopName,
+-} from './fixtures.js';
++} from '<qa-workspace>/GraphGoblin/apps/web/e2e/fixtures.js';
+ 
+ type Theme = 'dark' | 'light';
+ const themes: Theme[] = ['dark', 'light'];
+@@ -341,3 +341,15 @@ for (const theme of themes) {
+     await expectFocus(row, theme);
+   });
+ }
++
++// QA-only setup correction: decline optional native input setup before text/focus checks.
++test.beforeEach(async ({ page }) => {
++  const offer = page.getByRole('dialog', { name: 'Set up your microphone', exact: true });
++  await page.addLocatorHandler(offer, async () => { await offer.getByRole('button', { name: 'Not now', exact: true }).click(); });
++  await page.addInitScript(() => {
++    if (navigator.mediaDevices) {
++      navigator.mediaDevices.getUserMedia = async () => { throw new Error('Native input prohibited in this QA'); };
++      navigator.mediaDevices.enumerateDevices = async () => [];
++    }
++  });
++});

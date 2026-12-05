@@ -1,0 +1,7 @@
+# #606 integration after #677 delivery
+
+Signed main `0f8a1f97a3f43c4d96619b0862f9f80276e24f90` is integrated into prior candidate `2b55114b0c06061693efd18638c7e7a745e23088`. The [preservation proof](proof.json) checks every candidate, incoming and remaining Git blob. Overlapping documents retain the complete incoming text plus the exact prior candidate edits; all source, tests, configuration and existing evidence remain unchanged. The original [merge attempt output](merge-attempt.log.txt) is retained.
+
+Prior author and independent QA evidence retains its original source tuple and limitations. This integration preserves every candidate source, test, config and evidence path, adding only signed #677 web changes and this proof. Current full CI is still required; formal review budgets do not reset. No new native/platform qualification, owner acceptance or deployment is claimed.
+
+This is mechanical integration evidence, not new behavioral QA, owner acceptance or deployment. The committed head and current CI are recorded separately on the PR and delivery ledger.

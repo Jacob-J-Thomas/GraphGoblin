@@ -3,7 +3,7 @@ import type { LoopDefinition } from '@graphgoblin/contracts';
 import { nodeName } from '../projections.js';
 import { runs } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useApi } from '../../api/context.js';
 import { CredentialChangedError } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
@@ -19,6 +19,7 @@ import { JsonSchemaForm } from '../../forms/JsonSchemaForm.js';
 import { errorMessage, formatDateTime } from '../../lib/utils.js';
 import {
   crossed,
+  handOffFocus,
   notSentByKey,
   OPEN_GATE,
   refusedByKey,
@@ -53,10 +54,17 @@ export function WaitPanel({
   run,
   definition,
   availability = OPEN_GATE,
+  focusAnchor,
 }: {
   run: RunRecord;
   definition?: LoopDefinition | undefined;
   availability?: WriteGate;
+  /**
+   * A stable, non-interactive element of the view (the inspector's run heading). An accepted
+   * answer's own focused field or Submit hands its focus here before Submit disables and the
+   * answered form goes (#269). Without one, focus is left where it is.
+   */
+  focusAnchor?: RefObject<HTMLElement | null> | undefined;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
@@ -65,6 +73,8 @@ export function WaitPanel({
   const [requested, setRequested] = useState<Answer>();
   // Where each submission's outcome is shown, set as it is chosen (#626).
   const [outcome, setOutcome] = useState<Outcome>();
+  // The open form's column: only focus inside its form is handed on when an answer is accepted.
+  const columnRef = useRef<HTMLDivElement>(null);
   const respond = useMutation({
     // A refetch may replace mutation callbacks while onMutate is pending. Keep the
     // submitted snapshot in variables so answer A can never acquire wait B's identity, and
@@ -152,7 +162,7 @@ export function WaitPanel({
       {/* One column that shrinks with the card, whose text breaks anywhere when a word cannot
           fit: the prompt, the form and its labels stay inside the card at 320 px with 200%
           text (#563). */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-anywhere">
+      <div ref={columnRef} className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-anywhere">
         <p className="min-w-0 text-sm wrap-anywhere text-muted">
           At {nodeName(definition, waiting.nodeId)}
         </p>
@@ -199,6 +209,15 @@ export function WaitPanel({
               requested: createNoticeOccurrence(),
               failure: createNoticeOccurrence(),
             });
+            // Its own focused field or Submit hands focus to the run heading before Submit
+            // disables and the answered form goes (#269). Blocked and invalid submissions never
+            // get here; focus anywhere else is the reader's own, and no response moves it.
+            const active = document.activeElement;
+            if (
+              active instanceof HTMLElement &&
+              columnRef.current?.contains(active.closest('form'))
+            )
+              handOffFocus(active, focusAnchor?.current ?? null);
             respond.mutate(chosen);
           }}
         />
