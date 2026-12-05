@@ -134,11 +134,28 @@ Codex readiness creates an empty temporary cwd for four no-turn commands. Earlie
 
 Keep the implementation inside `adapter-codex`. Before admission, exclusively publish a bounded sibling ownership record binding a random token and physical identities. Inspect at most 64 fixed journal slots; never enumerate TEMP. Use a sealed released receipt for one deletion attempt on a later readiness invocation, including after gateway restart. Retain unexpected, malformed, replaced, opaque and unproved entries. Archive unproved ownership evidence without deleting its folder; ESRCH for its creator can retire only its metadata slot. No recovery sends signals to a discovered PID.
 
+Canonicalize an ordinary TEMP alias before capturing the physical route; do not relax subsequent
+identity, non-reparse or replacement refusals in that resolved route.
+
 For Windows bundled no-turn readiness and internally qualified standard-tree fixtures, use the already-supported Windows PowerShell facility to invoke Win32 APIs. A configured binary's path/version or an injected runner does not implicitly establish that contract. Associate the actual CLI with a non-breakaway, kill-on-close Job as part of suspended process creation, before its first instruction. Observe Job accounting active count zero; root exit, EOF, termination requests and an exclusive directory handle alone are insufficient. Preserve the first deadline failure and the two-second cleanup allowance. A bounded additional five-second observer can publish a late release receipt without revising the result already returned. The outer watchdog is timeout plus eight seconds.
 
 After release, use exclusive native directory/record handles and retained physical ancestor handles, reject every reparse attribute and unexpected identity, and remove only the empty directory plus its exact marker. Native handle deletion narrows the final Windows replacement race. Portable no-start proof supports empty-directory removal and retry. A started non-Windows command supplies no descendant release proof, even after successful root/output close: archive its ownership evidence and retain its cwd without changing readiness. Opaque injected runners and unproved lifetimes remain retained. These retained folders and archived records have no total storage bound; the fixed-slot limit bounds discovery work only.
 
-No application package, shared engine port, new dependency, native installation, gateway runtime replacement or provider turn is added. The shared MCP/direct runner and its cancellation/refusal protocol remain separate. The readiness helper receives the actual command environment without clearing or reconstructing the parent process's environment.
+This is an ordinary per-check rate: each started POSIX check retains one folder and one archive;
+each started configured-Windows-binary or opaque-runner check likewise retains its folder/archive.
+Stable reuse or another storage-bound strategy is not selected here. Interrupted reservations,
+failed archive-slot retirement, foreign/malformed slots and lost proof can exhaust the fixed
+slots; automatic recovery and specific capacity guidance remain unresolved on existing #614.
+
+No application package, shared engine port, new dependency, native installation, gateway runtime replacement or provider turn is added. The shared MCP/direct runner and its cancellation/refusal protocol remain separate. The readiness helper and CLI inherit the intended command environment through ordinary process creation; environment values do not enter cmdlet-bound JSON. Proven helper/setup/native pre-creation failure reports no-start and release; an ambiguous or post-start failure does not. Containment remains mandatory, with no opaque fallback. A failed cleanup helper can still retain a proven-no-start folder and report removal failure truthfully.
+
+The existing ancestor guards request `FILE_TRAVERSE | FILE_READ_ATTRIBUTES` with read/write
+sharing and no delete sharing. Attribute-only access does not participate in the
+[MS-FSA share-delete check](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/82b364ce-6d7b-422f-8d88-4db32eea809a).
+Compare both native volume serial and file index for every guard, leaf and marker. See the
+[directory access constants](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants)
+and [conditional PowerShell logging surface](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_logging_windows).
+No logging-policy inspection or change is required by the environment transport correction.
 
 A stale eligible cleanup failure produces fixed deferred-cleanup logging, not a new provider-readiness failure. Current-check cleanup retains its existing failure precedence and wording. Ownership identities include the volume root as well as device/inode; Node-based publication and metadata retirement remain conservative non-atomic operations.
 
@@ -169,3 +186,8 @@ Loss of proof before publication, malformed or legacy unmarked entries, arbitrar
 ### Verification
 
 Public-method tests bind ordinary readiness, durable retry, late receipt publication, opaque/foreign/malformed refusal, bounded slots, diagnostics and preserved historical results. Native disposable tests must separately establish Job membership/lifetime and actual filesystem sharing behavior; controlled callbacks alone cannot qualify an operating system. Independent QA, CI, opposite-family review and the batch's final audit remain required. Owner installation, acceptance and deployment are separate.
+
+Current hosted adapter coverage is Linux-only, and existing Windows CI jobs do not execute the
+runtime-compiled readiness runner/cleanup controls. This native CI gap stays on #614; fresh
+independent native QA is required after native corrections. No CI/platform expansion is selected
+in this correction, and portable models or old native evidence do not close that gap.

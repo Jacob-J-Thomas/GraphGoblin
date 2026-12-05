@@ -883,9 +883,16 @@ The shared direct CLI runner settles the exact child it started (#506). Ordinary
 
 Each readiness operation exclusively creates its empty `gg-codex-probe-<hex>` cwd, retaining the four-attempt collision bound and existing Windows cwd length. Before any command starts it publishes a versioned, size-bounded sibling ownership file. Up to 64 fixed `gg-codex-probe-owner-<slot>.json` names are inspected directly; the implementation never enumerates TEMP or adopts names, ages, old unmarked folders, foreign metadata or replacement identities. Records bind a random token and physical root/ancestor/directory identities. The cwd contains no metadata or configuration file.
 
+The configured temporary root is canonicalized before capturing that physical route, so an
+ordinary symlink/junction alias can be used. Identity and non-reparse checks still apply to every
+captured physical ancestor and to subsequent admission, record updates and removal.
+
 If all 64 ownership slots are occupied, publication fails before creating a new cwd or starting
 the CLI. Foreign slots are preserved; this capacity refusal is not a provider authentication or
-version failure.
+version failure. The current user-facing refusal still uses generic unknown-readiness CLI-start
+guidance. Interrupted reservations, failed archive-slot retirement, foreign/malformed slots or
+lost ownership proof can exhaust these 64 names without a supported automatic recovery. This
+capacity/recovery and guidance gap remains on #614; no uncertain entry is adopted or deleted.
 
 On Windows the bundled CLI's maintained no-turn contract uses existing Windows PowerShell and Win32 Job APIs. Trusted internal composition can mark the same standard process-tree contract for qualified fixtures; a configured binary's path/version or a supplied runner is not such proof. The helper creates the child suspended, atomically assigns the non-breakaway, kill-on-close Job through process-creation attributes, then resumes it. Root exit and closed stdout/stderr are insufficient: only a successful accounting observation of zero active Job processes establishes release. A deadline includes helper setup, preserves its first failure and requests Job termination, followed by the two-second cleanup allowance. An unconfirmed result retains the folder without a current removal attempt. The same owned helper may observe release for at most five further seconds and publish that fact without rewriting the returned readiness result; only a distinct readiness call retries deletion. Helper output is bounded to 65,536 retained UTF-16 characters per stream and drained after failure. The outer helper watchdog is the command timeout plus eight seconds.
 
@@ -895,10 +902,19 @@ resource; readiness preserves its configured TEMP and long cwd. There is no runt
 scratch file or new compiler/runtime installation. Missing helper assets fail containment setup
 before the CLI starts.
 
-A sealed released record survives a gateway restart. A later check retries it once using an exclusive read/delete directory handle, with non-following attributes, matching file index and physical ancestor handles held against rename. Only the expected empty directory and its exact ownership file are removed, through their checked handles; unexpected contents, reparse points, replacements, denied access and uncertainty preserve the affected entries. One batch cleanup helper handles at most 64 records within five seconds, and current cleanup has one additional five-second helper bound. No recovery action kills a discovered PID. Creator death can archive an abandoned metadata slot, but never authorizes deleting its folder.
+The intended CLI environment reaches the helper and CLI by ordinary process inheritance; it is
+not serialized into the JSON read through PowerShell cmdlet binding. A helper that never spawned,
+setup that failed before native entry, or an explicit native pre-creation failure establishes
+no-start/release, not an unstopped CLI. Ambiguous helper or post-start failures remain unconfirmed.
+Unavailable containment fails closed rather than falling back to an opaque command; unavailable
+native cleanup may separately retain the proven-no-start folder and report failed removal.
 
-An opaque supplied runner remains retained, even if it returns an ordinary exit code. On
-non-Windows, a started command's cwd is retained even after successful root and output close:
+A sealed released record survives a gateway restart. A later check retries it once using an exclusive read/delete directory handle, with non-following attributes, matching volume serial/file index and physical ancestor handles held against rename. Those guards request traversal plus attribute access without delete sharing, so they participate in Windows share-delete checks. Only the expected empty directory and its exact ownership file are removed, through their checked handles; unexpected contents, reparse points, replacements, denied access and uncertainty preserve the affected entries. One batch cleanup helper handles at most 64 records within five seconds, and current cleanup has one additional five-second helper bound. No recovery action kills a discovered PID. Creator death can archive an abandoned metadata slot, but never authorizes deleting its folder.
+
+Every started POSIX readiness check normally retains one cwd and one archived ownership record.
+Every started Windows readiness check using configured `GG_CODEX_BINARY` is also opaque and
+retains that folder/archive; an opaque supplied runner remains retained even after ordinary exit.
+On non-Windows, a started command's cwd is retained even after successful root and output close:
 neither proves descendant release, including for current-call empty-directory removal. Its
 ownership record is archived and its readiness result stays available. Portable proven-no-start
 records can still be removed or retried. Unsupported or abandoned lifetime evidence is archived
@@ -909,6 +925,11 @@ retention. POSIX descendant release, loss of proof before durable publication, a
 created through external brokers outside the Windows Job remain material limits;
 [#614](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/614) stays open for uncovered cases.
 Job containment is not a general security sandbox.
+
+Hosted adapter coverage currently runs on Linux; modeled Windows results do not execute the
+runtime-compiled native C#. The existing Windows CI jobs do not run these native adapter
+controls. That CI qualification gap remains on #614; fresh independent native QA is required for
+native corrections, and neither historical byte applicability nor portable mocks closes it.
 
 Current cleanup keeps the check's state, version/authentication facts and original problems. Unconfirmed termination appends `Codex CLI check process did not confirm that it stopped.`; its own eligible failed removal appends `Codex readiness check could not remove its temporary folder.` once, each with the existing unknown action. A formerly ready check becomes unknown on its own cleanup failure. A failed retry of an earlier released probe instead logs the fixed `CODEX_PROBE_CLEANUP_DEFERRED` diagnostic without changing the new check's prerequisite facts or making a healthy provider unavailable. Missing native containment reports a fixed Windows-containment detail. No diagnostic includes a path, process output, credential, raw exception or manual cleanup instruction. Node-based publication and portable empty removal still have a check-to-pathname-mutation race; the Windows final deletion uses retained native handles. Identity comparisons include the volume root, device and inode. The private-filesystem provenance contract does not authenticate against an arbitrary same-user actor able to forge both metadata and paths. See the [dated ADR-0086 amendment](decisions/ADR-0086-windows-helper-job-lifetime.md#2026-12-05-amendment-codex-readiness-probes-614).
 

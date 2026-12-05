@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, open, rmdir, unlink, type FileHandle } from 'node:fs/promises';
+import { lstat, mkdir, open, realpath, rmdir, unlink, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, parse, resolve } from 'node:path';
 import { cleanupWindowsProbes, type ProbeCleanupRequest } from './windows-probe-cleanup.js';
@@ -154,7 +154,9 @@ function parseRecord(text: string): RecordData | undefined {
 }
 
 async function registry(): Promise<Registry> {
-  const root = resolve(tmpdir());
+  // Resolve an ordinary TEMP alias before binding the physical route. Every subsequent check
+  // still rejects links, replacements and identity changes in that captured route.
+  const root = await realpath(resolve(tmpdir()));
   const route = await routeTo(root);
   await unchanged(route);
   return { root, route, directory: root, identity: route.at(-1)!.identity };
@@ -215,14 +217,16 @@ function creatorGone(pid: number): boolean {
 function request(registry: Registry, candidate: Candidate): ProbeCleanupRequest {
   return {
     ancestors: [...registry.route, { path: registry.directory, identity: registry.identity }].map(
-      (entry) => ({ path: entry.path, ino: entry.identity.ino }),
+      (entry) => ({ path: entry.path, dev: entry.identity.dev, ino: entry.identity.ino }),
     ),
     directory: {
       path: join(registry.root, candidate.data.name),
+      dev: candidate.data.directory.dev,
       ino: candidate.data.directory.ino,
     },
     record: {
       path: candidate.record.path,
+      dev: candidate.record.identity.dev,
       ino: candidate.record.identity.ino,
       text: candidate.record.text,
     },

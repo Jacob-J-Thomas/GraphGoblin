@@ -24,9 +24,9 @@ vi.mock('node:util', async (importOriginal) => {
 });
 
 const request: ProbeCleanupRequest = {
-  ancestors: [{ path: 'private-root', ino: '1' }],
-  directory: { path: 'private-probe', ino: '2' },
-  record: { path: 'private-record', ino: '3', text: 'bound ownership record' },
+  ancestors: [{ path: 'private-root', dev: '9', ino: '1' }],
+  directory: { path: 'private-probe', dev: '9', ino: '2' },
+  record: { path: 'private-record', dev: '9', ino: '3', text: 'bound ownership record' },
 };
 function response(stdout: string, withStdin = true) {
   const end = vi.fn<(value: string) => void>();

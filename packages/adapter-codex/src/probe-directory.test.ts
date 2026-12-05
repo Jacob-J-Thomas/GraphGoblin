@@ -122,6 +122,71 @@ function fixture(
 
 describe('Codex readiness probe directory', () => {
   it(
+    'canonicalizes a linked TEMP ancestor, retains a started probe and removes only genuine no-start',
+    probeCase('gg-codex-linked-temp-', async (probe) => {
+      const physical = join(probe.root, 'physical');
+      const alias = join(probe.root, 'alias');
+      await probeFs.mkdir(join(physical, 'nested'), { recursive: true });
+      await probeFs.symlink(physical, alias, process.platform === 'win32' ? 'junction' : 'dir');
+      const canonical = await probeFs.realpath(join(alias, 'nested'));
+      useTempRoot(join(alias, 'nested'));
+      const foreign = join(canonical, 'foreign.txt');
+      await probeFs.writeFile(foreign, 'unowned bytes');
+      const first = vi.mocked(spawn).mock.results.length;
+      try {
+        const result = await preflightCli(
+          {
+            command: process.execPath,
+            prefix: [
+              fileURLToPath(new URL('./fixtures/readiness-cli.mjs', import.meta.url)),
+              'ready',
+            ],
+          },
+          runCli,
+          5000,
+        );
+        expect(result).toMatchObject({ state: 'ready', ok: true, authenticated: true });
+        const entries = await probeFs.readdir(canonical);
+        const folders = entries.filter((name) => /^gg-codex-probe-[0-9a-f]{8}$/.test(name));
+        expect(folders).toHaveLength(1);
+        const directory = join(canonical, folders[0]!);
+        const before = await probeFs.lstat(directory, { bigint: true });
+        expect(await probeFs.readdir(directory)).toEqual([]);
+        expect(entries.filter((name) => name.endsWith('.retained'))).toHaveLength(1);
+        const missing = await preflightCli(
+          { command: join(probe.root, 'missing-cli'), prefix: [] },
+          runCli,
+          1000,
+        );
+        expect(missing.state).toBe('cli-missing');
+        expect(missing.problems).toHaveLength(1);
+        const after = await probeFs.lstat(directory, { bigint: true });
+        expect({ dev: after.dev, ino: after.ino }).toEqual({ dev: before.dev, ino: before.ino });
+        expect(
+          (await probeFs.readdir(canonical)).filter((name) =>
+            /^gg-codex-probe-[0-9a-f]{8}$/.test(name),
+          ),
+        ).toEqual(folders);
+        expect((await probeFs.readdir(canonical)).some((name) => name.endsWith('.json'))).toBe(
+          false,
+        );
+        expect(await probeFs.readFile(foreign, 'utf8')).toBe('unowned bytes');
+        for (const entry of vi.mocked(spawn).mock.results.slice(first))
+          if (entry.type === 'return') {
+            const options = vi
+              .mocked(spawn)
+              .mock.calls.find((_, i) => vi.mocked(spawn).mock.results[i] === entry)?.[2];
+            if (options?.cwd) expect(dirname(String(options.cwd))).toBe(canonical);
+          }
+      } finally {
+        for (const entry of vi.mocked(spawn).mock.results.slice(first))
+          if (entry.type === 'return') probe.children.push(entry.value);
+      }
+    }),
+    30_000,
+  );
+
+  it(
     'runs the opaque fake CLI under a 226-character root and preserves its empty probe',
     probeCase('gg-codex-long-', async (probe) => {
       let longTemp = probe.root;

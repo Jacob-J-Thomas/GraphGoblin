@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
@@ -92,25 +92,27 @@ public static class GoblinProbeJob {
     public string Output { get { lock(gate)return output.ToString(); } }
     public string Stdout { get { lock(gate)return stdout.ToString(); } }
   }
-  static SafeFileHandle Guard(string path,string index) {
+  static SafeFileHandle Guard(string path,string volume,string index) {
     string full=path.StartsWith(@"\\") ? @"\\?\UNC\"+path.Substring(2) : @"\\?\"+path;
-    var handle=CreateFile(full,0x80,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero); FileInfo info;
+    // FILE_TRAVERSE | FILE_READ_ATTRIBUTES participates in share-delete checks; attributes alone do not.
+    var handle=CreateFile(full,0xa0,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero); FileInfo info;
     if(handle.IsInvalid || !GetFileInformationByHandle(handle,out info) || (info.attributes&0x400)!=0 || (info.attributes&0x10)==0
+       || info.volume.ToString(System.Globalization.CultureInfo.InvariantCulture)!=volume
        || (((ulong)info.highIndex<<32)|info.lowIndex).ToString(System.Globalization.CultureInfo.InvariantCulture)!=index) {
       handle.Dispose(); throw new InvalidOperationException();
     }
     return handle;
   }
-  public static void Run(string executable,string[] args,string directory,string environment,long deadline,int timeout,string[] route,string[] indices) {
+  public static void Run(string executable,string[] args,string directory,long deadline,int timeout,string[] route,string[] volumes,string[] indices) {
     SafeFileHandle job=null; AnonymousPipeServerStream output=null,error=null;
-    IntPtr list=IntPtr.Zero,jobs=IntPtr.Zero,handles=IntPtr.Zero,block=IntPtr.Zero;
+    IntPtr list=IntPtr.Zero,jobs=IntPtr.Zero,handles=IntPtr.Zero;
     bool initialized=false,created=false,sent=false; ProcessInfo child=new ProcessInfo();
     string failure=null; var capture=new Capture(); Task outRead=null,errRead=null;
     var guards=new List<SafeFileHandle>();
     var clock=Stopwatch.StartNew(); long allowance=Math.Min(timeout,Math.Max(0,deadline-Now()));
     try {
-      if(clock.ElapsedMilliseconds>=allowance) { Send(new {kind="result",code=(int?)null,output="",stdout="",spawnError="timed out after "+timeout+" ms",released=true}); sent=true; return; }
-      for(int i=0;i<route.Length;i++)guards.Add(Guard(route[i],indices[i]));
+      if(clock.ElapsedMilliseconds>=allowance) { Send(new {kind="result",code=(int?)null,output="",stdout="",spawnError="timed out after "+timeout+" ms",started=false,released=true}); sent=true; return; }
+      for(int i=0;i<route.Length;i++)guards.Add(Guard(route[i],volumes[i],indices[i]));
       job=CreateJobObject(IntPtr.Zero,null);
       var limits=new Limits {basic=new BasicLimits {flags=0x2000}}; // no breakaway, KILL_ON_JOB_CLOSE
       if(job.IsInvalid || !SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(Limits))))throw new InvalidOperationException();
@@ -133,9 +135,9 @@ public static class GoblinProbeJob {
         if(!UpdateProcThreadAttribute(list,0,new IntPtr(0x20002),handles,new IntPtr(IntPtr.Size*3),IntPtr.Zero,IntPtr.Zero))throw new InvalidOperationException();
         var start=new StartupEx {attributes=list,startup=new Startup {cb=Marshal.SizeOf(typeof(StartupEx)),flags=0x100,input=inherited[0],output=inherited[1],error=inherited[2]}};
         var command=new StringBuilder(Quote(executable)); foreach(string arg in args)command.Append(" "+Quote(arg));
-        block=Marshal.StringToHGlobalUni(environment);
         if(clock.ElapsedMilliseconds>=allowance)failure="timed out after "+timeout+" ms";
-        else if(!CreateProcess(null,command,IntPtr.Zero,IntPtr.Zero,true,0x08080404,block,directory,ref start,out child)) {
+        // Inherit the helper's ordinary process environment; no environment values enter stdin/cmdlet binding.
+        else if(!CreateProcess(null,command,IntPtr.Zero,IntPtr.Zero,true,0x08080404,IntPtr.Zero,directory,ref start,out child)) {
           int code=Marshal.GetLastWin32Error();
           failure=(code==2 || code==3) ? "ENOENT" : "probe process could not start";
         } else {
@@ -144,7 +146,7 @@ public static class GoblinProbeJob {
         }
       }
       output.DisposeLocalCopyOfClientHandle(); error.DisposeLocalCopyOfClientHandle();
-      if(!created) { Send(new {kind="result",code=(int?)null,output="",stdout="",spawnError=failure,released=true}); sent=true; return; }
+      if(!created) { Send(new {kind="result",code=(int?)null,output="",stdout="",spawnError=failure,started=false,released=true}); sent=true; return; }
       outRead=capture.Drain(output,true); errRead=capture.Drain(error,false);
       while(true) {
         if(outRead.IsFaulted || errRead.IsFaulted || outRead.IsCanceled || errRead.IsCanceled) { failure="probe output unavailable"; break; }
@@ -152,7 +154,7 @@ public static class GoblinProbeJob {
         if(clock.ElapsedMilliseconds>=allowance) { failure="timed out after "+timeout+" ms"; break; }
         if(WaitForSingleObject(child.process,0)==0 && Empty(job) && outRead.IsCompleted && errRead.IsCompleted) {
           uint exit; if(!GetExitCodeProcess(child.process,out exit))throw new InvalidOperationException();
-          Send(new {kind="result",code=(int?)exit,output=capture.Output,stdout=capture.Stdout,released=true}); sent=true; return;
+          Send(new {kind="result",code=(int?)exit,output=capture.Output,stdout=capture.Stdout,started=true,released=true}); sent=true; return;
         }
         Thread.Sleep(10);
       }
@@ -161,18 +163,18 @@ public static class GoblinProbeJob {
       long cleanup=clock.ElapsedMilliseconds+2000;
       while(clock.ElapsedMilliseconds<cleanup) {
         if(WaitForSingleObject(child.process,0)==0 && Empty(job) && outRead.IsCompleted && errRead.IsCompleted) {
-          Send(new {kind="result",code=(int?)null,output=capture.Output,stdout=capture.Stdout,spawnError=failure,released=true}); sent=true; return;
+          Send(new {kind="result",code=(int?)null,output=capture.Output,stdout=capture.Stdout,spawnError=failure,started=true,released=true}); sent=true; return;
         }
         Thread.Sleep(10);
       }
-      Send(new {kind="result",code=(int?)null,output=capture.Output,stdout=capture.Stdout,spawnError=failure,terminationUnconfirmed=true,released=false}); sent=true;
+      Send(new {kind="result",code=(int?)null,output=capture.Output,stdout=capture.Stdout,spawnError=failure,terminationUnconfirmed=true,started=true,released=false}); sent=true;
       long late=clock.ElapsedMilliseconds+5000;
       while(clock.ElapsedMilliseconds<late) {
         if(WaitForSingleObject(child.process,0)==0 && Empty(job)) { Send(new {kind="released"}); return; }
         Thread.Sleep(25);
       }
     } catch {
-      if(!sent)Send(new {kind="result",code=(int?)null,output="",stdout="",spawnError="probe containment unavailable",terminationUnconfirmed=created,released=false});
+      if(!sent)Send(new {kind="result",code=(int?)null,output="",stdout="",spawnError="probe containment unavailable",terminationUnconfirmed=created,started=created,released=!created});
     } finally {
       if(job!=null)job.Dispose();
       foreach(var guard in guards)guard.Dispose();
@@ -182,7 +184,6 @@ public static class GoblinProbeJob {
       if(list!=IntPtr.Zero)Marshal.FreeHGlobal(list);
       if(jobs!=IntPtr.Zero)Marshal.FreeHGlobal(jobs);
       if(handles!=IntPtr.Zero)Marshal.FreeHGlobal(handles);
-      if(block!=IntPtr.Zero)Marshal.FreeHGlobal(block);
       if(output!=null)output.Dispose(); if(error!=null)error.Dispose();
     }
   }
@@ -197,16 +198,21 @@ try {
     [void]$parameters.ReferencedAssemblies.Add($assembly)
   }
   Add-Type -TypeDefinition $source -CompilerParameters $parameters -ErrorAction Stop | Out-Null
-  [GoblinProbeJob]::Run($request.command,[string[]]@($request.args),$request.cwd,$request.environment,[long]$request.deadline,[int]$request.timeout,[string[]]@($request.route | ForEach-Object {$_.path}),[string[]]@($request.route | ForEach-Object {$_.ino}))
 } catch {
-  [Console]::Out.WriteLine('{"kind":"result","code":null,"output":"","stdout":"","spawnError":"probe containment unavailable","released":false}')
+  # This catch covers setup only: Run has not been called and cannot have created a CLI.
+  [Console]::Out.WriteLine('{"kind":"result","code":null,"output":"","stdout":"","spawnError":"probe containment unavailable","started":false,"released":true}')
+  return
 }
+# Any unexpected failure after entry to Run stays ambiguous rather than claiming no creation.
+[GoblinProbeJob]::Run($request.command,[string[]]@($request.args),$request.cwd,[long]$request.deadline,[int]$request.timeout,[string[]]@($request.route | ForEach-Object {$_.path}),[string[]]@($request.route | ForEach-Object {$_.dev}),[string[]]@($request.route | ForEach-Object {$_.ino}))
 `;
 
 export interface WindowsProbeExecution {
   result: CliResult;
+  /** Native creation fact; undefined means that the helper's outcome was ambiguous. */
+  started: boolean | undefined;
   releaseConfirmed: boolean;
-  /** Resolves true only after native Job accounting observed zero members. */
+  /** Resolves true only after native Job accounting or a proven pre-creation failure. */
   released: Promise<boolean>;
   closed: Promise<void>;
 }
@@ -229,39 +235,57 @@ export async function runWindowsProbe(
   return new Promise((resolve) => {
     let settled = false;
     let releaseConfirmed = false;
+    let started: boolean | undefined;
     let lateEligible = false;
     let buffer = '';
     const decoder = new StringDecoder('utf8');
     const finish = (result: CliResult): void => {
       if (!settled) {
         settled = true;
-        resolve({ result, released, releaseConfirmed, closed });
+        resolve({ result, started, released, releaseConfirmed, closed });
       }
     };
-    const unavailable = (): void => {
-      release(false);
+    const unavailable = (noStart = false): void => {
+      if (noStart && !settled) {
+        started = false;
+        releaseConfirmed = true;
+      }
+      release(noStart);
       finish({
         code: null,
         output: '',
         stdout: '',
         spawnError: 'probe containment unavailable',
-        terminationUnconfirmed: true,
+        ...(!noStart ? { terminationUnconfirmed: true as const } : {}),
       });
     };
-    const child = spawn(
-      join(
-        process.env.SystemRoot ?? 'C:\\Windows',
-        'System32/WindowsPowerShell/v1.0/powershell.exe',
-      ),
-      [
-        '-NoLogo',
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        '[Console]::InputEncoding=New-Object System.Text.UTF8Encoding($false); $wire=([Console]::In.ReadToEnd() | ConvertFrom-Json); & ([scriptblock]::Create([string]$wire.script)) $wire.payload',
-      ],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], shell: false },
-    );
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = spawn(
+        join(
+          process.env.SystemRoot ?? 'C:\\Windows',
+          'System32/WindowsPowerShell/v1.0/powershell.exe',
+        ),
+        [
+          '-NoLogo',
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          '[Console]::InputEncoding=New-Object System.Text.UTF8Encoding($false); $wire=([Console]::In.ReadToEnd() | ConvertFrom-Json); & ([scriptblock]::Create([string]$wire.script)) $wire.payload',
+        ],
+        {
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          shell: false,
+          ...(cli.env ? { env: cli.env } : {}),
+        },
+      );
+    } catch {
+      // Synchronous spawn rejection created no helper, hence no CLI process.
+      close();
+      unavailable(true);
+      return;
+    }
     const timer = setTimeout(
       () => {
         child.kill();
@@ -302,6 +326,8 @@ export async function runWindowsProbe(
             typeof message.stdout !== 'string' ||
             !('released' in message) ||
             typeof message.released !== 'boolean' ||
+            !('started' in message) ||
+            typeof message.started !== 'boolean' ||
             ('spawnError' in message && typeof message.spawnError !== 'string') ||
             Object.keys(message).some(
               (key) =>
@@ -311,12 +337,18 @@ export async function runWindowsProbe(
                   'output',
                   'stdout',
                   'released',
+                  'started',
                   'spawnError',
                   'terminationUnconfirmed',
                 ].includes(key),
             ) ||
             ('spawnError' in message ? message.code !== null : !Number.isInteger(message.code)) ||
             (!message.released && !('spawnError' in message)) ||
+            (!message.started &&
+              (!message.released ||
+                !('spawnError' in message) ||
+                message.output !== '' ||
+                message.stdout !== '')) ||
             ('terminationUnconfirmed' in message &&
               typeof message.terminationUnconfirmed !== 'boolean') ||
             (message.released &&
@@ -328,6 +360,7 @@ export async function runWindowsProbe(
             unavailable();
             continue;
           }
+          started = message.started;
           if (message.released) {
             releaseConfirmed = true;
             release(true);
@@ -351,20 +384,17 @@ export async function runWindowsProbe(
       }
     });
     child.stderr.resume();
-    child.once('error', unavailable);
+    child.once('error', () => unavailable(child.pid === undefined));
     child.once('close', () => {
       clearTimeout(timer);
       close();
       release(false);
       if (!settled) unavailable();
     });
-    child.stdin.on('error', unavailable);
-    const environment =
-      Object.entries(cli.env ?? process.env)
-        .filter((entry): entry is [string, string] => entry[1] !== undefined)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, value]) => `${key}=${value}`)
-        .join('\0') + '\0\0';
+    child.stdin.on('error', () => {
+      // A failed spawn's own error is the authoritative no-start observation.
+      if (child.pid !== undefined) unavailable();
+    });
     child.stdin.end(
       JSON.stringify({
         script: SCRIPT,
@@ -373,7 +403,6 @@ export async function runWindowsProbe(
           command: cli.command,
           args: [...cli.prefix, ...args],
           cwd: cli.cwd,
-          environment,
           deadline: Date.now() + timeoutMs,
           timeout: timeoutMs,
           route: admission ? [...admission.ancestors, admission.directory] : [],

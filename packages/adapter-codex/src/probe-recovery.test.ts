@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -49,6 +49,7 @@ describe('controlled Windows readiness recovery through public preflight, withou
     vi.mocked(runWindowsProbe).mockImplementation((_cli, args) =>
       Promise.resolve({
         result: answer(args),
+        started: true,
         releaseConfirmed: true,
         released: Promise.resolve(true),
         closed: Promise.resolve(),
@@ -77,6 +78,49 @@ describe('controlled Windows readiness recovery through public preflight, withou
   const slots = async (root: string): Promise<string[]> =>
     (await fs.readdir(root)).filter((name) => /^gg-codex-probe-owner-\d+\.json$/.test(name));
 
+  it('removes a proven pre-creation failure without an unstopped-CLI claim or opaque fallback', async () => {
+    vi.mocked(runWindowsProbe).mockResolvedValueOnce({
+      result: { code: null, output: '', stdout: '', spawnError: 'probe containment unavailable' },
+      started: false,
+      releaseConfirmed: true,
+      released: Promise.resolve(true),
+      closed: Promise.resolve(),
+    });
+    const result = await preflightCli(cli, runCli, 1000);
+    expect(result).toMatchObject({ state: 'unknown', ok: false });
+    expect(result.problems).toHaveLength(1);
+    expect(result.problems[0]).toContain('could not establish Windows process containment');
+    expect(JSON.stringify(result)).not.toContain('did not confirm that it stopped');
+    expect(runWindowsProbe).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveLength(1);
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it('preserves an ambiguous post-start failure and its original failure instead of claiming release', async () => {
+    vi.mocked(runWindowsProbe).mockResolvedValueOnce({
+      result: {
+        code: null,
+        output: '',
+        stdout: '',
+        spawnError: 'timed out after 10 ms',
+        terminationUnconfirmed: true,
+      },
+      started: undefined,
+      releaseConfirmed: false,
+      released: new Promise<boolean>(() => undefined),
+      closed: Promise.resolve(),
+    });
+    const result = await preflightCli(cli, runCli, 10);
+    expect(result.state).toBe('unknown');
+    expect(result.problems).toHaveLength(2);
+    expect(result.problems[1]).toContain('did not confirm that it stopped');
+    expect(requests).toEqual([]);
+    const slot = join(root, (await slots(root))[0]!);
+    const record = JSON.parse(await fs.readFile(slot, 'utf8')) as { state: string; name: string };
+    expect(record.state).toBe('managed');
+    expect(await fs.readdir(join(root, record.name))).toEqual([]);
+  });
+
   it('shares one empty cwd across four no-turn commands and removes only its owned empty directory', async () => {
     const seen: string[] = [];
     vi.mocked(runWindowsProbe).mockImplementation(async (command, args) => {
@@ -84,6 +128,7 @@ describe('controlled Windows readiness recovery through public preflight, withou
       expect(await fs.readdir(command.cwd!)).toEqual([]);
       return {
         result: answer(args),
+        started: true,
         releaseConfirmed: true,
         released: Promise.resolve(true),
         closed: Promise.resolve(),
@@ -177,6 +222,7 @@ describe('controlled Windows readiness recovery through public preflight, withou
         spawnError: 'timed out after 10 ms',
         terminationUnconfirmed: true,
       },
+      started: true,
       releaseConfirmed: false,
       released: late,
       closed: Promise.resolve(),
@@ -247,6 +293,7 @@ describe('controlled Windows readiness recovery through public preflight, withou
         output: 'PRIVATE_TOKEN',
         spawnError: 'probe containment unavailable',
       },
+      started: true,
       releaseConfirmed: false,
       released: Promise.resolve(false),
       closed: Promise.resolve(),
@@ -347,6 +394,7 @@ describe('controlled Windows readiness recovery through public preflight, withou
           spawnError: 'timed out after 10 ms',
           terminationUnconfirmed: true,
         },
+        started: true,
         releaseConfirmed: false,
         released: new Promise<boolean>(() => undefined),
         closed: Promise.resolve(),
@@ -393,6 +441,239 @@ describe.runIf(process.platform === 'win32')('native readiness Job and filesyste
     await fs.rm(root, { recursive: true, force: true });
   });
 
+  async function requestIn(parent = root): Promise<ProbeCleanupRequest> {
+    await fs.mkdir(parent, { recursive: true });
+    const directory = join(parent, 'gg-codex-probe-12345678');
+    const record = join(parent, 'record.json');
+    await fs.mkdir(directory);
+    await fs.writeFile(record, 'fixture');
+    const id = async (path: string) => {
+      const stats = await fs.lstat(path, { bigint: true });
+      return { path, dev: String(stats.dev), ino: String(stats.ino) };
+    };
+    const ancestors: ProbeCleanupRequest['ancestors'] = [];
+    for (let current = parent; ; current = dirname(current)) {
+      ancestors.unshift(await id(current));
+      if (current === parse(current).root) break;
+    }
+    return {
+      ancestors,
+      directory: await id(directory),
+      record: { ...(await id(record)), text: 'fixture' },
+    };
+  }
+
+  it('preserves inherited harmless environment sentinels without falling back to the outer environment', async () => {
+    const actual = await vi.importActual<{ runWindowsProbe: typeof runWindowsProbe }>(
+      './windows-probe-runner.js',
+    );
+    vi.stubEnv('GG_PROBE_OMITTED', 'outer harmless sentinel');
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      GG_PROBE_ENV_SENTINEL: 'harmless spaces \u2713\nsecond line',
+    };
+    delete env.GG_PROBE_OMITTED;
+    const execution = await actual.runWindowsProbe(
+      {
+        command: process.execPath,
+        prefix: [
+          '-e',
+          'process.stdout.write(JSON.stringify({sentinel:process.env.GG_PROBE_ENV_SENTINEL,omitted:process.env.GG_PROBE_OMITTED??null}))',
+        ],
+        cwd: root,
+        env,
+      },
+      [],
+      10000,
+    );
+    await execution.closed;
+    expect(execution.started).toBe(true);
+    expect(execution.releaseConfirmed).toBe(true);
+    expect(execution.result.code).toBe(0);
+    expect(JSON.parse(execution.result.stdout)).toEqual({
+      sentinel: env.GG_PROBE_ENV_SENTINEL,
+      omitted: null,
+    });
+  }, 20000);
+
+  it('reports an actual missing helper as no-start without claiming an unstopped CLI', async () => {
+    const actual = await vi.importActual<{ runWindowsProbe: typeof runWindowsProbe }>(
+      './windows-probe-runner.js',
+    );
+    vi.stubEnv('SystemRoot', join(root, 'absent-system-root'));
+    const execution = await actual.runWindowsProbe(
+      { command: process.execPath, prefix: [], cwd: root },
+      ['--version'],
+      1000,
+    );
+    await execution.closed;
+    expect(execution.started).toBe(false);
+    expect(execution.releaseConfirmed).toBe(true);
+    expect(await execution.released).toBe(true);
+    expect(execution.result.spawnError).toBe('probe containment unavailable');
+    expect(execution.result).not.toHaveProperty('terminationUnconfirmed');
+  }, 10000);
+
+  it('reports a native pre-creation target failure as no-start while preserving ENOENT', async () => {
+    const actual = await vi.importActual<{ runWindowsProbe: typeof runWindowsProbe }>(
+      './windows-probe-runner.js',
+    );
+    const execution = await actual.runWindowsProbe(
+      { command: join(root, 'absent-cli.exe'), prefix: [], cwd: root },
+      [],
+      10000,
+    );
+    await execution.closed;
+    expect(execution.started).toBe(false);
+    expect(execution.releaseConfirmed).toBe(true);
+    expect(execution.result.spawnError).toBe('ENOENT');
+    expect(execution.result).not.toHaveProperty('terminationUnconfirmed');
+  }, 20000);
+
+  it.each(['ancestor', 'directory', 'record'] as const)(
+    'refuses the same file index with a different recorded %s volume',
+    async (part) => {
+      const actual = await vi.importActual<{ cleanupWindowsProbes: typeof cleanupWindowsProbes }>(
+        './windows-probe-cleanup.js',
+      );
+      const request = await requestIn();
+      const wrong = structuredClone(request);
+      const identity = part === 'ancestor' ? wrong.ancestors[0]! : wrong[part];
+      identity.dev = String(BigInt(identity.dev) + 1n);
+      expect(await actual.cleanupWindowsProbes([wrong])).toEqual(['changed']);
+      expect(await fs.readdir(request.directory.path)).toEqual([]);
+      expect(await fs.readFile(request.record.path, 'utf8')).toBe('fixture');
+      expect(await actual.cleanupWindowsProbes([request])).toEqual(['removed']);
+    },
+    20000,
+  );
+
+  it('holds checked native guard identities against rename even when the CLI cwd is elsewhere', async () => {
+    const actual = await vi.importActual<{ runWindowsProbe: typeof runWindowsProbe }>(
+      './windows-probe-runner.js',
+    );
+    const parent = join(root, 'guarded-parent');
+    const request = await requestIn(parent);
+    const ready = join(root, 'ready');
+    const stop = join(root, 'stop');
+    const source =
+      'const fs=require("node:fs");fs.writeFileSync(process.argv[1],"ready");const timer=setInterval(()=>{if(fs.existsSync(process.argv[2]))clearInterval(timer)},10)';
+    // Deliberately keep the fixture cwd outside the checked parent: a cwd lock cannot explain refusal.
+    const pending = actual.runWindowsProbe(
+      { command: process.execPath, prefix: ['-e', source, ready, stop], cwd: root },
+      [],
+      15000,
+      request,
+    );
+    try {
+      await vi.waitFor(async () => expect(await fs.readFile(ready, 'utf8')).toBe('ready'), {
+        timeout: 15000,
+      });
+      await expect(fs.rename(parent, join(root, 'renamed-parent'))).rejects.toMatchObject({
+        code: expect.stringMatching(/EPERM|EACCES|EBUSY/),
+      });
+      expect(await fs.readFile(request.record.path, 'utf8')).toBe('fixture');
+    } finally {
+      await fs.writeFile(stop, 'stop');
+      const execution = await pending;
+      await execution.closed;
+    }
+    const execution = await pending;
+    expect(execution.releaseConfirmed).toBe(true);
+    expect(execution.result.code).toBe(0);
+    await fs.rename(parent, join(root, 'renamed-parent'));
+  }, 30000);
+
+  it('admits no CLI when the native route has a mismatched volume with the same file index', async () => {
+    const actual = await vi.importActual<{ runWindowsProbe: typeof runWindowsProbe }>(
+      './windows-probe-runner.js',
+    );
+    const request = await requestIn();
+    request.directory.dev = String(BigInt(request.directory.dev) + 1n);
+    const witness = join(root, 'must-not-start');
+    const execution = await actual.runWindowsProbe(
+      {
+        command: process.execPath,
+        prefix: ['-e', 'require("node:fs").writeFileSync(process.argv[1],"started")', witness],
+        cwd: root,
+      },
+      [],
+      10000,
+      request,
+    );
+    await execution.closed;
+    expect(execution.started).toBe(false);
+    expect(execution.releaseConfirmed).toBe(true);
+    expect(execution.result.spawnError).toBe('probe containment unavailable');
+    await expect(fs.access(witness)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await fs.readFile(request.record.path, 'utf8')).toBe('fixture');
+    expect(await fs.readdir(request.directory.path)).toEqual([]);
+  }, 20000);
+
+  it('refuses cleanup when an existing ancestor DELETE handle conflicts with its traversal guard', async () => {
+    const actual = await vi.importActual<{ cleanupWindowsProbes: typeof cleanupWindowsProbes }>(
+      './windows-probe-cleanup.js',
+    );
+    const request = await requestIn(join(root, 'guarded-parent'));
+    const script = String.raw`
+$ErrorActionPreference='Stop'
+$request=([Console]::In.ReadLine() | ConvertFrom-Json)
+$parameters=New-Object System.CodeDom.Compiler.CompilerParameters
+$parameters.GenerateInMemory=$true
+$parameters.Win32Resource=[string]$request.resource
+[void]$parameters.ReferencedAssemblies.Add('System.dll')
+Add-Type -CompilerParameters $parameters -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class GuardFixture {
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  public static extern SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,uint creation,uint flags,IntPtr template);
+}
+'@ | Out-Null
+$handle=[GuardFixture]::CreateFile([string]$request.path,0x10000,7,[IntPtr]::Zero,3,0x02200000,[IntPtr]::Zero)
+if($handle.IsInvalid){throw 'disposable handle unavailable'}
+try {[Console]::Out.WriteLine('READY');[void][Console]::In.ReadLine()}finally{$handle.Dispose()}
+`;
+    const child = spawn(
+      join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32/WindowsPowerShell/v1.0/powershell.exe',
+      ),
+      [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(script, 'utf16le').toString('base64'),
+      ],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
+    );
+    const close = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    children.push({ child, close });
+    let output = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      output += chunk.toString('utf8');
+    });
+    child.stderr.resume();
+    child.stdin.write(
+      JSON.stringify({
+        path: dirname(request.directory.path),
+        resource: fileURLToPath(new URL('./probe-empty.res', import.meta.url)),
+      }) + '\n',
+    );
+    try {
+      await vi.waitFor(() => expect(output).toContain('READY'), { timeout: 10000 });
+      expect(await actual.cleanupWindowsProbes([request])).toEqual(['changed']);
+      expect(await fs.readFile(request.record.path, 'utf8')).toBe('fixture');
+      expect(await fs.readdir(request.directory.path)).toEqual([]);
+    } finally {
+      child.stdin.end('\n');
+      await close;
+    }
+    expect(await actual.cleanupWindowsProbes([request])).toEqual(['removed']);
+  }, 30000);
+
   it('runs public no-turn readiness with actual Jobs and preserves the long cwd limit', async () => {
     const native = await vi.importActual<{ runWindowsProbe: typeof runWindowsProbe }>(
       './windows-probe-runner.js',
@@ -433,11 +714,12 @@ describe.runIf(process.platform === 'win32')('native readiness Job and filesyste
     await fs.mkdir(directory);
     const record = join(root, 'record.json');
     await fs.writeFile(record, 'fixture');
-    const parents: { path: string; ino: string }[] = [];
+    const parents: { path: string; dev: string; ino: string }[] = [];
     const path = await import('node:path');
     for (let current = root; ; current = path.dirname(current)) {
       parents.unshift({
         path: current,
+        dev: String((await fs.lstat(current, { bigint: true })).dev),
         ino: String((await fs.lstat(current, { bigint: true })).ino),
       });
       if (current === path.parse(current).root) break;
@@ -457,10 +739,12 @@ describe.runIf(process.platform === 'win32')('native readiness Job and filesyste
       ancestors: parents,
       directory: {
         path: directory,
+        dev: String((await fs.lstat(directory, { bigint: true })).dev),
         ino: String((await fs.lstat(directory, { bigint: true })).ino),
       },
       record: {
         path: record,
+        dev: String((await fs.lstat(record, { bigint: true })).dev),
         ino: String((await fs.lstat(record, { bigint: true })).ino),
         text: 'fixture',
       },

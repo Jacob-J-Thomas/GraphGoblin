@@ -232,7 +232,9 @@ export async function preflightCli(
         result = execution.result;
         released &&= execution.releaseConfirmed;
         lateReleases.push(execution.released);
-        started = true;
+        // An ambiguous helper failure may have admitted a CLI; only explicit native no-start
+        // evidence (including a helper that never spawned) can establish the opposite.
+        started ||= execution.started !== false;
       } else {
         result = await run(...call);
         const admission = ownedResults.get(result);

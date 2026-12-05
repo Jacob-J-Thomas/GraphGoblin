@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HarnessEvent, HarnessSession } from '@graphgoblin/engine';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createCodexAdapters } from './adapters.js';
 
 /**
@@ -41,7 +41,12 @@ describe.skipIf(!live)('Codex live smoke', () => {
   let dir = '';
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'graphgoblin-live-'));
-    return () => rmSync(dir, { recursive: true, force: true });
+    // Enabled no-turn readiness belongs to this suite's fixture, never the developer's TEMP.
+    for (const name of ['TEMP', 'TMP', 'TMPDIR']) vi.stubEnv(name, dir);
+    return () => {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    };
   });
   const { harness, decider } = createCodexAdapters({ model: 'gpt-6-luna', effort: 'low' });
 

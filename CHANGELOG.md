@@ -8,9 +8,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   probes on later checks, including after restart (#614). Its Windows readiness process tree is
   associated with a native Job before execution; cleanup needs a release receipt and matching
   physical identities, and removes only empty directories. Opaque, uncertain, replaced, foreign
-  and old unmarked folders are preserved. On non-Windows, a started command's folder is retained
-  even after successful root/output close; readiness stays available. Retained folders and their
-  archived records can accumulate without a storage bound. Genuine no-start cleanup remains
+  and old unmarked folders are preserved. Each started non-Windows readiness check retains one
+  folder and one archived record, even after successful root/output close; each Windows check
+  using a configured `GG_CODEX_BINARY` or opaque supplied runner also retains its folder/archive.
+  Readiness stays available, but this ordinary per-check retention has no storage bound. TEMP
+  aliases are resolved before physical identity capture. Proven native pre-creation failures do
+  not claim that an unstopped CLI exists; ambiguous failures remain retained. Genuine no-start cleanup remains
   eligible. Full POSIX descendant/restart recovery and external Windows broker processes remain
   uncovered, so this does not complete #614. No reset, migration or runtime installation is required.
 

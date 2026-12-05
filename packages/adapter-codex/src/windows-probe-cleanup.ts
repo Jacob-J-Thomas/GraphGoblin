@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 export interface ProbeCleanupRequest {
-  /** Physical route, root first; Windows file indices are decimal strings. */
-  ancestors: { path: string; ino: string }[];
-  directory: { path: string; ino: string };
-  record: { path: string; ino: string; text: string };
+  /** Physical route, root first; Windows volume serials and file indices are decimal strings. */
+  ancestors: { path: string; dev: string; ino: string }[];
+  directory: { path: string; dev: string; ino: string };
+  record: { path: string; dev: string; ino: string; text: string };
 }
 
 export type ProbeCleanupOutcome = 'removed' | 'held' | 'changed' | 'failed' | 'unavailable';
@@ -19,7 +19,8 @@ const execute = promisify(execFile);
 /*
  * Windows sharing checks are symmetric. An exclusive read/delete directory handle refuses an
  * existing cwd/directory user and prevents a new one until the same object is deleted. Keep
- * physical ancestor handles without delete sharing, reject every reparse attribute, and delete
+ * physical ancestor handles with traversal access and without delete sharing, so they participate
+ * in share-delete checks. Compare volume and index, reject every reparse attribute, and delete
  * through the checked handle. This does not infer release from parent death or output EOF.
  * PowerShell is the existing Windows host facility; no compiler/runtime is installed.
  */
@@ -53,25 +54,28 @@ public static class GoblinProbeCleanup {
   static SafeFileHandle Open(string path, uint access, uint share) {
     return CreateFile(LongPath(path), access, share, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
   }
-  static bool Matches(SafeFileHandle handle, string index, bool directory) {
+  static bool Matches(SafeFileHandle handle, string volume, string index, bool directory) {
     Info info;
     return GetFileInformationByHandle(handle, out info)
       && (info.attributes & 0x400) == 0
       && ((info.attributes & 0x10) != 0) == directory
       && (directory || info.links == 1)
+      && info.volume.ToString(System.Globalization.CultureInfo.InvariantCulture) == volume
       && ((((ulong)info.highIndex << 32) | info.lowIndex).ToString(System.Globalization.CultureInfo.InvariantCulture) == index);
   }
   static bool Delete(SafeFileHandle handle) {
     var disposition = new Disposition { delete = true };
     return SetFileInformationByHandle(handle, 4, ref disposition, 1);
   }
-  public static string Remove(string[] parents, string[] indices, string directory, string directoryIndex,
-      string record, string recordIndex, string expected) {
+  public static string Remove(string[] parents, string[] volumes, string[] indices, string directory, string directoryVolume, string directoryIndex,
+      string record, string recordVolume, string recordIndex, string expected) {
     var held = new List<SafeFileHandle>();
     try {
       for (int i=0; i<parents.Length; i++) {
-        var parent=Open(parents[i], 0x80, 3); held.Add(parent);
-        if (parent.IsInvalid || !Matches(parent, indices[i], true)) return "changed";
+        // FILE_TRAVERSE | FILE_READ_ATTRIBUTES, SHARE_READ | SHARE_WRITE: attributes alone
+        // do not participate in the MS-FSA share-delete checks.
+        var parent=Open(parents[i], 0xa0, 3); held.Add(parent);
+        if (parent.IsInvalid || !Matches(parent, volumes[i], indices[i], true)) return "changed";
       }
       using (var marker=Open(record, 0x80010000, 0)) {
         if (marker.IsInvalid) {
@@ -82,7 +86,7 @@ public static class GoblinProbeCleanup {
             return "changed";
           }
         }
-        if (!Matches(marker, recordIndex, false)) return "changed";
+        if (!Matches(marker, recordVolume, recordIndex, false)) return "changed";
         using (var stream=new FileStream(marker, FileAccess.Read, 4096, false)) {
           if (stream.Length>4096) return "changed";
           var bytes=new byte[(int)stream.Length]; int count=0;
@@ -93,7 +97,7 @@ public static class GoblinProbeCleanup {
               int error=Marshal.GetLastWin32Error();
               if(error!=2 && error!=3)return error==32 ? "held" : "failed";
             } else {
-              if(!Matches(leaf,directoryIndex,true))return "changed";
+              if(!Matches(leaf,directoryVolume,directoryIndex,true))return "changed";
               if(!Delete(leaf))return Marshal.GetLastWin32Error()==145 ? "changed" : "failed";
             }
           }
@@ -117,7 +121,8 @@ try {
   $results=@(foreach($entry in $request.entries) {
     $paths=[string[]]@($entry.ancestors | ForEach-Object {$_.path})
     $indices=[string[]]@($entry.ancestors | ForEach-Object {$_.ino})
-    [GoblinProbeCleanup]::Remove($paths,$indices,$entry.directory.path,$entry.directory.ino,$entry.record.path,$entry.record.ino,$entry.record.text)
+    $volumes=[string[]]@($entry.ancestors | ForEach-Object {$_.dev})
+    [GoblinProbeCleanup]::Remove($paths,$volumes,$indices,$entry.directory.path,$entry.directory.dev,$entry.directory.ino,$entry.record.path,$entry.record.dev,$entry.record.ino,$entry.record.text)
   })
   [Console]::Out.Write((ConvertTo-Json -InputObject $results -Compress))
 } catch { [Console]::Out.Write('[]') }
