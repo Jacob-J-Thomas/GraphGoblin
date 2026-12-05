@@ -218,7 +218,13 @@ the observation only when **Start fresh session** needs it. There is no polling 
 
 While the run is last observed, the header hides pause, cancel, resume and replay, and the resume
 explanation, which can contradict a newer event's status (#620). Once the run is read again, the
-header shows the commands valid for it. Every other control that writes stays unavailable:
+header shows the commands valid for it. A hidden command that held keyboard focus hands it to the
+run heading, which draws its focus ring, or to the command feedback line under the Resume reason
+while that line shows guidance. A Replay review the loss closes, and a run command notice closed
+while the commands are hidden, return focus the same way, as does a command that a newer run status
+no longer offers. Focus held anywhere else stays, and commands offered again after a reconnect take
+none back (`runs/inspector/RunControls.focus.test.tsx`, Edge `e2e/inspector-availability.spec.ts`).
+Every other control that writes stays unavailable:
 script recovery, **Start fresh session**, input and signal answers, and the delete-ready review
 with its preview and confirmation. Each view issues a write gate, replaced whenever the
 visit, the run or the outage boundary changes. A control checks it before opening a review,
@@ -309,10 +315,11 @@ authorization and actor model are unchanged.
   recovery the same sentence naming **Recover script**, and beside the delete-ready controls
   "Open a new review with the current API key." Focus returns to the review's trigger while it
   is enabled; otherwise a Replay review returns it to that guidance line, which is focusable but
-  not a live region, and a delete-ready review to a non-live focus target beside its controls.
-  If a write sent from the review is still unsettled, the closed review does not say that
-  nothing was sent: that write reports its own outcome (below), and the Replay and delete-ready
-  triggers wait for it, so focus takes that fallback. The API key panel takes focus only once
+  not a live region, or to the run heading while that line has nothing to show (#620), and a
+  delete-ready review to a non-live focus target beside its controls. If a write sent from the
+  review is still unsettled, the closed review does not say that nothing was sent: that write
+  reports its own outcome (below), and the Replay and delete-ready triggers wait for it, so focus
+  takes that fallback, for Replay the run heading. The API key panel takes focus only once
   every dialog has closed, so this never takes focus from it. Closing the notice moves focus
   held on it to **Replay...** (to its guidance line while that is disabled), to **Recover script**,
   or to the delete-ready selection count. A preview that arrives for a closed review is

@@ -128,17 +128,18 @@ export function useClosedByKey(
 
 /**
  * Where focus goes when a review closes: one an API-key change expired returns to its trigger while
- * that can take focus, otherwise to the status line that reports it. Other closings keep the
- * dialog's own return. The API-key prompt asks for focus only after every dialog has closed, so
- * this never takes focus from it.
+ * that can take focus, otherwise to `fallback`, the controls' visible return target: the status
+ * line that reports it, or the view's anchor while that line has nothing to show (#620). Other
+ * closings keep the dialog's own return. The API-key prompt asks for focus only after every dialog
+ * has closed, so this never takes focus from it.
  */
 export function expiredReviewFocus(
   expired: boolean,
   trigger: HTMLButtonElement | null,
-  status: HTMLElement | null,
+  fallback: HTMLElement | null,
 ): HTMLElement | null | undefined {
   if (!expired) return undefined;
-  return trigger && !trigger.disabled ? trigger : status;
+  return trigger && !trigger.disabled ? trigger : fallback;
 }
 
 /**
@@ -179,6 +180,14 @@ function focusAfterCommandNotice(content: HTMLElement | null, target: HTMLElemen
   if (content?.closest('[data-notice]')?.contains(document.activeElement)) target?.focus();
 }
 
+/**
+ * The command feedback line's look, with the shared focus ring. Without guidance it is drawn
+ * hidden, for assistive technology only; it then takes focus only in a view without a focus
+ * anchor, and shows itself while it holds focus (#620).
+ */
+const FEEDBACK_LINE =
+  'text-sm wrap-anywhere text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
+
 /** Recovery decisions and their explanations always come from the server. */
 export function RunControls({
   run,
@@ -189,8 +198,10 @@ export function RunControls({
   availability?: WriteGate;
   /**
    * A stable, non-interactive element of the view (the inspector's run heading). It takes focus
-   * from a chosen command's control before that control disables or disappears (#269). Without
-   * one, the controls' own feedback line takes it.
+   * from a chosen command's control before that control disables or disappears (#269), and from
+   * a command, the Replay review or a command notice that leaves while holding focus when the
+   * feedback line has no guidance to show (#620). Without one, the controls' own feedback line
+   * takes it, and shows itself while it holds focus.
    */
   focusAnchor?: RefObject<HTMLElement | null>;
 }) {
@@ -217,14 +228,19 @@ export function RunControls({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  // The visible place focus returns to when a command, the Replay review or optional prose
+  // that held it leaves (#620): the command feedback while it shows guidance, otherwise the
+  // view's anchor (the run heading), never the empty line only assistive technology reads.
+  // Set on every render, before the commit that removes the element reads it.
+  const returnRef = useRef<() => HTMLElement | null>(() => null);
   // A run command removed while it has focus, because the run is last observed (#620) or its
-  // status no longer offers it, hands that focus to the command feedback, so the keyboard position
-  // stays in these controls. Only focus the command itself held moves: focus in a dialog, a
-  // prompt, another control or another page stays where it is. Each ref is stable, so a re-render
-  // never runs its cleanup.
+  // status no longer offers it, hands that focus to that visible place. Only focus the command
+  // itself held moves: focus in a dialog, a prompt, another control or another page stays
+  // where it is, and commands offered again take none back. Each ref is stable, so a
+  // re-render never runs its cleanup.
   const keepFocus = useCallback(
     (command: HTMLButtonElement | null) => () => {
-      if (command !== null && command === document.activeElement) statusRef.current?.focus();
+      if (command !== null && command === document.activeElement) returnRef.current()?.focus();
     },
     [],
   );
@@ -317,6 +333,8 @@ export function RunControls({
       ? 'The Replay review closed because the API key changed. Nothing was sent. Open Replay... again with the current key.'
       : undefined;
   const guidance = noticeRecovery ?? (!open ? failureRecovery : undefined);
+  returnRef.current = () =>
+    (guidance === undefined ? focusAnchor?.current : undefined) ?? statusRef.current;
   // A second pointer click stays in the same intent even if a fast retry already failed again.
   // Use the browser's click count instead of introducing a debounce window; keyboard clicks are 0.
   // Nothing is queued once the gate the command captured is spent.
@@ -427,12 +445,13 @@ export function RunControls({
         </p>
       ) : null}
       {/* A stable, non-live return target survives optional prose, an unsettled command and
-          the commands hidden while the run is last observed. */}
+          the commands hidden while the run is last observed. Without guidance it is hidden,
+          so focus goes to the anchor instead while there is one (#620). */}
       <p
         ref={statusRef}
         data-run-command-feedback=""
         tabIndex={-1}
-        className={guidance ? 'text-sm wrap-anywhere text-muted' : 'sr-only'}
+        className={guidance ? FEEDBACK_LINE : `${FEEDBACK_LINE} sr-only focus:not-sr-only`}
       >
         {guidance ?? 'Run command feedback'}
       </p>
@@ -446,7 +465,7 @@ export function RunControls({
               controlNoticeRef.current,
               triggerRef.current && !triggerRef.current.disabled
                 ? triggerRef.current
-                : statusRef.current,
+                : returnRef.current(),
             )
           }
         >
@@ -463,23 +482,24 @@ export function RunControls({
               pageFailureRef.current,
               triggerRef.current && !triggerRef.current.disabled
                 ? triggerRef.current
-                : statusRef.current,
+                : returnRef.current(),
             )
           }
         >
           <span ref={pageFailureRef}>{failure}</span>
         </Notice>
       ) : null}
-      {/* A review the loss closes returns focus to the command feedback, since its opener,
-          Replay..., is hidden then. A review closed by an API-key change, or closed in any
-          other way, keeps its existing return. */}
+      {/* A review the loss closes returns focus to the controls' visible return target, since
+          its opener, Replay..., is hidden then (#620). A review closed by an API-key change
+          returns to its trigger while that can take focus, otherwise to that same target; one
+          closed in any other way keeps the dialog's own return. */}
       <Dialog
         open={open}
         title="Replay as a new run"
         returnFocus={() =>
           unavailable
-            ? statusRef.current
-            : expiredReviewFocus(expiry.expired, triggerRef.current, statusRef.current)
+            ? returnRef.current()
+            : expiredReviewFocus(expiry.expired, triggerRef.current, returnRef.current())
         }
         onClose={() => {
           if (!action.isPending) setReview(undefined);

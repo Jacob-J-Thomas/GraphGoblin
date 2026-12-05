@@ -333,10 +333,10 @@ describe('inspector writes belong to the accepted API key they were chosen under
         });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         // Its write is unsettled, so the review does not claim nothing was sent; the trigger
-        // waits for it, and focus goes to the status line that will report it.
+        // waits for it, and focus goes to the visible run heading while feedback has no guidance.
         expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
         expect(button('Replay...')).toBeDisabled();
-        expect(document.activeElement).toHaveAttribute('data-run-command-feedback', '');
+        expect(screen.getByRole('heading', { name: 'Run ' + run.id })).toHaveFocus();
 
         mutations.release();
         const alert = await within(header(run.id)).findByRole('group', {
@@ -437,7 +437,7 @@ describe('inspector writes belong to the accepted API key they were chosen under
         // Still the one pending request: nothing else can be chosen, and nothing is resent.
         expect(button('Replay...')).toBeDisabled();
         expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
-        expect(document.activeElement).toHaveAttribute('data-run-command-feedback', '');
+        expect(screen.getByRole('heading', { name: 'Run ' + run.id })).toHaveFocus();
 
         await act(async () => {
           held[0]!.answer(
