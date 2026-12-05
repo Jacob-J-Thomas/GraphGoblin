@@ -1,0 +1,10 @@
+import config from './playwright.config.js';
+export default {
+  ...config,
+  globalSetup: './e2e/qa628-global-setup.ts',
+  testMatch: ['**/decision-routes.spec.ts', '**/shared-edge-ids.spec.ts', '**/qa628-independent.spec.ts'],
+  grep: /removing a connected option|kind changes preview|removing the Decision route|route ID typed to collide|#628 independent/,
+  outputDir: process.env['QA628_RUN'] + '/browser-artifacts',
+  retries: 0,
+  workers: 1,
+};

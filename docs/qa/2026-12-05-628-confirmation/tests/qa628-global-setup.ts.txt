@@ -1,0 +1,38 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { writeFileSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createConnection } from 'node:net';
+export default async function setup() {
+  const run = process.env['QA628_RUN']!;
+  const child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'e2e/server.ts'], { cwd: resolve(dirname(fileURLToPath(import.meta.url)), '..'), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let output = '';
+  child.stderr.on('data', b => { output += b; });
+  let baseUrl = '', controlUrl = '';
+  await new Promise<void>((ok, fail) => {
+    const timeout = setTimeout(() => { child.stdin.end('stop\n'); fail(new Error('QA server readiness deadline')); }, 60000);
+    child.stdout.on('data', b => {
+      output += b;
+      const base = /GG_E2E_READY (\S+)/.exec(output)?.[1];
+      const control = /GG_E2E_CONTROL (\S+)/.exec(output)?.[1];
+      if (base && control) {
+        baseUrl = base; controlUrl = control;
+        for (const url of [base, control]) { const parsed = new URL(url); if (parsed.hostname !== '127.0.0.1' || ['4747','4748'].includes(parsed.port)) { clearTimeout(timeout); child.stdin.end('stop\n'); fail(new Error('Unexpected fixture listener')); return; } }
+        process.env['GG_E2E_BASE_URL'] = base; process.env['GG_E2E_CONTROL_URL'] = control;
+        clearTimeout(timeout); ok();
+      }
+    });
+    child.once('exit', code => { clearTimeout(timeout); fail(new Error('QA server early exit '+code)); });
+  });
+  writeFileSync(join(run, 'server-start.json'), JSON.stringify({ pid: child.pid, baseUrl, controlUrl, privateFixture: true, sourceHead: 'bd7f75b5927965a89b19c3990fee797ce872f53a', builtSourceHead: 'c5e3d410daed2a2e01836abb8e4f7891f25abf42', productionUnchanged: true }, null, 2));
+  return async () => {
+    const closed = once(child, 'close'); child.stdin.end('stop\n');
+    let timer: ReturnType<typeof setTimeout>;
+    await Promise.race([closed, new Promise<void>(ok => { timer = setTimeout(() => { child.kill(); ok(); }, 10000); })]);
+    clearTimeout(timer!);
+    const listeners = await Promise.all([baseUrl,controlUrl].map(url => new Promise(resolveClosed => { const u = new URL(url); const socket = createConnection({ host:u.hostname, port:Number(u.port) }); socket.once('connect', () => { socket.destroy(); resolveClosed({url,closed:false}); }); socket.once('error', () => resolveClosed({url,closed:true})); socket.setTimeout(2000, () => { socket.destroy(); resolveClosed({url,closed:null}); }); })));
+    writeFileSync(join(run,'server.log'),output);
+    writeFileSync(join(run,'teardown.json'),JSON.stringify({pid:child.pid,exitCode:child.exitCode,signal:child.signalCode,listeners,finishedUtc:new Date().toISOString()},null,2));
+  };
+}

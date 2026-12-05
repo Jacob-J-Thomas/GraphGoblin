@@ -1,0 +1,31 @@
+Original #628 independent behavior QA, formal scans 0/3.
+Targeted modal criteria PASS; selected component suite INCOMPLETE.
+Current tested head bd7f75b5927965a89b19c3990fee797ce872f53a, tree 6bc8c9624fa0c8d56380cfe2ebdbce55b0edffb3.
+Build ran at c5e3d410daed2a2e01836abb8e4f7891f25abf42; the only later change is the recorded test correction.
+62 distinct component cases passed across the precisely bound old/new executions.
+One existing reload case timed out after 20 seconds on the first integrated candidate;
+the exact suspended await was not exposed by Vitest. Its body is unchanged by the
+modal test correction. No timeout increase or rerun occurred; three sibling reload
+variants remain unexecuted. Concurrency/setup load is not a proven cause.
+All six served Edge body cases passed on the current candidate with no retry/skip.
+The first browser attempt failed in launch before any body and is retained separately.
+Native modal screenshot was independently inspected: dimmed editor, centered modal,
+correct consequences and the one owned connection. Runtime assertions establish safe
+focus, containment, blocked background focus/pointer, both cancellation paths, exact
+accepted-definition preservation and zero cancellation draft writes. Existing cases
+establish confirmed removal, one-step Undo/Redo and shared/colliding route ownership.
+Unconnected-route negative control removes without a modal and Undo restores it.
+
+Preserved setup negatives: missing private pnpm metadata; disk ENOSPC; Turbo global
+config discovery before build tasks; Edge Windows known-folder lookup before body.
+Each received a diagnosed bounded environment correction. No supply-chain policy,
+dependency, source behavior, test timeout, browser security flag or retry rule changed.
+The two inherited inline-region assertions were a static integration mismatch, corrected
+by the parent from already-qualified historical source before their first execution.
+
+Historical combined QA at 1c27ced8505e1389786ebb92f180aa31aacf49a8 was not relabelled as current execution.
+Its canonical-edge oracle mistake and correction remain attributed to that packet.
+No actual provider, owner gateway, device store, signed merge, hosted CI, owner acceptance
+or deployment is established. jsdom supplies dialog shims without a native top layer;
+native claims come only from the served Edge cases over disposable local fixtures.
+No production changes, commits, pushes or formal review were performed by this QA lane.

@@ -1,0 +1,60 @@
+import { test, expect, approvalLoop, openNode } from './fixtures.js';
+
+test('#628 independent: native top layer blocks editor, contains keyboard, and both cancellation paths preserve accepted data', async ({ page, request }, info) => {
+  const base = approvalLoop('QA628 native cancellation');
+  const definition = { ...base, nodes: [base.nodes[0], { id: 'pick', kind: 'decision', label: 'Pick', config: { kind: 'expression', jsonata: '"yes"', routes: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] }, ui: { x: 260, y: 80 } }, base.nodes[2]], edges: [{ id: 'start-pick', from: { node: 'start', port: 'out' }, to: { node: 'pick' } }, { id: 'yes-edge', from: { node: 'pick', port: 'yes' }, to: { node: 'done' } }, { id: 'no-edge', from: { node: 'pick', port: 'no' }, to: { node: 'done' } }] };
+  const created = await request.post('/loops', { data: { definition } });
+  expect(created.status()).toBe(201);
+  const { loop } = await created.json();
+  const read = async () => { const detail = await (await request.get('/loops/' + loop.id)).json(); return (detail.draft ?? detail.current).definition; };
+  const before = await read();
+  let writes = 0;
+  page.on('request', r => { if (r.method() === 'PUT' && r.url().endsWith('/loops/' + loop.id + '/draft')) writes++; });
+  await page.goto('/app/loops/' + loop.id + '/edit');
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  const editor = await openNode(page, 'pick');
+  const remove = editor.getByRole('button', { name: 'Remove routes 1', exact: true });
+  await remove.click();
+  const modal = page.getByRole('alertdialog', { name: 'Remove connected route?' });
+  const safe = modal.getByRole('button', { name: 'Cancel change', exact: true });
+  await expect(safe).toBeFocused();
+  await expect(modal).toContainText('The repeat settings and listed connections will be removed together in one undoable edit.');
+  await expect(modal).toContainText('yes-edge');
+  await expect(modal).not.toContainText('no-edge');
+  const native = await modal.evaluate(e => ({ tag: e.tagName, modal: e.matches(':modal'), backdrop: getComputedStyle(e, '::backdrop').backgroundColor }));
+  expect(native.tag).toBe('DIALOG'); expect(native.modal).toBe(true);
+  expect(native.backdrop).not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await modal.evaluate(e => e.contains(document.activeElement))).toBe(true);
+  }
+  const label = editor.locator('[data-field="routes.0.label"] input');
+  expect(await label.evaluate(e => { (e as HTMLElement).focus(); return document.activeElement === e; })).toBe(false);
+  const done = await editor.getByRole('button', { name: 'Done', exact: true }).boundingBox();
+  expect(done).toBeTruthy(); await page.mouse.click(done!.x + done!.width / 2, done!.y + done!.height / 2);
+  await expect(modal).toBeVisible(); await expect(editor).toBeVisible();
+  await page.screenshot({ path: info.outputPath('native-modal.png'), fullPage: true });
+  await safe.click(); await expect(modal).toHaveCount(0); await expect(remove).toBeFocused();
+  expect(await read()).toEqual(before);
+  await page.keyboard.press('Enter'); await expect(safe).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(modal).toHaveCount(0); await expect(remove).toBeFocused();
+  await expect(editor).toBeVisible(); await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  expect(await read()).toEqual(before); expect(writes).toBe(0);
+  await info.attach('independent-measurements', { body: JSON.stringify({ browserVersion: page.context().browser()?.version(), native, initialSafeFocus: true, tabContained: true, underlyingFocusAndPointerBlocked: true, cancelReturnedToRoute: true, escapeReturnedToRoute: true, exactAcceptedDefinitionPreserved: true, draftWrites: writes }), contentType: 'application/json' });
+});
+
+test('#628 independent: an unconnected route removes without a destructive confirmation and one Undo restores it', async ({ page, request }) => {
+  const base = approvalLoop('QA628 unconnected negative');
+  const definition = { ...base, nodes: [base.nodes[0], { id: 'pick', kind: 'decision', label: 'Pick', config: { kind: 'expression', jsonata: '"yes"', routes: [{ id: 'yes', label: 'Yes' }, { id: 'unused', label: 'Unused' }] }, ui: { x: 260, y: 80 } }, base.nodes[2]], edges: [{ id: 'start-pick', from: { node: 'start', port: 'out' }, to: { node: 'pick' } }, { id: 'yes-edge', from: { node: 'pick', port: 'yes' }, to: { node: 'done' } }] };
+  const created = await request.post('/loops', { data: { definition } }); expect(created.status()).toBe(201); const { loop } = await created.json();
+  await page.goto('/app/loops/' + loop.id + '/edit');
+  const editor = await openNode(page, 'pick');
+  await editor.getByRole('button', { name: 'Remove routes 2', exact: true }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(editor.locator('[data-field="routes.1.id"] input')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: /^Undo / }).click();
+  const reopened = await openNode(page, 'pick');
+  await expect(reopened.locator('[data-field="routes.1.id"] input')).toHaveValue('unused');
+});
