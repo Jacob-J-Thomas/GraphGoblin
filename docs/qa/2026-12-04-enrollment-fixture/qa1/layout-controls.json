@@ -1,0 +1,21 @@
+{
+  "tier": "Synthetic actual Node module resolution; no API/provider/native launcher",
+  "cases": [
+    {
+      "case": "previous-incomplete-copy",
+      "apiLocal": "resolves",
+      "rootFallback": "MODULE_NOT_FOUND",
+      "apiSelfReference": "ERR_MODULE_NOT_FOUND",
+      "status": "PASS"
+    },
+    {
+      "case": "faithful-copy",
+      "apiLocal": "resolves",
+      "rootFallback": "resolves",
+      "apiPackageSelfReference": "resolves to its own exported file",
+      "status": "PASS"
+    }
+  ],
+  "cleanup": "Only verified fixture junctions unlinked; no recursive deletion",
+  "limit": "Does not identify the suppressed hosted missing module or resolve hosted cold-start timeouts"
+}

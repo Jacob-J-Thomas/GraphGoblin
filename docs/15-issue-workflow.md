@@ -6,6 +6,30 @@ GitHub issues are the shared work queue for this repository's development pipeli
 
 Who does what as a bolt moves from triage to merge and closure, with its gates, rework loops and model routing ([reading notes and sources](diagrams/README.md#6-aidlc-delivery-flow)).
 
+## Apply the product vision
+
+Use the [approved product vision](01-vision-and-scope.md) when a change affects its promises. MCP is the recommended agent route for authoring and running loops. Goblins are full consumer and power-user clients. Carry relevant acceptance criteria through existing intent, plan, PR and QA records, as directed in [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624) and [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625). Keep the existing approval process and limit records to the promises a change affects.
+
+- During **refinement and planning**, identify the affected person or agent, the repeatable task, the decision rules and programmatic checks enforcing its output, what can be inspected or edited, and who owns affected state and access. Turn relevant promises into observable criteria. Record intended behaviour, current behaviour and gaps.
+- During **implementation**, trace each criterion to behaviour and checks. Preserve shared or independent state and authorization boundaries. Record remaining gaps in the existing issue and PR.
+- During **independent review and QA**, trace the same criteria to positive and negative evidence. Use tests through public interfaces, API, native process or browser observations as required. State what the evidence establishes and its limits. Record results under the existing routing, QA scope and gates.
+
+Bring material product or architecture conflicts to the owner with evidence, viable alternatives and their consequences. Retain existing architecture approvals and prerequisites.
+
+### Create Goblin and Add device example
+
+Use the intended behaviour below as acceptance criteria.
+
+1. Selecting **Create Goblin** provisions Goblin A's editable loop from the canonical template on the gateway. Creating B gives it an independent loop. Edit A and confirm B and the template retain their definitions. Each Goblin keeps its edits when the template changes.
+2. Selecting **Add device** connects two devices to Goblin A through the same existing gateway, which may run on another device. Both reach A's same loop and state. Edit A's loop and confirm both devices use it. Pairing adds device access while gateway, Goblin, loop, history and schedule identities stay the same. B remains independent.
+3. Exercise **retry, revocation and local permissions**. Failed and retried pairing must preserve existing bindings, edits and history. Retrying one claim grants device access once. Revoke one device and confirm its requests are refused while the other still reaches A. Keep Goblin ownership, device credentials and each device's microphone permission separate. Limit pairing authorization to the selected Goblin.
+
+Trace these criteria to creation, binding and authorization paths in implementation. Inspect those boundaries in independent review. Retain QA evidence for two devices on A, independent B, retry and revocation. Document authorization and schema changes before implementation. Bring material privacy or migration trade-offs to the owner. Keep existing data intact.
+
+The current [pairing storage](../packages/infrastructure/src/sqlite/chat.ts) clones the gateway's loop definition and binds the copy to a device. [#718](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/718) and [#685](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/685) track the gap to canonical-template creation and multiple devices accessing one selected Goblin. These criteria describe intended behaviour and require implementation and qualification evidence.
+
+Carry this guidance into any successor AIDLC document and keep entry-point links current when consolidating the workflow.
+
 ## Gates
 
 - `aidlc-ready`: the issue may enter this repository's agent-led development pipeline. Its approved behaviour is accepted through independent agent review, tests appropriate to the acceptance criteria and independent QA: tests through public methods that directly establish a criterion are sufficient for that criterion, and API, native-process or browser evidence is added where a criterion needs it. Use for bug fixes, maintainability, chores, backend work and ordinary testable feature and UI work.

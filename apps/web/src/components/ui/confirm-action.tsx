@@ -1,9 +1,29 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { restoreFocusAfterRemoval } from '../../lib/focus.js';
 import { errorMessage } from '../../lib/utils.js';
-import { Icon } from '../icons/index.js';
+import { Icon, type IconName } from '../icons/index.js';
 import { Button } from './button.js';
 import { Notice } from './notice.js';
+
+/**
+ * The opener. By default it shows the action's icon beside a visible label. `iconTrigger` instead
+ * draws that one shared icon alone in the square icon button (32 px, 44 px on coarse pointers),
+ * for a compact control its surroundings explain, such as × beside Done. With no visible text it
+ * needs `accessibleName` and takes no `triggerLabel`. The confirmation is the same either way.
+ */
+type ConfirmActionTrigger =
+  | {
+      /** The opener's name; defaults to the verb and the item name. */
+      accessibleName?: string;
+      /** Visible opener text beside the action's icon; defaults to the verb. */
+      triggerLabel?: string;
+      iconTrigger?: undefined;
+    }
+  | {
+      accessibleName: string;
+      triggerLabel?: undefined;
+      iconTrigger: IconName;
+    };
 
 /**
  * Shared destructive action: modal background blocking, safe focus, and retry. A failed
@@ -16,6 +36,7 @@ export function ConfirmAction({
   name,
   accessibleName,
   triggerLabel,
+  iconTrigger,
   disabled = false,
   'aria-describedby': describedBy,
   consequences,
@@ -26,8 +47,6 @@ export function ConfirmAction({
 }: {
   action?: 'delete' | 'revoke' | 'sign-out' | 'cancel-request';
   name: string;
-  accessibleName?: string;
-  triggerLabel?: string;
   disabled?: boolean;
   /** Description of the opener, separate from the confirmation's consequences. */
   'aria-describedby'?: string | undefined;
@@ -39,7 +58,7 @@ export function ConfirmAction({
   onDismiss?: (error: unknown) => void | Promise<unknown>;
   /** Element id to focus after removal; defaults to the owning section's labelled heading. */
   returnFocusTo?: string;
-}) {
+} & ConfirmActionTrigger) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   /** The failure on show: each failed attempt is its own occurrence and keys its own Notice. */
@@ -145,7 +164,7 @@ export function ConfirmAction({
       <Button
         ref={triggerRef}
         disabled={disabled}
-        size="sm"
+        size={iconTrigger ? 'icon' : 'sm'}
         variant={action === 'cancel-request' ? 'outline' : 'destructive-soft'}
         aria-label={accessibleName ?? `${verb} ${name}`}
         aria-describedby={describedBy}
@@ -155,8 +174,8 @@ export function ConfirmAction({
           setOpen(true);
         }}
       >
-        <Icon name={icon} />
-        {triggerLabel ?? verb}
+        <Icon name={iconTrigger ?? icon} />
+        {iconTrigger ? null : (triggerLabel ?? verb)}
       </Button>
       <dialog
         ref={dialogRef}

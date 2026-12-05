@@ -1,5 +1,43 @@
 # Troubleshoot
 
+## Goblin microphone setup
+
+Open Goblin's sliders **Settings** control and find **Microphone on this device**. Checking is
+local and remains available when the gateway voice service is unavailable. A successful local
+capture does not establish gateway voice readiness. A gateway outage is not a reason to pair
+again or reset microphone permission. Text chat and unsent drafts remain available when you
+close setup. The check never changes deliberate mute or starts hands-free listening.
+
+- **Permission unknown:** the browser could not report permission. This is not denial. Select
+  **Check microphone** when ready. Only this action requests access.
+- **Access blocked / permission denied:** review the microphone permission for the exact origin
+  shown in Goblin. Chrome uses **Settings → Privacy and security → Site settings → Microphone**.
+  Edge provides microphone access under site permissions. If access stays blocked on Windows 11,
+  review **Settings → Privacy & security → Microphone**, including applicable app and desktop
+  access. Browser policy may also restrict changes. Goblin cannot inspect these settings or tell
+  from a generic browser error whether the browser, policy or OS blocked the request. Do not
+  assume the installed app has a separate OS toggle from its hosting browser. See
+  [Chrome microphone help](https://support.google.com/chrome/answer/2693767) and
+  [Windows microphone permissions](https://support.microsoft.com/en-us/windows/privacy/turn-on-app-permissions-for-your-microphone-in-windows).
+- **Selected microphone unavailable:** reconnect it or choose an available input (or **System
+  default**), then check again. A saved missing choice stays selected until you change it. Hidden
+  device names alone do not prove disconnection.
+- **Could not open / busy:** check the device and other applications using it. Finish any Goblin
+  recording or check before retrying. An unanswered browser request can keep capture reserved
+  even after setup closes. Resolve that request before retrying. Closing or reloading the document
+  ends its browser-owned request, but preserve unsent work first.
+- **Interrupted / hidden / check ended:** input, permission, audio context or device changes can
+  end a check, as can hiding the app. A check also ends after 30 seconds. Return, inspect the
+  selected input and explicitly check again. Reconnection never resumes capture automatically.
+- **Level stays at zero:** speak into the selected microphone and check its hardware controls.
+  Zero can be silence. Granted permission is not proof of useful signal. The local meter does not
+  test transcription or play audio back.
+
+Closing a result notice hides only that notice. The current state and applicable recovery remain.
+Automated synthetic-browser evidence is separate from physical microphone, installed-app,
+sleep/device-loss and OS privacy qualification. macOS qualification remains with its existing
+owner. These steps do not claim a verified Mac permission path.
+
 ## Windows launcher
 
 "Windows could not start an isolated launcher check" means the configured runtime could not be
@@ -43,12 +81,36 @@ waiting, and a `gateway log records dropped` record counts them (ADR-0081).
 - **Log folder unsafe or unavailable:** the folder must be a local NTFS folder that only your
   account, SYSTEM and Administrators can access, and `gateway.log`, `gateway.log.1`,
   `launcher.log` and `launcher.log.1` must be ordinary files you own, not links. Tools that add other
-  local accounts to your profile's permissions make it non-private. Restrict the launcher folder,
-  for example from Command Prompt
-  `icacls "%LOCALAPPDATA%\GraphGoblin\Launcher" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"`,
-  then check `icacls` lists no other account, and remove or rename a refused link yourself. Refused
-  files are never changed. When the launcher log itself cannot be written, the dialog or stderr is
-  the only record.
+  local accounts to your profile's permissions can make an older installation non-private. Stop
+  your running gateway deliberately, then rerun `scripts/install-windows-launcher.ps1` with the
+  same settings. The installer removes inherited and extra principals on the verified folder,
+  launcher executable/configuration and four existing logs, granting only your account, SYSTEM
+  and Administrators. It checks the same privacy rule before publishing. It never changes your
+  profile or other parent folders, takes ownership, or repairs unrelated contents recursively.
+  If the installer still refuses, select an ordinary local NTFS folder you own with `-InstallDir`.
+  Inspect and preserve a refused link, hard-linked managed file or foreign-owned entry yourself;
+  the installer never follows it or changes its target. An entry held by another program must be
+  released before retrying. When the launcher log itself cannot be written, the dialog or stderr
+  is the only record.
+  During an installer run, an active managed-log writer can also cause this refusal even when
+  the folder is already private. Deliberately shut down that gateway and wait for its writer to
+  close before reinstalling. A normal warm click can still reuse it; the installer never stops
+  a holder on your behalf.
+- **Installer privacy preparation needs recovery:** keep every `gg-launcher-private-*` file in
+  the install folder. A `.previous` file is the exact original, including its original ACL;
+  a `.new` file is a private copy, which may be incomplete if copying was interrupted. The
+  installer never edits an original file's ACL or overwrites an unexpected entry during rollback.
+  A failed rollback can leave the canonical name absent or occupied by an unexpected file.
+  Ask the installation maintainer to compare the retained identities, bytes and metadata before
+  restoring anything. Retained originals can still have their former broad permissions, so a
+  failed install has not established privacy. Retrying refuses while these recovery files remain.
+  Do not delete or rename them to force an install.
+- **Unusual files or bounded privacy repair refused:** unprivate files with named streams,
+  extended attributes, or attributes beyond ordinary/archive (including read-only, encrypted,
+  compressed, sparse or cloud placeholders) are preserved rather than copied incompletely.
+  Repair also refuses more than 16 MiB in one file or 64 MiB across the six managed files.
+  Preserve the old folder and choose a new ordinary local folder with `-InstallDir`; inspect any
+  files requiring recovery first.
 - **Application modules could not be loaded:** the build is incomplete or was made for another
   Node runtime. Run `pnpm install` and `pnpm build` with Node 22 in the checkout. The message says
   whether a startup record was written to `gateway.log`.
@@ -98,9 +160,12 @@ waiting, and a `gateway log records dropped` record counts them (ADR-0081).
 - **Not enrolled for its current Repo, Node, DataDir, Port and `GG_*` overrides:** the launcher JSON
   was edited, or was written by an earlier installer. Rerun `install-windows-launcher.ps1` with the
   intended values; the launcher never updates its enrollment itself.
-- **Current effective gateway settings differ from this launcher's enrollment:** a cold start
-  found that the checkout now resolves different settings (for example a changed default, serving
-  root, store target or protocol). Rerun the installer to enroll them deliberately.
+- **Configured gateway inputs or resolved store differ from this launcher's enrollment:** a cold start
+  found different explicit settings or store targets. Ordinary build-default or instance-protocol
+  changes preserve enrollment. Rerun the installer only to enroll intended inputs or store targets
+  deliberately. This cutover's old v1 records require one enrollment in format 2.
+  For a manually started gateway, match the installer's explicit settings, including `GG_WEB_DIST`;
+  matching effective defaults alone does not make its configured inputs the same.
 - **Gateway no longer resolves to the enrolled store:** the gateway on the port has the enrolled
   settings, but the configured data directory or database path now leads elsewhere (a moved store
   or a retargeted junction or link). Restore the path, or stop that gateway deliberately and rerun

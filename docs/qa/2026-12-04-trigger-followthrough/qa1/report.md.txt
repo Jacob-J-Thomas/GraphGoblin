@@ -1,0 +1,39 @@
+# PR #801 review 2: E1–E5 targeted QA
+
+**E1–E5 behavioral checks pass at `dbad15e69f37d10a7d4df0266938e46c5c6ca14b`.** Twelve distinct native/API controls and three isolated Edge cases passed. Initial QA fixture/assertion failures remain separate below. No product source, Git index or ref was edited; no additional formal scan ran. Review input SHA-256: `67e6d20cac4719c82f12f79aaba4172e2df48dfd5494e94c17eb03523dcfe77a`.
+
+## E1: every normal path to success
+
+Source audit finds normal `run.finished` creation only in the exit branch (`run-manager.ts:2796`), after the response guard. Status completion and recovery consume that exit's durable terminal event; a decision gate merely supplies a route. A non-exit handler selecting no edge explicitly calls `failRun` (`:2832`), rather than succeeding. Public publication of a dead-end graph is refused with HTTP 422 and `PORT_UNCONNECTED`; validation also requires an exit reachable from every trigger.
+
+A valid repeat-gate graph reached its max-passes route, then attempted a success exit with no response. It failed with `OUTPUT_SCHEMA_MISMATCH` and no `run.finished`. This supplements the retained three bypass negatives and custom/unbound positives. No new success-without-reply path was found. Already durable historical terminal events are recovered as recorded; this correction does not rewrite old completed runs.
+
+## E2: actual public text and audio turns
+
+Eight public transport controls passed: text and audio, each with a valid reply, skipped respond, empty reply and whitespace-only reply. Positive turns succeed. Every negative reaches a terminal failed turn DTO with `OUTPUT_SCHEMA_MISMATCH`, no response, and no pending turn. Audio includes the actual uploaded synthetic bytes, native Node-script normalizer and projected transcript, not a physical microphone or real transcription model.
+
+The canonical reply schema rejects blank text and is unchanged from the baseline. Thus the public semantic requirement remains rejection, while the new native guard classifies it before successful completion. This was not a new execution on the old baseline.
+
+## E3: paused cron with saved JSON task
+
+Opening the node causes zero draft PUTs over the autosave observation interval. Toggle Enabled, save/reload, switch configured↔inactive, save/reload: `JSON.stringify(scheduledTask)` stays byte-identical, including nested JSON values, Unicode, key order and explicit context references. This verifies serialized task meaning; export formatting is not a task-data contract.
+
+## E4: undo/redo and concurrent API edits
+
+With the webhook dialog open, Ctrl+Z and Ctrl+Shift+Z restore active and paused states while retaining the configured picker and all security/body/event/dedupe fields. A different API draft written while the dialog remains open is not silently overwritten: the next local edit produces the explicit draft-conflict decision. Choosing Reload server draft closes the dialog; reopening shows the external paused configuration, including changed signing header/body/event fields.
+
+Both root matching and UnionField use the picker's custom matcher. The remaining plain matcher in `itemSummary` only builds a list-item summary and does not select the trigger editor branch. No divergent editable trigger call site was found. Three browser cases report zero page errors.
+
+## E5: in-flight work across pause
+
+A synthetic hook delivery was durably saved while admission creation was held. After publishing the paused version, releasing creation produced one successful run pinned to the original version. A poll probe was likewise held after starting; pausing and publishing removed future poll targets, but releasing that probe admitted its successful run against the old active version. The probe port was replaced inside the disposable fixture, so no network request occurred. This confirms both unresolved pause boundaries using actual RunManager/SQLite admission.
+
+## Diagram and documentation need
+
+F1's update condition is met: `docs/diagrams/README.md:103` explicitly requires an update when a failure rule changes, and its review rule at `:189` applies that condition. The SVG shows exit → Finish and an atomic terminal append, but no bound-chat result validation before that append. Its generic explicit-failure strip remains accurate. A narrow annotation in diagram 03 plus its reading notes should explain the guard-before-finish rule; ADR-0095 and CHANGELOG should state the manual/automatic failure behavior too. This is a documentation action for the orchestrator, not a newly found runtime blocker or an edit made by QA. No layers/transport diagram change is indicated.
+
+## Preserved failures and limits
+
+First setup attempted an unsupported context-reference `label`, an empty mutation list, and a poll interval below the minimum of five seconds; these failed before their intended behavior ran. The dead-end assertion expected 400, whereas the correct public refusal is 422. Original drivers, logs and results are retained. Only these unresolved fixtures were corrected; the nine passing native controls were not rerun. Browser execution then passed all three previously unstarted cases. Earlier supplemental packets and negatives remain untouched.
+
+Evidence is in the portable `qa801-questions` packet with runnable direct-tool scripts, structured results, receipts, source notes and screenshots. Isolation used installed Node 22/Vite/tsx/Edge, LIVE=0, an environment allowlist, disposable SQLite and fake inference. No installs, external services, owner data/profiles/devices/credentials or ports 4747/4748 were used. Current CI claims were not needed as substitutes for unresolved behavior and were not freshly polled. At release, checkout was clean at the tested head, APIs/browsers were closed and scoped Node/Edge/pnpm count was zero; checkout and heavy slot were released before packaging. Owner acceptance and deployment remain separate.

@@ -326,23 +326,95 @@ test('keyboard: Tab reaches the handles, arrows nudge by grid steps, Escape retu
   await page.keyboard.press('Control+Shift+z');
   await save();
   expect(await y()).toBe(first + 22 * 6);
-  // Reset route: keyboard-reachable after the handles, and it focuses the edge again.
+  // Reset route: keyboard-reachable after the handles, with a safe focus target when it leaves.
   await edge(page, 'return').focus();
   for (let i = 0; i < 6; i += 1) await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Reset route', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await save();
   expect(await y()).toBeUndefined();
-  await expect(edge(page, 'return')).toBeFocused();
-  // Reset route stays where it was clicked, unavailable (#207): the second press of a double click
-  // lands on it, not on Remove connection. It goes with the selection.
+  const actions = edge(page, 'return').getByRole('group', { name: 'Connection actions' });
+  await expect(actions).toBeFocused();
   const held = page.getByRole('button', { name: 'Reset route', exact: true });
-  await expect(held).toHaveAttribute('aria-disabled', 'true');
-  await expect(held).toHaveAttribute('title', 'The connection already routes automatically.');
+  await expect(held).toHaveCount(0);
+  for (const key of ['Enter', 'Space']) {
+    await page.keyboard.down(key);
+    await page.keyboard.down(key);
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+  }
+  await expect(actions).toBeFocused();
+  await expect(edge(page, 'return')).toHaveClass(/selected/);
+  await expect(edge(page, 'return')).toHaveCount(1);
+  expect(await y()).toBeUndefined();
+  await page.keyboard.press('Escape');
+  await expect(edge(page, 'return')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(edge(page, 'return')).not.toHaveClass(/selected/);
   await expect(held).toHaveCount(0);
 });
+
+for (const key of ['Enter', 'Space']) {
+  test(`Reset with ${key}: repeats keep the exact connection and Tab reaches deliberate removal`, async ({
+    page,
+    request,
+  }) => {
+    const definition = crossingLoop();
+    definition.edges.find((item) => item.id === 'return')!.ui = { route: [1176, 330, 600] };
+    const loopId = await createLoop(request, definition);
+    await openLoop(page, loopId);
+    await select(page, 'return');
+    const connection = edge(page, 'return');
+    const reset = connection.getByRole('button', { name: 'Reset route', exact: true });
+    const remove = connection.getByRole('button', { name: 'Remove connection', exact: true });
+    const actions = connection.getByRole('group', { name: 'Connection actions' });
+    const original = await draft(request, loopId);
+    const automatic = structuredClone(original);
+    delete automatic.edges.find((item) => item.id === 'return')!.ui;
+    await reset.focus();
+    await page.keyboard.down(key);
+    await page.keyboard.down(key);
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await saved(page);
+    await expect(reset).toHaveCount(0);
+    await expect(actions).toBeFocused();
+    for (const repeated of ['Enter', 'Space']) {
+      await page.keyboard.down(repeated);
+      await page.keyboard.down(repeated);
+      await page.keyboard.up(repeated);
+    }
+    await expect(actions).toBeFocused();
+    await expect(connection).toHaveClass(/selected/);
+    expect(await draft(request, loopId)).toEqual(automatic);
+    // Undo restores only the manual route. Redo removes a focused Reset without losing focus.
+    await page.keyboard.press('Control+z');
+    await saved(page);
+    expect(await draft(request, loopId)).toEqual(original);
+    await expect(reset).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('Control+Shift+z');
+    await saved(page);
+    await expect(reset).toHaveCount(0);
+    await expect(actions).toBeFocused();
+    expect(await draft(request, loopId)).toEqual(automatic);
+    await page.keyboard.press('Tab');
+    await expect(remove).toBeFocused();
+    await page.keyboard.press(key);
+    await saved(page);
+    await expect(connection).toHaveCount(0);
+    expect((await draft(request, loopId)).edges).toEqual(
+      automatic.edges.filter((item) => item.id !== 'return'),
+    );
+    await page.keyboard.press('Control+z');
+    await saved(page);
+    expect(await draft(request, loopId)).toEqual(automatic);
+    await page.keyboard.press('Control+z');
+    await saved(page);
+    expect(await draft(request, loopId)).toEqual(original);
+  });
+}
 
 test('moving a card onto a manual route takes it back to automatic, in the move’s undo step', async ({
   page,
@@ -692,7 +764,7 @@ test('a double click on a connection’s line, where its toolbar then puts Remov
     line: false,
     button: 'Remove connection',
   });
-  await expect(undo).toHaveAttribute('aria-disabled', 'true');
+  await expect(undo).toHaveCount(0);
   await connection.focus();
   await page.keyboard.press('Escape');
   await expect(connection).not.toHaveClass(/selected/);
@@ -709,7 +781,7 @@ test('a double click on a connection’s line, where its toolbar then puts Remov
   await expect(connection).toBeFocused();
   await expect(remove).toBeEnabled();
   await expect(connection).toHaveCount(1);
-  await expect(undo).toHaveAttribute('aria-disabled', 'true');
+  await expect(undo).toHaveCount(0);
   await saved(page);
   expect(await viewport()).toBe(settled);
   expect(puts).toHaveLength(writes);

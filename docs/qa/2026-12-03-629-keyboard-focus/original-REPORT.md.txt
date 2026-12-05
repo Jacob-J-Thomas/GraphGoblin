@@ -1,0 +1,54 @@
+# #629 independent completion QA on the original candidate
+
+**Changes are required. Ten distinct browser scenarios produced six passes and four product focus failures.** One initial protected-edge fixture-layout timeout was corrected and retained separately. The uncached workspace build passed all 12 tasks.
+
+## Candidate and evidence boundary
+
+Tested production candidate `13f8ed1808ee3319f1dbc9fa5b7684edf7e06414`, original tree `d2f0923657f90beae2d855e0165996bd0b19a9ca`, with Node 22.23.4 and actual Edge 158.0.4370.45 on Windows. Later head `d21b8666c9953ca34348a40d0d843e072896256e` changed only test adaptations. The browser kept using the externally frozen original build; 28 served asset hashes were verified unchanged. API/package and fixture-server runtime source stayed unchanged from the original production candidate.
+
+Only the external independent specs ran; stale checked-in E2E assertions were not selected. Each run used one worker and zero retries. Data, fake harnesses and APIs were disposable, on ephemeral loopback ports. There were zero microphone calls, no clipboard/device/owner-environment use, no real provider calls, no publication and no product or Git edits by this QA agent. Tests and fixture setup remained outside the product source. All fixture servers stopped; the observed application ports had no remaining listeners when checked. Heavy work was fully released at about 18:34 UTC, inside the 35-minute cap.
+
+## G1: history and Timeline focus
+
+| Case | Result | Causal observation |
+| --- | --- | --- |
+| History exhaustion and deliberate outside focus | PASS | Fresh loop has neither empty Undo nor empty Redo. Add one Wait and keyboard Undo: the action disappears, History group receives focus, the Redo slot keeps its box, and Enter/Space repeats change no node count. Undo/redo shortcuts while Add Wait holds deliberate focus leave it there. Server draft ends with the original three nodes. |
+| Follow live disappearance | FAIL — product | Focus a retained event row, then Follow live, then Enter. Follow live leaves the accessibility tree, but focus becomes BODY and never reaches the visible Following live state during the 10-second assertion. Zero browser writes. Screenshot/error context and terminal focus were retained. |
+
+The failure is the served application behavior, not an expectation that the old disabled Follow button should stay. The original source's post-commit active-element check does not recover prior ownership after Edge has blurred a hidden element. That mechanism is an inference from the source and observed focus, not a separate formal review finding.
+
+## G2: selection limit
+
+**PASS with 501 real persisted fixture runs.** All were created through the local fixture API and selected through real rendered checkboxes. At 501, both actions were disabled and described by visible reduce-to-500 guidance. Unselecting one enabled both at 500 and removed the over-limit instruction. The browser sent zero writes during selection/recovery. A two-page API readback across all 501 records found zero deletion approvals. The case ended before explicit review/confirmation; it did not attempt a disabled pointer press.
+
+## G3: protected-removal reasons
+
+**PASS after correcting the disposable graph spacing.** The normalizer node, protected check node, rendered protected connection and intentionally stranded protected connection each retained its unavailable removal action with a visible associated corrective reason. This did not depend on a title tooltip. Actual pointer clicks at the disabled targets preserved protected node/edge IDs. The only browser POSTs were two validation reads; no destructive write occurred. The intentionally invalid port stayed a draft and was never published or executed.
+
+The first G3 attempt overlapped fixture cards, so the canvas correctly reported “Port covered by a card; move the card” and exposed no route toolbar. It timed out waiting for that absent toolbar. The screenshot shows the fixture defect. The original source/result/log remain retained; a single spacing-only fixture correction enabled the targeted passing case. This is not counted as a product failure or a distinct passing scenario.
+
+## G4: collection cap
+
+**PASS for the real Script-arguments field.** A nonexecuted Script node began with 256 arguments. Add args was unavailable and described by visible max/remove guidance. Removing the last argument enabled Add and removed its cap refusal; keyboard Add recapped the field, placed focus in Args 256, and API readback confirmed 256 arguments. No run was started and no script executed. The probe checks count and the new input's focus; it does not claim a separate assertion of every retained argument's value.
+
+## F1: direct actions and conservative focus
+
+| Case | Result | Owned focus and causal state |
+| --- | --- | --- |
+| Keyboard Cancel -> terminal refresh | FAIL — product | Cancel disappears and focus is BODY. One cancel POST; no resume/replay/input write. |
+| Keyboard Pause -> paused | FAIL — product | Enabled Pause is explicitly focused before Enter. It disappears after the run becomes paused; focus is BODY. One pause POST and a run.paused event. |
+| Keyboard fresh-session choice -> recovery | FAIL — product | Enabled Start fresh session is explicitly focused before Enter. Its eligibility ends and focus is BODY. One recover-session POST, exactly one fresh-session run.resumed choice, and the fake-harness run reaches success. The browser can still display the intermediate running state as the trigger disappears; the API/event readback independently establishes success. |
+| Delayed Pause with deliberate focus elsewhere | PASS | Hold the outgoing write before dispatch, deliberately focus Event sequence, then release. Through the paused state and disappearance, the same input keeps focus. Exactly one pause POST. |
+| Delayed fresh-session choice with deliberate focus elsewhere | PASS | The same controlled delay and deliberate input focus survive successful recovery and disappearance. Exactly one recover-session POST. |
+
+The correction must recover only focus owned by the disabling/disappearing action. An unconditional focus change after async success would break the two passing conservative-focus cases. The four product failures stop at their failed safe-focus assertion; their subsequent Enter/Space repeat assertions were not reached and are not claimed as passing. Passing Undo repeats are separately established above.
+
+## Attempts, limits and handoff
+
+Eleven executed case results comprise ten distinct product scenarios: six passes, four product failures, and one G3 fixture-layout timeout superseded by its single targeted correction. A separate exact-head admission check refused the test-adaptation head before starting tests; after verifying that only authorized test files changed, execution continued against the frozen original production build. No product negative was repeated on unchanged code.
+
+The finite >80-event paging/busy scenario, small synthetic max-zero/over-cap component supplement, touch/narrow note matrix, and corrected-build regression runs remain unexecuted. They are not represented as passes. This is independent functional QA evidence, not formal review, CI qualification, owner acceptance, signed merge or deployment.
+
+The immediate implementation handoff is four observed focus transitions: Follow live, Pause, Cancel run, and fresh-session recovery. Preserve the passing outside-focus variants while repairing them. Existing exact-head Reset/reorder evidence remains valid at its stated candidate; it is not re-counted here. Empty Send remains assigned to #623.
+
+Read `case-results.json` for actual focus, request paths and run-state evidence. `execution-boundary.json`, `build-provenance.json` and `test-adaptation-binding.json` bind the sources and served build. Raw result JSON, test sources, failure screenshots and original attempt logs are in this packet. All raw local originals remain in the parent evidence directory.

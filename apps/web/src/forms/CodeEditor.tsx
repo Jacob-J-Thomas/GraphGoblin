@@ -157,8 +157,8 @@ export function CodeEditor({
       className={cn(
         FIELD_FRAME,
         'min-w-0 overflow-hidden bg-code-bg text-sm',
-        'focus-within:border-accent-strong focus-within:outline-2 focus-within:outline-offset-2',
-        'focus-within:outline-focus data-invalid:border-status-bad-border',
+        'focus-within:border-focus focus-within:outline-2 focus-within:outline-offset-2',
+        'focus-within:outline-focus data-invalid:border-status-bad-border focus-within:data-invalid:border-status-bad-border',
         attached && 'rounded-b-none',
       )}
     />

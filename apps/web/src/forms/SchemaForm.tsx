@@ -330,8 +330,10 @@ const SchemaFormBindings = memo(function SchemaFormBindings({
     return () => subscription.unsubscribe();
   }, [form, schema, collections]);
 
+  const RootPicker = unionPickers?.[''];
+  const matchRootOption = RootPicker?.matchOption ?? matchOption;
   const [unionIndex, setUnionIndex] = useState(() =>
-    shape.kind === 'union' ? matchOption(shape.options, value, shape.discriminator) : 0,
+    shape.kind === 'union' ? matchRootOption(shape.options, value, shape.discriminator) : 0,
   );
 
   useImperativeHandle(
@@ -345,7 +347,7 @@ const SchemaFormBindings = memo(function SchemaFormBindings({
         if (!sameJson(stripUnset(form.getValues()), stripUnset(previous))) return false;
         if (
           shape.kind === 'union' &&
-          matchOption(shape.options, repaired, shape.discriminator) !== unionIndex
+          matchRootOption(shape.options, repaired, shape.discriminator) !== unionIndex
         )
           return false;
         repairingRef.current = true;
@@ -363,11 +365,10 @@ const SchemaFormBindings = memo(function SchemaFormBindings({
         return sameJson(stripUnset(form.getValues()), stripUnset(repaired));
       },
     }),
-    [form, shape, unionIndex],
+    [form, shape, unionIndex, matchRootOption],
   );
   const variantSchema = shape.kind === 'union' ? (shape.options[unionIndex] as Schema) : schema;
   const discriminator = shape.kind === 'union' ? shape.discriminator : undefined;
-  const RootPicker = unionPickers?.[''];
   const reviewEdit = use(FormEditReviewContext);
   const layout = useMemo(() => {
     const variant = shapeOf(variantSchema);

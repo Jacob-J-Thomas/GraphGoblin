@@ -1,7 +1,7 @@
 import { runs, type GraphGoblinClient, type RunSnapshot } from '@graphgoblin/api-client';
 import { isTerminal } from '@graphgoblin/domain';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { isCurrentCredential } from '../../api/api-key.js';
 import { useApi } from '../../api/context.js';
@@ -142,15 +142,16 @@ export function expiredReviewFocus(
 }
 
 /**
- * Buttons whose label wraps onto further lines, growing the button, where a narrow viewport or
- * enlarged text cannot hold it on one line, instead of cutting it short (#563). A value in the
- * label that has no break of its own, such as a 64-character node ID, breaks anywhere. A label that
- * fits is the same one-line button: the minimum height is the size's own height.
+ * Where keyboard focus goes when a chosen command takes effect (#269). Its control disables while
+ * the command is sent, and the updated run may then remove it or keep it disabled. If that control
+ * held focus, focus moves first, before anything disables, to `anchor`. The anchor is a stable,
+ * non-interactive element such as the run heading, so focus never falls to the page body or onto
+ * another command. Focus anywhere else is the reader's own and is left alone, then and after the
+ * command settles.
  */
-export const WRAPPING_LABEL = {
-  sm: 'h-auto min-h-8 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
-  md: 'h-auto min-h-9 py-1.5 [&>span]:whitespace-normal [&>span]:wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-11',
-} as const;
+export function handOffFocus(control: HTMLElement, anchor: HTMLElement | null): void {
+  if (anchor && control === document.activeElement) anchor.focus();
+}
 
 /** Everything a command sends, frozen when it is chosen: a refetch can replace these options. */
 type Command =
@@ -182,9 +183,16 @@ function focusAfterCommandNotice(content: HTMLElement | null, target: HTMLElemen
 export function RunControls({
   run,
   availability = OPEN_GATE,
+  focusAnchor,
 }: {
   run: RunSnapshot;
   availability?: WriteGate;
+  /**
+   * A stable, non-interactive element of the view (the inspector's run heading). It takes focus
+   * from a chosen command's control before that control disables or disappears (#269). Without
+   * one, the controls' own feedback line takes it.
+   */
+  focusAnchor?: RefObject<HTMLElement | null>;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
@@ -290,11 +298,13 @@ export function RunControls({
   // A second pointer click stays in the same intent even if a fast retry already failed again.
   // Use the browser's click count instead of introducing a debounce window; keyboard clicks are 0.
   // Nothing is queued once the gate the command captured is spent.
-  const send = (command: Command, clickCount = 0) => {
+  // If the chosen control (`from`) held focus, focus moves to the anchor just before it disables (#269).
+  const send = (command: Command, clickCount = 0, from?: HTMLElement) => {
     if (clickCount > 1 || !command.gate.open()) return;
     setRequested(undefined);
     expiry.clear();
     commandOccurrences.set(command, createNoticeOccurrence());
+    if (from) handOffFocus(from, focusAnchor?.current ?? statusRef.current);
     action.mutate(command);
   };
   return (
@@ -303,8 +313,10 @@ export function RunControls({
         {!isTerminal(run.status) && run.status !== 'paused' ? (
           <Button
             variant="outline"
-            className={WRAPPING_LABEL.md}
-            onClick={() => send({ kind: 'pause', runId: run.id, gate: availability })}
+            wrap
+            onClick={(event) =>
+              send({ kind: 'pause', runId: run.id, gate: availability }, 0, event.currentTarget)
+            }
             disabled={action.isPending || unavailable}
           >
             <Icon name="paused" /> Pause
@@ -312,7 +324,7 @@ export function RunControls({
         ) : null}
         <Button
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           onClick={(event) =>
             send(
               {
@@ -322,6 +334,7 @@ export function RunControls({
                 observedSeq: run.recovery.observedSeq,
               },
               event.detail,
+              event.currentTarget,
             )
           }
           disabled={action.isPending || !resume.allowed || unavailable}
@@ -332,8 +345,10 @@ export function RunControls({
         {!isTerminal(run.status) ? (
           <Button
             variant="destructive"
-            className={WRAPPING_LABEL.md}
-            onClick={() => send({ kind: 'cancel', runId: run.id, gate: availability })}
+            wrap
+            onClick={(event) =>
+              send({ kind: 'cancel', runId: run.id, gate: availability }, 0, event.currentTarget)
+            }
             disabled={action.isPending || unavailable}
           >
             <Icon name="cancelled" /> Cancel run
@@ -342,7 +357,7 @@ export function RunControls({
         <Button
           ref={triggerRef}
           variant="outline"
-          className={WRAPPING_LABEL.md}
+          wrap
           onClick={() => {
             if (!availability.open()) return;
             action.reset();
@@ -425,7 +440,7 @@ export function RunControls({
         footer={
           <>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={
                 action.isPending ||
                 unavailable ||
@@ -451,7 +466,7 @@ export function RunControls({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={action.isPending}
               onClick={() => setReview(undefined)}
             >

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "issue": 717,
+  "agent": "qa_goblin_triggers",
+  "candidate": "5ff050b43a61e180ec99ba89fd75e9a7407f9089",
+  "previous": "5131da23977f9a1ac2f3de5f1fd5d9cb4840c1a2",
+  "verdict": "PASS_TARGETED_CORRECTION",
+  "browser": {
+    "passed": 6,
+    "total": 6,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "retries": 0,
+    "runs": [
+      {
+        "stage": "browser",
+        "stats": {
+          "startTime": "2026-12-04T07:34:02.622Z",
+          "duration": 26039.464,
+          "expected": 5,
+          "skipped": 0,
+          "unexpected": 0,
+          "flaky": 0
+        },
+        "cases": [
+          {
+            "title": "trigger types and optional preset keyboard review in light",
+            "status": "passed",
+            "retry": 0
+          },
+          {
+            "title": "trigger types and optional preset keyboard review in dark",
+            "status": "passed",
+            "retry": 0
+          },
+          {
+            "title": "an incomplete inactive Event persists and only a valid published activation accepts input",
+            "status": "passed",
+            "retry": 0
+          },
+          {
+            "title": "general webhook configuration persists and validates at 360px",
+            "status": "passed",
+            "retry": 0
+          },
+          {
+            "title": "general webhook configuration persists and validates at 1440px",
+            "status": "passed",
+            "retry": 0
+          }
+        ]
+      },
+      {
+        "stage": "browser-native",
+        "stats": {
+          "startTime": "2026-12-04T07:35:30.763Z",
+          "duration": 10776.065,
+          "expected": 1,
+          "skipped": 0,
+          "unexpected": 0,
+          "flaky": 0
+        },
+        "cases": [
+          {
+            "title": "independent Event admission retains native input and completes through the inspector",
+            "status": "passed",
+            "retry": 0
+          }
+        ]
+      }
+    ]
+  },
+  "correction": {
+    "files": [
+      "apps/web/e2e/trigger-types.spec.ts"
+    ],
+    "specSha256": "1d17c6ff804527c9d1db0276e6691fc4acaabd47ed23ef71b814acf10f2d0494",
+    "originalFourCasesPreserved": true,
+    "oldFiveLabelAssertionReplacedWithNineLabels": true,
+    "newInactiveEventLifecycleCase": true
+  },
+  "retainedV1": {
+    "candidate": "5131da23977f9a1ac2f3de5f1fd5d9cb4840c1a2",
+    "packetFilesVerified": 87,
+    "manifestSha256": "5f684582fa6162704def2bf95c3566bebaa7032429e5f721633eda86d6f81429",
+    "unchangedSourceBindings": 41,
+    "nonBrowserPassesNotRerun": 354,
+    "originalBrowserFailuresRetained": 2,
+    "initialIndependentHarnessErrorsRetained": 2
+  },
+  "release": {
+    "candidate": "5ff050b43a61e180ec99ba89fd75e9a7407f9089",
+    "gitPorcelainEmpty": true,
+    "scopedActiveNodePnpmEdgeProcesses": 0,
+    "ownedOverlayRemoved": true,
+    "rootAndAuthorNotified": true
+  },
+  "isolation": {
+    "node": "22.23.4",
+    "allowlisted": true,
+    "LIVE": "0",
+    "inheritedProviderVariables": 0,
+    "isolatedHome": true,
+    "isolatedTemp": true,
+    "freshEdgeContexts": true,
+    "ephemeralLoopbackOnly": true
+  },
+  "limits": [
+    "Only the affected browser scenarios and one independent Event observation were rerun.",
+    "No full coverage, current-target CI, formal review or owner acceptance claimed.",
+    "No production source changed between v1 and v2; earlier non-browser results retain their original candidate provenance."
+  ],
+  "originals": [
+    {
+      "file": "browser.raw.log",
+      "sha256": "e41cfb48b55ae30838d281db1c6f9fe4c01fb11efce5fdd2550af0918e1439b8"
+    },
+    {
+      "file": "browser.json",
+      "sha256": "eca8eb315ea6d4284ac1e468157eae4cf94b565169c61715c7b27d765d004dce"
+    },
+    {
+      "file": "browser-native.raw.log",
+      "sha256": "84d4de95fc8a8f93b57cad2e4eea88151c28d4a4d1ac2d635fba6709b4517756"
+    },
+    {
+      "file": "browser-native.json",
+      "sha256": "ddb7b06e49dd333c8296a54a1f4c9904cd8edca303094dcdb63670188e3c8498"
+    }
+  ]
+}

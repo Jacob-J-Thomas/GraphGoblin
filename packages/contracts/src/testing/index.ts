@@ -166,6 +166,16 @@ export function everyFieldLoop(): LoopDefinitionInput {
           timezone: 'Europe/Paris',
           missedFirePolicy: 'run-each',
           enabled: false,
+          scheduledTask: {
+            task: {
+              id: fakeUlid('every-field-task'),
+              instructions: 'Read the current source and report changes.',
+              inputs: { project: 'example' },
+              contextReferences: [{ kind: 'source', reference: 'project:example' }],
+            },
+            resultDestination: { kind: 'conversation', conversationId: fakeUlid('task-chat') },
+            provenance: { conversationId: fakeUlid('task-chat') },
+          },
         },
       },
       {

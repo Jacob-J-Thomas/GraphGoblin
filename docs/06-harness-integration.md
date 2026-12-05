@@ -12,6 +12,11 @@ How agents drive GraphGoblin over MCP, and how the engine reaches Codex, Claude 
 
 **Current implementation note.** The diagram follows the code, and a few passages below predate it. [Jev decider](#jev-decider-decided-m4) says `packages/adapter-jev` implements `DeciderPort` (`id: 'jev'`); `JevDecider` implements `ClassifierPort` and is reached through the classifier registry, and `ports.deciders` holds only `CodexDecider` (`apps/api/src/container.ts`). [The harness port](#the-harness-port-decided) sketch omits the optional `contextWindow?()` method and shows an older `usage` event shape (`packages/engine/src/ports.ts`). The documentation refresh is tracked separately in [#625](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/625).
 
+The [#712 static capability qualification](research/2026-12-04-harness-controls/README.md)
+records installed Codex/Claude interfaces, versioned discovery fixtures and limitations.
+[ADR-0096](decisions/ADR-0096-proposed-harness-capability-policy.md) proposes a replacement
+policy for owner review; it changes no runtime behavior and supersedes no accepted ADR yet.
+
 ## Native Chat workflow integration (#443)
 
 Native Chat is an entry point into the existing engine, not a second inference implementation.
@@ -32,7 +37,8 @@ plugins and their tools/services while standalone MCP discovery and other isolat
 Owners may edit the workflow's interior, including its harness, prompt, model, effort,
 scripts, decisions and awaited subloops. Native Chat does not sandbox arbitrary owner-authored
 Script commands or introduce a smart-home routing provider. Guided transcription is an ordinary
-Script normalizer described below.
+Script normalizer described below; [off-turn dictation](#off-turn-dictation-623) reuses its
+configured route outside a turn and starts no turn.
 
 The loop boundary uses the canonical `graphgoblin.chat.v1` input schema from
 `packages/contracts/src/chat.ts`. The server supplies `conversationId`, `requestId`, turn counter,
@@ -165,6 +171,85 @@ cloud is used only when explicitly configured/permitted. A failed or uncertain d
 silently fails over to another provider or retries a command. Text needs neither route. Caption
 text precedes the transcript, and the protected canonical `{text}` check validates the combined
 input before inference or other workflow actions.
+
+### Off-turn dictation (#623)
+
+Voice message remains the default. A Settings choice also offers Dictation
+([ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md)): GraphGoblin's configured Chat
+transcription, on the gateway or the configured cloud provider and never browser speech
+recognition, turns one recording into text for the user to edit in the message box. Transcribing
+creates no conversation, turn, run, upload or stored transcript and sends nothing; only an
+explicit Send admits the edited text, as an ordinary text turn under the admission, history and
+recovery rules above. This is ADR-0094's bounded exception to transcribing only inside a turn's
+`chat-normalize` step; voice-message uploads, the normalizer chain and its route choice are
+unchanged. The gateway implements the capability recorded in ADR-0094.
+
+`POST /chat/audio/transcribe` takes a raw WAV body and returns `200` with a `VoiceTranscription`,
+`{text, route: 'local'}` or `{text, route: 'cloud', cloudProvider: 'OpenAI'}`, whose text has
+1–16,000 nonblank UTF-16 code units. The owner and paired devices can call it: it is on the exact
+device route allowlist beside `POST /chat/audio`, an owner API key needs `chat:write`, and it
+grants no voice-setup authority. Its OpenAPI entry describes the raw body in prose only.
+
+Before reading the body, the route refuses a media type other than WAV (415
+`CHAT_MEDIA_UNSUPPORTED`) and a declared length over 10 MiB (413 `CHAT_AUDIO_TOO_LARGE`). It then
+charges its own fixed-window budget per owner and audience, sized like the voice-message upload
+budget but separate from it (429 `RATE_LIMITED` with `retry-after`), and only then checks
+readiness, so a refused readiness check still uses the budget. Dictation needs ready audio for the
+requesting audience's own bound loop (409 `CHAT_AUDIO_UNAVAILABLE` with its readiness message) and
+a ready `session.voice`, which only the guided preset produces (409 `CHAT_DICTATION_UNAVAILABLE`).
+Audio readiness already requires text readiness, a published preset snapshot equal to the live
+voice configuration, a ready route and no authored arguments on the built-in normalizer. Custom
+Script or Subloop normalizers have no off-turn equivalent.
+
+The body is buffered in memory up to 10 MiB. An empty body is 400 `CHAT_AUDIO_EMPTY`, a body that
+fails while arriving is 499 `VOICE_TRANSCRIPTION_CANCELLED`, and a chunked body with no declared
+length stops at the limit, so its client may see the connection close instead of the 413. After
+the body arrives and before dispatch, the authentication policy runs again and must still name the
+admitted principal (otherwise 401 or 403), and dictation readiness is rechecked without charging
+the budget again. Closing the request, even during admission, aborts the transcription.
+
+`VoiceService.transcribe` allows one dictation per owner at a time across all of that owner's
+audiences (429 `CHAT_AUDIO_BUSY`); voice-message transcriptions do not count toward it. It
+validates the exact bytes it dispatches as a canonical 16 kHz mono PCM16 WAV of at most 120
+seconds (400 `CHAT_AUDIO_INVALID_WAV`, 413 `CHAT_AUDIO_TOO_LONG`), then pins one route from the
+owner's live voice configuration with the same selection voice messages use, including its
+connection-test, revision, fingerprint and seven-day checks (409 `VOICE_NOT_READY` when none is
+ready). It dispatches once, with no automatic retry and no other route, and aborts when the
+request closes, the voice service stops or 125 seconds pass (the preset normalizer's script limit).
+
+The local route writes a temporary `<dataDir>/voice/transcriptions/dictation-<id>.wav`, requesting
+mode 0700 for the directory and 0600 for the file, runs the configured local runtime on it and
+removes it after the dispatch. A failed local attempt is quarantined under the same rule as a
+voice-message transcription, which asks the owner to rerun the local sample test. The cloud route
+resolves the dedicated `voice.openai.*` secret at dispatch (409 `VOICE_SECRET_MISSING` when it is
+absent) and sends the recording to OpenAI; the provider may bill each request, and the response
+names the route and provider.
+
+Other dispatch failures are 502 with one fixed message, never audio, paths, provider output or
+secrets, and the voice adapter's code or `VOICE_TRANSCRIPTION_FAILED`.
+`SCRIPT_TERMINATION_UNCONFIRMED` and `SCRIPT_OUTCOME_UNCERTAIN` mean the local helper may still be
+running and outrank cancellation. Otherwise a closed request reports 499
+`VOICE_TRANSCRIPTION_CANCELLED`; the 125-second limit and a voice-service stop during dispatch
+report a 502 failure instead. A blank or overlength transcript is 502 `VOICE_TRANSCRIPT_INVALID`.
+The error handler sends each `ChatError` with its own status and code, `/chat/` responses are
+`no-store`, and an unclassified Chat failure logs only a fixed code and returns 500 `INTERNAL_ERROR`.
+
+Dictation stores no conversation, turn, run, upload, `chat-audio/` file, transcript or per-run
+`chat.voice.route.*` record and uses no upload quota. Current limits are not approved retention or
+lifecycle policy. There is no idempotency key, so a lost response cannot be recovered and a retry
+is a new transcription a cloud provider may bill again; clients must not retry automatically. A failed
+temporary-file removal can leave audio on disk if a helper still holds it. The gateway creates
+each file exclusively, retries transient removal failures and emits the fixed
+`VOICE_DICTATION_CLEANUP_FAILED` warning if cleanup cannot finish. It preserves the dispatch
+outcome and does not sweep unrelated files. Current source does not establish whether reset or
+backup covers it, or what the requested modes enforce on Windows. Up to 10 MiB per request is held
+in memory before the busy check, bounded per audience by the budget but not across the gateway.
+Cancellation uses the nonstandard status 499.
+
+Gateway Chat and paired Goblin share the browser-local microphone preference. The client posts a single WAV,
+validates the route and text returned by the gateway and inserts text into the current draft. Only the user's
+explicit Send creates a turn. See [Microphone choice](09-frontend-and-pwa.md#microphone-choice-623)
+and the [API reference](reference/api.md).
 
 ### Inference preparation and authored failures
 

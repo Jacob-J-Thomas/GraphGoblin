@@ -17,6 +17,7 @@ import {
   type ChatSession,
   type ChatTurn,
   type VoiceRouteInfo,
+  type VoiceTranscription,
   type RunRecord,
   type LoopDefinition,
 } from '@graphgoblin/contracts';
@@ -143,6 +144,39 @@ export class ChatService {
     if (!loop || loop.ownerId !== auth.ownerId || !version || version.status !== 'published')
       throw new ChatError('CHAT_NOT_READY', 409, 'the bound chat loop needs a published version');
     return { loop, version };
+  }
+
+  /**
+   * Off-turn dictation (#623) is admitted only while this audience can send voice messages
+   * through the guided voice preset, so it reaches the configured transcription route that Chat
+   * already selected for this audience. A custom normalizer has no off-turn equivalent.
+   */
+  async assertDictationReady(auth: AuthContext): Promise<void> {
+    const { readiness, voice } = await this.readiness(auth);
+    if (!readiness.audio.ready)
+      throw new ChatError(
+        'CHAT_AUDIO_UNAVAILABLE',
+        409,
+        readiness.audio.message ?? 'audio is unavailable',
+      );
+    if (!voice?.ready)
+      throw new ChatError(
+        'CHAT_DICTATION_UNAVAILABLE',
+        409,
+        'Dictation needs the guided voice transcription in this chat loop. Send a voice message or text instead.',
+      );
+  }
+
+  /**
+   * Binds dictation to the authenticated owner. Nothing is stored as a conversation, turn, run or
+   * upload; failures are the bounded ChatErrors of VoiceService.transcribe.
+   */
+  transcribe(
+    auth: AuthContext,
+    audio: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<VoiceTranscription> {
+    return this.container.voice.transcribe(auth.ownerId, audio, signal);
   }
 
   async readiness(
@@ -283,6 +317,9 @@ export class ChatService {
                 'Voice is unavailable. Ask the owner to check gateway voice setup and run its connection test.',
             }
           : selected;
+      // VoiceService.normalize refuses the built-in command with any authored argument on every
+      // turn, so such a loop takes no voice message and must not admit dictation either.
+      const authoredArguments = normalizer.config.args.length > 0;
       if (
         audio.ready &&
         (!config.success || stableStringify(config.data) !== stableStringify(live))
@@ -294,6 +331,13 @@ export class ChatService {
             : 'Review and publish voice settings for this chat loop.',
         );
       else if (audio.ready && !route.ready) audio = unavailable('VOICE_NOT_READY', route.message);
+      else if (audio.ready && authoredArguments)
+        audio = unavailable(
+          'CHAT_AUDIO_UNAVAILABLE',
+          auth.deviceId
+            ? 'Voice is unavailable. Ask the owner to review the voice normalizer in this chat loop.'
+            : 'The guided voice normalizer takes no arguments. Remove them from chat-normalize in the editor, then publish this chat loop.',
+        );
       voice = {
         ...route,
         ready: route.ready && audio.ready,

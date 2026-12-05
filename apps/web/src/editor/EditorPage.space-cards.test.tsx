@@ -92,7 +92,9 @@ describe('Space cards in the editor (#208)', () => {
     );
     expect(screen.getByTestId('canvas')).toHaveFocus();
     // Nothing for Undo to take back, and nothing for autosave to send, also once its delay passed.
-    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
+    const historyGroup = screen.getByRole('group', { name: 'History, nothing to undo or redo' });
+    expect(historyGroup.querySelectorAll('[data-history-slot]')).toHaveLength(2);
+    expect(historyGroup.querySelectorAll('button')).toHaveLength(0);
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DELAY_MS + 200));
     expect(useEditorStore.getState()).toBe(state);
     expect(saves()).toHaveLength(0);

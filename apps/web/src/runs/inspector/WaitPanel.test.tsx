@@ -1,7 +1,7 @@
 import { WaitSpecSchema, type RunRecord, type WaitSpec } from '@graphgoblin/contracts';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi, problem, runRecord } from '../../__fixtures__/fake-api.js';
 import { renderWith } from '../../__fixtures__/render.js';
@@ -712,4 +712,137 @@ it('closes a failure silently, keeping the draft and the outage, and shows it ag
   await waitFor(() => expect(said('assertive', words)).toBeDefined());
   expect(said('assertive', words)).not.toBe(first);
   expect(inputs()[1]!.body).toEqual({ waitId: '3', input: { note: 'kept draft' } });
+});
+
+/** The inspector's run heading as WaitPanel's focus anchor, and the run as it is read again. */
+function AnchoredHarness({ runs, availability }: { runs: RunRecord[]; availability?: WriteGate }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [index, setIndex] = useState(0);
+  return (
+    <>
+      <h1 ref={headingRef} tabIndex={-1}>
+        Run
+      </h1>
+      <Button onClick={() => setIndex(index + 1)}>Refetch</Button>
+      <WaitPanel
+        run={runs[index]!}
+        focusAnchor={headingRef}
+        {...(availability ? { availability } : {})}
+      />
+    </>
+  );
+}
+
+describe('an accepted answer hands its focus to the run heading (#269)', () => {
+  it('moves focus from a keyboard submission before Submit disables, and keeps it as the form goes', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const run = waiting(3);
+    let answer!: (response: Response) => void;
+    api.override(
+      'POST /runs/:id/input',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { waiting: _wait, ...rest } = run;
+    renderWith(<AnchoredHarness runs={[run, { ...rest, status: 'running' }]} />, '/', api);
+    const heading = screen.getByRole('heading', { name: 'Run' });
+    await user.type(screen.getByLabelText('note'), 'answer{Enter}');
+    expect(heading).toHaveFocus();
+    const submit = screen.getByRole('button', { name: 'Submit input' });
+    await waitFor(() => expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1));
+    await waitFor(() => expect(submit).toBeDisabled());
+    // A repeated Enter reaches only the heading: nothing more is sent.
+    await user.keyboard('{Enter}');
+    answer(Response.json({ run: { ...run, status: 'running' } }));
+    // The response moves no focus, and the run read again drops the form, not the focus.
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(heading).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Refetch' }));
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(heading).toHaveFocus();
+    expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1);
+    expect(api.callsTo('POST', `/runs/${run.id}/input`)[0]!.body).toEqual({
+      waitId: '3',
+      input: { note: 'answer' },
+    });
+  });
+
+  it('moves focus from a clicked Send signal as well', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const run = runRecord({
+      id: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+      status: 'waiting',
+      lastEventSeq: 5,
+      waiting: { waitId: '4', nodeId: 'hold', kind: 'signal', signalName: 'go', startedSeq: 4 },
+    });
+    renderWith(<AnchoredHarness runs={[run]} />, '/', api);
+    await user.click(screen.getByRole('button', { name: 'Send signal' }));
+    expect(screen.getByRole('heading', { name: 'Run' })).toHaveFocus();
+    await waitFor(() => expect(api.callsTo('POST', `/runs/${run.id}/signals/go`)).toHaveLength(1));
+  });
+
+  it('moves no focus for a blocked or invalid submission, or for an answer sent elsewhere', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const run = waiting(3);
+    // Blocked by an outage: the field keeps focus and its draft.
+    const blocked = renderWith(<AnchoredHarness runs={[run]} availability={offline} />, '/', api);
+    const note = screen.getByLabelText('note');
+    await user.type(note, 'kept draft');
+    fireEvent.submit(screen.getByRole('form', { name: 'Submit input' }));
+    expect(note).toHaveFocus();
+    expect(note).toHaveValue('kept draft');
+    blocked.unmount();
+
+    // Invalid: the form refuses to send, and the field keeps focus.
+    const strict = runRecord({
+      id: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+      status: 'waiting',
+      lastEventSeq: 5,
+      waiting: {
+        waitId: '4',
+        nodeId: 'ask',
+        kind: 'input',
+        inputSchema: { ...noteSchema, required: ['note'] },
+        startedSeq: 4,
+      },
+    });
+    const invalid = renderWith(<AnchoredHarness runs={[strict]} />, '/', api);
+    const field = screen.getByRole('textbox');
+    await user.type(field, '{Enter}');
+    expect(
+      within(screen.getByRole('form', { name: 'Submit input' })).getByRole('alert'),
+    ).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    invalid.unmount();
+
+    // Answered by another actor: the run read again drops the form, and focus is not taken.
+    const { waiting: _wait, ...rest } = run;
+    renderWith(<AnchoredHarness runs={[run, { ...rest, status: 'running' }]} />, '/', api);
+    await user.click(screen.getByLabelText('note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Refetch' }));
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Run' })).not.toHaveFocus();
+    expect(writes(api)).toBe(0);
+  });
+
+  it('moves no focus held outside the form, then or on the response', async () => {
+    const api = new FakeApi();
+    const run = waiting(3);
+    api.runs.set(run.id, run);
+    renderWith(<AnchoredHarness runs={[run]} />, '/', api);
+    const refetch = screen.getByRole('button', { name: 'Refetch' });
+    act(() => {
+      refetch.focus();
+    });
+    fireEvent.submit(screen.getByRole('form', { name: 'Submit input' }));
+    await waitFor(() => expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1));
+    const submit = screen.getByRole('button', { name: 'Submit input' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(refetch).toHaveFocus();
+  });
 });

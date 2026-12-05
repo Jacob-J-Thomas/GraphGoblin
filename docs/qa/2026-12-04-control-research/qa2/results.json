@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-04T15:45:11.296Z",
+  "candidate": "fb63997a0d20990dadcda8bba98ba25c6a47f5cb",
+  "previousCandidate": "4ebab27179882fad4823ae587bc71afda2fe0089",
+  "node": "v22.23.4",
+  "role": "qa_tools_research; independent QA, not adversarial review",
+  "disposition": "PASS_BOUNDED_CORRECTION",
+  "finding": {
+    "id": "Q-SOURCE-CLAUDE-SKILLS",
+    "disposition": "RESOLVED",
+    "qualification": "Documentation coverage only; installed/runtime/session effects remain unqualified"
+  },
+  "checks": [
+    {
+      "id": "author-static",
+      "passed": 34,
+      "failed": 0
+    },
+    {
+      "id": "independent-static",
+      "passed": 45,
+      "failed": 0
+    },
+    {
+      "id": "targeted-correction",
+      "passed": 8,
+      "failed": 0
+    },
+    {
+      "id": "Q-SOURCE-CLAUDE-SKILLS",
+      "passed": 1,
+      "failed": 0
+    }
+  ],
+  "totals": {
+    "passed": 88,
+    "failed": 0
+  },
+  "repositoryUnchanged": true,
+  "correctionFilesSha256": {
+    "docs/decisions/ADR-0096-proposed-harness-capability-policy.md": "ab79c91ea00d0c097d7dad2a84784e2618e1909bdf03a04b21e310e5c56dce6e",
+    "docs/delivery/2026-12-04-712-harness-controls.md": "7f80c5b149f37949abb47faf0f25173ec15310708af65c8f3efe35b916b8fc73",
+    "docs/research/2026-12-04-harness-controls/README.md": "7039765dc339a9b16ef053bcf19d1005c1d3525d506fed48d5574821533e6bdc",
+    "docs/research/2026-12-04-harness-controls/author-source-coverage-correction-01.json": "41aa84e6099ec0e7ad0f6971f80e643729bd209bf3c90c1c2ae0c9a5da55c841",
+    "docs/research/2026-12-04-harness-controls/author-tests-correction-01.tap.txt": "868e8c3ace08e3bedcff87bdc0843ca026bedbf81fca2fca317b2c29fec3f698",
+    "docs/research/2026-12-04-harness-controls/capability-matrix.v1.json": "6a206b46b565f752771bf977398925e37307d046659b56f66ea59638e0a926e0",
+    "docs/research/2026-12-04-harness-controls/sources.v1.json": "5db53a3a9b2e560e4b94af9e601b6f4d580dbc20a1d7f3f3c5077cf491264810",
+    "docs/research/2026-12-04-harness-controls/static-discovery.test.mjs": "dcbc16244c770a9d556343a028aa0687b27c9f8bbf07b52f3e86f2af7fb61026",
+    "docs/research/2026-12-04-harness-controls/verification.original-4ebab2717.json": "b4aade4a6878a6d1edd432740daa2b7d38d41bdc734b4a3b677b5b9afcb32985",
+    "docs/research/2026-12-04-harness-controls/verification.v1.json": "9523a0fdc759212a512753cd4073ffd8952d8431da0d64d4ff30972796a3a746"
+  },
+  "originalPacketManifestSha256": "3bf43448482c4d796cf8ec9ffcd4dfa52918dfcae3a57f43aaaf2b9dc112b520",
+  "originalPacketUntouched": true,
+  "carriedForwardEvidence": "Original 11 native/guard/pinned-schema checks remain on unchanged collector/interpreter/fixtures/capture. Not rerun or counted among current checks.",
+  "primarySources": [
+    {
+      "url": "https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings",
+      "result": "PASS",
+      "observation": "Four name-based states, off refusal, plugin exclusion and source-dependent aliases are correctly represented.",
+      "sourceSha256": "af22ae68acbdb82b29b4e74325629a1e29f250fe390bd9b8722521cf4173fde7"
+    },
+    {
+      "url": "https://code.claude.com/docs/en/settings#settings-precedence",
+      "result": "PASS",
+      "observation": "Managed then session, local, project and user settings precedence is correctly represented."
+    },
+    {
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "result": "PASS",
+      "observation": "Session settings input is documented; installed behavior remains unqualified."
+    }
+  ],
+  "limits": [
+    "No new CLI/provider/account/auth/tool operation or owner environment inspection",
+    "No live enforcement, loaded inventory, entitlement, resume or cross-platform qualification",
+    "ADR remains proposed; required CI, review, final audit and owner decisions remain coordinator gates"
+  ]
+}

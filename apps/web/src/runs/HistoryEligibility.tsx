@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { runs } from '@graphgoblin/api-client';
 import type { DeletionPreview } from '@graphgoblin/contracts';
@@ -22,7 +22,6 @@ import {
   sameCredential,
   sendWrite,
   useClosedByKey,
-  WRAPPING_LABEL,
   type WriteGate,
 } from './inspector/RunControls.js';
 
@@ -166,6 +165,11 @@ const CROSSED_RECOVERY =
   "The earlier request's outcome is not shown under the current API key. Check Runs before trying again.";
 const NOT_SENT_RECOVERY = 'Nothing was sent. Choose the action again with the current API key.';
 const CLOSED_REVIEW_RECOVERY = 'Open a new review with the current API key.';
+/** One review covers at most this many runs; a larger selection keeps both actions disabled. */
+const SELECTION_LIMIT = 500;
+/** Durable guidance, like recovery: visible, describing the disabled actions, not announced. */
+const SELECTION_GUIDANCE =
+  'Deselect runs until 500 or fewer remain to review or withdraw delete-ready marks.';
 
 const CONFIRM_NAME = { mark: 'Confirm delete-ready selection', withdraw: 'Confirm withdrawal' };
 const TRIGGER_NAME = {
@@ -275,6 +279,7 @@ export function HistoryEligibilityControls({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const markRef = useRef<HTMLButtonElement>(null);
   const withdrawRef = useRef<HTMLButtonElement>(null);
+  const guidanceId = useId();
   const generationRef = useRef(0);
   // A review belongs to the gate it was opened under: an outage, a reconnect, another visit or
   // another accepted API key expires it, together with any preview that arrives late for it. A
@@ -297,6 +302,12 @@ export function HistoryEligibilityControls({
         }
       : undefined);
   const unavailable = availability.blocked !== undefined;
+  const tooMany = runIds.length > SELECTION_LIMIT;
+  const guidance = tooMany
+    ? SELECTION_GUIDANCE
+    : !runIds.length
+      ? 'Select runs to review or withdraw their delete-ready marks.'
+      : undefined;
   // A sent confirmation keeps its review, open or expired by an outage, until it settles: no
   // replacement review opens over it, so its outcome is still reported here (#416). Withholding
   // these controls ends the review but not that hold.
@@ -342,8 +353,9 @@ export function HistoryEligibilityControls({
           ref={markRef}
           size="sm"
           variant="outline"
-          className={WRAPPING_LABEL.sm}
-          disabled={!runIds.length || runIds.length > 500 || unavailable || held}
+          wrap
+          disabled={!runIds.length || tooMany || unavailable || held}
+          aria-describedby={guidance ? guidanceId : undefined}
           onClick={() => void begin('mark')}
         >
           Review delete-ready history
@@ -352,8 +364,9 @@ export function HistoryEligibilityControls({
           ref={withdrawRef}
           size="sm"
           variant="ghost"
-          className={WRAPPING_LABEL.sm}
-          disabled={!runIds.length || runIds.length > 500 || unavailable || held}
+          wrap
+          disabled={!runIds.length || tooMany || unavailable || held}
+          aria-describedby={guidance ? guidanceId : undefined}
           onClick={() => void begin('withdraw')}
         >
           Withdraw delete-ready mark
@@ -372,6 +385,11 @@ export function HistoryEligibilityControls({
           History selection feedback
         </span>
       </div>
+      {guidance ? (
+        <p id={guidanceId} className="mt-2 text-sm text-muted">
+          {guidance}
+        </p>
+      ) : null}
       {controlsNotice ? (
         <>
           <Notice
@@ -416,14 +434,14 @@ export function HistoryEligibilityControls({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={confirmation.pending}
               onClick={dismiss}
             >
               Cancel
             </Button>
             <Button
-              className={WRAPPING_LABEL.md}
+              wrap
               disabled={
                 confirmation.pending ||
                 unavailable ||
