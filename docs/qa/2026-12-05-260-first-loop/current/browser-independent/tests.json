@@ -1,0 +1,218 @@
+{
+  "kind": "public derivative of private executed artifact",
+  "rawSha256": "32681ebed5566028e21d40eed6e753b22f0319f74f3afa6250efea367910fc56",
+  "rawBytes": 15225,
+  "data": {
+    "config": {
+      "argv": [
+        "<project-node22>\\node.exe",
+        "<checkout>\\apps\\web\\node_modules\\@playwright\\test\\cli.js",
+        "test",
+        "--config",
+        "<qa-work>\\served\\browser-independent.config.cjs",
+        "--workers=1",
+        "--retries=0",
+        "--max-failures=1"
+      ],
+      "configFile": "<qa-work>\\served\\browser-independent.config.cjs",
+      "rootDir": "<qa-work>/served",
+      "failOnFlakyTests": false,
+      "forbidOnly": true,
+      "fullyParallel": false,
+      "globalSetup": "<checkout>\\apps\\web\\e2e\\global-setup.ts",
+      "globalTeardown": null,
+      "globalTimeout": 0,
+      "grep": {},
+      "grepInvert": null,
+      "maxFailures": 1,
+      "metadata": {
+        "actualWorkers": 1
+      },
+      "preserveOutput": "always",
+      "projects": [
+        {
+          "outputDir": "<qa-work>/execution/browser-independent/test-results",
+          "repeatEach": 1,
+          "retries": 0,
+          "metadata": {
+            "actualWorkers": 1
+          },
+          "id": "",
+          "name": "",
+          "testDir": "<qa-work>/served",
+          "testIgnore": [],
+          "testMatch": [
+            "independent.qa.spec.ts"
+          ],
+          "timeout": 90000
+        }
+      ],
+      "quiet": false,
+      "reporter": [
+        [
+          "list",
+          null
+        ],
+        [
+          "json",
+          {
+            "outputFile": "<qa-work>/execution/browser-independent/tests.json"
+          }
+        ]
+      ],
+      "reportSlowTests": {
+        "max": 5,
+        "threshold": 300000
+      },
+      "shard": null,
+      "tags": [],
+      "updateSnapshots": "missing",
+      "updateSourceMethod": "patch",
+      "version": "1.63.0",
+      "workers": 1,
+      "webServer": null
+    },
+    "suites": [
+      {
+        "title": "independent.qa.spec.ts",
+        "file": "independent.qa.spec.ts",
+        "column": 0,
+        "line": 0,
+        "specs": [
+          {
+            "title": "#260 independent: fresh system-only and controlled empty lists retain MCP/template alternatives",
+            "ok": true,
+            "tags": [],
+            "tests": [
+              {
+                "timeout": 90000,
+                "annotations": [],
+                "expectedStatus": "passed",
+                "projectId": "",
+                "projectName": "",
+                "results": [
+                  {
+                    "workerIndex": 0,
+                    "parallelIndex": 0,
+                    "status": "passed",
+                    "duration": 2379,
+                    "errors": [],
+                    "stdout": [],
+                    "stderr": [],
+                    "retry": 0,
+                    "startTime": "2026-12-05T20:37:23.499Z",
+                    "annotations": [],
+                    "attachments": [
+                      {
+                        "name": "bounded-fixture-observations",
+                        "contentType": "application/json",
+                        "body": "eyJjYXB0dXJlQXR0ZW1wdHMiOjAsImxvb3BNdXRhdGlvbnMiOltdLCJlbmRwb2ludHMiOlt7Imhvc3RuYW1lIjoiMTI3LjAuMC4xIiwicG9ydCI6IjYxNTY3In0seyJob3N0bmFtZSI6IjEyNy4wLjAuMSIsInBvcnQiOiI2MTU2OCJ9LHsiaG9zdG5hbWUiOiIxMjcuMC4wLjEiLCJwb3J0IjoiNjQ0NDAifV19"
+                      }
+                    ]
+                  }
+                ],
+                "status": "expected"
+              }
+            ],
+            "id": "6ce291c2d861b7daa5f2-865a092bb4245ef39b5c",
+            "file": "independent.qa.spec.ts",
+            "line": 35,
+            "column": 1
+          },
+          {
+            "title": "#260 independent: held catalogue, repeated failure, dismissal and in-place recovery",
+            "ok": false,
+            "tags": [],
+            "tests": [
+              {
+                "timeout": 90000,
+                "annotations": [],
+                "expectedStatus": "passed",
+                "projectId": "",
+                "projectName": "",
+                "results": [
+                  {
+                    "workerIndex": 0,
+                    "parallelIndex": 0,
+                    "status": "failed",
+                    "duration": 10727,
+                    "error": {
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Loading templatesâ€¦', { exact: true })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Loading templatesâ€¦', { exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Loading templatesâ€¦', { exact: true })\u001b[22m\n",
+                      "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Loading templatesâ€¦', { exact: true })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Loading templatesâ€¦', { exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Loading templatesâ€¦', { exact: true })\u001b[22m\n\n    at <qa-work>\\served\\independent.qa.spec.ts:43:151",
+                      "location": {
+                        "file": "<qa-work>\\served\\independent.qa.spec.ts",
+                        "column": 151,
+                        "line": 43
+                      },
+                      "snippet": "  41 |   let mode='hold';let release:(()=>void)|undefined;let count=0;let writes=0;page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname.startsWith('/loops'))writes++;});\n  42 |   await page.route(url=>url.pathname==='/templates',async route=>{count++;if(mode==='hold')await new Promise<void>(done=>{release=done;});if(mode==='success')await route.continue();else await route.abort('internetdisconnected');});\n> 43 |   try{await page.goto('/app/loops');await expect.poll(()=>count).toBeGreaterThan(0);await expect(page.getByText('Loading templatesâ€¦',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry loading templates',exact:true})).toHaveCount(0);await shot(page,260,'catalogue-loading');mode='fail';release?.();\n     |                                                                                                                                                       ^\n  44 |   const retry=page.getByRole('button',{name:'Retry loading templates',exact:true});await expect(retry).toBeVisible({timeout:20000});await expect(page.getByText('Templates did not load.',{exact:true})).toBeVisible();const notice=page.locator('[data-notice]').filter({hasText:/templates/i});await expect(notice).toHaveCount(1);await notice.getByRole('button',{name:'Dismiss notice'}).click();await expect(notice).toHaveCount(0);await expect(retry).toBeVisible();await page.getByRole('textbox',{name:'New loop name'}).fill('Kept QA first-loop draft');await page.evaluate(()=>(window as any).__qaSameDocument='first-loop');\n  45 |   const before=count;await retry.focus();await page.keyboard.press('Enter');await expect(notice).toHaveCount(1,{timeout:20000});await expect(retry).toBeFocused();expect(count).toBeGreaterThan(before);await shot(page,260,'catalogue-repeated-failure');mode='success';await page.keyboard.press('Enter');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeFocused({timeout:20000});await expect(retry).toHaveCount(0);await expect(notice).toHaveCount(0);await expect(page.getByRole('textbox',{name:'New loop name'})).toHaveValue('Kept QA first-loop draft');expect(await page.evaluate(()=>(window as any).__qaSameDocument)).toBe('first-loop');await opener.press('Enter');await expect(page.getByRole('region',{name:'Choose a template'})).toBeVisible();expect(writes).toBe(0);record(260,'catalogue-recovery',{result:'pass',catalogueRequests:count,loopWrites:writes,layout:await shot(page,260,'catalogue-recovered')});\n  46 |   }finally{mode='fail';release?.();}"
+                    },
+                    "errors": [
+                      {
+                        "location": {
+                          "file": "<qa-work>\\served\\independent.qa.spec.ts",
+                          "column": 151,
+                          "line": 43
+                        },
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Loading templatesâ€¦', { exact: true })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Loading templatesâ€¦', { exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Loading templatesâ€¦', { exact: true })\u001b[22m\n\n\n  41 |   let mode='hold';let release:(()=>void)|undefined;let count=0;let writes=0;page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname.startsWith('/loops'))writes++;});\n  42 |   await page.route(url=>url.pathname==='/templates',async route=>{count++;if(mode==='hold')await new Promise<void>(done=>{release=done;});if(mode==='success')await route.continue();else await route.abort('internetdisconnected');});\n> 43 |   try{await page.goto('/app/loops');await expect.poll(()=>count).toBeGreaterThan(0);await expect(page.getByText('Loading templatesâ€¦',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry loading templates',exact:true})).toHaveCount(0);await shot(page,260,'catalogue-loading');mode='fail';release?.();\n     |                                                                                                                                                       ^\n  44 |   const retry=page.getByRole('button',{name:'Retry loading templates',exact:true});await expect(retry).toBeVisible({timeout:20000});await expect(page.getByText('Templates did not load.',{exact:true})).toBeVisible();const notice=page.locator('[data-notice]').filter({hasText:/templates/i});await expect(notice).toHaveCount(1);await notice.getByRole('button',{name:'Dismiss notice'}).click();await expect(notice).toHaveCount(0);await expect(retry).toBeVisible();await page.getByRole('textbox',{name:'New loop name'}).fill('Kept QA first-loop draft');await page.evaluate(()=>(window as any).__qaSameDocument='first-loop');\n  45 |   const before=count;await retry.focus();await page.keyboard.press('Enter');await expect(notice).toHaveCount(1,{timeout:20000});await expect(retry).toBeFocused();expect(count).toBeGreaterThan(before);await shot(page,260,'catalogue-repeated-failure');mode='success';await page.keyboard.press('Enter');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeFocused({timeout:20000});await expect(retry).toHaveCount(0);await expect(notice).toHaveCount(0);await expect(page.getByRole('textbox',{name:'New loop name'})).toHaveValue('Kept QA first-loop draft');expect(await page.evaluate(()=>(window as any).__qaSameDocument)).toBe('first-loop');await opener.press('Enter');await expect(page.getByRole('region',{name:'Choose a template'})).toBeVisible();expect(writes).toBe(0);record(260,'catalogue-recovery',{result:'pass',catalogueRequests:count,loopWrites:writes,layout:await shot(page,260,'catalogue-recovered')});\n  46 |   }finally{mode='fail';release?.();}\n    at <qa-work>\\served\\independent.qa.spec.ts:43:151"
+                      }
+                    ],
+                    "stdout": [],
+                    "stderr": [],
+                    "retry": 0,
+                    "startTime": "2026-12-05T20:37:26.167Z",
+                    "annotations": [],
+                    "attachments": [
+                      {
+                        "name": "screenshot",
+                        "contentType": "image/png",
+                        "path": "<qa-work>\\execution\\browser-independent\\test-results\\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\\test-failed-1.png"
+                      },
+                      {
+                        "name": "bounded-fixture-observations",
+                        "contentType": "application/json",
+                        "body": "eyJjYXB0dXJlQXR0ZW1wdHMiOjAsImxvb3BNdXRhdGlvbnMiOltdLCJlbmRwb2ludHMiOlt7Imhvc3RuYW1lIjoiMTI3LjAuMC4xIiwicG9ydCI6IjYxNTY3In0seyJob3N0bmFtZSI6IjEyNy4wLjAuMSIsInBvcnQiOiI2MTU2OCJ9LHsiaG9zdG5hbWUiOiIxMjcuMC4wLjEiLCJwb3J0IjoiNjE1NjcifV19"
+                      },
+                      {
+                        "name": "error-context",
+                        "contentType": "text/markdown",
+                        "path": "<qa-work>\\execution\\browser-independent\\test-results\\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\\error-context.md"
+                      },
+                      {
+                        "name": "trace",
+                        "contentType": "application/zip",
+                        "path": "<qa-work>\\execution\\browser-independent\\test-results\\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\\trace.zip"
+                      }
+                    ],
+                    "errorLocation": {
+                      "file": "<qa-work>\\served\\independent.qa.spec.ts",
+                      "column": 151,
+                      "line": 43
+                    }
+                  }
+                ],
+                "status": "unexpected"
+              }
+            ],
+            "id": "6ce291c2d861b7daa5f2-6fa49f984d8f1a3ed10b",
+            "file": "independent.qa.spec.ts",
+            "line": 40,
+            "column": 1
+          }
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "message": "\u001b[31mTesting stopped early after 1 maximum allowed failures.\u001b[39m"
+      }
+    ],
+    "stats": {
+      "startTime": "2026-12-05T20:37:16.860Z",
+      "duration": 20611.014,
+      "expected": 1,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    }
+  }
+}
