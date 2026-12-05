@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path';
 import { formatWithOptions, inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  acquireDatabaseLock,
   acquireDataDirLock,
+  databaseLockState,
   dataDirLockState,
   StoreOwnershipRefusedError,
 } from './data-dir-lock.js';
@@ -1516,5 +1518,199 @@ describe('unpublished main record setup failures (#560, #618)', () => {
     expect(await lock.verifyOwnedArtifact()).toBeUndefined();
     await expect(releasing).resolves.toBe('removed');
     expect(await actual.readdir(directory)).toEqual([]);
+  });
+});
+
+describe('Windows denial of the initial reclamation guard enumeration (#621)', () => {
+  const subjects = {
+    directory: {
+      guard: () => guard,
+      acquire: () => acquireDataDirLock(directory),
+      query: () => dataDirLockState(directory),
+    },
+    database: {
+      guard: () => join(directory, 'store.db.graphgoblin.lock.reclaim'),
+      acquire: () => acquireDatabaseLock(join(directory, 'store.db')),
+      query: () => databaseLockState(join(directory, 'store.db')),
+    },
+  };
+  const unverified = (target: string) =>
+    `Store ownership could not be verified (reclamation guard directory enumeration failed with EPERM): ${target}; inspect the owner record and running GraphGoblin processes; resolve the ownership uncertainty before retrying`;
+
+  /** A real foreign guard holding one live-looking marker, with its exact bytes and identity. */
+  async function foreignGuard(target: string) {
+    const token = randomUUID();
+    const name = `${token}.json`;
+    const marker = join(target, name);
+    const record = liveRecord(token);
+    await actual.mkdir(target);
+    await actual.writeFile(marker, record);
+    const physical = async () => {
+      const folder = await actual.lstat(target, { bigint: true });
+      const file = await actual.lstat(marker, { bigint: true });
+      return [
+        folder.dev,
+        folder.ino,
+        folder.birthtimeNs,
+        file.dev,
+        file.ino,
+        file.nlink,
+        file.mtimeNs,
+        file.ctimeNs,
+      ];
+    };
+    const before = await physical();
+    return {
+      async expectIntact() {
+        expect(await actual.readdir(target)).toEqual([name]);
+        expect(await actual.readFile(marker, 'utf8')).toBe(record);
+        expect(await physical()).toEqual(before);
+      },
+    };
+  }
+
+  /** Deny every enumeration of exactly `target`; every other listing stays real. */
+  function denyEnumeration(target: string, refusal: Error) {
+    vi.mocked(fs.readdir).mockImplementation((async (listed: string, options?: object) => {
+      if (listed === target) throw refusal;
+      return actual.readdir(listed, options);
+    }) as typeof fs.readdir);
+  }
+
+  /** This caller's unpublished stage: the only directory removed and the only parent unlinked in. */
+  function privateStage(target: string): string {
+    const removed = vi.mocked(fs.rmdir).mock.calls.map(([entry]) => String(entry));
+    expect(removed).toHaveLength(1);
+    const stage = removed[0]!;
+    expect(stage.startsWith(`${target}.`) && stage.endsWith('.tmp')).toBe(true);
+    expect(vi.mocked(fs.unlink).mock.calls.map(([entry]) => dirname(String(entry)))).toEqual([
+      stage,
+    ]);
+    expect(vi.mocked(fs.rename)).not.toHaveBeenCalled();
+    return stage;
+  }
+
+  it.each(['directory', 'database'] as const)(
+    'refuses %s acquisition as unverified ownership with the exact cause, keeping the foreign guard',
+    async (kind) => {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const probe = vi.spyOn(identity, 'windowsProcessIdentity');
+      const target = subjects[kind].guard();
+      const foreign = await foreignGuard(target);
+      const refusal = denied();
+      denyEnumeration(target, refusal);
+
+      const error = await subjects[kind].acquire().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(StoreOwnershipRefusedError);
+      expect((error as Error).message).toBe(unverified(target));
+      expect((error as Error).cause).toBe(refusal);
+      expect(error).not.toHaveProperty('code');
+      expect(error).not.toHaveProperty('operation');
+      // One enumeration, never retried; no owner record or process identity was consulted.
+      expect(vi.mocked(fs.readdir).mock.calls).toEqual([[target, { withFileTypes: true }]]);
+      expect(vi.mocked(fs.readFile)).not.toHaveBeenCalled();
+      expect(probe).not.toHaveBeenCalled();
+      // Only the private stage was cleaned up; nothing shared was published, adopted or deleted.
+      const stage = privateStage(target);
+      await expect(actual.lstat(stage)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await actual.readdir(directory)).toEqual([target.slice(directory.length + 1)]);
+      await foreign.expectIntact();
+
+      const output = shellFailureOutput(error);
+      expect(output).toContain(unverified(target));
+      expect(output).not.toContain('another GraphGoblin process holds');
+      expect(output).not.toContain('stop it before retrying');
+      expect(startupFailureCause('store', error)).toBe('store-ownership-unverified');
+    },
+  );
+
+  it.each(['directory', 'database'] as const)(
+    'fails the read-only %s ownership query closed with the same typed refusal and no mutation',
+    async (kind) => {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const probe = vi.spyOn(identity, 'windowsProcessIdentity');
+      const target = subjects[kind].guard();
+      const foreign = await foreignGuard(target);
+      const refusal = denied();
+      denyEnumeration(target, refusal);
+
+      const error = await subjects[kind].query().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(StoreOwnershipRefusedError);
+      expect((error as Error).message).toBe(unverified(target));
+      expect((error as Error).cause).toBe(refusal);
+      expect(vi.mocked(fs.readdir).mock.calls).toEqual([[target, { withFileTypes: true }]]);
+      expect(vi.mocked(fs.readFile)).not.toHaveBeenCalled();
+      expect(probe).not.toHaveBeenCalled();
+      expect(vi.mocked(fs.unlink)).not.toHaveBeenCalled();
+      expect(vi.mocked(fs.rmdir)).not.toHaveBeenCalled();
+      expect(vi.mocked(fs.rename)).not.toHaveBeenCalled();
+      expect(await actual.readdir(directory)).toEqual([target.slice(directory.length + 1)]);
+      await foreign.expectIntact();
+    },
+  );
+
+  it('keeps the typed refusal first when its private stage cleanup also fails', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const foreign = await foreignGuard(guard);
+    const refusal = denied();
+    denyEnumeration(guard, refusal);
+    const stageFailure = failure('synthetic stage cleanup refusal', 'EACCES');
+    vi.mocked(fs.unlink).mockRejectedValueOnce(stageFailure);
+
+    const error = await acquireDataDirLock(directory).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AggregateError);
+    expect((error as Error).message).toBe(`${unverified(guard)}; staging cleanup also failed`);
+    const [primary, ...cleanup] = (error as AggregateError).errors as unknown[];
+    expect(primary).toBeInstanceOf(StoreOwnershipRefusedError);
+    expect((primary as Error).message).toBe(unverified(guard));
+    expect((primary as Error).cause).toBe(refusal);
+    expect(cleanup).toMatchObject([
+      { operation: 'staging-marker-unlink', code: 'EACCES', cause: stageFailure },
+      { operation: 'staging-directory-remove' },
+    ]);
+    expect(vi.mocked(fs.readdir).mock.calls).toEqual([[guard, { withFileTypes: true }]]);
+    const stage = privateStage(guard);
+    // The unremoved stage is reported, never swallowed; the foreign guard is untouched.
+    expect(await actual.readdir(stage)).toHaveLength(1);
+    expect((await actual.readdir(directory)).sort()).toEqual(
+      ['graphgoblin.lock.reclaim', stage.slice(directory.length + 1)].sort(),
+    );
+    await foreign.expectIntact();
+  });
+
+  it.each([
+    ['linux', 'EPERM'],
+    ['win32', 'EACCES'],
+    ['win32', 'EIO'],
+  ] as const)(
+    'keeps a raw %s %s enumeration failure for acquisition and the read-only query',
+    async (venue, code) => {
+      Object.defineProperty(process, 'platform', { value: venue });
+      const foreign = await foreignGuard(guard);
+      const refusal = failure(`synthetic ${code} enumeration refusal`, code);
+      denyEnumeration(guard, refusal);
+      await expect(acquireDataDirLock(directory)).rejects.toBe(refusal);
+      privateStage(guard);
+      await expect(dataDirLockState(directory)).rejects.toBe(refusal);
+      expect(vi.mocked(fs.readdir).mock.calls.map(([target]) => target)).toEqual([guard, guard]);
+      expect(await actual.readdir(directory)).toEqual(['graphgoblin.lock.reclaim']);
+      await foreign.expectIntact();
+    },
+  );
+
+  it('keeps a raw Windows EPERM guard lookup failure without enumerating the guard', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const foreign = await foreignGuard(guard);
+    const refusal = denied();
+    vi.mocked(fs.lstat).mockImplementation((async (target: string, statOptions?: object) => {
+      if (target === guard) throw refusal;
+      return actual.lstat(target, statOptions);
+    }) as typeof fs.lstat);
+    await expect(acquireDataDirLock(directory)).rejects.toBe(refusal);
+    privateStage(guard);
+    await expect(dataDirLockState(directory)).rejects.toBe(refusal);
+    expect(vi.mocked(fs.readdir)).not.toHaveBeenCalled();
+    expect(await actual.readdir(directory)).toEqual(['graphgoblin.lock.reclaim']);
+    await foreign.expectIntact();
   });
 });
