@@ -753,11 +753,10 @@ describe('reorder directions (#629)', () => {
     const before = store().definition;
     // A deliberate removal still reviews its connection before it writes anything.
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 3' }));
-    expect(
-      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
-    ).toHaveTextContent('stop-edge');
+    const stopReview = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+    expect(stopReview).toHaveTextContent('stop-edge');
     expect(store().definition).toBe(before);
-    await confirm(user, dialog);
+    await confirm(user, stopReview);
     await frame();
     const twoRows = [
       ['-', 'down', 'Remove routes 1'],
@@ -779,10 +778,9 @@ describe('reorder directions (#629)', () => {
       'ship',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
-    expect(
-      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
-    ).toHaveTextContent('ship-edge');
-    await confirm(user, dialog);
+    const shipReview = screen.getByRole('alertdialog', { name: 'Remove connected route?' });
+    expect(shipReview).toHaveTextContent('ship-edge');
+    await confirm(user, shipReview);
     await frame();
     // One route: no directions at all, and its Remove stays available.
     expect(controls(dialog, 'routes')).toEqual([['-', '-', 'Remove routes 1']]);
