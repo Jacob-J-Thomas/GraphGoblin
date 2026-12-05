@@ -1,0 +1,100 @@
+﻿{
+    "schema":  1,
+    "candidateCommit":  "65741d4ac96bd3471e85569587b145809dc173e5",
+    "launcherSha256":  "9f1321f83bf72981727b59426c9ba65737d774074c463bd531984edc0ce3738f",
+    "startedUtc":  "2026-12-04T21:50:41.9508399Z",
+    "endedUtc":  "2026-12-04T21:50:47.1604515Z",
+    "platform":  "Windows native .NET Framework",
+    "powerShellVersion":  "5.1.26100.9818",
+    "fixtureBoundary":  "fresh same-user fixtures only",
+    "tests":  [
+                  {
+                      "name":  "new root creation is private and passes native validation",
+                      "status":  "pass",
+                      "milliseconds":  170
+                  },
+                  {
+                      "name":  "reused root and all six leaves repaired with private byte-identical replacements",
+                      "status":  "pass",
+                      "milliseconds":  604
+                  },
+                  {
+                      "name":  "repeat preparation is idempotent",
+                      "status":  "pass",
+                      "milliseconds":  59
+                  },
+                  {
+                      "name":  "existing root refuses absent identity without ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  11
+                  },
+                  {
+                      "name":  "wrong root identity refuses without ACL mutation",
+                      "status":  "pass",
+                      "milliseconds":  41
+                  },
+                  {
+                      "name":  "replaced selected root refuses without touching its replacement",
+                      "status":  "pass",
+                      "milliseconds":  20
+                  },
+                  {
+                      "name":  "selected root junction refuses and target is unchanged",
+                      "status":  "pass",
+                      "milliseconds":  30
+                  },
+                  {
+                      "name":  "parent junction spelling refuses and physical target is unchanged",
+                      "status":  "pass",
+                      "milliseconds":  26
+                  },
+                  {
+                      "name":  "unmanaged protected leaf and sibling stay untouched",
+                      "status":  "pass",
+                      "milliseconds":  27
+                  },
+                  {
+                      "name":  "late aliases of all six originals retain identity bytes ACL and metadata",
+                      "status":  "pass",
+                      "milliseconds":  555
+                  },
+                  {
+                      "name":  "mixed exact-private and unprivate leaves keep correct identities",
+                      "status":  "pass",
+                      "milliseconds":  377
+                  },
+                  {
+                      "name":  "installer native factory creates a private stage before its first file",
+                      "status":  "pass",
+                      "milliseconds":  174
+                  },
+                  {
+                      "name":  "owner supplement new root and six copied leaves select current user at creation",
+                      "status":  "fail",
+                      "reason":  "Native probe raised an exception.",
+                      "exceptionType":  "CommandNotFoundException",
+                      "milliseconds":  910
+                  },
+                  {
+                      "name":  "owner supplement factory compiler and serializer retain current-user-owned inode identities",
+                      "status":  "pass",
+                      "milliseconds":  641
+                  },
+                  {
+                      "name":  "owner supplement creation refuses existing targets without owner or ACL takeover",
+                      "status":  "pass",
+                      "milliseconds":  53
+                  },
+                  {
+                      "name":  "publication supplement exact production helper publishes private outputs and preserves original aliases",
+                      "status":  "pass",
+                      "milliseconds":  121
+                  },
+                  {
+                      "name":  "publication supplement changed second output restores first without owner takeover",
+                      "status":  "pass",
+                      "milliseconds":  59
+                  }
+              ],
+    "result":  "fail"
+}

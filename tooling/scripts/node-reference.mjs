@@ -275,8 +275,9 @@ export function renderNodeReference(jsonSchemas, fieldDocs) {
     if (variants) {
       variants.forEach((variant, index) => {
         const value = variant.properties?.[docs.variantKey]?.const;
+        const inactive = kind === 'trigger' && variant.properties?.enabled?.const === false;
         out.push(
-          `### \`${docs.variantKey}: ${JSON.stringify(value)}\``,
+          `### \`${docs.variantKey}: ${JSON.stringify(value)}\`${inactive ? ' (inactive)' : ''}`,
           '',
           table(fieldRows(variant, fieldDocs[kind][index], new Set([docs.variantKey]))),
           '',

@@ -1,0 +1,1080 @@
+{
+  "subject": "2e411510f92395ec116a1a7356b914fc65f96a32",
+  "suites": [
+    {
+      "file": "apps/web/src/chat/microphone.test.ts",
+      "cases": [
+        {
+          "name": "explicit local microphone checks constructs and observes permission/devices without capture, audio activation, storage writes or network",
+          "status": "passed",
+          "durationMs": 7.717000000000553
+        },
+        {
+          "name": "explicit local microphone checks uses system default constraints and reads a real RMS level from the same silent-output stream",
+          "status": "passed",
+          "durationMs": 3.7414000000026135
+        },
+        {
+          "name": "explicit local microphone checks reuses a saved exact device without inventing setup completion and changes selection without capturing",
+          "status": "passed",
+          "durationMs": 1.4550000000017462
+        },
+        {
+          "name": "explicit local microphone checks keeps an explicit selection usable when storage writes or the storage accessor throw",
+          "status": "passed",
+          "durationMs": 1.328799999999319
+        },
+        {
+          "name": "explicit local microphone checks keeps permission unknown when passive permission observation is unsupported, including after successful capture",
+          "status": "passed",
+          "durationMs": 1.0169999999998254
+        },
+        {
+          "name": "explicit local microphone checks reports NotAllowedError without guessing OS denial versus browser permission and permits an explicit retry",
+          "status": "passed",
+          "durationMs": 1.4677999999985332
+        },
+        {
+          "name": "explicit local microphone checks reports SecurityError without guessing OS denial versus browser permission and permits an explicit retry",
+          "status": "passed",
+          "durationMs": 1.1137000000016997
+        },
+        {
+          "name": "explicit local microphone checks reports NotReadableError without guessing OS denial versus browser permission and permits an explicit retry",
+          "status": "passed",
+          "durationMs": 1.1493999999984226
+        },
+        {
+          "name": "explicit local microphone checks reports NotFoundError without guessing OS denial versus browser permission and permits an explicit retry",
+          "status": "passed",
+          "durationMs": 1.4569999999985157
+        },
+        {
+          "name": "explicit local microphone checks reports OverconstrainedError without guessing OS denial versus browser permission and permits an explicit retry",
+          "status": "passed",
+          "durationMs": 0.9726000000009662
+        },
+        {
+          "name": "explicit local microphone checks does not request permission when insecure support is absent",
+          "status": "passed",
+          "durationMs": 0.5937000000012631
+        },
+        {
+          "name": "explicit local microphone checks does not request permission when capture support is absent",
+          "status": "passed",
+          "durationMs": 0.5465999999978521
+        },
+        {
+          "name": "explicit local microphone checks does not request permission when audio support is absent",
+          "status": "passed",
+          "durationMs": 0.4216999999989639
+        },
+        {
+          "name": "explicit local microphone checks does not request permission when animation support is absent",
+          "status": "passed",
+          "durationMs": 0.4633999999969092
+        },
+        {
+          "name": "explicit local microphone checks cancels promptly, stops a late stream and keeps pending permission exclusive until it settles",
+          "status": "passed",
+          "durationMs": 1.0547000000005937
+        },
+        {
+          "name": "explicit local microphone checks ignores a late rejection and late permission/device observations after disposal",
+          "status": "passed",
+          "durationMs": 1.6826000000000931
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on hidden without automatic recovery",
+          "status": "passed",
+          "durationMs": 1.4498999999996158
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on pagehide without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.9279999999998836
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on ended without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.8243000000002212
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on mute without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.7525999999998021
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on suspended without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.9514000000017404
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on permission without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.7769000000007509
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on devicechange without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.7841999999982363
+        },
+        {
+          "name": "explicit local microphone checks clears active level and resources on dispose without automatic recovery",
+          "status": "passed",
+          "durationMs": 0.6893999999992957
+        },
+        {
+          "name": "explicit local microphone checks keeps a missing exact selection until the user chooses recovery, with no silent default fallback",
+          "status": "passed",
+          "durationMs": 1.5698000000011234
+        },
+        {
+          "name": "explicit local microphone checks does not interpret redacted or failed enumeration as a missing exact input",
+          "status": "passed",
+          "durationMs": 0.6486999999979162
+        },
+        {
+          "name": "explicit local microphone checks bounds hung permission setup, releases resources and ignores late completion",
+          "status": "passed",
+          "durationMs": 6.125400000000809
+        },
+        {
+          "name": "explicit local microphone checks bounds hung activation setup, releases resources and ignores late completion",
+          "status": "passed",
+          "durationMs": 1.1304000000018277
+        },
+        {
+          "name": "explicit local microphone checks bounds an active check and refuses capture during updates or while already hidden",
+          "status": "passed",
+          "durationMs": 38.20639999999912
+        },
+        {
+          "name": "explicit local microphone checks does not misclassify activation refusal as microphone permission denial",
+          "status": "passed",
+          "durationMs": 0.8332999999984168
+        },
+        {
+          "name": "explicit local microphone checks rejects ended input and invalid samples instead of presenting live levels",
+          "status": "passed",
+          "durationMs": 1.034799999997631
+        },
+        {
+          "name": "explicit local microphone checks retains a previously read exact preference if storage becomes unreadable, then observes a later saved choice on a new Start",
+          "status": "passed",
+          "durationMs": 1.4389000000010128
+        },
+        {
+          "name": "explicit local microphone checks treats a saved default alias as the system default without rewriting storage or capturing on read",
+          "status": "passed",
+          "durationMs": 0.765400000000227
+        },
+        {
+          "name": "explicit local microphone checks updates idle input choices after hotplug without capture and does not call an absent system default available",
+          "status": "passed",
+          "durationMs": 0.8341000000000349
+        },
+        {
+          "name": "explicit local microphone checks keeps the latest permission and device observations when an older refresh later resolves",
+          "status": "passed",
+          "durationMs": 0.6065999999991618
+        },
+        {
+          "name": "explicit local microphone checks keeps the latest permission and device observations when an older refresh later rejects",
+          "status": "passed",
+          "durationMs": 0.6212000000014086
+        },
+        {
+          "name": "explicit local microphone checks leaves a disposed view terminal even when late UI callbacks try to observe, select or start",
+          "status": "passed",
+          "durationMs": 0.753099999998085
+        },
+        {
+          "name": "explicit local microphone checks cancels a pending permission request on hidden and cleans its late stream without restarting",
+          "status": "passed",
+          "durationMs": 0.8170999999965716
+        },
+        {
+          "name": "explicit local microphone checks cancels a pending permission request on pagehide and cleans its late stream without restarting",
+          "status": "passed",
+          "durationMs": 0.6375999999982014
+        },
+        {
+          "name": "explicit local microphone checks cancels a pending permission request on devicechange and cleans its late stream without restarting",
+          "status": "passed",
+          "durationMs": 0.679599999999482
+        },
+        {
+          "name": "explicit local microphone checks cancels a pending permission request on dispose and cleans its late stream without restarting",
+          "status": "passed",
+          "durationMs": 0.6514999999999418
+        },
+        {
+          "name": "explicit local microphone checks does not issue a second permission request on repeated Start or switch to a newly selected device until the old request settles",
+          "status": "passed",
+          "durationMs": 1.4590000000025611
+        },
+        {
+          "name": "explicit local microphone checks lets a closing view cancel the announced check before opening capture",
+          "status": "passed",
+          "durationMs": 0.8544000000001688
+        },
+        {
+          "name": "explicit local microphone checks waits for an initially suspended context to run and stops on a later interruption",
+          "status": "passed",
+          "durationMs": 1.9554000000025553
+        },
+        {
+          "name": "explicit local microphone checks does not present active capture when resume resolves with the context still suspended",
+          "status": "passed",
+          "durationMs": 0.701600000000326
+        },
+        {
+          "name": "explicit local microphone checks reports synchronous activation failure without requesting permission and releases ownership for retry",
+          "status": "passed",
+          "durationMs": 0.9322999999967578
+        },
+        {
+          "name": "explicit local microphone checks reports an unclassified acquisition failure without inventing permission denial",
+          "status": "passed",
+          "durationMs": 0.88379999999961
+        },
+        {
+          "name": "explicit local microphone checks ignores an activation rejection after Stop and allows only an explicit new check",
+          "status": "passed",
+          "durationMs": 0.936200000000099
+        },
+        {
+          "name": "explicit local microphone checks clears the level when context capture loss is visible before its event arrives",
+          "status": "passed",
+          "durationMs": 0.7639000000017404
+        },
+        {
+          "name": "explicit local microphone checks clears the level when disabled capture loss is visible before its event arrives",
+          "status": "passed",
+          "durationMs": 0.7044000000023516
+        },
+        {
+          "name": "explicit local microphone checks clears the level when muted capture loss is visible before its event arrives",
+          "status": "passed",
+          "durationMs": 0.6772000000019034
+        },
+        {
+          "name": "explicit local microphone checks clears the level when ended capture loss is visible before its event arrives",
+          "status": "passed",
+          "durationMs": 0.6919999999990978
+        },
+        {
+          "name": "explicit local microphone checks stops when a previously granted permission returns to prompt and never resumes on a later grant",
+          "status": "passed",
+          "durationMs": 0.8281999999999243
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/chat/recorder.test.ts",
+      "cases": [
+        {
+          "name": "microphone level from the capture stream reports the capped peak of each accepted chunk while recording, from the one capture graph",
+          "status": "passed",
+          "durationMs": 12.266100000000733
+        },
+        {
+          "name": "microphone level from the capture stream measures the actual source-rate samples before native resampling without altering them",
+          "status": "passed",
+          "durationMs": 2.3607999999985623
+        },
+        {
+          "name": "microphone level from the capture stream starts each appended recording at zero, not at the previous clip level",
+          "status": "passed",
+          "durationMs": 2.1049999999995634
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when a hidden document pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 4.2092999999986205
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when a muted track pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.6545999999980268
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when an ended track pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.5895999999993364
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when a suspended context pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.5982000000003609
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when the worklet frame limit pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 1.6120000000009895
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero when the recording time limit pauses capture and keeps the clip",
+          "status": "passed",
+          "durationMs": 2.785299999999552
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero on cancel and ignores a late chunk from the released capture",
+          "status": "passed",
+          "durationMs": 1.0164999999979045
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero and keeps nothing when a non-finite chunk fails capture",
+          "status": "passed",
+          "durationMs": 1.1846000000005006
+        },
+        {
+          "name": "microphone level from the capture stream drops to zero and keeps nothing when a processor error fails capture",
+          "status": "passed",
+          "durationMs": 0.9160999999985506
+        },
+        {
+          "name": "microphone level from the capture stream reads zero while the permission prompt is open and after a refused start",
+          "status": "passed",
+          "durationMs": 1.1836000000002969
+        },
+        {
+          "name": "bounded PCM voice drafts captures mono PCM, keeps short utterances and waits for final samples before releasing tracks",
+          "status": "passed",
+          "durationMs": 1.5655000000006112
+        },
+        {
+          "name": "bounded PCM voice drafts appends paused segments and freezes ordered PCM beneath exactly one WAV header once",
+          "status": "passed",
+          "durationMs": 2.298399999999674
+        },
+        {
+          "name": "bounded PCM voice drafts Send while recording includes the tail and deduplicates concurrent Send/Stop",
+          "status": "passed",
+          "durationMs": 1.5069000000003143
+        },
+        {
+          "name": "bounded PCM voice drafts cancels late permission results and late module events without reviving capture",
+          "status": "passed",
+          "durationMs": 0.978899999998248
+        },
+        {
+          "name": "bounded PCM voice drafts ignores late rejection after discard and can freeze empty safely",
+          "status": "passed",
+          "durationMs": 0.6912000000011176
+        },
+        {
+          "name": "bounded PCM voice drafts discard invalidates pending Stop and Send, including delayed final chunks",
+          "status": "passed",
+          "durationMs": 0.6680999999989581
+        },
+        {
+          "name": "bounded PCM voice drafts retains earlier audio after final acknowledgement timeout and prevents silent Send",
+          "status": "passed",
+          "durationMs": 6.084200000001147
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events null",
+          "status": "passed",
+          "durationMs": 0.9380000000019209
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"unknown\"}",
+          "status": "passed",
+          "durationMs": 0.8790999999982887
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"error\"}",
+          "status": "passed",
+          "durationMs": 0.7530000000006112
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":2,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.6683999999986554
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.6754000000000815
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.7308000000011816
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.9053999999996449
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed",
+          "durationMs": 0.7020999999986088
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up invalid worklet events {\"type\":\"stopped\",\"sequence\":9,\"frames\":0}",
+          "status": "passed",
+          "durationMs": 0.6502000000000407
+        },
+        {
+          "name": "bounded PCM voice drafts handles processor exceptions and preserves prior valid segments",
+          "status": "passed",
+          "durationMs": 1.009699999998702
+        },
+        {
+          "name": "bounded PCM voice drafts stops on time limit, retains the clip and never creates a frozen upload",
+          "status": "passed",
+          "durationMs": 1.0531999999984691
+        },
+        {
+          "name": "bounded PCM voice drafts enforces aggregate byte and segment caps and allows removal to free capacity",
+          "status": "passed",
+          "durationMs": 6.94720000000234
+        },
+        {
+          "name": "bounded PCM voice drafts uses actual 44100 Hz native resampling and preserves ordered input",
+          "status": "passed",
+          "durationMs": 0.9589999999989232
+        },
+        {
+          "name": "bounded PCM voice drafts uses actual 48000 Hz native resampling and preserves ordered input",
+          "status": "passed",
+          "durationMs": 0.7528000000020256
+        },
+        {
+          "name": "bounded PCM voice drafts uses actual 96000 Hz native resampling and preserves ordered input",
+          "status": "passed",
+          "durationMs": 0.7036999999982072
+        },
+        {
+          "name": "bounded PCM voice drafts retains one native-resampled sample for a very short recording",
+          "status": "passed",
+          "durationMs": 0.7119999999995343
+        },
+        {
+          "name": "bounded PCM voice drafts rejects a mislabelled native result without erasing earlier clips",
+          "status": "passed",
+          "durationMs": 1.1759999999994761
+        },
+        {
+          "name": "bounded PCM voice drafts bounds native processing time and ignores late completion after discard",
+          "status": "passed",
+          "durationMs": 1.3352000000013504
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on visibility interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.7972999999983585
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on suspended interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.6245999999991909
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on ended interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.6319000000003143
+        },
+        {
+          "name": "bounded PCM voice drafts pauses on mute interruption and retains audio",
+          "status": "passed",
+          "durationMs": 0.634699999998702
+        },
+        {
+          "name": "bounded PCM voice drafts reports NotAllowedError honestly",
+          "status": "passed",
+          "durationMs": 0.5697999999974854
+        },
+        {
+          "name": "bounded PCM voice drafts reports NotFoundError honestly",
+          "status": "passed",
+          "durationMs": 0.44949999999880674
+        },
+        {
+          "name": "bounded PCM voice drafts reports NotReadableError honestly",
+          "status": "passed",
+          "durationMs": 0.5781000000024505
+        },
+        {
+          "name": "bounded PCM voice drafts reports empty clips without inventing speech or silently dropping short clips",
+          "status": "passed",
+          "durationMs": 0.721800000002986
+        },
+        {
+          "name": "bounded PCM voice drafts rejects unsupported actual rate 0 and closes context before requesting microphone access",
+          "status": "passed",
+          "durationMs": 0.5046000000002095
+        },
+        {
+          "name": "bounded PCM voice drafts rejects unsupported actual rate 192000 and closes context before requesting microphone access",
+          "status": "passed",
+          "durationMs": 0.41710000000239233
+        },
+        {
+          "name": "bounded PCM voice drafts rejects unsupported actual rate 44100 and closes context before requesting microphone access",
+          "status": "passed",
+          "durationMs": 0.4091000000007625
+        },
+        {
+          "name": "bounded PCM voice drafts does not advertise compressed recording fallback or request permission on unsupported platforms",
+          "status": "passed",
+          "durationMs": 0.58009999999922
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up module loading failure and missing native resampling support",
+          "status": "passed",
+          "durationMs": 0.729299999999057
+        },
+        {
+          "name": "bounded PCM voice drafts retains per-conversation drafts, publishes dirty changes and refuses a ninth without eviction",
+          "status": "passed",
+          "durationMs": 3.6643999999978405
+        },
+        {
+          "name": "bounded PCM voice drafts serializes capture across conversations, including finalization",
+          "status": "passed",
+          "durationMs": 0.9391999999970722
+        },
+        {
+          "name": "bounded PCM voice drafts synchronously refuses capture while a coordinated update owns the app",
+          "status": "passed",
+          "durationMs": 0.7883999999976368
+        },
+        {
+          "name": "bounded PCM voice drafts falls back to the actual native rate only if the target AudioContext rate is unsupported",
+          "status": "passed",
+          "durationMs": 1.0023999999975786
+        },
+        {
+          "name": "bounded PCM voice drafts pauses immediately when capture starts in an already hidden document",
+          "status": "passed",
+          "durationMs": 0.6431999999986147
+        },
+        {
+          "name": "bounded PCM voice drafts retains prior audio when Send cancels a pending permission request",
+          "status": "passed",
+          "durationMs": 0.9572000000007392
+        },
+        {
+          "name": "bounded PCM voice drafts keeps the capture reservation after discard until a previous native render settles",
+          "status": "passed",
+          "durationMs": 0.8342999999986205
+        },
+        {
+          "name": "bounded PCM voice drafts does not let an old discarded finalizer unlock a newly started capture",
+          "status": "passed",
+          "durationMs": 0.8980000000010477
+        },
+        {
+          "name": "bounded PCM voice drafts enforces the 120-second aggregate frame limit across paused recordings",
+          "status": "passed",
+          "durationMs": 178.3688000000002
+        },
+        {
+          "name": "bounded PCM voice drafts creates and resumes AudioContext synchronously before awaiting microphone permission",
+          "status": "passed",
+          "durationMs": 0.9268999999985681
+        },
+        {
+          "name": "bounded PCM voice drafts bounds hung permission setup and cleans late results",
+          "status": "passed",
+          "durationMs": 1.319100000000617
+        },
+        {
+          "name": "bounded PCM voice drafts bounds hung resume setup and cleans late results",
+          "status": "passed",
+          "durationMs": 0.9140999999981432
+        },
+        {
+          "name": "bounded PCM voice drafts bounds hung module setup and cleans late results",
+          "status": "passed",
+          "durationMs": 0.8563999999969383
+        },
+        {
+          "name": "bounded PCM voice drafts cleans pending audio activation on stop and ignores late activation",
+          "status": "passed",
+          "durationMs": 1.0456999999987602
+        },
+        {
+          "name": "bounded PCM voice drafts cleans pending audio activation on discard and ignores late activation",
+          "status": "passed",
+          "durationMs": 0.8943999999974039
+        },
+        {
+          "name": "bounded PCM voice drafts handles rejected activation before permission settles without reporting microphone denial",
+          "status": "passed",
+          "durationMs": 0.697199999998702
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up a delayed Error activation rejection after permission and module loading",
+          "status": "passed",
+          "durationMs": 0.7429999999985739
+        },
+        {
+          "name": "bounded PCM voice drafts cleans up a delayed NotAllowedError activation rejection after permission and module loading",
+          "status": "passed",
+          "durationMs": 0.5713999999970838
+        },
+        {
+          "name": "bounded PCM voice drafts does not claim recording when an activated context becomes suspended during permission",
+          "status": "passed",
+          "durationMs": 0.7805000000007567
+        },
+        {
+          "name": "bounded PCM voice drafts does not save a valid prefix when the worklet then reports an unconfirmed overflow",
+          "status": "passed",
+          "durationMs": 1.1911999999974796
+        },
+        {
+          "name": "bounded PCM voice drafts clears the setup deadline after success and classifies browser and capacity recovery without copy matching",
+          "status": "passed",
+          "durationMs": 1.325300000000425
+        },
+        {
+          "name": "bounded PCM voice drafts keeps final-ACK failure explicit on an interrupted context and preserves only earlier completed segments",
+          "status": "passed",
+          "durationMs": 1.472700000002078
+        },
+        {
+          "name": "bounded PCM voice drafts retains an acknowledged worklet limit stop and exposes send-or-remove recovery",
+          "status": "passed",
+          "durationMs": 0.8806000000004133
+        },
+        {
+          "name": "bounded PCM voice drafts applies the selected device only on a new explicit Start and preserves unsent segments",
+          "status": "passed",
+          "durationMs": 1.9701999999997497
+        },
+        {
+          "name": "bounded PCM voice drafts keeps setup and recording exclusive in both directions without stopping either owner",
+          "status": "passed",
+          "durationMs": 3.1388000000006286
+        },
+        {
+          "name": "bounded PCM voice drafts holds cancelled recorder permission against setup until late stream cleanup finishes",
+          "status": "passed",
+          "durationMs": 1.5702000000019325
+        },
+        {
+          "name": "bounded PCM voice drafts releases failed setup to recording and reports an unavailable exact device without dropping a draft",
+          "status": "passed",
+          "durationMs": 1.8034999999981665
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/goblin/GoblinApp.test.tsx",
+      "cases": [
+        {
+          "name": "standalone Goblin shell offers microphone setup only after fresh pairing, keeps Not now usable, and provides later Settings access",
+          "status": "passed",
+          "durationMs": 441.6105000000025
+        },
+        {
+          "name": "standalone Goblin shell lets empty paired chat fill the remaining column under the actual header without a notice",
+          "status": "passed",
+          "durationMs": 47.36319999999978
+        },
+        {
+          "name": "standalone Goblin shell keeps the fresh pairing notice in the same remaining-space column before chat",
+          "status": "passed",
+          "durationMs": 140.10199999999895
+        },
+        {
+          "name": "standalone Goblin shell captures and immediately scrubs same-tab pairing links without replacing an existing identity",
+          "status": "passed",
+          "durationMs": 58.6974999999984
+        },
+        {
+          "name": "standalone Goblin shell captures a same-tab code on the unpaired screen and claims only after a user tap",
+          "status": "passed",
+          "durationMs": 19.788399999997637
+        },
+        {
+          "name": "standalone Goblin shell accepts and scrubs a new same-tab link after access was revoked without claiming it",
+          "status": "passed",
+          "durationMs": 43.02440000000206
+        },
+        {
+          "name": "standalone Goblin shell shows pairing without making an unauthenticated session request",
+          "status": "passed",
+          "durationMs": 9.041199999999662
+        },
+        {
+          "name": "standalone Goblin shell embeds the shared surface using only the separate device token and exact draft key",
+          "status": "passed",
+          "durationMs": 117.7381000000023
+        },
+        {
+          "name": "standalone Goblin shell keeps the header to status and Settings and hands off to this device’s owner Devices row",
+          "status": "passed",
+          "durationMs": 151.55539999999746
+        },
+        {
+          "name": "standalone Goblin shell signs out locally after confirmation, clears its own unsent state, and makes no revoke request",
+          "status": "passed",
+          "durationMs": 119.64530000000013
+        },
+        {
+          "name": "standalone Goblin shell clears local access and recovery state after a generic 401",
+          "status": "passed",
+          "durationMs": 39.42920000000231
+        },
+        {
+          "name": "standalone Goblin shell rejects a gateway audience and receives shared surface authentication errors",
+          "status": "passed",
+          "durationMs": 37.0724999999984
+        },
+        {
+          "name": "standalone Goblin shell handles shared surface authentication failure independently of shell status",
+          "status": "passed",
+          "durationMs": 47.20919999999751
+        },
+        {
+          "name": "standalone Goblin shell preserves credentials through network failure and rechecks only GET on visibility recovery",
+          "status": "passed",
+          "durationMs": 31.42540000000008
+        },
+        {
+          "name": "standalone Goblin shell does not probe while offline and resumes reads after reconnect",
+          "status": "passed",
+          "durationMs": 43.57730000000083
+        },
+        {
+          "name": "standalone Goblin shell follows device credential changes and clears this tab’s draft on another tab’s sign-out",
+          "status": "passed",
+          "durationMs": 43.56500000000233
+        },
+        {
+          "name": "standalone Goblin shell stops using a credential removed in another tab even if this tab cannot clear its draft",
+          "status": "passed",
+          "durationMs": 31.466800000001967
+        },
+        {
+          "name": "standalone Goblin shell permits a new pairing link to replace an existing connection only after a tap",
+          "status": "passed",
+          "durationMs": 105.27939999999944
+        },
+        {
+          "name": "standalone Goblin shell restores an uncertain enrollment without automatically claiming it",
+          "status": "passed",
+          "durationMs": 12.615499999999884
+        },
+        {
+          "name": "standalone Goblin shell offers only real browser installation prompts and explains a failed prompt",
+          "status": "passed",
+          "durationMs": 199.05329999999958
+        },
+        {
+          "name": "standalone Goblin shell shows an actionable storage error without using owner credentials",
+          "status": "passed",
+          "durationMs": 12.11200000000099
+        },
+        {
+          "name": "standalone Goblin shell retains the connection if sign-out cannot remove browser storage",
+          "status": "passed",
+          "durationMs": 78.3731000000007
+        },
+        {
+          "name": "standalone Goblin shell removes the surface on lost access even if local credential removal fails",
+          "status": "passed",
+          "durationMs": 39.65989999999874
+        },
+        {
+          "name": "standalone Goblin shell stops pending session updates when unmounted and schedules bounded read retries",
+          "status": "passed",
+          "durationMs": 16.525300000001153
+        },
+        {
+          "name": "standalone Goblin shell copies the gateway address with an accessible result and a manual fallback",
+          "status": "passed",
+          "durationMs": 130.4200000000019
+        },
+        {
+          "name": "standalone Goblin shell keeps the current pairing when a new link is declined",
+          "status": "passed",
+          "durationMs": 24.346299999997427
+        },
+        {
+          "name": "standalone Goblin shell an already paired installed app requires an explicit choice for a new pairing fragment",
+          "status": "passed",
+          "durationMs": 22.500299999999697
+        },
+        {
+          "name": "standalone Goblin shell ignores a session acknowledgement after the shell is unmounted",
+          "status": "passed",
+          "durationMs": 7.136500000000524
+        },
+        {
+          "name": "Goblin caller-owned notice events keeps a dismissed sign-out result closed through real keyed pairing-link and form transitions",
+          "status": "passed",
+          "durationMs": 207.98639999999796
+        },
+        {
+          "name": "Goblin caller-owned notice events retains report time and speech identity through Gateway and the existing-pairing screen",
+          "status": "passed",
+          "durationMs": 194.075499999999
+        },
+        {
+          "name": "Goblin caller-owned notice events retains storage recovery help after close and treats an explicit later same-text failure as new",
+          "status": "passed",
+          "durationMs": 58.89849999999933
+        },
+        {
+          "name": "Goblin caller-owned notice events keeps one outage dismissed across chat, Gateway, replacement and keyed PairScreen until recovery",
+          "status": "passed",
+          "durationMs": 194.0763999999981
+        },
+        {
+          "name": "Goblin caller-owned notice events moves one install failure into and out of Gateway, preserves dismissal, and reports a new explicit failure",
+          "status": "passed",
+          "durationMs": 416.82910000000265
+        },
+        {
+          "name": "Goblin caller-owned notice events gives each explicit copy a fresh report and expires only its presentation after six active seconds",
+          "status": "passed",
+          "durationMs": 160.19830000000002
+        },
+        {
+          "name": "Goblin caller-owned notice events announces explicit checks, keeps failed guidance dismissible, and does not revive it on GET polling",
+          "status": "passed",
+          "durationMs": 207.21350000000166
+        },
+        {
+          "name": "Goblin caller-owned notice events withdraws inaccessible credential results on lost access even when storage removal fails",
+          "status": "passed",
+          "durationMs": 158.55089999999836
+        },
+        {
+          "name": "Goblin caller-owned notice events stops using a credential if the relevant storage refresh cannot be read",
+          "status": "passed",
+          "durationMs": 58.73820000000342
+        },
+        {
+          "name": "Goblin caller-owned notice events ignores an explicit-check acknowledgement after unmount and releases its announcement host",
+          "status": "passed",
+          "durationMs": 91.89660000000003
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/goblin/MicrophoneSetup.test.tsx",
+      "cases": [
+        {
+          "name": "local microphone setup with the real controller observes granted permission without capture, writes, network or a readiness claim in Strict Mode",
+          "status": "passed",
+          "durationMs": 207.9673000000039
+        },
+        {
+          "name": "local microphone setup with the real controller requests permission only from the explicit action, even when observation is unavailable",
+          "status": "passed",
+          "durationMs": 39.31930000000284
+        },
+        {
+          "name": "local microphone setup with the real controller shows prompt as consent needed, not denied",
+          "status": "passed",
+          "durationMs": 14.215799999998126
+        },
+        {
+          "name": "local microphone setup with the real controller uses actual local samples without announcing each meter update or playing them",
+          "status": "passed",
+          "durationMs": 52.78379999999743
+        },
+        {
+          "name": "local microphone setup with the real controller keeps the original report clock through samples and passive permission observations",
+          "status": "passed",
+          "durationMs": 44.47119999999995
+        },
+        {
+          "name": "local microphone setup with the real controller keeps a closed active report closed until a new capture outcome",
+          "status": "passed",
+          "durationMs": 67.92139999999927
+        },
+        {
+          "name": "local microphone setup with the real controller persists only the selected device and changes exact/default choices without capture or mute writes",
+          "status": "passed",
+          "durationMs": 52.12380000000121
+        },
+        {
+          "name": "local microphone setup with the real controller retains an unavailable choice, observes reconnection and requires another explicit check",
+          "status": "passed",
+          "durationMs": 37.278999999994994
+        },
+        {
+          "name": "local microphone setup with the real controller retains an unidentified saved choice without asserting device loss when inventory is redacted",
+          "status": "passed",
+          "durationMs": 15.682600000000093
+        },
+        {
+          "name": "local microphone setup with the real controller keeps NotAllowedError recovery outside a dismissed notice and retries only on a new gesture",
+          "status": "passed",
+          "durationMs": 51.01789999999892
+        },
+        {
+          "name": "local microphone setup with the real controller keeps SecurityError recovery outside a dismissed notice and retries only on a new gesture",
+          "status": "passed",
+          "durationMs": 47.803899999998976
+        },
+        {
+          "name": "local microphone setup with the real controller keeps NotFoundError recovery outside a dismissed notice and retries only on a new gesture",
+          "status": "passed",
+          "durationMs": 45.412100000001374
+        },
+        {
+          "name": "local microphone setup with the real controller keeps NotReadableError recovery outside a dismissed notice and retries only on a new gesture",
+          "status": "passed",
+          "durationMs": 45.07039999999688
+        },
+        {
+          "name": "local microphone setup with the real controller keeps permission loss and later restoration distinct from capture or listening",
+          "status": "passed",
+          "durationMs": 40.851100000007136
+        },
+        {
+          "name": "local microphone setup with the real controller cleans an interrupted ended check without automatic recovery",
+          "status": "passed",
+          "durationMs": 35.86860000000161
+        },
+        {
+          "name": "local microphone setup with the real controller cleans an interrupted mute check without automatic recovery",
+          "status": "passed",
+          "durationMs": 39.380799999999
+        },
+        {
+          "name": "local microphone setup with the real controller cleans an interrupted devicechange check without automatic recovery",
+          "status": "passed",
+          "durationMs": 38.052199999998265
+        },
+        {
+          "name": "local microphone setup with the real controller cleans an interrupted context check without automatic recovery",
+          "status": "passed",
+          "durationMs": 36.32329999999638
+        },
+        {
+          "name": "local microphone setup with the real controller stops on visibilitychange and stays stopped after return",
+          "status": "passed",
+          "durationMs": 31.684000000001106
+        },
+        {
+          "name": "local microphone setup with the real controller stops on pagehide and stays stopped after return",
+          "status": "passed",
+          "durationMs": 31.687400000002526
+        },
+        {
+          "name": "local microphone setup with the real controller stops immediately on unmount and closes all local audio resources",
+          "status": "passed",
+          "durationMs": 25.102899999998044
+        },
+        {
+          "name": "local microphone setup with the real controller stops from the explicit Stop check action and starts a new check only when asked",
+          "status": "passed",
+          "durationMs": 51.684699999997974
+        },
+        {
+          "name": "local microphone setup with the real controller disposes a pending request and stops its late stream without resurrecting the closed view",
+          "status": "passed",
+          "durationMs": 14.146300000000338
+        },
+        {
+          "name": "local microphone setup with the real controller bounds the active check and leaves an explicit next action",
+          "status": "passed",
+          "durationMs": 35.4916000000012
+        },
+        {
+          "name": "local microphone setup with the real controller shows unsupported access truthfully and leaves text guidance without an ineffective check button",
+          "status": "passed",
+          "durationMs": 12.320299999999406
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/ui/dialog.test.tsx",
+      "cases": [
+        {
+          "name": "Dialog opens as a named, described modal with focus on its heading, and returns focus on close",
+          "status": "passed",
+          "durationMs": 366.57600000000093
+        },
+        {
+          "name": "Dialog asks to close on Esc, and the owner may refuse",
+          "status": "passed",
+          "durationMs": 184.4549999999981
+        },
+        {
+          "name": "Dialog follows the browser when it closes the dialog without asking",
+          "status": "passed",
+          "durationMs": 140.09410000000207
+        },
+        {
+          "name": "Dialog stays open under Strict Mode, whose replayed effect closes and reopens it (close is a task)",
+          "status": "passed",
+          "durationMs": 203.77349999999933
+        },
+        {
+          "name": "Dialog ignores a close event that arrives while the dialog is open again",
+          "status": "passed",
+          "durationMs": 46.662899999999354
+        },
+        {
+          "name": "Dialog closes on a click on the backdrop only when the press started there too",
+          "status": "passed",
+          "durationMs": 56.18660000000091
+        },
+        {
+          "name": "Dialog ignores the rest of the double-click that opened it, and only that",
+          "status": "passed",
+          "durationMs": 141.85629999999946
+        },
+        {
+          "name": "Dialog ignores the backdrop when closing there could lose input",
+          "status": "passed",
+          "durationMs": 37.60429999999906
+        },
+        {
+          "name": "Dialog keeps Tab and Shift+Tab inside the dialog, in visual order",
+          "status": "passed",
+          "durationMs": 437.0637999999999
+        },
+        {
+          "name": "Dialog wraps past a closed nested confirmation and leaves its open cycle and Escape with that confirmation",
+          "status": "passed",
+          "durationMs": 1024.1576999999997
+        },
+        {
+          "name": "Dialog does not intercept Tab from an open nested dialog that relies on native keyboard behavior",
+          "status": "passed",
+          "durationMs": 15.959399999999732
+        },
+        {
+          "name": "Dialog returns focus where the owner says, and only to an element still on the page",
+          "status": "passed",
+          "durationMs": 251.6460999999981
+        },
+        {
+          "name": "Dialog leaves focus to the browser when its opener is gone too",
+          "status": "passed",
+          "durationMs": 109.15009999999893
+        },
+        {
+          "name": "Dialog closes and returns focus when it unmounts while open",
+          "status": "passed",
+          "durationMs": 121.60910000000149
+        },
+        {
+          "name": "Dialog does nothing on Tab when it holds no controls but its own",
+          "status": "passed",
+          "durationMs": 8.687700000002224
+        },
+        {
+          "name": "Dialog shows header actions between the title and the close button, outside its name",
+          "status": "passed",
+          "durationMs": 99.79809999999998
+        }
+      ]
+    }
+  ]
+}

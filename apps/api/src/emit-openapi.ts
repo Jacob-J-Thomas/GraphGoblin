@@ -13,6 +13,8 @@ export async function emitOpenApi(outputPath?: string): Promise<string> {
     GG_DB_URL: ':memory:',
     GG_SWAGGER_UI: 'false',
     GG_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+    // Generation needs no external service: never start discovery against a local Ollama.
+    GG_OLLAMA_ENABLED: 'false',
   });
   const container = await createContainer(config, { startTimers: false });
   await container.start();

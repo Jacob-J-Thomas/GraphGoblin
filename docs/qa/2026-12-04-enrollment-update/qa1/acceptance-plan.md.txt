@@ -1,0 +1,61 @@
+# Independent touched-systems QA plan - GraphGoblin #710
+
+Prepared 2026-12-04 by qa_launch_identity. Status: PREPARED; EXECUTION NOT RELEASED.
+
+This is independent behavior QA, not an adversarial scan, a deployment decision, native macOS qualification, owner acceptance, or an authorization to change an installed launcher. Candidate source and its proposed tests were read while preparing this plan; this is not a claim of a blind pre-candidate plan. Product files will not be amended by QA.
+
+## Authority and binding
+
+The supplied approved-intake.json identifies issue #710, its approved written plan (comment 7261024225), aidlc-ready, plan-approved, qa:touched-systems and the named QA agent. Root requires an explicit immutable release from the author or root before any candidate execution. Current observed base is bc25feb68d12b08dc02308838aa398f0cbc0c87e with uncommitted author changes; it is not a released candidate.
+
+Read AGENTS.md, docs/README.md, docs/15-issue-workflow.md, ADR-0090, the approved intake, touched identity/launcher boundaries and candidate test interfaces. Live candidate release, target, product binding and built artifacts must be rechecked before execution. The author/root remains responsible for opposite-family review, review budgets, complete gates, CI, issue/PR writes and signed merge.
+
+## Contract and evidence tiers
+
+The outcome is an ordinary update without reinstalling unchanged enrolled inputs or rewriting installer-owned settings. A warm older v2 gateway on the same verified physical store is reused. After a deliberate stop, cold startup takes the current helper's full instance fingerprint and exact spawned PID, with unchanged launch enrollment. Explicit input or physical store changes are refused. Enrollment/projection v1 and missing enrollment are refused; no reader, converter, automatic re-enrollment or store reset is permitted.
+
+Evidence will distinguish: (1) real built API plus compiled native Windows launcher; (2) compiled native Windows launcher driven by controlled protocol/HTTP fixtures; (3) public module and native contract checks; (4) documentation/source observations. Controlled listeners do not establish a running production gateway or authentication. A missed prerequisite, unestablished race, unavailable physical-file test or watchdog abort is INCONCLUSIVE, never a pass. First failures remain retained after bounded diagnostics or corrections.
+
+## Admission and isolation
+
+- Accept only an explicit immutable candidate SHA and target SHA, then bind every touched production/document/test/fixture file and built inputs with SHA-256. Record Node executable version/hash, dependency lock hash, source plan hash, actual invocation and scenario seed.
+- Select existing project-scoped Node 22.23.4 (minimum 22.22.2); no installs or runtime substitution. Invoke pnpm.cmd where package scripts are required. Execution is sequential and coordinated with root to avoid competing heavy gates.
+- Start every subprocess from an empty environment. Add only enumerated Windows runtime essentials, task-private USERPROFILE/HOME/APPDATA/LOCALAPPDATA/TEMP/TMP and the explicit candidate runtime/tool PATH. No inherited GG_*, provider keys, NODE_OPTIONS, CLI configuration, auth, account, provider turn or browser profile. Deliberate test GG_* values are a closed allowlist and Ollama is disabled.
+- Use only fresh directories under this sibling QA root or private temporary roots verified beneath it. Fixture permissions may be restricted only on those exact disposable roots. No owner store, install, shortcut, pin, browser, port, OS configuration, service, hardware, Mac-owned work or account changes.
+- Allocate and verify an unused dynamic loopback pool immediately before use. Set GG_TEST_PORT_START and GG_TEST_PORT_COUNT. Explicitly exclude 4747/4748; no default test-port fallback. Keep the verified 20-port native-suite consumption visible: the current suite reads START but uses a fixed count of 20, and stable-update independently takes an OS-assigned port. If changed at release, revalidate the actual contract. Record release of reservations and post-run closure; do not claim reservations prevent later external races.
+- Register all created child handles/fixture owner identities. Cleanup acts only on exact owned children or the native suite's verified PID, Windows creation time, executable, command line, lease hashes and shutdown incarnation. A port or digest alone never authorizes a stop; an unverified replacement receives no shutdown request. Retain failures and report leftover owned resources explicitly.
+
+## Acceptance matrix
+
+| ID | System / scenario | Required observable result |
+| --- | --- | --- |
+| Q01 | API projection and protocol vector | Independently hash fixture projection; match v2 digest. API helper and compiled NativeChecks consume the same flat record and reject v1/malformed records. |
+| Q02 | Real API enrollment and health | Helper is read-only; health launch digest matches enrollment; health full fingerprint and actual PID match the running process. Both web shells remain available. |
+| Q03 | Default-only build update, warm | Modify only disposable copied build default/protocol bytes after starting old v2 build. Current helper keeps launch digest, changes full fingerprint. Native click reuses same old PID, creation identity, shutdown incarnation and leases, with unchanged settings bytes. |
+| Q04 | Default-only build update, cold | Deliberately release verified fixture gateway. Native click starts a different PID/generation and accepts current helper full fingerprint; launch digest and installed settings remain identical. |
+| Q05 | Full-fingerprint compatibility | Existing protocol-2 serialization remains byte exact for full-identity consumers; publish vector availability without claiming Mac/Ubuntu native execution. |
+| Q06 | Explicit settings drift | Independently vary supported non-secret explicit fields, including a value equal to a default, GG_DEFAULTS and explicit serving roots. Projection reflects configured text; native settings edits refuse without settings rewrite, gateway restart or store modification. |
+| Q07 | Nested/default and secret boundaries | Nested key order is stable, implicit defaults are absent, explicit defaults contribute, secrets contribute to neither launch nor full digest. Never publish canary secrets or raw remote URLs. |
+| Q08 | Immutable launcher inputs | Repo, Node path, DataDir, Port and override changes invalidate enrollment before reuse; changing runtime/build bytes in place is distinct from changing a configured path. PWA-only fields do not change gateway enrollment. |
+| Q09 | Cold retargeted physical store | Retarget fixture data/store alias after enrollment. Refuse before spawn; original database, replacement sentinel/directory inventory and settings remain unchanged. |
+| Q10 | Warm retargeted physical store | With verified gateway alive, retarget data or database lookup. Refuse and keep original process/leases alive; restoring the alias restores reuse. |
+| Q11 | Physical checkout/store alias | Junction/direct and permitted directory-symlink spellings of one physical target agree. Accept a true case alias only when native full file identity agrees; deny differing or unavailable identities. No OS case-sensitivity setting is changed for QA. Report any unavailable native distinct-case prerequisite. |
+| Q12 | Unrelated/older listener | Plain HTTP health, missing launch header, v1 launch header, different launch digest and unknown phase refuse. Listener remains alive; no shutdown or fresh spawn occurs. |
+| Q13 | Readiness PID/fingerprint | Cold readiness requires fresh full fingerprint, v2 launch digest and exact spawned child PID; wrong PID, stale fingerprint or launch header refuse. Keep controlled protocol fixtures separate from real API evidence. |
+| Q14 | Live generation/PID reuse | Same live creation identity holds; a reused PID with a different established creation identity is stale under existing policy. Unknown/malformed identity remains held; preserve lock/guard bytes and unrelated live process. No fabricated actual PID-reuse event is claimed. |
+| Q15 | Missing/old/future enrollment | Missing record, v1 version/digest and unsupported version refuse before warm or cold work; no runtime repair, schema compatibility or settings write. Clear one-time installer cutover guidance is present. |
+| Q16 | Malformed/tampered enrollment | Wrong Inputs, digest shape/case, invalid store fields, duplicate/case-colliding GG_* override names and malformed flat helper JSON refuse with closed output. |
+| Q17 | Settings file recheck | Same-path byte replacement or file-identity replacement while launcher waits refuses before detached spawn. No accepted stale snapshot. |
+| Q18 | Port/store contention | Concurrent clicks produce one owned gateway; silent occupied TCP and held/unknown store never become free; no foreign listener is stopped. |
+| Q19 | Helper/ownership unchanged boundaries | Focused native helper acceptance exercises protocol version updates, output cap, containment and deadlines without weakening existing refusal behavior. No broad unrelated stress sweep. |
+| Q20 | Installer ownership and rollback | Disposable installer fixture publishes v2 enrollment; invalid/tampered inputs leave existing fixture installation intact. Launcher clicks never rewrite that file. No owner installation occurs. |
+| Q21 | Typed evidence | Stable-enrollment case is admitted by evidence recorder; sanitized observations contain bounded closed fields and valid source/candidate hashes. Raw evidence bytes are immutable after sealing. |
+| Q22 | Documentation/cutover | ADR, security, troubleshooting and CHANGELOG agree: deliberate API+launcher v2 enrollment once, no store reset, deliberate stop for non-v2 running gateway, then ordinary v2 updates reuse/adopt safely. Product vision claims stay limited to affected launch/state ownership promises. |
+
+## Execution and packet
+
+After release, run focused API identity tests, launcher identity/evidence tests, the relevant native real-API update/readiness/alias/refusal tests, compiled enrollment/contract checks, and independently authored public-CLI controls where the maintained suite does not directly establish a matrix row. Tests are allowed to alter only disposable copied builds and fixtures. Existing candidate tests are reproducible regression evidence, not a substitute for the independent case inventory or additional missing controls.
+
+Retain a reproducible runner, exact test sources, sanitized command records and stdout/stderr, per-case PASS/FAIL/INCONCLUSIVE results, candidate/target/toolchain/source/build bindings, cleanup receipts, immutable report.md.txt and readable report.md. Publish only sanitized copies with no personal paths or environment secrets; hash the actual published bytes after sanitation. Preserve restricted raw originals separately for provenance and do not imply their hashes equal the sanitized copies. Root integrates the packet and records issue/PR results.
+
+Status at plan preparation: no runtime, compiler, test, gateway, browser or installer command has been executed. Await explicit immutable candidate release.

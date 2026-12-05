@@ -1,0 +1,2095 @@
+{
+  "schemaVersion": 1,
+  "issue": 717,
+  "agent": "qa_goblin_triggers",
+  "candidate": "5131da23977f9a1ac2f3de5f1fd5d9cb4840c1a2",
+  "base": "e9747b436ee592df305a3eda12a26fbca01d3d21",
+  "verdict": "FAIL_CURRENT_CANDIDATE_BROWSER_REGRESSION",
+  "nonBrowser": {
+    "total": 354,
+    "passed": 354,
+    "failed": 0,
+    "skipped": 0
+  },
+  "browser": {
+    "existingSuite": {
+      "total": 4,
+      "passed": 2,
+      "failed": 2,
+      "retries": 0
+    },
+    "independentCorrectedHarness": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "retries": 0
+    },
+    "initialIndependentHarness": {
+      "total": 2,
+      "failed": 2,
+      "cause": "Unsupported matcher toHaveDisplayValue; QA harness failure retained; distinct corrected stage uses option:checked toHaveText"
+    }
+  },
+  "blockers": [
+    {
+      "id": "QA-717-01",
+      "file": "apps/web/e2e/trigger-types.spec.ts",
+      "line": 21,
+      "observed": "Light and dark cases expect five option labels; actual UI contains the four approved inactive options as well.",
+      "required": "Update the existing assertion and independently verify the complete original scenarios on the corrected candidate."
+    }
+  ],
+  "suites": [
+    {
+      "stage": "contracts",
+      "total": 54,
+      "passed": 54,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/contracts/src/inactive-triggers.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "inactive trigger contract keeps an unconfigured cron entry valid without runnable placeholders",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract keeps an unconfigured webhook entry valid without runnable placeholders",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract keeps an unconfigured event entry valid without runnable placeholders",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract keeps an unconfigured poll entry valid without runnable placeholders",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract rejects an incomplete activation: {\"type\":\"cron\"}",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract rejects an incomplete activation: {\"type\":\"event\"}",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract rejects an incomplete activation: {\"type\":\"poll\"}",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract rejects an incomplete activation: {\"type\":\"webhook\",\"authentication\":{\"type\":\"hmac-sha256\",\"message\":\"body\"}}",
+              "status": "passed"
+            },
+            {
+              "title": "inactive trigger contract retains paused authored fields and requires valid values when present",
+              "status": "passed"
+            },
+            {
+              "title": "saved scheduled task meaning keeps task identity and explicit context separate from delivery/provenance",
+              "status": "passed"
+            },
+            {
+              "title": "saved scheduled task meaning refuses missing meaning and implicit history/session attachments",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "packages/contracts/src/schemas.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "common schemas accepts valid ULIDs and rejects others",
+              "status": "passed"
+            },
+            {
+              "title": "common schemas validates JSON pointers",
+              "status": "passed"
+            },
+            {
+              "title": "common schemas exposes the canonical effort scale",
+              "status": "passed"
+            },
+            {
+              "title": "common schemas parses JSON patch documents",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition rejects removed loop-default fields as unknown keys",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition parses the minimal loop and applies defaults",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition parses the kitchen-sink loop with every node kind",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition keeps an edge’s manual route and refuses malformed ones (#44)",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition rejects unknown keys",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition round-trips through the export format",
+              "status": "passed"
+            },
+            {
+              "title": "loop definition has a config schema for every node kind",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas decision admits exactly one Choice evaluation and rejects legacy strategy chains",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas inference applies nested defaults",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas script accepts exit code routes and defaults",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas subloop applies mapping defaults",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas wait covers every mode and defaults onTimeout",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas heartbeat requires a stopping condition",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas exit admits terminal outcomes and rejects removed lifecycle fields",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas requires type and rejects subtype and unknown fields: {\"type\":\"manual\"}",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas requires type and rejects subtype and unknown fields: {\"type\":\"cron\",\"expression\":\"* * * * *\"}",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas requires type and rejects subtype and unknown fields: {\"type\":\"webhook\",\"authentication\":{\"type\":\"hmac-sha256\",\"message\":\"timestamp-body\",\"secretRef\":\"hook-secret\"}}",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas requires type and rejects subtype and unknown fields: {\"type\":\"webhook\",\"authentication\":{\"type\":\"hmac-sha256\",\"message\":\"body\",\"secretRef\":\"hook-secret\"}}",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas requires type and rejects subtype and unknown fields: {\"type\":\"event\",\"eventType\":\"issue-ready\"}",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas requires type and rejects subtype and unknown fields: {\"type\":\"poll\",\"intervalSeconds\":30,\"probe\":{\"kind\":\"none\"},\"fireWhen\":\"true\"}",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas trigger types parse with defaults",
+              "status": "passed"
+            },
+            {
+              "title": "node config schemas node envelope defaults ui position",
+              "status": "passed"
+            },
+            {
+              "title": "mutation operations parses each operation with defaults",
+              "status": "passed"
+            },
+            {
+              "title": "mutation operations truncate requires a keep rule",
+              "status": "passed"
+            },
+            {
+              "title": "mutation operations replace rejects bad regex flags",
+              "status": "passed"
+            },
+            {
+              "title": "thread, run, and events parses the sample thread",
+              "status": "passed"
+            },
+            {
+              "title": "thread, run, and events rejects a thread with an unknown top-level key",
+              "status": "passed"
+            },
+            {
+              "title": "thread, run, and events parses run records with their definition pin",
+              "status": "passed"
+            },
+            {
+              "title": "thread, run, and events separates draft snapshots from published versions and drafts",
+              "status": "passed"
+            },
+            {
+              "title": "thread, run, and events parses run events of several types",
+              "status": "passed"
+            },
+            {
+              "title": "thread, run, and events strictly validates the supported node progress variants and their bounds",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "packages/contracts/src/trigger-integrations.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "general webhook configuration defaults nested objects and recipe-specific fields",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration accepts modes and extraction choices, retaining the key",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration rejects the removed trigger filter in {\"type\":\"event\",\"eventType\":\"ready\"}",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration rejects the removed trigger filter in {\"type\":\"webhook\"}",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration refuses flat/unknown shapes and incompatible body/pointer configuration",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration bounds RFC header names, event names and RFC6901 pointers",
+              "status": "passed"
+            },
+            {
+              "title": "bounded poll-items authoring requires the selector and per-item key, defaulting only the dispatch cap",
+              "status": "passed"
+            },
+            {
+              "title": "bounded poll-items authoring refuses absent/blank source fields, out-of-range/fractional caps and extra inputs",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "domain",
+      "total": 31,
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/domain/src/chat.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "system chat seed creates a native valid isolated codex seed without explicit model or effort",
+              "status": "passed"
+            },
+            {
+              "title": "system chat seed creates a native valid isolated claude seed without explicit model or effort",
+              "status": "passed"
+            },
+            {
+              "title": "system chat seed creates a native valid isolated ollama seed without explicit model or effort",
+              "status": "passed"
+            },
+            {
+              "title": "system chat seed creates independent definitions, without sharing canonical mutable schema objects",
+              "status": "passed"
+            },
+            {
+              "title": "system chat seed chooses one configured owner harness before considering process defaults",
+              "status": "passed"
+            },
+            {
+              "title": "protected system chat boundary compares normalized JSON schema objects, accepting reordered properties and ordinary interior edits",
+              "status": "passed"
+            },
+            {
+              "title": "protected system chat boundary rejects a missing, renamed, duplicate or nonmanual boundary trigger",
+              "status": "passed"
+            },
+            {
+              "title": "protected system chat boundary rejects changed trigger exposure, incoming paths, schemas and response variables",
+              "status": "passed"
+            },
+            {
+              "title": "protected system chat boundary protects every successful return and destination, while allowing canonical failure or quiet failure",
+              "status": "passed"
+            },
+            {
+              "title": "configured audio boundary recognizes an ordinary normalizer with a single mandatory route",
+              "status": "passed"
+            },
+            {
+              "title": "configured audio boundary recognizes an ordinary normalizer with a single mandatory route",
+              "status": "passed"
+            },
+            {
+              "title": "configured audio boundary rejects missing, duplicate and unsupported normalizer nodes",
+              "status": "passed"
+            },
+            {
+              "title": "configured audio boundary requires native Script input/output and no conditional alternative route",
+              "status": "passed"
+            },
+            {
+              "title": "configured audio boundary requires native result-only Subloop output to lastOutput",
+              "status": "passed"
+            },
+            {
+              "title": "configured audio boundary rejects every bypass, extra root, missing/out-of-port edge and reentry cycle",
+              "status": "passed"
+            },
+            {
+              "title": "canonical native chat projection accepts actual response objects and rejects aliases with bounded public errors",
+              "status": "passed"
+            },
+            {
+              "title": "canonical native chat projection extracts only strict Script output or the pinned successful native Subloop envelope",
+              "status": "passed"
+            },
+            {
+              "title": "canonical native chat projection uses canonical JSON schemas compatible with actual trigger and output validation",
+              "status": "passed"
+            },
+            {
+              "title": "protected transcript execution check routes only strict bounded Script transcripts to valid with the real evaluator",
+              "status": "passed"
+            },
+            {
+              "title": "protected transcript execution check requires a successful native Subloop envelope and the same strict transcript",
+              "status": "passed"
+            },
+            {
+              "title": "protected transcript execution check protects canonical check/failure configs while permitting visual edits",
+              "status": "passed"
+            },
+            {
+              "title": "protected transcript execution check blocks bypasses and backedges throughout the protected chain",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits round-trips canonical seed wiring and prompt as one pure definition edit",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits round-trips canonical seed wiring and prompt as one pure definition edit",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits preserves arbitrary authored prompts, incomplete ordinary interiors and the selected successor",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits refuses ambiguous topology, invalid normalizers and reserved collisions without mutation",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits returns an independent unchanged clone when audio is already fully off",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits repairs partial reserved nodes and wiring using only one valid continuation",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits requires an explicit ordinary target for missing, ambiguous or invalid continuations",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits preserves ordinary nodes and edges and chooses a deterministic unused edge id",
+              "status": "passed"
+            },
+            {
+              "title": "atomic system chat audio edits repairs orphaned reserved edges and refuses an edit exceeding definition limits",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "engine",
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/engine/src/scheduled-task.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "scheduled task native admission refuses an activated stored entry whose runnable fields are missing",
+              "status": "passed"
+            },
+            {
+              "title": "scheduled task native admission refuses every inactive entry through the public manager before any run or effect",
+              "status": "passed"
+            },
+            {
+              "title": "scheduled task native admission freezes saved meaning, deliberately retrieves current data, and keeps explicit named history usable",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "infrastructure",
+      "total": 26,
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "durable chat identities seeds once, joins classification through every loop read, protects save/publication/deletion and reports corruption",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities does not publish a system draft changed after its validated read",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities clones the current publication atomically, retries one claim, rejects competing/expired/revoked identities and keeps loops",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities does not create orphan devices or loops when seed is absent, unpublished, invalid, or token is already owned",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities atomically admits one run/event/turn/counter for concurrent retry and rejects body changes, stale context and busy turns",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities refuses inconsistent canonical attachments and invalid pinned boundaries before mutation",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities permits canonical generic text and verifies native replay source input before retaining its authority",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities checks automatic entry activation and exact pinned task meaning inside native admission, including replay",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities recovers exact complete native admission after commit acknowledgement loss, without replay or queued re-notification",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities refuses acknowledgement recovery when complete committed native proof is missing",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities rolls back admission on a failing chat write and leaves neither native run nor turn",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities checks ownership and live revocation at commit, including auth-to-admission races",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities retains durable request tombstones after deletion and never re-executes the old key",
+              "status": "passed"
+            },
+            {
+              "title": "durable chat identities returns an acknowledged admission after closing/reopening the store and does not repeat seeds or pair claims",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle reserves quota before bytes, permits three ready uploads, expires abandoned work and retries exact-ID cleanup until acknowledged",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle reports the same audio quota refusal when the gateway has eight in-flight uploads",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle reserves worst-case bytes across retained consumed uploads and enforces audience and gateway byte quotas",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle redacts credential-bearing driver errors and throttles the durable device last-seen timestamp",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle rejects invalid metadata, stale reservation and foreign/unknown access without exposing paths",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle refuses stale, foreign or changed audio metadata at native commit without consuming it",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle readback of lost commit acknowledgement requires and preserves the consumed audio link",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle retains a Windows audio path encoded in a surviving initialThread until its final history is deleted",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle retains a Windows audio path encoded in a surviving threadSnapshot until its final history is deleted",
+              "status": "passed"
+            },
+            {
+              "title": "audio metadata lifecycle claims bytes exactly once, validates immutable metadata, retains consumed files for native replays, then queues final deletion",
+              "status": "passed"
+            },
+            {
+              "title": "durable audio upload identities scopes identity, conflicts changed digests and preserves retired tombstones",
+              "status": "passed"
+            },
+            {
+              "title": "durable audio upload identities marks interrupted uploads failed on restart without resuming them",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "web",
+      "total": 21,
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "apps/web/src/editor/TriggerPresets.test.tsx",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "TriggerPresets previews poll removal or retained-check warning (shared: false)",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets previews poll removal or retained-check warning (shared: true)",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets invalidates a graph preview when definition changes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets invalidates a graph preview when draftInputs changes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets invalidates a graph preview when generation changes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets explicitly reviews replacement of owner edits and held text, and surfaces an apply refusal",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets presents every refused Apply as an error notice of its own, even in the same words",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets closes a refusal without applying, changing the draft or its history, or ending the review",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets shows editor captions and row numbers for held Poll fields",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets invalidates a preview after the current config changes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets invalidates a preview after the current heldInputs changes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets invalidates a preview after the current historyEpoch changes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets keeps setup optional and requires explicit branch and signing values for a PR preset",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets previews a signed issue-label graph without changing the trigger until apply",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets creates a bounded GitHub issue poll and encodes the query label as one argument",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets discloses an unknown stored signing scheme without applying a replacement",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets keeps a closed signing warning closed while the scheme stays unsupported, then presents a new one",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets keeps the saved value, validation and the preview decision after the signing warning closes",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerPresets rejects repository path separators before composing the local gh command",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "apps/web/src/editor/TriggerTypePicker.test.tsx",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "TriggerTypePicker offers the configured variant of an inactive entry without changing its trigger kind",
+              "status": "passed"
+            },
+            {
+              "title": "TriggerTypePicker uses type and signing literals when every schema title is changed to the same text",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "tooling",
+      "total": 10,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "tooling/scripts/node-reference.test.mjs",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "typeOf renders the common JSON Schema shapes briefly",
+              "status": "passed"
+            },
+            {
+              "title": "discriminator finds the shared const property",
+              "status": "passed"
+            },
+            {
+              "title": "advancedMarker says yes, nothing, or which fields of a split object stay basic",
+              "status": "passed"
+            },
+            {
+              "title": "nodeFieldDocs reads each field of each variant with the metadata reader",
+              "status": "passed"
+            },
+            {
+              "title": "fieldRows lists name, type, required, default, Advanced, and description",
+              "status": "passed"
+            },
+            {
+              "title": "undocumented fields and kinds are reported, and the renderer refuses them",
+              "status": "passed"
+            },
+            {
+              "title": "renders every evaluator-specific decision branch and its applicable fields",
+              "status": "passed"
+            },
+            {
+              "title": "renders one section per kind, with a table per variant and Advanced only when used",
+              "status": "passed"
+            },
+            {
+              "title": "every catalog kind has a title, purpose, and ports",
+              "status": "passed"
+            },
+            {
+              "title": "distinguishes inactive trigger sections from their configured kind",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "api",
+      "total": 95,
+      "passed": 95,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "apps/api/src/inactive-triggers.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "inactive entries and central registration publishes an immediately usable five-kind seed, arms only configured entries, pauses and rearms idempotently",
+              "status": "passed"
+            },
+            {
+              "title": "inactive entries and central registration allows an unfinished inactive cron but rejects its invalid activation and missing required fields",
+              "status": "passed"
+            },
+            {
+              "title": "scheduled task context boundary through the native API uses persisted task meaning without earlier/later origin-chat messages or provider-session reuse",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "apps/api/src/qa717-independent.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "independent #717 public-interface QA survives physical SQLite close/reopen with stable active registrations, executes all automatic kinds, then pauses without more effects",
+              "status": "passed"
+            },
+            {
+              "title": "independent #717 public-interface QA reads current local sources, selected prior results/preferences/history, freezes saved meaning, edits future runs and preserves native manual history",
+              "status": "passed"
+            },
+            {
+              "title": "independent #717 public-interface QA rejects incomplete and invalid activation without changing the armed published version, and rejects forged task/session attachments",
+              "status": "passed"
+            },
+            {
+              "title": "independent #717 public-interface QA round-trips inactive authored fields and saved task references through the public portable API and advertised OpenAPI",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "apps/api/src/triggers.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "arming on publish creates schedules and endpoints, keeps webhook paths, and disables old versions",
+              "status": "passed"
+            },
+            {
+              "title": "arming on publish refuses to publish a cron trigger that does not parse",
+              "status": "passed"
+            },
+            {
+              "title": "arming on publish arms a stored cron node that no longer parses as disabled and logs it",
+              "status": "passed"
+            },
+            {
+              "title": "cron triggers starts a run when a schedule comes due",
+              "status": "passed"
+            },
+            {
+              "title": "cron triggers applies the missed-fire policy after an outage",
+              "status": "passed"
+            },
+            {
+              "title": "cron triggers logs a fire whose loop is gone",
+              "status": "passed"
+            },
+            {
+              "title": "boot re-arms every published loop and catches up on missed fires",
+              "status": "passed"
+            },
+            {
+              "title": "boot keeps body business and content receipts durable after a stopped database restart",
+              "status": "passed"
+            },
+            {
+              "title": "boot recovers a claimed body delivery across a real SQLite close/reopen and consumes redelivery once",
+              "status": "passed"
+            },
+            {
+              "title": "boot recovers a lost acknowledgement body delivery across a real SQLite close/reopen and consumes redelivery once",
+              "status": "passed"
+            },
+            {
+              "title": "boot logs and continues when a loop cannot be re-armed",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks starts a run for a correctly signed delivery",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks authenticates Buffer request bytes and never persists the presented timestamp signature",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks rejects bad signatures, stale or missing timestamps, unknown tokens, and replays",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks accepts Unix-second timestamps, literal null, and a custom signature header",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks acknowledges formerly ignored payloads and quietly exits inside the admitted run",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks reports downstream expression errors in an admitted run after 202 and keeps its key consumed",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks dedupes authored keys after timestamp freshness windows",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks reports invalid JSON, failing expressions, missing secrets, and oversized bodies",
+              "status": "passed"
+            },
+            {
+              "title": "webhooks rate limits each endpoint",
+              "status": "passed"
+            },
+            {
+              "title": "FixedWindowRateLimiter counts per key, resets per window, and sweeps idle keys",
+              "status": "passed"
+            },
+            {
+              "title": "event triggers fires one matching event trigger before downstream checks and lists its delivery",
+              "status": "passed"
+            },
+            {
+              "title": "event triggers starts event triggers from external Events only; finished runs publish none (#242)",
+              "status": "passed"
+            },
+            {
+              "title": "poll triggers probes over HTTP and fires once per new dedupe key",
+              "status": "passed"
+            },
+            {
+              "title": "poll triggers probes with scripts, fires without a dedupe key, and logs failures",
+              "status": "passed"
+            },
+            {
+              "title": "poll triggers skips overlapping polls, polls on an interval, and disarms with the loop",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission bounds chunked raw input before invoking intake or decoding",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission acknowledges a saved claim while create is blocked and exposes only the fixed receipt response",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission returns 503 only for an unconfirmed claim; confirms a lost claim acknowledgement without another run",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission acknowledges permanently failed saved admission and retries no execution on redelivery",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256 credential header x-hub-signature-256 before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256 credential header X-Hub-Signature-256 before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256 credential header x-custom-signature before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256 credential header X-Custom-Signature before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256-body credential header x-hub-signature-256 before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256-body credential header X-Hub-Signature-256 before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256-body credential header x-custom-signature before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission excludes the hmac-sha256-body credential header X-Custom-Signature before authoring dedupe keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission keeps credential-free $headers in hmac-sha256 keys and retains delivery/timestamp metadata",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission keeps credential-free $headers in hmac-sha256-body keys and retains delivery/timestamp metadata",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission rejects overlong business keys before consuming content and preserves exact boundary keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission logs safe operational context for a missing hmac-sha256 secret",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission logs safe operational context for a missing hmac-sha256-body secret",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission isolates a corrupt pending intent ({}) during real SQLite boot recovery and admits other due receipts",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission isolates a corrupt pending intent (not-json) during real SQLite boot recovery and admits other due receipts",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission verifies raw body without timestamp and admits equal content with distinct authored keys",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission consumes distinct bodies with the same authored business key without another run",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission serializes concurrent distinct bodies with one key and keeps loop keys isolated",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission keeps quiet-run and pending keys consumed",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission uses the same authored key claims across timestamp and body recipes",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission reserves an old webhook key from items-mode poll admission when recovery is after-lookup",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission reserves an old webhook key from items-mode poll admission when recovery is still-pending",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission consumes an authored body key when a current poll wins before the old authenticated claim",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission does not activate business dedupe for generated signature hints",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission allows unkeyed content after downstream check correction, and rejects invalid signatures before JSON",
+              "status": "passed"
+            },
+            {
+              "title": "body signing and durable admission returns 202 with a persisted pending intent, blocks deletion, and recovers before redelivery",
+              "status": "passed"
+            },
+            {
+              "title": "bounded items-mode poll integration validates all candidates before one indexed lookup, drains cap across sweeps, and uses item payloads",
+              "status": "passed"
+            },
+            {
+              "title": "bounded items-mode poll integration refuses failed/timeout/overflow-flag/oversized-byte-count/invalid JSON probes only in new items mode",
+              "status": "passed"
+            },
+            {
+              "title": "bounded items-mode poll integration skips overlapping sweeps even after republish, and admission failure leaves the unseen tail",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back claim.inbound for actual hmac-sha256 bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back claim.receipt for actual hmac-sha256 bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.run for actual hmac-sha256 bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.event for actual hmac-sha256 bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.receipt for actual hmac-sha256 bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.link for actual hmac-sha256 bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back claim.inbound for actual hmac-sha256-body bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back claim.receipt for actual hmac-sha256-body bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.run for actual hmac-sha256-body bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.event for actual hmac-sha256-body bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.receipt for actual hmac-sha256-body bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow rolls back create.link for actual hmac-sha256-body bytes and recovers the same saved ID",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow allows identical concurrent unkeyed hmac-sha256 bytes, but deduplicates an authored key",
+              "status": "passed"
+            },
+            {
+              "title": "unified signed webhook admission and Allow allows identical concurrent unkeyed hmac-sha256-body bytes, but deduplicates an authored key",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake applies Allow to concurrent unsigned repeats while consuming an explicit key once",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake admits unsigned json through saved intent, queued metadata and recovery",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake admits unsigned text through saved intent, queued metadata and recovery",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake admits unsigned bytes through saved intent, queued metadata and recovery",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake refuses signed intake when the real secret storage boundary is unavailable",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake applies the limiter/bound/decoding to None without accepting an authenticated identity",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake never claims an invalid/ambiguous extracted event type and uses fallback for missing metadata",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake exposes pinned safe configuration on endpoint/Events summaries and refuses row disagreement before authentication",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake marks disabled orphan summaries unavailable and omits absent or foreign endpoint data from Events",
+              "status": "passed"
+            },
+            {
+              "title": "general webhook configuration and unsigned intake bounds Events lookups by unique endpoint/version/loop and never caches across requests",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "apps/api/src/triggers/github-recipe.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "documented GitHub polling recipe with a controlled local CLI curates all pages, drains five then the tail, and retains seen keys through a stopped restart",
+              "status": "passed"
+            },
+            {
+              "title": "documented GitHub polling recipe with a controlled local CLI refuses a pagination result above 200 before lookup or admission and keeps process diagnostics private",
+              "status": "passed"
+            },
+            {
+              "title": "documented GitHub polling recipe with a controlled local CLI refuses the child-buffer byte boundary before lookup or admission",
+              "status": "passed"
+            },
+            {
+              "title": "documented GitHub polling recipe with a controlled local CLI refuses the final-array byte boundary before lookup or admission",
+              "status": "passed"
+            },
+            {
+              "title": "documented GitHub polling recipe with a controlled local CLI observes only current state and cannot reconstruct a label transition between snapshots",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "history",
+      "total": 32,
+      "passed": 32,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/engine/src/chat-admission.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "frozen native conversation attachments parses text and audio identities and refuses malformed attachments",
+              "status": "passed"
+            },
+            {
+              "title": "frozen native conversation attachments commits once, returns a duplicate run, refuses changed or deleted identity and stages chat failure before any write",
+              "status": "passed"
+            },
+            {
+              "title": "frozen native conversation attachments enforces ownership, revocation, counter and outstanding native status",
+              "status": "passed"
+            },
+            {
+              "title": "frozen native conversation attachments owns, expires and consumes audio only with an accepted turn",
+              "status": "passed"
+            },
+            {
+              "title": "RunManager carries the frozen attachment through native policy, lock and admission",
+              "status": "passed"
+            },
+            {
+              "title": "system starts reject audio paths through generic, draft and child entry points before execution",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "packages/engine/src/own-session.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "node conversations through the public RunManager resumes only the worker conversation after reviewer feedback",
+              "status": "passed"
+            },
+            {
+              "title": "node conversations through the public RunManager reproduces resume-previous selecting the reviewer on worker revisit",
+              "status": "passed"
+            },
+            {
+              "title": "node conversations through the public RunManager reproduces resume-named sharing a conversation with the reviewer and another run",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation keeps two parallel runs and both nodes separate",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation does not inherit the private handle or reset count in a replay fork or child run",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation honors only the authored reset boundary 1 and keeps loop context",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation honors only the authored reset boundary 2 and keeps loop context",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation honors only the authored reset boundary undefined and keeps loop context",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation classifies a missing own conversation without silently starting another",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation does not continue unaccepted new work using only the prior visit handle",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation retains the exact task on proven refusal at a reset boundary",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation continues accepted uncertain own work without resending authored feedback",
+              "status": "passed"
+            },
+            {
+              "title": "codex own-session isolation cancels a revisited own turn without starting another conversation",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation keeps two parallel runs and both nodes separate",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation does not inherit the private handle or reset count in a replay fork or child run",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation honors only the authored reset boundary 1 and keeps loop context",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation honors only the authored reset boundary 2 and keeps loop context",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation honors only the authored reset boundary undefined and keeps loop context",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation classifies a missing own conversation without silently starting another",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation does not continue unaccepted new work using only the prior visit handle",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation retains the exact task on proven refusal at a reset boundary",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation continues accepted uncertain own work without resending authored feedback",
+              "status": "passed"
+            },
+            {
+              "title": "claude own-session isolation cancels a revisited own turn without starting another conversation",
+              "status": "passed"
+            },
+            {
+              "title": "uses the final attempt of the latest completed visit rather than a stale higher attempt",
+              "status": "passed"
+            },
+            {
+              "title": "keeps fresh sessions isolated while deliberately supplying selected main-loop context",
+              "status": "passed"
+            },
+            {
+              "title": "keeps schema repairs within a visit and resets only after completed visits",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "cron",
+      "total": 49,
+      "passed": 49,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/infrastructure/src/scheduler/cron-scheduler.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "CronScheduler.nextFire computes slots in the schedule timezone, across daylight saving time",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.nextFire returns undefined when there is no future slot and validates input",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.poll fires due schedules once, advances them, and ignores disabled ones",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.poll keeps going when a listener throws and logs store failures",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.poll disarms a schedule whose expression no longer parses",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.poll skips overlapping polls",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.poll polls on an interval between start and stop",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) skip moves to the next future slot without firing (cap undefined)",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) skip moves to the next future slot without firing (cap 2)",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-once fires the latest missed slot (cap undefined)",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-once fires the latest missed slot (cap 2)",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-each fires every slot up to the cap without a warning (cap undefined)",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-each fires every slot up to the cap without a warning (cap 4)",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-each with a zero cap drops all missed slots without firing",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-each retains the latest slots at the cap and warns",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) run-each drops the 50 oldest of 150 missed slots and fires the latest 100 oldest first",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) arms schedules without a next slot and leaves future ones alone",
+              "status": "passed"
+            },
+            {
+              "title": "CronScheduler.recover (missed-fire policies) start applies the policy before polling",
+              "status": "passed"
+            },
+            {
+              "title": "closed admission preserves due cron slots for the next process",
+              "status": "passed"
+            },
+            {
+              "title": "stops poll before consuming the next slot when admission closes",
+              "status": "passed"
+            },
+            {
+              "title": "stops recover before consuming the next slot when admission closes",
+              "status": "passed"
+            }
+          ]
+        },
+        {
+          "file": "packages/infrastructure/src/sqlite/triggers.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "SqliteScheduleStore replaces a loop version, keeping existing rows of the same version",
+              "status": "passed"
+            },
+            {
+              "title": "SqliteWebhookEndpoints keeps a trigger node token across versions and prefers the enabled row",
+              "status": "passed"
+            },
+            {
+              "title": "SqliteInboundEvents re-reads inclusive anchored pages without decoding a damaged lookahead row",
+              "status": "passed"
+            },
+            {
+              "title": "SqliteInboundEvents inserts, lists newest first, pages, and reads stored run links",
+              "status": "passed"
+            },
+            {
+              "title": "trigger lookups on runs and loops finds runs by trigger dedupe key and lists published loops across owners",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration accepts exactly the none recipe fields (null, null, null, null)",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration accepts exactly the hmac-sha256 recipe fields (body, x-signature, key, null)",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration accepts exactly the hmac-sha256 recipe fields (timestamp-body, x-signature, key, 1)",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration accepts exactly the hmac-sha256 recipe fields (timestamp-body, x-signature, key, 86400)",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"none\" / \"body\" / null / null / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"none\" / null / \"x-signature\" / null / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"none\" / null / null / \"key\" / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"none\" / null / null / null / 300",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / null / \"x-signature\" / \"key\" / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"body\" / null / \"key\" / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"body\" / \"x-signature\" / null / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"body\" / \"x-signature\" / \"key\" / 300",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"timestamp-body\" / null / \"key\" / 300",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"timestamp-body\" / \"x-signature\" / null / 300",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"timestamp-body\" / \"x-signature\" / \"key\" / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"timestamp-body\" / \"x-signature\" / \"key\" / 0",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"timestamp-body\" / \"x-signature\" / \"key\" / 86401",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"timestamp-body\" / \"x-signature\" / \"key\" / 1.5",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"custom\" / \"body\" / \"x-signature\" / \"key\" / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration rejects inconsistent recipe \"hmac-sha256\" / \"custom\" / \"x-signature\" / \"key\" / null",
+              "status": "passed"
+            },
+            {
+              "title": "0013 trigger configuration maps both old signing rows without changing identities, tokens or timestamps and removes content uniqueness",
+              "status": "passed"
+            },
+            {
+              "title": "refuses inconsistent authentication rows instead of filling or discarding stored signing fields",
+              "status": "passed"
+            },
+            {
+              "title": "arms all authentication recipes using exact SQL fields and stable endpoint tokens across versions",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "manual",
+      "total": 14,
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "apps/api/src/chat.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "native workflow chat seeds one real published loop, admits once, and returns the exact native response and history",
+              "status": "passed"
+            },
+            {
+              "title": "native workflow chat rejects boundary saves/deletion while preserving interior edits and ordinary imports",
+              "status": "passed"
+            },
+            {
+              "title": "native workflow chat reports setup/readiness honestly, rejects target overrides, and bounds unknown object access",
+              "status": "passed"
+            },
+            {
+              "title": "native workflow chat keeps active turns single-file and cancels only through native run commands",
+              "status": "passed"
+            },
+            {
+              "title": "isolated device authorization and enrollment creates distinct system loop names without changing equivalent device labels",
+              "status": "passed"
+            },
+            {
+              "title": "isolated device authorization and enrollment clones once per claim, separates audiences, protects management, and revokes every request",
+              "status": "passed"
+            },
+            {
+              "title": "isolated device authorization and enrollment enforces chat scopes, wildcard enrollment, secure URL prerequisites, exact public mutation and rate limits",
+              "status": "passed"
+            },
+            {
+              "title": "isolated device authorization and enrollment keeps device restrictions in local trusted mode and rejects expired claims without logging credential hashes",
+              "status": "passed"
+            },
+            {
+              "title": "isolated device authorization and enrollment caps enrollment attempts globally across source addresses",
+              "status": "passed"
+            },
+            {
+              "title": "workflow audio transport and projection preserves bytes for a real Script normalizer, exposes its actual transcript, and consumes once",
+              "status": "passed"
+            },
+            {
+              "title": "workflow audio transport and projection rejects empty/unsupported/oversized uploads, discards unused files, and reports expired/foreign IDs",
+              "status": "passed"
+            },
+            {
+              "title": "workflow audio transport and projection stops malformed normalization before inference and suppresses an assistant response",
+              "status": "passed"
+            },
+            {
+              "title": "workflow audio transport and projection releases upload reservations on storage/stream errors and applies audience limits before reading a body",
+              "status": "passed"
+            },
+            {
+              "title": "normalizes only documented media metadata and safe configured pairing origins",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": "portable",
+      "total": 19,
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        {
+          "file": "packages/domain/src/loop-io.test.ts",
+          "status": "passed",
+          "cases": [
+            {
+              "title": "exportLoop / importLoop carries manual edge routes (#44) through export and import unchanged",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop preserves explicit classifier IDs on portable export/import (jev)",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop preserves explicit classifier IDs on portable export/import (kev.local)",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop reports invalid envelope format using its own path",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop reports invalid envelope formatVersion using its own path",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop reports invalid envelope exportedAt using its own path",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop reports invalid envelope loop using its own path",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop rejects removed loop defaults with the field path (false)",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop rejects removed loop defaults with the field path (true)",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop round-trips an export document",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop accepts a bare definition and reports structural issues",
+              "status": "passed"
+            },
+            {
+              "title": "exportLoop / importLoop rejects documents that are neither",
+              "status": "passed"
+            },
+            {
+              "title": "refuses a document in another format without converting it: {\"format\":\"graphgoblin-loop\",\"formatVersion\":1,\"exportedAt\":\"old\",\"loop\":{}}",
+              "status": "passed"
+            },
+            {
+              "title": "refuses a document in another format without converting it: {\"format\":\"graphgoblin-loop\",\"formatVersion\":3,\"exportedAt\":\"old\",\"loop\":{}}",
+              "status": "passed"
+            },
+            {
+              "title": "refuses a document in another format without converting it: {\"format\":\"graphgoblin-loop\",\"formatVersion\":5,\"exportedAt\":\"new\",\"loop\":{}}",
+              "status": "passed"
+            },
+            {
+              "title": "refuses a document in another format without converting it: {\"format\":\"graphgoblin-loop\",\"formatVersion\":4,\"exportedAt\":\"mixed\",\"loop\":{\"schemaVersion\":3,\"name\":\"minimal\",\"nodes\":[{\"id\":\"start\",\"kind\":\"trigger\",\"label\":\"Start\",\"config\":{\"type\":\"manual\"}},{\"id\":\"done\",\"kind\":\"exit\",\"label\":\"Done\",\"config\":{}}],\"edges\":[{\"id\":\"e1\",\"from\":{\"node\":\"start\",\"port\":\"out\"},\"to\":{\"node\":\"done\"}}]}}",
+              "status": "passed"
+            },
+            {
+              "title": "refuses a document in another format without converting it: {\"schemaVersion\":3,\"name\":\"minimal\",\"nodes\":[{\"id\":\"start\",\"kind\":\"trigger\",\"label\":\"Start\",\"config\":{\"type\":\"manual\"}},{\"id\":\"done\",\"kind\":\"exit\",\"label\":\"Done\",\"config\":{}}],\"edges\":[{\"id\":\"e1\",\"from\":{\"node\":\"start\",\"port\":\"out\"},\"to\":{\"node\":\"done\"}}]}",
+              "status": "passed"
+            },
+            {
+              "title": "refuses a document in another format without converting it: {\"schemaVersion\":1}",
+              "status": "passed"
+            },
+            {
+              "title": "reports documents without a recognisable format as invalid imports",
+              "status": "passed"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sourceBindings": [
+    {
+      "file": "CHANGELOG.md",
+      "sha256": "3ed0d304d2f745701d6dd65edc83f7ddab4e3a707492490f4f38a7b0d7a6eb26"
+    },
+    {
+      "file": "apps/api/src/inactive-triggers.test.ts",
+      "sha256": "dd0c17a0cc90e11e3746e0008e385bca9ee794bc2aa5c6d6ed08a5bb175efea0"
+    },
+    {
+      "file": "apps/api/src/triggers.test.ts",
+      "sha256": "de6977a915b0ce67cf0d54d229fa415ae4f668e282267dc4de4ed21c4c7ed735"
+    },
+    {
+      "file": "apps/api/src/triggers/github-recipe.test.ts",
+      "sha256": "69d05192da46796dd54f7e015aee9a412ca1081d66e83a8bac63cdd97f6286d7"
+    },
+    {
+      "file": "apps/api/src/triggers/poll.ts",
+      "sha256": "40e9749cf4265a8a8560f4714be2bc86cc23224e8b12fa9bf391a37f41862911"
+    },
+    {
+      "file": "apps/api/src/triggers/trigger-service.ts",
+      "sha256": "707d8b9f391955eca7e5cf3677239d378f7c83caefa70acdc906770ebcaa00e7"
+    },
+    {
+      "file": "apps/web/src/editor/TriggerPresets.test.tsx",
+      "sha256": "487de1aa5d8e2ef0ce6299d508162ecc7f77fcec48bc2df9b6e5759de2043b8c"
+    },
+    {
+      "file": "apps/web/src/editor/TriggerTypePicker.test.tsx",
+      "sha256": "fb8ae459ca9efdc884cd3c2bfa8f673a691e99bec1cf1be5f32b586b39ceb792"
+    },
+    {
+      "file": "apps/web/src/editor/TriggerTypePicker.tsx",
+      "sha256": "c9491d33c33092b881cd68f618a046d0af0442d2c603880363cd5638d8aa6309"
+    },
+    {
+      "file": "docs/03-domain-model.md",
+      "sha256": "c88f04553e65bf402da4a45cfdf80911358ab5189915816b7a94d564666cc2ba"
+    },
+    {
+      "file": "docs/04-node-catalog.md",
+      "sha256": "570b094395db201565f7e6d82acd8bd0c1a0deb1d8c4422854a37e7654de0240"
+    },
+    {
+      "file": "docs/08-triggers-and-integrations.md",
+      "sha256": "0613efee1959d83329bcb703198fb4c8ff482ecf8c4db51c72e1ef6464ba09c7"
+    },
+    {
+      "file": "docs/09-frontend-and-pwa.md",
+      "sha256": "a92909381695dca26881db460d20d1cab013d797a02bd1e728de031d6bb05459"
+    },
+    {
+      "file": "docs/decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md",
+      "sha256": "01029c014650787f0b68f28e457293fbfc15e7903ccc83b1f56b0ce4ed1ef555"
+    },
+    {
+      "file": "docs/decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md",
+      "sha256": "2ff090ca04a1d3cb83363a2910c8b6a38defe9b2ec0586247d7dc77b94d0a83e"
+    },
+    {
+      "file": "docs/decisions/README.md",
+      "sha256": "e74f7575990ccfd6055cb82f5f710df4762edc40b68773277cc73ce5e59185b9"
+    },
+    {
+      "file": "docs/diagrams/README.md",
+      "sha256": "a3b4bc9db70b09a8834027b6911312815aa86515f1994fc042472789709dfbd0"
+    },
+    {
+      "file": "docs/guide/04-triggers.md",
+      "sha256": "8c779827d08b6921cde8d50f9193a1c65e3a00bc35ac184cfb42835eb34f729f"
+    },
+    {
+      "file": "docs/reference/nodes.md",
+      "sha256": "92781bea67cc26d22b0fb41b5f7661a45fef2953c978c2554eb4a92f6959962e"
+    },
+    {
+      "file": "packages/api-client/openapi.json",
+      "sha256": "74ccb109b2f2ac9ed64df82471bbab6ecde00a581d72f1643ee4285012f31287"
+    },
+    {
+      "file": "packages/api-client/src/generated/schema.ts",
+      "sha256": "8269675ba672a2a6e3486a7744020d64bd0d6d03ab99e5a5ffcc0d93c5effa72"
+    },
+    {
+      "file": "packages/contracts/src/__golden__/export-every-field.json",
+      "sha256": "fe3a6258277215341758f76c565e13c48abcfd3d08e4c8128dbd7c7b8ebea36a"
+    },
+    {
+      "file": "packages/contracts/src/__golden__/loop-every-field.json",
+      "sha256": "e02b8818b0d9738ca374e847a889aa7c210fc69becd231f965c66daf6a269a6e"
+    },
+    {
+      "file": "packages/contracts/src/inactive-triggers.test.ts",
+      "sha256": "cb92d43ae80b839037f3a71fecbf08cfa15328f719fd014d4abab83a4aafdc7a"
+    },
+    {
+      "file": "packages/contracts/src/index.ts",
+      "sha256": "769a7a1e71f5242a7e3285fbb1c095865add7447ff0aa9d86d6d9529c31be981"
+    },
+    {
+      "file": "packages/contracts/src/nodes.ts",
+      "sha256": "b227299e688153373b9f99168fbe06ff48d6da8b9bac54eace5d103992b0a76d"
+    },
+    {
+      "file": "packages/contracts/src/scheduled-task.ts",
+      "sha256": "86af4021acdd2565c3fb66bae8828b768948424fd168eca6530d426bcf4ccedd"
+    },
+    {
+      "file": "packages/contracts/src/schemas.test.ts",
+      "sha256": "610e412c31f051465ddadb965f69a6534d301881bd73c42197f33fdf249caaef"
+    },
+    {
+      "file": "packages/contracts/src/testing/index.ts",
+      "sha256": "73b5107c0d4c3ec44a5055214abf1e73c7b094b64ac5c6d9482f0ed3e46fe128"
+    },
+    {
+      "file": "packages/contracts/src/thread.ts",
+      "sha256": "32c5c206a2254d2dd0c7b1d2c78e6e4b4bb5abc449a9f749d679f7c8c67602ea"
+    },
+    {
+      "file": "packages/contracts/src/trigger-integrations.test.ts",
+      "sha256": "1c1f08dc5ea430f8453e0b8739fb32d707e25cffb9ca4dac22f1cb2542510f40"
+    },
+    {
+      "file": "packages/contracts/src/trigger-integrations.ts",
+      "sha256": "cafd03c84443d3da22051c72e28ebe1481821d193380d39ee08b63abd2633bd1"
+    },
+    {
+      "file": "packages/domain/src/__golden__/export-every-field.json",
+      "sha256": "fe3a6258277215341758f76c565e13c48abcfd3d08e4c8128dbd7c7b8ebea36a"
+    },
+    {
+      "file": "packages/domain/src/chat.test.ts",
+      "sha256": "d101249e7e429739e50f41f68a8b5b458d21a458d38f07d2039259534e5e637e"
+    },
+    {
+      "file": "packages/domain/src/chat.ts",
+      "sha256": "5df8d100555de86a83924bfdba55d24c8f5a5dce0b745b931537bce394cb2e09"
+    },
+    {
+      "file": "packages/engine/src/run-manager.ts",
+      "sha256": "8865bcf2d1f912cbf045496db9776e7f947d864b737338c086bd3807ce8a1955"
+    },
+    {
+      "file": "packages/engine/src/scheduled-task.test.ts",
+      "sha256": "b2240ad7c9cf31881b3c8cd27137606a195abdb0a20c17ab2c643f3bdd884bc3"
+    },
+    {
+      "file": "packages/infrastructure/src/sqlite/chat.test.ts",
+      "sha256": "5094576637ecef579dd1e50d9d008532d95ea58cca5e809eb569ca40c5927fb5"
+    },
+    {
+      "file": "packages/infrastructure/src/sqlite/chat.ts",
+      "sha256": "085891d209b4b7020a56bcf274f196528a61204036eb929cf8972013a821e1a6"
+    },
+    {
+      "file": "tooling/scripts/node-reference.mjs",
+      "sha256": "541bdd8987358879bdfeebf668d9ab9318cfbf9f9d9f2e9f496906a2763d5c90"
+    },
+    {
+      "file": "tooling/scripts/node-reference.test.mjs",
+      "sha256": "f77cfe3570fe57f551acb58c6e7b16b15fb354097c3b8623a122f0cd32e8dbae"
+    }
+  ],
+  "release": {
+    "candidate": "5131da23977f9a1ac2f3de5f1fd5d9cb4840c1a2",
+    "trackedChanges": 0,
+    "untrackedChanges": 0,
+    "scopedActiveNodePnpmEdgeProcesses": 0,
+    "qaOverlaysRemoved": true,
+    "authorNotified": true
+  },
+  "limits": [
+    "No full repository coverage or current-target CI performed by this QA agent.",
+    "No live provider, owner environment, accounts, devices, microphone, PWA qualification or port 4747/4748 used.",
+    "Named provider-session reuse and history coordination use deterministic fake harness requests; selected prior-result/preferences/history content comes from owned local fixtures, not live external provider histories.",
+    "Conversational task authoring, durable origin-chat delivery, task/result store and Create Goblin/Add device provisioning are separate issues.",
+    "Two original browser regression failures remain failures; later independent scenario passes do not replace them."
+  ],
+  "setupFailures": [
+    "Initial pnpm exec commands lacked PATHEXT and did not start tests.",
+    "Two web-build setup attempts failed because COMSPEC/PATH used forward slashes; native backslashes fixed the documented cmd probe.",
+    "First diagram check could not find Git; explicit installed Git path fixed that environment boundary."
+  ],
+  "originals": [
+    {
+      "file": "api.json",
+      "sha256": "d2d40d2f9c3a004c7181b068e38bd5a381354a3bd69d808fc36d8eba6893a263",
+      "bytes": 37817
+    },
+    {
+      "file": "api.raw.log",
+      "sha256": "520540e07bee44094b2a42a4f3e6cb4f4f9a71be7620c3d8b2734b5262755f98",
+      "bytes": 14986
+    },
+    {
+      "file": "browser-independent-fixed.json",
+      "sha256": "7e05dc27d958dec4f3df267c957eda994707a7276ecbb4cc18196920cf8b4b49",
+      "bytes": 4444
+    },
+    {
+      "file": "browser-independent-fixed.raw.log",
+      "sha256": "d88930b371fbc75af4d12482c41d32f55afb04d3b1df62ab74560111b5ede3de",
+      "bytes": 519
+    },
+    {
+      "file": "browser-independent.json",
+      "sha256": "258d04d7b66baa6f7fb11e53c57cd40510979ddf8ca9890521697f33201625c0",
+      "bytes": 12099
+    },
+    {
+      "file": "browser-independent.raw.log",
+      "sha256": "fba1c0f89eca58dae7ffbc011946b8f9dfc0b581f0af8d34f74a2279166bb962",
+      "bytes": 5464
+    },
+    {
+      "file": "browser.json",
+      "sha256": "4bee697813a16a24a44241d22aeb5bd04acc79fab8fe8d0f29c02951003e8563",
+      "bytes": 19205
+    },
+    {
+      "file": "browser.raw.log",
+      "sha256": "50ce331270783324344e7388045b153e648f5d67618294696489b4862bb20172",
+      "bytes": 6375
+    },
+    {
+      "file": "build-environment-fixed.raw.log",
+      "sha256": "2161582a4fcac727076879455dd9ccb8fc3abfa37b48161879932887515a17d9",
+      "bytes": 288
+    },
+    {
+      "file": "build-native-paths.raw.log",
+      "sha256": "ea5d96359c0393284451803d84059017fa155e74ada29e7359a474c53dd967e2",
+      "bytes": 1308
+    },
+    {
+      "file": "build.raw.log",
+      "sha256": "2161582a4fcac727076879455dd9ccb8fc3abfa37b48161879932887515a17d9",
+      "bytes": 288
+    },
+    {
+      "file": "contracts-environment-fixed.raw.log",
+      "sha256": "c5d8d9b2529bdf9f319019c454b2f54964388f2e03574c2fdc8e91452678fb1d",
+      "bytes": 6947
+    },
+    {
+      "file": "contracts.json",
+      "sha256": "15b5311497edf6a9e84a243d86b537583d1c4e457565d6fe685c5879faaa635c",
+      "bytes": 18349
+    },
+    {
+      "file": "contracts.raw.log",
+      "sha256": "8a16cddcc15beb64f2a50187e4a61099503806a31e5a669c7e8fc9eee4ed98b2",
+      "bytes": 154
+    },
+    {
+      "file": "cron.json",
+      "sha256": "2548003b11f0ba3904f17c20a4f9487b672577d30e2810de00a47e3910f782b8",
+      "bytes": 18101
+    },
+    {
+      "file": "cron.raw.log",
+      "sha256": "7c6696b6d8d2d176797010a3b6b52891ab64058867b606c7a73d984a162e804f",
+      "bytes": 7356
+    },
+    {
+      "file": "diagrams-git-path.raw.log",
+      "sha256": "b83a864caeba113e5a800f0ad2a4443fa00275c8ef3b7e5479c879c5e0ec1bd8",
+      "bytes": 119
+    },
+    {
+      "file": "diagrams.raw.log",
+      "sha256": "f95981b70527dae8bb603a06f1e71e0d6d1a9f3a555d95c3002aaf91eddac136",
+      "bytes": 131
+    },
+    {
+      "file": "docs.raw.log",
+      "sha256": "7da2f626bbf5d230ef907c537a3138242cfdd7dbc3834e7e0706e1be34a5707c",
+      "bytes": 150
+    },
+    {
+      "file": "domain-environment-fixed.raw.log",
+      "sha256": "4be309b3466f68ea0529b04ba01186f4547bb3f4e05f702dfac16405a459bdfe",
+      "bytes": 4515
+    },
+    {
+      "file": "domain.json",
+      "sha256": "077f56323f740976377c8905c0a0ac5a5a576710d1fa1533703e7641426be2a0",
+      "bytes": 11887
+    },
+    {
+      "file": "domain.raw.log",
+      "sha256": "f1866b576ba1d057db15851474361de5e671413563d03191d22b0f34b3c1470d",
+      "bytes": 151
+    },
+    {
+      "file": "engine-environment-fixed.raw.log",
+      "sha256": "ad05a1af51628b0307952ff97864c59d3244aa5ab48a39692b3eb5be359dc8dd",
+      "bytes": 763
+    },
+    {
+      "file": "engine.json",
+      "sha256": "f1aa1824fdd20116afd125bea69d38da50bd7b37d8835994767e74927ed82365",
+      "bytes": 1832
+    },
+    {
+      "file": "engine.raw.log",
+      "sha256": "621564687f6925a282257e35e04804c8c5af180b11dbd4aba1ab7ac7ed267ebe",
+      "bytes": 151
+    },
+    {
+      "file": "history.json",
+      "sha256": "5f2b1d641c81a5a9c0f16327728a3df75c7efc34c7ecfbd6e7a0494e808c9d17",
+      "bytes": 12057
+    },
+    {
+      "file": "history.raw.log",
+      "sha256": "c18108305871b3458b0df6121fcc47186084ef9b4c696fd1482b3ddc0f70fe11",
+      "bytes": 4719
+    },
+    {
+      "file": "infrastructure-environment-fixed.raw.log",
+      "sha256": "4f43b381e977f9ab1f502a54aece1babc7333aba4033a835a9484bb1e821447a",
+      "bytes": 4495
+    },
+    {
+      "file": "infrastructure.json",
+      "sha256": "3a29470c309c765709cb12a3b8d70840a5e6412e96e0a6e8ab62e669e85ef166",
+      "bytes": 10976
+    },
+    {
+      "file": "infrastructure.raw.log",
+      "sha256": "974168ebf5015dc36ed1f28e32426dd465f64bda2e395ee738daf550921802e5",
+      "bytes": 159
+    },
+    {
+      "file": "manual.json",
+      "sha256": "ea2102d94a5932eabd2aa063c04477c87edf01e78328bcd6176edc78278981a0",
+      "bytes": 6221
+    },
+    {
+      "file": "manual.raw.log",
+      "sha256": "c002a025daf7af46797c72b2326f2a0ff96e8f3107c3bf6a360025d198024901",
+      "bytes": 2457
+    },
+    {
+      "file": "portable.json",
+      "sha256": "771435603e823cc23e652ac3a2b97ae66fd8310d3d4c9d53c8c2538e0cd7a2f4",
+      "bytes": 8324
+    },
+    {
+      "file": "portable.raw.log",
+      "sha256": "0bf0bc0437a6db36bd5e635e3f4531bf2824147990d9b65d3bb9cf9f046bff1c",
+      "bytes": 3137
+    },
+    {
+      "file": "probe-native-paths.raw.log",
+      "sha256": "172b49c24e01da5d62ecf7b3e100a38798153250d0db0b95e11af3cdcccd9134",
+      "bytes": 260
+    },
+    {
+      "file": "probe.raw.log",
+      "sha256": "255dd66d6a602781763e87a60856659b74260db16eee508cd74e011a43ce7fd2",
+      "bytes": 238
+    },
+    {
+      "file": "tooling-environment-fixed.raw.log",
+      "sha256": "80f25cb1eabed7243cc8450ee7b45eeb4f9da167cb4ebece9c351cb06c57a814",
+      "bytes": 1405
+    },
+    {
+      "file": "tooling.json",
+      "sha256": "2484d14f2a413ecd074c9e965f363284eb226f0abfe46664be39fef7f38f65c6",
+      "bytes": 3535
+    },
+    {
+      "file": "tooling.raw.log",
+      "sha256": "e9eb892859f0ea005537baf7a9c545f8aa7935aa2262e458b6eeb35ddb8c43b9",
+      "bytes": 143
+    },
+    {
+      "file": "web-environment-fixed.raw.log",
+      "sha256": "c9fd29caf4fbd049a20dd4c085e62add930bf35d330851901bdfdb2d4dd9e798",
+      "bytes": 3220
+    },
+    {
+      "file": "web.json",
+      "sha256": "3ed04201fbf43a68eb580d73a6a8b2fa074c44c55d3c50653bb0a5cf99546618",
+      "bytes": 7741
+    },
+    {
+      "file": "web.raw.log",
+      "sha256": "0f27a1aa66ebab84b21c912cddf6a3d79130477d0ff9edb36770bc4c95144134",
+      "bytes": 144
+    },
+    {
+      "file": "browser-output/trigger-types-trigger-type-4be44-et-keyboard-review-in-light-chromium/trace.zip",
+      "sha256": "b3e7f854ea6d20f262cfa556dce107592a4c5aaa1f8fd6372f563b05b187d747",
+      "bytes": 1450358,
+      "publication": "private only; trace may contain absolute source paths"
+    },
+    {
+      "file": "browser-output/trigger-types-trigger-type-bca06-set-keyboard-review-in-dark-chromium/trace.zip",
+      "sha256": "cd7ca5e69fe3ad1d96fdb65a5ca3cf700d0bb2dd3f9d8a44d21e50c162501572",
+      "bytes": 1506004,
+      "publication": "private only; trace may contain absolute source paths"
+    },
+    {
+      "file": "browser-independent-output/qa717-independent-independ-01331-ndoes-and-reloads-at-1440px-chromium/trace.zip",
+      "sha256": "50ca293e005852449293419af386ccfeaede720b5a2cfd23f6357c5ff3fb7450",
+      "bytes": 1519445,
+      "publication": "private only; trace may contain absolute source paths"
+    },
+    {
+      "file": "browser-independent-output/qa717-independent-independ-da3c3-undoes-and-reloads-at-360px-chromium/trace.zip",
+      "sha256": "0d923b2a9e85dad63b11f88c7f953d1660b471944d06baddfb9eadae4a387496",
+      "bytes": 1311269,
+      "publication": "private only; trace may contain absolute source paths"
+    }
+  ]
+}

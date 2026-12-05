@@ -1,0 +1,46 @@
+{
+  "candidate": "31ad7d9e9d79fad21c2e66fe9ceac9462d2eb4c2",
+  "prior": "dde111a00e6f372a2b8d86866eba5629746d8fbf",
+  "gate": {
+    "candidate": "31ad7d9e9d79fad21c2e66fe9ceac9462d2eb4c2",
+    "executionReleased": true,
+    "authority": "qa_goblin_triggers",
+    "observedAt": "2026-12-04T17:16:31.2510250Z",
+    "source": "Explicit heavy-slot release after #717 scoped cleanup; no further heavy execution from releasing agent"
+  },
+  "observedAt": "2026-12-04T17:16:36.431Z",
+  "nodeVersion": "v22.23.4",
+  "nodeSha256": "dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f",
+  "previousManifestSha256": "5df6509a8f78e3df697b00a66fc6d8dfeda2d8b4ea23fd878f2e3c47b1784600",
+  "originalArchiveSha256": "77a74abaa138c5d90e4e20acd36a68cf9fc0788e98bddbec65eead7e6194e295",
+  "unchangedPriorProductionInputsVerified": true,
+  "unchangedBuiltArtifactsVerified": 414,
+  "delta": "diff --git a/tooling/scripts/__fixtures__/launcher-pipe-holder.cs b/tooling/scripts/__fixtures__/launcher-pipe-holder.cs\nindex 8255d2a83..157b96585 100644\n--- a/tooling/scripts/__fixtures__/launcher-pipe-holder.cs\n+++ b/tooling/scripts/__fixtures__/launcher-pipe-holder.cs\n@@ -87,7 +87,7 @@ static class LauncherPipeHolder\n     static string Response(string mode)\n     {\n         if (mode == \"--store-state\") return \"{\\\"state\\\":\\\"free\\\"}\\n\";\n-        return \"{\\\"version\\\":\\\"1\\\",\\\"launch\\\":\\\"v1:\" + new string('c', 64) + \"\\\",\\\"instance\\\":\\\"\" +\n+        return \"{\\\"version\\\":\\\"2\\\",\\\"launch\\\":\\\"v2:\" + new string('c', 64) + \"\\\",\\\"instance\\\":\\\"\" +\n             new string('a', 64) + \"\\\",\\\"dataDir\\\":\" + AsciiJson(Environment.GetEnvironmentVariable(\"GG_DATA_DIR\")) +\n             \",\\\"database\\\":\\\"non-file\\\"}\\n\";\n     }\ndiff --git a/tooling/scripts/windows-launcher.acceptance.mjs b/tooling/scripts/windows-launcher.acceptance.mjs\nindex d78d91e8c..fdd9025a3 100644\n--- a/tooling/scripts/windows-launcher.acceptance.mjs\n+++ b/tooling/scripts/windows-launcher.acceptance.mjs\n@@ -994,7 +994,7 @@ test(\n       'Target',\n       'Inputs',\n     ]);\n-    assert.equal(config.Enrollment.Version, 1);\n+    assert.equal(config.Enrollment.Version, 2);\n     assert.match(config.Enrollment.Launch, /^v2:[a-f0-9]{64}$/);\n     assert.equal(config.Enrollment.DataDir.toLowerCase(), (await realpath(store)).toLowerCase());\n     assert.equal(config.Enrollment.Database, 'file');",
+  "changed": [
+    {
+      "path": "tooling/scripts/__fixtures__/launcher-pipe-holder.cs",
+      "sha256": "91ee1214ab4b3145e66715e2efa2d32d70398cc9479ca38c15f348d3250c3d02"
+    },
+    {
+      "path": "tooling/scripts/windows-launcher.acceptance.mjs",
+      "sha256": "dfd9c2006ef06804f82ab66dcf8574883ee856cbf4d1792e7a33c35a07b74f69"
+    }
+  ],
+  "environmentNames": [
+    "APPDATA",
+    "ComSpec",
+    "HOME",
+    "LOCALAPPDATA",
+    "NUMBER_OF_PROCESSORS",
+    "OS",
+    "PATH",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "SystemDrive",
+    "SystemRoot",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "WINDIR"
+  ]
+}

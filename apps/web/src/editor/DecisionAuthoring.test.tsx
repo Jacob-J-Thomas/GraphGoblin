@@ -651,3 +651,147 @@ describe('decision authoring checkpoint', () => {
     );
   });
 });
+
+describe('reorder directions (#629)', () => {
+  const rowsOf = (dialog: HTMLElement, path: string) =>
+    [...dialog.querySelectorAll<HTMLElement>('[data-row-path]')].filter((row) => {
+      const rowPath = row.dataset['rowPath'] ?? '';
+      return rowPath.startsWith(`${path}.`) && /^\d+$/.test(rowPath.slice(path.length + 1));
+    });
+  /** Each row's controls in order: a direction's button by its slot, a spacer as "-", Remove. */
+  const controls = (dialog: HTMLElement, path: string) =>
+    rowsOf(dialog, path).map((row) =>
+      [...row.querySelector('[data-move-slot]')!.parentElement!.children].map((control) =>
+        control instanceof HTMLButtonElement
+          ? (control.dataset['moveSlot'] ?? control.getAttribute('aria-label'))
+          : control.tagName === 'SPAN' && control.getAttribute('aria-hidden') === 'true'
+            ? '-'
+            : control.outerHTML,
+      ),
+    );
+  const order = (path: string) => {
+    let value: unknown = pick().config;
+    for (const key of path.split('.')) value = (value as Record<string, unknown>)[key];
+    return (value as { id: string }[]).map(({ id }) => id);
+  };
+  const focusedIn = (row: HTMLElement) =>
+    waitFor(() => expect(row).toContainElement(document.activeElement as HTMLElement));
+  const frame = () =>
+    act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  const classifier = (answer: unknown) => ({
+    kind: 'classifier',
+    model: 'jev',
+    question: 'Choose.',
+    answer,
+  });
+
+  it.each([
+    { path: 'routes', noun: 'routes', config: undefined },
+    { path: 'answer.options', noun: 'options', config: classifier({ type: 'choice', options }) },
+    {
+      path: 'answer.bands',
+      noun: 'bands',
+      config: classifier({
+        type: 'score',
+        anchors: ['Low', 'High'],
+        bands: routes.map((route, index) => ({ ...route, min: index / 3, max: (index + 1) / 3 })),
+      }),
+    },
+  ])(
+    '$path shows only valid directions and moves an interior row by pointer and keyboard',
+    async ({ path, noun, config }) => {
+      const user = userEvent.setup();
+      const { dialog } = await setup(config);
+      const threeRows = [
+        ['-', 'down', `Remove ${noun} 1`],
+        ['up', 'down', `Remove ${noun} 2`],
+        ['up', '-', `Remove ${noun} 3`],
+      ];
+      expect(controls(dialog, path)).toEqual(threeRows);
+      const moves = within(dialog).getAllByRole('button', {
+        name: new RegExp(`^Move ${noun} \\d (up|down)$`),
+      });
+      expect(moves.map((button) => button.getAttribute('aria-label'))).toEqual([
+        `Move ${noun} 1 down`,
+        `Move ${noun} 2 up`,
+        `Move ${noun} 2 down`,
+        `Move ${noun} 3 up`,
+      ]);
+      for (const button of moves) expect(button).toBeEnabled();
+      const edges = store().definition!.edges;
+      const interior = rowsOf(dialog, path)[1]!;
+      // Pointer: the interior row moves up; focus follows it and the move is announced politely.
+      await user.click(within(dialog).getByRole('button', { name: `Move ${noun} 2 up` }));
+      expect(order(path)).toEqual(['review', 'ship', 'stop']);
+      expect(interior.dataset['rowPath']).toBe(`${path}.0`);
+      await focusedIn(interior);
+      expect(
+        within(dialog).getByText(`Moved ${noun} 2 to 1`).closest('[role="status"]'),
+      ).toHaveAttribute('aria-live', 'polite');
+      expect(controls(dialog, path)).toEqual(threeRows);
+      // Keyboard: the same row, now first, moves back down; its Up was never there to press.
+      within(dialog)
+        .getByRole('button', { name: `Move ${noun} 1 down` })
+        .focus();
+      await user.keyboard('{Enter}');
+      expect(order(path)).toEqual(['ship', 'review', 'stop']);
+      expect(interior.dataset['rowPath']).toBe(`${path}.1`);
+      await focusedIn(interior);
+      expect(controls(dialog, path)).toEqual(threeRows);
+      expect(store().definition!.edges).toEqual(edges);
+      act(() => store().undo());
+      expect(order(path)).toEqual(['review', 'ship', 'stop']);
+      expect(controls(dialog, path)).toEqual(threeRows);
+    },
+  );
+
+  it('keeps two routes and one route to their valid directions with focus, held text, edges, removal and undo', async () => {
+    const user = userEvent.setup();
+    const { dialog } = await setup();
+    const unfinished = { ...held, text: 'Unfinished name' };
+    act(() => store().setFieldError('node:pick', 'routes.0.label', unfinished));
+    const before = store().definition;
+    // A deliberate removal still reviews its connection before it writes anything.
+    await user.click(within(dialog).getByRole('button', { name: 'Remove routes 3' }));
+    expect(
+      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
+    ).toHaveTextContent('stop-edge');
+    expect(store().definition).toBe(before);
+    await confirm(user, dialog);
+    await frame();
+    const twoRows = [
+      ['-', 'down', 'Remove routes 1'],
+      ['up', '-', 'Remove routes 2'],
+    ];
+    expect(controls(dialog, 'routes')).toEqual(twoRows);
+    // The keyboard moves the first of two routes down: focus lands on an input of the moved row.
+    const ship = rowsOf(dialog, 'routes')[0]!;
+    within(dialog).getByRole('button', { name: 'Move routes 1 down' }).focus();
+    await user.keyboard('{Enter}');
+    expect(order('routes')).toEqual(['review', 'ship']);
+    expect(ship.dataset['rowPath']).toBe('routes.1');
+    await focusedIn(ship);
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    expect(controls(dialog, 'routes')).toEqual(twoRows);
+    expect(store().fieldErrors['node:pick']?.['routes.1.label']).toEqual(unfinished);
+    expect(store().fieldErrors['node:pick']?.['routes.0.label']).toBeUndefined();
+    expect(store().definition!.edges.find((edge) => edge.id === 'ship-edge')!.from.port).toBe(
+      'ship',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Remove routes 2' }));
+    expect(
+      within(dialog).getByRole('region', { name: 'Remove connected route?' }),
+    ).toHaveTextContent('ship-edge');
+    await confirm(user, dialog);
+    await frame();
+    // One route: no directions at all, and its Remove stays available.
+    expect(controls(dialog, 'routes')).toEqual([['-', '-', 'Remove routes 1']]);
+    expect(within(dialog).queryAllByRole('button', { name: /^Move routes / })).toEqual([]);
+    expect(within(dialog).getByRole('button', { name: 'Remove routes 1' })).toBeEnabled();
+    expect(store().definition!.edges.map((edge) => edge.id)).not.toContain('ship-edge');
+    for (let step = 0; step < 3; step += 1) act(() => store().undo());
+    expect(store().definition).toEqual(before);
+    expect(store().fieldErrors['node:pick']?.['routes.0.label']).toEqual(unfinished);
+    expect(controls(dialog, 'routes')).toHaveLength(3);
+  });
+});

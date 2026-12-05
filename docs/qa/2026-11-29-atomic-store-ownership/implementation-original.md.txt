@@ -1,0 +1,33 @@
+# #618 implementation evidence original
+
+Implementation worker: actual GPT-6.1 Sol, xhigh. This is an author report, not independent QA or formal review.
+Base: c910c30f1cc91b7c52915bc4c25d9e45d4853fa4
+Branch: codex/618-atomic-store-ownership
+Checkout: G:/ggq/gg-618/GraphGoblin
+Formal adversarial scans consumed by this worker: 0/3.
+
+Outcome: directory and database leases stage complete records privately, close once, then use atomic exclusive hard-link publication. Unavailable Windows hard links use a bounded system PowerShell MoveFileExW(flags=0) call; zero flags prohibit replacement and cross-volume copying. No ordinary rename or copy fallback publishes the owner. Non-Windows unavailable hard links refuse safely. Paths are dedicated environment values, not command text. Final public name, record JSON and physical attestation are preserved.
+
+The existing reclamation guard protects stale-owner removal. Publication independently refuses an unexpected destination. Existence at that boundary is reported as uncertainty, not invented live ownership. Write/stat/close failures clean only staging. Ambiguous completed publication checks both paths by exact record bytes. At most one cleanup unlink is attempted for each observed file; failed cleanup follows the original cause. Retained staging is reported but does not reserve the public path. Unremoved or unverifiable public ownership stays reserved.
+
+Legacy arbitrary malformed records expose no trustworthy owner identity and the current protocol supplies no independent proof that nobody holds their store. They remain unchanged with an exact-path uncertainty refusal and no manual-delete advice. Proven dead/self/reused-PID complete records retain automatic recovery. There is no forced owner cleanup or reset.
+
+Evidence:
+- Original public-boundary regression: 2 expected failing-before cases, directory and database, with canonical empty/partial/unclosed bytes observed. One legacy-uncertainty case passed. Raw failing-before.log retained.
+- Initial implementation adaptation: original 24 failures in old path-targeted fault probes retained in initial-after.log. Fault injection moved to the unpublished staging path, preserving original cleanup semantics; targeted adaptation then passed 143 cases.
+- Final focused suite: 175/175 in four files. Aggregate coverage limited to data-dir-lock.ts and owner-record-publication.ts: 93.38% lines (353/378), 90.30% branches (326/361), 93.31% statements, 94.82% functions. This is not the whole-package/repository coverage gate. Configured thresholds and exclusions were not changed.
+- Affected systems: 21 files, 465 passed and 22 platform skips (487 total), covering store locks, DB aliases, startup cleanup, instance identity, API-key creation, reset, and Mac key-source contracts as executable on Windows.
+- Native Windows: real MoveFileExW with unavailable-hardlink error simulated as ENOTSUP. Absent destination moved with identical dev/ino and complete bytes; existing destination and staging remained unchanged. Literal spaces, apostrophe, dollar, semicolon and ampersand in the owner directory remained literal.
+- Native contention: 12 trials = 3 x directory/database x hard-link/native-move paths, five independent real processes each. Every trial admitted exactly one process and refused four. Winners stayed alive until every contender reported. Clean release removed their owner and guard artifacts.
+- Native termination: four cases, partial staging and full publication before recovery release for each lease. New processes reclaimed stale guards; full dead-owner records were reclaimed; no incomplete public record existed. Partial staging remained unchanged and ignored. All test processes and disposable stores were cleaned by the runner.
+- Native command passed twice, first as direct Node execution and then through the maintained pnpm test:owner-publication command. Raw event streams retain both runs. This is Windows 11 Pro build 26300, Node v22.23.4, pnpm 12.8.1, NTFS scratch volumes, not actual FAT/exFAT/network qualification.
+- API build/typecheck/lint passed. Original 26 lint findings remain in api-lint.log; corrected full API lint and later diagnostic-only delta lint passed. Changed-file Prettier check passed. Layers, dependency graph, generated docs and diagrams passed; the graph retained four existing orphan warnings.
+
+Boundaries and pending work:
+- No provider invocation, paid API, owner checkout/store/app/ports, native Mac work, publication, PR, merge or deployment.
+- No dependencies, schema migration or stored-format change. Normal records stay regular files. Relevant numbered documentation, install guide, CHANGELOG and ADR-0093 are updated.
+- Native macOS positives are not claimed from Windows platform skips; the existing Mac owner and CI venue remain. Physical FAT/exFAT/network filesystems and power-loss durability are not claimed. Arbitrary concurrent filesystem mutation is outside the established protocol guarantee.
+- Current layer/install diagram models were inspected; no depicted gateway/storage/launcher/package/service boundary changes, so they were not edited.
+- Whole-repository configured gates/current hosted CI, opposite-family Claude review, separately named independent QA and fresh Astra MAX final audit remain with the root coordinator. This worker does not mark engineering merged, owner accepted or deployed.
+
+Raw files and source byte identities are sealed in manifest.json. The coordinator's handoff records the final immutable Git head because a commit cannot embed its own hash.

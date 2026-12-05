@@ -7,6 +7,7 @@ import {
   ChatPairingReadinessSchema,
   ChatSessionSchema,
   ChatTurnSchema,
+  VoiceTranscriptionSchema,
   type ChatAudioUpload,
   type ChatAudioUploadStatus,
   type ChatConversation,
@@ -16,6 +17,7 @@ import {
   type ChatSendRequest,
   type ChatSession,
   type ChatTurn,
+  type VoiceTranscription,
 } from '@graphgoblin/contracts';
 import { z } from 'zod';
 
@@ -45,6 +47,11 @@ export interface ChatClient {
     signal?: AbortSignal,
   ): Promise<ChatAudioUpload>;
   audioStatus(uploadId: string, signal?: AbortSignal): Promise<ChatAudioUploadStatus>;
+  /**
+   * Dictation (ADR-0094): one canonical WAV transcribed outside any chat turn. It uploads nothing,
+   * has no idempotency identity and is never retried here: a retry is a new, possibly billed request.
+   */
+  transcribe(audio: Blob, signal?: AbortSignal): Promise<VoiceTranscription>;
   discardAudio(audioId: string, signal?: AbortSignal): Promise<void>;
   devices(signal?: AbortSignal): Promise<ChatDevice[]>;
   pairingReadiness(signal?: AbortSignal): Promise<ChatPairingReadiness>;
@@ -174,6 +181,8 @@ export function createChatClient(options: {
       ),
     discardAudio: (audioId, signal) =>
       call('DELETE', `/audio/${id(audioId)}`, z.undefined(), undefined, signal),
+    transcribe: (audio, signal) =>
+      call('POST', '/audio/transcribe', VoiceTranscriptionSchema, audio, signal),
     devices: async (signal) =>
       (await call('GET', '/devices', list(ChatDeviceSchema), undefined, signal)).items,
     pairingReadiness: (signal) =>

@@ -807,13 +807,32 @@ describe('JsonSchemaForm submit (#563)', () => {
       const controls = [...form.querySelectorAll<HTMLElement>('input, textarea, select, button')];
       expect(controls.at(-1)).toBe(submit);
       // Its label wraps inside the button, which grows from its usual height, instead of the
-      // one-line label setting the form's (and its card's) minimum width.
-      expect(submit.className).toContain('[&>span]:whitespace-normal');
-      expect(submit.className).toContain('h-auto');
-      expect(submit.className).toContain('min-h-9');
-      expect(submit.className).toContain('pointer-coarse:min-h-11');
+      // one-line label setting the form's (and its card's) minimum width. It is the shared
+      // Button's wrap, so a value with no break of its own breaks anywhere (#668).
+      expect(submit).toHaveClass(
+        'h-auto',
+        'min-h-9',
+        'pointer-coarse:min-h-11',
+        '[&>span]:whitespace-normal',
+        '[&>span]:wrap-anywhere',
+      );
     },
   );
+
+  it('names a long unbroken submit label in full, sends once and is disabled while busy (#668)', async () => {
+    const label = 'W'.repeat(64);
+    const onSubmit = vi.fn();
+    const { rerender } = render(
+      <JsonSchemaForm schema={undefined} submitLabel={label} onSubmit={onSubmit} />,
+    );
+    const submit = screen.getByRole('button', { name: label });
+    expect(submit.firstElementChild).toHaveTextContent(label);
+    await userEvent.setup().click(submit);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(undefined);
+    rerender(<JsonSchemaForm schema={undefined} submitLabel={label} onSubmit={onSubmit} busy />);
+    expect(screen.getByRole('button', { name: label })).toBeDisabled();
+  });
 });
 
 describe('renderPreview', () => {

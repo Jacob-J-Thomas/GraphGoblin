@@ -1,0 +1,11 @@
+# Inspector command focus correction (#620)
+
+PR #781 hides commands that cannot be sent while run state is unavailable. Its first formal review found that removing a focused command, expiring Replay, or dismissing a command failure could move keyboard focus to clipped status text. This packet preserves that adverse result and the independent browser evidence for the correction.
+
+- [Negative baseline](public-baseline/README.md): four direct reproductions on `04359658dfb931e1b10d03a3002a72680b3ca49b`, plus two positive controls and the retained harness corrections.
+- [Corrected candidate](public-candidate/README.md): six independent and thirteen maintained browser cases passed with zero retries on `f550999c514d6dc3f094b695eafe9412c8bd343a`. Focus returns to the visible Run heading, recovery keeps its location, unrelated inputs retain focus and drafts, and no unexpected writes occur.
+- [Test-helper applicability](public-type-binding/README.md): the browser evidence applies to `f60ff7e1f1c15c915140e933dfdb307d0dc3a57b` through unchanged product/build inputs and an independent selector-construction control. This note does not claim another browser execution.
+
+The comparison main is `99385462bb313882f4eda5d326e3c907705bc2a7`. The routed author was Claude Opus 5.5 at xhigh. The local semantic typecheck initially found an inferred locator-array typing error; the author corrected it to a fixed tuple, then typecheck passed. Lint, notice, token and layer checks passed; lint retained one non-blocking test-ref naming warning. Two old hidden-status focus expectations in the credential tests were aligned with the author's visible-heading behavior, without changing their credential or request assertions; that suite passed all 21 cases. Original negative results remain retained separately.
+
+The [adverse formal review](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/781#issuecomment-7442873685) remains scan one of the same three-scan budget. These QA executions and applicability controls are not formal reviews. The earlier native Force stop evidence remains in the original PR packet. This supplement establishes no #609 integration rehearsal, hosted CI, final sign-off, merge, deployment, live-device validation or owner acceptance; those require their own records.

@@ -1,0 +1,218 @@
+[
+  {
+    "file": "apps/web/src/runs/RunInspectorPage.offline.test.tsx",
+    "status": "passed",
+    "assertions": [
+      {
+        "name": "run inspector through an outage (#416) keeps a waiting run, its form and same-wait draft as last observed, and sends nothing",
+        "status": "passed",
+        "duration": 1233.6224999999995
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a waiting run last observed from its stream’s transport loss, through a run read begun before it, and sends nothing (#575)",
+        "status": "passed",
+        "duration": 1960.2151999999996
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a recovered waiting run last observed when its reopened stream closes gracefully and the API refuses to reconnect it, through a run read begun before, and sends nothing (#575)",
+        "status": "passed",
+        "duration": 2701.133099999999
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a failed run record as last observed without claiming anything more",
+        "status": "passed",
+        "duration": 223.30129999999917
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a succeeded run record as last observed without claiming anything more",
+        "status": "passed",
+        "duration": 194.66840000000047
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a cold run unavailable",
+        "status": "passed",
+        "duration": 90.67900000000009
+      },
+      {
+        "name": "run inspector through an outage (#416) never presents an unread seeded row as last observed",
+        "status": "passed",
+        "duration": 86.11839999999938
+      },
+      {
+        "name": "run inspector through an outage (#416) retires the fallback on a definitive refusal; only a new valid read restores the run",
+        "status": "passed",
+        "duration": 308.3240999999998
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a fresh-session choice queued before a shown observation-only loss spent once its receipt is removed and read again",
+        "status": "passed",
+        "duration": 991.329099999999
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a fresh-session choice queued before a shown observation-only loss spent once its receipt is read again under another accepted API key",
+        "status": "passed",
+        "duration": 905.5354000000007
+      },
+      {
+        "name": "run inspector through an outage (#416) stays locked through a browser reconnect and a held pre-loss read; one later read unlocks",
+        "status": "passed",
+        "duration": 578.0429000000004
+      },
+      {
+        "name": "run inspector through an outage (#416) offers neither run commands nor a resume explanation from a still-active last read beside a newer failed event while disconnected, then only the failed run’s own (#620)",
+        "status": "passed",
+        "duration": 561.1031999999996
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a fresh-session choice queued before an observation-only loss pending through a run section withheld for another accepted API key after a browser outage, then reports it Not sent",
+        "status": "passed",
+        "duration": 1049.2712999999985
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a fresh-session choice queued for one run from holding or reporting on another run opened in the same view",
+        "status": "passed",
+        "duration": 725.2638000000006
+      },
+      {
+        "name": "run inspector through an outage (#416) expires an open replay review on loss and does not revive it after reconnecting",
+        "status": "passed",
+        "duration": 540.7027999999991
+      },
+      {
+        "name": "run inspector through an outage (#416) expires an open script consent review on loss and sends no resume or replay",
+        "status": "passed",
+        "duration": 614.5171999999984
+      },
+      {
+        "name": "run inspector through an outage (#416) does not send a queued command whose connection was lost before dispatch",
+        "status": "passed",
+        "duration": 319.38880000000063
+      },
+      {
+        "name": "run inspector through an outage (#416) does not send a queued command whose connection was lost and read again before dispatch",
+        "status": "passed",
+        "duration": 337.92299999999886
+      },
+      {
+        "name": "run inspector through an outage (#416) needs a fresh observation of the same failure after recovery, and sends its own sequence",
+        "status": "passed",
+        "duration": 577.0761999999995
+      },
+      {
+        "name": "run inspector through an outage (#416) lets no review or queued command from an earlier visit act after A → B → A",
+        "status": "passed",
+        "duration": 816.281500000001
+      },
+      {
+        "name": "run inspector through an outage (#416) spends a queued fresh-session choice on a loss of the observation read alone, even once read again",
+        "status": "passed",
+        "duration": 656.5596000000005
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a script retry sent before an outage the only one, and its outcome, until it fails in transport",
+        "status": "passed",
+        "duration": 647.9290000000001
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a script retry sent before an outage the only one, and its outcome, until it succeeds",
+        "status": "passed",
+        "duration": 606.8174999999974
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a script retry sent before a browser outage the only one through a run section withheld for another accepted API key, and reports it when it fails in transport",
+        "status": "passed",
+        "duration": 1283.1985999999997
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a script retry sent before a browser outage the only one through a run section withheld for another accepted API key, and reports it when it succeeds",
+        "status": "passed",
+        "duration": 1107.1211000000003
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a delete-ready confirmation sent before a browser outage the only one through a run section withheld for another accepted API key, and reports it when it fails in transport",
+        "status": "passed",
+        "duration": 1091.9032000000007
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a delete-ready confirmation sent before a browser outage the only one through a run section withheld for another accepted API key, and reports it when it succeeds",
+        "status": "passed",
+        "duration": 1160.5497000000032
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a script retry sent for one run from holding or reporting on another run opened in the same view",
+        "status": "passed",
+        "duration": 799.1670999999988
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps a delete-ready confirmation sent for one run from holding or reporting on another run opened in the same view",
+        "status": "passed",
+        "duration": 898.1787000000004
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps run B as its own reads say after nothing was lost while A was shown",
+        "status": "passed",
+        "duration": 566.9709000000003
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps run B as its own reads say after only the run read of A was lost while A was shown",
+        "status": "passed",
+        "duration": 698.3724000000002
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps run B as its own reads say after the browser was lost while A was shown",
+        "status": "passed",
+        "duration": 758.2317000000003
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps execution context through a run-only loss, with the actor of a qualified observation only when qualified",
+        "status": "passed",
+        "duration": 192.19450000000143
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps execution context through a run-only loss, with the actor of a foreign observation only when qualified",
+        "status": "passed",
+        "duration": 191.6124000000018
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps execution context through a run-only loss, with the actor of a manually replaced observation only when qualified",
+        "status": "passed",
+        "duration": 198.78110000000015
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps the selected exit’s own explanation for Returns None through a run-only loss",
+        "status": "passed",
+        "duration": 221.3667000000023
+      },
+      {
+        "name": "run inspector through an outage (#416) keeps the selected exit’s own explanation for an expression through a run-only loss",
+        "status": "passed",
+        "duration": 171.35410000000047
+      },
+      {
+        "name": "page notice ownership through outages (#626) keeps a closed outage warning closed through failed reads and reconnect attempts while the stale label, draft and write gates remain",
+        "status": "passed",
+        "duration": 1088.3236999999972
+      },
+      {
+        "name": "page notice ownership through outages (#626) retains failure dismissal while the run section is withheld and remounted under another accepted key",
+        "status": "passed",
+        "duration": 520.1215999999986
+      },
+      {
+        "name": "page notice ownership through outages (#626) distinguishes a later recorded failure from delivery audits without treating an ahead-of-record observation as that record",
+        "status": "passed",
+        "duration": 372.6631000000052
+      },
+      {
+        "name": "page notice ownership through outages (#626) does not expose a script outcome from an older credential after the page failure notice closes",
+        "status": "passed",
+        "duration": 458.3208999999988
+      },
+      {
+        "name": "page notice ownership through outages (#626) keeps a dismissed unsent command and its required reread guidance through outage recovery, then sends only a fresh explicit choice",
+        "status": "passed",
+        "duration": 653.9719000000041
+      }
+    ]
+  }
+]

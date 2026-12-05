@@ -1,0 +1,59 @@
+TAP version 13
+# Subtest: Windows PowerShell 5.1 installer validates before replacing native launcher files
+    # Subtest: public first install and same-path reinstall persist changed settings and every shortcut
+    ok 1 - public first install and same-path reinstall persist changed settings and every shortcut
+      ---
+      duration_ms: 7204.3541
+      type: 'test'
+      ...
+    # Subtest: a later output held with read-only sharing restores every previous file
+    ok 2 - a later output held with read-only sharing restores every previous file
+      ---
+      duration_ms: 3501.8446
+      type: 'test'
+      ...
+    # Subtest: long staging paths refuse compilation with InstallDir guidance and keep installed files
+    ok 3 - long staging paths refuse compilation with InstallDir guidance and keep installed files
+      ---
+      duration_ms: 5318.1061
+      type: 'test'
+      ...
+    # Subtest: a non-resource compiler failure keeps the generic redacted refusal
+    ok 4 - a non-resource compiler failure keeps the generic redacted refusal
+      ---
+      duration_ms: 1788.4503
+      type: 'test'
+      ...
+    # Subtest: zero-argument defaults select the Chrome Apps source and publish separate Desktop and Programs links
+    ok 5 - zero-argument defaults select the Chrome Apps source and publish separate Desktop and Programs links
+      ---
+      duration_ms: 3455.0469
+      type: 'test'
+      ...
+    # Subtest: a Desktop-only default source collides with the Desktop output and keeps sentinels
+    ok 6 - a Desktop-only default source collides with the Desktop output and keeps sentinels
+      ---
+      duration_ms: 934.2001
+      type: 'test'
+      ...
+    # Subtest: without a default source no destination or stage is published
+    ok 7 - without a default source no destination or stage is published
+      ---
+      duration_ms: 748.2505
+      type: 'test'
+      ...
+    1..7
+ok 1 - Windows PowerShell 5.1 installer validates before replacing native launcher files
+  ---
+  duration_ms: 69059.3584
+  type: 'test'
+  ...
+1..1
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 69211.0046

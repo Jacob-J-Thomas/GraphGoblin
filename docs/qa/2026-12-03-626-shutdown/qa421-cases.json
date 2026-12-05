@@ -1,0 +1,65 @@
+[
+  {
+    "attempt": "initial",
+    "name": "QA421-A confirmed stopped keeps the shared durable heading after the six-active-second report ends; no later reads or writes",
+    "status": "passed",
+    "durationMs": 15154,
+    "sequence": [
+      {
+        "sequence": [
+          "200 stopped"
+        ],
+        "reads": 1,
+        "writes": 0,
+        "report": "expired after remaining active time",
+        "durableHeading": "Gateway stopped or disconnected"
+      }
+    ]
+  },
+  {
+    "attempt": "initial",
+    "name": "QA421-B validated drain then exact closing503 then transport loss keeps the same heading with persistent uncertain warning and bounded reads",
+    "status": "failed",
+    "durationMs": 11549,
+    "sequence": []
+  },
+  {
+    "attempt": "corrected",
+    "name": "QA421-B validated drain then exact closing503 then transport loss keeps the same heading with persistent uncertain warning and bounded reads",
+    "status": "passed",
+    "durationMs": 14728,
+    "sequence": [
+      {
+        "sequence": [
+          "200 draining",
+          "503 exact closing listener",
+          "transport failure"
+        ],
+        "reads": 3,
+        "writes": 0,
+        "healthProbes": 2,
+        "at503": 2,
+        "terminalReads": 3,
+        "durableHeading": "Gateway stopped or disconnected",
+        "warning": "persisted beyond six seconds; manually closed"
+      }
+    ]
+  },
+  {
+    "attempt": "corrected",
+    "name": "QA421-C initial exact503 and an explicit ordinary error remain unavailable states, never terminal outcomes or automatic retries",
+    "status": "passed",
+    "durationMs": 5250,
+    "sequence": [
+      {
+        "sequence": [
+          "initial exact503",
+          "explicit GET500"
+        ],
+        "reads": 2,
+        "writes": 0,
+        "automaticFollowup": false
+      }
+    ]
+  }
+]

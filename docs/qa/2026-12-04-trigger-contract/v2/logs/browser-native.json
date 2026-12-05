@@ -1,0 +1,126 @@
+{
+  "config": {
+    "argv": [
+      "<absolute-path>",
+      "<checkout>\\apps\\web\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "e2e/qa717-native-observation.spec.ts",
+      "--workers=1",
+      "--retries=0",
+      "--reporter=list,json",
+      "--output=<private-scratch>\\browser-native-output"
+    ],
+    "configFile": "<checkout>\\apps\\web\\playwright.config.ts",
+    "rootDir": "<checkout>/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": "<checkout>\\apps\\web\\e2e\\global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<private-scratch>/browser-native-output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "<checkout>/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "qa717-native-observation.spec.ts",
+      "file": "qa717-native-observation.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "independent Event admission retains native input and completes through the inspector",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2707,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:35:34.850Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "native-event-observation",
+                      "contentType": "application/json",
+                      "body": "ewogICJkZWxpdmVyeUlkIjogIjAxTTNZN1JLRzBZRkZEM1cwUE1UUzBFRjZLIiwKICAicnVuSWQiOiAiMDFNM1k3UktHMFlGRkQzVzBQTVRTMEVGNk4iLAogICJpbnZvY2F0aW9uIjogewogICAgImlkIjogIjAxTTNZN1JLRzBZRkZEM1cwUE1UUzBFRjZQIiwKICAgICJzb3VyY2UiOiAiZXZlbnQiLAogICAgImNhbGxlciI6IHsKICAgICAgImtpbmQiOiAic3lzdGVtIiwKICAgICAgImlkIjogImV2ZW50OjAxTTNZN1JLRzBZRkZEM1cwUE1UUzBFRjZLIgogICAgfSwKICAgICJ0cmlnZ2VyIjogewogICAgICAibm9kZUlkIjogInN0YXJ0IiwKICAgICAgImtpbmQiOiAiZXZlbnQiLAogICAgICAicGF5bG9hZCI6IHsKICAgICAgICAiaW52b2ljZSI6IDE3LAogICAgICAgICJtYXJrZXIiOiAicWE3MTctbmF0aXZlLWlucHV0IgogICAgICB9LAogICAgICAicmVjZWl2ZWRBdCI6ICIyMDI2LTEwLTAyVDEyOjAwOjAwLjAwMFoiLAogICAgICAiZXZlbnRUeXBlIjogImZpeHR1cmUtaW52b2ljZS1yZWFkeSIKICAgIH0KICB9LAogICJmaW5hbFN0YXR1cyI6ICJzdWNjZWVkZWQiLAogICJkdXBsaWNhdGVJbnB1dFN0YXR1cyI6IDQwOQp9"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "47cd64ba5a273c6d8fa4-8fdd2e73ed5590da0086",
+          "file": "qa717-native-observation.spec.ts",
+          "line": 4,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-04T07:35:30.763Z",
+    "duration": 10776.065,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

@@ -1,0 +1,24 @@
+<packet>\scripts\editor.mjs:11
+ const open=async()=>{await page.getByTestId('node-start').locator(':scope > div:has([data-kind])').click();const d=page.getByRole('dialog');await d.waitFor();return d};const fixture=async(config)=>{const d=minimalLoop();d.name='Questions '+results.cases.length;d.nodes.forEach((n,i)=>n.ui={x:i*320,y:0});d.nodes[0].config=NodeSchema.parse({...d.nodes[0],config}).config;return{def:d,id:await t.publishLoop(d)}};const read=async id=>{let r=await t.app.inject(`/loops/${id}/export?draft=true`);if(r.statusCode===404)r=await t.app.inject(`/loops/${id}/export`);assert.equal(r.statusCode,200);return r.json().loop};
+                                                                                                                                                                                                                                                                                                                                              ^
+
+ZodError: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "label"
+    ],
+    "path": [
+      "config",
+      "scheduledTask",
+      "task",
+      "contextReferences",
+      0
+    ],
+    "message": "Unrecognized key: \"label\""
+  }
+]
+    at fixture (<packet>\scripts\editor.mjs:11:335)
+    at <anonymous> (<packet>\scripts\editor.mjs:13:19)
+
+Node.js v22.23.4

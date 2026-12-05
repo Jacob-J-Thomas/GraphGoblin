@@ -31,7 +31,8 @@ const TABBABLE = [
 /** The controls Tab visits inside `root`, in document (visual) order. */
 function tabbables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.closest('[hidden], [inert]'),
+    // A closed nested confirmation stays mounted, but its controls cannot receive focus.
+    (el) => el.tabIndex >= 0 && !el.closest('[hidden], [inert], dialog:not([open])'),
   );
 }
 
@@ -151,6 +152,8 @@ export function Dialog({
   }, [open]);
 
   const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
+    // React propagates nested dialog events. Escape belongs to the dialog being cancelled.
+    if (event.target !== event.currentTarget) return;
     // A cancel the browser lets us refuse: ask the owner. Otherwise the close event follows.
     if (!event.nativeEvent.cancelable) return;
     event.preventDefault();
@@ -158,6 +161,7 @@ export function Dialog({
   };
 
   const onNativeClose = (event: SyntheticEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return;
     if (ownClosesRef.current > 0) {
       ownClosesRef.current -= 1;
       return;
@@ -188,6 +192,9 @@ export function Dialog({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key !== 'Tab' || event.defaultPrevented) return;
+    // An open nested dialog owns its own keyboard cycle, including native dialog behavior.
+    if (event.target instanceof Element && event.target.closest('dialog') !== event.currentTarget)
+      return;
     const items = tabbables(event.currentTarget);
     const first = items[0];
     const last = items.at(-1);

@@ -448,3 +448,51 @@ describe('run header status follows observed lifecycle events (#386)', () => {
     }
   });
 });
+
+describe('focus when a focused run command disables or disappears (#269, #629)', () => {
+  it.each([
+    { name: 'Pause', path: 'pause', status: 'paused', moved: false },
+    { name: 'Cancel run', path: 'cancel', status: 'cancelled', moved: false },
+    { name: 'Cancel run', path: 'cancel', status: 'cancelled', moved: true },
+  ] as const)(
+    'hands focus $name held to the run heading before it disables and keeps it there through removal, unless the reader moved ($moved)',
+    async ({ name, path, status, moved }) => {
+      const api = new FakeApi();
+      const run = startedRun(api);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      api.override(`POST /runs/:id/${path}`, async () => {
+        await held;
+        const next = { ...run, status };
+        api.runs.set(run.id, next);
+        return Response.json(next);
+      });
+      const view = renderApp('/runs/' + run.id, api);
+      try {
+        const { header } = await openInspector(run.id);
+        const heading = within(header).getByRole('heading', { name: 'Run ' + run.id });
+        const command = within(header).getByRole('button', { name });
+        const elsewhere = within(header).getByRole('link', { name: 'loop' });
+        const user = userEvent.setup();
+        command.focus();
+        await user.keyboard('{Enter}');
+        // Moved before the command disabled: never to the page body or another command.
+        expect(heading).toHaveFocus();
+        await waitFor(() => expect(command).toBeDisabled());
+        // Enter again lands on the heading and chooses nothing more.
+        await user.keyboard('{Enter}');
+        if (moved) elsewhere.focus();
+        release();
+        // The updated run snapshot removes the command; focus stays where it was put or moved.
+        await waitFor(() => expect(command).not.toBeInTheDocument());
+        expect(moved ? elsewhere : heading).toHaveFocus();
+        expect(api.callsTo('POST', `/runs/${run.id}/${path}`)).toHaveLength(1);
+      } finally {
+        release();
+        view.unmount();
+      }
+    },
+  );
+});

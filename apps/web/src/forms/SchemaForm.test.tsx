@@ -454,35 +454,43 @@ describe('SchemaForm', () => {
     expect(last(spy)).toMatchObject({ type: 'cron', expression: '0 2 * * *', enabled: false });
   });
 
-  it('retains the selected body-signature branch while its secret is incomplete', async () => {
-    const user = userEvent.setup();
-    const spy = vi.fn();
-    render(
-      <Harness
-        schema={NodeConfigSchemas.trigger}
-        initial={{
-          type: 'webhook',
-          authentication: {
-            type: 'hmac-sha256',
-            message: 'body',
-            header: 'x-hub-signature-256',
-            secretRef: '',
-          },
-        }}
-        spy={spy}
-      />,
-    );
+  it.each([undefined, true, false])(
+    'retains the selected body-signature branch while its secret is incomplete (enabled=%s)',
+    async (enabled) => {
+      const user = userEvent.setup();
+      const spy = vi.fn();
+      render(
+        <Harness
+          schema={NodeConfigSchemas.trigger}
+          initial={{
+            type: 'webhook',
+            ...(enabled === undefined ? {} : { enabled }),
+            authentication: {
+              type: 'hmac-sha256',
+              message: 'body',
+              header: 'x-hub-signature-256',
+              secretRef: '',
+            },
+          }}
+          spy={spy}
+        />,
+      );
 
-    const type = screen.getByLabelText('Type');
-    expect(type).toHaveDisplayValue('webhook');
-    expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMAC');
-    expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText('Secret ref'), 'github-key');
-    expect(last(spy)).toMatchObject({
-      type: 'webhook',
-      authentication: { type: 'hmac-sha256', message: 'body', secretRef: 'github-key' },
-    });
-  });
+      const type = screen.getByLabelText('Type');
+      expect(type).toHaveDisplayValue(enabled === false ? 'webhook (inactive)' : 'webhook');
+      expect(screen.getByLabelText('Kind')).toHaveDisplayValue('Body HMAC');
+      expect(screen.queryByLabelText('Window seconds')).not.toBeInTheDocument();
+      if (enabled !== false) expect(screen.getByLabelText('Enabled')).toBeChecked();
+      expect(spy).not.toHaveBeenCalled();
+      await user.type(screen.getByLabelText('Secret ref'), 'github-key');
+      expect(last(spy)).toMatchObject({
+        type: 'webhook',
+        authentication: { type: 'hmac-sha256', message: 'body', secretRef: 'github-key' },
+      });
+      if (enabled === undefined) expect(last(spy)['enabled']).not.toBe(false);
+      else expect(last(spy)).toHaveProperty('enabled', enabled);
+    },
+  );
 
   it('keeps an unknown stored signing scheme visible in raw form data without coercing it', () => {
     const spy = vi.fn();
@@ -497,6 +505,7 @@ describe('SchemaForm', () => {
       />,
     );
 
+    expect(screen.getByLabelText('Type')).toHaveDisplayValue('webhook');
     expect(screen.getByTestId('value')).toHaveTextContent('"type":"custom-hmac"');
     expect(spy).not.toHaveBeenCalled();
     setCode('Dedupe key', 'id');
@@ -657,9 +666,36 @@ describe('SchemaForm', () => {
       ratio: z.number().max(1).optional(),
     });
     render(<Harness schema={schema} initial={null} spy={spy} />);
-    await user.click(screen.getByRole('button', { name: 'Add items' }));
+    const add = screen.getByRole('button', { name: 'Add items' });
+    // Below the maximum, the limit adds no text (#629).
+    expect(within(add.closest('fieldset')!).queryByText(/At most/)).toBeNull();
+    await user.click(add);
     expect(last(spy)['items']).toEqual([2]);
-    expect(screen.getByRole('button', { name: 'Add items' })).toBeDisabled();
+    expect(add).toBeDisabled();
+    // At it, Add stays greyed out, described by the group's rule: why, and what makes room.
+    const rule = 'At most 1 item. Remove one to add another.';
+    expect(add).toHaveAccessibleDescription(rule);
+    expect(add.closest('fieldset')).toHaveAccessibleDescription(rule);
+    // Focus went on to the added item, not to the page (#269).
+    await waitFor(() => expect(add).not.toHaveFocus());
+    expect(document.activeElement).not.toBe(document.body);
+    // Removing the item makes room again, and the guidance goes with the limit.
+    await user.click(screen.getByRole('button', { name: 'Remove items 1' }));
+    expect(last(spy)['items']).toEqual([]);
+    expect(add).toBeEnabled();
+    expect(add).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(rule)).toBeNull();
+  });
+
+  it('keeps a list past its maximum as authored, saying how many to remove before Add (#629)', () => {
+    const schema = z.object({ items: z.array(z.number()).max(1) });
+    render(<Harness schema={schema} initial={{ items: [2, 3] }} spy={vi.fn()} />);
+    const removes = screen.getAllByRole('button', { name: /^Remove items/ });
+    expect(removes).toHaveLength(2);
+    for (const remove of removes) expect(remove).toBeEnabled();
+    const add = screen.getByRole('button', { name: 'Add items' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription('At most 1 item. Remove 2 to add another.');
   });
 });
 

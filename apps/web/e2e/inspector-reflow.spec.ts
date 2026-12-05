@@ -1,6 +1,10 @@
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { RunEventSchema, type RunEvent } from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import type { APIRequestContext, ElementHandle, Page, TestInfo } from '@playwright/test';
@@ -38,6 +42,25 @@ interface Overflow {
   reason: 'viewport' | 'box';
 }
 
+/**
+ * A button that wraps its label (the shared Button's `wrap`, #668): its box, the lines its label
+ * takes and whether the label is cut short sideways.
+ */
+interface Wrapped {
+  box: Box;
+  lines: number;
+  clipped: boolean;
+}
+
+/**
+ * A button that wraps its label hidden in place because it can do nothing (#629): the slot it
+ * keeps, measured as it would show, and how it leaves the accessibility tree and the Tab order.
+ */
+interface Reserved extends Wrapped {
+  ariaHidden: boolean;
+  tabIndex: number;
+}
+
 interface Metrics {
   viewport: { width: number; height: number };
   rootFontSize: number;
@@ -46,6 +69,10 @@ interface Metrics {
   uncontained: { where: string; box: Box; text: Box }[];
   focusable: string[];
   boxes: Record<string, Box>;
+  /** Every shown button that wraps its label, keyed `wrap:` and its label (#668). */
+  wrapping: Record<string, Wrapped>;
+  /** Every button that wraps its label hidden in place, its slot kept (#629), keyed alike. */
+  reserved: Record<string, Reserved>;
   timeline: { scrollWidth: number; clientWidth: number; tabStops: number } | null;
   runId: { text: string; lines: number } | null;
 }
@@ -72,6 +99,36 @@ const BREAKPOINTS: Layout[] = [
   { width: 768, text: 200, intended: 'reflow' },
 ];
 const layoutName = ({ width, text }: Layout) => `${width}px-${text}pct`;
+
+/**
+ * The Timeline's six paging buttons, laid out in every inspector with events; one that can do
+ * nothing is hidden in its slot (#629). Their labels wrap (#668).
+ */
+const PAGING = [
+  'Load older',
+  'Previous rows',
+  'Next rows',
+  'Load newer',
+  'Follow live',
+  'Go to event',
+];
+/**
+ * The matrix selects a row from a sparse live tail starting above sequence 1. The inspector
+ * can seek older events and resume following. All rows fit one window at the newest end.
+ * Short histories starting at 1 are already following and cannot seek older events.
+ */
+const IDLE_PAGING = ['Previous rows', 'Next rows', 'Load newer'];
+const IDLE_FOLLOWING = ['Load older', ...IDLE_PAGING, 'Follow live'];
+/** A finished run's buttons that wrap their labels: run controls, history and paging (#668). */
+const FINISHED_WRAPPING = [
+  'Resume',
+  'Replay...',
+  'Review delete-ready history',
+  'Withdraw delete-ready mark',
+  ...PAGING,
+];
+/** The Replay review's footer actions, which wrap their labels (#668). */
+const REPLAY_FOOTER = ['Create replay run', 'Cancel'];
 
 async function runStatus(request: APIRequestContext, runId: string, url = '') {
   const response = await request.get(`${url}/runs/${runId}`);
@@ -335,6 +392,39 @@ function collect(page: Page, root?: string): Promise<Metrics> {
     add('timeline-list', list);
     add('timeline-input', document.querySelector('form input[type="number"]'));
 
+    // Every shown button that wraps its label (#668): the button keeps one line, its label may
+    // wrap. Keyed by its label, with the lines the label takes and whether it is cut short.
+    const wrapping: Metrics['wrapping'] = {};
+    // One hidden in place (#629) is measured the same way, as the slot it keeps.
+    const reserved: Metrics['reserved'] = {};
+    for (const button of scope.querySelectorAll('button')) {
+      const label = button.querySelector(':scope > span');
+      if (!label || !button.getClientRects().length || visuallyHidden(button)) continue;
+      // Laid out but not shown: hidden in place, its slot kept (#629).
+      const kept = !shown(button);
+      if (getComputedStyle(button).whiteSpace !== 'nowrap') continue;
+      if (getComputedStyle(label).whiteSpace === 'nowrap') continue;
+      const tops = new Set<number>();
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      for (const rect of range.getClientRects()) if (rect.width > 0) tops.add(Math.round(rect.top));
+      const name = `wrap:${clean(button.textContent)}`;
+      let key = name;
+      for (let n = 2; key in (kept ? reserved : wrapping); n++) key = `${name} #${n}`;
+      const measured = {
+        box: box(button.getBoundingClientRect()),
+        lines: tops.size,
+        clipped: label.scrollWidth > label.clientWidth,
+      };
+      if (kept)
+        reserved[key] = {
+          ...measured,
+          ariaHidden: button.getAttribute('aria-hidden') === 'true',
+          tabIndex: button.tabIndex,
+        };
+      else wrapping[key] = measured;
+    }
+
     let lines = 0;
     if (idSpan) {
       const tops = new Set<number>();
@@ -355,6 +445,8 @@ function collect(page: Page, root?: string): Promise<Metrics> {
       uncontained,
       focusable,
       boxes,
+      wrapping,
+      reserved,
       timeline:
         list instanceof HTMLElement
           ? {
@@ -421,7 +513,26 @@ function baselineOf(info: TestInfo, file: string): string | undefined {
   return join(root.replace(/-candidate$/, '-baseline'), relative(root, info.outputDir), file);
 }
 
-/** Records this run's cells, then holds unchanged cells to the baseline run of the same test. */
+/** What a cell's comparison with the baseline found. */
+interface Comparison {
+  intended: Layout['intended'];
+  differences: { key: string; before?: Box; after?: Box }[];
+  /**
+   * Wrapping buttons that moved, were measured in one build only or turned between shown and
+   * hidden in place (#629); a `held` one fails.
+   */
+  wrapping: { key: string; held: boolean; before?: Wrapped; after?: Wrapped }[];
+  focusOrderUnchanged: boolean;
+}
+
+/**
+ * Records this run's cells, then holds unchanged cells to the baseline run of the same test. A
+ * button that wraps its label (#668) is held in every cell where its label fits on one line, uncut,
+ * in either build, and in every unchanged cell; one measured in only one build always fails. One
+ * hidden in place (#629) is held as the slot it keeps. A paging button shown in the baseline may
+ * be hidden here, in the same slot, and so leave the baseline's Tab order; any other turn between
+ * shown and hidden fails.
+ */
 async function compareWithBaseline(
   info: TestInfo,
   cells: Record<string, { layout: Layout; metrics: Metrics }>,
@@ -433,22 +544,55 @@ async function compareWithBaseline(
   if (!file) return;
   expect(existsSync(file), `baseline geometry ${file}`).toBe(true);
   const baseline = JSON.parse(await readFile(file, 'utf8')) as typeof cells;
-  const report: Record<string, unknown> = {};
+  const edges = ['left', 'top', 'right', 'bottom'] as const;
+  const moved = (a: Box, b: Box) => edges.some((edge) => Math.abs(a[edge] - b[edge]) > 0.5);
+  // A button hidden in place (#629) is compared as the slot it keeps.
+  const hiddenIn = (m: Metrics, key: string) => !(key in m.wrapping) && key in m.reserved;
+  // The baseline's Tab order less the paging buttons this build hides in place (#629), which
+  // leave it; every other stop keeps its place and name.
+  const order = (base: Metrics, now: Metrics) =>
+    base.focusable.filter(
+      (stop) =>
+        !PAGING.some((label) => stop === `button:${label}` && hiddenIn(now, `wrap:${label}`)),
+    );
+  const report: Record<string, Comparison> = {};
   for (const [name, { layout, metrics }] of Object.entries(cells)) {
     const before = baseline[name]?.metrics;
     expect(before, `baseline cell ${name}`).toBeDefined();
-    const differences: { key: string; before?: Box; after?: Box }[] = [];
+    expect(before!.wrapping, `baseline wrapping buttons of ${name}`).toBeDefined();
+    expect(before!.reserved, `baseline reserved slots of ${name}`).toBeDefined();
+    const differences: Comparison['differences'] = [];
     for (const key of new Set([...Object.keys(before!.boxes), ...Object.keys(metrics.boxes)])) {
       const a = before!.boxes[key];
       const b = metrics.boxes[key];
-      const edges = ['left', 'top', 'right', 'bottom'] as const;
-      if (!a || !b || edges.some((edge) => Math.abs(a[edge] - b[edge]) > 0.5))
+      if (!a || !b || moved(a, b))
         differences.push({ key, ...(a ? { before: a } : {}), ...(b ? { after: b } : {}) });
+    }
+    const wrapping: Comparison['wrapping'] = [];
+    const keys = new Set(
+      [before!, metrics].flatMap((m) => [...Object.keys(m.wrapping), ...Object.keys(m.reserved)]),
+    );
+    for (const key of keys) {
+      const a = before!.wrapping[key] ?? before!.reserved[key];
+      const b = metrics.wrapping[key] ?? metrics.reserved[key];
+      const turned = hiddenIn(before!, key) !== hiddenIn(metrics, key);
+      if (a && b && !turned && !moved(a.box, b.box)) continue;
+      // #629: the Timeline hides a paging button that can do nothing in the slot it had shown.
+      const hid = turned && hiddenIn(metrics, key) && PAGING.includes(key.slice('wrap:'.length));
+      const fits = [a, b].some((c) => c !== undefined && c.lines === 1 && !c.clipped);
+      const held =
+        !a ||
+        !b ||
+        (turned && !hid) ||
+        (moved(a.box, b.box) && (fits || layout.intended === 'unchanged'));
+      wrapping.push({ key, held, ...(a ? { before: a } : {}), ...(b ? { after: b } : {}) });
     }
     report[name] = {
       intended: layout.intended,
       differences,
-      focusOrderUnchanged: JSON.stringify(before!.focusable) === JSON.stringify(metrics.focusable),
+      wrapping,
+      focusOrderUnchanged:
+        JSON.stringify(order(before!, metrics)) === JSON.stringify(metrics.focusable),
     };
   }
   const path = info.outputPath('baseline-comparison.json');
@@ -456,13 +600,66 @@ async function compareWithBaseline(
   await info.attach('baseline comparison', { path, contentType: 'application/json' });
   for (const [name, { layout, metrics }] of Object.entries(cells)) {
     const before = baseline[name]!.metrics;
+    const { differences, wrapping } = report[name]!;
     expect
       .soft(metrics.focusable, `${name}: the keyboard's order and names`)
-      .toEqual(before.focusable);
-    if (layout.intended === 'unchanged')
-      expect
-        .soft((report[name] as { differences: unknown[] }).differences, `${name}: boxes`)
-        .toEqual([]);
+      .toEqual(order(before, metrics));
+    if (layout.intended === 'unchanged') expect.soft(differences, `${name}: boxes`).toEqual([]);
+    expect
+      .soft(
+        wrapping.filter((entry) => entry.held),
+        `${name}: wrapping buttons`,
+      )
+      .toEqual([]);
+  }
+}
+
+/**
+ * The buttons that wrap their labels (#668) a cell must show, by label: each is measured, with a
+ * box that is not empty and a label that is not cut short, in every run, baseline or not.
+ */
+function expectWrapping(metrics: Metrics, where: string, labels: readonly string[]) {
+  for (const label of labels) {
+    const control = metrics.wrapping[`wrap:${label}`];
+    expect.soft(control?.box.width, `${where}: ${label} width`).toBeGreaterThan(0);
+    expect.soft(control?.box.height, `${where}: ${label} height`).toBeGreaterThan(0);
+    expect.soft(control?.clipped, `${where}: ${label} cut short`).toBe(false);
+  }
+}
+
+/**
+ * Each of `labels` as the cell's fixture leaves it (#629): those in `idle` hidden in place, every
+ * other one shown and measured by expectWrapping. An idle button keeps its slot, measured as it
+ * would show (#668: a box that is not empty, a label not cut short), and leaves the accessibility
+ * tree and the Tab order. One measured neither way is missing, not idle; one shown while idle, or
+ * hidden while it can act, fails.
+ */
+function expectSlots(
+  metrics: Metrics,
+  where: string,
+  labels: readonly string[],
+  idle: readonly string[],
+) {
+  expectWrapping(
+    metrics,
+    where,
+    labels.filter((label) => !idle.includes(label)),
+  );
+  for (const label of labels) {
+    const slot = metrics.reserved[`wrap:${label}`];
+    if (!idle.includes(label)) {
+      expect.soft(slot, `${where}: ${label} hidden while it can act`).toBeUndefined();
+      continue;
+    }
+    expect
+      .soft(metrics.wrapping[`wrap:${label}`], `${where}: ${label} shown while idle`)
+      .toBeUndefined();
+    expect.soft(slot, `${where}: ${label} missing, not hidden in place`).toBeDefined();
+    expect.soft(slot?.box.width, `${where}: ${label} slot width`).toBeGreaterThan(0);
+    expect.soft(slot?.box.height, `${where}: ${label} slot height`).toBeGreaterThan(0);
+    expect.soft(slot?.clipped, `${where}: ${label} cut short`).toBe(false);
+    expect.soft(slot?.ariaHidden, `${where}: ${label} aria-hidden`).toBe(true);
+    expect.soft(slot?.tabIndex, `${where}: ${label} tabindex`).toBe(-1);
   }
 }
 
@@ -630,7 +827,6 @@ for (const layout of MATRIX) {
         const name = layoutName(layout);
         const metrics = await collect(page);
         await capture(page, info, name);
-        await compareWithBaseline(info, { [name]: { layout, metrics } });
 
         expect(metrics.runId?.text).toBe(runId);
         expectContained(metrics, name);
@@ -643,6 +839,13 @@ for (const layout of MATRIX) {
         const dialog = await checkReplayDialog(page, info, name);
         expect.soft(dialog.overflow, `${name}: dialog text`).toEqual([]);
         expect.soft(dialog.uncontained, `${name}: dialog control text`).toEqual([]);
+        // A selected row paused following: Follow live acts; the other paging is idle (#629).
+        expectSlots(metrics, name, FINISHED_WRAPPING, IDLE_PAGING);
+        expectWrapping(dialog, `${name} Replay review`, REPLAY_FOOTER);
+        await compareWithBaseline(info, {
+          [name]: { layout, metrics },
+          [`${name}-replay`]: { layout, metrics: dialog },
+        });
         await checkTabOrder(page, metrics.focusable, name);
         await checkTimelineKeys(page, name);
         expect
@@ -676,7 +879,6 @@ for (const layout of BREAKPOINTS) {
       const name = layoutName(layout);
       const metrics = await collect(page);
       await capture(page, info, name);
-      await compareWithBaseline(info, { [name]: { layout, metrics } });
       expectContained(metrics, name);
       expect.soft(await sideways(page), `${name}: scrollTo(999, 0)`).toBe(0);
       if (layout.width < 640) await checkMenu(page, info, name);
@@ -684,6 +886,12 @@ for (const layout of BREAKPOINTS) {
       const dialog = await checkReplayDialog(page, info, name);
       expect.soft(dialog.overflow, `${name}: dialog text`).toEqual([]);
       expect.soft(dialog.uncontained, `${name}: dialog control text`).toEqual([]);
+      expectSlots(metrics, name, FINISHED_WRAPPING, IDLE_PAGING);
+      expectWrapping(dialog, `${name} Replay review`, REPLAY_FOOTER);
+      await compareWithBaseline(info, {
+        [name]: { layout, metrics },
+        [`${name}-replay`]: { layout, metrics: dialog },
+      });
       await checkTimelineKeys(page, name);
       expect.soft(await sidewaysWhileFocusing(page), `${name}: focus scrolls sideways`).toEqual([]);
     } finally {
@@ -922,6 +1130,13 @@ for (const schema of [false, true]) {
     await compareWithBaseline(info, cells);
     for (const [name, { metrics }] of Object.entries(cells)) {
       expectContained(metrics, `waiting ${name}`);
+      // Nothing selects a row: the Timeline follows, so Follow live is idle as well (#629).
+      expectSlots(
+        metrics,
+        `waiting ${name}`,
+        ['Pause', 'Cancel run', ...FINISHED_WRAPPING, 'Submit input'],
+        IDLE_FOLLOWING,
+      );
       expect.soft(strays[name], `waiting ${name}: boxes outside the input card`).toEqual([]);
       expect.soft(sideways0[name], `waiting ${name}: scrollTo(999, 0)`).toBe(0);
     }
@@ -937,6 +1152,7 @@ test('the New run form keeps a one-line Start run at 100% text and wraps it insi
     name: uniqueLoopName('Reflow new run'),
   });
   const notes: Record<string, unknown> = {};
+  const cells: Record<string, { layout: Layout; metrics: Metrics }> = {};
   for (const layout of [...MATRIX, { width: 360, text: 200, intended: 'reflow' } as const]) {
     await page.setViewportSize({ width: layout.width, height: 900 });
     await page.goto(`/app/runs/new?loop=${loopId}`);
@@ -945,6 +1161,8 @@ test('the New run form keeps a one-line Start run at 100% text and wraps it insi
     const tag = await setText(page, layout.text, undefined);
     const name = layoutName(layout);
     const form = await collect(page, 'form[aria-label="Start run"]');
+    cells[name] = { layout, metrics: form };
+    expectWrapping(form, name, ['Start run']);
     const box = (await start.boundingBox())!;
     const root = await rootFontSize(page);
     notes[name] = { button: box, documentWidth: (await collect(page)).scroll.document };
@@ -966,6 +1184,7 @@ test('the New run form keeps a one-line Start run at 100% text and wraps it insi
     body: JSON.stringify(notes, null, 2),
     contentType: 'application/json',
   });
+  await compareWithBaseline(info, cells);
 });
 
 test('the complete run ID is copied from a native selection at 320 px with 200% text (#563)', async ({
@@ -1068,6 +1287,7 @@ test('the delete-ready reviews keep Cancel and the confirmation inside the dialo
       const dialog = await review(choice);
       const name = `${choice.action}-${layoutName(layout)}`;
       const metrics = await collect(page, 'dialog[open]');
+      expectWrapping(metrics, name, ['Cancel', choice.confirm]);
       const actions = await footerActions(page);
       footers[name] = actions;
       // The footer's actions join the boxes held to the baseline where the layout is unchanged.
@@ -1127,10 +1347,10 @@ test('the delete-ready reviews keep Cancel and the confirmation inside the dialo
 const LONGEST_NODE_ID = `worker${'W'.repeat(58)}`;
 
 /**
- * A run failed at `LONGEST_NODE_ID` because its inherited provider session is missing, as the
- * real API records it (the fake harness answers the second turn with HARNESS_SESSION_MISSING).
+ * A run failed at `nodeId` because its inherited provider session is missing, as the real API
+ * records it (the fake harness answers the second turn with HARNESS_SESSION_MISSING).
  */
-async function missingSessionRun(request: APIRequestContext) {
+async function missingSessionRun(request: APIRequestContext, nodeId: string) {
   expect(LONGEST_NODE_ID).toHaveLength(64);
   const base = minimalLoop();
   const loopId = await publishLoop(request, {
@@ -1140,7 +1360,7 @@ async function missingSessionRun(request: APIRequestContext) {
       base.nodes[0]!,
       { id: 'warm', kind: 'inference', label: 'Warm', config: { prompt: { template: 'Warm' } } },
       {
-        id: LONGEST_NODE_ID,
+        id: nodeId,
         kind: 'inference',
         label: 'Worker',
         config: {
@@ -1154,8 +1374,8 @@ async function missingSessionRun(request: APIRequestContext) {
     ],
     edges: [
       { id: 'e1', from: { node: 'start', port: 'out' }, to: { node: 'warm' } },
-      { id: 'e2', from: { node: 'warm', port: 'out' }, to: { node: LONGEST_NODE_ID } },
-      { id: 'e3', from: { node: LONGEST_NODE_ID, port: 'out' }, to: { node: 'done' } },
+      { id: 'e2', from: { node: 'warm', port: 'out' }, to: { node: nodeId } },
+      { id: 'e3', from: { node: nodeId, port: 'out' }, to: { node: 'done' } },
     ],
   });
   await control(request, '/harness/script', {
@@ -1181,7 +1401,7 @@ test('Start fresh session wraps a 64-character node ID inside its label at 320 p
   page,
   request,
 }, info) => {
-  const runId = await missingSessionRun(request);
+  const runId = await missingSessionRun(request, LONGEST_NODE_ID);
   const layout: Layout = { width: 320, text: 200, intended: 'reflow' };
   await page.setViewportSize({ width: layout.width, height: 900 });
   await page.goto(`/app/runs/${runId}`);
@@ -1223,9 +1443,218 @@ test('Start fresh session wraps a 64-character node ID inside its label at 320 p
     .toBeLessThanOrEqual(label.clientWidth!);
   expect.soft(label.inside, `${name}: button inside its container`).toBe(true);
   expectContained(metrics, `missing session ${name}`);
+  const wrapped = `Start fresh session for ${LONGEST_NODE_ID}`;
+  expectWrapping(metrics, `missing session ${name}`, [wrapped]);
+  // The node ID breaks anywhere: the label takes more than one line, inside its button.
+  const lines = metrics.wrapping[`wrap:${wrapped}`]?.lines;
+  expect.soft(lines, `${name}: label lines`).toBeGreaterThan(1);
   expect.soft(await sideways(page), `${name}: scrollTo(999, 0)`).toBe(0);
   // Nothing covers it: a real pointer would reach it (a trial click sends nothing).
   await choose.click({ trial: true, timeout: 10_000 });
+});
+
+test('Start fresh session keeps a label that fits unchanged at 1440 px and inside its container at 320 px with 200% text (#668)', async ({
+  page,
+  request,
+}, info) => {
+  const label = 'Start fresh session for worker';
+  const runId = await missingSessionRun(request, 'worker');
+  const cells: Record<string, { layout: Layout; metrics: Metrics }> = {};
+  for (const layout of CONTROL_LAYOUTS) {
+    await page.setViewportSize({ width: layout.width, height: 900 });
+    await page.goto(`/app/runs/${runId}`);
+    await expect(page.getByText('Failed: HARNESS_SESSION_MISSING')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Timeline \(\d+ events, / })).toBeVisible();
+    await expect(page.getByRole('button', { name: label, exact: true })).toBeEnabled();
+    const tag = await setText(page, layout.text, undefined);
+    const name = layoutName(layout);
+    cells[name] = { layout, metrics: await collect(page) };
+    await capture(page, info, `fresh-session-${name}`);
+    await tag?.evaluate((element) => (element as Element).remove());
+  }
+  await compareWithBaseline(info, cells);
+  for (const [name, { metrics }] of Object.entries(cells)) {
+    expectContained(metrics, `fresh session ${name}`);
+    expectWrapping(metrics, `fresh session ${name}`, [label]);
+  }
+  // At 1440 px the label fits on one line, so the comparison holds it within 0.5 px.
+  expect.soft(cells['1440px-100pct']?.metrics.wrapping[`wrap:${label}`]?.lines).toBe(1);
+});
+
+/** A free port in the range script-recovery.spec.ts uses for its own API process (#321). */
+async function scriptPort() {
+  for (let port = 6371; port <= 6389; port++) {
+    const listener = createServer();
+    const free = await new Promise<boolean>((resolve, reject) => {
+      listener.once('error', (error: NodeJS.ErrnoException) =>
+        error.code === 'EADDRINUSE' ? resolve(false) : reject(error),
+      );
+      listener.listen(port, '127.0.0.1', () => listener.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error('No free port in 6371..6389');
+}
+
+/**
+ * Recover script and its review (#668) on a run whose script's outcome is uncertain, as the real
+ * API records it, by the steps of script-recovery.spec.ts: an API process of this test's own runs
+ * a script that writes a marker and waits, is killed, and starts again on the same store, whose
+ * recovery fails the run with SCRIPT_OUTCOME_UNCERTAIN. Opening and closing the review runs
+ * nothing.
+ */
+test('Recover script and its review keep their labels inside their buttons at 1440 px and at 320 px with 200% text (#668)', async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const port = await scriptPort();
+  const origin = `http://127.0.0.1:${port}`;
+  const dataDir = await mkdtemp(join(tmpdir(), 'gg-668-script-reflow-'));
+  const marker = join(dataDir, 'marker');
+  const release = join(dataDir, 'release');
+  const apiRoot = fileURLToPath(new URL('../../api/', import.meta.url));
+  const script = join(apiRoot, 'scripts/uncertain-script-marker.mjs');
+  const env: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([key]) => !key.startsWith('GG_') && key !== 'JEV_API_KEY' && key !== 'NODE_V8_COVERAGE',
+      ),
+    ),
+    GG_DATA_DIR: dataDir,
+    GG_DB_URL: `file:${join(dataDir, 'graphgoblin.db')}`,
+    GG_HOST: '127.0.0.1',
+    GG_PORT: String(port),
+    GG_REQUIRE_API_KEY: 'false',
+    GG_JEV_API_KEY: '',
+    GG_OLLAMA_ENABLED: 'false',
+    GG_MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),
+    GG_WEB_DIST: fileURLToPath(new URL('../dist/', import.meta.url)),
+  };
+  const servers: { child: ChildProcess; exited: Promise<void> }[] = [];
+  const boot = async () => {
+    const child = spawn(process.execPath, [join(apiRoot, 'dist/main.js')], {
+      cwd: apiRoot,
+      env,
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    const exited = new Promise<void>((resolve) => {
+      child.once('error', () => resolve());
+      child.once('close', () => resolve());
+    });
+    servers.push({ child, exited });
+    const ready = async () => {
+      if (child.exitCode !== null) throw new Error(`the API exited with code ${child.exitCode}`);
+      return fetch(`${origin}/loops`).then(
+        (response) => response.ok,
+        () => false,
+      );
+    };
+    await expect.poll(ready, { timeout: 60_000 }).toBe(true);
+    return { child, exited };
+  };
+  const call = async <T>(method: string, path: string, body?: unknown) => {
+    const response = await fetch(origin + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
+    });
+    expect(response.ok, `${method} ${path}`).toBe(true);
+    return (await response.json()) as T;
+  };
+  const effects = async () =>
+    (await readFile(marker, 'utf8').catch(() => '')).match(/effect\n/g)?.length ?? 0;
+  const markerRunning = async () =>
+    (await readdir(dataDir)).some((file) => {
+      if (!file.startsWith('marker.active-')) return false;
+      try {
+        process.kill(Number(file.slice('marker.active-'.length)), 0);
+        return true;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+      }
+    });
+  const cells: Record<string, { layout: Layout; metrics: Metrics }> = {};
+  try {
+    const first = await boot();
+    const base = minimalLoop();
+    const { loop } = await call<{ loop: { id: string } }>('POST', '/loops', {
+      definition: {
+        ...base,
+        name: 'Reflow script recovery',
+        nodes: [
+          base.nodes[0]!,
+          {
+            id: 'script',
+            kind: 'script',
+            label: 'Effect',
+            config: {
+              command: process.execPath,
+              args: [script, marker, release, '60000'],
+              cwd: dataDir,
+            },
+          },
+          base.nodes[1]!,
+        ],
+        edges: [
+          { id: 'a', from: { node: 'start', port: 'out' }, to: { node: 'script' } },
+          { id: 'b', from: { node: 'script', port: 'out' }, to: { node: 'done' } },
+        ],
+      },
+    });
+    await call('POST', `/loops/${loop.id}/publish`);
+    const { run } = await call<{ run: { id: string } }>('POST', `/loops/${loop.id}/runs`);
+    await expect.poll(effects, { timeout: 60_000 }).toBe(1);
+    // The API dies while the script runs; the script ends on its own once released.
+    first.child.kill('SIGKILL');
+    await first.exited;
+    await writeFile(release, 'done');
+    await boot();
+    const failure = async () =>
+      (await call<{ failure?: { code: string } }>('GET', `/runs/${run.id}`)).failure?.code;
+    await expect.poll(failure, { timeout: 60_000 }).toBe('SCRIPT_OUTCOME_UNCERTAIN');
+    for (const layout of CONTROL_LAYOUTS) {
+      await page.setViewportSize({ width: layout.width, height: 900 });
+      await page.goto(`${origin}/app/runs/${run.id}`);
+      await expect(page.getByText('Failed: SCRIPT_OUTCOME_UNCERTAIN')).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^Timeline \(\d+ events, / })).toBeVisible();
+      const trigger = page.getByRole('button', { name: 'Recover script', exact: true });
+      await expect(trigger).toBeEnabled();
+      const tag = await setText(page, layout.text, undefined);
+      const name = layoutName(layout);
+      cells[`script-${name}`] = { layout, metrics: await collect(page) };
+      await capture(page, info, `script-${name}`);
+      await trigger.click();
+      const dialog = page.getByRole('dialog', { name: 'Recover script' });
+      await expect(dialog).toBeVisible();
+      await settle(page);
+      cells[`script-review-${name}`] = { layout, metrics: await collect(page, 'dialog[open]') };
+      await page.screenshot({ path: info.outputPath(`script-review-${name}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await tag?.evaluate((element) => (element as Element).remove());
+    }
+    expect(await effects(), 'the script ran once, before any review').toBe(1);
+    expect(await failure()).toBe('SCRIPT_OUTCOME_UNCERTAIN');
+  } finally {
+    await writeFile(release, 'done');
+    for (const { child, exited } of servers) {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      await exited;
+    }
+    await expect.poll(markerRunning, { timeout: 60_000 }).toBe(false);
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 10 });
+  }
+  await compareWithBaseline(info, cells);
+  for (const [name, { metrics }] of Object.entries(cells)) {
+    expectContained(metrics, name);
+    const labels = name.startsWith('script-review-')
+      ? ['Resume', 'Replay', 'Cancel']
+      : ['Recover script', ...FINISHED_WRAPPING];
+    // Nothing selects a row: the Timeline follows, so Follow live is idle as well (#629).
+    expectSlots(metrics, name, labels, name.startsWith('script-review-') ? [] : IDLE_FOLLOWING);
+  }
 });
 
 /**

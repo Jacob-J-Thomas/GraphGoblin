@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: \#458 baseline: 16-second enrollment and ownership checks succeed within a 25-second startup timeout
+ok 1 - \#458 baseline: 16-second enrollment and ownership checks succeed within a 25-second startup timeout
+  ---
+  duration_ms: 33241.3189
+  type: 'test'
+  ...
+# Subtest: output pressure: flooded stderr still succeeds and oversized stdout is refused by counts only
+ok 2 - output pressure: flooded stderr still succeeds and oversized stdout is refused by counts only
+  ---
+  duration_ms: 2245.4771
+  type: 'test'
+  ...
+# Subtest: a hung ownership helper is stopped at the 15-second floor with measured diagnostics
+ok 3 - a hung ownership helper is stopped at the 15-second floor with measured diagnostics
+  ---
+  duration_ms: 15227.4718
+  type: 'test'
+  ...
+# Subtest: a descendant holding the helper pipes is collected and the enrollment check refused
+ok 4 - a descendant holding the helper pipes is collected and the enrollment check refused
+  ---
+  duration_ms: 15123.5906
+  type: 'test'
+  ...
+# Subtest: a failed ownership helper reports its exit code and byte counts, never its output
+ok 5 - a failed ownership helper reports its exit code and byte counts, never its output
+  ---
+  duration_ms: 264.7534
+  type: 'test'
+  ...
+# Subtest: a malformed enrollment response is refused with its stage and counts only
+ok 6 - a malformed enrollment response is refused with its stage and counts only
+  ---
+  duration_ms: 193.5015
+  type: 'test'
+  ...
+# Subtest: a failed recheck keeps the last held result and adds its measured observation
+ok 7 - a failed recheck keeps the last held result and adds its measured observation
+  ---
+  duration_ms: 552.8522
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 66949.7247

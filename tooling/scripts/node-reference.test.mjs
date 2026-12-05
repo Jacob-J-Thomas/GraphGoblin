@@ -249,3 +249,24 @@ test('every catalog kind has a title, purpose, and ports', () => {
     assert.ok(docs.title && docs.purpose && docs.ports, kind);
   }
 });
+
+test('distinguishes inactive trigger sections from their configured kind', () => {
+  const md = renderNodeReference(
+    {
+      trigger: {
+        anyOf: [
+          { properties: { type: { const: 'cron' }, enabled: { type: 'boolean' } } },
+          { properties: { type: { const: 'cron' }, enabled: { const: false } } },
+        ],
+      },
+    },
+    {
+      trigger: [
+        { enabled: { description: 'Arm this entry.' } },
+        { enabled: { description: 'Inactive.' } },
+      ],
+    },
+  );
+  assert.match(md, /### `type: "cron"`\n/);
+  assert.match(md, /### `type: "cron"` \(inactive\)/);
+});

@@ -1,0 +1,87 @@
+$ turbo run build
+
+Attention:
+Turborepo now collects completely anonymous telemetry regarding usage.
+This information is used to shape the Turborepo roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://turborepo.dev/docs/telemetry
+
+
+   • turbo 2.11.6
+   • Packages in scope: @graphgoblin/adapter-codex, @graphgoblin/adapter-jev, @graphgoblin/api, @graphgoblin/api-client, @graphgoblin/contracts, @graphgoblin/domain, @graphgoblin/engine, @graphgoblin/infrastructure, @graphgoblin/mcp, @graphgoblin/plugin-claude, @graphgoblin/plugin-codex, @graphgoblin/tooling, @graphgoblin/web
+   • Running build in 13 packages
+   • Remote caching disabled, using shared worktree cache
+
+@graphgoblin/contracts:build: cache miss, executing 2c23d714d8fd41e5
+@graphgoblin/contracts:build: $ tsc -b tsconfig.build.json
+@graphgoblin/domain:build: cache miss, executing 5dbaf4a39b1f5a40
+@graphgoblin/domain:build: $ tsc -b tsconfig.build.json
+@graphgoblin/engine:build: cache miss, executing b7067518de2c8560
+@graphgoblin/engine:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-jev:build: cache miss, executing ba603a503333c1bc
+@graphgoblin/adapter-codex:build: cache miss, executing bd0b806abd33750d
+@graphgoblin/infrastructure:build: cache miss, executing 3982a16eeb825071
+@graphgoblin/adapter-jev:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-codex:build: $ tsc -b tsconfig.build.json
+@graphgoblin/infrastructure:build: $ tsc -b tsconfig.build.json
+@graphgoblin/api:build: cache miss, executing ccd461a49cd205c5
+@graphgoblin/api:build: $ tsc -b tsconfig.build.json && node dist/templates/copy-catalog.js
+@graphgoblin/api-client:build: cache miss, executing 191910e4c64dde71
+@graphgoblin/api-client:build: $ tsc -b tsconfig.build.json
+@graphgoblin/web:build: cache miss, executing 20ea98ede62285e8
+@graphgoblin/mcp:build: cache miss, executing 9fa2c3564bb5f7b1
+@graphgoblin/web:build: $ vite build && vite build --config vite.goblin.config.ts
+@graphgoblin/mcp:build: $ tsc -b tsconfig.build.json
+@graphgoblin/plugin-claude:build: cache bypass, force executing 09292b19c8bf9791
+@graphgoblin/plugin-codex:build: cache bypass, force executing 6ce97d2cc75a1814
+@graphgoblin/plugin-claude:build: $ tsc -b tsconfig.build.json && node dist/cli.js
+@graphgoblin/plugin-codex:build: $ tsc -b tsconfig.build.json && node dist/cli.js
+@graphgoblin/web:build: [36mvite v8.3.4 [32mbuilding client environment for production...[36m[39m
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✓ 790 modules transformed.
+@graphgoblin/web:build: rendering chunks...
+@graphgoblin/plugin-claude:build: Assembled GraphGoblin for Claude Code. Load with claude --plugin-dir "<CANDIDATE>\apps\plugin-claude\dist\plugin\graphgoblin"
+@graphgoblin/plugin-codex:build: Assembled graphgoblin@graphgoblin-local with skills design-loop, inspect-run, run-loop.
+@graphgoblin/plugin-codex:build: Install: codex plugin marketplace add "<CANDIDATE>\apps\plugin-codex\dist\marketplace"
+@graphgoblin/plugin-codex:build:          codex plugin add graphgoblin@graphgoblin-local
+@graphgoblin/web:build: computing gzip size...
+@graphgoblin/web:build: dist/manifest.webmanifest           0.47 kB
+@graphgoblin/web:build: dist/index.html                     2.40 kB │ gzip:   1.09 kB
+@graphgoblin/web:build: dist/assets/index-gZhitCNL.css     94.61 kB │ gzip:  18.13 kB
+@graphgoblin/web:build: dist/assets/index-PE91LocH.js   2,218.80 kB │ gzip: 693.18 kB │ map: 9,967.78 kB
+@graphgoblin/web:build: 
+@graphgoblin/web:build: [32m✓ built in 1.58s[39m
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  21 entries (2737.05 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   dist/sw.js.map
+@graphgoblin/web:build:   dist/sw.js
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js.map
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js
+@graphgoblin/web:build: [36mvite v8.3.4 [32mbuilding client environment for production...[36m[39m
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✓ 291 modules transformed.
+@graphgoblin/web:build: rendering chunks...
+@graphgoblin/web:build: computing gzip size...
+@graphgoblin/web:build: dist-goblin/manifest.webmanifest         0.46 kB
+@graphgoblin/web:build: dist-goblin/index.html                   2.16 kB │ gzip:   0.96 kB
+@graphgoblin/web:build: dist-goblin/assets/index-BMEcRs-m.css   79.23 kB │ gzip:  15.89 kB
+@graphgoblin/web:build: dist-goblin/assets/index-C9tIDa0F.js   481.08 kB │ gzip: 144.51 kB │ map: 2,210.46 kB
+@graphgoblin/web:build: 
+@graphgoblin/web:build: [32m✓ built in 495ms[39m
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  21 entries (1024.82 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   ../dist-goblin/sw.js.map
+@graphgoblin/web:build:   ../dist-goblin/sw.js
+@graphgoblin/web:build:   ../dist-goblin/workbox-5f44db27.js.map
+@graphgoblin/web:build:   ../dist-goblin/workbox-5f44db27.js
+
+ Tasks:    12 successful, 12 total
+Cached:    0 cached, 12 total
+  Time:    15.899s 
+
