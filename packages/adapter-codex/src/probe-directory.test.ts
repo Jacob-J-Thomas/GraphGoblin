@@ -27,6 +27,8 @@ interface ProbeCase {
   root: string;
   /** The fake CLI processes the case started; each has exited before the case finishes. */
   children: ChildProcess[];
+  /** Uncertain native fixture ownership must not permit even disposable recursive teardown. */
+  retainRoot?: boolean;
 }
 
 /** The part of Vitest's test context a probe case uses; the lifecycle tests drive it directly. */
@@ -53,9 +55,11 @@ function probeCase(prefix: string, body: (probe: ProbeCase) => Promise<void>) {
     context.signal.throwIfAborted();
     const children: ChildProcess[] = [];
     let root: string | undefined;
+    let probe: ProbeCase | undefined;
     const work = (async () => {
       root = await probeFs.mkdtemp(join(tmpdir(), prefix));
-      await body({ signal: context.signal, root, children });
+      probe = { signal: context.signal, root, children };
+      await body(probe);
     })();
     context.onTestFinished(async () => {
       const [outcome] = await Promise.allSettled([work]);
@@ -69,7 +73,8 @@ function probeCase(prefix: string, body: (probe: ProbeCase) => Promise<void>) {
       // A body that outlived the abort reports how it ended; otherwise the case reported it already.
       if (context.signal.aborted && outcome.status === 'rejected') failures.push(outcome.reason);
       try {
-        if (root !== undefined) await probeFs.rm(root, { recursive: true, force: true });
+        if (root !== undefined && !probe?.retainRoot)
+          await probeFs.rm(root, { recursive: true, force: true });
       } catch (error) {
         failures.push(error);
       }
@@ -117,7 +122,72 @@ function fixture(
 
 describe('Codex readiness probe directory', () => {
   it(
-    'runs the fake CLI under a 226-character TEMP/TMP/TMPDIR root and removes its probe',
+    'canonicalizes a linked TEMP ancestor, retains a started probe and removes only genuine no-start',
+    probeCase('gg-codex-linked-temp-', async (probe) => {
+      const physical = join(probe.root, 'physical');
+      const alias = join(probe.root, 'alias');
+      await probeFs.mkdir(join(physical, 'nested'), { recursive: true });
+      await probeFs.symlink(physical, alias, process.platform === 'win32' ? 'junction' : 'dir');
+      const canonical = await probeFs.realpath(join(alias, 'nested'));
+      useTempRoot(join(alias, 'nested'));
+      const foreign = join(canonical, 'foreign.txt');
+      await probeFs.writeFile(foreign, 'unowned bytes');
+      const first = vi.mocked(spawn).mock.results.length;
+      try {
+        const result = await preflightCli(
+          {
+            command: process.execPath,
+            prefix: [
+              fileURLToPath(new URL('./fixtures/readiness-cli.mjs', import.meta.url)),
+              'ready',
+            ],
+          },
+          runCli,
+          5000,
+        );
+        expect(result).toMatchObject({ state: 'ready', ok: true, authenticated: true });
+        const entries = await probeFs.readdir(canonical);
+        const folders = entries.filter((name) => /^gg-codex-probe-[0-9a-f]{8}$/.test(name));
+        expect(folders).toHaveLength(1);
+        const directory = join(canonical, folders[0]!);
+        const before = await probeFs.lstat(directory, { bigint: true });
+        expect(await probeFs.readdir(directory)).toEqual([]);
+        expect(entries.filter((name) => name.endsWith('.retained'))).toHaveLength(1);
+        const missing = await preflightCli(
+          { command: join(probe.root, 'missing-cli'), prefix: [] },
+          runCli,
+          1000,
+        );
+        expect(missing.state).toBe('cli-missing');
+        expect(missing.problems).toHaveLength(1);
+        const after = await probeFs.lstat(directory, { bigint: true });
+        expect({ dev: after.dev, ino: after.ino }).toEqual({ dev: before.dev, ino: before.ino });
+        expect(
+          (await probeFs.readdir(canonical)).filter((name) =>
+            /^gg-codex-probe-[0-9a-f]{8}$/.test(name),
+          ),
+        ).toEqual(folders);
+        expect((await probeFs.readdir(canonical)).some((name) => name.endsWith('.json'))).toBe(
+          false,
+        );
+        expect(await probeFs.readFile(foreign, 'utf8')).toBe('unowned bytes');
+        for (const entry of vi.mocked(spawn).mock.results.slice(first))
+          if (entry.type === 'return') {
+            const options = vi
+              .mocked(spawn)
+              .mock.calls.find((_, i) => vi.mocked(spawn).mock.results[i] === entry)?.[2];
+            if (options?.cwd) expect(dirname(String(options.cwd))).toBe(canonical);
+          }
+      } finally {
+        for (const entry of vi.mocked(spawn).mock.results.slice(first))
+          if (entry.type === 'return') probe.children.push(entry.value);
+      }
+    }),
+    30_000,
+  );
+
+  it(
+    'runs the opaque fake CLI under a 226-character root and preserves its empty probe',
     probeCase('gg-codex-long-', async (probe) => {
       let longTemp = probe.root;
       while (longTemp.length < 226 - 21) longTemp = join(longTemp, 'segment-abcdefghij');
@@ -134,8 +204,12 @@ describe('Codex readiness probe directory', () => {
       expect(dirname(directory)).toBe(longTemp);
       expect(basename(directory)).toMatch(/^gg-codex-probe-[a-f0-9]{8}$/);
       expect(directory).toHaveLength(250);
-      await expect(probeFs.access(directory)).rejects.toMatchObject({ code: 'ENOENT' });
-      expect(await probeFs.readdir(longTemp)).toEqual([]);
+      expect(await probeFs.readdir(directory)).toEqual([]);
+      const left = await probeFs.readdir(longTemp);
+      expect(left).toContain(basename(directory));
+      expect(left.some((name) => /^gg-codex-probe-owner-[0-9a-f]{32}\.retained$/.test(name))).toBe(
+        true,
+      );
     }),
   );
 
@@ -148,16 +222,22 @@ describe('Codex readiness probe directory', () => {
         const create = vi.spyOn(probeFs, 'mkdir');
         const remove = vi.spyOn(probeFs, 'rm');
         const existing: string[] = [];
-        for (let index = 0; index < collisions; index += 1) {
-          create.mockImplementationOnce(async (path, options) => {
+        let injected = 0;
+        create.mockImplementation(async (path, options) => {
+          if (
+            /^gg-codex-probe-[0-9a-f]{8}$/.test(basename(String(path))) &&
+            injected < collisions
+          ) {
+            injected += 1;
             // Another creator wins this name: the second real mkdir produces EEXIST.
             await mkdir(path, options);
             const directory = String(path);
             existing.push(directory);
             await probeFs.writeFile(join(directory, 'preserved.txt'), 'existing directory');
             return mkdir(path, options);
-          });
-        }
+          }
+          return mkdir(path, options);
+        });
         try {
           useTempRoot(root);
           const { harness, commands, runner } = fixture(probe);
@@ -166,10 +246,14 @@ describe('Codex readiness probe directory', () => {
             state: ready ? 'ready' : 'unknown',
             ok: ready,
           });
-          const attempted = create.mock.calls.map(([path]) => String(path));
+          const attempted = create.mock.calls
+            .map(([path]) => String(path))
+            .filter((path) => /^gg-codex-probe-[0-9a-f]{8}$/.test(basename(path)));
           expect(attempted).toHaveLength(ready ? 2 : 4);
           expect(new Set(attempted).size).toBe(attempted.length);
-          for (const [path, options] of create.mock.calls) {
+          for (const [path, options] of create.mock.calls.filter(([path]) =>
+            /^gg-codex-probe-[0-9a-f]{8}$/.test(basename(String(path))),
+          )) {
             expect(dirname(String(path))).toBe(root);
             expect(options).toEqual({ mode: 0o700 });
           }
@@ -183,10 +267,8 @@ describe('Codex readiness probe directory', () => {
             expect(new Set(commands.map((command) => command.cwd))).toEqual(
               new Set([attempted[1]]),
             );
-            expect(remove.mock.calls.map(([path]) => String(path))).toEqual([attempted[1]]);
-            await expect(probeFs.access(attempted[1] ?? '')).rejects.toMatchObject({
-              code: 'ENOENT',
-            });
+            expect(remove).not.toHaveBeenCalled();
+            expect(await probeFs.readdir(attempted[1] ?? '')).toEqual([]);
           } else {
             expect(runner).not.toHaveBeenCalled();
             expect(remove).not.toHaveBeenCalled();
@@ -209,7 +291,7 @@ describe('Codex readiness probe directory', () => {
         useTempRoot(blocked);
         const { harness, runner } = fixture(probe);
         expect(await harness.preflight()).toMatchObject({ state: 'unknown', ok: false });
-        expect(create).toHaveBeenCalledTimes(1);
+        expect(create).not.toHaveBeenCalled();
         expect(runner).not.toHaveBeenCalled();
         expect(remove).not.toHaveBeenCalled();
         expect(await probeFs.readFile(blocked, 'utf8')).toBe('preserved file');
@@ -223,7 +305,7 @@ describe('Codex readiness probe directory', () => {
 
 describe('Codex readiness probe settlement (#506)', () => {
   it(
-    'removes the probe directory only after a timed-out fake CLI has closed, keeping the typed timeout',
+    'joins a timed-out opaque fake CLI and preserves its probe, keeping the typed timeout',
     probeCase('gg-codex-timeout-', async (probe) => {
       useTempRoot(probe.root);
       const close = vi.fn();
@@ -254,24 +336,20 @@ describe('Codex readiness probe settlement (#506)', () => {
         stdout: '',
         spawnError: 'timed out after 1000 ms',
       });
-      // Termination was requested once, the child closed, and only then was its probe removed.
+      // Root/pipes close alone cannot authorize removal for an opaque wrapper runner.
       expect(kill?.mock.calls).toEqual([['SIGTERM']]);
       const directory = commands[0]?.cwd ?? '';
-      const removals = vi.mocked(probeFs.rm).mock;
-      const removal = removals.calls.findIndex(([path]) => String(path) === directory);
-      expect(removal).toBeGreaterThanOrEqual(0);
+      expect(vi.mocked(probeFs.rm)).not.toHaveBeenCalled();
       const [requested] = kill?.mock.invocationCallOrder ?? [];
       const [closed] = close.mock.invocationCallOrder;
       expect(requested).toBeLessThan(closed ?? 0);
-      expect(closed).toBeLessThan(removals.invocationCallOrder[removal] ?? 0);
-      await expect(probeFs.access(directory)).rejects.toMatchObject({ code: 'ENOENT' });
-      expect(await probeFs.readdir(probe.root)).toEqual([]);
+      expect(await probeFs.readdir(directory)).toEqual([]);
     }),
     30_000,
   );
 
   it(
-    'reports a missing executable without waiting and removes the probe directory',
+    'reports genuine no-start without waiting and removes only its own empty probe',
     probeCase('gg-codex-missing-', async (probe) => {
       useTempRoot(probe.root);
       // A wait for the 15 s deadline would outlast this case's 5 s budget.
@@ -283,6 +361,7 @@ describe('Codex readiness probe settlement (#506)', () => {
       expect(result).toEqual(readinessFailure('codex', 'cli-missing'));
       expect(await probeFs.readdir(probe.root)).toEqual([]);
     }),
+    20_000,
   );
 
   const FLAGS = '--json --model --sandbox --cd --skip-git-repo-check --output-schema --config';
@@ -320,7 +399,7 @@ describe('Codex readiness probe settlement (#506)', () => {
       login: timedOut(false),
       expected: { state: 'unknown', version: '0.160.0', problems: [UNKNOWN] },
     },
-  ])('retains its probe before confirmed close, given $name', (scenario, context) =>
+  ])('retains its opaque probe, given $name', (scenario, context) =>
     probeCase('gg-codex-retained-', async (probe) => {
       useTempRoot(probe.root);
       const run = controlledRun(scenario.login);
@@ -329,16 +408,14 @@ describe('Codex readiness probe settlement (#506)', () => {
       expect(result).toEqual({ ok: false, ...scenario.expected });
       const directory = run.mock.calls[0]?.[0].cwd ?? '';
       expect(basename(directory)).toMatch(/^gg-codex-probe-[a-f0-9]{8}$/);
-      const closed = scenario.login.terminationUnconfirmed === undefined;
-      // A check that may still be running in the probe keeps it: not one removal is attempted.
-      // Once the check has closed, the probe is removed once.
+      // A result from a custom runner is not full process-family release evidence.
       const removals = vi.mocked(probeFs.rm).mock.calls.map(([path]) => String(path));
-      expect(removals).toEqual(closed ? [directory] : []);
+      expect(removals).toEqual([]);
       const left = await probeFs.readdir(directory).then(
         (entries) => entries,
         (error: NodeJS.ErrnoException) => error.code,
       );
-      expect(left).toEqual(closed ? 'ENOENT' : []);
+      expect(left).toEqual([]);
       const text = JSON.stringify(result);
       for (const hidden of ['PRIVATE', basename(directory)]) expect(text).not.toContain(hidden);
       // The case's own teardown removes its root, and with it a retained probe.
@@ -369,28 +446,173 @@ describe('Codex readiness probe settlement (#506)', () => {
       login: { code: 0, output: 'Logged in using ChatGPT', stdout: 'Logged in using ChatGPT' },
       expected: { state: 'unknown', problems: [PROBE_LEFT] },
     },
-  ])('keeps the check result of $name and adds a fixed cleanup problem', (scenario, context) =>
-    probeCase('gg-codex-cleanup-', async (probe) => {
-      useTempRoot(probe.root);
-      const run = controlledRun(scenario.login);
-      const remove = vi.spyOn(probeFs, 'rm');
-      remove.mockRejectedValueOnce(
-        Object.assign(new Error('EBUSY: resource busy PRIVATE_REMOVAL'), { code: 'EBUSY' }),
-      );
-      try {
-        const result = await preflightCli({ command: process.execPath, prefix: [] }, run, 10);
-        expect(result).toEqual({ ok: false, ...scenario.expected });
-        const directory = run.mock.calls[0]?.[0].cwd ?? '';
-        // One removal, never retried; the fault leaves the disposable directory to the case.
-        expect(remove.mock.calls.map(([path]) => String(path))).toEqual([directory]);
-        expect(await probeFs.readdir(directory)).toEqual([]);
-        const text = JSON.stringify(result);
-        expect(basename(directory)).toMatch(/^gg-codex-probe-[a-f0-9]{8}$/);
-        for (const hidden of ['PRIVATE', basename(directory)]) expect(text).not.toContain(hidden);
-      } finally {
-        remove.mockRestore();
-      }
-    })(context),
+  ])(
+    'keeps the check result of $name if its ownership-record retirement fails',
+    (scenario, context) =>
+      probeCase('gg-codex-cleanup-', async (probe) => {
+        useTempRoot(probe.root);
+        const run = controlledRun(scenario.login);
+        const remove = vi.spyOn(probeFs, 'unlink');
+        remove.mockRejectedValueOnce(
+          Object.assign(new Error('EBUSY: resource busy PRIVATE_REMOVAL'), { code: 'EBUSY' }),
+        );
+        try {
+          const result = await preflightCli({ command: process.execPath, prefix: [] }, run, 10);
+          expect(result).toEqual({ ok: false, ...scenario.expected });
+          const directory = run.mock.calls[0]?.[0].cwd ?? '';
+          // Only the owned journal slot is retired. No opaque cwd removal is attempted.
+          expect(remove).toHaveBeenCalledTimes(1);
+          expect(String(remove.mock.calls[0]?.[0])).toContain('gg-codex-probe-owner-');
+          expect(vi.mocked(probeFs.rm)).not.toHaveBeenCalled();
+          expect(await probeFs.readdir(directory)).toEqual([]);
+          const text = JSON.stringify(result);
+          expect(basename(directory)).toMatch(/^gg-codex-probe-[a-f0-9]{8}$/);
+          for (const hidden of ['PRIVATE', basename(directory)]) expect(text).not.toContain(hidden);
+        } finally {
+          remove.mockRestore();
+        }
+      })(context),
+  );
+});
+
+describe('real closed-output descendant retention (#614)', () => {
+  it.for(['ready', 'auth'] as const)(
+    '%s preserves a live closed-output descendant reference and genuine no-start cleanup',
+    { timeout: 75_000 },
+    (scenario, context) =>
+      probeCase('gg-codex-posix-descendant-', async (probe) => {
+        probe.signal.throwIfAborted();
+        await probeFs.mkdir(join(probe.root, 'probes'));
+        await probeFs.mkdir(join(probe.root, 'control'));
+        const probes = await probeFs.realpath(join(probe.root, 'probes'));
+        const control = await probeFs.realpath(join(probe.root, 'control'));
+        useTempRoot(probes);
+        probe.retainRoot = true;
+        const firstSpawn = vi.mocked(spawn).mock.results.length;
+        const registration = join(control, 'descendant.json');
+        let descendant: { pid: number; directory: string } | undefined;
+        const readDescendant = async () => {
+          try {
+            const data = JSON.parse(await probeFs.readFile(registration, 'utf8')) as {
+              pid: number;
+              directory: string;
+            };
+            if (
+              !Number.isSafeInteger(data.pid) ||
+              data.pid <= 0 ||
+              dirname(data.directory) !== probes
+            )
+              throw new Error('Invalid disposable descendant handshake');
+            return data;
+          } catch (error) {
+            if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+            throw error;
+          }
+        };
+        const waitFor = async (check: () => boolean | Promise<boolean>, milliseconds: number) => {
+          const deadline = Date.now() + milliseconds;
+          while (!(await check())) {
+            if (Date.now() >= deadline) throw new Error('Disposable descendant did not settle');
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+        };
+        const failures: unknown[] = [];
+        try {
+          probe.signal.throwIfAborted();
+          const result = await preflightCli(
+            {
+              command: process.execPath,
+              prefix: [
+                fileURLToPath(new URL('./fixtures/readiness-descendant.mjs', import.meta.url)),
+                control,
+                scenario,
+              ],
+            },
+            runCli,
+            10_000,
+          );
+          expect(result).toMatchObject({
+            state: scenario,
+            ok: scenario === 'ready',
+            version: '0.160.0',
+            authenticated: scenario === 'ready',
+          });
+          expect(result.problems).toHaveLength(scenario === 'ready' ? 0 : 1);
+          descendant = await readDescendant();
+          expect(descendant).toBeDefined();
+          const directory = descendant!.directory;
+          expect(process.kill(descendant!.pid, 0)).toBe(true); // Read-only liveness, never a kill.
+          const roots = vi.mocked(spawn).mock.results.slice(firstSpawn);
+          expect(roots).toHaveLength(4);
+          for (const entry of roots)
+            expect(entry.type === 'return' && !isRunning(entry.value)).toBe(true);
+          expect(await probeFs.readdir(directory)).toEqual([]);
+          const identity = await probeFs.lstat(directory, { bigint: true });
+          await probeFs.writeFile(join(control, 'command.txt'), 'write');
+          await waitFor(async () => {
+            probe.signal.throwIfAborted();
+            return probeFs.access(join(control, 'written.txt')).then(
+              () => true,
+              () => false,
+            );
+          }, 5000);
+          expect(await probeFs.readFile(join(directory, 'after-root.txt'), 'utf8')).toBe(
+            'live descendant used its absolute path',
+          );
+          expect((await preflightCli(undefined, runCli, 1000)).state).toBe('cli-missing');
+          const missing = await preflightCli(
+            { command: join(probe.root, 'no-such-codex'), prefix: [] },
+            runCli,
+            1000,
+          );
+          expect(missing.state).toBe('cli-missing');
+          const after = await probeFs.lstat(directory, { bigint: true });
+          expect({ dev: after.dev, ino: after.ino }).toEqual({
+            dev: identity.dev,
+            ino: identity.ino,
+          });
+          const entries = await probeFs.readdir(probes);
+          expect(entries.filter((name) => /^gg-codex-probe-[0-9a-f]{8}$/.test(name))).toEqual([
+            basename(directory),
+          ]);
+          const archives = entries.filter((name) => name.endsWith('.retained'));
+          expect(archives).toHaveLength(1);
+          const archived = JSON.parse(
+            await probeFs.readFile(join(probes, archives[0]!), 'utf8'),
+          ) as {
+            state: string;
+          };
+          // Native POSIX exercises managed root close; Windows exercises the opaque override.
+          expect(archived.state).toBe(process.platform === 'win32' ? 'opaque' : 'managed');
+          expect(entries.some((name) => name.endsWith('.json'))).toBe(false);
+        } catch (error) {
+          failures.push(error);
+        }
+        try {
+          for (const entry of vi.mocked(spawn).mock.results.slice(firstSpawn))
+            if (entry.type === 'return') probe.children.push(entry.value);
+          await probeFs.writeFile(join(control, 'command.txt'), 'stop');
+          descendant ??= await readDescendant();
+          if (!descendant) throw new Error('Unproved disposable fixture retained for inspection');
+          const registered = descendant;
+          await waitFor(() => {
+            try {
+              process.kill(registered.pid, 0);
+              return false;
+            } catch (error) {
+              if (error instanceof Error && 'code' in error && error.code === 'ESRCH') return true;
+              throw error;
+            }
+          }, 35_000);
+          // This known fixture starts no further children. PID reuse/EPERM stays conservative.
+          probe.retainRoot = false;
+        } catch (error) {
+          failures.push(error);
+        }
+        if (failures.length > 1)
+          throw new AggregateError(failures, 'The readiness descendant case and cleanup failed');
+        if (failures.length === 1) throw failures[0];
+      })(context),
   );
 });
 
@@ -505,11 +727,11 @@ describe('Codex readiness probe case lifecycle (#466)', () => {
     return { ...left, root };
   }
 
-  // The probe's own directory removal came before the case root's, and both before it finished.
+  // Opaque probes remain until the case has joined its own exact children and removes its root.
   const settledCase = (seen: Seen) => ({
     bodySettled: true,
     runningFakeClis: 0,
-    removed: [seen.commands[0]?.cwd, seen.root],
+    removed: [seen.root],
     stubbedTemp: [],
     root: 'ENOENT',
   });
@@ -596,7 +818,7 @@ describe('Codex readiness probe case lifecycle (#466)', () => {
         let bodySettled = false;
         const { rm } = await vi.importActual<typeof probeFs>('node:fs/promises');
         const remove = vi.spyOn(probeFs, 'rm');
-        // The probe still removes its own directory; only the removal of the case root fails.
+        // Opaque cwd retention is deliberate; only the case-owned root removal is faulted.
         remove.mockImplementation(async (path, options) => {
           if (String(path) === seen.root) throw removalFailure;
           return rm(path, options);

@@ -1,0 +1,121 @@
+#614 independent behavior QA — integrated Windows artifact
+
+Verdict: PASS_SELECTED_WINDOWS_CONTROLS; HOSTED LINUX EXECUTION PENDING.
+Issue #614 remains open for material automatic-cleanup limits. This was independent
+behavior QA, not formal adversarial review; no formal review scan was consumed.
+
+Bound candidate: 15e96aeed3889c40b65a5b597e00c33cdefd312d
+Bound tree: 2837090e7e587d9162f0da8e959396f1e31ac6ac
+Execution: native Windows, pinned Node v22.23.4, December 5, 2026.
+Parent explicitly admitted this artifact and one sequential #614 execution lane.
+
+Results and provenance
+-----------------------
+Read-only preflight passed at 18:55:37Z. It verified clean exact Git state, selected
+source hashes, the earlier full copied-dependency isolation receipt and the actual
+internal dependency paths used by this harness. The earlier receipt accounts for
+33,585 regular installed files with nlink=1 and no external/broken dependency links;
+that full traversal was not repeated here. No installation was performed by this QA.
+
+The four-file focused source suite passed: 114 passed, 1 skipped, 0 failed, 30.37s.
+The sole deliberately skipped case was:
+  Codex no-turn executable boundaries probes the actual installed SDK CLI without
+  a model turn
+Every other selected assertion passed. focused-results.json retains all 115 names,
+statuses and durations plus hashes of the private original Vitest JSON and log.
+The explicit name filter excluded that installed CLI test. This selected source suite
+is not full repository CI or package coverage and changes no coverage threshold.
+
+The narrow offline build passed from 18:56:30Z to 18:56:42Z. It selected five workspace
+projects and ran four build scripts in dependency order: contracts, domain, engine,
+adapter-codex; tooling has no build script. Output showed TypeScript builds and the
+resource copy, with no install/download/fallback output. pnpm ran with verification-
+before-run disabled, a local virtual store, copied packages and the explicit chat-only
+store. The build and its profile/temp/data roots were isolated from owner data.
+
+Built preflight passed at 18:56:59Z. Six emitted JS modules exactly matched normalized
+in-memory TypeScript emission. Source and dist/probe-empty.res were each 32 bytes,
+SHA-256 5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121.
+The package includes dist and its normal build copies that resource. The long-TEMP
+native control below then consumed the emitted helper/resource successfully. This is
+build/runtime package evidence; no published npm tarball or installed deployment was
+inspected. In source-attestation.json, testExecuted=false/buildExecuted=false describe
+the read-only preflight function itself, not the entire authorized execution sequence.
+
+The independent built-output run passed all ten fixed controls from 18:57:07Z to
+18:57:30Z, with ten separate worker starts, zero retries and zero skips:
+  long-normal — actual Windows Job readiness at TEMP226/probe-cwd250; ready facts,
+    empty probe removal and ownership-record removal.
+  opaque-foreign — unproved opaque lifetime retained; foreign/unmarked identity and
+    payload preserved; fixed diagnostic precedence and privacy canaries verified.
+  seed-ready, restart-held, restart-free — genuine current removal refusal retained
+    released proof; a second process preserved the held fixture; removing only its
+    exact synthetic payload let a third process recover; missing-CLI facts survived.
+  seed-auth — auth facts and the existing auth-plus-cleanup problem order survived
+    a genuine removal refusal.
+  job-descendant — actual detached closed-output descendant kept its Job alive after
+    root/pipe close; original timeout remained; zero-member Job release was observed.
+  cwd-holder — actual native deletion refused a live closed-pipe cwd holder; the
+    exact child exited itself and the same identity was then removed.
+  replacements — empty replacement, metadata replacement and junction were refused;
+    synthetic outside sentinel bytes remained unchanged.
+  public-race — controlled swap after public validation reached actual native
+    identity checks; both directory generations and marker survived.
+The last case is controlled race placement with native refusal, not a timing benchmark.
+
+All ten worker closes were observed. At the scoped postcheck, none of the ten recorded
+worker PIDs was present. Native Job/holder lifetimes have the specific per-case evidence
+above; the PID postcheck alone is not a general descendant-release proof. Fixture trees
+were retained and no recursive cleanup occurred. The six built hashes still matched the
+attestation; tracked/index state remained clean at the same exact head/tree.
+
+Isolation and unchanged prior evidence
+--------------------------------------
+Each child used disposable profiles, appdata, XDG/data/TEMP roots. Provider/GG overrides
+and Node preload options were excluded in child environments; native Git/security
+controls remained. The synthetic fixture accepts only no-turn readiness arguments.
+No real installed CLI, provider inference, gateway, service, browser, live account,
+owner store, reserved port, WSL, Docker, network fallback or deployment was used.
+The prior install/shared-cache disclosure remains historical and is not erased by this
+new isolated run. No product edits, GitHub writes, commits or formal reviews occurred.
+
+QA1 at 2d10331bc remains BLOCKED_POSIX_RETENTION, with its original failed bounded-slot
+harness assertion and correction retained. QA2 at 6c602d43a remains STATIC CORRECTION
+VERIFIED; HOSTED LINUX EXECUTION PENDING. Exact current adapter/resource identity with
+c85216e supports using their untouched observations as historical evidence; this report
+does not relabel them as execution on the integrated candidate. The fresh Windows run
+adds the ten explicitly selected controls only.
+
+Remaining Linux acceptance and limits
+-------------------------------------
+The ready/auth descendant pair passed locally on Windows as opaque-runner controls.
+Native Linux must still execute both in existing hosted Ubuntu Coverage on the current
+admitted artifact. Assertions require four exited roots, a live closed-output child,
+retained empty probe, successful post-root use through its absolute reference, correct
+ready/auth facts, a managed archive, preserved identity after missing-CLI housekeeping,
+and genuine no-start cleanup of only its own new folder. The fixture moves its cwd to
+a control directory, so this proves absolute-reference use, not a live OS cwd holder.
+Retain actual checkout/event SHAs, runner OS/Node, case execution/skips and raw failures.
+An aggregate Windows result or a skipped/collected Linux test is insufficient. The
+existing Ubuntu route needs no new CI workflow or local Linux runtime.
+
+Started POSIX and other unproved/opaque lifetimes, proof loss, and legacy/unmarked
+folders may accumulate without a total storage bound. Bounded fixed-slot work does
+not solve that capability gap. Same-user whole-record/tree forgery is a demonstrated
+trust limit. Native delayed kernel release was not forced; old late-publication evidence
+is controlled. Full POSIX automatic reclamation, current full CI, routed Opus review,
+Astra final audit, signed delivery merge, owner acceptance and deployment remain separate
+and uncompleted by this report. Use Part of #614; passing retention safety does not
+authorize issue closure or removing an unproved folder.
+
+Evidence map
+-------------
+native-summary.json, source-attestation.json, focused-results.json,
+launcher-receipts.json and post-run-state.json are path-free execution evidence.
+source-binding.json binds the inspected candidate and provisioning receipt.
+execution-harness-hashes.json preserves the actual preparation hash inventory; its
+private command-recipe entry is a hash-only reference, not a file in this packet.
+scripts/ preserves the exact executed harness/fixture source bytes. The preparation
+PLAN is retained as a dated proposal; it is superseded only as to execution status by
+this report. Raw worker paths, logs, fixture data and exact local command recipes remain
+in private chat scratch and must not be published. MANIFEST.json seals this packet.

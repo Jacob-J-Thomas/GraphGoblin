@@ -1,0 +1,43 @@
+{
+  "observedUtc": "2026-12-03T17:57:45Z",
+  "issue": {
+    "number": 260,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/260",
+    "title": "[L03/B123] First-loop guidance: emphasize MCP and retry the template catalogue",
+    "body": "Part of #328\n\n## Owner decision — 2026-11-28\n\nOption A is approved: repair retry for a failed template catalogue and explain the two ways to start on an empty Loops page. Point users more strongly to asking their agent to build a loop over MCP. Templates remain another starting point.\n\nThe guided end-to-end example is wanted for learning but deferred to separate backlog issue #697. It is not part of this delivery.\n\n## Acceptance\n\n- An empty Loops page clearly presents asking an agent to build a loop over GraphGoblin MCP as the primary route, with a useful link to the actual connection/use guidance.\n- The template route remains discoverable as an alternative.\n- A failed template catalogue has an actionable Retry control. Retry can recover without reloading the whole app; a repeated failure remains clear and retryable.\n- Empty, loading, failed and successfully loaded catalogue states are distinct. Guidance does not claim MCP is connected or a loop exists before that is true.\n- Use shared notices and controls. Keep the presentation concise and consistent with the agent-first product direction.\n- Verify the first-run/empty page, retry success and repeated failure through browser/public-interface checks; update relevant user guidance.\n\n## Delivery\n\nRefined; eligible for the planned L03/setup work, with no implementation dispatched by this grooming edit. Implementer: Claude Opus 5.5, xhigh. Reviewer: GPT-6.1 Sol, xhigh. QA: a separate GPT-6.1 Sol session, touched systems. No additional human QA gate is needed for these objective criteria.\n\n## Historical source\n\nThe former guided-example discussion is preserved in issue history and #697. Earlier deferral/choice wording is superseded by the owner decision above.",
+    "state": "open",
+    "labels": [
+      "aidlc-ready",
+      "qa:touched-systems",
+      "impl:claude-opus-5.5",
+      "review:gpt-6.1-sol",
+      "type:feature",
+      "area:web",
+      "area:templates",
+      "kind:bolt"
+    ],
+    "comments": [
+      {
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/260#issuecomment-7235400310",
+        "body": "Owner decision 2026-11-28 (backlog review): no longer deferred. L03 follows L02 and comes last in the intent order. Refine before dispatch."
+      },
+      {
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/260#issuecomment-7367679547",
+        "body": "Implementing the independent first-loop UI in an isolated checkout on draft #772. Implement the approved empty Loops guidance and Retry for a failed template catalogue. Link to the published MCP connection and use guide, preserve the template alternative and exercise failure, repeated failure and recovery through the browser. The guided example remains deferred on #697. The implementation route is Claude Code Opus 5.5 xhigh. Sol review, separate QA, CI and signed merge remain required."
+      },
+      {
+        "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/260#issuecomment-7368850689",
+        "body": "Draft [#787](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/787) at `6a6d04927f5cf0dc0608a0f75622b027e9f2e790`. When there are no personal loops, the page directs users to the GraphGoblin MCP connection and use guide. Templates, creating a loop by name and importing an export remain available. An unsuccessful catalogue load has a Retry control that stays mounted through a pending request. A successful response restores the gallery in place. A failed background refresh keeps a previously loaded gallery usable.\n\nThe browser case disconnected just the catalogue request, repeated the failure, restored the connection and verified that focus, the page and the typed name survived. The first build lost focus during the retry. The corrected build keeps the control in place, and the automatic-refetch test waits for the rendered state before checking focus and announcements. The notice guard recognizes the exact in-progress announcement separately from failure notices. The guided example is deferred on #697. Local checks passed 80 unit tests and 18 Edge cases.\n\nHosted Browser recorded 547 passes, 1 skips, 0 failures and 0 flaky cases. Web tests passed 3,583 cases in 241 suites. Browser success, Coverage success, Windows launcher success, Repository checks failure, Template image success, macOS launcher success, Gates failure. The dependency audit listed 4 blocking advisories. Independent review, touched-systems QA, the final audit and verified signed merge are pending. Formal scans used 0 of 3. [Hosted CI](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47039715010)"
+      }
+    ]
+  },
+  "pr": {
+    "number": 787,
+    "title": "Explain how to start a loop with an agent and retry failed template loads",
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/787",
+    "head": "6a6d04927f5cf0dc0608a0f75622b027e9f2e790",
+    "base": "03a5858476953161a5b7b4da6e904c765571e73d",
+    "body": "Closes #260. Stacked on #772 at `03a5858476953161a5b7b4da6e904c765571e73d`.\n\nWhen there are no personal loops, the page directs users to the GraphGoblin MCP connection and use guide. Templates, creating a loop by name and importing an export remain available. An unsuccessful catalogue load has a Retry control that stays mounted through a pending request. A successful response restores the gallery in place. A failed background refresh keeps a previously loaded gallery usable.\n\nThe browser case disconnected just the catalogue request, repeated the failure, restored the connection and verified that focus, the page and the typed name survived. The first build lost focus during the retry. The corrected build keeps the control in place, and the automatic-refetch test waits for the rendered state before checking focus and announcements. The notice guard recognizes the exact in-progress announcement separately from failure notices. The guided example is deferred on #697.\n\nClaude Code Opus 5.5 xhigh authored the change. Local verification passed 80 unit cases and 18 Edge cases with zero browser retries. The format, type, lint, layering, token, notice, documentation, build and QA packet checks passed.\n\nIndependent Sol review, separate touched-systems QA, the final audit, current-target CI and verified signed merge are required. Formal scans used 0 of 3.\n\n\n## Hosted verification at 6a6d04927\n\nHosted Browser recorded 547 passes, 1 skips, 0 failures and 0 flaky cases. Web tests passed 3,583 cases in 241 suites. Browser success, Coverage success, Windows launcher success, Repository checks failure, Template image success, macOS launcher success, Gates failure. The dependency audit listed 4 blocking advisories. [Hosted CI](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47039715010)"
+  },
+  "ownerGate": "No additional human QA gate for these objective criteria; #697 remains deferred."
+}

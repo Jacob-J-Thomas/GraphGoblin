@@ -1,0 +1,103 @@
+{
+  "head": "15e96aeed3889c40b65a5b597e00c33cdefd312d",
+  "tree": "2837090e7e587d9162f0da8e959396f1e31ac6ac",
+  "platform": "win32",
+  "node": "v22.23.4",
+  "startedUtc": "2026-12-05T18:57:07.664Z",
+  "finishedUtc": "2026-12-05T18:57:30.114Z",
+  "status": "PASS_SELECTED_WINDOWS_CONTROLS",
+  "cases": [
+    {
+      "case": "long-normal",
+      "pass": true,
+      "temp_characters": 226,
+      "cwd_characters": 250,
+      "ready": true,
+      "probe_and_record_removed": true
+    },
+    {
+      "case": "opaque-foreign",
+      "pass": true,
+      "opaque_retained": true,
+      "unmarked_unchanged": true,
+      "foreign_bytes_intact": true,
+      "diagnostic_order": true,
+      "canaries_hidden": true
+    },
+    {
+      "case": "seed-ready",
+      "pass": true,
+      "released_receipt": true,
+      "current_failure_precedence": true,
+      "processes_settled_before_restart": true
+    },
+    {
+      "case": "restart-held",
+      "pass": true,
+      "missing_cli_preserved": true,
+      "held_preserved": true,
+      "released_removed": false,
+      "separate_process": true
+    },
+    {
+      "case": "restart-free",
+      "pass": true,
+      "missing_cli_preserved": true,
+      "held_preserved": false,
+      "released_removed": true,
+      "separate_process": true
+    },
+    {
+      "case": "seed-auth",
+      "pass": true,
+      "released_receipt": true,
+      "current_failure_precedence": true,
+      "processes_settled_before_restart": true
+    },
+    {
+      "case": "job-descendant",
+      "pass": true,
+      "real_descendant_started": true,
+      "root_and_pipes_insufficient": true,
+      "job_zero_release_observed": true,
+      "original_timeout_retained": true
+    },
+    {
+      "case": "cwd-holder",
+      "pass": true,
+      "closed_pipe_live_holder_preserved": true,
+      "holder_released_itself": true,
+      "same_identity_removed_after_close": true
+    },
+    {
+      "case": "replacements",
+      "pass": true,
+      "empty_replacement_preserved": true,
+      "marker_replacement_preserved": true,
+      "junction_target_unchanged": true
+    },
+    {
+      "case": "public-race",
+      "pass": true,
+      "controlled_swap_after_public_validation": true,
+      "native_final_identity_refused": true,
+      "both_directory_generations_preserved": true,
+      "marker_unchanged": true
+    }
+  ],
+  "workerStarts": 10,
+  "allWorkerClosesObserved": true,
+  "sourceUnchanged": true,
+  "rawLogsPrivate": true,
+  "fixtureTreesRetained": true,
+  "retries": 0,
+  "formalReviewScansConsumed": 0,
+  "posixNativeExecuted": false,
+  "originalVerdictPreserved": "BLOCKED_POSIX_RETENTION",
+  "correction": "STATIC_CORRECTION_VERIFIED_LINUX_PENDING",
+  "unresolved": [
+    "Started POSIX and unproved lifetimes can accumulate without total storage bound",
+    "Same-user complete record/tree forgery is not authenticated",
+    "Hosted Linux current-candidate evidence pending"
+  ]
+}

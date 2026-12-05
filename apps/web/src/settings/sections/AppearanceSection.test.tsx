@@ -2,7 +2,13 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FONT_STORAGE_KEY, syncFontAcrossTabs } from '../../lib/font.js';
-import { syncThemeAcrossTabs, THEME_STORAGE_KEY } from '../../lib/theme.js';
+import {
+  followSystemTheme,
+  SYSTEM_LIGHT_QUERY,
+  syncThemeAcrossTabs,
+  type Theme,
+  THEME_STORAGE_KEY,
+} from '../../lib/theme.js';
 import { AppearanceSection } from './AppearanceSection.js';
 
 const FACES = [
@@ -14,17 +20,51 @@ const FACES = [
   'Inter',
 ];
 
+/**
+ * The operating system's scheme as matchMedia(SYSTEM_LIGHT_QUERY) reports it; `change` flips it and
+ * tells the listeners, as the OS would. Any other query does not match.
+ */
+function fakeSystemTheme(scheme: Theme) {
+  const listeners = new Set<() => void>();
+  const system = {
+    media: SYSTEM_LIGHT_QUERY,
+    matches: scheme === 'light',
+    addEventListener: (_type: string, listener: () => void) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: () => void) => {
+      listeners.delete(listener);
+    },
+  };
+  const ignore = () => undefined;
+  vi.stubGlobal('matchMedia', (media: string) =>
+    media === SYSTEM_LIGHT_QUERY
+      ? system
+      : { media, matches: false, addEventListener: ignore, removeEventListener: ignore },
+  );
+  return {
+    listeners,
+    change(next: Theme) {
+      system.matches = next === 'light';
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
 beforeEach(() => {
   document.documentElement.dataset['theme'] = 'dark';
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   delete document.documentElement.dataset['theme'];
+  delete document.documentElement.dataset['themePreference'];
   delete document.documentElement.dataset['font'];
 });
 
 describe('AppearanceSection', () => {
-  it('offers Dark and Light as a labelled radio group, Dark chosen by default', () => {
+  it('offers System, Dark and Light in that order, Dark chosen by default under a light OS', () => {
+    fakeSystemTheme('light');
     render(<AppearanceSection />);
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
     const group = screen.getByRole('radiogroup', { name: 'Theme' });
@@ -34,7 +74,12 @@ describe('AppearanceSection', () => {
     expect(group).toContainElement(dark);
     expect(dark).toBeChecked();
     expect(light).not.toBeChecked();
-    expect(screen.queryByRole('radio', { name: 'System' })).not.toBeInTheDocument();
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    for (const [index, name] of ['System', 'Dark', 'Light'].entries()) {
+      expect(radios[index]).toHaveAccessibleName(name);
+    }
+    expect(document.documentElement.dataset['theme']).toBe('dark');
   });
 
   it('switches at once, persists, and follows the keyboard', async () => {
@@ -59,6 +104,31 @@ describe('AppearanceSection', () => {
     expect(document.documentElement.dataset['theme']).toBe('light');
   });
 
+  it('chooses System from Dark by keyboard; only System follows the operating system', async () => {
+    const os = fakeSystemTheme('light');
+    const stop = followSystemTheme();
+    const user = userEvent.setup();
+    render(<AppearanceSection />);
+    const radio = (name: string) => screen.getByRole('radio', { name });
+    const shown = () => document.documentElement.dataset['theme'];
+    radio('Dark').focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(radio('System')).toBeChecked();
+    expect(radio('System')).toHaveFocus();
+    expect(shown()).toBe('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+    act(() => os.change('dark'));
+    expect(radio('System')).toBeChecked();
+    expect(shown()).toBe('dark');
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(radio('Light')).toBeChecked();
+    act(() => os.change('light'));
+    act(() => os.change('dark'));
+    expect(shown()).toBe('light');
+    stop();
+    expect(os.listeners.size).toBe(0);
+  });
+
   it('reflects a theme chosen in another tab', () => {
     const stop = syncThemeAcrossTabs();
     render(<AppearanceSection />);
@@ -67,6 +137,11 @@ describe('AppearanceSection', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY }));
     });
     expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+    act(() => {
+      localStorage.clear();
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked();
     stop();
   });
 });
@@ -117,7 +192,8 @@ describe('the Font control', () => {
       'forced-colors:peer-checked:outline',
       'peer-disabled:opacity-45',
     ];
-    for (const name of ['Dark', 'Geist', 'OpenDyslexic']) expect(face(name)).toHaveClass(...shared);
+    for (const name of ['System', 'Dark', 'Geist', 'OpenDyslexic'])
+      expect(face(name)).toHaveClass(...shared);
     for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveClass('peer', 'sr-only');
     expect(screen.getByRole('radio', { name: 'Geist' })).toHaveAttribute('name', 'font');
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('name', 'theme');

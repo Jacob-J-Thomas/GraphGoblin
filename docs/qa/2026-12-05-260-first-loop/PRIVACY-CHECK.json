@@ -1,0 +1,30 @@
+{
+  "schema": "graphgoblin-260-publication-privacy-v2",
+  "checkedAtUtc": "2026-12-05T20:54:27.620057+00:00",
+  "method": "Scan every text payload for absolute/relative machine roots, known workspace labels and common credential patterns. Parse every PNG and verify chunk CRCs; all images contain only IHDR/IDAT/IEND, with no ancillary metadata. Verify immutable source packet, historical bytes, screenshots, raw-hash ledger and changed reader links.",
+  "detectors": [
+    "absolute-windows-root",
+    "account-or-historical-machine",
+    "relative-documents-workspace",
+    "relative-worktree",
+    "machine-workspace-name",
+    "github-token",
+    "service-token",
+    "private-key",
+    "jwt-shaped-value",
+    "bearer-header",
+    "credential-assignment",
+    "url-userinfo"
+  ],
+  "findings": [],
+  "sourceOriginalFilesByteEqual": 86,
+  "historicalFilesByteEqual": 14,
+  "screenshotsByteEqual": 11,
+  "rawHashLedgerByteEqual": true,
+  "opaqueArtifactAttributes": "Exact per-file -text -whitespace rules; no evidence whitespace normalization",
+  "rawDotLogFiles": 0,
+  "readerLinksResolve": true,
+  "noProductTestsBuildsGatesOrReviewsRepeated": true,
+  "preservedPresealNegative": "The initial publication scan found a line-wrapped relative worktree prefix, corrected only in the derivative, and false drive-path matches from decoding compressed image pixels as text. The initial scanner and failure receipt remain private; image bytes were not changed.",
+  "limits": "Bounded publication content check, not a security review or OCR proof; no inference of new product qualification."
+}

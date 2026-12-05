@@ -619,6 +619,87 @@ for (const kind of ['inference', 'llm'] as const) {
   });
 }
 
+for (const kind of ['inference', 'llm'] as const) {
+  test(`${kind}: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)`, async ({
+    page,
+    request,
+  }) => {
+    const instance = await control(request, '/apps');
+    const url = String(instance['url']);
+    const instanceId = String(instance['instanceId']);
+    await control(request, '/catalog/upsert', { ...legacyGpt55Catalog, instanceId });
+    const definition = codexNodeLoop(`621 refused max ${kind}`, kind, {
+      model: 'gpt-6-luna',
+      effort: 'max',
+    });
+    const created = await request.post(url + '/loops', { data: { definition } });
+    expect(created.status()).toBe(201);
+    const { loop } = (await created.json()) as { loop: { id: string } };
+    const draftSave = () =>
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().endsWith(`/loops/${loop.id}/draft`),
+      );
+    const message = 'Effort max is not supported by GPT-5.5. Choose a supported effort or Default.';
+    await page.goto(url + `/app/loops/${loop.id}/edit`);
+    let dialog = await openNode(page, 'work');
+    const refused = draftSave();
+    await dialog.getByLabel('Model', { exact: true }).selectOption('gpt-5.5');
+    // A genuine refusal: the configuration's outer code, with the effort's issue inside.
+    const refusal = await refused;
+    expect(refusal.status()).toBe(400);
+    expect(await refusal.json()).toMatchObject({
+      code: 'EVALUATION_INVALID_CONFIGURATION',
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          code: 'EFFORT_UNSUPPORTED',
+          nodeId: 'work',
+          path: 'config.effort',
+        }),
+      ]),
+    });
+    await closeNode(page);
+    // The page notice names the step with the field's own explanation, not the outer code, and
+    // is announced assertively once the dialog no longer hides it.
+    const notice = page.locator('[data-notice="error"]').filter({ hasText: `Work: ${message}` });
+    await expect(notice).toContainText('The draft was not saved.');
+    await expect(notice).not.toContainText('EVALUATION_INVALID_CONFIGURATION');
+    await expect(page.locator('[data-notice-channel="assertive"]')).toContainText(
+      `Work: ${message}`,
+    );
+    await page.screenshot({ path: test.info().outputPath(`refused-max-${kind}.png`) });
+    // Its action opens the closed step on its Effort field; the unsaved choices are kept.
+    await notice.getByRole('button', { name: 'Open Effort in Work', exact: true }).click();
+    dialog = page.getByRole('dialog', { name: /Edit/ });
+    const effort = dialog.getByLabel('Effort', { exact: true });
+    await expect(effort).toBeFocused();
+    await expect(effort).toHaveValue('max');
+    await expect(dialog.getByLabel('Model', { exact: true })).toHaveValue('gpt-5.5');
+    // A supported effort ends the notice, and the next draft save is accepted.
+    const accepted = draftSave();
+    await effort.selectOption('xhigh');
+    expect((await accepted).ok()).toBe(true);
+    await closeNode(page);
+    await expect(page.locator('[data-notice="error"]')).toHaveCount(0);
+    expect((await request.post(url + `/loops/${loop.id}/publish`)).status()).toBe(200);
+    const detail = (await (await request.get(url + `/loops/${loop.id}`)).json()) as {
+      current: { definition: unknown };
+    };
+    const config = LoopDefinitionSchema.parse(detail.current.definition).nodes.find(
+      (node) => node.id === 'work',
+    )!.config;
+    expect(config).toMatchObject(
+      kind === 'llm'
+        ? {
+            model: { mode: 'explicit', value: 'gpt-5.5' },
+            effort: { mode: 'explicit', value: 'xhigh' },
+          }
+        : { model: 'gpt-5.5', effort: 'xhigh' },
+    );
+  });
+}
+
 test('Settings Codex default effort follows the default model, lists none first, and names an unsupported effort', async ({
   page,
   request,

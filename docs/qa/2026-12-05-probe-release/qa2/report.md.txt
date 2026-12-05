@@ -1,0 +1,33 @@
+# #614 POSIX correction — independent static supplement
+
+Verdict: STATIC CORRECTION VERIFIED; HOSTED LINUX EXECUTION PENDING.
+
+Candidate: 6c602d43a3d43c35b1c95053f85f34f4f320ccf4, observed clean. Base: independently qualified Windows candidate 2d10331bc8723ff1a585171df0f2fd2f7d288fd0. The original blocking QA packet and ZIP remain unchanged; ZIP SHA-256 ae74f8d6aa86e664f9c961efa801c79b7870e6273cc5e4ef5d3384a50738bfdf.
+
+This pass used read-only Git/source/receipt queries and hashes. No Node, pnpm, test, build, provider, gateway, browser, owner TEMP activity or product/Git write command was run. No heavy slot was requested or consumed, and no formal review scan was consumed. The other lane retains its slot.
+
+## Correction and availability
+
+The only production-code change is deletion of the 17-line managed/non-Windows/!notStopped branch in probe-directory.ts. That branch previously removed an empty cwd after direct-root/output close, despite no descendant-release proof. Its removal makes a started managed POSIX call reach the existing archive-and-return-false path. The folder remains and its ownership evidence is archived; a ready result stays ready and an auth result keeps its existing facts/problems. The unchanged CLI diagnostic assembly still appends the existing not-stopped problem when termination is unconfirmed and retains actual publication/retirement failure handling.
+
+Genuine no-start evidence remains released and eligible for empty-directory removal/retry. No prefix, age, root exit or PID inference was added. The unsafe deletion path identified as B1 is therefore addressed in source without a readiness-unavailable downgrade or new runtime/containment architecture.
+
+The docs, ADR and changelog now explicitly distinguish bounded fixed-slot work from unbounded retained disk usage. Unsupported folders and archived metadata can accumulate without a total storage bound. This is a remaining #614 capability gap, not a reason to delete unproved folders. Full issue closure remains unclaimed.
+
+## Windows applicability
+
+Independent Git comparison and SHA-256 checks establish byte identity for cli-types.ts, cli.ts, harness.ts, windows-probe-cleanup.ts, windows-probe-runner.ts and probe-empty.res relative to the original QA head. Both changed Windows diagrams are also byte-identical. The removed production condition was unreachable on Windows; no surviving Windows statement, release/cleanup helper, command composition, resource, package/build definition or diagram route changed in this correction.
+
+The prior native Windows Job, long-TEMP, holder, restart and replacement observations remain applicable to those unchanged paths by this exact-diff analysis. They remain recorded as execution at the original head; this supplement does not relabel them as fresh execution at the correction head. No local Windows rerun is justified by this scoped correction. Fresh repository CI and routed review remain parent-owned gates.
+
+## Hosted Linux control
+
+The new unconditionally discovered ready/auth cases in probe-directory.test.ts call actual runCli with a detached, closed-output descendant. The fixture publishes an atomic known-child handshake, changes cwd to a separate fixture control folder, and retains the absolute probe reference. Assertions establish all four CLI roots exited, the probe is still empty, then the live descendant writes through that reference. Missing-CLI housekeeping preserves the archived folder; a separate real no-start call removes only its own new folder. The archived state is required to be managed off Windows and opaque on Windows, so Windows success cannot impersonate POSIX qualification.
+
+This is a useful regression for the removed branch: on the old managed POSIX path the empty probe would have been removed before the post-root path write. It proves active use through the retained absolute reference rather than claiming the descendant still holds that directory as its OS cwd. The fixture has a stop command and a thirty-second lease, starts no further descendants, and teardown uses only the known PID's read-only ESRCH observation. Missing or uncertain exit proof retains the disposable root. Test-owned direct root handles are joined before root teardown and environment restoration.
+
+The existing Ubuntu Coverage job discovers the suite through ordinary package coverage; it is not behind a Windows-only or provider opt-in gate. Author receipts establish only Windows execution (23 affected cases passed; selected coverage reported 769 passing/five skipped). Those receipts do not establish native Linux behavior.
+
+Required next evidence: a successful hosted Ubuntu execution at this exact candidate, or a successor with a verified scope comparison, showing both new ready/auth controls executed and passed, archive state managed, real post-root descendant use, preserved readiness facts, unadopted archive and genuine no-start cleanup. Retain the actual checkout, OS/Node, case selection, skips and original failure output if any. A collected/skipped test or aggregate Windows result cannot complete this requirement. No new local qualification test was run in this supplement.
+
+No additional static blocker was found in this bounded correction. Full POSIX automatic release/recovery, external broker processes, proof-loss, legacy/unmarked ownership, complete same-user provenance forgery and unbounded unsupported retention remain the disclosed limits from the original packet and correction docs. Hosted Linux, formal review/CI, merge, deployment and owner acceptance remain separate.

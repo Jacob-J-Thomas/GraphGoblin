@@ -7,7 +7,13 @@ import { event, FakeApi, problem, queuedFields } from '../__fixtures__/fake-api.
 import { renderApp, type Rendered } from '../__fixtures__/render.js';
 import { API_KEY_STORAGE, useApiKeyStore } from '../api/api-key.js';
 import { NoticeAnnouncer } from '../components/ui/index.js';
-import { notSentByKey, requestedBeforeKey, reviewClosedByKey } from './inspector/RunControls.js';
+import {
+  notSentByKey,
+  refusedByKey,
+  requestedBeforeKey,
+  reviewClosedAfterSend,
+  reviewClosedByKey,
+} from './inspector/RunControls.js';
 
 /**
  * #562: a choice made in the inspector under one accepted API-key credential is never sent under
@@ -530,6 +536,143 @@ describe('inspector writes belong to the accepted API key they were chosen under
     }
   });
 
+  it('says a Replay review closed by a key change already sent a choice when one from it was sent and refused, never that nothing was sent (#649)', async () => {
+    useApiKeyStore.getState().save(KEY_A);
+    const api = new FakeApi();
+    const run = replayableRun(api);
+    const other = api.addRun({ status: 'running' });
+    const detail = `A replay from this node already exists: run ${other.id}.`;
+    api.override('POST /runs/:id/replay', () => problem(409, 'REPLAY_EXISTS', detail));
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const closed = reviewClosedAfterSend('Replay...');
+    render(<NoticeAnnouncer />);
+    try {
+      await openRun(run.id);
+      const dialog = await openReplay(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Create replay run' }));
+      // Refused under the first key, in the review it was chosen in, which stays open.
+      expect(
+        await within(dialog).findByRole('group', { name: 'Run command failure' }),
+      ).toHaveTextContent(detail);
+      expect(sentAs(api)).toEqual([KEY_A]);
+
+      otherTab(KEY_B);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const status = await within(header(run.id)).findByText(closed);
+      expect(status.closest('[data-notice]')).toHaveAttribute('data-notice', 'warning');
+      expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
+      expect(document.body.textContent).not.toContain('Nothing was sent');
+      // Only that a choice was sent: never the earlier key's answer or the run it names.
+      expect(document.body.textContent).not.toContain(detail);
+      expect(document.body.textContent).not.toContain(other.id);
+      await waitFor(() => expect(noticeChannel()).toHaveTextContent(closed));
+      expect(noticeChannel().children).toHaveLength(1);
+      await waitFor(() => expect(button('Replay...')).toHaveFocus());
+
+      const writesBeforeClose = writes(api);
+      await user.click(
+        within(screen.getByRole('group', { name: 'Run command notice' })).getByRole('button', {
+          name: 'Dismiss notice',
+        }),
+      );
+      expect(writes(api)).toEqual(writesBeforeClose);
+      expect(screen.queryByRole('group', { name: 'Run command notice' })).toBeNull();
+      expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
+        'The Replay review closed because the API key changed. A choice from it was already sent; its outcome is not shown under the current key. Check Runs before opening Replay... again.',
+      );
+      expect(document.body.textContent).not.toContain('Nothing was sent');
+      expect(button('Replay...')).toHaveFocus();
+      expect(sentAs(api)).toEqual([KEY_A]);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('reports a retry from a Replay review that already sent a choice, queued across a key change, as not sent without saying nothing was sent (#649)', async () => {
+    useApiKeyStore.getState().save(KEY_A);
+    const api = new FakeApi();
+    const run = replayableRun(api);
+    const other = api.addRun({ status: 'running' });
+    const detail = `A replay from this node already exists: run ${other.id}.`;
+    api.override('POST /runs/:id/replay', () => problem(409, 'REPLAY_EXISTS', detail));
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    render(<NoticeAnnouncer />);
+    const held = { release: () => {} };
+    try {
+      await openRun(run.id);
+      const dialog = await openReplay(user);
+      const create = within(dialog).getByRole('button', { name: 'Create replay run' });
+      await user.click(create);
+      expect(
+        await within(dialog).findByRole('group', { name: 'Run command failure' }),
+      ).toHaveTextContent(detail);
+
+      // A retry from the same review waits before dispatch while another tab stores key B.
+      const mutations = heldMutations(view);
+      held.release = mutations.release;
+      await waitFor(() => expect(create).toBeEnabled());
+      await user.click(create);
+      await waitFor(() => expect(mutations.state.queued).toBe(true));
+      otherTab(KEY_B);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // The retry is unsettled: it reports itself, and the review adds no notice of its own.
+      expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
+      expect(screen.queryByText(reviewClosedAfterSend('Replay...'))).toBeNull();
+      expect(button('Replay...')).toBeDisabled();
+
+      mutations.release();
+      const failure = await within(header(run.id)).findByRole('group', {
+        name: 'Run command failure',
+      });
+      expect(failure).toHaveTextContent(notSentByKey('Replay'));
+      expect(header(run.id).querySelector('[data-run-command-feedback]')).toHaveTextContent(
+        'This Replay was not sent, but an earlier choice from the same review was. Check Runs before choosing Replay again with the current API key.',
+      );
+      expect(document.body.textContent).not.toContain('Nothing was sent');
+      expect(document.body.textContent).not.toContain(detail);
+      await settle();
+      expect(sentAs(api)).toEqual([KEY_A]);
+    } finally {
+      held.release();
+      view.unmount();
+    }
+  });
+
+  it('reports a Replay whose own answer refused its API key as refused, never as requested or as a review that sent nothing (#649)', async () => {
+    useApiKeyStore.getState().save(KEY_A);
+    const api = new FakeApi();
+    const run = replayableRun(api);
+    api.override('POST /runs/:id/replay', () =>
+      problem(401, 'UNAUTHENTICATED', 'Key key-secret is not accepted.'),
+    );
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    try {
+      await openRun(run.id);
+      const dialog = await openReplay(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Create replay run' }));
+      // The write's own 401 rejects the key, which closes the review and asks for another key.
+      await screen.findByRole('heading', { name: 'API key required' });
+      const refused = await screen.findByText(refusedByKey('Replay'));
+      expect(refused.closest('[data-notice]')).toHaveAttribute('data-notice', 'warning');
+      await settle();
+      expect(screen.queryByText(requestedBeforeKey('Replay'))).toBeNull();
+      expect(screen.queryByText(reviewClosedByKey('Replay...'))).toBeNull();
+      expect(screen.queryByText(reviewClosedAfterSend('Replay...'))).toBeNull();
+      const feedback = document.querySelector('[data-run-command-feedback]');
+      expect(feedback).toHaveTextContent(
+        'Replay was refused because the API did not accept its API key. Choose Replay again with an accepted API key.',
+      );
+      // Only that status: never the API's answer.
+      expect(feedback?.parentElement?.textContent).not.toContain('key-secret');
+      expect(sentAs(api)).toEqual([KEY_A]);
+    } finally {
+      view.unmount();
+    }
+  });
+
   it('sends one Replay for a double click under the second key, as that key', async () => {
     useApiKeyStore.getState().save(KEY_A);
     const api = new FakeApi();
@@ -897,6 +1040,81 @@ describe('script, session, input and history writes follow the same credential (
       expect(sentAs(api)).toEqual([KEY_B]);
     } finally {
       mutations.release();
+      view.unmount();
+    }
+  });
+
+  it('says a script recovery review closed by a key change already sent a choice when one from it was sent and refused (#649)', async () => {
+    useApiKeyStore.getState().save(KEY_A);
+    const api = new FakeApi();
+    const run = uncertainScriptRun(api);
+    api.override('POST /runs/:id/resume', () => problem(409, 'RUN_BUSY', 'Busy with run-secret.'));
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    render(<NoticeAnnouncer />);
+    const closed = reviewClosedAfterSend('Recover script');
+    const guidance =
+      'The Recover script review closed because the API key changed. A choice from it was already sent; its outcome is not shown under the current key. Check Runs before opening Recover script again.';
+    const feedback = () =>
+      header(run.id).querySelector<HTMLElement>('[data-script-recovery-feedback]');
+    try {
+      await openRun(run.id);
+      await user.click(button('Recover script'));
+      const dialog = await screen.findByRole('dialog', { name: 'Recover script' });
+      await user.click(within(dialog).getByRole('button', { name: 'Resume' }));
+      expect(
+        await within(dialog).findByRole('group', { name: 'Script recovery failure' }),
+      ).toHaveTextContent('run-secret');
+      expect(sentAs(api)).toEqual([KEY_A]);
+
+      otherTab(KEY_B);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const notice = await within(header(run.id)).findByRole('group', {
+        name: 'Script recovery notice',
+      });
+      expect(notice).toHaveTextContent(closed);
+      expect(screen.queryByText(reviewClosedByKey('Recover script'))).toBeNull();
+      await waitFor(() => expect(noticeChannel()).toHaveTextContent(closed));
+      expect(feedback()).toHaveTextContent(guidance);
+      await waitFor(() => expect(button('Recover script')).toHaveFocus());
+
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.queryByRole('group', { name: 'Script recovery notice' })).toBeNull();
+      expect(feedback()).toHaveTextContent(guidance);
+      expect(document.body.textContent).not.toContain('Nothing was sent');
+      expect(document.body.textContent).not.toContain('run-secret');
+      expect(sentAs(api)).toEqual([KEY_A]);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('reports a fresh-session choice whose own answer refused its API key as refused, never as requested (#649)', async () => {
+    useApiKeyStore.getState().save(KEY_A);
+    const api = new FakeApi();
+    const run = missingSessionRun(api);
+    api.override('POST /runs/:id/recover-session', () =>
+      problem(401, 'UNAUTHENTICATED', 'Key key-secret is not accepted.'),
+    );
+    const view = renderApp('/runs/' + run.id, api);
+    const user = userEvent.setup();
+    const start = () => button('Start fresh session for worker');
+    try {
+      await openRun(run.id);
+      await waitFor(() => expect(start()).toBeEnabled());
+      await user.click(start());
+      await screen.findByRole('heading', { name: 'API key required' });
+      const refused = await screen.findByText(refusedByKey('Start fresh session'));
+      expect(refused.closest('[data-notice]')).toHaveAttribute('data-notice', 'warning');
+      await settle();
+      expect(screen.queryByText(requestedBeforeKey('Start fresh session'))).toBeNull();
+      const feedback = document.querySelector('[data-session-recovery-feedback]');
+      expect(feedback).toHaveTextContent(
+        'Start fresh session was refused because the API did not accept its API key. Choose Start fresh session again with an accepted API key.',
+      );
+      expect(feedback?.parentElement?.textContent).not.toContain('key-secret');
+      expect(sentAs(api)).toEqual([KEY_A]);
+    } finally {
       view.unmount();
     }
   });

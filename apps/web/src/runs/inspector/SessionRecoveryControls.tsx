@@ -19,6 +19,9 @@ import {
   handOffFocus,
   NOT_SENT,
   notSentByKey,
+  refusedByKey,
+  refusedByKeyGuidance,
+  refusedKey,
   requestedBeforeKey,
   sameCredential,
   type WriteGate,
@@ -139,25 +142,38 @@ export function useSessionRecovery({
       if (crossed(choice.gate)) setRequested(choice);
     },
     onError: (error, choice) => {
-      if (!(error instanceof CredentialChangedError) && crossed(choice.gate)) setRequested(choice);
+      // One the API refused for its own key has that known outcome, reported as refused (#649).
+      if (!(error instanceof CredentialChangedError) && !refusedKey(error) && crossed(choice.gate))
+        setRequested(choice);
     },
   });
   // The latest choice this view made, only while the visit that made it is shown.
   const choice = action.variables?.owner === owner ? action.variables : undefined;
   const pending = choice !== undefined && action.isPending;
   // Its outcome is shown only under the accepted credential it was chosen under.
+  // Refused for its own key: the one outcome shown under another credential (#649).
+  const keyRefused =
+    choice !== undefined &&
+    action.isError &&
+    refusedKey(action.error) &&
+    !sameCredential(choice.gate, availability);
   const refusal =
     choice && action.isError
       ? action.error instanceof CredentialChangedError
         ? notSentByKey(ACTION)
-        : requested !== choice && sameCredential(choice.gate, availability)
-          ? errorMessage(action.error)
-          : undefined
+        : keyRefused
+          ? refusedByKey(ACTION)
+          : requested !== choice && sameCredential(choice.gate, availability)
+            ? errorMessage(action.error)
+            : undefined
       : undefined;
   const notice =
     choice && requested === choice && !pending ? requestedBeforeKey(ACTION) : undefined;
   const notSent =
-    action.error instanceof CredentialChangedError || refusal === NOT_SENT || refusal === CHANGED;
+    action.error instanceof CredentialChangedError ||
+    refusal === NOT_SENT ||
+    refusal === CHANGED ||
+    keyRefused;
   const uncertain = refusal !== undefined && isOfflineError(action.error);
   return {
     answerable: failed !== undefined,
@@ -180,7 +196,9 @@ export function useSessionRecovery({
                 ? 'Nothing was sent. Review the current failure before choosing Start fresh session again.'
                 : uncertain
                   ? "The fresh-session choice's outcome could not be confirmed. Check Runs before trying again."
-                  : undefined,
+                  : keyRefused
+                    ? refusedByKeyGuidance(ACTION)
+                    : undefined,
     blocked: availability.blocked,
     choose: (beforeSend) => {
       if (pending || !run || !failed || !nodeId || !missing || !availability.open()) return;

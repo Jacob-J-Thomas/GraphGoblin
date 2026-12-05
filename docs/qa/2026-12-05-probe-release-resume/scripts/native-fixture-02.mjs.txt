@@ -1,0 +1,25 @@
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import { join, relative, isAbsolute } from 'node:path';
+const root = process.env.QA614_CASE_ROOT;
+if (!root || !isAbsolute(root)) throw new Error('private root missing');
+const cwd = fs.realpathSync(process.cwd());
+const rel = relative(fs.realpathSync(root), cwd);
+if (!rel || rel === '..' || rel.startsWith('..\\') || rel.startsWith('../') || isAbsolute(rel)) throw new Error('cwd escaped fixture');
+const key = JSON.stringify(process.argv.slice(2));
+const say = text => process.stdout.write(text + '\n');
+if (key === '["--version"]') say('codex-cli 0.160.0');
+else if (key === '["exec","--help"]' || key === '["exec","resume","--help"]') say('--json --model --sandbox --cd --skip-git-repo-check --output-schema --config');
+else if (key === '["login","status"]') {
+  const scenario = process.env.QA614_SCENARIO ?? 'ready';
+  if (scenario === 'payload' || scenario === 'auth-payload') fs.writeFileSync(join(cwd, 'synthetic-payload'), 'independent owned payload', { flag: 'wx' });
+  if (scenario === 'descendant') {
+    const witness = join(root, 'descendant-witness');
+    const source = 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],"started",{flag:"wx"});setTimeout(()=>process.exit(74),12000)';
+    const child = spawn(process.execPath, ['-e', source, witness], { detached: true, windowsHide: true, stdio: 'ignore', env: process.env });
+    child.unref();
+    const safety = setTimeout(() => process.exit(75), 5000);
+    const poll = setInterval(() => { if (fs.existsSync(witness)) { clearTimeout(safety); clearInterval(poll); say('DESCENDANT_STARTED'); } }, 10);
+  } else if (scenario === 'auth-payload') { process.stderr.write('Not logged in PRIVATE_QA614_AUTH'); process.exitCode = 1; }
+  else say('Logged in using ChatGPT');
+} else throw new Error('non-readiness command refused');

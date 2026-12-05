@@ -89,6 +89,16 @@ export interface NameRetry {
   readonly refusal: EditorNameConflict;
 }
 
+/**
+ * The error issues of the API's structured refusal of one revision's draft save (400
+ * `EVALUATION_INVALID_CONFIGURATION`, #621), shaped as the editor's own issues. The save notice
+ * reads a kept effort from it only while that revision is still the editor's.
+ */
+export interface SaveRefusal {
+  revision: number;
+  issues: EditorIssue[];
+}
+
 export interface EditorState {
   loopId: string | undefined;
   definition: LoopDefinitionInput | undefined;
@@ -127,6 +137,11 @@ export interface EditorState {
   saveOccurrence: NoticeOccurrence | undefined;
   /** A continuing invalid/offline condition survives edits and pending/saving transitions. */
   saveNoticeCondition: 'invalid' | 'offline' | undefined;
+  /**
+   * The structured refusal behind the latest failed save (`refuseSave`), until the next save
+   * result; a load or reset clears it. It describes the draft only while `revision` is its own.
+   */
+  saveRefusal: SaveRefusal | undefined;
   /** Why the last attempted connection was refused. */
   connectionError: string | undefined;
   /**
@@ -306,6 +321,11 @@ export interface EditorState {
     /** Supply the retained handle when observing the same accepted result again. */
     occurrence?: NoticeOccurrence,
   ) => void;
+  /**
+   * Record a failed save as `setSaveState('error', message)` does, together with the API's
+   * structured refusal (`saveRefusal`), in one write, so the save notice appears once with both.
+   */
+  refuseSave: (message: string, refusal: SaveRefusal) => void;
   setBaseToken: (token: string | undefined) => void;
   /** Record that the device copy of `revision` was written (see `deviceRevision`). */
   setDeviceRevision: (revision: number) => void;
@@ -421,6 +441,7 @@ const INITIAL = {
   saveMessage: undefined,
   saveOccurrence: undefined as NoticeOccurrence | undefined,
   saveNoticeCondition: undefined as 'invalid' | 'offline' | undefined,
+  saveRefusal: undefined as SaveRefusal | undefined,
   connectionError: undefined,
   connectionErrorId: 0,
   connectionOccurrence: undefined as NoticeOccurrence | undefined,
@@ -1121,6 +1142,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         return {
           saveState,
           saveMessage: message,
+          saveRefusal: undefined,
           savedRevision: revision ?? s.savedRevision,
           ...(acknowledged ? { acknowledged } : {}),
           ...(condition
@@ -1140,6 +1162,15 @@ export const useEditorStore = create<EditorState>((set, get) => {
                 ? {}
                 : { saveNoticeCondition: undefined, saveOccurrence: undefined }),
         };
+      }),
+
+    refuseSave: (message, refusal) =>
+      set({
+        saveState: 'error',
+        saveMessage: message,
+        saveRefusal: refusal,
+        saveNoticeCondition: undefined,
+        saveOccurrence: createNoticeOccurrence(),
       }),
 
     setBaseToken: (baseToken) => set({ baseToken }),
