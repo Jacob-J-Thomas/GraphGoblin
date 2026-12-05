@@ -1,0 +1,8 @@
+{
+  "command": "node-v22.23.4-win-x64/node.exe work/qa667/verify-isolation.mjs",
+  "exitCode": 1,
+  "stage": "Read modules metadata, before dependency traversal",
+  "error": "TypeError ERR_INVALID_ARG_TYPE: paths[0] must be a string, received undefined",
+  "cause": "Verifier assumed YAML top-level fields; pnpm12 modules metadata is JSON-shaped despite its .yaml extension",
+  "disposition": "Preserve v1 helper; recognize actual metadata representation. No reinstall or gate weakening."
+}

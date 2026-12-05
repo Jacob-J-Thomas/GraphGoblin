@@ -1,0 +1,22 @@
+{
+  "schema": "graphgoblin-667-publication-privacy-check-v2",
+  "checkedAtUtc": "2026-12-05T20:40:48.302197+00:00",
+  "method": "Read every public text payload, scan account/absolute Windows roots and common credential forms; verify preserved historical subpacket and introduced reader links. No network or product execution.",
+  "detectors": [
+    "absolute-windows-root",
+    "local-account-directory",
+    "github-token",
+    "service-token",
+    "private-key",
+    "jwt-shaped-value",
+    "bearer-header",
+    "credential-assignment",
+    "url-userinfo"
+  ],
+  "findings": [],
+  "historicalSubpacketFilesByteEqual": 7,
+  "sourcePacketFilesUnchanged": 55,
+  "rawDotLogFiles": 0,
+  "changedReaderLinksResolve": true,
+  "limits": "A bounded publication content check, not a security review or proof against every possible secret encoding. Existing source/gate/test results were not re-executed."
+}

@@ -1,0 +1,32 @@
+PUBLICATION DERIVATIVE — local roots replaced with neutral labels; no re-execution.
+Source artifact: historical-helper/functional-controls-v1.log.txt
+Original SHA-256: 91d2d49db46323d24205d715df59e6197a9f5ea6262d2ecea9f53ae54708843e
+Original assertion/output/exit content follows with path redactions only.
+
+Node: v22.23.4; pnpm: 12.8.1
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ "[Error: synthetic primary] { code: 'ENOSPC' }\n" +
+- 'Error: synthetic primary\n' +
+    'cleanup also failed: main-record-close (EIO), recovery-release (EPERM; probes: recovery-directory-lookup (EACCES), successor-inspection (EINVAL), successor-liveness (EPERM), successor-identity (UNKNOWN)); ownership retained: lock record /fixture/record.tmp'
+
+    at <anonymous> (<HISTORICAL_WORK>\functional-controls.mjs:39:10)
+    at check (<HISTORICAL_WORK>\functional-controls.mjs:11:33)
+    at <anonymous> (<HISTORICAL_WORK>\functional-controls.mjs:37:1) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: "[Error: synthetic primary] { code: 'ENOSPC' }\n" +
+    'cleanup also failed: main-record-close (EIO), recovery-release (EPERM; probes: recovery-directory-lookup (EACCES), successor-inspection (EINVAL), successor-liveness (EPERM), successor-identity (UNKNOWN)); ownership retained: lock record /fixture/record.tmp',
+  expected: 'Error: synthetic primary\n' +
+    'cleanup also failed: main-record-close (EIO), recovery-release (EPERM; probes: recovery-directory-lookup (EACCES), successor-inspection (EINVAL), successor-liveness (EPERM), successor-identity (UNKNOWN)); ownership retained: lock record /fixture/record.tmp',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.4
+Exit: 1
