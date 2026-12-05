@@ -165,6 +165,9 @@ describe('cloud voice admission and pinned execution', () => {
         });
       };
       let accepted: ChatRequest;
+      let publicationTask: ReturnType<typeof t.harness.preflight> | undefined;
+      let publicationHold: Promise<void> | undefined;
+      let restorePublication: (() => void) | undefined;
       try {
         const first = await t.app.inject({
           method: 'POST',
@@ -187,14 +190,44 @@ describe('cloud voice admission and pinned execution', () => {
         if (change === 'credential') {
           await t.container.repos.secretsFor('local').delete(cloud.secretName);
         } else if (change === 'publication') {
+          // Isolate this exact pinned plan from pollers that could observe half-updated setup.
+          // Competing dispatch and Continue races remain exercised by their separate controls.
+          let claimed = false;
+          const head = t.container.repos.chat.queue.head.bind(t.container.repos.chat.queue);
+          const headSpy = vi
+            .spyOn(t.container.repos.chat.queue, 'head')
+            .mockImplementation(async (...args) => {
+              const row = await head(...args);
+              if (row?.requestId === request.requestId) {
+                if (claimed) return undefined;
+                claimed = true;
+              }
+              return row;
+            });
+          const blocked = t.container.repos.chat.queue.blocked.bind(t.container.repos.chat.queue);
+          const blockedSpy = vi
+            .spyOn(t.container.repos.chat.queue, 'blocked')
+            .mockImplementation((scope, row, error) => {
+              const task = blocked(scope, row, error);
+              if (row.requestId === request.requestId) publicationHold ??= task;
+              return task;
+            });
           const preflight = t.harness.preflight.bind(t.harness);
-          vi.spyOn(t.harness, 'preflight').mockImplementationOnce(async () => {
-            const result = await preflight();
-            await changeConfiguration();
-            await voice.probe('local', 'cloud', 2, true);
-            await publishCurrent(2);
-            return result;
+          const preflightSpy = vi.spyOn(t.harness, 'preflight').mockImplementationOnce(() => {
+            publicationTask = (async () => {
+              const result = await preflight();
+              await changeConfiguration();
+              await voice.probe('local', 'cloud', 2, true);
+              await publishCurrent(2);
+              return result;
+            })();
+            return publicationTask;
           });
+          restorePublication = () => {
+            headSpy.mockRestore();
+            blockedSpy.mockRestore();
+            preflightSpy.mockRestore();
+          };
         } else if (change === 'commit-configuration') {
           const create = t.container.ports.admission.create.bind(t.container.ports.admission);
           vi.spyOn(t.container.ports.admission, 'create').mockImplementationOnce(async (input) => {
@@ -206,7 +239,19 @@ describe('cloud voice admission and pinned execution', () => {
         release();
       }
       await t.idle();
-      await advance();
+      try {
+        await advance();
+        if (change === 'publication') {
+          // idle() covers admitted execution, not an asynchronous pre-admission policy owned
+          // by another poller. Join both the real mutation and its first durable refusal.
+          await vi.waitFor(() => expect(publicationTask).toBeDefined());
+          await publicationTask;
+          await vi.waitFor(() => expect(publicationHold).toBeDefined());
+          await publicationHold;
+        }
+      } finally {
+        restorePublication?.();
+      }
       const held = await queue();
       expect({
         hold: held.hold?.reason,
