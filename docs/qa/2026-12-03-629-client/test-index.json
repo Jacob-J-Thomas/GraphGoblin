@@ -1,0 +1,218 @@
+{
+  "maintained": {
+    "stats": {
+      "startTime": "2026-12-03T17:37:03.578Z",
+      "duration": 61491.506,
+      "expected": 23,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "cases": [
+      {
+        "title": "two decision routes show only valid directions; a move keeps focus, identity and Remove clear of the pointer",
+        "source": "decision-routes.spec.ts",
+        "line": 1071,
+        "status": "passed",
+        "durationMs": 3716,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      },
+      {
+        "title": "an interior decision route moves both ways while the rows around it keep their places",
+        "source": "decision-routes.spec.ts",
+        "line": 1145,
+        "status": "passed",
+        "durationMs": 2052,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      },
+      {
+        "title": "Reset with Enter: repeats keep the exact connection and Tab reaches deliberate removal",
+        "source": "edge-routes.spec.ts",
+        "line": 358,
+        "status": "passed",
+        "durationMs": 7203,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      },
+      {
+        "title": "Reset with Space: repeats keep the exact connection and Tab reaches deliberate removal",
+        "source": "edge-routes.spec.ts",
+        "line": 358,
+        "status": "passed",
+        "durationMs": 6138,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      },
+      {
+        "title": "child directs recovery to its parent; two tabs Resume the same parent and child exactly once",
+        "source": "recovery-eligibility.spec.ts",
+        "line": 45,
+        "status": "passed",
+        "durationMs": 3249,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      },
+      {
+        "title": "desktop 1280 x 900 / Reset route below its label, over a card corner: three trusted presses reset once, each later press lands on an empty shield, and one Undo restores the manual route (#479, #207)",
+        "source": "routing-toolbar.spec.ts",
+        "line": 627,
+        "status": "passed",
+        "durationMs": 4905,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      },
+      {
+        "title": "desktop 1280 x 900 / a shared id’s note goes under controls below the label, inside the pane, and the unavailable Remove connection changes nothing (#479, #481)",
+        "source": "routing-toolbar.spec.ts",
+        "line": 754,
+        "status": "passed",
+        "durationMs": 1044,
+        "retry": 0,
+        "errors": [],
+        "attachments": []
+      }
+    ],
+    "errors": []
+  },
+  "navigation": {
+    "stats": {
+      "startTime": "2026-12-03T17:42:37.037Z",
+      "duration": 18206.232,
+      "expected": 1,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "cases": [],
+    "errors": []
+  },
+  "independent-r2": {
+    "stats": {
+      "startTime": "2026-12-03T17:39:37.415Z",
+      "duration": 27811.833,
+      "expected": 5,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "cases": [
+      {
+        "title": "#629 independent boundary controls preserve Remove position, row identity and keyboard focus",
+        "source": "independent.spec.ts",
+        "line": 34,
+        "status": "passed",
+        "durationMs": 1823,
+        "retry": 0,
+        "errors": [],
+        "attachments": [
+          {
+            "name": "observations",
+            "contentType": "application/json",
+            "value": {
+              "before": {
+                "x": 1352.78125,
+                "y": 927.5625,
+                "width": 32,
+                "height": 32
+              },
+              "after": {
+                "x": 1352.78125,
+                "y": 794.515625,
+                "width": 32,
+                "height": 32
+              },
+              "order": [
+                "b",
+                "a",
+                "c"
+              ],
+              "focus": "first input in moved row",
+              "rows": 3
+            }
+          }
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "independent-r3": {
+    "stats": {
+      "startTime": "2026-12-03T17:41:55.097Z",
+      "duration": 11030.155,
+      "expected": 1,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "cases": [],
+    "errors": []
+  },
+  "independent-r4": {
+    "stats": {
+      "startTime": "2026-12-03T17:43:28.970Z",
+      "duration": 10459.672,
+      "expected": 1,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "cases": [],
+    "errors": []
+  },
+  "empty-send": {
+    "stats": {
+      "startTime": "2026-12-03T17:44:06.584Z",
+      "duration": 16667.627999999997,
+      "expected": 0,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "cases": [
+      {
+        "title": "#680/#629 approved empty-input Send action is hidden",
+        "source": "independent.spec.ts",
+        "line": 71,
+        "status": "failed",
+        "durationMs": 11817,
+        "retry": 0,
+        "errors": [
+          "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  getByRole('button', { name: 'Send message', exact: true })\nExpected: 0\nReceived: 1\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" getByRole('button', { name: 'Send message', exact: true }) with timeout 10000ms\n  - waiting for getByRole('button', { name: 'Send message', exact: true })\n    24 × locator resolved to 1 element\n       - unexpected value \"1\"\n\n\n  75 |  await message.locator('xpath=..').screenshot({path:info.outputPath('empty-composer.png')});\n  76 |  await info.attach('observation',{body:JSON.stringify({emptyInput:true,sendCount:await send.count(),sendVisible:await send.isVisible(),ariaDisabled:await send.getAttribute('aria-disabled'),describedBy:await send.getAttribute('aria-describedby'),microphoneCalls:await page.evaluate(()=>window.qaMicCalls)},null,2),contentType:'application/json'});\n> 77 |  await expect(send).toHaveCount(0);\n     |                     ^\n  78 | });\n  79 |\n    at <qa>\\browser\\independent.spec.ts:77:21"
+        ],
+        "attachments": [
+          {
+            "name": "observation",
+            "contentType": "application/json",
+            "value": {
+              "emptyInput": true,
+              "sendCount": 1,
+              "sendVisible": true,
+              "ariaDisabled": "true",
+              "describedBy": null,
+              "microphoneCalls": 0
+            }
+          },
+          {
+            "name": "screenshot",
+            "contentType": "image/png",
+            "artifact": "test-failed-1.png"
+          },
+          {
+            "name": "error-context",
+            "contentType": "text/markdown",
+            "artifact": "error-context.md"
+          }
+        ]
+      }
+    ],
+    "errors": []
+  }
+}

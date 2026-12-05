@@ -1,0 +1,218 @@
+{
+  "tier": "Controlled extracted candidate function with fake filesystem outcomes; not native qualification",
+  "sourceSha256": "09cbf80cd25d895a0948a89399b98e84e4798589ebbc7af96311bae43f7f693d",
+  "cases": [
+    {
+      "name": "absent-log-and-leases",
+      "status": "PASS",
+      "inputKind": "absent-log-and-leases",
+      "expected": {
+        "leases": [
+          "absent",
+          "absent"
+        ],
+        "log": "absent"
+      },
+      "actual": {
+        "leases": [
+          "absent",
+          "absent"
+        ],
+        "log": "absent"
+      },
+      "error": null
+    },
+    {
+      "name": "unavailable-log-and-link-presence",
+      "status": "PASS",
+      "inputKind": "unavailable-log-and-link-presence",
+      "expected": {
+        "leases": [
+          "unavailable",
+          "present"
+        ],
+        "log": "unavailable"
+      },
+      "actual": {
+        "leases": [
+          "unavailable",
+          "present"
+        ],
+        "log": "unavailable"
+      },
+      "error": null
+    },
+    {
+      "name": "known-categories-drop-detail",
+      "status": "PASS",
+      "inputKind": "known-categories-drop-detail",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "store",
+        "cause": "process-identity-unavailable"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "store",
+        "cause": "process-identity-unavailable"
+      },
+      "error": null
+    },
+    {
+      "name": "unknown-categories-drop-canary",
+      "status": "PASS",
+      "inputKind": "unknown-categories-drop-canary",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "unrecognized",
+        "cause": "unrecognized"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "unrecognized",
+        "cause": "unrecognized"
+      },
+      "error": null
+    },
+    {
+      "name": "non-string-category-is-closed",
+      "status": "PASS",
+      "inputKind": "non-string-category-is-closed",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "unrecognized",
+        "cause": "unrecognized"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "unrecognized",
+        "cause": "unrecognized"
+      },
+      "error": null
+    },
+    {
+      "name": "truncated-json-is-unparseable",
+      "status": "PASS",
+      "inputKind": "truncated-json-is-unparseable",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "unparseable"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "unparseable"
+      },
+      "error": null
+    },
+    {
+      "name": "null-record-is-unparseable",
+      "status": "PASS",
+      "inputKind": "null-record-is-unparseable",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "unparseable"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "unparseable"
+      },
+      "error": null
+    },
+    {
+      "name": "historical-listening-and-last-failure-are-not-live-proof",
+      "status": "PASS",
+      "inputKind": "historical-listening-and-last-failure-are-not-live-proof",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": true,
+        "stage": "http",
+        "cause": "http-setup-failed"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": true,
+        "stage": "http",
+        "cause": "http-setup-failed"
+      },
+      "error": null
+    },
+    {
+      "name": "trailing-newline-cause-is-not-an-exact-closed-category",
+      "status": "PASS",
+      "inputKind": "trailing-newline-cause-is-not-an-exact-closed-category",
+      "expected": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "store",
+        "cause": "unrecognized"
+      },
+      "actual": {
+        "leases": [
+          "present",
+          "present"
+        ],
+        "log": "present",
+        "listening": false,
+        "stage": "store",
+        "cause": "unrecognized"
+      },
+      "error": null
+    }
+  ],
+  "passed": 9,
+  "failed": 0
+}

@@ -507,7 +507,9 @@ try {
     }
     [IO.File]::WriteAllText($stagedConfig, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
     if ((Get-InstallerPath $stagedConfig).Id -cne $stagedConfigIdentity.Id) { Refuse-LauncherInstall $logRootRefusal }
-    # Enrollment (#566): the contained configured runtime observes the cold launch environment
+    # Enrollment v2 (#710): installer-owned configured inputs and resolved store targets.
+    # Ordinary future build defaults/protocol changes never require runtime settings writes.
+    # The contained configured runtime observes the cold launch environment
     # once. Its bounded helper work (15 s) and cleanup (2 s) finish within this stage timeout.
     $enrollmentRefusal = 'The staged launcher configuration was refused while enrolling its gateway settings. Check the launcher paths, Node runtime, built checkout, reserved GG_* overrides and the Windows job policy.'
     try { $enrollment = Invoke-InstallerProcess $stagedExe @('--enroll-install', '--config', $stagedConfig) 40 }
@@ -517,6 +519,7 @@ try {
     catch { Refuse-LauncherInstall $enrollmentRefusal }
     if (!$config.Enrollment) { Refuse-LauncherInstall $enrollmentRefusal }
     [IO.File]::WriteAllText($stagedConfig, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    if ((Get-InstallerPath $stagedConfig).Id -cne $stagedConfigIdentity.Id) { Refuse-LauncherInstall $logRootRefusal }
     $validation = Invoke-InstallerProcess $stagedExe @('--validate-install', '--config', $stagedConfig) 15
     if ((Get-InstallerPath $stagedConfig).Id -cne $stagedConfigIdentity.Id) { Refuse-LauncherInstall $logRootRefusal }
     if ($validation.Code -ne 0 -or $validation.Stderr -or $validation.Stdout) {

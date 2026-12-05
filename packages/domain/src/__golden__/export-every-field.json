@@ -65,7 +65,29 @@
           "expression": "*/5 * * * *",
           "timezone": "Europe/Paris",
           "missedFirePolicy": "run-each",
-          "enabled": false
+          "enabled": false,
+          "scheduledTask": {
+            "task": {
+              "id": "10BZGDVD6FR35NE39BHT2P9YW8",
+              "instructions": "Read the current source and report changes.",
+              "inputs": {
+                "project": "example"
+              },
+              "contextReferences": [
+                {
+                  "kind": "source",
+                  "reference": "project:example"
+                }
+              ]
+            },
+            "resultDestination": {
+              "kind": "conversation",
+              "conversationId": "YQNMCT3MKFVNHQN606NYKXX3X7"
+            },
+            "provenance": {
+              "conversationId": "YQNMCT3MKFVNHQN606NYKXX3X7"
+            }
+          }
         }
       },
       {
@@ -78,6 +100,7 @@
         "kind": "trigger",
         "config": {
           "type": "webhook",
+          "enabled": true,
           "authentication": {
             "type": "hmac-sha256",
             "message": "timestamp-body",
@@ -105,6 +128,7 @@
         "kind": "trigger",
         "config": {
           "type": "event",
+          "enabled": true,
           "eventType": "build-done",
           "dedupeKey": "payload.id"
         }
@@ -145,6 +169,7 @@
         "kind": "trigger",
         "config": {
           "type": "webhook",
+          "enabled": true,
           "authentication": {
             "type": "hmac-sha256",
             "message": "body",

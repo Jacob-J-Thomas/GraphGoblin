@@ -22,7 +22,12 @@ import {
   MutationListSchema,
 } from './mutations.js';
 import { ReturnChannelSchema } from './thread.js';
-import { PollItemsSchema, WebhookConfigSchema } from './trigger-integrations.js';
+import {
+  InactiveWebhookConfigSchema,
+  PollItemsSchema,
+  WebhookConfigSchema,
+} from './trigger-integrations.js';
+import { ScheduledTaskInvocationSchema } from './scheduled-task.js';
 
 export const NodeKindSchema = z.enum([
   'trigger',
@@ -77,67 +82,100 @@ const DedupeKeySchema = ExpressionSchema.optional().meta(
   field('JSONata producing a key; a repeated key does not start another run.'),
 );
 
+const ManualTriggerConfigSchema = z.strictObject({
+  type: z.literal('manual'),
+  inputSchema: JsonSchemaSchema.optional().meta(
+    field('JSON Schema the manual input must satisfy.'),
+  ),
+  exposeTo: ExposeToSchema.meta(
+    field('Surfaces that may start the run: the web app, the REST API, MCP.'),
+  ),
+});
+const CronTriggerConfigSchema = z.strictObject({
+  type: z.literal('cron'),
+  expression: z
+    .string()
+    .min(1)
+    .max(256)
+    .meta(field('Cron expression, five or six fields.', { control: 'cron' })),
+  timezone: z
+    .string()
+    .min(1)
+    .max(64)
+    .default('UTC')
+    .meta(field('IANA time zone the expression is evaluated in.', { control: 'cron-timezone' })),
+  missedFirePolicy: z
+    .enum(['skip', 'run-once', 'run-each'])
+    .default('skip')
+    .meta(field('What to do with fires missed while the server was down.')),
+  enabled: z.boolean().default(true).meta(field('Whether the schedule is armed.')),
+  scheduledTask: ScheduledTaskInvocationSchema.optional().meta(
+    field('Saved task meaning and separate result routing; context is retrieved by the loop.'),
+  ),
+});
+const EventTriggerConfigSchema = z.strictObject({
+  type: z.literal('event'),
+  enabled: z.boolean().default(true).meta(field('Whether the event entry accepts deliveries.')),
+  eventType: SlugSchema.meta(field('Inbound event type that fires the trigger.')),
+  dedupeKey: DedupeKeySchema,
+});
+const PollTriggerConfigSchema = z.strictObject({
+  type: z.literal('poll'),
+  intervalSeconds: z.number().int().min(5).max(86_400).meta(field('Seconds between probes.')),
+  probe: ProbeSchema.meta(
+    field('What to call on each poll: HTTP, a script, a signal count, or nothing.'),
+  ),
+  fireWhen: ExpressionSchema.meta(
+    field('JSONata over the probe result; a run starts when it is true.'),
+  ),
+  dedupeKey: DedupeKeySchema,
+  items: PollItemsSchema.optional().meta(
+    field(
+      'Optional bounded item fanout; validate all per-item keys before dedupe lookup or admission.',
+    ),
+  ),
+  enabled: z.boolean().default(true).meta(field('Whether the poller is armed.')),
+});
+const pollItemsCheck = (
+  config: { items?: unknown; dedupeKey?: string | undefined },
+  context: z.RefinementCtx,
+) => {
+  if (config.items && config.dedupeKey !== undefined)
+    context.addIssue({
+      code: 'custom',
+      path: ['dedupeKey'],
+      message: 'Items mode uses items.dedupeKey; remove the single-result dedupeKey',
+    });
+};
+
+/** Inactive entries retain authored fields without inventing a runnable configuration. */
+const inactiveEnabled = z
+  .literal(false)
+  .meta(field('Inactive entries are never registered or executed.'));
+
 export const TriggerConfigSchema = z.union([
-  z.strictObject({
-    type: z.literal('manual'),
-    inputSchema: JsonSchemaSchema.optional().meta(
-      field('JSON Schema the manual input must satisfy.'),
+  ManualTriggerConfigSchema,
+  CronTriggerConfigSchema,
+  CronTriggerConfigSchema.partial()
+    .extend({ type: z.literal('cron'), enabled: inactiveEnabled })
+    .meta(
+      field('An inactive cron entry with optional configuration.', { title: 'cron (inactive)' }),
     ),
-    exposeTo: ExposeToSchema.meta(
-      field('Surfaces that may start the run: the web app, the REST API, MCP.'),
-    ),
-  }),
-  z.strictObject({
-    type: z.literal('cron'),
-    expression: z
-      .string()
-      .min(1)
-      .max(256)
-      .meta(field('Cron expression, five or six fields.', { control: 'cron' })),
-    timezone: z
-      .string()
-      .min(1)
-      .max(64)
-      .default('UTC')
-      .meta(field('IANA time zone the expression is evaluated in.', { control: 'cron-timezone' })),
-    missedFirePolicy: z
-      .enum(['skip', 'run-once', 'run-each'])
-      .default('skip')
-      .meta(field('What to do with fires missed while the server was down.')),
-    enabled: z.boolean().default(true).meta(field('Whether the schedule is armed.')),
-  }),
+  InactiveWebhookConfigSchema,
   WebhookConfigSchema,
-  z.strictObject({
-    type: z.literal('event'),
-    eventType: SlugSchema.meta(field('Inbound event type that fires the trigger.')),
-    dedupeKey: DedupeKeySchema,
-  }),
-  z
-    .strictObject({
-      type: z.literal('poll'),
-      intervalSeconds: z.number().int().min(5).max(86_400).meta(field('Seconds between probes.')),
-      probe: ProbeSchema.meta(
-        field('What to call on each poll: HTTP, a script, a signal count, or nothing.'),
-      ),
-      fireWhen: ExpressionSchema.meta(
-        field('JSONata over the probe result; a run starts when it is true.'),
-      ),
-      dedupeKey: DedupeKeySchema,
-      items: PollItemsSchema.optional().meta(
-        field(
-          'Optional bounded item fanout; validate all per-item keys before dedupe lookup or admission.',
-        ),
-      ),
-      enabled: z.boolean().default(true).meta(field('Whether the poller is armed.')),
-    })
-    .superRefine((config, context) => {
-      if (config.items && config.dedupeKey !== undefined)
-        context.addIssue({
-          code: 'custom',
-          path: ['dedupeKey'],
-          message: 'Items mode uses items.dedupeKey; remove the single-result dedupeKey',
-        });
-    }),
+  EventTriggerConfigSchema,
+  EventTriggerConfigSchema.partial()
+    .extend({ type: z.literal('event'), enabled: inactiveEnabled })
+    .meta(
+      field('An inactive event entry with optional configuration.', { title: 'event (inactive)' }),
+    ),
+  PollTriggerConfigSchema.superRefine(pollItemsCheck),
+  PollTriggerConfigSchema.partial()
+    .extend({ type: z.literal('poll'), enabled: inactiveEnabled })
+    .superRefine(pollItemsCheck)
+    .meta(
+      field('An inactive poll entry with optional configuration.', { title: 'poll (inactive)' }),
+    ),
 ]);
 export type TriggerConfig = z.infer<typeof TriggerConfigSchema>;
 

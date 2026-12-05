@@ -101,8 +101,29 @@ test('bounded Timeline browses a long run with keyboard focus, exact threads and
   await timeline.hover();
   await page.mouse.wheel(0, -300);
   await expect(page.getByRole('button', { name: 'Follow live' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Follow live' }).click();
-  await expect(page.getByRole('button', { name: 'Follow live' })).toBeDisabled();
+  const followLive = page.getByRole('button', { name: 'Follow live' });
+  const followBox = (await followLive.boundingBox())!;
+  const followAt = { x: followBox.x + followBox.width / 2, y: followBox.y + followBox.height / 2 };
+  await page.mouse.click(followAt.x, followAt.y);
+  // Following, Follow live can do nothing: it leaves the accessibility tree and the Tab order,
+  // hidden in its kept slot, and its focus goes to the following state shown there (#629, #269).
+  await expect(followLive).toHaveCount(0);
+  const hiddenFollow = page.locator('button', { hasText: 'Follow live' });
+  await expect(hiddenFollow).toBeHidden();
+  await expect(hiddenFollow).toHaveAttribute('aria-hidden', 'true');
+  await expect(hiddenFollow).toHaveAttribute('tabindex', '-1');
+  expect(await hiddenFollow.boundingBox()).toEqual(followBox);
+  await expect(page.getByText('Following live', { exact: true })).toBeFocused();
+  // A second press there meets that state, not an action, and following goes on.
+  expect(
+    await page.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      return { button: Boolean(hit?.closest('button')), text: hit?.textContent ?? null };
+    }, followAt),
+  ).toEqual({ button: false, text: 'Following live' });
+  await page.mouse.click(followAt.x, followAt.y);
+  await expect(followLive).toHaveCount(0);
+  await expect(page.getByText('Following live.', { exact: true })).toBeAttached();
   await page.getByRole('button', { name: 'Full thread JSON' }).click();
   if (await page.getByRole('button', { name: 'Show all of Full thread JSON' }).isVisible())
     await page.getByRole('button', { name: 'Show all of Full thread JSON' }).click();

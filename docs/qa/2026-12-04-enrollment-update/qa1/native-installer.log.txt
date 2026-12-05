@@ -1,0 +1,35 @@
+TAP version 13
+# {"evidence":"windows-launcher-observation","seq":10,"at":"2026-12-04T16:13:50.951Z","type":"case-end","case":"installer","subtest":0,"result":"fail","elapsedMs":5171,"failedSubtests":0,"failureKind":"assertion","failureCode":"ERR_ASSERTION","failureExit":null,"failureSignal":null}
+# {"evidence":"windows-launcher-observation","seq":9,"at":"2026-12-04T16:13:50.888Z","type":"child","case":"installer","subtest":0,"child":7,"tool":"powershell","mode":"encoded-script","outcome":"exit-zero","exitCode":0,"errorCode":null,"signal":null,"killed":false,"timeoutMs":40000,"elapsedMs":3805,"stdoutBytes":177,"stderrBytes":616,"diagnostic":"powershell-error-record"}
+# Subtest: Windows PowerShell 5.1 installer validates before replacing native launcher files
+not ok 1 - Windows PowerShell 5.1 installer validates before replacing native launcher files
+  ---
+  duration_ms: 5173.2574
+  type: 'test'
+  location: '<CANDIDATE>\\tooling\\scripts\\windows-launcher.acceptance.mjs:823:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    2 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 2
+  operator: 'strictEqual'
+  stack: |-
+    file:///<CANDIDATE>/tooling/scripts/windows-launcher.acceptance.mjs:997:12
+    async #run (file:///<CANDIDATE>/tooling/scripts/windows-launcher-evidence.mjs:1007:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5290.4431

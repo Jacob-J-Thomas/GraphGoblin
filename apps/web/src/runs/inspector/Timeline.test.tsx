@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import { event } from '../../__fixtures__/fake-api.js';
@@ -162,19 +162,22 @@ it('names oversized markers of many small values with the pinned labels (#186 ro
   ])
     expect(list.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
 });
-function Harness() {
+function Harness({ count = events.length, onLive }: { count?: number; onLive?: () => void }) {
   const [following, setFollowing] = useState(true);
   const [selected, setSelected] = useState<number>();
   return (
     <Timeline
-      events={events}
+      events={events.slice(0, count)}
       status="live"
       error={undefined}
       selected={selected}
       following={following}
       onPause={() => setFollowing(false)}
       onSelect={setSelected}
-      onLive={() => setFollowing(true)}
+      onLive={() => {
+        onLive?.();
+        setFollowing(true);
+      }}
     />
   );
 }
@@ -273,9 +276,10 @@ it('leaves the row list in one Tab or Shift+Tab from any row (#186 QA)', async (
   expect(list.contains(document.activeElement)).toBe(false);
 });
 
-it('keeps keyboard focus on Follow live once it resumes following (#186 QA)', async () => {
+it('hands keyboard focus from Follow live to the following state, never the page, and a repeated key activates nothing (#186 QA, #269)', async () => {
   const user = userEvent.setup();
-  render(<Harness />);
+  const live = vi.fn();
+  render(<Harness onLive={live} />);
   const list = screen.getByRole('list', { name: 'Timeline' });
   act(() =>
     within(list)
@@ -285,11 +289,113 @@ it('keeps keyboard focus on Follow live once it resumes following (#186 QA)', as
   const follow = screen.getByRole('button', { name: 'Follow live' });
   act(() => follow.focus());
   await user.keyboard('{Enter}');
-  // It cannot act while following, but stays focusable so focus does not fall to the page.
-  expect(follow).toHaveAttribute('aria-disabled', 'true');
+  // It can do nothing while following: hidden in place (never `disabled`, which could drop focus
+  // first), it hands focus to the visible following state rather than to the page.
+  const state = screen.getByText('Following live');
+  expect(state).toHaveFocus();
+  expect(state).not.toHaveAttribute('aria-hidden');
+  expect(screen.queryByRole('button', { name: 'Follow live' })).toBeNull();
   expect(follow).not.toBeDisabled();
-  expect(follow).toHaveFocus();
+  expect(follow).toHaveClass('invisible');
+  expect(follow).toHaveAttribute('tabindex', '-1');
+  await user.keyboard('{Enter} ');
+  expect(state).toHaveFocus();
+  expect(live).toHaveBeenCalledOnce();
   expect(announced()).toContain('Following live.');
+});
+
+/**
+ * A browser drops focus from an element its style hides at its next style update, which can come
+ * before a layout effect reads where focus was (#269, Edge QA); jsdom never drops it. Model that
+ * loss for this test: a read of the active element first blurs one hidden by `invisible` or
+ * `hidden`, so focus is on the page.
+ */
+function loseFocusWhenHidden() {
+  const own = () =>
+    Reflect.get<Document, 'activeElement'>(Document.prototype, 'activeElement', document);
+  const spy = vi.spyOn(document, 'activeElement', 'get').mockImplementation(() => {
+    const held = own();
+    if (held instanceof HTMLElement && held.closest('.invisible, [hidden]')) held.blur();
+    return own();
+  });
+  onTestFinished(() => spy.mockRestore());
+}
+
+it('hands focus from Follow live to the following state though the browser drops it as the button hides, each time it returns live (#269 Edge QA)', async () => {
+  const user = userEvent.setup();
+  loseFocusWhenHidden();
+  const live = vi.fn();
+  render(<Harness onLive={live} />);
+  const list = screen.getByRole('list', { name: 'Timeline' });
+  const state = screen.getByText('Following live');
+  // A focused row pauses and shows Follow live; Enter returns live. Again once it is back.
+  for (const row of [/#\s*500\s*run\.started/, /#\s*450\s*run\.started/]) {
+    act(() => within(list).getByRole('button', { name: row }).focus());
+    act(() => screen.getByRole('button', { name: 'Follow live' }).focus());
+    await user.keyboard('{Enter}');
+    expect(state).toHaveFocus();
+    await user.keyboard('{Enter} ');
+    expect(state).toHaveFocus();
+  }
+  expect(live).toHaveBeenCalledTimes(2);
+});
+
+it('hands focus from the following state, hidden by a pause, to the window text though the browser drops it (#269 Edge QA)', () => {
+  loseFocusWhenHidden();
+  const props = {
+    events,
+    status: 'live' as const,
+    error: undefined,
+    selected: undefined,
+    onSelect: vi.fn(),
+  };
+  const { rerender } = render(<Timeline {...props} following />);
+  act(() => screen.getByText('Following live').focus());
+  rerender(<Timeline {...props} following={false} />);
+  expect(screen.getByText('Showing events 433–512 of the retained window.')).toHaveFocus();
+});
+
+it('hands focus from a paging action hidden on completion to the window text though the browser drops it, unless the reader moved it first (#269 Edge QA)', async () => {
+  const user = userEvent.setup();
+  loseFocusWhenHidden();
+  const props = {
+    events: events.slice(0, 100),
+    status: 'live' as const,
+    error: undefined,
+    selected: undefined,
+    following: false,
+    onSelect: vi.fn(),
+    onOlder: vi.fn(),
+    onNewer: vi.fn(),
+  };
+  const { rerender } = render(<Timeline {...props} hasOlder hasNewer />);
+  const sequence = screen.getByRole('spinbutton', { name: 'Event sequence' });
+  // The reader moves on while Load newer loads: its completion leaves focus where it went.
+  act(() => screen.getByRole('button', { name: 'Load newer' }).focus());
+  await user.keyboard('{Enter}');
+  rerender(<Timeline {...props} hasOlder hasNewer busy />);
+  await user.click(sequence);
+  rerender(<Timeline {...props} hasOlder />);
+  expect(screen.queryByRole('button', { name: 'Load newer' })).toBeNull();
+  expect(sequence).toHaveFocus();
+  // Load older holds focus through its load and hands it on as it hides on completion.
+  act(() => screen.getByRole('button', { name: 'Load older' }).focus());
+  await user.keyboard('{Enter}');
+  rerender(<Timeline {...props} hasOlder busy />);
+  expect(screen.getByRole('button', { name: 'Load older' })).toHaveFocus();
+  rerender(<Timeline {...props} />);
+  expect(screen.getByText('Showing events 1–80 of the retained window.')).toHaveFocus();
+  // Next rows hides as it moves focus to a row: the row keeps it.
+  act(() => screen.getByRole('button', { name: 'Next rows' }).focus());
+  await user.keyboard('{Enter}');
+  expect(screen.queryByRole('button', { name: 'Next rows' })).toBeNull();
+  expect(screen.getByRole('button', { name: /#\s*81\s*run\.started/ })).toHaveFocus();
+  // With no event left the seek form hides too; focus in it goes to the window text.
+  act(() => sequence.focus());
+  rerender(<Timeline {...props} events={[]} />);
+  expect(screen.getByText('No events loaded.')).toHaveFocus();
+  expect(props.onNewer).toHaveBeenCalledOnce();
+  expect(props.onOlder).toHaveBeenCalledOnce();
 });
 
 // Contract-valid sequences of five, six and sixteen digits, with long event types.
@@ -402,7 +508,7 @@ it('moves focus and the single Tab stop between rows of one window, and a key na
   expect(rows.map((row) => row.tabIndex)).toEqual([0, -1, -1]);
 });
 
-it('ignores controls that cannot act, keeping them focusable (#186 QA)', async () => {
+it('ignores busy controls that could act, keeping them shown and focusable (#186 QA)', async () => {
   const user = userEvent.setup();
   const live = vi.fn();
   const select = vi.fn();
@@ -413,13 +519,16 @@ it('ignores controls that cannot act, keeping them focusable (#186 QA)', async (
       error={undefined}
       selected={undefined}
       busy
-      following
+      following={false}
       onSelect={select}
       onLive={live}
     />,
   );
+  // In flight, not idle: what could act waits, shown; what cannot (Load older) stays hidden.
+  expect(screen.queryByRole('button', { name: 'Load older' })).toBeNull();
   const follow = screen.getByRole('button', { name: 'Follow live' });
-  await user.click(follow);
+  expect(follow).toHaveAttribute('aria-disabled', 'true');
+  await user.dblClick(follow);
   expect(follow).toHaveFocus();
   expect(live).not.toHaveBeenCalled();
   await user.type(screen.getByRole('spinbutton', { name: 'Event sequence' }), '7');
@@ -615,4 +724,128 @@ it('does not create a blank stream notice, and still shows the first real error 
   expect(screen.getByRole('group', { name: 'Event stream error' })).toHaveTextContent(
     'The event stream closed unexpectedly.',
   );
+});
+
+/** The toolbar's action slots in order, each shown or hidden in place (#629). */
+function slots() {
+  const place = screen.getByText(/^Showing events|^No events loaded/);
+  return [...place.parentElement!.querySelectorAll('button')];
+}
+
+it('hides each idle action that can do nothing in its kept slot and shows it at its threshold (#629)', () => {
+  const props = {
+    status: 'live' as const,
+    error: undefined,
+    selected: undefined,
+    onSelect: vi.fn(),
+  };
+  const names = ['Load older', 'Previous rows', 'Next rows', 'Load newer', 'Follow live'];
+  const shown = () => names.filter((name) => screen.queryByRole('button', { name }) !== null);
+  const { rerender } = render(<Timeline {...props} events={events.slice(0, TIMELINE_ROWS)} />);
+  const kept = slots();
+  expect(kept.map((slot) => slot.textContent)).toEqual(names);
+  expect(shown()).toEqual([]);
+  for (const slot of kept) expect(slot).toHaveClass('invisible');
+  // Following stays visibly stated while Follow live is hidden.
+  expect(screen.getByText('Following live')).not.toHaveAttribute('aria-hidden');
+  rerender(<Timeline {...props} events={events.slice(0, TIMELINE_ROWS + 1)} />);
+  expect(shown()).toEqual(['Previous rows']);
+  rerender(
+    <Timeline
+      {...props}
+      events={events.slice(0, TIMELINE_ROWS + 1)}
+      following={false}
+      hasOlder
+      hasNewer
+      busy
+    />,
+  );
+  // In flight, not idle: what could act waits, shown and focusable; Next rows still cannot act.
+  expect(shown()).toEqual(['Load older', 'Previous rows', 'Load newer', 'Follow live']);
+  for (const name of shown())
+    expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByText('Following live')).toHaveAttribute('aria-hidden', 'true');
+  for (const [index, slot] of slots().entries()) expect(slot).toBe(kept[index]);
+  expect(screen.getByRole('button', { name: 'Go to event' })).toBeInTheDocument();
+  // With no event at all there is nothing to seek.
+  rerender(<Timeline {...props} events={[]} />);
+  expect(screen.queryByRole('spinbutton', { name: 'Event sequence' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Go to event' })).toBeNull();
+});
+
+it('takes no focus when an action it does not hold hides (#269)', async () => {
+  const user = userEvent.setup();
+  const props = {
+    events,
+    status: 'live' as const,
+    error: undefined,
+    selected: undefined,
+    onSelect: vi.fn(),
+  };
+  const { rerender } = render(<Timeline {...props} following={false} />);
+  const sequence = screen.getByRole('spinbutton', { name: 'Event sequence' });
+  await user.click(sequence);
+  rerender(<Timeline {...props} following />);
+  expect(screen.queryByRole('button', { name: 'Follow live' })).toBeNull();
+  expect(sequence).toHaveFocus();
+});
+
+it('hands focus from a paging action hidden at its boundary to the window text, so a repeated key activates nothing (#269)', async () => {
+  const user = userEvent.setup();
+  const older = vi.fn();
+  const newer = vi.fn();
+  const live = vi.fn();
+  function Paging() {
+    const [hasOlder, setHasOlder] = useState(true);
+    const [hasNewer, setHasNewer] = useState(true);
+    return (
+      <Timeline
+        events={events.slice(0, 100)}
+        status="live"
+        error={undefined}
+        selected={undefined}
+        following={false}
+        hasOlder={hasOlder}
+        hasNewer={hasNewer}
+        onSelect={vi.fn()}
+        onLive={live}
+        onOlder={() => {
+          older();
+          setHasOlder(false);
+        }}
+        onNewer={() => {
+          newer();
+          setHasNewer(false);
+        }}
+      />
+    );
+  }
+  render(<Paging />);
+  act(() => screen.getByRole('button', { name: 'Load newer' }).focus());
+  await user.keyboard('{Enter}{Enter}');
+  expect(screen.queryByRole('button', { name: 'Load newer' })).toBeNull();
+  expect(screen.getByText('Showing events 21–100 of the retained window.')).toHaveFocus();
+  act(() => screen.getByRole('button', { name: 'Load older' }).focus());
+  await user.keyboard('{Enter} ');
+  expect(screen.queryByRole('button', { name: 'Load older' })).toBeNull();
+  expect(screen.getByText('Showing events 1–80 of the retained window.')).toHaveFocus();
+  expect(newer).toHaveBeenCalledOnce();
+  expect(older).toHaveBeenCalledOnce();
+  expect(live).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Next rows' })).toBeInTheDocument();
+});
+
+it('keeps a slot hidden at its boundary in place, so the second click of a double click activates nothing (#629)', async () => {
+  const user = userEvent.setup();
+  render(<Harness count={100} />);
+  const kept = slots();
+  const previous = screen.getByRole('button', { name: 'Previous rows' });
+  await user.click(previous);
+  const list = screen.getByRole('list', { name: 'Timeline' });
+  expect(within(list).getByRole('button', { name: /#\s*1\s*run\.started/ })).toHaveFocus();
+  expect(screen.queryByRole('button', { name: 'Previous rows' })).toBeNull();
+  for (const [index, slot] of slots().entries()) expect(slot).toBe(kept[index]);
+  await user.click(previous);
+  expect(screen.getByText('Showing events 1–80 of the retained window.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Next rows' })).toBeInTheDocument();
 });

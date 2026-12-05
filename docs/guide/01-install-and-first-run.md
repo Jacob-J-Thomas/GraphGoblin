@@ -163,20 +163,26 @@ retry; the installer never deletes ambiguous recovery files.
 Logs never fill the disk: older records roll off and records are dropped rather than slowing the
 gateway. Run failures keep their full private details there.
 
-Upgrading to this version is a coordinated cutover: shut down the running gateway deliberately,
-rebuild the checkout, then rerun the installer so the build and launcher change together. This
-launcher refuses to reuse a gateway started by an earlier build and refuses to start a second
-gateway while an earlier one still writes `gateway.log`. An oversized `gateway.log` left by an
-earlier version is cleared when the new gateway first starts.
+Upgrading from enrollment format 1 to format 2 requires an intentional installer run: update the
+API and Windows launcher together, deliberately stop the intended older gateway without the v2
+launch header, then rerun the installer. Enrollment is never rewritten automatically and no owner
+restart, store reset or conversion takes place.
 
-Upgrading to the enrolled launch identity is also a coordinated cutover: install the updated build
-and rerun the installer together. A gateway from an earlier build publishes no launch identity, so
-it needs one deliberate shutdown; nothing converts or resets it. A gateway you started by hand
-with the same settings is reused immediately.
+Once enrolled in format 2, ordinary build updates keep that record. Warm clicks can reuse an
+older same-install v2 gateway with the same explicit settings and verified store. A manually
+started gateway must use the same explicit settings, including `GG_WEB_DIST`, as the
+installer-managed launch; matching effective defaults alone is insufficient.
+
+A running older gateway keeps its build defaults until it restarts. A cold start adopts the
+installed build's defaults, including security defaults. Releases that change security defaults
+need explicit upgrade guidance, and an incompatible launch-identity change requires a new protocol
+boundary. The launcher never starts a second gateway while another writer still holds
+`gateway.log`. An oversized log left by an earlier version is cleared when the new gateway first
+starts.
 
 Repeated/concurrent clicks reuse one matching gateway. An older build with only plain health, an
 unrelated listener or a different configured store is refused with a diagnostic. Stop an older
-gateway through deliberate shutdown before the first launch of this version. When the PWA is not
+gateway through deliberate shutdown for the enrollment-format cutover. When the PWA is not
 open yet, simultaneous clicks wait briefly for each other so that only one opens its window, and a
 click whose window time runs out while it waits never starts Chrome late; if Chrome cannot be
 started, the message gives the address of the gateway, which keeps running.

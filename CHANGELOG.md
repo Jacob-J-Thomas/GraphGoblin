@@ -23,6 +23,40 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   repair an older folder. No store, format or key change is needed. The equivalent macOS
   log-root qualification remains with the Mac delivery owner; this change qualifies Windows only.
 
+- Windows launch enrollment remains stable across ordinary build-default and instance-protocol
+  changes (#710). Warm clicks reuse an older same-install v2 gateway only with the enrolled
+  configured-input digest and verified store targets. Cold starts adopt the fresh full fingerprint
+  and require the spawned child's PID. Changed explicit settings, retargeted stores and unrelated
+  listeners remain refused; the launcher never rewrites enrollment. **Upgrade:** update API and
+  Windows launcher together and deliberately run `scripts/install-windows-launcher.ps1` once for
+  enrollment format 2. Older records and gateways without the v2 launch header are refused; stop
+  the intended older gateway deliberately before enrolling. No store reset or conversion. Later
+  ordinary updates retain this record. Mac-owned launch behavior is unchanged; the shared
+  `tooling/fixtures/launch-identity-v2.json` is the parity contract for Mac and Ubuntu consumers.
+  Manual warm reuse requires the same explicit settings, including `GG_WEB_DIST`; matching
+  effective defaults alone is insufficient. An older running gateway keeps its build defaults;
+  a cold start adopts the installed build's defaults, including security defaults. Future security
+  default changes need explicit upgrade guidance, and incompatible launch identity needs a new
+  protocol boundary. No automatic enrollment rewrite or owner restart occurs.
+
+- New system-chat definitions include inactive cron, webhook, event and poll entries alongside
+  immediately usable manual chat (#717). Inactive entries need no runnable placeholders and
+  create no registrations; publication, pause and restart retain central gateway ownership.
+  Cron entries can freeze saved task instructions, inputs and explicit references into the
+  invocation, separately from conversation result/provenance metadata. Origin-chat messages and
+  provider sessions are never attached implicitly. Bound system-chat runs, manual or automatic,
+  fail with nonresumable `OUTPUT_SCHEMA_MISMATCH` if a success exit or any returned payload lacks
+  a valid reply envelope. The engine records `run.failed` instead of `run.finished` and delivers
+  no result. Quiet failures without a payload and ordinary unbound loops remain supported.
+  **Upgrade:** no reset or data migration is needed; existing system-loop edits, including old
+  prompts, are preserved. Only newly generated
+  definitions get the entries and automatic-invocation prompt. To use automatic entries in an
+  existing loop, explicitly edit its graph and downstream prompts, including an old `respond`
+  template, to handle nonmanual saved-task/payload context; adding a trigger alone does not update
+  a manual-chat prompt. No stored loop is rewritten or activated automatically. Canonical-template
+  provisioning/replacement remains #718. Conversational schedule management and durable
+  task/result delivery remain separate work (#703/#719).
+
 - The shared `Button` wraps an overlong label onto further lines when given its boolean `wrap`
   prop, breaking a value with no break of its own anywhere; without it a button keeps its
   one-line label ending in an ellipsis (#668). The run controls and their reviews, the history

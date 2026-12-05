@@ -591,8 +591,11 @@ for (const theme of ['dark', 'light'] as const) {
       await page.goto(`/app/loops/${loopId}/edit`);
       await expect(page.getByTestId('node-approve')).toBeVisible();
       expect(await pageOverflows(page)).toBe(false);
-      // Every toolbar action is on screen, wrapped rather than cut off.
-      for (const name of [/^Undo/, /^Redo/, /error/, /^Publish$/])
+      const undo = page.getByRole('button', { name: /^Undo/ });
+      const redo = page.getByRole('button', { name: /^Redo/ });
+      await expect(undo).toHaveCount(0);
+      await expect(redo).toHaveCount(0);
+      for (const name of [/error/, /^Publish$/])
         await expect(page.getByRole('button', { name }).first()).toBeInViewport();
       await expect(page.getByRole('link', { name: 'Open in Runs' })).toBeInViewport();
 
@@ -608,6 +611,8 @@ for (const theme of ['dark', 'light'] as const) {
       await closeNode(page);
       await expect(page.getByTestId('node-approve')).toContainText('Approve release');
       await expect(page.locator('.react-flow__node[data-id="approve"]')).toHaveClass(/selected/);
+      await expect(undo).toBeInViewport();
+      await expect(redo).toHaveCount(0);
 
       // Connect: drag from the wait's output port to the exit's input on the canvas.
       await page.locator('.react-flow__controls-fitview').click();
@@ -617,6 +622,20 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.locator('.react-flow__edge')).toHaveCount(2);
 
       // Validated: nothing left to fix, then published.
+      await expect(page.getByText('Ready to publish')).toBeVisible();
+      // Undo the connection, keeping the rename so both history actions must fit.
+      await undo.click();
+      await expect(indicator).toBeVisible();
+      for (const action of [
+        undo,
+        redo,
+        indicator,
+        page.getByRole('button', { name: 'Publish', exact: true }),
+      ])
+        await expect(action).toBeInViewport();
+      expect(await pageOverflows(page)).toBe(false);
+      await redo.click();
+      await expect(redo).toHaveCount(0);
       await expect(page.getByText('Ready to publish')).toBeVisible();
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
       await expect(shownNotice(page, 'Published version 1.')).toBeVisible();

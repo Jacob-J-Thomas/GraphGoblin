@@ -23,8 +23,8 @@
   --xy-controls-button-color-hover: var(--text-default);
   --xy-controls-button-border-color: var(--border-default);
   --xy-controls-box-shadow: var(--shadow-2);
-  --xy-selection-background-color: color-mix(in oklab, var(--accent) 12%, transparent);
-  --xy-selection-border: 1px dashed var(--accent-strong);
+  --xy-selection-background-color: color-mix(in oklab, var(--selection-border) 12%, transparent);
+  --xy-selection-border: 1px dashed var(--selection-border);
   --xy-attribution-background-color: color-mix(in oklab, var(--canvas-bg) 75%, transparent);
 }
 
@@ -98,6 +98,9 @@
     --canvas-edge-loop: CanvasText;
     --canvas-edge-selected: Highlight;
     --focus-ring: Highlight;
+    --canvas-node-selected: Highlight;
+    --xy-selection-background-color: transparent;
+    --xy-selection-border: 1px dashed Highlight;
   }
 
   .react-flow__edge {
@@ -138,6 +141,17 @@
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
   border-radius: var(--radius-lg);
+}
+
+/* A selected card already owns a solid outline. Reuse it for keyboard focus instead of
+   drawing a second, competing ring around the xyflow wrapper. */
+.react-flow .react-flow__node.selectable.selected:focus-visible {
+  outline: none;
+}
+
+.react-flow .react-flow__node.selectable.selected:focus-visible > .glow-node-selected {
+  outline-color: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .react-flow .react-flow__controls-button:focus-visible {

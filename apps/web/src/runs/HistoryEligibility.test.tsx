@@ -177,6 +177,11 @@ it('cancels without confirmation, freezes an explicit bulk selection while new h
   ).toEqual([first.id, second.id]);
   expect(await screen.findAllByText('Delete-ready')).toHaveLength(2);
   expect(screen.getByText('0 selected')).toHaveAttribute('aria-live', 'polite');
+  for (const name of ['Review delete-ready history', 'Withdraw delete-ready mark']) {
+    expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(
+      'Select runs to review or withdraw their delete-ready marks.',
+    );
+  }
   expect(api.runs.get(fresh.id)?.deletionApproval).toBeUndefined();
   await user.selectOptions(screen.getByLabelText('Status'), 'failed');
   expect(screen.getByText('0 selected')).toBeInTheDocument();
@@ -1306,4 +1311,48 @@ it('keeps a non-live credential-expiry focus fallback after its warning closes w
   expect(posts(api, '/runs/deletion-eligibility/preview')).toHaveLength(1);
   expect(posts(api, '/runs/deletion-eligibility')).toHaveLength(0);
   expect(run.deletionApproval).toBeUndefined();
+});
+
+const SELECTION_GUIDANCE =
+  'Deselect runs until 500 or fewer remain to review or withdraw delete-ready marks.';
+
+it('keeps both actions disabled above 500 selected runs with visible guidance to deselect, and reviews exactly 500 by keyboard (#629)', async () => {
+  const api = fakeConsent();
+  const user = userEvent.setup();
+  const ids = Array.from({ length: 501 }, () => api.addRun({ status: 'succeeded' }).id);
+  function Batch() {
+    const [selected, setSelected] = useState(ids);
+    return (
+      <>
+        <button type="button" onClick={() => setSelected((current) => current.slice(1))}>
+          Deselect one
+        </button>
+        <HistoryEligibility runIds={selected} />
+      </>
+    );
+  }
+  renderWith(<Batch />, '/', api);
+  // Durable, actionable guidance that describes the retained disabled actions.
+  expectDurableRecovery(screen.getByText(SELECTION_GUIDANCE));
+  for (const name of ['Review delete-ready history', 'Withdraw delete-ready mark']) {
+    const action = screen.getByRole('button', { name });
+    expect(action).toBeDisabled();
+    expect(action).toHaveAccessibleDescription(SELECTION_GUIDANCE);
+    await user.dblClick(action);
+  }
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(posts(api, '/runs/deletion-eligibility/preview')).toHaveLength(0);
+  expect(screen.getByText('501 selected')).toHaveAttribute('aria-live', 'polite');
+  await user.click(screen.getByRole('button', { name: 'Deselect one' }));
+  expect(screen.queryByText(SELECTION_GUIDANCE)).toBeNull();
+  expect(screen.getByText('500 selected')).toHaveAttribute('aria-live', 'polite');
+  const review = screen.getByRole('button', { name: 'Review delete-ready history' });
+  expect(review).toBeEnabled();
+  expect(review).not.toHaveAttribute('aria-describedby');
+  act(() => review.focus());
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  await waitFor(() => expect(posts(api, '/runs/deletion-eligibility/preview')).toHaveLength(1));
+  const [request] = posts(api, '/runs/deletion-eligibility/preview');
+  expect(DeletionSelectionSchema.parse(request!.body).runIds).toEqual(ids.slice(1));
 });

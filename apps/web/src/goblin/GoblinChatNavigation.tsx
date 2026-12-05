@@ -133,7 +133,7 @@ export function GoblinChatNavigation({
                 variant="ghost"
                 className={`h-auto! min-h-11 w-full justify-start! px-3 py-2 text-left ${
                   conversation.id === selectedConversationId
-                    ? 'border-accent-strong! bg-accent-subtle! text-accent-on-subtle'
+                    ? 'border-selection-border! bg-selection-bg! text-selection-fg'
                     : ''
                 }`}
                 aria-label={`${conversation.title ?? 'Conversation'} · ${new Date(conversation.createdAt).toLocaleDateString()}`}
