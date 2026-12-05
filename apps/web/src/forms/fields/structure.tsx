@@ -68,6 +68,7 @@ import {
   useFieldControl,
   useFieldErrorMessage,
   useProblemCount,
+  useReportHeldInput,
   type FieldControl,
   type FieldControls,
   type FieldOverrides,
@@ -999,7 +1000,10 @@ const UNHELD_RECORD_KEY = '__proto__';
 
 /**
  * A record entry's key. A rejected rename (a key another entry has, or `UNHELD_RECORD_KEY`) keeps
- * its draft text while the record keeps its committed entries. A schema issue about the committed
+ * its draft text while the record keeps its committed entries. Only the Key holds that text (not
+ * the form, the draft or the editor's `fieldErrors`), so it reports it as held input while it
+ * shows (`useReportHeldInput`, #666), until it is corrected, returned to its key, reverted on blur
+ * as a duplicate, or unmounted with its row or form. A schema issue about the committed
  * key (`issue`, see `entryKeyIssue`) shows under it, naming the key, and marks it invalid; the key
  * keeps its text as typed. Each problem is announced once as it appears, through the collection's
  * polite status, not again while typing goes on; `data-key-issue` lets an issue's link focus the
@@ -1027,6 +1031,9 @@ function RecordKey({
   const [text, setText] = useState(value);
   const duplicate = otherKeys.includes(text);
   const unheld = text === UNHELD_RECORD_KEY;
+  // A refused rename shows text the record has not taken, kept here alone: report it as held
+  // input while it shows, so the editor's save status does not claim it saved (#666).
+  useReportHeldInput(text !== value && (duplicate || unheld));
   const error = duplicate
     ? `Key "${text}" already exists. Choose a unique key.`
     : unheld

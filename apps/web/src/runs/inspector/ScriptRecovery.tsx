@@ -16,11 +16,18 @@ import { errorMessage, isOfflineError } from '../../lib/utils.js';
 import { ReplayConsequences } from './ReplayConsequences.js';
 import {
   crossed,
+  dispatched,
   expiredReviewFocus,
   NOT_SENT,
+  notSentAfterEarlier,
   notSentByKey,
+  refusedByKey,
+  refusedByKeyGuidance,
+  refusedKey,
   requestedBeforeKey,
+  reviewClosedAfterSend,
   reviewClosedByKey,
+  reviewSentGuidance,
   sameCredential,
   sendWrite,
   useClosedByKey,
@@ -67,8 +74,12 @@ export interface ScriptRetry {
   readonly failureKind: 'warning' | 'error';
   readonly failureGuidance: string | undefined;
   readonly noticeGuidance: string | undefined;
-  readonly reviewNotice: { occurrence: NoticeOccurrence; closed: boolean } | undefined;
+  /** `sent`: a retry from that review was already sent (#649). */
+  readonly reviewNotice:
+    { occurrence: NoticeOccurrence; closed: boolean; sent: boolean } | undefined;
   readonly recordClosedReview: (review: ScriptReview) => void;
+  /** A retry chosen in `review` was sent and settled without completing it (#649). */
+  readonly sent: (review: ScriptReview) => boolean;
 }
 
 /**
@@ -90,6 +101,9 @@ export function useScriptRetry({
   const navigate = useNavigate();
   // The retry that settled under a later accepted credential than it was sent under (#562).
   const [requested, setRequested] = useState<Retry>();
+  // The review a retry was sent from and settled without completing it (#649): that review is
+  // never said to have sent nothing.
+  const [sentFrom, setSentFrom] = useState<ScriptReview>();
   const [occurrences] = useState(
     () => new WeakMap<Retry, { failure: NoticeOccurrence; requested: NoticeOccurrence }>(),
   );
@@ -120,7 +134,13 @@ export function useScriptRetry({
       }),
     onError: (error, retry) => {
       void queryClient.invalidateQueries({ queryKey: keys.run(retry.review.runId) });
-      if (!(error instanceof CredentialChangedError) && crossed(retry.review.gate))
+      if (dispatched(error)) setSentFrom(retry.review);
+      // One the API refused for its own key has that known outcome, reported as refused (#649).
+      if (
+        !(error instanceof CredentialChangedError) &&
+        !refusedKey(error) &&
+        crossed(retry.review.gate)
+      )
         setRequested(retry);
     },
     onSuccess: (next, retry) => {
@@ -141,15 +161,26 @@ export function useScriptRetry({
   const pending = own !== undefined && action.isPending;
   const name = own?.kind === 'replay' ? 'Replay' : 'Resume';
   // Its outcome is shown only under the accepted credential it was chosen under.
+  // Refused for its own key: the one outcome shown under another credential (#649).
+  const keyRefused =
+    own !== undefined &&
+    action.isError &&
+    refusedKey(action.error) &&
+    !sameCredential(own.review.gate, availability);
+  // For a retry refused before dispatch: an earlier one from the same review was sent (#649).
+  const earlier = own !== undefined && sentFrom === own.review;
   const failure =
     own && action.isError
       ? action.error instanceof CredentialChangedError
         ? notSentByKey(name)
-        : requested !== own && sameCredential(own.review.gate, availability)
-          ? errorMessage(action.error)
-          : undefined
+        : keyRefused
+          ? refusedByKey(name)
+          : requested !== own && sameCredential(own.review.gate, availability)
+            ? errorMessage(action.error)
+            : undefined
       : undefined;
-  const notSent = action.error instanceof CredentialChangedError || failure === NOT_SENT;
+  const notSent =
+    action.error instanceof CredentialChangedError || failure === NOT_SENT || keyRefused;
   const uncertain = failure !== undefined && isOfflineError(action.error);
   const notice = own && requested === own && !pending ? requestedBeforeKey(name) : undefined;
   return {
@@ -164,20 +195,33 @@ export function useScriptRetry({
       failure === undefined
         ? undefined
         : action.error instanceof CredentialChangedError
-          ? 'Nothing was sent. Open Recover script again with the current API key to choose ' +
-            name +
-            '.'
-          : failure === NOT_SENT
-            ? 'Nothing was sent. Read the run again before retrying.'
-            : uncertain
-              ? "The script retry's outcome could not be confirmed. Check Runs before trying again."
-              : undefined,
+          ? earlier
+            ? notSentAfterEarlier(
+                name,
+                'Check Runs before opening Recover script again with the current API key.',
+              )
+            : 'Nothing was sent. Open Recover script again with the current API key to choose ' +
+              name +
+              '.'
+          : keyRefused
+            ? refusedByKeyGuidance(name)
+            : failure === NOT_SENT
+              ? earlier
+                ? notSentAfterEarlier(name, 'Read the run again before retrying.')
+                : 'Nothing was sent. Read the run again before retrying.'
+              : uncertain
+                ? "The script retry's outcome could not be confirmed. Check Runs before trying again."
+                : undefined,
     noticeGuidance:
       notice === undefined
         ? undefined
         : name +
           ' was requested under the earlier API key. Its outcome is not shown under the current key. Check Runs before trying again.',
-    reviewNotice: reviewNotice?.owner === owner ? reviewNotice : undefined,
+    reviewNotice:
+      reviewNotice?.owner === owner
+        ? { ...reviewNotice, sent: reviewNotice.review === sentFrom }
+        : undefined,
+    sent: (review) => review === sentFrom,
     recordClosedReview,
     completed: own && action.isSuccess ? own.review : undefined,
     send: (kind, review) => {
@@ -219,7 +263,12 @@ export function ScriptRecovery({
   // it, and once its retry succeeds.
   const [review, setReview] = useState<ScriptReview>();
   const open = review !== undefined && review.gate === availability && review !== retry.completed;
-  const expiry = useClosedByKey(availability, open ? review.gate : undefined, retry.pending);
+  const expiry = useClosedByKey(
+    availability,
+    open ? review.gate : undefined,
+    retry.pending,
+    review !== undefined && retry.sent(review),
+  );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const pageNoticeRef = useRef<HTMLSpanElement>(null);
@@ -228,18 +277,31 @@ export function ScriptRecovery({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const { recordClosedReview } = retry;
   useEffect(() => {
-    if (expiry.closed && review) recordClosedReview(review);
-  }, [expiry.closed, review, recordClosedReview]);
+    if ((expiry.closed || expiry.attempted) && review) recordClosedReview(review);
+  }, [expiry.closed, expiry.attempted, review, recordClosedReview]);
   const nodeId = run.failure?.nodeId ?? run.currentNodeId;
   const eligible = Boolean(run.recovery.scriptConsent && nodeId);
-  const reviewClosed = expiry.closed || retry.reviewNotice?.closed;
-  const notice = retry.notice ?? (reviewClosed ? reviewClosedByKey('Recover script') : undefined);
+  // A review a choice was already sent from is never said to have sent nothing (#649); while that
+  // choice reports its own outcome, no second notice is shown.
+  const reviewSent = expiry.attempted || retry.reviewNotice?.sent === true;
+  const reviewClosed =
+    (expiry.closed || expiry.attempted || retry.reviewNotice?.closed === true) &&
+    !(reviewSent && retry.failure !== undefined);
+  const notice =
+    retry.notice ??
+    (reviewClosed
+      ? reviewSent
+        ? reviewClosedAfterSend('Recover script')
+        : reviewClosedByKey('Recover script')
+      : undefined);
   const noticeOccurrence =
     retry.notice !== undefined ? retry.noticeOccurrence : retry.reviewNotice?.occurrence;
   const guidance =
     retry.noticeGuidance ??
     (reviewClosed
-      ? 'The Recover script review closed because the API key changed. Nothing was sent. Open Recover script again with the current key.'
+      ? reviewSent
+        ? reviewSentGuidance('Recover script', 'Recover script')
+        : 'The Recover script review closed because the API key changed. Nothing was sent. Open Recover script again with the current key.'
       : !open
         ? retry.failureGuidance
         : undefined);

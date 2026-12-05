@@ -41,10 +41,16 @@ const LABELS: Record<SaveState, string> = {
 
 /**
  * Whether a field holds input the draft does not (#526): unparsed or unapplied JSON, an incomplete
- * number or schedule, kept by the editor's `fieldErrors` for this window's session only. The draft
- * keeps that field's last valid value, and its saves go on without the input.
+ * number or schedule, kept by the editor's `fieldErrors` for this window's session only, or a
+ * record Key's refused rename (#666), which the Key alone keeps and the mounted editor counts as
+ * `heldFields` (`useHeldInputRegistry`). The draft keeps that field's last valid value (a refused
+ * Key's entry keeps its last key), and its saves go on without the input.
  */
-export function hasHeldInput(fieldErrors: Readonly<Record<string, Readonly<object>>>): boolean {
+export function hasHeldInput(
+  fieldErrors: Readonly<Record<string, Readonly<object>>>,
+  heldFields = 0,
+): boolean {
+  if (heldFields > 0) return true;
   return Object.values(fieldErrors).some((scope) => Object.keys(scope).length > 0);
 }
 

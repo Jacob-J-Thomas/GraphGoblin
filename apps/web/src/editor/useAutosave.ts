@@ -1,5 +1,5 @@
 import { GraphGoblinApiError, loops, type GraphGoblinClient } from '@graphgoblin/api-client';
-import type { LoopDefinitionInput } from '@graphgoblin/contracts';
+import { LoopIssueSchema, type LoopDefinitionInput } from '@graphgoblin/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { keys, refreshLoopAfterWrite } from '../api/queries.js';
@@ -13,7 +13,7 @@ import {
 import { loopNameConflict, sameLoopName } from '../lib/loop-names.js';
 import { markApiUnreachable, subscribeApiRecovery } from '../lib/reachability.js';
 import { errorMessage, isOfflineError } from '../lib/utils.js';
-import { validateDraft } from './model.js';
+import { validateDraft, type EditorIssue } from './model.js';
 import { useEditorStore, type NameRetry } from './store.js';
 
 export const AUTOSAVE_DELAY_MS = 600;
@@ -88,6 +88,26 @@ export function draftConflict(error: unknown): { serverToken: string | undefined
   if (!(error instanceof GraphGoblinApiError) || error.code !== 'DRAFT_CONFLICT') return false;
   const token = error.problem?.['draftToken'];
   return { serverToken: typeof token === 'string' ? token : undefined };
+}
+
+/**
+ * The error issues of a draft save the API refused over its evaluator or model configuration
+ * (400 `EVALUATION_INVALID_CONFIGURATION`, #621), shaped as the editor's own issues; undefined for
+ * any other failure, or a refusal whose issues do not read as issues.
+ */
+export function refusalIssues(error: unknown): EditorIssue[] | undefined {
+  if (!(error instanceof GraphGoblinApiError) || error.code !== 'EVALUATION_INVALID_CONFIGURATION')
+    return undefined;
+  const parsed = LoopIssueSchema.array().safeParse(error.errors);
+  if (!parsed.success) return undefined;
+  return parsed.data
+    .filter((issue) => issue.severity === 'error')
+    .map(({ nodeId, edgeId, path, ...rest }): EditorIssue => ({
+      ...rest,
+      ...(nodeId ? { nodeId } : {}),
+      ...(edgeId ? { edgeId } : {}),
+      ...(path ? { path } : {}),
+    }));
 }
 
 export const CONFLICT_MESSAGE =
@@ -260,7 +280,11 @@ export function useAutosave(
                 );
               }
             } else {
-              setSaveState('error', errorMessage(error));
+              // The API's issues for a refused configuration go with it, so the save notice can
+              // name a kept effort the editor finds itself (#621). Any other failure is as before.
+              const issues = refusalIssues(error);
+              if (issues) now.refuseSave(errorMessage(error), { revision: rev, issues });
+              else setSaveState('error', errorMessage(error));
             }
             return false;
           }
