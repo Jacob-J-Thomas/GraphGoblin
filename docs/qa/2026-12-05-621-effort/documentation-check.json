@@ -1,0 +1,65 @@
+{
+  "head": "020c84091b65f6c0619956f52ef65cc1cc59782f",
+  "documentation": [
+    {
+      "path": "docs/06-harness-integration.md",
+      "lines": [
+        868,
+        870,
+        872
+      ],
+      "sha256": "449d6bdeacd33a62e10811f8caab83be24511eb521e38c252068b8d3984a8dba"
+    },
+    {
+      "path": "docs/guide/07-troubleshooting.md",
+      "lines": [
+        444
+      ],
+      "sha256": "bc855cbf66b77acce0903742ad3d26e04beb25127e9fe786523cfc914d2ebae5"
+    }
+  ],
+  "contracts": [
+    {
+      "operation": "PUT /loops/{id}/draft",
+      "outer": "HTTP 400 EVALUATION_INVALID_CONFIGURATION",
+      "nested": "errors[].code EFFORT_UNSUPPORTED",
+      "evidence": "Executed fresh for inference and LLM decision; exact response bodies in fresh-results.json."
+    },
+    {
+      "operation": "PUT /settings",
+      "outer": "HTTP 400 EVALUATION_INVALID_CONFIGURATION",
+      "nested": "errors[].code EFFORT_UNSUPPORTED",
+      "evidence": "Source checked apps/api/src/routes/settings.ts:83; not independently runtime executed in this packet."
+    },
+    {
+      "operation": "POST /loops/{id}/validate",
+      "outer": "HTTP 200, publishable false",
+      "nested": "issues[].code EFFORT_UNSUPPORTED",
+      "evidence": "Source checked apps/api/src/routes/loops.ts:356; not independently runtime executed in this packet."
+    },
+    {
+      "operation": "POST /loops/{id}/publish invalid draft",
+      "outer": "HTTP 422 LOOP_INVALID",
+      "nested": "errors[].code EFFORT_UNSUPPORTED",
+      "evidence": "Source checked apps/api/src/routes/loops.ts:388; corrected xhigh publish HTTP200 executed, unsupported-publish HTTP422 not independently runtime executed here."
+    },
+    {
+      "operation": "Pinned unsupported run",
+      "outer": "EVALUATION_INVALID_CONFIGURATION",
+      "nested": "failure.details.code EFFORT_UNSUPPORTED",
+      "evidence": "Executed fresh with saved high made unsupported by controlled catalog; queued202, then failed before fake adapter received any started call."
+    },
+    {
+      "operation": "GG_DEFAULTS startup",
+      "outer": "EVALUATION_INVALID_CONFIGURATION",
+      "nested": "details code/path/level/harness",
+      "evidence": "Source checked apps/api/src/defaults-refusal.ts:28 and apps/api/src/container.ts:703; not runtime executed here."
+    }
+  ],
+  "sourceHashes": {
+    "apps/api/src/routes/loops.ts": "c548cea06dfd8196f171b709a51e6a7c63a85d0107662c9f34ce1b729ed96383",
+    "apps/api/src/routes/settings.ts": "86f678ffd27dbd24175741da802734f37e297cc06ac068bea8c9a001185e1f50",
+    "apps/api/src/defaults-refusal.ts": "6a4398d8eba442e15968abaa792c45e3e86cbb0aee6c401d71b9cd310fb5145c",
+    "apps/api/src/container.ts": "79a245bb60a15c3602f74e27b80fe173a5971f65326d1386d3681e7f6c19d4f7"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "graphgoblin-621-maintained-copy-v1",
+  "originalPath": "apps/web/e2e/model-effort.spec.ts",
+  "copyPath": "apps/web/e2e/model-effort.qa.spec.ts",
+  "originalSha256": "33dd971d2cdf9b8266521e6255ba4a9de5b30713a7b7c7bf4882ac85064fda30",
+  "copySha256": "bf9e142eee2eb1e2cbdfa2373abc1b3bc5335e6a40dcb2aec0e79b87a2316ce5",
+  "lineSelectors": [
+    "model-effort.qa.spec.ts:501",
+    "model-effort.qa.spec.ts:646",
+    "model-effort.qa.spec.ts:889"
+  ],
+  "selectedTestCount": 5,
+  "reverseChangesRecoverOriginalNormalized": true,
+  "scope": "Only service-worker/media isolation, loopback identity, response and visible Effort focus telemetry added; all maintained assertions retained. Focus-ring measurements are observations, not new #621 acceptance requirements.",
+  "changes": [
+    {
+      "before": "import { test, expect, control, openNode, closeNode } from './fixtures.js';\n",
+      "after": "import { test, expect, control, openNode, closeNode } from './fixtures.js';\n\n// Independent #621 execution: media isolated; maintained assertions retained below.\ntest.use({ serviceWorkers: 'block' });\ntest.beforeEach(async ({ context }) => {\n  await context.addInitScript(() => {\n    Object.defineProperty(navigator, 'mediaDevices', {\n      configurable: true,\n      value: {\n        enumerateDevices: async () => [],\n        getUserMedia: async () => { throw new Error('QA prohibits media capture'); },\n        addEventListener: () => {},\n        removeEventListener: () => {},\n      },\n    });\n  });\n});\ntest.afterEach(async ({ page }, info) => {\n  const url = new URL(page.url());\n  await info.attach('loopback-server', {\n    body: JSON.stringify({ hostname: url.hostname, port: url.port }),\n    contentType: 'application/json',\n  });\n});\n"
+    },
+    {
+      "before": "    const refusal = await refused;\n",
+      "after": "    const refusal = await refused;\n    await test.info().attach(`actual-refusal-${kind}`, {\n      body: JSON.stringify({ httpStatus: refusal.status(), body: await refusal.json() }, null, 2),\n      contentType: 'application/json',\n    });\n"
+    },
+    {
+      "before": "    await expect(effort).toBeFocused();\n",
+      "after": "    await expect(effort).toBeFocused();\n    await expect(effort).toBeVisible();\n    await test.info().attach(`effort-focus-${kind}`, {\n      body: JSON.stringify(await effort.evaluate((element) => {\n        const select = element as HTMLSelectElement;\n        const box = select.getBoundingClientRect();\n        const style = getComputedStyle(select);\n        return {\n          tag: select.tagName,\n          isActive: document.activeElement === select,\n          value: select.value,\n          box: { x: box.x, y: box.y, width: box.width, height: box.height },\n          viewport: { width: innerWidth, height: innerHeight },\n          display: style.display,\n          visibility: style.visibility,\n          focusVisible: select.matches(':focus-visible'),\n          outline: { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor },\n        };\n      }), null, 2),\n      contentType: 'application/json',\n    });\n    await page.screenshot({ path: test.info().outputPath(`effort-focused-${kind}.png`) });\n"
+    }
+  ]
+}

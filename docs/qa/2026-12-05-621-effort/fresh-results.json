@@ -1,0 +1,326 @@
+{
+  "schema": "graphgoblin-621-fresh-completion-v1",
+  "head": "020c84091b65f6c0619956f52ef65cc1cc59782f",
+  "tree": "0dcef9936844a3064d210da77feb3c67788e3a44",
+  "checkedAtUtc": "2026-12-05T19:41:36.052850+00:00",
+  "builtAssetsUnchanged": 56,
+  "trackedSourceUnchanged": true,
+  "browserCases": [
+    {
+      "title": "inference: a max kept after switching to GPT-5.5 is named on the field and the node until a supported effort is chosen",
+      "source": "apps/web/e2e/model-effort.spec.ts",
+      "executionLine": 501,
+      "project": "chromium",
+      "status": "passed",
+      "durationMs": 2196,
+      "retry": 0
+    },
+    {
+      "title": "llm: a max kept after switching to GPT-5.5 is named on the field and the node until a supported effort is chosen",
+      "source": "apps/web/e2e/model-effort.spec.ts",
+      "executionLine": 501,
+      "project": "chromium",
+      "status": "passed",
+      "durationMs": 1540,
+      "retry": 0
+    },
+    {
+      "title": "inference: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)",
+      "source": "apps/web/e2e/model-effort.spec.ts",
+      "executionLine": 646,
+      "project": "chromium",
+      "status": "passed",
+      "durationMs": 2788,
+      "retry": 0
+    },
+    {
+      "title": "llm: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)",
+      "source": "apps/web/e2e/model-effort.spec.ts",
+      "executionLine": 646,
+      "project": "chromium",
+      "status": "passed",
+      "durationMs": 2567,
+      "retry": 0
+    },
+    {
+      "title": "a saved unsupported effort stays visible and is refused before the adapter",
+      "source": "apps/web/e2e/model-effort.spec.ts",
+      "executionLine": 889,
+      "project": "chromium",
+      "status": "passed",
+      "durationMs": 1448,
+      "retry": 0
+    }
+  ],
+  "unitCases": [
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "a inference node keeps a chosen max after a switch to GPT-5.5, names it on the field and the node, and clears when changed",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "a inference node keeps a chosen none after a switch to GPT-5.5, names it on the field and the node, and clears when changed",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "a llm node keeps a chosen max after a switch to GPT-5.5, names it on the field and the node, and clears when changed",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "a llm node keeps a chosen none after a switch to GPT-5.5, names it on the field and the node, and clears when changed",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "unsupportedEffortIssues names an inherited model only once both defaults levels are known",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "unsupportedEffortIssues reports nothing without a catalog, a parsable draft, an explicit effort or a catalog entry",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "refusedEffortIssues (#621) names the issue the editor finds itself for a refusal of the current revision, once",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "refusedEffortIssues (#621) names none without a refusal, for an earlier revision, or for an effort the editor does not find",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "refusedEffortIssues (#621) keeps a mixed refusal whole unless its other errors are already shown",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "refusalIssues (#621) reads the error issues of a configuration refusal",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/effort-issues.test.tsx",
+      "title": "refusalIssues (#621) reads nothing from another failure or from issues that do not parse",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery saves a pending offline draft with If-Match on the recovery notification",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery saves a pending error draft with If-Match on the recovery notification",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery stops on a 409 from the recovery retry and keeps the device draft and its base token",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery serializes repeated recovery notifications and the browser event into one save",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery does not land a recovered save in a later generation of the same editor",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery does not loop recovery reads and saves when GET succeeds but PUT keeps failing",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "autosave on API recovery unsubscribes on unmount so later recovery cannot retry its offline draft",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "second review F1: flush keeps this editor's newer mirror safe (queued after response=false)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "second review F1: browser reconnect keeps this editor's newer mirror safe (queued after response=false)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "second review F1: API recovery keeps this editor's newer mirror safe (queued after response=false)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "second review F1: flush keeps this editor's newer mirror safe (queued after response=true)",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "save notice episodes (#626) ends an episode when a different save condition settles, and not before",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "save notice episodes (#626) ends an outage when the API accepts an older revision, without calling the newer one saved",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "save notice episodes (#626) ends an invalid episode when the API accepts an older revision, so the newer invalid one is new",
+      "status": "passed"
+    },
+    {
+      "source": "apps/web/src/editor/useAutosave.test.tsx",
+      "title": "save notice episodes (#626) gives a new editor load an outage of its own, apart from the earlier load and its answer",
+      "status": "passed"
+    }
+  ],
+  "browserReceipts": [
+    {
+      "name": "actual-refusal-inference",
+      "case": "inference: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)",
+      "value": {
+        "httpStatus": 400,
+        "body": {
+          "type": "https://graphgoblin.dev/problems/evaluation-invalid-configuration",
+          "title": "evaluation invalid configuration",
+          "status": 400,
+          "code": "EVALUATION_INVALID_CONFIGURATION",
+          "detail": "invalid evaluator or model configuration",
+          "errors": [
+            {
+              "code": "EFFORT_UNSUPPORTED",
+              "severity": "error",
+              "nodeId": "work",
+              "path": "config.effort",
+              "message": "The selected reasoning effort is not supported by this model"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "effort-focus-inference",
+      "case": "inference: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)",
+      "value": {
+        "tag": "SELECT",
+        "isActive": true,
+        "value": "max",
+        "box": {
+          "x": 37,
+          "y": 548.203125,
+          "width": 1366,
+          "height": 36
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "display": "inline-block",
+        "visibility": "visible",
+        "focusVisible": true,
+        "outline": {
+          "width": "2px",
+          "style": "solid",
+          "color": "rgb(226, 84, 186)"
+        }
+      }
+    },
+    {
+      "name": "actual-refusal-llm",
+      "case": "llm: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)",
+      "value": {
+        "httpStatus": 400,
+        "body": {
+          "type": "https://graphgoblin.dev/problems/evaluation-invalid-configuration",
+          "title": "evaluation invalid configuration",
+          "status": 400,
+          "code": "EVALUATION_INVALID_CONFIGURATION",
+          "detail": "invalid evaluator or model configuration",
+          "errors": [
+            {
+              "code": "EFFORT_UNSUPPORTED",
+              "severity": "error",
+              "nodeId": "work",
+              "path": "config.effort",
+              "message": "The selected reasoning effort is not supported by this model"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "effort-focus-llm",
+      "case": "llm: a refused draft save for a kept max names the step, effort and model on the page and opens Effort (#621)",
+      "value": {
+        "tag": "SELECT",
+        "isActive": true,
+        "value": "max",
+        "box": {
+          "x": 37,
+          "y": 686.890625,
+          "width": 1366,
+          "height": 36
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "display": "inline-block",
+        "visibility": "visible",
+        "focusVisible": true,
+        "outline": {
+          "width": "2px",
+          "style": "solid",
+          "color": "rgb(226, 84, 186)"
+        }
+      }
+    }
+  ],
+  "teardown": {
+    "ownOrE2eServerNodeProcesses": 0,
+    "capturedAppPorts": [
+      {
+        "port": 49726,
+        "connectionEstablished": false,
+        "connectResult": 10035,
+        "listeningSockets": 0
+      },
+      {
+        "port": 50132,
+        "connectionEstablished": false,
+        "connectResult": 10035,
+        "listeningSockets": 0
+      },
+      {
+        "port": 53298,
+        "connectionEstablished": false,
+        "connectResult": 10035,
+        "listeningSockets": 0
+      },
+      {
+        "port": 54360,
+        "connectionEstablished": false,
+        "connectResult": 10035,
+        "listeningSockets": 0
+      },
+      {
+        "port": 58439,
+        "connectionEstablished": false,
+        "connectResult": 10035,
+        "listeningSockets": 0
+      }
+    ],
+    "limit": "These are the five captured app ports. The control/base server ports were not separately captured; the e2e server process is absent and the maintained teardown completed."
+  },
+  "workingTreeStatus": "?? apps/web/e2e/model-effort.qa.spec.ts"
+}
