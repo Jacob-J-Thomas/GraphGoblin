@@ -1,0 +1,15 @@
+{
+  "schema": "graphgoblin-666-execution-sources-v1",
+  "lineSelectors": [
+    "rename-held.qa.spec.ts:616",
+    "held-independent.spec.ts"
+  ],
+  "selectedBrowserCases": 2,
+  "maintainedOriginal": "apps/web/e2e/rename-references.spec.ts",
+  "maintainedOriginalSha256": "01182c41e3c213716ca933ca0a94f1f6cb4df3d913b97c57e8cf4815892826e2",
+  "maintainedCopySha256": "4465cbb48c9555236967983734f54d85eaaacf67a863408153a4e76bb686881b",
+  "independentSha256": "9448e908e4e2ba36a45b59260b76500efd19a896a10086016401e7fee365f5ae",
+  "maintainedReverseAdditionEqualsOriginalNormalized": true,
+  "maintainedAddition": "\ntest.use({ serviceWorkers: 'block' });\ntest.beforeEach(async ({ context }) => {\n  await context.addInitScript(() => {\n    Object.defineProperty(navigator, 'mediaDevices', {\n      configurable: true,\n      value: { enumerateDevices: async () => [], getUserMedia: async () => { throw new Error('QA prohibits capture'); }, addEventListener: () => {}, removeEventListener: () => {} },\n    });\n  });\n});\ntest.afterEach(async ({ page }, info) => {\n  const url = new URL(page.url());\n  await info.attach('loopback-server', { body: JSON.stringify({ hostname: url.hostname, port: url.port }), contentType: 'application/json' });\n});\n",
+  "independentDifferenceFromHistorical": "Fresh isolated-app probe uses __proto__ for both refusals, a measured 1800ms quiet interval (3x autosave600ms), actual accepted rename while second remains held, exact server canonical variables and duplicate blur. No constructor refusal expectation is used."
+}

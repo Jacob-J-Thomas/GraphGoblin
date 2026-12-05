@@ -14,10 +14,15 @@ import {
 import { errorMessage, isOfflineError } from '../lib/utils.js';
 import {
   crossed,
+  dispatched,
   expiredReviewFocus,
   notSentByKey,
   OPEN_GATE,
+  refusedByKey,
+  refusedByKeyGuidance,
+  refusedKey,
   requestedBeforeKey,
+  reviewClosedAfterSend,
   reviewClosedByKey,
   sameCredential,
   sendWrite,
@@ -131,7 +136,11 @@ export function useHistoryConfirmation({
             }),
           );
         } catch (error) {
-          const late = !(error instanceof CredentialChangedError) && crossed(review.gate);
+          // One its own answer refused for its key has a known outcome, reported as refused (#649).
+          const late =
+            !(error instanceof CredentialChangedError) &&
+            !refusedKey(error) &&
+            crossed(review.gate);
           update(ticket, (current) => ({
             ...current,
             result: { saved: false, error },
@@ -170,6 +179,8 @@ const SELECTION_LIMIT = 500;
 /** Durable guidance, like recovery: visible, describing the disabled actions, not announced. */
 const SELECTION_GUIDANCE =
   'Deselect runs until 500 or fewer remain to review or withdraw delete-ready marks.';
+const SENT_REVIEW_RECOVERY =
+  'A confirmation from the closed review was already sent; its outcome is not shown under the current API key. Check Runs before opening a new review.';
 
 const CONFIRM_NAME = { mark: 'Confirm delete-ready selection', withdraw: 'Confirm withdrawal' };
 const TRIGGER_NAME = {
@@ -192,11 +203,22 @@ function focusAfterNoticeClose(content: HTMLElement | null, target: HTMLElement 
   if (content?.closest('[data-notice]')?.contains(document.activeElement)) target?.focus();
 }
 
+/** A confirmation sent from `review` failed after dispatch (#649): that review did send one. */
+function sentFromReview(
+  settled: HistoryConfirmation['settled'],
+  review: HistoryReview | undefined,
+): boolean {
+  if (settled === undefined || review === undefined || settled.review !== review) return false;
+  const { result } = settled;
+  return !result.saved && dispatched(result.error);
+}
+
 /**
  * Where a settled confirmation is reported: its failure in the review it was sent from while that
  * review is open and current, everything else beside the controls, never in a newer review. Only
  * under the accepted credential it was sent under (#562): one that settled under a later one says
- * only that it was requested, and an earlier credential's outcome is not shown.
+ * only that it was requested, or that it was refused when its own answer refused its key (#649),
+ * and an earlier credential's outcome is not shown.
  */
 function report(
   settled: HistoryConfirmation['settled'],
@@ -222,6 +244,16 @@ function report(
         kind: 'warning',
         occurrence,
         recovery: CROSSED_RECOVERY,
+      },
+    };
+  // Its own answer refused the key it was sent with: that outcome is known and said (#649).
+  if (!result.saved && refusedKey(result.error) && !sameCredential(review.gate, availability))
+    return {
+      controls: {
+        text: refusedByKey(name),
+        kind: 'warning',
+        occurrence,
+        recovery: refusedByKeyGuidance(name),
       },
     };
   if (!sameCredential(review.gate, availability)) return {};
@@ -286,10 +318,18 @@ export function HistoryEligibilityControls({
   // saved one is finished.
   const done = confirmation.settled?.result.saved && confirmation.settled.review === review;
   const active = review?.gate === availability && !done ? review : undefined;
-  const expiry = useClosedByKey(availability, active?.gate, confirmation.pending);
+  const expiry = useClosedByKey(
+    availability,
+    active?.gate,
+    confirmation.pending,
+    sentFromReview(confirmation.settled, review),
+  );
   const reported = report(confirmation.settled, active, availability);
+  // A review a confirmation was already sent from never says that nothing was sent (#649).
   const closed =
-    expiry.closed && review ? reviewClosedByKey(TRIGGER_NAME[review.action]) : undefined;
+    review && (expiry.closed || expiry.attempted)
+      ? (expiry.attempted ? reviewClosedAfterSend : reviewClosedByKey)(TRIGGER_NAME[review.action])
+      : undefined;
   const shownError = error ?? reported.review;
   const controlsNotice =
     reported.controls ??
@@ -298,7 +338,7 @@ export function HistoryEligibilityControls({
           text: closed,
           kind: 'warning' as const,
           occurrence: closedOccurrence,
-          recovery: CLOSED_REVIEW_RECOVERY,
+          recovery: expiry.attempted ? SENT_REVIEW_RECOVERY : CLOSED_REVIEW_RECOVERY,
         }
       : undefined);
   const unavailable = availability.blocked !== undefined;

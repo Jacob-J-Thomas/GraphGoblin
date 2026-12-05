@@ -394,3 +394,91 @@ test('opens the QA starting point as an ordinary copy without configured-parent 
   await expect(page.getByText('Graph ready to publish; QA execution blocked')).toHaveCount(0);
   expect(instanceRequests).toEqual([]);
 });
+
+const MCP_GUIDE =
+  'https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md';
+
+// Neither test below creates a loop, so the shared gateway's other tests are unaffected (#260).
+test('an empty Loops page leads with an agent over MCP and keeps the other starts (#260)', async ({
+  page,
+}) => {
+  // This shared gateway has loops; only the page's own GET /loops is answered as empty.
+  await page.route(
+    (url) => url.pathname === '/loops',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      const listed = (await response.json()) as Record<string, unknown>;
+      return route.fulfill({ response, json: { ...listed, items: [] } });
+    },
+  );
+  await page.goto('/app/loops');
+  const guide = page.getByRole('region', { name: 'Start your first loop', exact: true });
+  await expect(guide.getByText('You have no loops yet.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Loading loops…')).toHaveCount(0);
+  // Only the link's target is checked: tests contact no external service.
+  const link = guide.getByRole('link', { name: 'Read the MCP guide', exact: true });
+  await expect(link).toHaveAttribute('href', MCP_GUIDE);
+  const opener = page.getByRole('button', { name: 'New from template', exact: true });
+  await expect(opener).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'New loop name' })).toBeEditable();
+  await expect(page.getByLabel('Import an exported loop (JSON)')).toBeEnabled();
+  // The agent route comes before the other starts.
+  expect((await link.boundingBox())!.y).toBeLessThan((await opener.boundingBox())!.y);
+});
+
+test('retries a failed template catalogue in place through a repeated failure and network recovery (#260)', async ({
+  page,
+}) => {
+  let reachable = false;
+  let catalogueRequests = 0;
+  await page.route(
+    (url) => url.pathname === '/templates',
+    async (route) => {
+      catalogueRequests += 1;
+      if (reachable) await route.continue();
+      else await route.abort('internetdisconnected');
+    },
+  );
+  await page.goto('/app/loops');
+  // A full reload would lose this marker.
+  await page.evaluate(() => {
+    (window as { ggSamePage?: boolean }).ggSamePage = true;
+  });
+  const retry = page.getByRole('button', { name: 'Retry loading templates', exact: true });
+  const failure = page.locator('[data-notice]').filter({ hasText: /templates/i });
+  const said = page.locator('[data-notice-channel] > *').filter({ hasText: /templates/i });
+  // Allow for any automatic query retries before the first failure shows.
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(failure).toHaveCount(1);
+  await expect(page.getByText('Templates did not load.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New from template' })).toHaveCount(0);
+
+  // Closing the notice leaves the failure's line and its Retry.
+  await failure.getByRole('button', { name: 'Dismiss notice' }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(retry).toBeVisible();
+
+  // The same failure again is a new one: shown and said once more, with focus kept on Retry.
+  const name = page.getByRole('textbox', { name: 'New loop name' });
+  await name.fill('Kept while templates load');
+  const requestsBefore = catalogueRequests;
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(failure).toHaveCount(1, { timeout: 15_000 });
+  await expect(said).toHaveCount(1);
+  await expect(retry).toBeFocused();
+  expect(catalogueRequests).toBeGreaterThan(requestsBefore);
+
+  // The network returns: Retry loads the catalogue on this page and focus moves to its opener.
+  reachable = true;
+  await page.keyboard.press('Enter');
+  const opener = page.getByRole('button', { name: 'New from template', exact: true });
+  await expect(opener).toBeFocused({ timeout: 15_000 });
+  await expect(retry).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  await expect(name).toHaveValue('Kept while templates load');
+  expect(await page.evaluate(() => (window as { ggSamePage?: boolean }).ggSamePage)).toBe(true);
+  await opener.press('Enter');
+  await expect(page.getByRole('region', { name: 'Choose a template' })).toBeVisible();
+});

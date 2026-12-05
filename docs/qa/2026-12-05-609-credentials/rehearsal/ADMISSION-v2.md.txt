@@ -1,0 +1,13 @@
+Read-only admission correction after first browser failure
+
+The observed lifecycle gap is real, but it is NOT yet an admitted #609 or #620 repair. This corrects the overly strong direct-blocker language in diagnosis.json; that original note remains preserved.
+
+The exact retained-outage/credential-read/presented block is byte-identical in signed main 99385462, published original #609 8736a5be, published corrected #620 52f1ddb1 and rehearsal bdde9119. All conditionally mount RunControls inside presented. The original #609 and rehearsal also have identical local review state and useClosedByKey hook (recorded in diagnosis.json). Therefore no introduced or worsened lifecycle behavior is shown by source ancestry. Runtime on an older head has not been executed.
+
+#609 F1 forbids claiming nothing was sent when an earlier choice from the same review was sent. The primary earlier-sent branch passed its four recorded focus/copy checkpoints, including outage/dismissal/recovery. The final failing control opened a new review with no attempt; an absent message is not directly the F1 false claim. F2 concerns own 401, not executed yet in this browser run. The admission comment's preservation requirements support regression controls but do not expressly add durable-message lifetime across this pre-existing temporary unmount. No broad repair is authorized by that wording alone.
+
+The final fresh-review control remains FAILED / UNRESOLVED, not a harness-corrected pass. There is no malformed fixture envelope or rejected generation: trace shows the new-key GET succeeded, one total replay POST (409), and a brief withheld-row frame followed by remount. The final focus assertion was never reached. Trace contains no post-third-key activeElement measurement. The remounted frame has no evident magenta ring at its resolution, but neither final activeElement nor a new #620 focus defect is proved. Earlier four checkpoint observations do not turn the whole case into a pass.
+
+If needed, the smallest runtime attribution is two cases on old signed main and the rehearsal: normal unsent key change versus a prior outage/recovery followed by unsent key change. Hold the new-generation run read to measure the withheld and remounted states, exact request count, copy, active element, clipping and visible ring. This is a four-case proposal only; no execution or repair performed.
+
+Source hashes/line numbers and exact limits: admission-v2.json. Original failure, raw trace, three selected trace frames, four successful measurements, request receipts, 165 component passes and both tooling dispositions remain preserved. Teardown found zero owned node processes and zero listeners on both observed loopback ports.

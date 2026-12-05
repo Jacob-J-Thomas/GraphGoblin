@@ -1,0 +1,62 @@
+Publication v2 derivative: local path prefixes replaced only; no re-execution.
+Source public artifact SHA-256: 8010ed6a43a687a94847790206fb33f2f24e71cf2da50a6e2c779154a93190fc
+The following source artifact retains its prior private-raw hash attribution.
+
+Public path-redacted derivative; raw SHA256 460b6be3f2a5ed0e3860729e59843ec36c607e2729ff6e619fcea60150391a3c
+
+
+Running 2 tests using 1 worker
+
+(node:23940) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 <qa-work>\served\independent.qa.spec.ts:35:1 › #260 independent: fresh system-only and controlled empty lists retain MCP/template alternatives (2.4s)
+  x  2 <qa-work>\served\independent.qa.spec.ts:40:1 › #260 independent: held catalogue, repeated failure, dismissal and in-place recovery (10.7s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) <qa-work>\served\independent.qa.spec.ts:40:1 › #260 independent: held catalogue, repeated failure, dismissal and in-place recovery 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Loading templatesâ€¦', { exact: true })
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Loading templatesâ€¦', { exact: true }) with timeout 10000ms
+      - waiting for getByText('Loading templatesâ€¦', { exact: true })
+
+
+      41 |   let mode='hold';let release:(()=>void)|undefined;let count=0;let writes=0;page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname.startsWith('/loops'))writes++;});
+      42 |   await page.route(url=>url.pathname==='/templates',async route=>{count++;if(mode==='hold')await new Promise<void>(done=>{release=done;});if(mode==='success')await route.continue();else await route.abort('internetdisconnected');});
+    > 43 |   try{await page.goto('/app/loops');await expect.poll(()=>count).toBeGreaterThan(0);await expect(page.getByText('Loading templatesâ€¦',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry loading templates',exact:true})).toHaveCount(0);await shot(page,260,'catalogue-loading');mode='fail';release?.();
+         |                                                                                                                                                       ^
+      44 |   const retry=page.getByRole('button',{name:'Retry loading templates',exact:true});await expect(retry).toBeVisible({timeout:20000});await expect(page.getByText('Templates did not load.',{exact:true})).toBeVisible();const notice=page.locator('[data-notice]').filter({hasText:/templates/i});await expect(notice).toHaveCount(1);await notice.getByRole('button',{name:'Dismiss notice'}).click();await expect(notice).toHaveCount(0);await expect(retry).toBeVisible();await page.getByRole('textbox',{name:'New loop name'}).fill('Kept QA first-loop draft');await page.evaluate(()=>(window as any).__qaSameDocument='first-loop');
+      45 |   const before=count;await retry.focus();await page.keyboard.press('Enter');await expect(notice).toHaveCount(1,{timeout:20000});await expect(retry).toBeFocused();expect(count).toBeGreaterThan(before);await shot(page,260,'catalogue-repeated-failure');mode='success';await page.keyboard.press('Enter');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeFocused({timeout:20000});await expect(retry).toHaveCount(0);await expect(notice).toHaveCount(0);await expect(page.getByRole('textbox',{name:'New loop name'})).toHaveValue('Kept QA first-loop draft');expect(await page.evaluate(()=>(window as any).__qaSameDocument)).toBe('first-loop');await opener.press('Enter');await expect(page.getByRole('region',{name:'Choose a template'})).toBeVisible();expect(writes).toBe(0);record(260,'catalogue-recovery',{result:'pass',catalogueRequests:count,loopWrites:writes,layout:await shot(page,260,'catalogue-recovered')});
+      46 |   }finally{mode='fail';release?.();}
+        at <qa-work>\served\independent.qa.spec.ts:43:151
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    <qa-work>\execution\browser-independent\test-results\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: <qa-work>\execution\browser-independent\test-results\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    <qa-work>\execution\browser-independent\test-results\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace <qa-work>\execution\browser-independent\test-results\independent.qa--260-indepe-a4e5b-issal-and-in-place-recovery\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    <qa-work>\served\independent.qa.spec.ts:40:1 › #260 independent: held catalogue, repeated failure, dismissal and in-place recovery 
+  1 passed (20.6s)
+  1 error was not a part of any test, see above for details
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in <checkout>
+  │ \apps\web
+
