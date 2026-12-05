@@ -1,0 +1,509 @@
+{
+  "kind": "Independent functional QA, not formal review",
+  "subject": {
+    "head": "1c27ced8505e1389786ebb92f180aa31aacf49a8",
+    "tree": "8f733c183931d7e9efee97520c94471926abefda",
+    "cumulativeDisposableForecast": true,
+    "productionOrSigned": false
+  },
+  "environment": {
+    "node": "v22.23.4",
+    "playwright": "1.63.0",
+    "edge": "158.0.4370.45",
+    "workers": 1,
+    "browserRetries": 0,
+    "serviceWorkers": "blocked",
+    "osTheme": "browser emulation only"
+  },
+  "summary": {
+    "unit": 58,
+    "publicEdge": 6,
+    "independentEdge": 3,
+    "allPassed": true,
+    "screenshots": 4
+  },
+  "unitCases": [
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap mounts the app and registers the service worker unless disabled",
+      "status": "passed",
+      "durationMs": 214.98129999999946
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap mounts the one shared notice announcer beside the app (#626)",
+      "status": "passed",
+      "durationMs": 44.42820000000211
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap applies the stored theme if the boot script did not, and follows other tabs",
+      "status": "passed",
+      "durationMs": 8.681699999997363
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap shows a stored System preference and follows the operating system only while mounted",
+      "status": "passed",
+      "durationMs": 8.16820000000007
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap follows other tabs only while mounted: mounting again leaves exactly one listener",
+      "status": "passed",
+      "durationMs": 12.287100000001374
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap applies the stored font if the boot script did not, leaves a shown one, and follows other tabs",
+      "status": "passed",
+      "durationMs": 11.421900000001187
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap configures queries with one retry",
+      "status": "passed",
+      "durationMs": 0.3719999999993888
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap requires an ApiProvider for useApi",
+      "status": "passed",
+      "durationMs": 5.168399999998655
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap sends in development only when no worker controls the page (controlled=false)",
+      "status": "passed",
+      "durationMs": 235.1849000000002
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap sends in development only when no worker controls the page (controlled=true)",
+      "status": "passed",
+      "durationMs": 118.81890000000203
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap restores the production startup gate before a later render (registration=undefined)",
+      "status": "passed",
+      "durationMs": 31.493099999999686
+    },
+    {
+      "file": "apps/web/src/app/bootstrap.test.tsx",
+      "title": "bootstrap restores the production startup gate before a later render (registration=true)",
+      "status": "passed",
+      "durationMs": 26.5470000000023
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap scrubs the link before rendering, applies the stored appearance, and owns only the Goblin worker",
+      "status": "passed",
+      "durationMs": 134.92000000000553
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap mounts the one shared notice announcer beside the Goblin app (#626)",
+      "status": "passed",
+      "durationMs": 14.121299999998882
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap shows a stored System preference as the operating system prefers",
+      "status": "passed",
+      "durationMs": 10.251000000003842
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap does not register a worker in development",
+      "status": "passed",
+      "durationMs": 8.93800000000192
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap keeps a development page gated if a worker already controls it",
+      "status": "passed",
+      "durationMs": 9.405500000000757
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap restores the startup gate before rendering after a disabled entry (registration=undefined)",
+      "status": "passed",
+      "durationMs": 15.787399999993795
+    },
+    {
+      "file": "apps/web/src/goblin/bootstrap.test.tsx",
+      "title": "peripheral bootstrap restores the startup gate before rendering after a disabled entry (registration=true)",
+      "status": "passed",
+      "durationMs": 11.99489999999787
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "theme storage defaults to dark when nothing is stored, whatever the operating system prefers",
+      "status": "passed",
+      "durationMs": 14.654099999999744
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "theme storage reads a stored preference and ignores values it does not know, leaving them stored",
+      "status": "passed",
+      "durationMs": 2.4177999999992608
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "theme storage reads a stored System preference and shows the palette the operating system prefers",
+      "status": "passed",
+      "durationMs": 0.8289000000004307
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "theme storage falls back to dark and keeps working when storage throws",
+      "status": "passed",
+      "durationMs": 4.150900000000547
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "theme storage writes the chosen preference, System included, under one key",
+      "status": "passed",
+      "durationMs": 0.7740000000012515
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "theme storage keeps a choice made on a page whose storage throws, System included, until reload",
+      "status": "passed",
+      "durationMs": 1.868000000002212
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme sets data-theme and the theme-color meta from its per-theme colours",
+      "status": "passed",
+      "durationMs": 3.174800000000687
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme leaves a meta tag without per-theme colours alone, and works with none at all",
+      "status": "passed",
+      "durationMs": 1.0851000000002387
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme reports the shown theme, and the default for anything else",
+      "status": "passed",
+      "durationMs": 0.8645000000033178
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme shows a preference: data-theme-preference, and the palette it resolves to",
+      "status": "passed",
+      "durationMs": 1.6009000000012747
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme reports the shown palette as the preference when none, or an unknown one, is shown",
+      "status": "passed",
+      "durationMs": 0.4455999999991036
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme resolves System to Light only while the operating system prefers it",
+      "status": "passed",
+      "durationMs": 0.5243000000009488
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme resolves System to Dark, and follows nothing, when matchMedia is missing or throws",
+      "status": "passed",
+      "durationMs": 0.7555000000029395
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme setThemePreference shows, stores, and announces System; setTheme an explicit palette",
+      "status": "passed",
+      "durationMs": 0.960399999999936
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme shows the stored preference at start-up only where the page does not already show it",
+      "status": "passed",
+      "durationMs": 2.462099999997008
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "applying a theme setTheme shows, stores, and announces the choice",
+      "status": "passed",
+      "durationMs": 0.6221999999979744
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "other tabs follows a theme chosen elsewhere, and storage cleared elsewhere, but not other keys",
+      "status": "passed",
+      "durationMs": 2.5658000000003085
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "System follows System chosen in another tab from the operating system, and storage cleared to Dark",
+      "status": "passed",
+      "durationMs": 1.2648999999983062
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "System moves the palette with the operating system only while System is chosen, until cleanup",
+      "status": "passed",
+      "durationMs": 1.9534000000021479
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "System catches an operating-system change made before it started listening",
+      "status": "passed",
+      "durationMs": 0.5509999999994761
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "useTheme returns the shown theme and re-renders when it changes",
+      "status": "passed",
+      "durationMs": 15.677599999999074
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "useThemePreference returns the chosen preference apart from the palette, and re-renders when either changes",
+      "status": "passed",
+      "durationMs": 4.171800000000076
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "boot script shows the stored theme and its chrome colour before the app loads",
+      "status": "passed",
+      "durationMs": 1.5358000000014727
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "boot script keeps the static dark default for missing or unknown values and without a meta tag",
+      "status": "passed",
+      "durationMs": 0.9216000000014901
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "boot script shows System as the operating system prefers, with its chrome colour, before the app loads",
+      "status": "passed",
+      "durationMs": 1.191900000001624
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "boot script shows System as Dark where matchMedia is missing or throws",
+      "status": "passed",
+      "durationMs": 0.8411999999989348
+    },
+    {
+      "file": "apps/web/src/lib/theme.test.ts",
+      "title": "boot script tolerates storage that throws",
+      "status": "passed",
+      "durationMs": 0.9860000000007858
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "AppearanceSection offers System, Dark and Light in that order, Dark chosen by default under a light OS",
+      "status": "passed",
+      "durationMs": 251.9068999999945
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "AppearanceSection switches at once, persists, and follows the keyboard",
+      "status": "passed",
+      "durationMs": 339.9118000000017
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "AppearanceSection chooses System from Dark by keyboard; only System follows the operating system",
+      "status": "passed",
+      "durationMs": 200.28839999999764
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "AppearanceSection reflects a theme chosen in another tab",
+      "status": "passed",
+      "durationMs": 56.531800000004296
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control offers every face by name in a labelled radio group, Geist chosen by default",
+      "status": "passed",
+      "durationMs": 35.03020000000106
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control previews each face in itself: the option sets data-font, its name the display token",
+      "status": "passed",
+      "durationMs": 22.489500000003318
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control draws its options with the same radio states as the theme control (the shared ChoiceGroup)",
+      "status": "passed",
+      "durationMs": 47.50300000000425
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control applies a click at once, remembers it, and leaves the theme alone",
+      "status": "passed",
+      "durationMs": 80.0792999999976
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control follows the keyboard: Tab reaches the chosen face, the arrow keys choose",
+      "status": "passed",
+      "durationMs": 232.60920000000624
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control shows the face the page already shows, and Geist for an unknown one",
+      "status": "passed",
+      "durationMs": 53.67710000000079
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control reflects a face chosen in another tab",
+      "status": "passed",
+      "durationMs": 50.84599999999773
+    },
+    {
+      "file": "apps/web/src/settings/sections/AppearanceSection.test.tsx",
+      "title": "the Font control still switches when storage throws, without remembering the choice",
+      "status": "passed",
+      "durationMs": 65.77440000000206
+    }
+  ],
+  "publicCases": [
+    {
+      "title": "Dark is the default, from the first paint",
+      "file": "theme.spec.ts",
+      "line": 51,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 931
+        }
+      ]
+    },
+    {
+      "title": "Light applies at once, survives reloads without a flash, and Dark comes back",
+      "file": "theme.spec.ts",
+      "line": 64,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 1103
+        }
+      ]
+    },
+    {
+      "title": "System follows the operating system from the first paint, only while chosen",
+      "file": "theme.spec.ts",
+      "line": 98,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 1053
+        }
+      ]
+    },
+    {
+      "title": "the three choices fit 320 px, and 200% text at 640 px",
+      "file": "theme.spec.ts",
+      "line": 142,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 694
+        }
+      ]
+    },
+    {
+      "title": "cleared storage falls back to Dark",
+      "file": "theme.spec.ts",
+      "line": 161,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 698
+        }
+      ]
+    },
+    {
+      "title": "storage that throws does not break the app",
+      "file": "theme.spec.ts",
+      "line": 172,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 733
+        }
+      ]
+    }
+  ],
+  "independentCases": [
+    {
+      "title": "#211 independent: keyboard, System following, explicit stability and real cross-tab storage",
+      "file": "independent.spec.ts",
+      "line": 17,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 3414
+        }
+      ]
+    },
+    {
+      "title": "#211 independent: app and paired Goblin body-creation System light",
+      "file": "independent.spec.ts",
+      "line": 32,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 1300
+        }
+      ]
+    },
+    {
+      "title": "#211 independent: app and paired Goblin body-creation System dark",
+      "file": "independent.spec.ts",
+      "line": 32,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 1262
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    "goblin-system-dark.png",
+    "goblin-system-light.png",
+    "settings-320-100pct.png",
+    "settings-640-200pct.png"
+  ],
+  "ownerGate": "Owner merged-build Settings and palette sign-off remains required on #211 and #329.",
+  "limitations": [
+    "Built production web and Goblin assets served by the repository in-memory test API with fake harnesses; no provider acceptance.",
+    "Current cumulative forecast only; no claim about later PR heads, merged build, CI or signed provenance.",
+    "No owner application, profile, data, settings, microphone or clipboard; all storage and profiles disposable.",
+    "One independent test collection error was corrected before cases ran; preserved in the parent troubleshooting artifacts."
+  ]
+}
