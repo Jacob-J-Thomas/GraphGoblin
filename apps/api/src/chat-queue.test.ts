@@ -48,6 +48,99 @@ const admitted = (receipt: ChatRequest): ChatTurn => {
   if ('state' in receipt) throw new Error('Expected an actual native turn');
   return receipt;
 };
+
+it('holds a bound invalid reply before completion while independent native runs keep their own outcome', async () => {
+  t = await createTestApp();
+  const cid = await conversation();
+  const session = (await t.app.inject('/chat/session')).json<{ systemLoopId: string }>();
+  const loop = await t.container.repos.loops.getLoop(session.systemLoopId);
+  const version = await t.container.repos.loops.getVersion(loop!.currentVersionId!);
+  const original = structuredClone(version!.definition);
+  const automatic = original.nodes.filter(
+    (node) => node.kind === 'trigger' && node.config.type !== 'manual',
+  );
+  expect(automatic).toHaveLength(4);
+  expect(
+    automatic.every(
+      (node) =>
+        node.kind === 'trigger' && node.config.type !== 'manual' && node.config.enabled === false,
+    ),
+  ).toBe(true);
+  const invalid = structuredClone(original);
+  invalid.edges.find((edge) => edge.id === 'chat-start')!.to.node = 'chat-return';
+  const publish = async (definition: typeof original) => {
+    const draft = await t.app.inject({
+      method: 'PUT',
+      url: `/loops/${session.systemLoopId}/draft`,
+      payload: { definition },
+    });
+    expect(draft.statusCode, draft.body).toBe(200);
+    const result = await t.app.inject({
+      method: 'POST',
+      url: `/loops/${session.systemLoopId}/publish`,
+    });
+    expect(result.statusCode, result.body).toBe(200);
+  };
+  await publish(invalid);
+  const first = admitted(await send(cid, 'no envelope was composed'));
+  await t.idle();
+  expect(await recover(cid, first.requestId)).toMatchObject({
+    runStatus: 'failed',
+    error: { code: 'OUTPUT_SCHEMA_MISMATCH' },
+  });
+  const native = await t.container.repos.runs.get(first.runId);
+  expect(native?.failure).toMatchObject({ code: 'OUTPUT_SCHEMA_MISMATCH', resumable: false });
+  expect(native?.result).toBeUndefined();
+  const events = (await t.container.repos.events.read(first.runId)).map((event) => event.type);
+  expect(events).toContain('run.failed');
+  expect(events).not.toContain('run.finished');
+  expect(events).not.toContain('return.delivered');
+  const waiting = await send(cid, 'keep me until Continue');
+  expect(waiting).toMatchObject({ state: 'pending' });
+  const held = await queue(cid);
+  expect(held.hold?.reason).toBe('failure');
+  const independent = await t.app.inject({
+    method: 'POST',
+    url: `/loops/${session.systemLoopId}/runs`,
+    payload: {
+      input: {
+        protocol: CHAT_PROTOCOL,
+        conversationId: cid,
+        requestId: randomUUID(),
+        turn: 1,
+        input: { kind: 'text', text: 'independent invalid reply' },
+        history: [],
+      },
+    },
+  });
+  expect(independent.statusCode, independent.body).toBe(202);
+  await t.idle();
+  const separate = await t.container.repos.runs.get(
+    independent.json<{ run: { id: string } }>().run.id,
+  );
+  expect(separate?.failure?.code).toBe('OUTPUT_SCHEMA_MISMATCH');
+  expect((await queue(cid)).hold).toEqual(held.hold);
+  expect((await t.app.inject(`/chat/conversations/${cid}/turns`)).json().items).toHaveLength(1);
+  await publish(original);
+  await advance();
+  expect(await recover(cid, waiting.requestId)).toMatchObject({ state: 'pending' });
+  expect((await queue(cid)).hold).toEqual(held.hold);
+  t.harness.script([{ finalText: 'after explicit Continue' }]);
+  const continued = await t.app.inject({
+    method: 'POST',
+    url: `/chat/conversations/${cid}/queue/continue`,
+    payload: { holdToken: held.hold!.token },
+  });
+  expect(continued.statusCode, continued.body).toBe(200);
+  await t.idle();
+  expect(await recover(cid, waiting.requestId)).toMatchObject({
+    turn: 2,
+    runStatus: 'succeeded',
+    response: { reply: 'after explicit Continue' },
+  });
+  expect((await t.container.repos.runs.get(first.runId))?.status).toBe('failed');
+  expect(t.harness.started).toHaveLength(1);
+});
 async function advance() {
   await new ChatService(t.container).advanceQueues();
   await t.idle();
