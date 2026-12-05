@@ -4,13 +4,15 @@ import { approvalLoop, control, expect, publishLoop, test, uniqueLoopName } from
 
 const STALE = 'Last observed, may be out of date';
 /** The header's run commands, which it offers only while the run is current (#620). */
-const RUN_COMMANDS = [/Pause/, /Resume/, /Cancel run/, 'Replay...'];
+const RUN_COMMANDS = [/Pause/, /Resume/, /Cancel run/, 'Replay...'] as const;
 
 /** The run header's command buttons, found by name as a reader would. */
-function runCommands(page: Page, runId: string) {
+function runCommands(page: Page, runId: string): [Locator, Locator, Locator, Locator] {
   const heading = page.getByRole('heading', { name: `Run ${runId}` });
   const header = page.locator('header').filter({ has: heading });
-  return RUN_COMMANDS.map((name) => header.getByRole('button', { name }));
+  const button = (name: RegExp | string) => header.getByRole('button', { name });
+  const [pause, resume, cancel, replay] = RUN_COMMANDS;
+  return [button(pause), button(resume), button(cancel), button(replay)];
 }
 
 async function runStatus(request: APIRequestContext, runId: string, base = ''): Promise<string> {
