@@ -4,7 +4,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { CHAT_PROTOCOL, NodeSchema, type ChatSendInput } from '@graphgoblin/contracts';
+import {
+  CHAT_PROTOCOL,
+  NodeSchema,
+  VOICE_CONFIG_KEY,
+  VOICE_NORMALIZER_COMMAND,
+  type ChatSendInput,
+} from '@graphgoblin/contracts';
 import { fakeUlid, samplePin } from '@graphgoblin/contracts/testing';
 import { createSystemChatDefinition, enableChatAudio, stableStringify } from '@graphgoblin/domain';
 import { createInitialThread, type RunAdmission } from '@graphgoblin/engine';
@@ -777,6 +783,91 @@ describe('audio metadata lifecycle', () => {
     expect(await handle.db.select().from(runs)).toEqual([]);
     expect((await repo.getAudio(scope, audioId))?.state).toBe('ready');
   });
+  it.each(['missing', 'malformed', 'disabled', 'changed', 'republished', 'pinned-malformed'])(
+    'refuses %s guided voice authority at native commit without consuming audio',
+    async (change) => {
+      const config = { revision: 1, enabled: true, mode: 'cloud', cloudFallbackAllowed: false };
+      const definition = audioDefinition();
+      const normalizer = definition.nodes.find((node) => node.id === 'chat-normalize');
+      if (normalizer?.kind !== 'script') throw new Error('fixture');
+      normalizer.config.command = VOICE_NORMALIZER_COMMAND;
+      normalizer.config.env = {
+        GG_VOICE_CONFIG: change === 'pinned-malformed' ? 'bad JSON' : JSON.stringify(config),
+      };
+      const binding = await repo.ensureGateway('local', definition);
+      const audioId = await upload();
+      const input = await prepare({ kind: 'audio', audioId });
+      const original = await repo.getAudio(scope, audioId);
+      if (change !== 'missing')
+        await handle.db.insert(settings).values({
+          ownerId: 'local',
+          key: VOICE_CONFIG_KEY,
+          updatedAt: clock.now().toISOString(),
+          value:
+            change === 'malformed'
+              ? 'bad JSON'
+              : JSON.stringify({
+                  ...config,
+                  enabled: change !== 'disabled',
+                  revision: change === 'changed' ? 2 : 1,
+                }),
+        });
+      if (change === 'republished') {
+        await loopRepo.saveDraft(binding.loopId, definition);
+        await loopRepo.publish(binding.loopId);
+      }
+      await expect(admission.create(input)).rejects.toMatchObject({ code: 'CHAT_NOT_READY' });
+      expect(await repo.getAudio(scope, audioId)).toEqual(original);
+      expect(await handle.db.select().from(runs)).toEqual([]);
+      expect(await handle.db.select().from(chatTurns)).toEqual([]);
+    },
+  );
+  it('recovers an admitted guided voice identity after its configuration and publication change', async () => {
+    const config = { revision: 1, enabled: true, mode: 'cloud', cloudFallbackAllowed: false };
+    const definition = audioDefinition();
+    const normalizer = definition.nodes.find((node) => node.id === 'chat-normalize');
+    if (normalizer?.kind !== 'script') throw new Error('fixture');
+    normalizer.config.command = VOICE_NORMALIZER_COMMAND;
+    normalizer.config.env = { GG_VOICE_CONFIG: JSON.stringify(config) };
+    const binding = await repo.ensureGateway('local', definition);
+    await handle.db.insert(settings).values({
+      ownerId: 'local',
+      key: VOICE_CONFIG_KEY,
+      value: JSON.stringify(config),
+      updatedAt: clock.now().toISOString(),
+    });
+    const audioId = await upload();
+    const input = await prepare({ kind: 'audio', audioId });
+    const admitted = await admission.create(input);
+    await handle.db.update(settings).set({ value: JSON.stringify({ ...config, revision: 2 }) });
+    await loopRepo.saveDraft(binding.loopId, definition);
+    await loopRepo.publish(binding.loopId);
+    expect((await admission.create(input)).id).toBe(admitted.id);
+    expect((await repo.getAudio(scope, audioId))?.consumedTurnId).toBe(input.conversationTurn!.id);
+    expect(await handle.db.select().from(runs)).toHaveLength(1);
+  });
+  it.each(['audio', 'text'] as const)(
+    'keeps a custom %s publication pin independent of guided voice settings',
+    async (kind) => {
+      const definition = audioDefinition();
+      const binding = await repo.ensureGateway('local', definition);
+      const input = await prepare(
+        kind === 'audio'
+          ? { kind, audioId: await upload() }
+          : { kind, text: 'Keep the prepared custom input' },
+      );
+      await handle.db.insert(settings).values({
+        ownerId: 'local',
+        key: VOICE_CONFIG_KEY,
+        value: 'bad JSON',
+        updatedAt: clock.now().toISOString(),
+      });
+      await loopRepo.saveDraft(binding.loopId, definition);
+      await loopRepo.publish(binding.loopId);
+      expect((await admission.create(input)).id).toBe(input.run.id);
+      expect(await handle.db.select().from(runs)).toHaveLength(1);
+    },
+  );
   it('readback of lost commit acknowledgement requires and preserves the consumed audio link', async () => {
     await repo.ensureGateway('local', audioDefinition());
     const audioId = await upload();

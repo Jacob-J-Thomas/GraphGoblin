@@ -11,6 +11,9 @@ import {
   ChatLoopInputSchema,
   ChatTextInputJsonSchema,
   TriggerConfigSchema,
+  VoiceConfigSchema,
+  VOICE_CONFIG_KEY,
+  VOICE_NORMALIZER_COMMAND,
 } from '@graphgoblin/contracts';
 import {
   stableStringify,
@@ -41,6 +44,7 @@ import {
   loops,
   loopVersions,
   runs,
+  settings,
 } from './schema.js';
 
 export interface ChatStoredTurn {
@@ -1066,6 +1070,30 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
   if (turn.audioId) {
     if (!systemChatCapabilities(version.definition).audio)
       throw new ChatAdmissionError('CHAT_NOT_READY', 'Audio is not configured for this chat loop');
+    const normalizer = version.definition.nodes.find((node) => node.id === 'chat-normalize');
+    if (normalizer?.kind === 'script' && normalizer.config.command === VOICE_NORMALIZER_COMMAND) {
+      const [configured] = await tx
+        .select({ value: settings.value })
+        .from(settings)
+        .where(and(eq(settings.ownerId, input.run.ownerId), eq(settings.key, VOICE_CONFIG_KEY)));
+      let matches = false;
+      try {
+        const pinned = VoiceConfigSchema.parse(
+          JSON.parse(normalizer.config.env?.GG_VOICE_CONFIG ?? 'null'),
+        );
+        const current = VoiceConfigSchema.parse(JSON.parse(configured?.value ?? 'null'));
+        matches = current.enabled && stableStringify(pinned) === stableStringify(current);
+      } catch {
+        // Invalid or missing configuration cannot authorize consumption of accepted audio.
+      }
+      // Async capability checks may have observed a newer publication than this exact intent.
+      // Compare under the admission transaction, before creating a run or consuming the upload.
+      if (loop.currentVersionId !== version.id || !matches)
+        throw new ChatAdmissionError(
+          'CHAT_NOT_READY',
+          'Voice settings or the published chat loop changed. Review voice setup, then Continue queue.',
+        );
+    }
     const [audio] = await tx
       .select()
       .from(chatAudio)

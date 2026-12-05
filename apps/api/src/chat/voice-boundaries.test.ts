@@ -81,6 +81,10 @@ describe('cloud voice admission and pinned execution', () => {
     { change: 'configuration', audience: 'gateway' },
     { change: 'credential', audience: 'device' },
     { change: 'configuration', audience: 'device' },
+    { change: 'publication', audience: 'gateway' },
+    { change: 'publication', audience: 'device' },
+    { change: 'commit-configuration', audience: 'gateway' },
+    { change: 'commit-configuration', audience: 'device' },
   ] as const)(
     'retains queued $audience audio when its $change changes before admission, then Continues once',
     async ({ change, audience }) => {
@@ -144,6 +148,22 @@ describe('cloud voice admission and pinned execution', () => {
         requestId: randomUUID(),
         input: { kind: 'audio' as const, audioId, caption: 'Keep this caption' },
       };
+      const publishCurrent = async (revision: number) => {
+        for (const item of await voice.loops('local')) {
+          const preview = await voice.preview('local', item.loopId, item.definitionHash, revision);
+          await t.container.repos.loops.saveDraft(item.loopId, preview.definition);
+          await t.container.repos.loops.publish(item.loopId, preview.definition);
+        }
+      };
+      const changeConfiguration = async () => {
+        await voice.update('local', {
+          expectedRevision: 1,
+          enabled: true,
+          mode: 'cloud',
+          cloud,
+          cloudFallbackAllowed: true,
+        });
+      };
       let accepted: ChatRequest;
       try {
         const first = await t.app.inject({
@@ -166,15 +186,22 @@ describe('cloud voice admission and pinned execution', () => {
         expect(accepted).not.toHaveProperty('runId');
         if (change === 'credential') {
           await t.container.repos.secretsFor('local').delete(cloud.secretName);
-        } else {
-          await voice.update('local', {
-            expectedRevision: 1,
-            enabled: true,
-            mode: 'cloud',
-            cloud,
-            cloudFallbackAllowed: true,
+        } else if (change === 'publication') {
+          const preflight = t.harness.preflight.bind(t.harness);
+          vi.spyOn(t.harness, 'preflight').mockImplementationOnce(async () => {
+            const result = await preflight();
+            await changeConfiguration();
+            await voice.probe('local', 'cloud', 2, true);
+            await publishCurrent(2);
+            return result;
           });
-        }
+        } else if (change === 'commit-configuration') {
+          const create = t.container.ports.admission.create.bind(t.container.ports.admission);
+          vi.spyOn(t.container.ports.admission, 'create').mockImplementationOnce(async (input) => {
+            await changeConfiguration();
+            return create(input);
+          });
+        } else await changeConfiguration();
       } finally {
         release();
       }
@@ -194,20 +221,24 @@ describe('cloud voice admission and pinned execution', () => {
         audio: { state: 'ready' },
         runs: 1,
         normalizations: 1,
-        providerCalls: 1,
+        providerCalls: change === 'publication' ? 2 : 1,
       });
       expect(held.items).toHaveLength(1);
       expect(held.items[0]).toMatchObject({
         id: accepted.id,
         requestId: request.requestId,
         input: request.input,
-        error: { code: 'CHAT_AUDIO_UNAVAILABLE' },
+        error: {
+          code: ['publication', 'commit-configuration'].includes(change)
+            ? 'CHAT_NOT_READY'
+            : 'CHAT_AUDIO_UNAVAILABLE',
+        },
       });
       expect(held.items[0]).not.toHaveProperty('runId');
       expect(await t.container.repos.runs.list({})).toHaveLength(1);
       expect(await t.container.repos.chat.getAudio(scope, audioId)).toEqual(originalAudio);
       expect(await readFile(originalAudio!.path)).toEqual(wav);
-      expect(fetcher).toHaveBeenCalledOnce(); // Only the explicit setup probe.
+      expect(fetcher).toHaveBeenCalledTimes(change === 'publication' ? 2 : 1); // Explicit probes only.
       expect(normalization).toHaveBeenCalledOnce(); // The first text run, no audio invocation.
       expect(runner.run).not.toHaveBeenCalled();
       const duplicate = await t.app.inject({
@@ -226,14 +257,10 @@ describe('cloud voice admission and pinned execution', () => {
           .secretsFor('local')
           .set(cloud.secretName, 'PRIVATE_TRANSCRIPTION_KEY');
       }
-      const revision = change === 'configuration' ? 2 : 1;
-      await voice.probe('local', 'cloud', revision, true);
-      if (change === 'configuration') {
-        for (const item of await voice.loops('local')) {
-          const preview = await voice.preview('local', item.loopId, item.definitionHash, revision);
-          await t.container.repos.loops.saveDraft(item.loopId, preview.definition);
-          await t.container.repos.loops.publish(item.loopId, preview.definition);
-        }
+      if (change !== 'publication') {
+        const revision = change === 'credential' ? 1 : 2;
+        await voice.probe('local', 'cloud', revision, true);
+        if (change !== 'credential') await publishCurrent(revision);
       }
       await advance();
       expect((await queue()).hold).toEqual(held.hold);
