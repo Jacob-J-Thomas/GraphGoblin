@@ -832,7 +832,6 @@ test(
     const base = await mkdtemp(join(root, '.tmp', 'windows-launcher-installer-'));
     ciEvidence.fixture('installer', base);
     const install = join(base, 'installed space α');
-    await privateDirectory(install);
     const store = join(base, 'store');
     await mkdir(store);
     const exe = join(install, 'GraphGoblin.exe');
@@ -877,6 +876,50 @@ test(
         },
       );
     }
+    const ownedFixtureDirectory = (path) =>
+      runPowerShell(
+        `
+      $ErrorActionPreference = 'Stop'
+      $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+      if ([IO.Directory]::Exists($request.path)) { throw 'Owned fixture creation requires a new directory' }
+      $security = [Security.AccessControl.DirectorySecurity]::new()
+      $security.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User)
+      $security.SetAccessRuleProtection($false, $false)
+      $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+      [void][IO.Directory]::CreateDirectory($request.path, $security)
+      $inherited = [IO.Directory]::GetAccessControl($request.path)
+      $inherited.SetAccessRuleProtection($false, $true)
+      [IO.Directory]::SetAccessControl($request.path, $inherited)`,
+        { path },
+      );
+    await ownedFixtureDirectory(install);
+    // Model the extra inherited profile principal from #687 on this disposable parent only.
+    // The installer must repair the existing launcher directory and every bounded log leaf.
+    await runPowerShell(
+      `
+      $ErrorActionPreference = 'Stop'
+      $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+      $acl = [IO.Directory]::GetAccessControl($request.parent)
+      $sid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+      $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+      [IO.Directory]::SetAccessControl($request.parent, $acl)
+      foreach ($name in @('gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1')) {
+        $path = Join-Path $request.install $name
+        $security = [Security.AccessControl.FileSecurity]::new()
+        $security.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User)
+        $security.SetAccessRuleProtection($false, $false)
+        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow'))
+        $stream = [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [Security.AccessControl.FileSystemRights]::WriteData, [IO.FileShare]::Read, 4096, [IO.FileOptions]::None, $security)
+        $stream.Dispose()
+        $inherited = [IO.File]::GetAccessControl($path)
+        $inherited.SetAccessRuleProtection($false, $true)
+        [IO.File]::SetAccessControl($path, $inherited)
+        [IO.File]::WriteAllText($path, "synthetic retained log $name" + [char]10)
+        $extra = @([IO.File]::GetAccessControl($path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IsInherited -and $_.IdentityReference.Value -eq 'S-1-5-32-545' -and $_.AccessControlType -eq 'Allow' })
+        if ($extra.Count -eq 0) { throw "Installer fixture did not inherit extra access for $name" }
+      }`,
+      { parent: base, install },
+    );
     const chromeId = (
       await execute(fixture, ['--expected-app-id', String(port)], { windowsHide: true })
     ).stdout.trim();
@@ -985,6 +1028,35 @@ test(
       'A normal hashtable install must exercise the stage observer.',
     );
     assert.deepEqual(await readFile(source), sourceBefore);
+    // Native ACL readback does not depend on PowerShell.Security module autoload in a PS5 child.
+    const assertPrivateInstall = () =>
+      runPowerShell(
+        `
+      $ErrorActionPreference = 'Stop'
+      $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+      $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+      $expected = @($user, 'S-1-5-18', 'S-1-5-32-544') | Sort-Object
+      foreach ($path in @($request.install) + @('GraphGoblin.exe', 'GraphGoblin.exe.json', 'gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1' | ForEach-Object { Join-Path $request.install $_ })) {
+        $acl = if ([IO.Directory]::Exists($path)) { [IO.Directory]::GetAccessControl($path) } else { [IO.File]::GetAccessControl($path) }
+        $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+        $owned = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $user
+        if (!$owned -or ($path -eq $request.install -and !$acl.AreAccessRulesProtected) -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.AccessControlType -ne 'Allow' -or $_.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl }).Count -ne 0 -or
+            (($rules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) -join ',') -cne ($expected -join ',')) {
+          $entry = if ($path -eq $request.install) { 'root' } else { [IO.Path]::GetFileName($path) }
+          throw "Installer final privacy check failed for $entry (owned=$owned, protected=$($acl.AreAccessRulesProtected), rules=$($rules.Count))"
+        }
+      }`,
+        { install },
+      );
+    await assertPrivateInstall();
+    for (const name of ['gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1'])
+      assert.equal(await readFile(join(install, name), 'utf8'), `synthetic retained log ${name}\n`);
+    // Reinstall must reuse the same root, retain log content and still pass the private rule.
+    const installedRoot = await stat(install, { bigint: true });
+    await invoke({ Environment: safeOverrides });
+    assert.equal((await stat(install, { bigint: true })).ino, installedRoot.ino);
+    for (const name of ['gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1'])
+      assert.equal(await readFile(join(install, name), 'utf8'), `synthetic retained log ${name}\n`);
     const config = JSON.parse(await readFile(exe + '.json', 'utf8'));
     assert.deepEqual(config.Environment, safeOverrides);
     assert.ok(!(await readFile(exe + '.json', 'utf8')).includes(secretCanary));
@@ -1030,7 +1102,7 @@ test(
     await link(source, alias);
     const files = [exe, exe + '.json', source, alias, desktop, programs];
     const snapshot = () => Promise.all(files.map((file) => readFile(file)));
-    const before = await snapshot();
+    let before = await snapshot();
     async function refuses(overrides, expected) {
       await assert.rejects(invoke(overrides), (error) => {
         assert.equal(error.code, 1);
@@ -2004,7 +2076,7 @@ test(
         await visibleFileLink(lateTarget, join(relinked, 'GraphGoblin.lnk'));
         await symlink(original, selected, 'junction');
         const lateInstall = join(late, 'install');
-        await mkdir(lateInstall);
+        await ownedFixtureDirectory(lateInstall);
         const lateExe = join(lateInstall, 'GraphGoblin.exe');
         const lateOptions = {
           PwaShortcut: join(selected, 'GraphGoblin.lnk'),
@@ -2055,30 +2127,140 @@ test(
       },
     );
 
-    try {
-      const started = await execute(exe, ['--ensure-gateway', '--config', configPath], {
-        env: {
-          ...env,
-          GG_MASTER_KEY: secretCanary,
-          GG_JEV_API_KEY: secretCanary,
-          GG_LOG_LEVEL: 'invalid-inherited-value',
-          GG_MAX_CONCURRENT_RUNS: 'invalid-inherited-value',
-        },
-        windowsHide: true,
-        timeout: 30_000,
-      });
-      assert.deepEqual([started.stdout, started.stderr], ['', '']);
-      assert.equal((await health(config)).launch, config.Enrollment.Launch);
-      await access(join(store, 'master.key'));
-      const response = await fetch(origin(config) + '/secrets');
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { items: [] });
-      assert.deepEqual(await readFile(source), sourceBefore);
-      assert.deepEqual(await snapshot(), before);
-      assert.ok(!(await readFile(join(install, 'gateway.log'), 'utf8')).includes(secretCanary));
-    } finally {
-      await stop(config);
-    }
+    await t.test(
+      'reinstall repairs broadened existing EXE and config before publication (#687 C2)',
+      async () => {
+        const outputs = [exe, configPath];
+        const original = await outputState(outputs);
+        await runPowerShell(
+          `
+        $ErrorActionPreference = 'Stop'
+        $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        foreach ($path in $request.paths) {
+          $acl = [IO.File]::GetAccessControl($path)
+          if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $user) { throw 'EXE/config repair fixture must already belong to the current user' }
+          $extra = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+          $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($extra, 'Read', 'Allow'))
+          [IO.File]::SetAccessControl($path, $acl)
+          $seeded = @([IO.File]::GetAccessControl($path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $extra.Value -and $_.AccessControlType -eq 'Allow' })
+          if ($seeded.Count -eq 0) { throw 'EXE/config repair fixture did not acquire its extra allow principal' }
+        }`,
+          { paths: outputs },
+        );
+        assert.deepEqual(
+          await outputState(outputs),
+          original,
+          'ACL broadening must retain the original file identities and bytes.',
+        );
+        const result = await invoke({ Environment: safeOverrides });
+        assert.match(result.stdout, /Launcher configured\./);
+        await assertPrivateInstall();
+        const published = await outputState(outputs);
+        for (let index = 0; index < outputs.length; index++)
+          assert.ok(
+            published[index].dev !== original[index].dev ||
+              published[index].ino !== original[index].ino,
+            'Repaired EXE/config must be published under new identities.',
+          );
+        assert.deepEqual(JSON.parse(await readFile(configPath, 'utf8')), config);
+        await assertLauncherLinks([desktop, programs], exe, config);
+        assert.deepEqual(await readFile(source), sourceBefore);
+        assert.equal((await stat(install, { bigint: true })).ino, installedRoot.ino);
+        assert.deepEqual(await readdir(store), []);
+        // Publication legitimately rebuilds the executable. All earlier refusal checks used the
+        // old baseline; the final public gateway start below must preserve these accepted outputs.
+        before = await snapshot();
+      },
+    );
+
+    await t.test(
+      'installer preserves retained recovery files and reports exact guidance (#687 C3)',
+      async () => {
+        const marker = join(install, 'gg-launcher-private-hosted-retained.new');
+        await writeFile(marker, 'synthetic retained privacy-recovery canary', { flag: 'wx' });
+        const tracked = [
+          ...files,
+          ...['gateway.log', 'gateway.log.1', 'launcher.log', 'launcher.log.1'].map((name) =>
+            join(install, name),
+          ),
+          marker,
+        ];
+        const aclState = async () =>
+          JSON.parse(
+            (
+              await runPowerShell(
+                `
+        $ErrorActionPreference = 'Stop'
+        $request = $env:GG_INSTALLER_FIXTURE | ConvertFrom-Json
+        $result = @($request.paths | ForEach-Object {
+          $acl = if ([IO.Directory]::Exists($_)) { [IO.Directory]::GetAccessControl($_) } else { [IO.File]::GetAccessControl($_) }
+          $acl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::All)
+        })
+        ConvertTo-Json -InputObject $result -Compress`,
+                { paths: [install, ...tracked] },
+              )
+            ).stdout,
+          );
+        const original = await outputState(tracked);
+        const originalAcls = await aclState();
+        const recovery =
+          'Launcher privacy preparation needs recovery. Preserve the gg-launcher-private-* files in the install folder, including previous managed files and private copies. Do not delete or overwrite them to force an install. Inspect them with the installation maintainer before retrying.';
+        try {
+          await assert.rejects(invoke({ Environment: safeOverrides }), (error) => {
+            assertRefusal(error, recovery);
+            assert.equal(error.stdout, '');
+            assert.ok(
+              !compact(errorText(error.stderr)).includes(
+                compact(
+                  'GraphGoblin could not start because its log folder is unsafe or unavailable.',
+                ),
+              ),
+              'Recovery guidance must not fall back to generic log-folder guidance.',
+            );
+            return true;
+          });
+          assert.deepEqual(await outputState(tracked), original);
+          assert.deepEqual(await aclState(), originalAcls);
+          assert.equal((await stat(install, { bigint: true })).ino, installedRoot.ino);
+          assert.deepEqual(await readdir(store), []);
+          await assertNoStages([install, dirname(desktop), dirname(programs)]);
+        } finally {
+          // This exact marker was created by the fixture; no retained product originals are removed.
+          await unlink(marker);
+        }
+      },
+    );
+
+    await t.test(
+      'next ensure-gateway succeeds after repaired publication and recovery refusal (#687 C2/C3)',
+      async () => {
+        try {
+          const started = await execute(exe, ['--ensure-gateway', '--config', configPath], {
+            env: {
+              ...env,
+              GG_MASTER_KEY: secretCanary,
+              GG_JEV_API_KEY: secretCanary,
+              GG_LOG_LEVEL: 'invalid-inherited-value',
+              GG_MAX_CONCURRENT_RUNS: 'invalid-inherited-value',
+            },
+            windowsHide: true,
+            timeout: 30_000,
+          });
+          assert.deepEqual([started.stdout, started.stderr], ['', '']);
+          assert.equal((await health(config)).launch, config.Enrollment.Launch);
+          await access(join(store, 'master.key'));
+          const response = await fetch(origin(config) + '/secrets');
+          assert.equal(response.status, 200);
+          assert.deepEqual(await response.json(), { items: [] });
+          assert.deepEqual(await readFile(source), sourceBefore);
+          assert.deepEqual(await snapshot(), before);
+          assert.ok(!(await readFile(join(install, 'gateway.log'), 'utf8')).includes(secretCanary));
+        } finally {
+          await stop(config);
+        }
+      },
+    );
   }),
 );
 
