@@ -1,0 +1,73 @@
+# PR #780 / issue #621 independent final audit — scan 2 of 3
+
+**CHANGES REQUIRED. One finding: F1 (P2), an incorrect Settings error path in the documentation this issue is meant to correct. The required final sign-off is withheld. #621 is not eligible for closure or merge on this report.**
+
+Auditor: actual GPT-6 Astra, MAX reasoning. This is the reserved second formal scan of the existing three-scan cap. One formal scan remains; no head change, different reviewer or evidence refresh resets that count. No automatic repeat is authorized.
+
+**Exact subject and live binding**
+
+| Identity | Audited value |
+| --- | --- |
+| Published head | `cca4c063c627b4fd1af366643e7500b9d4245b56` |
+| Current main / comparison base | `0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc` |
+| Complete candidate tree | `5e2d23792f7bfd9164e05c7a79353147f050a1d2` |
+| Current main-target synthetic merge | `0ac91a8991d29a1a20b7832a4155dbfa9ffcdeb8` |
+| Current synthetic merge parents | `0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc`, `cca4c063c627b4fd1af366643e7500b9d4245b56` |
+| Actual CI-tested merge | `9ad175210910b1124293a41ef33654c2336bf93f` |
+| Actual tested merge parents | `d31c79bc647c1de00eedd9e647e0f997c2e9296f`, `cca4c063c627b4fd1af366643e7500b9d4245b56` |
+
+Live GitHub readback at **2026-12-05 21:09:07 UTC** confirmed the head, main target and prospective merge above. PR #780 was open, draft, mergeable and unmerged. Main's current commit has a valid GitHub signature and two parents. Both synthetic merge objects have the complete candidate tree above. The candidate contains current main. No submitted GitHub reviews, inline review threads or issue dependency blockers were returned. The live issue remains agent-ready with touched-systems QA, Claude Opus 5.5 implementation and Sol review routing; no human-QA closure requirement was found.
+
+I inspected the full effective patch against current main, the relevant editor save/reset/revision/focus consumers, API and domain error owners, current AGENTS/workflow requirements, live issue refinements, author and review receipts, sealed QA payloads, CI logs and current GitHub identities. Findings are limited to the admitted #621 contract.
+
+**F1 — P2: document the Settings refusal at its actual nested path**
+
+Location: [docs/06-harness-integration.md:868](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/docs/06-harness-integration.md#L868).
+
+The new paragraph says the draft-save and Settings responses both list `EFFORT_UNSUPPORTED` in `errors[].code`. Only the draft-save shape has that path. For a `PUT /settings` request whose configured model does not support its effort, Settings returns HTTP 400 with outer `EVALUATION_INVALID_CONFIGURATION`, but the reason is **`errors[].resolution.code`**. A reader or client following the new documented `errors[].code` path will not find the Settings reason. Accurate outer and nested response shapes are an explicit part of this issue, so this is a contract defect rather than optional wording.
+
+The owning source establishes the path without requiring a new runtime experiment:
+
+- [routes/settings.ts:83](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/apps/api/src/routes/settings.ts#L83) passes the result of `validateHarnessDefaults` directly as the problem's `errors` argument.
+- [model-resolution.ts:128](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/packages/domain/src/model-resolution.ts#L128) defines each item as `{ level, harness, resolution }`; [line 178](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/packages/domain/src/model-resolution.ts#L178) puts `EFFORT_UNSUPPORTED` inside that resolution and line 187 pushes the wrapper unchanged. The existing domain test at line 138 asserts the same nesting.
+- [plugins/errors.ts:54](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/apps/api/src/plugins/errors.ts#L54) preserves `errors` without flattening it.
+
+The sealed [documentation-check.json](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/docs/qa/2026-12-05-621-effort/documentation-check.json#L28) repeats the incorrect Settings path and labels that assertion source-checked. The earlier [Sol review](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/780#issuecomment-7445287022) also accepts it. Their original bytes and verdicts must remain preserved; they do not supersede the owning source.
+
+**Minimal remedy:** distinguish draft-save `errors[].code` from Settings `errors[].resolution.code` in the product documentation. Add a linked correction to the evidence/delivery record explicitly withdrawing the incorrect Settings source-check assertion while retaining the sealed packet and prior review unchanged. No API response change is needed. Verify the corrected description against the owners above and qualify the resulting candidate under the existing gates and remaining scan budget. The recorded draft-save and UI passes need not be withdrawn: they exercised the different, correctly reported draft-save shape.
+
+**Other source and behavioral assessment**
+
+No additional supported finding was found. `refusalIssues` accepts only a typed `EVALUATION_INVALID_CONFIGURATION` error whose entire issue array parses with `LoopIssueSchema`; malformed and unrelated errors retain the general path. Warning filtering does not create a specialized explanation by itself. The autosave catch retains loop and generation guards. The atomic `refuseSave` update records the refused revision and notice occurrence without changing the draft or saved revision; load/reset and subsequent save-state updates clear the stored refusal.
+
+`refusedEffortIssues` requires the current revision and an unsupported effort still independently identified in the editor's current definition/catalog. It deduplicates matching node issues. Stale or unmatched receipts and mixed errors not otherwise represented retain the general explanation. The page names the step, effort and model using the existing local field message. Its shared Button opens the existing node/field-focus mechanism, which verifies the node exists and focuses the mounted field without changing its value. The shared error Notice retains announcement and dismissal behavior; the toolbar keeps the cause in its save message after dismissal. There is no new endpoint, permission, provider call, dependency or storage format.
+
+The draft-save, validate, publish and pinned-run outer/nested distinctions otherwise agree with their source owners. Startup-default refusal remains a separate contract. The troubleshooting row does not specify the incorrect Settings member path. No architecture or diagram change is required by this bounded change.
+
+**Authorship, QA and evidence limits**
+
+The original native invocation receipt records actual `claude-opus-5-5`, requested xhigh, and successful completion. I independently verified that all six changed production/test blobs still exactly match original authored commit `6c798a0ef1d561711dd48792ccdfc863bdc125e1`. Later main integration and evidence composition did not replace that product authorship. Formal scan 1 was actual routed GPT-6.1 Sol xhigh, READY with no findings; its retained report SHA-256 is `0fd50bfbabeea26e95d4f8620ad3e55fe0e2d0fce04c42ff5ba9b937d2354085`. F1 is an adverse result of this independent scan, not an edit to scan 1.
+
+The [fresh independent QA packet](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/docs/qa/2026-12-05-621-effort/README.md) records **26 component and five Edge browser passes, zero retries**, actually executed at `020c84091b65f6c0619956f52ef65cc1cc59782f`, tree `0dcef9936844a3064d210da77feb3c67788e3a44`. Both inference and LLM cases observed real disposable-API HTTP 400 draft responses, an actionable page cause, retained model/max choices, focused Effort, and successful corrected xhigh save/publication. The saved-effort control refused the pinned run before the fake adapter started. Components cover parsing, stale/mixed/general errors and autosave recovery/generation/notice behavior.
+
+I verified all **24 payload hashes and byte lengths** in the fresh and main-binding manifests. Reversing the documented isolation/telemetry additions recovers the original maintained browser test exactly, and that original matches current source. I also inspected the retained refusal and focused-LLM screenshots after checking their local bytes against Git: they show the named cause/action and the focused, visible Effort control retaining max.
+
+The [main-binding supplement](https://github.com/Jacob-J-Thomas/GraphGoblin/blob/cca4c063c627b4fd1af366643e7500b9d4245b56/docs/qa/2026-12-05-621-main-binding/README.md) is applicable by source equality: all eight feature/documentation paths, 16 supporting objects and 63 configuration blobs match the freshly tested source. The final head adds only binding evidence after that integration. The older 56 built assets are explicitly from the earlier build; whole-current-tree build qualification comes from hosted CI. These are not relabeled local executions of the final head.
+
+Settings, invalid publication, validate and startup distinctions were not freshly runtime-executed in that packet; its source-check claim for Settings is defective as F1 explains. Historical December 3 evidence and forecasts remain historical, not additional current passes. The first historical dependency-gate failure and evidence-observation corrections remain disclosed. The manifest parser correction, Windows timeout classification correction and initial nonexistent-subtree lookup did not convert a product failure into a pass. No live-provider, owner-environment, native/PWA or deployment result is inferred from the disposable browser fixture.
+
+**Hosted CI and retarget applicability**
+
+[CI run 47563392876](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47563392876), attempt 1, completed successfully with all seven jobs successful: Repository checks, Coverage, Browser, Windows launcher, macOS launcher, Template image and Gates. Repository/coverage/browser log hashes match the supplied receipt. The logs explicitly identify the actual tested merge and original `d31c79bc` event base above.
+
+Independent log aggregation confirms **12,034 passed and 75 skipped** across 13 coverage packages; all 52 reported statement/branch/function/line percentages exceed 90%, with a minimum of 91.57%. Browser records **588 passed, one documented LIVE-provider skip, zero failed/flaky cases and zero retries**, using one worker. The two new refusal/action cases passed. Local typecheck, lint, notices, layers, tokens and changed-format receipts passed; the final current-main QA packet check passed. The hosted dependency audit passed its configured high threshold while reporting **7 low and 17 moderate** advisories; it did not report a vulnerability-free dependency set.
+
+**This was a pre-retarget event, not a main-target event.** Its original event base and native receipt parent provenance remain `d31c79bc647c1de00eedd9e647e0f997c2e9296f`. Mutable run PR metadata cannot rewrite them. Immutable GitHub objects establish that its complete tested tree equals both the current head tree and current-main prospective merge tree. The workflow blob is identical across event base, main and head (`ddd12086ca270892577f29ecbe1ab7183d5a3432`); inspected event-base variables bind provenance rather than select a smaller suite.
+
+The coordinator explicitly admitted this current candidate on those complete-tree, workflow and successful-job facts. I accept that bounded CI applicability; no stronger retarget-only rerun rule was found in the owning instructions. This is not a gate waiver or a claim that the historical native receipts name main. The applicability receipt SHA-256 is `397f444f1999231caf7ebb0826bce1a1f309199b149f63e46818ba8007378cc7`. **Any changed head, main or prospective merge contents require renewed candidate qualification. The correction for F1 is not prequalified by this report.**
+
+**Closure eligibility and audit limits**
+
+The current candidate cannot receive final sign-off or close #621 because F1 remains unresolved. After its supported correction, applicable current-candidate checks/CI, the required independent final sign-off within the remaining cap, and final review/QA/CI records on the issue and PR, engineering closure can follow a verified signed two-parent merge onto the qualified main target. No separate owner human-QA gate is present. The cap waives neither F1 nor the sign-off requirement. No successor, vision upkeep, owner acceptance or deployment scope is added.
+
+This audit used read-only Git, file, image and live GitHub inspection. It ran no product tests, build, browser, installer, provider or service; changed no source, owner data or evidence; and performed no commit, push, merge or publication. Only this immutable audit report was written.

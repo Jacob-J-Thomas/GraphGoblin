@@ -179,12 +179,14 @@
   /* Surface. Tuned for less glare (#11, owner feedback of 2026-10-04): the page stays white, and
      what sits on it is filled with warm brown tints instead of more white: cards, panels, the
      editor toolbar, and dialogs on --surface-raised; card and panel heads, table heads, wells, and
-     tracks a step deeper; fields and code stay light so what you type stands out. */
+     tracks a step deeper; fields and code stay light so what you type stands out. Overlays
+     (confirmations, popovers, the update toast) share the dialogs' warm fill (#172); their border
+     and shadow lift them off a card. */
   --surface-app: var(--grey-0);
   --surface-raised: var(--brown-50);
   --surface-sunken: var(--brown-75);
   --surface-head: var(--brown-100);
-  --surface-overlay: var(--grey-0);
+  --surface-overlay: var(--brown-50);
   --surface-hover: var(--brown-100);
   --surface-control: var(--grey-0);
   --surface-field: var(--grey-0);

@@ -7,7 +7,7 @@ import { ApiProvider, createAppClient } from '../api/context.js';
 import { refreshModelDefaults } from '../api/queries.js';
 import { NoticeAnnouncer } from '../components/ui/index.js';
 import { applyFont, currentFont, readStoredFont, useFontAcrossTabs } from '../lib/font.js';
-import { applyTheme, currentTheme, readStoredTheme, useThemeAcrossTabs } from '../lib/theme.js';
+import { showStoredTheme, useThemeAcrossTabs } from '../lib/theme.js';
 import { startReachability } from '../lib/reachability.js';
 import { setChatUpdateGuardExpected } from '../pwa/chat-update-lock.js';
 import { registerPwa } from '../pwa/register.js';
@@ -94,8 +94,7 @@ export function bootstrap(container: HTMLElement, options: BootstrapOptions = {}
   const registerServiceWorker = options.registerServiceWorker ?? true;
   setChatUpdateGuardExpected(registerServiceWorker);
   const client = createAppClient(options.baseUrl ?? window.location.origin);
-  const stored = readStoredTheme();
-  if (stored !== currentTheme()) applyTheme(stored);
+  showStoredTheme();
   const storedFont = readStoredFont();
   if (storedFont !== currentFont()) applyFont(storedFont);
   const root = createRoot(container);

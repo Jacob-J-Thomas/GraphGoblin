@@ -95,6 +95,69 @@ test('Light applies at once, survives reloads without a flash, and Dark comes ba
   expect(await first(page)).toEqual({ theme: 'dark', chrome: colours.dark });
 });
 
+test('System follows the operating system from the first paint, only while chosen', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await recordFirstPaint(page);
+  await page.goto('/app/settings');
+  const group = page.getByRole('radiogroup', { name: 'Theme' });
+  const radio = (name: string) => group.getByRole('radio', { name });
+  // Dark stays the default under a light OS until System is chosen.
+  expect((await first(page))?.theme).toBe('dark');
+  await group.getByText('System', { exact: true }).click();
+  await expect(radio('System')).toBeChecked();
+  expect(await shown(page)).toBe('light');
+  const colours = await chrome(page);
+  expect(colours.content).toBe(colours.light);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => shown(page)).toBe('dark');
+  expect((await chrome(page)).content).toBe(colours.dark);
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeVisible();
+  expect(await first(page)).toEqual({ theme: 'light', chrome: colours.light });
+  expect(await changes(page)).toEqual([]);
+  await expect(radio('System')).toBeChecked();
+
+  // An explicit choice ignores the operating system, live and on reload.
+  await radio('System').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(radio('Light')).toBeChecked();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+  expect(await shown(page)).toBe('light');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeVisible();
+  expect((await first(page))?.theme).toBe('light');
+});
+
+test('the three choices fit 320 px, and 200% text at 640 px', async ({ page }) => {
+  await page.goto('/app/settings');
+  const group = page.getByRole('radiogroup', { name: 'Theme' });
+  for (const [width, text] of [
+    [320, '100%'],
+    [640, '200%'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size;
+    }, text);
+    for (const name of ['System', 'Dark', 'Light']) {
+      const box = await group.getByText(name, { exact: true }).boundingBox();
+      expect(box?.x).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? width) + (box?.width ?? 1)).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
 test('cleared storage falls back to Dark', async ({ page }) => {
   await recordFirstPaint(page);
   await page.goto('/app/settings');

@@ -144,6 +144,12 @@ test('pair data validates all groups and preserves the sample with focus on ever
     for (const [name, value] of Object.entries(approved[theme])) {
       assert.ok(actual[theme][name] !== undefined, `${theme} ${name} is missing`);
       const shippedValue = expand(actual[theme], actual[theme][name]);
+      // #172 gives light overlays the raised dialog surface. Dark keeps the sample below.
+      if (theme === 'light' && name === '--surface-overlay') {
+        assert.equal(shippedValue, '#f8f3ec');
+        assert.equal(shippedValue, resolveToken(actual.light, '--surface-raised'));
+        continue;
+      }
       if (theme === 'light' && lightTuned.includes(name)) {
         assert.notEqual(shippedValue, expand(approved[theme], value), `light ${name} is tuned`);
         continue;

@@ -1,0 +1,50 @@
+Public path-redacted derivative; raw SHA256 44185e52f47ffac631168a7f628fe03c0b85711e8453a86f7e4578b190ebd907
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { test, expect, control } from '<checkout>/apps/web/e2e/fixtures.ts';
+const root="<qa-work>/execution/browser-independent-utf8/artifacts";
+function record(issue:number,name:string,value:unknown){const dir=resolve(root,'issue-'+issue);mkdirSync(dir,{recursive:true});writeFileSync(resolve(dir,name+'.json'),JSON.stringify(value,null,2));}
+async function shot(page,issue:number,name:string){const dir=resolve(root,'issue-'+issue);mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,name+'.png'),fullPage:true});return await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,theme:document.documentElement.dataset.theme}));}
+
+const loopWrites = new WeakMap();
+test.beforeEach(async ({context,page}) => {
+  const writes=[];loopWrites.set(page,writes);
+  page.on('request',request=>{
+    const path=new URL(request.url()).pathname;
+    if(request.method()!=='GET' && (path.startsWith('/loops') || /^\/templates\/[^/]+\/draft$/.test(path)))writes.push({method:request.method(),path});
+  });
+  await context.route('**/*', async route=>{
+    const host=new URL(route.request().url()).hostname;
+    if(host==='127.0.0.1'||host==='localhost')await route.continue();else await route.abort('blockedbyclient');
+  });
+  await context.addInitScript(()=>{
+    window.__qaCaptureAttempts=0;
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+      enumerateDevices:async()=>[],
+      getUserMedia:async()=>{window.__qaCaptureAttempts++;throw new Error('QA prohibits capture');},
+      addEventListener:()=>{},removeEventListener:()=>{},
+    }});
+  });
+});
+test.afterEach(async ({page},info)=>{
+  const captureAttempts=await page.evaluate(()=>window.__qaCaptureAttempts ?? 0);
+  const loopMutations=loopWrites.get(page)??[];
+  const endpoints=[process.env.GG_E2E_BASE_URL,process.env.GG_E2E_CONTROL_URL,page.url()].filter(Boolean).map(value=>{const u=new URL(value);return {hostname:u.hostname,port:u.port};});
+  await info.attach('bounded-fixture-observations',{body:JSON.stringify({captureAttempts,loopMutations,endpoints}),contentType:'application/json'});
+  expect(captureAttempts).toBe(0);expect(loopMutations).toEqual([]);
+});
+test('#260 independent: fresh system-only and controlled empty lists retain MCP/template alternatives',async({page,request})=>{
+  const fresh=await control(request,'/apps',{});await page.goto(String(fresh.url)+'/app/loops');const guide=page.getByRole('region',{name:'Start your first loop',exact:true});await expect(guide).toContainText('You have no loops of your own yet.');await expect(guide).toContainText('Ask your agent to build one.');const mcp=guide.getByRole('link',{name:'Read the MCP guide',exact:true});await expect(mcp).toHaveAttribute('href','https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeVisible();expect((await mcp.boundingBox())!.y).toBeLessThan((await opener.boundingBox())!.y);await expect(page.getByRole('textbox',{name:'New loop name'})).toBeEditable();await expect(page.getByLabel('Import an exported loop (JSON)')).toBeEnabled();const freshLayout=await shot(page,260,'fresh-system-only');
+  await page.route(url=>url.pathname==='/loops',async route=>{const response=await route.fetch();await route.fulfill({response,json:{...await response.json(),items:[]}});});await page.reload();await expect(guide).toContainText('You have no loops yet.');record(260,'first-loop',{result:'pass',fresh:freshLayout,empty:await shot(page,260,'empty')});
+});
+
+test('#260 independent: held catalogue, repeated failure, dismissal and in-place recovery',async({page})=>{
+  let mode='hold';let release:(()=>void)|undefined;let count=0;let writes=0;page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname.startsWith('/loops'))writes++;});
+  await page.route(url=>url.pathname==='/templates',async route=>{count++;if(mode==='hold')await new Promise<void>(done=>{release=done;});if(mode==='success')await route.continue();else await route.abort('internetdisconnected');});
+  try{await page.goto('/app/loops');await expect.poll(()=>count).toBeGreaterThan(0);await expect(page.getByText('Loading templates…',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry loading templates',exact:true})).toHaveCount(0);await shot(page,260,'catalogue-loading');mode='fail';release?.();
+  const retry=page.getByRole('button',{name:'Retry loading templates',exact:true});await expect(retry).toBeVisible({timeout:20000});await expect(page.getByText('Templates did not load.',{exact:true})).toBeVisible();const notice=page.locator('[data-notice]').filter({hasText:/templates/i});await expect(notice).toHaveCount(1);await notice.getByRole('button',{name:'Dismiss notice'}).click();await expect(notice).toHaveCount(0);await expect(retry).toBeVisible();await page.getByRole('textbox',{name:'New loop name'}).fill('Kept QA first-loop draft');await page.evaluate(()=>(window as any).__qaSameDocument='first-loop');
+  const before=count;await retry.focus();await page.keyboard.press('Enter');await expect(notice).toHaveCount(1,{timeout:20000});await expect(retry).toBeFocused();expect(count).toBeGreaterThan(before);await shot(page,260,'catalogue-repeated-failure');mode='success';await page.keyboard.press('Enter');const opener=page.getByRole('button',{name:'New from template',exact:true});await expect(opener).toBeFocused({timeout:20000});await expect(retry).toHaveCount(0);await expect(notice).toHaveCount(0);await expect(page.getByRole('textbox',{name:'New loop name'})).toHaveValue('Kept QA first-loop draft');expect(await page.evaluate(()=>(window as any).__qaSameDocument)).toBe('first-loop');await opener.press('Enter');await expect(page.getByRole('region',{name:'Choose a template'})).toBeVisible();expect(writes).toBe(0);record(260,'catalogue-recovery',{result:'pass',catalogueRequests:count,loopWrites:writes,layout:await shot(page,260,'catalogue-recovered')});
+  }finally{mode='fail';release?.();}
+});
+

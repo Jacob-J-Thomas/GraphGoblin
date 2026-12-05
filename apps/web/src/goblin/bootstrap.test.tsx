@@ -43,6 +43,31 @@ describe('peripheral bootstrap', () => {
     container.remove();
   });
 
+  it('shows a stored System preference as the operating system prefers', async () => {
+    const ignore = () => undefined;
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: media === '(prefers-color-scheme: light)',
+      addEventListener: ignore,
+      removeEventListener: ignore,
+    }));
+    document.documentElement.dataset['theme'] = 'dark';
+    localStorage.setItem('graphgoblin-theme', 'system');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root!: ReturnType<typeof bootstrapGoblin>;
+    await act(async () => {
+      root = bootstrapGoblin(container);
+      await Promise.resolve();
+    });
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(document.documentElement.dataset['themePreference']).toBe('system');
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+    delete document.documentElement.dataset['themePreference'];
+    container.remove();
+  });
+
   it('mounts the one shared notice announcer beside the Goblin app (#626)', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

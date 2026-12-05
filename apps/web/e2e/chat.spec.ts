@@ -97,7 +97,7 @@ test('owner Chat recovers a lost native-turn acknowledgement by read only, and s
   await expect(systemCard.getByRole('link', { name: /^Gateway chat$/i })).toBeVisible();
   await expect(systemCard.getByRole('button', { name: /Delete/ })).toHaveCount(0);
   await expect(
-    page.getByText('No loops of your own yet. Create one above or import an export.'),
+    page.getByText('You have no loops of your own yet. System loops are listed below.'),
   ).toBeVisible();
   await systemCard.getByRole('link', { name: /^Edit Gateway chat$/i }).click();
   await expect(page.getByText('System', { exact: true })).toBeVisible();

@@ -1,0 +1,11 @@
+# #211 System-theme functional QA
+
+Objective checks passed on cumulative disposable forecast `1c27ced8505e1389786ebb92f180aa31aacf49a8` (tree `8f733c183931d7e9efee97520c94471926abefda`), with Node 22.23.4 and installed Edge 158.0.4370.45. This is independent functional QA.
+
+58 public unit/component cases and 9 served Edge cases passed, with zero browser retries. They establish labelled keyboard choices, Dark default under a light simulated OS, System following live changes, stable explicit choices, persistence, real same-origin cross-tab propagation, cleared/unknown/throwing storage handling and listener behaviour. Settings choices fit at 320 px and at 640 px with 200% text.
+
+Independent app and paired-Goblin controls observed the expected System palette and browser theme-colour metadata when the body appeared under both simulated OS palettes, with no later palette mutation on those reloads. This is DOM timing evidence, not physical-display measurement. OS preference was browser emulation; host settings were untouched. Paired Goblin made zero microphone requests under an explicit capture-refusal guard.
+
+[Evidence and case outcomes](evidence.json), [source mappings](source-linkage.json), [cross-tab/layout receipts](keyboard-cross-tab.json), [light timing](first-body-light.json), [dark timing](first-body-dark.json), [narrow Settings](settings-320-100pct.png).
+
+The fixture uses the built web assets, in-memory API and fake harnesses. Bootstrap source additionally contains cumulative NoticeAnnouncer integration, recorded in the mappings. Keep #211/#329 open for the owner's merged-build Settings and palette sign-off. These results do not attest later PR heads, CI, signed provenance, native OS preference changes or owner acceptance.
