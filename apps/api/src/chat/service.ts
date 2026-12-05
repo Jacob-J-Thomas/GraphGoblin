@@ -16,6 +16,8 @@ import {
   type ChatSendRequest,
   type ChatSession,
   type ChatTurn,
+  type ChatRequest,
+  type ChatQueue,
   type VoiceRouteInfo,
   type VoiceTranscription,
   type RunRecord,
@@ -30,7 +32,12 @@ import {
   systemChatCapabilities,
   systemChatIssues,
 } from '@graphgoblin/domain';
-import { ChatRepositoryError, type ChatStoredTurn } from '@graphgoblin/infrastructure/sqlite';
+import {
+  ChatRepositoryError,
+  pendingInputOf,
+  type StoredChatPending,
+  type ChatStoredTurn,
+} from '@graphgoblin/infrastructure/sqlite';
 import { ChatAdmissionError, EngineRequestError } from '@graphgoblin/engine';
 import { readOwnerDefaults, type Container } from '../container.js';
 import type { AuthContext } from '../plugins/auth.js';
@@ -505,10 +512,174 @@ export class ChatService {
     return this.boundHistory(await this.historyPairs(turns));
   }
 
+  async request(
+    auth: AuthContext,
+    conversationId: string,
+    requestId: string,
+  ): Promise<ChatRequest> {
+    const { chat } = this.container.repos;
+    const scope = chatScope(auth);
+    if (!(await chat.getConversation(scope, conversationId)))
+      throw new ChatError('CHAT_NOT_FOUND', 404, 'conversation not found');
+    const turn = await chat.findRequest(scope, conversationId, requestId);
+    if (turn) return this.project(turn);
+    const pending = await chat.queue.find(scope, conversationId, requestId);
+    if (!pending) throw new ChatError('CHAT_NOT_FOUND', 404, 'request not found');
+    if (pending.state === 'admitted') {
+      // Admission may have committed between the first turn lookup and this ledger read.
+      const admitted = await chat.findRequest(scope, conversationId, requestId);
+      if (!admitted)
+        throw new ChatError('CHAT_HISTORY_DELETED', 410, 'this turn history was deleted');
+      return this.project(admitted);
+    }
+    return pendingInputOf(pending);
+  }
+
   async send(
     auth: AuthContext,
     conversationId: string,
     request: ChatSendRequest,
+  ): Promise<ChatRequest> {
+    const { chat } = this.container.repos;
+    const scope = chatScope(auth);
+    const prior =
+      (await chat.findRequest(scope, conversationId, request.requestId)) ??
+      (await chat.queue.find(scope, conversationId, request.requestId));
+    if (prior) {
+      if (prior.requestHash !== chatRequestHash(request.input))
+        throw new ChatError(
+          'CHAT_REQUEST_CONFLICT',
+          409,
+          'this request id already names different input',
+        );
+      return this.request(auth, conversationId, request.requestId);
+    }
+    if (!(await chat.getConversation(scope, conversationId)))
+      throw new ChatError('CHAT_NOT_FOUND', 404, 'conversation not found');
+    // Refuse confirmed quota/unavailable capability before accepting another durable message.
+    const { readiness } = await this.readiness(auth);
+    const capability = request.input.kind === 'audio' ? readiness.audio : readiness.text;
+    if (!capability.ready)
+      throw new ChatError(
+        request.input.kind === 'audio' ? 'CHAT_AUDIO_UNAVAILABLE' : 'CHAT_NOT_READY',
+        409,
+        capability.message ?? 'chat is unavailable',
+      );
+    try {
+      await chat.queue.submit(scope, conversationId, request, auth.actor);
+    } catch (error) {
+      // A commit acknowledgement can be lost; proof is scoped to the frozen identity.
+      const committed =
+        (await chat.findRequest(scope, conversationId, request.requestId)) ??
+        (await chat.queue.find(scope, conversationId, request.requestId));
+      if (!committed) throw error;
+      if (committed.requestHash !== chatRequestHash(request.input))
+        throw new ChatError(
+          'CHAT_REQUEST_CONFLICT',
+          409,
+          'this request id already names different input',
+        );
+    }
+    await this.dispatch(scope, conversationId);
+    return this.request(auth, conversationId, request.requestId);
+  }
+
+  async queue(auth: AuthContext, conversationId: string): Promise<ChatQueue> {
+    return this.container.repos.chat.queue.state(chatScope(auth), conversationId);
+  }
+
+  async remove(auth: AuthContext, conversationId: string, requestId: string): Promise<ChatRequest> {
+    const { chat } = this.container.repos;
+    const turn = await chat.findRequest(chatScope(auth), conversationId, requestId);
+    if (!turn) await chat.queue.remove(chatScope(auth), conversationId, requestId);
+    return this.request(auth, conversationId, requestId);
+  }
+
+  async continueQueue(
+    auth: AuthContext,
+    conversationId: string,
+    token: string,
+  ): Promise<ChatQueue> {
+    await this.queue(auth, conversationId); // Exact scope/existence, even for a stale token.
+    await this.container.repos.chat.queue.continue(chatScope(auth), conversationId, token);
+    await this.dispatch(chatScope(auth), conversationId);
+    return this.queue(auth, conversationId);
+  }
+
+  /** A bounded fair page; the lifecycle caller repeats pages independently of connected clients. */
+  async advanceQueues(after = ''): Promise<string> {
+    const page = await this.container.repos.chat.queue.candidates(after);
+    const results = await Promise.allSettled(
+      page.map((item) => this.dispatch(item, item.conversationId)),
+    );
+    if (results.some((item) => item.status === 'rejected'))
+      this.container.ports.logger.warn(
+        {},
+        'A conversation queue could not be read; its input remains unsent',
+      );
+    return page.length === 50 ? page.at(-1)!.conversationId : '';
+  }
+
+  private async dispatch(
+    scope: { ownerId: string; audienceKey: string },
+    conversationId: string,
+  ): Promise<void> {
+    if (this.container.shutdown.state().phase !== 'running') return;
+    const { chat } = this.container.repos;
+    const context = await chat.context(scope, conversationId);
+    if (!context || context.active || (await chat.queue.state(scope, conversationId)).hold) return;
+    const pending = await chat.queue.head(scope, conversationId);
+    if (!pending?.input) return;
+    const auth: AuthContext = {
+      ownerId: scope.ownerId,
+      actor: pending.actor,
+      scopes: [],
+      ...(scope.audienceKey.startsWith('device:') ? { deviceId: scope.audienceKey.slice(7) } : {}),
+    };
+    try {
+      const previous = context.turns.at(-1);
+      if (
+        previous &&
+        previous.turn > context.continuedThrough &&
+        (await this.project(previous)).error
+      ) {
+        // A valid native success can still lack the workflow's required audio normalization.
+        await chat.queue.blocked(scope, pending, {
+          code: 'CHAT_PREVIOUS_TURN_FAILED',
+          message: 'The previous message failed. Continue the queue explicitly.',
+        });
+        return;
+      }
+      await this.admit(
+        auth,
+        conversationId,
+        { requestId: pending.requestId, input: pending.input },
+        pending,
+      );
+    } catch (error) {
+      if (await chat.findRequest(scope, conversationId, pending.requestId)) return;
+      const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+      if (['CHAT_BUSY', 'CHAT_QUEUE_HELD', 'CHAT_DISPATCH_STALE', 'SHUTTING_DOWN'].includes(code))
+        return;
+      const refusal =
+        error instanceof ChatError ||
+        error instanceof ChatAdmissionError ||
+        error instanceof ChatRepositoryError
+          ? { code: error.code, message: error.message.slice(0, 1000) }
+          : {
+              code: 'CHAT_ADMISSION_BLOCKED',
+              message:
+                'This message has not been sent. Check workflow readiness and access, then Continue queue.',
+            };
+      await chat.queue.blocked(scope, pending, refusal);
+    }
+  }
+
+  private async admit(
+    auth: AuthContext,
+    conversationId: string,
+    request: ChatSendRequest,
+    pending: StoredChatPending,
   ): Promise<ChatTurn> {
     const { chat } = this.container.repos;
     const scope = chatScope(auth);
@@ -565,8 +736,6 @@ export class ChatService {
           if (!audio) throw new ChatError('CHAT_NOT_FOUND', 404, 'audio upload not found');
           if (audio.consumedTurnId)
             throw new ChatError('CHAT_AUDIO_CONSUMED', 409, 'this audio upload is already used');
-          if (audio.expiresAt <= this.container.ports.clock.now().toISOString())
-            throw new ChatError('CHAT_AUDIO_EXPIRED', 410, 'this audio upload expired');
           input = {
             kind: 'audio',
             audio: { id: audio.id, mimeType: audio.mimeType, bytes: audio.bytes, path: audio.path },
@@ -593,7 +762,9 @@ export class ChatService {
               caller: auth.actor,
               payload: JsonValueSchema.parse(payload),
               conversationTurn: {
-                id: this.container.ports.ids.next(),
+                id: pending.id,
+                pendingInputId: pending.id,
+                pendingGeneration: pending.dispatchGeneration,
                 conversationId,
                 requestId: request.requestId,
                 requestHash,
@@ -620,6 +791,17 @@ export class ChatService {
                 readiness,
                 await this.container.ports.modelCatalog.list(),
               );
+              // Queued audio can outlive its voice qualification. Refuse before native admission
+              // consumes the upload, retaining the original input for an explicit Continue.
+              if (request.input.kind === 'audio') {
+                const { readiness: current } = await this.readiness(auth);
+                if (!current.audio.ready)
+                  throw new ChatError(
+                    'CHAT_AUDIO_UNAVAILABLE',
+                    409,
+                    current.audio.message ?? 'audio is unavailable',
+                  );
+              }
             },
           );
           const stored = await chat.findRequest(scope, conversationId, request.requestId);

@@ -5,6 +5,8 @@ import {
   ChatDeviceSchema,
   ChatPairingCreatedSchema,
   ChatPairingReadinessSchema,
+  ChatQueueSchema,
+  ChatRequestSchema,
   ChatSessionSchema,
   ChatTurnSchema,
   VoiceTranscriptionSchema,
@@ -14,6 +16,8 @@ import {
   type ChatDevice,
   type ChatPairingCreated,
   type ChatPairingReadiness,
+  type ChatQueue,
+  type ChatRequest,
   type ChatSendRequest,
   type ChatSession,
   type ChatTurn,
@@ -38,8 +42,29 @@ export interface ChatClient {
   conversations(signal?: AbortSignal): Promise<ChatConversation[]>;
   createConversation(signal?: AbortSignal): Promise<ChatConversation>;
   turns(conversationId: string, signal?: AbortSignal): Promise<ChatTurn[]>;
-  send(conversationId: string, request: ChatSendRequest, signal?: AbortSignal): Promise<ChatTurn>;
-  request(conversationId: string, requestId: string, signal?: AbortSignal): Promise<ChatTurn>;
+  /** A waiting, admitted or (on an identical retry) removed receipt for this request identity. */
+  send(
+    conversationId: string,
+    request: ChatSendRequest,
+    signal?: AbortSignal,
+  ): Promise<ChatRequest>;
+  /** Read-only lookup of one receipt. It never replays, admits or removes anything. */
+  request(conversationId: string, requestId: string, signal?: AbortSignal): Promise<ChatRequest>;
+  /** The conversation's unsent messages in FIFO order, and its hold if any. */
+  queue(conversationId: string, signal?: AbortSignal): Promise<ChatQueue>;
+  /** Compare-and-set release of exactly this hold; a stale token releases nothing. */
+  continueQueue(
+    conversationId: string,
+    holdToken: string,
+    signal?: AbortSignal,
+  ): Promise<ChatQueue>;
+  /** Removed if removal wins, the real turn if admission wins. It never cancels a run. */
+  removeRequest(
+    conversationId: string,
+    requestId: string,
+    signal?: AbortSignal,
+  ): Promise<ChatRequest>;
+  /** Targeted Stop of exactly this turn. */
   cancel(turnId: string, signal?: AbortSignal): Promise<ChatTurn>;
   upload(
     audio: Blob,
@@ -155,12 +180,36 @@ export function createChatClient(options: {
       }
     },
     send: (conversationId, request, signal) =>
-      call('POST', `/conversations/${id(conversationId)}/turns`, ChatTurnSchema, request, signal),
+      call(
+        'POST',
+        `/conversations/${id(conversationId)}/turns`,
+        ChatRequestSchema,
+        request,
+        signal,
+      ),
     request: (conversationId, requestId, signal) =>
       call(
         'GET',
         `/conversations/${id(conversationId)}/requests/${id(requestId)}`,
-        ChatTurnSchema,
+        ChatRequestSchema,
+        undefined,
+        signal,
+      ),
+    queue: (conversationId, signal) =>
+      call('GET', `/conversations/${id(conversationId)}/queue`, ChatQueueSchema, undefined, signal),
+    continueQueue: (conversationId, holdToken, signal) =>
+      call(
+        'POST',
+        `/conversations/${id(conversationId)}/queue/continue`,
+        ChatQueueSchema,
+        { holdToken },
+        signal,
+      ),
+    removeRequest: (conversationId, requestId, signal) =>
+      call(
+        'DELETE',
+        `/conversations/${id(conversationId)}/requests/${id(requestId)}`,
+        ChatRequestSchema,
         undefined,
         signal,
       ),

@@ -1,0 +1,131 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: independent-queue.spec.mjs >> goblin: remote Continue and another failure produce a fresh status event
+- Location: ..\public-v2\independent-queue.spec.mjs:51:44
+
+# Error details
+
+```
+Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 0
+Received:   0
+```
+
+# Test source
+
+```ts
+  3   | import assert from 'node:assert/strict';
+  4   | import { spawn } from 'node:child_process';
+  5   | import { randomUUID } from 'node:crypto';
+  6   | import { mkdir } from 'node:fs/promises';
+  7   | import { createRequire } from 'node:module';
+  8   | import { join, resolve } from 'node:path';
+  9   | import process from 'node:process';
+  10  | import { setTimeout as delay } from 'node:timers/promises';
+  11  | import { fileURLToPath } from 'node:url';
+  12  | if (!process.env.QA_SOURCE_ROOT || !process.env.QA_WORK_ROOT) throw new Error('Explicit isolated source/work roots required');
+  13  | const source = resolve(process.env.QA_SOURCE_ROOT);
+  14  | const work = resolve(process.env.QA_WORK_ROOT);
+  15  | const require = createRequire(join(source, 'apps/web/package.json'));
+  16  | const { test, expect } = require('@playwright/test');
+  17  | test.describe.configure({ mode: 'default', retries: 0, timeout: 120000 });
+  18  | let child;
+  19  | let closed;
+  20  | let server;
+  21  | const messages = [];
+  22  | const systemKeys = new Set(['SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMDATA', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME']);
+  23  | async function until(read, predicate, label) {
+  24  |   const end = Date.now() + 20000;
+  25  |   for (;;) { const value = await read(); if (predicate(value)) return value; assert.ok(Date.now() < end, label); await delay(100); }
+  26  | }
+  27  | test.beforeAll(async () => {
+  28  |   assert.match(process.version, /^v22\./);
+  29  |   const data = join(work, `independent-native-${randomUUID()}`); await mkdir(data, { recursive: true });
+  30  |   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => systemKeys.has(key.toUpperCase())));
+  31  |   Object.assign(env, { QA_SOURCE_ROOT: source, QA_DATA_DIR: data, QA_BOOTSTRAP: '1', QA_CRASH_HOLD: '0' });
+  32  |   child = spawn(process.execPath, [fileURLToPath(new URL('./gateway.fixture.mjs', import.meta.url))], { cwd: source, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  33  |   let diagnostic = '';
+  34  |   child.stdout.on('data', (bytes) => { diagnostic += bytes; }); child.stderr.on('data', (bytes) => { diagnostic += bytes; });
+  35  |   child.on('message', (message) => messages.push(message));
+  36  |   closed = new Promise((done, reject) => { child.once('error', reject); child.once('close', done); }); void closed.catch(() => undefined);
+  37  |   server = await until(() => { assert.equal(child.exitCode, null, diagnostic); return messages.find((message) => message.type === 'ready'); }, Boolean, 'native gateway ready');
+  38  |   assert.match(server.origin, /^http:\/\/127\.0\.0\.1:\d+$/); assert.ok(![4747, 4748].includes(Number(new URL(server.origin).port)));
+  39  | });
+  40  | test.afterAll(async () => {
+  41  |   if (!child) return;
+  42  |   if (child.exitCode === null && child.signalCode === null) child.send({ type: 'stop' });
+  43  |   const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }, 10000);
+  44  |   try { await closed; } finally { clearTimeout(timer); }
+  45  | });
+  46  | async function call(token, method, path, body, expected = 200) {
+  47  |   const response = await fetch(server.origin + path, { method, signal: AbortSignal.timeout(10000), headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  48  |   expect(response.status).toBe(expected);
+  49  |   return response.json();
+  50  | }
+  51  | for (const surface of ['owner', 'goblin']) test(`${surface}: remote Continue and another failure produce a fresh status event`, async ({ browser }, info) => {
+  52  |   const token = surface === 'owner' ? server.ownerToken : server.deviceToken;
+  53  |   const cid = (await call(token, 'POST', '/chat/conversations', {}, 201)).id;
+  54  |   const queue = () => call(token, 'GET', `/chat/conversations/${cid}/queue`);
+  55  |   const turns = () => call(token, 'GET', `/chat/conversations/${cid}/turns`);
+  56  |   const send = (text) => call(token, 'POST', `/chat/conversations/${cid}/turns`, { requestId: randomUUID(), input: { kind: 'text', text } }, 202);
+  57  |   const first = await send('First native failure [fail]');
+  58  |   await until(turns, (value) => value.items.find((turn) => turn.requestId === first.requestId)?.runStatus === 'failed', 'first native failure');
+  59  |   const next = await send('Second native failure [fail]'); await send('Retained unsent survivor');
+  60  |   const hold1 = (await queue()).hold.token;
+  61  |   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, permissions: [], serviceWorkers: 'block' });
+  62  |   try {
+  63  |     await context.addInitScript(({ origin, surface, ownerToken, deviceToken, deviceId, label }) => {
+  64  |       window.__qaMedia = { enumeration: 0, capture: 0, display: 0 };
+  65  |       Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+  66  |         enumerateDevices: async () => { window.__qaMedia.enumeration++; return []; },
+  67  |         getUserMedia: async () => { window.__qaMedia.capture++; throw new DOMException('Synthetic guard', 'NotAllowedError'); },
+  68  |         getDisplayMedia: async () => { window.__qaMedia.display++; throw new DOMException('Synthetic guard', 'NotAllowedError'); },
+  69  |         getSupportedConstraints: () => ({}), addEventListener() {}, removeEventListener() {},
+  70  |       } });
+  71  |       if (location.origin !== origin) return;
+  72  |       localStorage.setItem('deliberate-mute', 'true');
+  73  |       if (surface === 'owner') localStorage.setItem('graphgoblin-api-key', ownerToken);
+  74  |       else localStorage.setItem('graphgoblin.goblin.device.v1', JSON.stringify({ kind: 'device', deviceId, deviceToken, label }));
+  75  |     }, { surface, ...server });
+  76  |     await context.route('**/*', (route) => new URL(route.request().url()).origin === server.origin ? route.continue() : route.abort('blockedbyclient'));
+  77  |     const watching = await context.newPage(); const remote = await context.newPage();
+  78  |     const home = server.origin + (surface === 'owner' ? '/app/chat' : '/goblin/');
+  79  |     await watching.goto(home); await remote.goto(home);
+  80  |     await expect(watching.getByRole('button', { name: 'Continue queue', exact: true })).toBeVisible();
+  81  |     const status = watching.locator('p.sr-only[role="status"]').filter({ hasText: 'Waiting messages are held.' });
+  82  |     await expect(status).toBeAttached();
+  83  |     const beforeText = await status.textContent();
+  84  |     await status.evaluate((element) => {
+  85  |       window.__qaLiveMutations = [];
+  86  |       const isStatus = (node) => node.nodeType === 1 && (node.matches('p.sr-only[role="status"]') || node.querySelector('p.sr-only[role="status"]'));
+  87  |       window.__qaObserver = new MutationObserver((records) => { for (const record of records) {
+  88  |         const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+  89  |         if (target?.closest('p.sr-only[role="status"]') || [...record.addedNodes, ...record.removedNodes].some(isStatus)) window.__qaLiveMutations.push({ type: record.type, text: document.querySelector('p.sr-only[role="status"]')?.textContent });
+  90  |       } });
+  91  |       window.__qaObserver.observe(element.parentElement, { childList: true, characterData: true, subtree: true });
+  92  |     });
+  93  |     await remote.getByRole('button', { name: 'Continue queue', exact: true }).click();
+  94  |     const hold2 = await until(queue, (value) => value.hold?.token && value.hold.token !== hold1, 'later native failure hold');
+  95  |     await until(turns, (value) => value.items.find((turn) => turn.requestId === next.requestId)?.runStatus === 'failed', 'second native failure');
+  96  |     await expect(watching.getByRole('button', { name: 'Remove waiting message: Second native failure [fail]', exact: true })).toHaveCount(0);
+  97  |     await expect(watching.getByRole('button', { name: 'Remove waiting message: Retained unsent survivor', exact: true })).toBeVisible();
+  98  |     const mutations = await watching.evaluate(() => window.__qaLiveMutations);
+  99  |     const media = await Promise.all(context.pages().map((page) => page.evaluate(() => window.__qaMedia)));
+  100 |     await info.attach('remote-hold-dom-observations', { contentType: 'application/json', body: Buffer.from(JSON.stringify({ beforeText, afterText: await status.textContent(), holdGenerationChanged: hold1 !== hold2.hold.token, mutations, media, actualAssistiveTechnologyObserved: false }, null, 2)) });
+  101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });
+  102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);
+> 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);
+      |                                                                                                                                                                            ^ Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement
+  104 |   } finally { await context.close(); }
+  105 | });
+  106 | 
+```

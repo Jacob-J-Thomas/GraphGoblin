@@ -1,0 +1,105 @@
+{
+  "candidate": "ed1de52483004423f2c62657f867760cb4affda5",
+  "variant": "fixed",
+  "evidence": "Controlled public API injection + real SQLite/RunManager/VoiceService; fake provider/harness; actual parent or corrected service module",
+  "rows": [
+    {
+      "variant": "fixed",
+      "audience": "gateway",
+      "change": "configuration",
+      "mutationBoundary": "After complete async readiness; same revision with changed field immediately before original admission.create",
+      "hold": "unavailable",
+      "receiptState": "pending",
+      "errorCode": "CHAT_NOT_READY",
+      "uploadState": "ready",
+      "nativeRuns": 1,
+      "normalizations": 1,
+      "providerCalls": 1,
+      "readinessAfterMutation": [
+        {
+          "phase": "before-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        },
+        {
+          "phase": "after-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        },
+        {
+          "phase": "after-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        },
+        {
+          "phase": "after-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        }
+      ],
+      "disposition": "pass",
+      "privateAudioAndActorRetained": true,
+      "publicPrivateStateAbsent": true,
+      "repairDidNotReleaseHold": true,
+      "concurrentContinue": 3,
+      "admittedOnce": true,
+      "originalActorInAdmittedThread": true,
+      "differentContinuingApiKey": true,
+      "finalNativeRuns": 2,
+      "finalProviderCalls": 3
+    },
+    {
+      "variant": "fixed",
+      "audience": "device",
+      "change": "configuration",
+      "mutationBoundary": "After complete async readiness; same revision with changed field immediately before original admission.create",
+      "hold": "unavailable",
+      "receiptState": "pending",
+      "errorCode": "CHAT_NOT_READY",
+      "uploadState": "ready",
+      "nativeRuns": 1,
+      "normalizations": 1,
+      "providerCalls": 1,
+      "readinessAfterMutation": [
+        {
+          "phase": "before-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        },
+        {
+          "phase": "after-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        },
+        {
+          "phase": "after-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        },
+        {
+          "phase": "after-store-mutation",
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        }
+      ],
+      "disposition": "pass",
+      "privateAudioAndActorRetained": true,
+      "publicPrivateStateAbsent": true,
+      "repairDidNotReleaseHold": true,
+      "concurrentContinue": 3,
+      "admittedOnce": true,
+      "originalActorInAdmittedThread": true,
+      "differentContinuingApiKey": false,
+      "finalNativeRuns": 2,
+      "finalProviderCalls": 3
+    }
+  ]
+}

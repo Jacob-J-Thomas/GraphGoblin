@@ -1,0 +1,13 @@
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+const require=createRequire(join(process.env.QA_SOURCE_ROOT,'apps/web/package.json'));
+const {defineConfig}=require('@playwright/test');
+export default defineConfig({
+ testDir:import.meta.dirname, testMatch:['chat-transcripts.spec.ts','chat-copy.spec.ts','magenta-focus.spec.ts','independent-queue.spec.mjs'],
+ grep:/shows .*voice transcripts|Copy reply sits|(?:dark|light), (?:360px|320px at 200% root text).*?(?:gateway Chat|paired Goblin)|remote Continue and another failure/,
+ globalSetup:'./global-setup.ts',workers:1,fullyParallel:false,retries:0,forbidOnly:true,
+ timeout:120000,expect:{timeout:15000},
+ reporter:[['list'],['json',{outputFile:join(process.env.QA_WORK_ROOT,'browser-results.json')}]],outputDir:join(process.env.QA_WORK_ROOT,'browser-results'),
+ use:{headless:true,viewport:{width:1280,height:860},serviceWorkers:'allow',trace:'retain-on-failure',
+  launchOptions:{executablePath:process.env.QA_BROWSER_EXECUTABLE,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}}
+});

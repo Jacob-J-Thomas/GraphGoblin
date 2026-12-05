@@ -1,0 +1,35 @@
+# Independent #707 held-diagnostic regression
+
+**NONPASSING** at `1c1f01407cdc649f2931841201a891a1098e0045`, tree `1c3658e4155429f433676b937ae9ed159d19a5e7`, parent `3b31a667912398fd459ad9a0cc68ec8fdfd40f2e`. The first hold now preserves its diagnostic, but an obsolete dispatcher can still re-hold after explicit Continue and prevent a fresh in-flight admission. The coordinator and author were notified immediately. No product fix or formal scan was performed by QA.
+
+## Same-hold correction
+
+One deterministic SQLite control reproduces the original defect against the parent SQL: two refusals from the same pending snapshot retain the hold UUID while the second replaces the first error. The entire held-state equality assertion fails. This adverse execution is retained in `evidence/parent/`.
+
+The same behavioral assertions pass with exact corrected SQL. The first hold, diagnostic, original input and actor remain unchanged after the competing writer. A late writer also cannot overwrite a genuinely fresh failure that has already established a new hold.
+
+## Remaining cross-Continue race
+
+The independent control uses an explicit promise barrier, without sleeps or probabilistic retries:
+
+1. Retain an older dispatcher's pending snapshot and defer its refusal write.
+2. Another dispatch creates an unavailable hold.
+3. Explicit Continue clears that token and error. Read the fresh head and prepare its admission.
+4. Release only the obsolete writer, before fresh admission commits.
+5. Attempt the already prepared fresh admission.
+
+Observed on the corrected source: Continue initially leaves the queue unheld; the obsolete write then creates a **new unavailable hold** with `CHAT_AUDIO_UNAVAILABLE`; fresh admission returns **`CHAT_QUEUE_HELD`**. There are **zero runs**, and the original input and actor remain pending and intact. The current method arguments give the old and fresh snapshots identical pending IDs and request hashes, so the SQL guard accepts the obsolete refusal as a fresh one. The no-new-hold assertion fails, exit 1. Exact observation and failure are preserved in `evidence/corrected/`.
+
+This establishes interference with a fresh dispatch before admission commits. It does **not** establish corruption of an already admitted native run. A separate positive control admits the resumed input first, then releases the old refusal: the queue remains empty/unheld, its stored receipt remains admitted, and the one native run remains queued. A genuinely new refusal after Continue still creates a fresh hold as required.
+
+The source matches this boundary: `ChatService.dispatch` retains a pending row across asynchronous work and later calls `blocked(scope, pending, refusal)`; Continue clears the hold and immediately dispatches again. The correction checks current head/hash, existing hold and active native run, but carries no attempt generation across Continue. A remaining correction must distinguish obsolete refusals while preserving legitimate new holds, one active turn and existing scope checks.
+
+## Results and provenance
+
+The corrected direct run has **16 passes, 1 failure, 37 intentionally unselected cases**: all 12 existing durable FIFO cases pass, and four of five independent controls pass. The separate parent run has one expected adverse failure and four unselected independent cases. No broad reruns were performed.
+
+Execution used pinned Node `22.23.4`, Vitest `5.0.3`, one fork worker and fresh in-memory SQLite. Exact candidate source was extracted into independent scratch. Only `chat-queue.ts` was replaced with the exact parent for the parent control, then restored to exact candidate SHA-256 `17b7dd0eff708fdda7a2f3d45211a1dc7e6c5369c456d1af143527b29ee0e901`. Workspace aliases and the development condition resolve extracted TypeScript; Vitest transforms it directly. No stale `dist`, build, installation, provider, browser, device, microphone or owner configuration was used. This is storage/source evidence, not served API or UI evidence.
+
+The author checkout stayed clean and both recorded lock hashes stayed unchanged. Tests awaited fixture teardown. Cleanup readback found zero owned Node/browser processes and zero known-runner listeners; no runtime port was allocated and no network event was logged. The heavy slot was explicitly returned to #614 before packet curation. Earlier packets, hosted CI negatives and source remained untouched.
+
+All published derivatives, including `.txt` logs, have local paths removed. `derivative-map.json` binds each to its unchanged local original hash; synthetic fixture UUIDs are not credentials. No additional formal-review budget or acceptance is inferred.

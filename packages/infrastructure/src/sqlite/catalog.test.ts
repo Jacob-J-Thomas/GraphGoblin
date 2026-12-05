@@ -229,7 +229,8 @@ describe('model catalog source migration and repository', () => {
       expect(rows.every((row) => row.availability === undefined)).toBe(true);
     } finally {
       old.close();
-      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      expect(dir.startsWith(join(tmpdir(), 'gg-pre-discovery-catalog-'))).toBe(true);
+      await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
     }
   });
   it('adds Sonnet 5.5 and Haiku 5.5 enabled to an existing store and keeps every owner switch', async () => {

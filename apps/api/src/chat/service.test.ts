@@ -153,6 +153,8 @@ describe('admission uncertainty and counter recovery', () => {
       input: { kind: 'text', text: 'once' },
     });
     expect(start).toHaveBeenCalledTimes(2);
+    if ('state' in turn)
+      throw new Error('Expected native admission after acknowledgement recovery');
     await t.idle();
     expect((await t.container.repos.runs.list({})).map((run) => run.id)).toEqual([turn.runId]);
     expect(
@@ -171,33 +173,40 @@ describe('admission uncertainty and counter recovery', () => {
       .spyOn(t.container.manager, 'startRun')
       .mockRejectedValue(new ChatAdmissionError('CHAT_STALE_CONTEXT', 'stale'));
     const request = { requestId: randomUUID(), input: { kind: 'text' as const, text: 'once' } };
-    await expect(service.send(auth, conversation.id, request)).rejects.toMatchObject({
-      code: 'CHAT_STALE_CONTEXT',
+    await expect(service.send(auth, conversation.id, request)).resolves.toMatchObject({
+      state: 'pending',
+      error: { code: 'CHAT_STALE_CONTEXT' },
     });
     expect(start).toHaveBeenCalledTimes(2);
     start.mockReset().mockResolvedValue(undefined as never);
-    await expect(service.send(auth, conversation.id, request)).rejects.toMatchObject({
-      code: 'CHAT_ADMISSION_UNCERTAIN',
+    const next = await freshConversation();
+    await expect(service.send(auth, next.id, request)).resolves.toMatchObject({
+      state: 'pending',
+      error: { code: 'CHAT_ADMISSION_UNCERTAIN' },
     });
     expect(await t.container.repos.runs.list({})).toHaveLength(0);
   });
 
-  it('keeps typed admission refusals and reports unknown commit acknowledgement failures as uncertain', async () => {
+  it('preserves unsent input after shutdown, typed refusal and unknown commit acknowledgement failures', async () => {
     const conversation = await freshConversation();
     const start = vi.spyOn(t.container.manager, 'startRun');
     const request = { requestId: randomUUID(), input: { kind: 'text' as const, text: 'once' } };
     start.mockRejectedValueOnce(new EngineRequestError('SHUTTING_DOWN', 'shutting down'));
-    await expect(service.send(auth, conversation.id, request)).rejects.toMatchObject({
-      code: 'SHUTTING_DOWN',
+    await expect(service.send(auth, conversation.id, request)).resolves.toMatchObject({
+      state: 'pending',
     });
+    await service.remove(auth, conversation.id, request.requestId);
     start.mockRejectedValueOnce(new ChatRepositoryError('CHAT_AUDIO_EXPIRED', 'audio expired'));
-    await expect(service.send(auth, conversation.id, request)).rejects.toMatchObject({
-      code: 'CHAT_AUDIO_EXPIRED',
+    const second = await freshConversation();
+    await expect(service.send(auth, second.id, request)).resolves.toMatchObject({
+      state: 'pending',
+      error: { code: 'CHAT_AUDIO_EXPIRED' },
     });
     start.mockRejectedValueOnce(new Error('PRIVATE_DATABASE_PARAMETERS'));
-    await expect(service.send(auth, conversation.id, request)).rejects.toMatchObject({
-      code: 'CHAT_ADMISSION_UNCERTAIN',
-      status: 503,
+    const third = await freshConversation();
+    await expect(service.send(auth, third.id, request)).resolves.toMatchObject({
+      state: 'pending',
+      error: { code: 'CHAT_ADMISSION_UNCERTAIN' },
     });
     expect(await t.container.repos.runs.list({})).toHaveLength(0);
   });
@@ -222,6 +231,7 @@ describe('admission uncertainty and counter recovery', () => {
       conversation,
       turns: [],
       active: true,
+      continuedThrough: 0,
     });
     expect(
       (
@@ -251,9 +261,10 @@ describe('admission uncertainty and counter recovery', () => {
     vi.spyOn(service, 'project').mockImplementation((row) =>
       Promise.resolve(row.turn === 1 ? valid : invalid),
     );
-    vi.spyOn(t.container.repos.chat, 'context').mockResolvedValueOnce({
+    vi.spyOn(t.container.repos.chat, 'context').mockResolvedValue({
       conversation: { ...conversation, lastTurn: 101 },
       active: false,
+      continuedThrough: 101,
       turns: Array.from({ length: 100 }, (_, index) => ({ ...stored, turn: index + 2 })),
     });
     const page = vi.spyOn(t.container.repos.chat, 'contextHistory').mockResolvedValueOnce([stored]);
@@ -263,7 +274,7 @@ describe('admission uncertainty and counter recovery', () => {
         requestId: randomUUID(),
         input: { kind: 'text', text: 'next' },
       }),
-    ).rejects.toMatchObject({ code: 'CHAT_ADMISSION_UNCERTAIN' });
+    ).resolves.toMatchObject({ state: 'pending', error: { code: 'CHAT_ADMISSION_UNCERTAIN' } });
     expect(page).toHaveBeenCalledWith(
       { ownerId: 'local', audienceKey: 'gateway' },
       conversation.id,

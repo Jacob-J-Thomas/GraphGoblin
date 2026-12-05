@@ -1,0 +1,37 @@
+{
+  "original": {
+    "id": "Q13",
+    "severity": "P2",
+    "status": "confirmed DOM behavior; correction required",
+    "candidate": "83a4a18ba035955b5b13121ff57dc73ab57956ad",
+    "location": {
+      "file": "apps/web/src/chat/ChatSurface.tsx",
+      "line": 1201
+    },
+    "trigger": "Original client watches a held queue. Another client Continues, then the next native Script fails before a successful reply.",
+    "expected": "Each newly observed hold generation produces an observable live-status update.",
+    "observed": "Owner and Goblin both render the later hold and retained survivor, but original watcher status retains identical text and records zero mutations.",
+    "evidence": [
+      "repeated-hold-observations.json",
+      "screenshots/owner-remote-failure.png",
+      "screenshots/goblin-remote-failure.png",
+      "evidence/pinned-runner-results.json"
+    ],
+    "actualAssistiveTechnologyObserved": false,
+    "media": "All four focused product pages enumeration/capture/display counters zero",
+    "sourceReasoning": "heldToken effect sets the same fixed announcement string; remote Continue updates only the acting client local announcement. The missing DOM event is observed; actual screen-reader behavior is not claimed."
+  },
+  "status": "verified corrected by independent live DOM behavior",
+  "verification": {
+    "legacyCasesPassed": 2,
+    "retries": 0,
+    "evidence": [
+      "renewed-hold-v3-observations.json",
+      "evidence/v3-renewed-runner-results.json"
+    ],
+    "expandedCasesPassed": 2,
+    "actualAssistiveTechnologyObserved": false,
+    "candidate": "787de9896474433d7d6eb540f48bc9a152ad252b"
+  },
+  "id": "Q13"
+}

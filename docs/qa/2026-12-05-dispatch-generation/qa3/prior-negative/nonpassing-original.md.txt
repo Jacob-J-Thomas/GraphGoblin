@@ -1,0 +1,29 @@
+# Independent #707 dispatch-generation recheck
+
+**NONPASSING overall** at `1194b9c2d27738280ab8f1dc6cdcca2f02a70013`, tree `35c7e4720ceb7ebd6b860b7953155c0af76e761d`. The requested generation mechanism passes; one earlier voice-publication row remains inconclusive because the fixture checks its result before its asynchronous mutation completes. Both failures are preserved. No formal scan or product edit was performed.
+
+## Generation and persistence
+
+The original five-control race fixture passes with exactly one private-contract adaptation: copy `row.dispatchGeneration` into `pendingGeneration` beside `pendingInputId`. Its timing path and assertions are otherwise unchanged. The previously failing obsolete refusal now leaves the continued queue unheld and its fresh admission succeeds. Same-hold diagnostics and already admitted native turns remain protected.
+
+Additional independent controls reject an obsolete successful intent with `CHAT_DISPATCH_STALE` and zero runs, then admit three concurrent fresh attempts once and recover that same admitted identity. Exact-token Continue increments generations 0, 1, 2; duplicate/stale tokens do not increment or clear a later hold. Original actor, request hash, position and accepted input remain unchanged.
+
+A real file-backed SQLite close/reopen preserves generation 1 and rejects both old refusal and old successful admission. The fresh intent admits once. The installed private column is INTEGER NOT NULL DEFAULT 0, with zero pending migrations. Actual API queue/request responses expose no generation. Public contract, OpenAPI, generated SDK and migration journal blobs match the parent. The amended undelivered migration is used from exact candidate source.
+
+The unchanged original race observation reports `inputRetained:false` after successful admission because it inspects the retired pending row, whose input is cleared by design; that field does not diagnose loss of the admitted message. The API barrier separately verifies fresh execution once and the original caller.
+
+## Earlier voice correction: preserved fixture negative
+
+The initial API selection passes seven of eight retained-audio timing rows, including paired-device publication and both final-commit configuration controls. Post-selection credential revocation and selected off-turn dictation controls pass. The gateway publication row fails: audio remains ready, receipt pending and unavailable hold intact, but fake provider calls are 1 instead of its exact expected 2.
+
+One coordinator-authorized diagnostic repeats only that row with synchronous stage markers and unchanged expectations. Its log orders publication-hook entry and native-preflight completion, then the held-state snapshot, then configuration completion, revision-2 qualification and publication completion. A competing dispatch has already held the queue with `CHAT_AUDIO_UNAVAILABLE`. The later snapshot reaches two fake calls, but the test then fails expecting `CHAT_NOT_READY` instead of that preserved first diagnostic.
+
+This demonstrates that the fixture's `idle/advance` sequence does not join its in-flight publication callback. It does not establish a broken generation guard or lost audio. It also does not complete gateway publication/recovery coverage; no passing result is inferred for that row.
+
+## Counts, recommendation and limits
+
+Initial targeted execution: **57 unique passes, 1 failure** across 34 SQLite, 6 engine and 18 API cases. The separate one-case diagnostic fails again and is not counted as another unique case. Both negative runs, exact scripts, the diagnostic patch, and earlier parent/author adverse evidence are retained with original hashes.
+
+**Recommendation:** have the author explicitly own and join the publication callback and control competing dispatch ordering; retain exact first-hold, retained-audio and admission assertions. Preserve these negatives, then rerun only the gateway publication case. These observations do not indicate an implementation correction to the generation guard. The voice row remains incomplete until the fixture is corrected.
+
+All candidate capsule files were hash-verified. Pinned Node 22.23.4/Vitest 5.0.3 executed extracted TypeScript directly with source aliases, one fork worker and disposable stores/profiles. No dist, install, browser, native device, real provider or owner state was used. Cleanup found zero owned processes/listeners, and the heavy slot was explicitly returned to #614 before curation. All paths in this derivative packet, including txt logs, are redacted. Earlier packets remain unchanged. Hosted CI, existing review gates and human acceptance remain separate.

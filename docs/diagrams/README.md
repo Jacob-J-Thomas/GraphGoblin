@@ -90,7 +90,7 @@ Each dashed band is a layer from `tooling/layers.json`, with the imports it allo
 
 <!-- diagram-03:start -->
 
-![Run execution: a trigger fires, the run is admitted with its version pinned, queued and executed node by node; handlers return done, decision, park or exit; an invalid bound Chat reply fails before completion or returns; finalization can end after execution; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
+![Run execution: a durable Chat FIFO retains unsent input until admission, with Stop and failure holding it until Continue; admitted runs are separately queued with their version pinned and executed node by node; handlers return done, decision, park or exit; an invalid bound Chat reply fails before completion or returns; finalization can end after execution; events go to the event log that observers read over SSE; a red strip lists cancellation, timeouts, shutdown, crash recovery, missing sessions and explicit failures](03-run-execution.drawio.svg)
 
 Follow the numbered steps. A trigger fires (1), the run is admitted with its definition version pinned (2) and queued (3), and the executor runs one node at a time (4, 5). A handler that returns done or decision is recorded and routed to the next node (6); a wait, heartbeat or subloop can park until its timer, input, signal or child arrives (7). A parked handler executes again when woken; it can complete or park again, such as for another heartbeat. An exit finishes execution (8); finalization (9) starts or continues return delivery, notifies a waiting parent, and marks the run finalized only once all delivery and cleanup have settled, so it can end well after execution. Every step lands in the event log, which observers follow over SSE; the red strip lists how runs fail and recover.
 
@@ -99,6 +99,11 @@ Follow the numbered steps. A trigger fires (1), the run is admitted with its def
 - [05 Execution engine](../05-execution-engine.md), [08 Triggers and integrations](../08-triggers-and-integrations.md)
 - `packages/engine/src/run-manager.ts`, `packages/engine/src/handler.ts`, `packages/engine/src/handlers/`, `packages/engine/src/run-deadline.ts`, `packages/engine/src/run-recovery.ts`
 - `packages/infrastructure/src/sqlite/admission.ts`, `packages/infrastructure/src/sqlite/events.ts`, `apps/api/src/triggers/`, `apps/api/src/sse.ts`, `apps/api/src/shutdown.ts`
+
+The Chat labels also show the #707 boundary: durable unsent input precedes native admission;
+Remove races admission atomically; Stop or failure holds only that conversation until Continue.
+Continue sends the next eligible message and does not perform native Resume. Independent runs
+and schedules stay outside the conversation FIFO.
 
 **Update it when** admission, version pinning, the executor loop, a node kind or its result, the event log or its projections, the SSE contract, or a failure or recovery rule changes.
 

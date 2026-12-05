@@ -1,0 +1,15 @@
+// Executed isolated pinned-browser config; untouched executed bytes are in as-run/.
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import process from 'node:process';
+if (!process.env.QA_SOURCE_ROOT || !process.env.QA_WORK_ROOT || !process.env.QA_BROWSER_EXECUTABLE) throw new Error('Explicit isolated source/work roots and pinned executable required');
+const require = createRequire(join(process.env.QA_SOURCE_ROOT, 'apps/web/package.json'));
+const { defineConfig } = require('@playwright/test');
+export default defineConfig({
+  testDir: import.meta.dirname, testMatch: 'independent-queue.spec.mjs', workers: 1, fullyParallel: false, retries: 0,
+  timeout: 120000, expect: { timeout: 15000 }, reporter: [['list'], ['json', { outputFile: join(process.env.QA_WORK_ROOT, 'runner-results.json') }]],
+  outputDir: join(process.env.QA_WORK_ROOT, 'runner-results'),
+  use: { headless: true, trace: 'retain-on-failure',
+    launchOptions: { executablePath: process.env.QA_BROWSER_EXECUTABLE, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  },
+});

@@ -1,0 +1,74 @@
+{
+  "candidate": "1194b9c2d27738280ab8f1dc6cdcca2f02a70013",
+  "tree": "35c7e4720ceb7ebd6b860b7953155c0af76e761d",
+  "disposition": "NONPASSING overall; generation controls PASS; gateway publication voice row INCONCLUSIVE due observed fixture ordering gap.",
+  "counts": {
+    "sql": {
+      "numPassedTests": 34,
+      "numFailedTests": 0,
+      "numPendingTests": 26,
+      "success": true
+    },
+    "engine": {
+      "numPassedTests": 6,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "success": true
+    },
+    "api": {
+      "numPassedTests": 17,
+      "numFailedTests": 1,
+      "numPendingTests": 19,
+      "success": false
+    },
+    "api-diagnostic": {
+      "numPassedTests": 0,
+      "numFailedTests": 1,
+      "numPendingTests": 26,
+      "success": false
+    }
+  },
+  "uniqueInitialSelection": {
+    "passed": 57,
+    "failed": 1,
+    "selected": 58
+  },
+  "diagnostic": "One repeated gateway-publication case; failed again, original assertions unchanged. Synchronous stage markers show held-state observation before mutation/probe/publication callback completion.",
+  "harnessAdaptation": {
+    "originalSha256": "c231fba3a615b205bac6b5e2f6fc6cff8cf1845fd03d9cd8ea64accafd2671e9",
+    "adaptedSha256": "285bf54d7075a21ca0e5aa8b0b292af9d7284af72862ba1ce9e91dd21f2565ae",
+    "change": "Exactly one pendingGeneration=row.dispatchGeneration assignment alongside pendingInputId; all five existing controls and their assertions otherwise byte-identical."
+  },
+  "diagnosticSource": {
+    "originalSha256": "a1b87c6420dd4f2ef3feb6c3be25a7bf52d62dd78548fa4a94a3222ce68ff5a8",
+    "instrumentedSha256": "989f8d675bf26bb06ea16eb023afb4e5e2447870d9f9663f3341fbe0ccb9f288",
+    "patchSha256": "ba2dbe175bdf94a705e1b4c87e3685e2a3f7d0d6c32fe375492e1e0be0fa464d",
+    "change": "Synchronous console stage markers and held-state snapshot only; no expected values changed."
+  },
+  "noInstall": true,
+  "noDistUsed": true,
+  "sourceExecution": "Direct pinned Node22/Vitest5, development aliases, extracted candidate TypeScript, one fork worker. No supplied builds executed.",
+  "cleanup": {
+    "observedAt": "2026-12-05T07:58:39.3884161Z",
+    "ownedProcesses": 0,
+    "knownRunnerOrFixturePortListeners": 0,
+    "knownChildPids": [
+      32864,
+      36204,
+      31584,
+      26936
+    ],
+    "fixturePorts": [
+      56159,
+      52927
+    ],
+    "browserLaunched": false,
+    "sourceOnlyVitest": true
+  },
+  "priorPacket": {
+    "reportSha256": "564fd64b035b0b6d2502cdbab2e13bcf2c3114d512ea046ccee4bc9cbfd43c3f",
+    "manifestSha256": "801d931ca8ae0f3d755413e33680ca55a38e8e4a4bb5c49a5b27268d1bc14c3d",
+    "unchanged": true
+  },
+  "recommendation": "Author should own/join in-flight publication preflight work and deliberately control competing dispatch ordering, without weakening exact first-hold, retained-audio or admission assertions. Preserve both failures, then rerun only gateway publication case. No implementation correction is indicated by observed generation controls; voice coverage remains incomplete until fixture corrected."
+}

@@ -1,0 +1,81 @@
+// Independent controlled credential-timing and queue-hold assertions. No provider/network/device.
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const source=process.env.QA_SOURCE_ROOT, work=process.env.QA_WORK_ROOT;
+const load=path=>import(pathToFileURL(join(source,path)).href);
+const {createTestApp}=await load('apps/api/dist/testing/test-app.js');
+const {VoiceService,VoiceScripts}=await load('apps/api/dist/chat/voice-service.js');
+const {voiceProbeSample}=await load('apps/api/dist/chat/voice-sample.js');
+const cloud={provider:'openai',model:'gpt-transcribe',secretName:'voice.openai.transcription'};
+const syntheticKey='fixture-only-disposable-key';
+const observations=[];
+async function fixture(){
+ const t=await createTestApp(); const calls=[]; let nativeCalls=0;
+ const runner={run:async()=>{nativeCalls++;throw new Error('No external helper allowed');}};
+ const fetcher=async (...args)=>{calls.push({method:args[1]?.method??'GET'});return new Response(JSON.stringify({text:'My fellow Americans ask what your country can do'}));};
+ const voice=new VoiceService(t.container,runner,fetcher); t.container.voice=voice; t.container.ports.scripts=new VoiceScripts(runner,voice);
+ await t.container.repos.secretsFor('local').set(cloud.secretName,syntheticKey);
+ await voice.update('local',{expectedRevision:0,enabled:true,mode:'cloud',cloudFallbackAllowed:false,cloud});
+ await voice.probe('local','cloud',1,true);
+ const [item]=await voice.loops('local'); const preview=await voice.preview('local',item.loopId,item.definitionHash,1);
+ await t.container.repos.loops.saveDraft(item.loopId,preview.definition); await t.container.repos.loops.publish(item.loopId,preview.definition);
+ const conversation=await t.container.repos.chat.createConversation({ownerId:'local',audienceKey:'gateway'});
+ const base='/chat/conversations/'+conversation.id;
+ const inject=async(method,url,payload,status=200,headers={})=>{const response=await t.app.inject({method,url,payload,headers});assert.equal(response.statusCode,status,response.body);return response.json();};
+ const upload=async()=>{const wav=voiceProbeSample();return inject('POST','/chat/audio',wav,201,{'content-type':'audio/wav','idempotency-key':randomUUID(),'x-content-sha256':createHash('sha256').update(wav).digest('hex')});};
+ const send=async(input,status=202)=>inject('POST',base+'/turns',{requestId:randomUUID(),input},status);
+ return {t,voice,calls,upload,send,inject,base,nativeCalls:()=>nativeCalls};
+}
+{
+ const f=await fixture();
+ try{
+  const audio=await f.upload(); assert.equal(f.calls.length,1);
+  await f.t.container.repos.secretsFor('local').delete(cloud.secretName);
+  const refused=await f.send({kind:'audio',audioId:audio.id},409);
+  assert.equal(refused.code,'CHAT_AUDIO_UNAVAILABLE');
+  assert.equal(f.calls.length,1); assert.equal(f.nativeCalls(),0); assert.equal(f.t.harness.started.length,0);
+  assert.deepEqual((await f.inject('GET',f.base+'/queue')).items,[]);
+  assert.deepEqual((await f.inject('GET',f.base+'/turns')).items,[]);
+  assert.ok(!JSON.stringify(refused).includes(syntheticKey));
+  observations.push({id:'independent-readiness-revocation',status:'pass',http:409,code:refused.code,providerCallsAfterRevocation:0,nativeHelperCalls:0,inferenceStarts:0,queueItems:0,turns:0});
+ }finally{await f.t.close();}
+}
+{
+ const f=await fixture();
+ try{
+  const audio=await f.upload(); let normalizationCalls=0, selected=0;
+  const normalize=f.voice.normalize.bind(f.voice), route=f.voice.route.bind(f.voice);
+  f.voice.normalize=async request=>{
+   normalizationCalls++;
+   f.voice.route=async(...args)=>{const value=await route(...args);selected++;assert.equal(value.ready,true);assert.equal(value.route,'cloud');await f.t.container.repos.secretsFor('local').delete(cloud.secretName);return value;};
+   try{return await normalize(request);}finally{f.voice.route=route;}
+  };
+  const admitted=await f.send({kind:'audio',audioId:audio.id});
+  assert.ok(admitted.runId); await f.t.idle();
+  const failed=await f.inject('GET',f.base+'/requests/'+admitted.requestId);
+  assert.equal(failed.runStatus,'failed'); assert.equal(failed.error.code,'VOICE_SECRET_MISSING'); assert.equal(failed.voice.route,'cloud');
+  assert.equal(normalizationCalls,1); assert.equal(selected,1); assert.equal(f.calls.length,1); assert.equal(f.t.harness.started.length,0); assert.equal(f.nativeCalls(),0);
+  assert.ok(!JSON.stringify(failed).includes(syntheticKey));
+  const hold=(await f.inject('GET',f.base+'/queue')).hold; assert.equal(hold.reason,'failure');
+  // Restore the exact disposable credential. Text on the held queue needs no transcription.
+  await f.t.container.repos.secretsFor('local').set(cloud.secretName,syntheticKey); f.voice.normalize=normalize;
+  const pending=await f.send({kind:'text',text:'A distinct survivor after the refused cloud dispatch'});
+  assert.equal(pending.state,'pending'); assert.equal(pending.runId,undefined);
+  await f.inject('GET','/chat/turns/'+pending.id,undefined,404);
+  assert.equal((await f.inject('GET',f.base+'/queue')).hold.token,hold.token);
+  assert.equal((await f.inject('GET',f.base+'/turns')).items.length,1);
+  f.t.harness.script([{finalText:'Only the distinct survivor ran'}]);
+  await f.inject('POST',f.base+'/queue/continue',{holdToken:hold.token}); await f.t.idle();
+  const survivor=await f.inject('GET',f.base+'/requests/'+pending.requestId);
+  assert.equal(survivor.runStatus,'succeeded'); assert.equal(survivor.response.reply,'Only the distinct survivor ran');
+  assert.equal((await f.inject('GET',f.base+'/requests/'+admitted.requestId)).runId,admitted.runId);
+  assert.equal(f.calls.length,1); assert.equal(f.t.harness.started.length,1); assert.equal(f.nativeCalls(),0);
+  observations.push({id:'independent-pinned-normalizer-revocation',status:'pass',http:202,code:failed.error.code,pinnedSelections:selected,normalizerCalls:normalizationCalls,providerCallsAfterRevocation:0,inferenceStartsForFailedInput:0,route:'cloud',secretRedacted:true});
+  observations.push({id:'independent-failure-hold-continue',status:'pass',pendingWithoutRun:true,pendingTurnRead:404,holdUnchangedUntilContinue:true,failedInputNotRetried:true,distinctSurvivorStarts:1,providerCallsAfterFailure:0});
+ }finally{await f.t.close();}
+}
+await writeFile(join(work,'independent-observations.json'),JSON.stringify({source:'086ccd3d793f73937ca6376d0c6d2d686d91d047',runtime:process.version,evidence:'Controlled API injection + real in-memory SQLite + engine and pinned normalizer; fake provider and harness',observations},null,2));
+console.log(JSON.stringify({passed:observations.length,observations}));

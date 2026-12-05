@@ -431,6 +431,22 @@ exhausted or malformed run stays visible as its actual state or a bounded error.
 turns remain visible; owners can open the native run inspector to intervene. Chat cancellation
 uses native run cancellation. The peripheral has no pause, resume, replay, signal or input API.
 
+Additional typed or finalized voice messages in the same conversation wait in a durable FIFO
+(#707). Each appears inline as not sent to the loop, without a run identity until native admission
+actually commits. Success admits the next eligible message once. Terminal failure or **Stop** holds
+only that conversation's remaining messages until **Continue queue**; Continue starts the next
+message and never resumes the terminated request. Other conversations, independent runs and
+schedules continue. A stale Stop still targets its original turn. Each unsent message has **Remove**:
+it withdraws only that message, preserving order and any hold. If admission wins the race, the
+actual running turn is shown with Stop instead of being implicitly cancelled.
+
+The server owns accepted pending input across reload, reconnect, multiple clients and restart.
+Request recovery returns its pending receipt, actual admitted turn or removed tombstone without
+replaying it. Admission rechecks access, workflow and allowance. An unavailable head stays unsent
+with its content and a visible reason until Continue after the cause is fixed. Confirmed allowance
+exhaustion still refuses additional input; quota waiting and original-session recovery remain
+native run behavior. Offline browser drafts are not server queues.
+
 Owner Chat keeps **New chat** with its page header actions, right-aligned even when they wrap.
 Its conversation selector spans the row below the title and is shown when there is another
 conversation to return to (#677).

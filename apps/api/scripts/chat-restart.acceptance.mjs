@@ -521,7 +521,7 @@ test(
         ),
         false,
       );
-      // A distinct, explicit new request still executes normally on the device's published clone.
+      // The interrupted Script failed, so even a new message stays unsent until explicit Continue.
       const nextRequest = randomUUID();
       const nextInput = {
         requestId: nextRequest,
@@ -534,9 +534,27 @@ test(
         nextInput,
         202,
       );
+      assert.equal(next.state, 'pending');
+      assert.equal(next.runId, undefined);
+      const queue = await call(device, 'GET', `/chat/conversations/${conversation.id}/queue`);
+      assert.equal(queue.hold.reason, 'failure');
+      assert.deepEqual(
+        queue.items.map((item) => item.requestId),
+        [nextRequest],
+      );
+      await call(device, 'POST', `/chat/conversations/${conversation.id}/queue/continue`, {
+        holdToken: queue.hold.token,
+      });
+      const nextReceipt = await call(
+        device,
+        'GET',
+        `/chat/conversations/${conversation.id}/requests/${nextRequest}`,
+      );
+      assert.equal(nextReceipt.id, next.id);
+      assert.ok(nextReceipt.runId);
       let completed;
       await eventually(async () => {
-        completed = await call(device, 'GET', `/chat/turns/${next.id}`);
+        completed = await call(device, 'GET', `/chat/turns/${nextReceipt.id}`);
         return completed.runStatus === 'succeeded';
       }, 'explicit new turn');
       assert.deepEqual(completed.response, {
@@ -562,12 +580,12 @@ test(
         'GET',
         `/chat/conversations/${conversation.id}/requests/${nextRequest}`,
       );
-      assert.equal(completedLookup.runId, next.runId);
+      assert.equal(completedLookup.runId, nextReceipt.runId);
       assert.deepEqual(completedLookup.response, completed.response);
       assert.equal(
         (await call(device, 'POST', `/chat/conversations/${conversation.id}/turns`, nextInput, 202))
           .runId,
-        next.runId,
+        nextReceipt.runId,
       );
       assert.equal(await effects(nextRequest), 1);
       assert.equal(await effects(requestId), 1);

@@ -1,0 +1,191 @@
+// Independent behavior checks. Candidate and slot release are external admission gates.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+assert.match(process.version, /^v22\./);
+const source = resolve(process.env.QA_SOURCE_ROOT);
+const work = resolve(process.env.QA_WORK_ROOT);
+const data = join(work, 'api-data');
+await mkdir(data, { recursive: true });
+for (const leaf of ['home', 'appdata', 'localappdata', 'temp']) await mkdir(join(work, leaf), { recursive: true });
+const safeEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => ['SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT'].includes(key.toUpperCase())));
+const env = { ...safeEnv,
+  HOME: join(work, 'home'), USERPROFILE: join(work, 'home'), APPDATA: join(work, 'appdata'),
+  LOCALAPPDATA: join(work, 'localappdata'), TEMP: join(work, 'temp'), TMP: join(work, 'temp'),
+  QA_SOURCE_ROOT: source, QA_DATA_DIR: data,
+};
+const fixture = fileURLToPath(new URL('./gateway.fixture.mjs', import.meta.url));
+const children = [];
+const observations = [];
+let server;
+async function eventually(read, predicate, label, timeout = 15000) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const value = await read();
+    if (predicate(value)) return value;
+    assert.ok(Date.now() < end, label);
+    await delay(50);
+  }
+}
+async function boot(bootstrap, crash = false, offset = 0) {
+  const child = spawn(process.execPath, [fixture], {
+    cwd: source, env: { ...env, QA_BOOTSTRAP: bootstrap ? '1' : '0', QA_CRASH_HOLD: crash ? '1' : '0', QA_CLOCK_OFFSET_MS: String(offset) },
+    windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+  let privateLog = '';
+  const messages = [];
+  child.stdout.on('data', (bytes) => { privateLog += bytes; });
+  child.stderr.on('data', (bytes) => { privateLog += bytes; });
+  child.on('message', (message) => messages.push(message));
+  const closed = new Promise((done, reject) => { child.once('error', reject); child.once('close', (code, signal) => done({ code, signal })); });
+  void closed.catch(() => undefined);
+  const state = { child, messages, closed,
+    async message(type) { return eventually(() => { assert.equal(child.exitCode, null, privateLog); return messages.find((entry) => entry.type === type); }, Boolean, type, 30000); },
+    async kill() { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); await closed; },
+    async stop() { if (child.exitCode === null && child.signalCode === null) child.send({ type: 'stop' }); await closed; },
+  };
+  children.push(state);
+  const ready = await state.message('ready');
+  assert.ok(![4747, 4748].includes(Number(new URL(ready.origin).port)));
+  return { ...state, ...ready };
+}
+async function call(method, path, body, expected = 200, token = server.ownerToken) {
+  const response = await fetch(server.origin + path, { method, signal: AbortSignal.timeout(10000),
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  assert.equal(response.status, expected, `${method} ${path}: ${await response.clone().text()}`);
+  return response.json();
+}
+const create = () => call('POST', '/chat/conversations', {}, 201);
+const send = (cid, text, requestId = randomUUID()) => call('POST', `/chat/conversations/${cid}/turns`, { requestId, input: { kind: 'text', text } }, 202);
+const queue = (cid) => call('GET', `/chat/conversations/${cid}/queue`);
+const receipt = (cid, id) => call('GET', `/chat/conversations/${cid}/requests/${id}`);
+const terminal = (cid, id) => eventually(() => receipt(cid, id), (value) => ['succeeded', 'failed', 'cancelled', 'exhausted'].includes(value.runStatus), 'terminal receipt');
+const checkpoint = (id, details) => observations.push({ id, status: 'pass', ...details });
+
+try {
+  server = await boot(true);
+  await call('GET', '/chat/session', undefined, 401, '');
+  const cid = (await create()).id;
+  await call('GET', `/chat/conversations/${cid}/queue`, undefined, 404, server.deviceToken);
+  const first = await send(cid, 'First [slow]');
+  assert.ok(first.runId);
+  const a = await send(cid, 'Head after Stop');
+  const middle = await send(cid, 'Remove middle only');
+  const last = await send(cid, 'Last after Stop');
+  assert.equal(a.state, 'pending'); assert.equal(a.runId, undefined); assert.equal(a.turn, undefined);
+  assert.deepEqual((await queue(cid)).items.map((item) => item.requestId), [a.requestId, middle.requestId, last.requestId]);
+  assert.equal((await send(cid, 'Head after Stop', a.requestId)).id, a.id);
+  await call('POST', `/chat/conversations/${cid}/turns`, { requestId: a.requestId, input: { kind: 'text', text: 'Changed body' } }, 409);
+  const removed = await call('DELETE', `/chat/conversations/${cid}/requests/${middle.requestId}`);
+  assert.equal(removed.state, 'removed'); assert.equal(removed.input, undefined);
+  assert.deepEqual(await call('DELETE', `/chat/conversations/${cid}/requests/${middle.requestId}`), removed);
+  assert.deepEqual(await send(cid, 'Remove middle only', middle.requestId), removed);
+  await call('POST', `/chat/turns/${first.id}/cancel`, {});
+  assert.equal((await terminal(cid, first.requestId)).runStatus, 'cancelled');
+  const held = await queue(cid); assert.equal(held.hold.reason, 'stopped');
+  checkpoint('Q01-Q02-Q06', { pendingHasNoRun: true, duplicateStable: true, differentBodyConflict: true, foreignAudienceRefused: true, removalTombstoneStable: true });
+
+  const independent = (await create()).id;
+  assert.equal((await terminal(independent, (await send(independent, 'Independent conversation')).requestId)).runStatus, 'succeeded');
+  assert.equal((await queue(cid)).hold.token, held.hold.token);
+  await server.stop(); server = await boot(false);
+  assert.equal((await queue(cid)).hold.token, held.hold.token);
+  assert.deepEqual((await queue(cid)).items.map((item) => item.requestId), [a.requestId, last.requestId]);
+  await delay(600); assert.equal((await call('GET', `/chat/conversations/${cid}/turns`)).items.length, 1);
+  await Promise.all([call('POST', `/chat/conversations/${cid}/queue/continue`, { holdToken: held.hold.token }), call('POST', `/chat/conversations/${cid}/queue/continue`, { holdToken: held.hold.token })]);
+  const realA = await eventually(() => receipt(cid, a.requestId), (value) => Boolean(value.runId), 'next admitted');
+  await call('POST', `/chat/turns/${first.id}/cancel`, {});
+  assert.equal((await terminal(cid, last.requestId)).runStatus, 'succeeded');
+  assert.equal((await receipt(cid, a.requestId)).runId, realA.runId);
+  const turns = (await call('GET', `/chat/conversations/${cid}/turns`)).items;
+  assert.deepEqual(turns.map((turn) => turn.turn), [1, 2, 3]); assert.equal((await queue(cid)).hold, undefined);
+  checkpoint('Q03-Q05', { persistedStopHold: true, duplicateContinueSingleAdmission: true, staleStopSafe: true, independentConversation: true, nativeScript: true });
+
+  const failCid = (await create()).id;
+  const failed = await send(failCid, 'Failure [fail]');
+  const failedNext = await send(failCid, 'Second failure [fail]');
+  const survivor = await send(failCid, 'Survivor');
+  assert.equal((await terminal(failCid, failed.requestId)).runStatus, 'failed');
+  const hold1 = (await queue(failCid)).hold;
+  assert.equal(hold1.reason, 'failure');
+  await call('POST', `/chat/conversations/${failCid}/queue/continue`, { holdToken: hold1.token });
+  assert.equal((await terminal(failCid, failedNext.requestId)).runStatus, 'failed');
+  const hold2 = (await queue(failCid)).hold; assert.notEqual(hold2.token, hold1.token);
+  await call('POST', `/chat/conversations/${failCid}/queue/continue`, { holdToken: hold1.token });
+  assert.equal((await queue(failCid)).hold.token, hold2.token); assert.equal((await receipt(failCid, survivor.requestId)).state, 'pending');
+  await call('POST', `/chat/conversations/${failCid}/queue/continue`, { holdToken: hold2.token });
+  assert.equal((await terminal(failCid, survivor.requestId)).runStatus, 'succeeded');
+  checkpoint('Q04', { failureHold: true, newGeneration: true, staleContinueSafe: true, failedRunsNotRetried: true });
+
+  await server.stop(); server = await boot(false, true);
+  const crashCid = (await create()).id;
+  const crash = await send(crashCid, 'Crash after native effect');
+  await server.message('effect-held');
+  const lostKey = randomUUID();
+  const abort = new AbortController();
+  const lost = fetch(server.origin + `/chat/conversations/${crashCid}/turns`, { method: 'POST', signal: abort.signal,
+    headers: { authorization: `Bearer ${server.ownerToken}`, 'content-type': 'application/json', 'x-independent-drop-ack': '1' },
+    body: JSON.stringify({ requestId: lostKey, input: { kind: 'text', text: 'Persisted without acknowledgement' } }),
+  }).catch(() => undefined);
+  const stored = (await server.message('persisted-without-ack')).receipt; assert.equal(stored.state, 'pending');
+  abort.abort(); await lost;
+  await server.kill(); server = await boot(false);
+  const recovered = await terminal(crashCid, crash.requestId);
+  assert.equal(recovered.runId, crash.runId); assert.equal(recovered.error.code, 'SCRIPT_OUTCOME_UNCERTAIN');
+  const crashQueue = await queue(crashCid); assert.equal(crashQueue.hold.reason, 'failure');
+  assert.equal((await receipt(crashCid, lostKey)).id, stored.id);
+  assert.equal((await send(crashCid, 'Persisted without acknowledgement', lostKey)).id, stored.id);
+  const before = (await readFile(join(data, 'effects.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  assert.equal(before.filter((effect) => effect.requestId === crash.requestId).length, 1);
+  await call('POST', `/chat/conversations/${crashCid}/queue/continue`, { holdToken: crashQueue.hold.token });
+  assert.equal((await terminal(crashCid, lostKey)).runStatus, 'succeeded');
+  const after = (await readFile(join(data, 'effects.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  assert.equal(after.filter((effect) => effect.requestId === crash.requestId).length, 1);
+  assert.equal(after.filter((effect) => effect.requestId === lostKey).length, 1);
+  checkpoint('Q03-crash', { lostPendingAcknowledgementRecovered: true, sameNativeRun: true, scriptEffectNotReplayed: true, holdSurvivesCrash: true });
+
+  const audioCid = (await create()).id;
+  const audioFirst = await send(audioCid, 'Audio predecessor [slow]');
+  const wav = Buffer.alloc(44 + 3200);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(3200, 40);
+  const uploadId = randomUUID();
+  const upload = await fetch(server.origin + '/chat/audio', { method: 'POST', signal: AbortSignal.timeout(10000),
+    headers: { authorization: `Bearer ${server.ownerToken}`, 'content-type': 'audio/wav', 'idempotency-key': uploadId, 'x-content-sha256': createHash('sha256').update(wav).digest('hex') }, body: wav,
+  });
+  assert.equal(upload.status, 201); const audio = await upload.json(); assert.equal(audio.path, undefined);
+  await call('GET', `/chat/audio/requests/${uploadId}`, undefined, 404, server.deviceToken);
+  const audioRequest = { requestId: randomUUID(), input: { kind: 'audio', audioId: audio.id, caption: 'Synthetic caption' } };
+  const audioPending = await call('POST', `/chat/conversations/${audioCid}/turns`, audioRequest, 202);
+  assert.equal(audioPending.state, 'pending'); assert.deepEqual(audioPending.input, audioRequest.input);
+  await call('POST', `/chat/turns/${audioFirst.id}/cancel`, {}); await terminal(audioCid, audioFirst.requestId);
+  const audioHold = (await queue(audioCid)).hold;
+  await server.stop(); const offset = 2 * 60 * 60 * 1000; assert.ok(Date.now() + offset > Date.parse(audio.expiresAt));
+  server = await boot(false, false, offset);
+  assert.deepEqual((await receipt(audioCid, audioRequest.requestId)).input, audioRequest.input);
+  assert.equal((await queue(audioCid)).hold.token, audioHold.token);
+  await call('POST', `/chat/conversations/${audioCid}/queue/continue`, { holdToken: audioHold.token });
+  const audioTurn = await terminal(audioCid, audioRequest.requestId);
+  assert.equal(audioTurn.runStatus, 'succeeded'); assert.deepEqual(audioTurn.input, audioRequest.input);
+  assert.equal(audioTurn.inputTranscript, 'Synthetic audio Synthetic caption');
+  const audioEffects = (await readFile(join(data, 'effects.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  assert.deepEqual(audioEffects.filter((effect) => effect.requestId === audioRequest.requestId).map((effect) => effect.kind), ['audio']);
+  checkpoint('Q08', { syntheticWav: true, captionAndMediumRetained: true, acceptedAudioSurvivesUploadExpiryAndRestart: true, foreignAudienceRefused: true, oneNativeEffect: true });
+  await server.stop();
+  await writeFile(join(work, 'api-observations.json'), JSON.stringify({ runtime: process.version, observations }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ status: 'pass', checks: observations.length }) + '\n');
+} catch (error) {
+  await writeFile(join(work, 'api-observations.json'), JSON.stringify({ runtime: process.version, observations, failure: { name: error.name, message: error.message } }, null, 2) + '\n');
+  throw error;
+} finally {
+  await Promise.all(children.map((child) => child.kill()));
+}

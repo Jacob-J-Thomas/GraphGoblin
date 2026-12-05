@@ -4,6 +4,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Chat and Goblin accept additional messages into a durable conversation FIFO (#707), with
+  truthful pending receipts, inline removal and explicit Continue after failure or Stop. Native
+  admission, removal and targeted cancellation preserve one active turn and durable holds while
+  other conversations and scheduled runs proceed independently. Private dispatch generations
+  prevent obsolete asynchronous attempts from admitting or re-holding input after Continue.
+  **Upgrade:** apply the additive
+  schema migration on gateway startup and update clients for pending/removed request receipts
+  and the queue endpoints. No store reset or stored-content correction is required.
+
 - The Windows installer makes its new or reused launcher folder private before publishing
   (#687). It removes inherited and extra ACL principals from the verified current-user-owned
   local NTFS directory, launcher executable/configuration and four existing bounded logs, granting

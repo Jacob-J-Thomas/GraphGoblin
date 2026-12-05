@@ -20,6 +20,7 @@ import { createTestApp, type TestApp } from './testing/test-app.js';
 import { pairingBaseUrl } from './routes/chat.js';
 import { normalizeChatMediaType } from './chat/media.js';
 import { ChatError } from './chat/errors.js';
+import { ChatService } from './chat/service.js';
 import { ChatAudioStoreError } from '@graphgoblin/infrastructure/fs';
 
 let t: TestApp;
@@ -633,8 +634,9 @@ describe('native workflow chat', () => {
     expect(concurrent.statusCode, concurrent.body).toBe(202);
     expect(first.json<ChatTurn>().id).toBe(concurrent.json<ChatTurn>().id);
     await t.idle();
-    const turn = first.json<ChatTurn>();
     const recovered = await t.app.inject(`/chat/conversations/${id}/requests/${requestId}`);
+    const turn = recovered.json<ChatTurn>();
+    expect(turn.id).toBe(first.json<ChatTurn>().id);
     expect(recovered.json<ChatTurn>()).toMatchObject({
       runId: turn.runId,
       runStatus: 'succeeded',
@@ -790,7 +792,10 @@ describe('native workflow chat', () => {
     const id = await conversation();
     const first = await send(id);
     const active = first.json<ChatTurn>();
-    expect((await send(id, 'parallel')).json().code).toBe('CHAT_BUSY');
+    const waiting = await send(id, 'parallel');
+    expect(waiting.statusCode, waiting.body).toBe(202);
+    expect(waiting.json()).toMatchObject({ state: 'pending' });
+    expect(waiting.json()).not.toHaveProperty('runId');
     const cancelled = await t.app.inject({
       method: 'POST',
       url: `/chat/turns/${active.id}/cancel`,
@@ -799,6 +804,9 @@ describe('native workflow chat', () => {
     expect(cancelled.statusCode).toBe(200);
     await t.idle();
     expect((await t.app.inject(`/chat/turns/${active.id}`)).json().runStatus).toBe('cancelled');
+    const queue = (await t.app.inject(`/chat/conversations/${id}/queue`)).json();
+    expect(queue.hold.reason).toBe('stopped');
+    expect(queue.items).toHaveLength(1);
   });
 });
 
@@ -1125,6 +1133,59 @@ describe('isolated device authorization and enrollment', () => {
 });
 
 describe('workflow audio transport and projection', () => {
+  it('keeps finalized voice and its caption unsent behind text, then admits the same audio once', async () => {
+    t = await createTestApp();
+    await audioDefinition();
+    const uploaded = await uploadAudio(Buffer.from('queued voice transcript'), 'audio/webm');
+    expect(uploaded.statusCode, uploaded.body).toBe(201);
+    const audioId = uploaded.json<{ id: string }>().id;
+    const cid = await conversation();
+    t.harness.script([{ finalText: 'text reply', delayMs: 1000 }, { finalText: 'voice reply' }]);
+    const first = await send(cid, 'typed first');
+    expect(first.statusCode, first.body).toBe(202);
+    const requestId = randomUUID();
+    const queued = await t.app.inject({
+      method: 'POST',
+      url: `/chat/conversations/${cid}/turns`,
+      payload: {
+        requestId,
+        input: { kind: 'audio', audioId, caption: 'caption remains a caption' },
+      },
+    });
+    expect(queued.statusCode, queued.body).toBe(202);
+    expect(queued.json()).toMatchObject({
+      state: 'pending',
+      input: { kind: 'audio', audioId, caption: 'caption remains a caption' },
+    });
+    expect(queued.json()).not.toHaveProperty('runId');
+    expect(
+      (await t.app.inject({ method: 'DELETE', url: `/chat/audio/${audioId}` })).json().code,
+    ).toBe('CHAT_AUDIO_CONSUMED');
+    await t.idle();
+    await new ChatService(t.container).advanceQueues();
+    await t.idle();
+    const receipt = (
+      await t.app.inject(`/chat/conversations/${cid}/requests/${requestId}`)
+    ).json<ChatTurn>();
+    expect(receipt).toMatchObject({
+      turn: 2,
+      runStatus: 'succeeded',
+      input: { kind: 'audio', audioId, caption: 'caption remains a caption' },
+      inputTranscript: 'queued voice transcript',
+      response: response('voice reply'),
+    });
+    const thread = await t.container.manager.getThread(receipt.runId);
+    expect(thread?.invocation.trigger.payload).toMatchObject({
+      requestId,
+      input: { kind: 'audio', audio: { id: audioId }, caption: 'caption remains a caption' },
+      history: [
+        { role: 'user', text: 'typed first' },
+        { role: 'assistant', text: 'text reply' },
+      ],
+    });
+    expect(t.harness.started).toHaveLength(2);
+  });
+
   it('preserves bytes for a real Script normalizer, exposes its actual transcript, and consumes once', async () => {
     t = await createTestApp();
     await audioDefinition();

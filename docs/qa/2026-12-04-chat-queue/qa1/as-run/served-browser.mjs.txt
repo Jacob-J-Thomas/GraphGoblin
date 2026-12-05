@@ -1,0 +1,153 @@
+// Standalone served-gateway browser QA; no route mocking of product Chat/queue responses.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+const source = resolve(process.env.QA_SOURCE_ROOT);
+const work = resolve(process.env.QA_WORK_ROOT);
+const out = resolve(process.env.QA_OUTPUT_DIR);
+assert.match(process.version, /^v22\./);
+const require = createRequire(join(source, 'apps/web/package.json'));
+const { chromium } = require('@playwright/test');
+const data = join(work, 'browser-data');
+await mkdir(data, { recursive: true }); await mkdir(out, { recursive: true });
+for (const leaf of ['home', 'appdata', 'localappdata', 'temp']) await mkdir(join(work, leaf), { recursive: true });
+const safeEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => ['SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'COMMONPROGRAMFILES', 'ALLUSERSPROFILE', 'PROGRAMDATA', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS'].includes(key.toUpperCase())));
+const env = { ...safeEnv, HOME: join(work, 'home'), USERPROFILE: join(work, 'home'), APPDATA: join(work, 'appdata'),
+  LOCALAPPDATA: join(work, 'localappdata'), TEMP: join(work, 'temp'), TMP: join(work, 'temp'),
+  QA_SOURCE_ROOT: source, QA_DATA_DIR: data, QA_BOOTSTRAP: '1', QA_CRASH_HOLD: '0',
+};
+const child = spawn(process.execPath, [fileURLToPath(new URL('./gateway.fixture.mjs', import.meta.url))], {
+  cwd: source, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+});
+const closed = new Promise((done, reject) => { child.once('error', reject); child.once('close', done); });
+void closed.catch(() => undefined);
+const messages = [];
+let privateLog = '';
+child.stdout.on('data', (bytes) => { privateLog += bytes; }); child.stderr.on('data', (bytes) => { privateLog += bytes; });
+child.on('message', (message) => messages.push(message));
+async function eventually(read, predicate, label, timeout = 20000) {
+  const end = Date.now() + timeout;
+  for (;;) { const value = await read(); if (predicate(value)) return value; assert.ok(Date.now() < end, label); await delay(100); }
+}
+let browser;
+let activeContext;
+const observations = [];
+const consoleEvents = [];
+const forbiddenRequests = [];
+try {
+  const server = await eventually(() => { assert.equal(child.exitCode, null, privateLog); return messages.find((message) => message.type === 'ready'); }, Boolean, 'gateway ready', 30000);
+  const { origin } = server;
+  assert.ok(![4747, 4748].includes(Number(new URL(origin).port)));
+  async function call(token, method, path, body, expected = 200) {
+    const response = await fetch(origin + path, { method, signal: AbortSignal.timeout(10000), headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    assert.equal(response.status, expected, await response.clone().text()); return response.json();
+  }
+  assert.ok(process.env.QA_BROWSER_EXECUTABLE, 'Explicit pinned executable required');
+  await writeFile(join(out, 'phase.json'), JSON.stringify({ phase: 'launching-pinned-headless-shell' }));
+  browser = await chromium.launch({ executablePath: process.env.QA_BROWSER_EXECUTABLE, headless: true, env, timeout: 20000,
+    args: ['--disable-background-networking', '--disable-component-update', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
+  for (const surface of ['owner', 'goblin']) {
+    const token = surface === 'owner' ? server.ownerToken : server.deviceToken;
+    const cid = (await call(token, 'POST', '/chat/conversations', {}, 201)).id;
+    const state = () => call(token, 'GET', `/chat/conversations/${cid}/queue`);
+    const turns = () => call(token, 'GET', `/chat/conversations/${cid}/turns`);
+    const send = (text) => call(token, 'POST', `/chat/conversations/${cid}/turns`, { requestId: randomUUID(), input: { kind: 'text', text } }, 202);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, permissions: [], serviceWorkers: 'block' });
+    activeContext = context;
+    context.setDefaultTimeout(15000); context.setDefaultNavigationTimeout(20000);
+    // This context-wide initializer precedes creation and navigation of every page.
+    await context.addInitScript(({ origin, surface, ownerToken, deviceToken, deviceId, label }) => {
+      window.__qaMedia = { enumeration: 0, capture: 0, display: 0 };
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+        enumerateDevices: async () => { window.__qaMedia.enumeration++; return []; },
+        getUserMedia: async () => { window.__qaMedia.capture++; throw new DOMException('Synthetic guard', 'NotAllowedError'); },
+        getDisplayMedia: async () => { window.__qaMedia.display++; throw new DOMException('Synthetic guard', 'NotAllowedError'); },
+        getSupportedConstraints: () => ({}), addEventListener() {}, removeEventListener() {},
+      } });
+      if (location.origin !== origin) return;
+      localStorage.setItem('deliberate-mute', 'true');
+      if (surface === 'owner') localStorage.setItem('graphgoblin-api-key', ownerToken);
+      else localStorage.setItem('graphgoblin.goblin.device.v1', JSON.stringify({ kind: 'device', deviceId, deviceToken, label }));
+    }, { origin, surface, ...server });
+    await context.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin || ['data:', 'blob:', 'about:'].includes(url.protocol)) return route.continue();
+      forbiddenRequests.push({ surface, protocol: url.protocol, path: url.pathname }); await route.abort('blockedbyclient');
+    });
+    const page = await context.newPage();
+    const watch = (target) => target.on('console', (event) => { if (['warning', 'error'].includes(event.type())) consoleEvents.push({ surface, kind: event.type(), text: event.text() }); });
+    watch(page);
+    page.on('pageerror', (error) => consoleEvents.push({ surface, kind: 'pageerror', text: error.message }));
+    const home = origin + (surface === 'owner' ? '/app/chat' : '/goblin/');
+    await page.goto(home);
+    await writeFile(join(out, `${surface}-loaded.aria.txt`), await page.locator('body').ariaSnapshot());
+    await page.screenshot({ path: join(out, `${surface}-loaded.png`), fullPage: true });
+    await writeFile(join(out, 'phase.json'), JSON.stringify({ phase: 'waiting-for-composer', surface }));
+    const message = page.getByRole('textbox', { name: 'Message', exact: true });
+    await message.waitFor({ state: 'visible' });
+    await writeFile(join(out, `${surface}-initial.aria.txt`), await page.locator('body').ariaSnapshot());
+    await message.fill('First [slow]');
+    const sendButton = page.getByRole('button', { name: 'Send message', exact: true });
+    await eventually(() => sendButton.getAttribute('aria-disabled'), (value) => value === 'false', 'composer ready for first submission');
+    await message.press('Enter');
+    await page.getByRole('button', { name: 'Cancel request', exact: true }).waitFor({ state: 'visible' });
+    await message.fill('Queued second'); await message.press('Shift+Enter'); await message.pressSequentially('second line');
+    assert.equal(await message.inputValue(), 'Queued second\nsecond line'); await message.press('Enter');
+    const second = page.getByRole('button', { name: 'Remove waiting message: Queued second second line', exact: true }); await second.waitFor({ state: 'visible' });
+    await message.fill('Remove last only'); await message.press('Enter');
+    const remove = page.getByRole('button', { name: 'Remove waiting message: Remove last only', exact: true }); await remove.waitFor({ state: 'visible' });
+    await remove.focus(); await page.keyboard.press('Enter'); await remove.waitFor({ state: 'detached' });
+    assert.equal(await second.evaluate((element) => element === document.activeElement), true);
+    await page.getByRole('button', { name: 'Cancel request', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel request', exact: true }).click();
+    await eventually(state, (value) => value.hold?.reason === 'stopped', 'Stop hold');
+    const proceed = page.getByRole('button', { name: 'Continue queue', exact: true }); await proceed.waitFor({ state: 'visible' });
+    const other = await context.newPage(); watch(other); await other.goto(home);
+    const remoteProceed = other.getByRole('button', { name: 'Continue queue', exact: true }); await remoteProceed.waitFor({ state: 'visible' });
+    await page.reload(); await proceed.waitFor({ state: 'visible' }); await second.waitFor({ state: 'visible' });
+    await remoteProceed.click();
+    await eventually(turns, (value) => value.items.length === 2 && value.items[1].runStatus === 'succeeded', 'remote Continue admits next once');
+    await proceed.waitFor({ state: 'detached' });
+    observations.push({ surface, check: 'served-two-client', status: 'pass', keyboard: true, removeFocus: true, stopHold: true, reload: true, remoteContinue: true, noResponseMocks: true });
+
+    // Q13 is already preserved in the separate focused spec; do not repeat it here.
+    const failure = await send('Failure for retained draft [fail]');
+    await eventually(turns, (value) => value.items.find((turn) => turn.requestId === failure.requestId)?.runStatus === 'failed', 'failure for retained draft');
+    await send('Survivor awaiting Continue');
+    await proceed.waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Remove waiting message: Survivor awaiting Continue', exact: true }).waitFor({ state: 'visible' });
+    observations.push({ surface, check: 'live-failure-hold', status: 'pass' });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await message.fill('Enlarged draft\n'.repeat(45));
+    const geometry = await page.evaluate(() => ({ viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
+    assert.ok(geometry.scrollWidth <= geometry.viewport);
+    await page.screenshot({ path: join(out, `${surface}-held-320.png`), fullPage: true });
+    await writeFile(join(out, `${surface}-held.aria.txt`), await page.locator('body').ariaSnapshot());
+    const media = await Promise.all(context.pages().map((target) => target.evaluate(() => window.__qaMedia)));
+    assert.ok(media.every((counts) => counts.capture === 0 && counts.display === 0));
+    observations.push({ surface, check: 'media-and-320px', status: 'pass', media, geometry });
+    await context.close();
+  }
+  assert.deepEqual(forbiddenRequests, []);
+  await writeFile(join(out, 'browser-observations.json'), JSON.stringify({ runtime: process.version, browser: browser.version(), observations, consoleEvents, forbiddenRequests }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ status: 'completed', observations: observations.length }) + '\n');
+} catch (error) {
+  if (activeContext) for (const [index, target] of activeContext.pages().entries()) {
+    await target.screenshot({ path: join(out, `failure-page-${index}.png`), fullPage: true, timeout: 5000 }).catch(() => undefined);
+    await writeFile(join(out, `failure-page-${index}.aria.txt`), await target.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => '')).catch(() => undefined);
+  }
+  const message = error.message.replaceAll(source, '<source>').replaceAll(work, '<work>');
+  await writeFile(join(out, 'browser-observations.json'), JSON.stringify({ runtime: process.version, observations, consoleEvents, forbiddenRequests, failure: { name: error.name, message } }, null, 2) + '\n');
+  throw error;
+} finally {
+  await browser?.close();
+  if (child.exitCode === null && child.signalCode === null) { child.send({ type: 'stop' }); await closed; }
+}

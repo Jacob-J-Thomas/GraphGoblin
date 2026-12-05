@@ -1,0 +1,37 @@
+- banner:
+  - text: GraphGoblin
+  - navigation "Main":
+    - link "Chat":
+      - /url: /app/chat
+    - link "Loops":
+      - /url: /app/loops
+    - link "Runs":
+      - /url: /app/runs
+    - link "Events":
+      - /url: /app/events
+    - link "Settings":
+      - /url: /app/settings
+- region "Chat":
+  - heading "Chat" [level=1]
+  - link "Devices":
+    - /url: /app/chat/devices
+  - button "New chat"
+  - paragraph:
+    - text: Answered by
+    - link "Gateway chat":
+      - /url: /app/loops/01M918PR5AANRY1KJZVFWFZEPG/edit
+    - text: "· Model: codex (inherits current Settings or process defaults) ·"
+    - link "Open loop":
+      - /url: /app/loops/01M918PR5AANRY1KJZVFWFZEPG/edit
+    - text: ·
+    - link "Model settings":
+      - /url: /app/settings#model-defaults
+  - heading "What’s the move?" [level=2]
+  - paragraph: Type it or say it. The goblin doesn’t bite. Much.
+  - text: Message
+  - textbox "Message":
+    - /placeholder: Tell the goblin…
+    - text: First [slow]
+  - button "Send message"
+  - button "Voice settings"
+  - status

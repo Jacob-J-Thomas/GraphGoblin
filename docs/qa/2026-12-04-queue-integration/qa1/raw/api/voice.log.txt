@@ -1,0 +1,28 @@
+
+ RUN  v5.0.3 <LOCAL_PATH>
+
+ ✓ src/chat/voice-service.test.ts (22 tests) 5873ms
+   ✓ guided voice setup (3)
+     ✓ saves only validated revision-checked configuration and rejects generic settings bypass 1118ms
+   ✓ normalization stays inside the native loop (2)
+     ✓ passes text through a published preset without a transcriber or cloud credential 423ms
+   ✓ pinned local transcription (1)
+     ✓ combines caption and transcript, records local route, and recovers the same upload without writing again 1186ms
+   ✓ off-turn configured transcription (8)
+     ✓ reports one fixed diagnostic when cleanup still fails and keeps each dispatch outcome 541ms
+ ✓ src/chat/voice-boundaries.test.ts (19 tests) 4450ms
+   ✓ cloud voice admission and pinned execution (3)
+     ✓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection 1673ms
+   ✓ protected normalizer input (1)
+     ✓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work 323ms
+
+ Test Files  2 passed (2)
+      Tests  41 passed (41)
+   Start at  15:34:33
+   Duration  17.02s (tests 62%, import 27%, transform 10%)
+
+     Import  273 modules were evaluated 525 times · 4.55s total, 27% of tracked time
+             ~2.18s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+
+JSON report written to <LOCAL_PATH>

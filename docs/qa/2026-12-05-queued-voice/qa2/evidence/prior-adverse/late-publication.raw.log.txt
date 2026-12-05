@@ -1,0 +1,21 @@
+{"variant":"publication-race","audience":"gateway","change":"configuration","mutationBoundary":"After successful original-actor native preflight returned, before admission commit","hold":"failure","receiptState":"admitted","runStatus":"failed","errorCode":"VOICE_CONFIG_CHANGED","uploadState":"consumed","nativeRuns":2,"normalizations":2,"providerCalls":2,"readinessAfterMutation":[{"actorMatches":true,"deviceMatches":true,"audioReady":true}],"disposition":"candidate publication boundary observation","pinnedVersionIsCurrent":false,"pinnedConfigRevision":1,"liveConfigRevision":2}
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: A config qualification/publication during pre-admission must not consume queued audio into the stale pinned normalizer
++ actual - expected
+
++ 'consumed'
+- 'ready'
+
+    at file:///<LOCAL_PATH>
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'consumed',
+  expected: 'ready',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.4
