@@ -302,7 +302,17 @@ async function observeRecovery(path: string): Promise<RecoveryObservation> {
     // Old file guards and links are not converted or followed.
     if (!info.isDirectory() || info.isSymbolicLink())
       return unknown('reclamation guard is not a physical directory with one valid owner marker');
-    const entries = await readdir(path, { withFileTypes: true });
+    const entries = await readdir(path, { withFileTypes: true }).catch((error: unknown) => {
+      // Windows can deny this first enumeration with EPERM for reasons not established here. That
+      // proves neither a live owner nor an absent or stale guard: ownership is unverified.
+      if (process.platform === 'win32' && hasCode(error, 'EPERM'))
+        throw held(
+          path,
+          unknown('reclamation guard directory enumeration failed with EPERM').detail,
+          error,
+        );
+      throw error;
+    });
     if (entries.length === 0) return { state: 'stale', directory: info };
     const entry = entries[0];
     const match = entry && markerPattern.exec(entry.name);
