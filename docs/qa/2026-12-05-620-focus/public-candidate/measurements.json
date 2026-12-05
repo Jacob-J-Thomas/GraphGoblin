@@ -1,0 +1,467 @@
+{
+  "schema": "graphgoblin-independent-focus-candidate-v1",
+  "issue": 620,
+  "pullRequest": 781,
+  "head": "f550999c514d6dc3f094b695eafe9412c8bd343a",
+  "tree": "3901555b3dac3ce663a28e7a30dd1069e89dc9b3",
+  "base": "99385462bb313882f4eda5d326e3c907705bc2a7",
+  "negativeControlHead": "04359658dfb931e1b10d03a3002a72680b3ca49b",
+  "qaRole": "independent behavior QA; not formal review",
+  "verdict": "PASS for the bounded #620 focus correction and exercised inspector compatibility",
+  "runtime": {
+    "node": "22.23.4",
+    "pnpm": "12.8.1",
+    "browserChannel": "msedge"
+  },
+  "build": {
+    "exitCode": 0,
+    "command": "pnpm --filter @graphgoblin/web build"
+  },
+  "independentRun": {
+    "spec": "specs/focus-independent.spec.ts",
+    "passed": 6,
+    "failed": 0,
+    "retries": 0,
+    "exitCode": 0,
+    "commandWithoutLocalOutputOption": "pnpm --filter @graphgoblin/web test:e2e e2e/focus-independent.spec.ts --workers=1 --retries=0 --reporter=list,json"
+  },
+  "maintainedRun": {
+    "passed": 13,
+    "failed": 0,
+    "retries": 0,
+    "exitCode": 0,
+    "commandWithoutLocalOutputOption": "pnpm --filter @graphgoblin/web test:e2e e2e/inspector-availability.spec.ts e2e/inspector-truthfulness.spec.ts e2e/inspector-credentials.spec.ts --workers=1 --retries=0 --reporter=list,json",
+    "cases": [
+      {
+        "title": "a waiting run stays last observed through a refused API listener, sends nothing, then recovers (#416)",
+        "outcome": "passed"
+      },
+      {
+        "title": "a run read begun before the stream loses the listener cannot make the run current (#575)",
+        "outcome": "passed"
+      },
+      {
+        "title": "keyboard focus a hidden run command or a Replay review held stays visible on the run heading through an outage and reconnection (#620)",
+        "outcome": "passed"
+      },
+      {
+        "title": "closing a run command failure while the run commands are hidden returns keyboard focus to the visible run heading (#620)",
+        "outcome": "passed"
+      },
+      {
+        "title": "Timeline rows keep long sequences and types whole at 1440px (#420)",
+        "outcome": "passed"
+      },
+      {
+        "title": "Timeline rows keep long sequences and types whole at 320px (#420)",
+        "outcome": "passed"
+      },
+      {
+        "title": "Timeline rows keep long sequences and types whole at 320px with 200% text (#420)",
+        "outcome": "passed"
+      },
+      {
+        "title": "a key stored by another tab closes a review opened under the first key, sends nothing, and a fresh choice is sent once as the second key (#562)",
+        "outcome": "passed"
+      },
+      {
+        "title": "a Replay sent under the first key stays one pending request through a switch to the second key, which shows neither its new run nor navigates to it (#562)",
+        "outcome": "passed"
+      },
+      {
+        "title": "a refused Replay sent under the first key shows neither its error text nor the run it names under the second key (#562)",
+        "outcome": "passed"
+      },
+      {
+        "title": "a double click under the second key sends one Replay as that key and opens its run (#562)",
+        "outcome": "passed"
+      },
+      {
+        "title": "the header shows the outcome the Timeline shows while the run record refresh is held (#386)",
+        "outcome": "passed"
+      },
+      {
+        "title": "the header shows the outcome the Timeline shows while the run record still says running at the outcome sequence (#386)",
+        "outcome": "passed"
+      }
+    ]
+  },
+  "samples": [
+    {
+      "case": "QA620 keyboard command removal remains visibly focused after outage and recovery",
+      "checkpoint": "pause-before-loss-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/pause-before-loss.png",
+      "focusTarget": {
+        "tag": "BUTTON",
+        "boxCssPx": {
+          "x": 915.015625,
+          "y": 88,
+          "width": 94.09375,
+          "height": 36
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 keyboard command removal remains visibly focused after outage and recovery",
+      "checkpoint": "command-removed-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/command-removed.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 192.59375,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 keyboard command removal remains visibly focused after outage and recovery",
+      "checkpoint": "command-recovered-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/command-recovered.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 104.75,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 outage closes keyboard Replay onto a visible stable location without sending",
+      "checkpoint": "replay-expired-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/replay-expired.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 192.59375,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 outage closes keyboard Replay onto a visible stable location without sending",
+      "checkpoint": "replay-recovered-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/replay-recovered.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 104.75,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 outage and recovery do not steal unrelated draft input focus",
+      "checkpoint": "draft-during-loss-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/draft-during-loss.png",
+      "focusTarget": {
+        "tag": "TEXTAREA",
+        "boxCssPx": {
+          "x": 53,
+          "y": 1051.5,
+          "width": 440,
+          "height": 64
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": false,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 outage and recovery do not steal unrelated draft input focus",
+      "checkpoint": "draft-after-recovery-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/draft-after-recovery.png",
+      "focusTarget": {
+        "tag": "TEXTAREA",
+        "boxCssPx": {
+          "x": 53,
+          "y": 859.8125,
+          "width": 440,
+          "height": 64
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 external pause removes a focused command without hiding the keyboard location",
+      "checkpoint": "externally-paused-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/externally-paused.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 104.75,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 external pause removes a focused command without hiding the keyboard location",
+      "checkpoint": "externally-resumed-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/externally-resumed.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 104.75,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 normal keyboard Replay cancellation restores visible opener focus",
+      "checkpoint": "replay-escape-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/replay-escape.png",
+      "focusTarget": {
+        "tag": "BUTTON",
+        "boxCssPx": {
+          "x": 1265.515625,
+          "y": 88,
+          "width": 84.6875,
+          "height": 36
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 normal keyboard Replay cancellation restores visible opener focus",
+      "checkpoint": "replay-cancel-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/replay-cancel.png",
+      "focusTarget": {
+        "tag": "BUTTON",
+        "boxCssPx": {
+          "x": 1265.515625,
+          "y": 88,
+          "width": 84.6875,
+          "height": 36
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 keyboard notice dismissal has a visible fallback while commands are absent",
+      "checkpoint": "failure-dismissed-offline-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/failure-dismissed-offline.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 192.59375,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    },
+    {
+      "case": "QA620 keyboard notice dismissal has a visible fallback while commands are absent",
+      "checkpoint": "failure-dismissal-recovered-metrics",
+      "caseOutcome": "passed",
+      "screenshot": "screenshots/failure-dismissal-recovered.png",
+      "focusTarget": {
+        "tag": "H1",
+        "boxCssPx": {
+          "x": 32,
+          "y": 104.75,
+          "width": 267.359375,
+          "height": 30
+        },
+        "viewportCssPx": {
+          "width": 1440,
+          "height": 900
+        },
+        "focusVisible": true,
+        "outline": {
+          "width": 2,
+          "style": "solid",
+          "color": "rgb(226, 84, 186)",
+          "offset": "2px"
+        },
+        "centerHitTestsToTarget": true,
+        "clipPath": "none"
+      }
+    }
+  ],
+  "privateOriginalHashes": {
+    "candidate/build.log": "09a5ebdd82b00fc4a27fc68e23f4c163df15790ebd88649fca5c32cc85604102",
+    "candidate/browser.json": "2fcf83a2da4d3668e13b092aba28503e9a7c72583ef1c00467c01e3b49bc3bef",
+    "candidate/maintained/browser.json": "d90a7166a24e2df5994ba585b41a6318224126f9dea91a5a332b7d4fc5771bf8"
+  },
+  "limits": [
+    "The original adverse verdict and baseline negative evidence remain in the companion baseline packet.",
+    "No #609 rehearsal or integration claim; these results apply to the exact #620 candidate only.",
+    "No hosted CI, formal review, final audit, signed merge, owner acceptance, live-device test or deployment is claimed.",
+    "Untouched input is required to retain focus and draft; no automatic scrolling requirement was added.",
+    "Owner stores, live providers, microphones, native permissions and installed gateway were not used."
+  ]
+}
