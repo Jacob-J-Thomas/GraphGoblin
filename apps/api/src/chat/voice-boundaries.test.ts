@@ -1,20 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  CHAT_MAX_AUDIO_BYTES,
   JsonValueSchema,
   VOICE_CONFIG_KEY,
   VOICE_NORMALIZER_COMMAND,
 } from '@graphgoblin/contracts';
 import type { ContextThread } from '@graphgoblin/contracts';
-import type { ScriptRunRequest } from '@graphgoblin/engine';
+import type { ScriptRunRequest, ScriptRunResult } from '@graphgoblin/engine';
 import { VoiceProviderError } from '@graphgoblin/infrastructure/process';
 import {
   stableHash,
   SYSTEM_CHAT_SCRIPT_PROMPT,
   SYSTEM_CHAT_TEXT_PROMPT,
 } from '@graphgoblin/domain';
+import { ChatError } from './errors.js';
 import { VoiceService, VoiceScripts } from './voice-service.js';
 import { voiceProbeSample } from './voice-sample.js';
 import { createTestApp, type TestApp } from '../testing/test-app.js';
@@ -619,5 +621,359 @@ describe('protected normalizer input', () => {
     expect(runner.run).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
     expect(t.harness.started).toHaveLength(1);
+  });
+});
+
+/** Off-turn dictation (#623) through the actual route, ChatService and VoiceService. */
+const dictationDir = () => join(t.dataDir, 'voice', 'transcriptions');
+async function dictationFiles(): Promise<string[]> {
+  try {
+    return await readdir(dictationDir());
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+function dictate(payload: Buffer, headers: Record<string, string> = {}) {
+  return t.app.inject({
+    method: 'POST',
+    url: '/chat/audio/transcribe',
+    headers: { 'content-type': 'audio/wav', ...headers },
+    payload,
+  });
+}
+const live = () => new AbortController().signal;
+async function rejection(pending: Promise<unknown>): Promise<ChatError> {
+  const error = await pending.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  if (!(error instanceof ChatError)) throw new Error('Expected a bounded ChatError');
+  return error;
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+/** A provider request that stays open until its cancellation signal aborts, as fetch does. */
+function heldProviderRequest() {
+  const dispatched = deferred<AbortSignal | undefined>();
+  const request: typeof fetch = (_input, init) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal ?? undefined;
+      dispatched.resolve(signal);
+      const abort = () => reject(new DOMException('PRIVATE_SOCKET_DETAIL', 'AbortError'));
+      if (!signal) reject(new Error('The provider request carried no cancellation signal'));
+      else if (signal.aborted) abort();
+      else signal.addEventListener('abort', abort, { once: true });
+    });
+  return { request, dispatched: dispatched.promise };
+}
+function localResult(stdout: string, exitCode = 0, stderr = ''): ScriptRunResult {
+  return {
+    state: 'completed',
+    exitCode,
+    stdout,
+    stderr,
+    stdoutBytes: Buffer.byteLength(stdout),
+    stderrBytes: Buffer.byteLength(stderr),
+    timedOut: false,
+    stdoutOverflow: false,
+    stderrOverflow: false,
+  };
+}
+/** An owner whose auto routing prefers a qualified local runtime to a qualified cloud. */
+async function fakeAuto(cloudFallbackAllowed: boolean) {
+  const executable = join(t.dataDir, 'fixture-whisper');
+  const modelPath = join(t.dataDir, 'fixture-model.bin');
+  await writeFile(executable, 'fixture', { mode: 0o700 });
+  await writeFile(modelPath, 'fixture model');
+  const runner = { run: vi.fn().mockResolvedValue(localResult(sampleText)) };
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ text: sampleText }))));
+  const voice = new VoiceService(t.container, runner, fetcher, {
+    inspectModel: () => Promise.resolve({ qualified: true, message: 'Allowlisted model' }),
+  });
+  vi.spyOn(voice.installer, 'inspect').mockResolvedValue({
+    qualified: true,
+    message: 'Reviewed fixture runtime',
+  });
+  t.container.voice = voice;
+  t.container.ports.scripts = new VoiceScripts(runner, voice);
+  await t.container.repos.secretsFor('local').set(cloud.secretName, 'PRIVATE_TRANSCRIPTION_KEY');
+  await voice.update('local', {
+    expectedRevision: 0,
+    enabled: true,
+    mode: 'auto',
+    cloudFallbackAllowed,
+    local: { executable, modelPath },
+    cloud,
+  });
+  expect((await voice.probe('local', 'local', 1)).suitable).toBe(true);
+  expect((await voice.probe('local', 'cloud', 1, true)).suitable).toBe(true);
+  expect(await voice.route('local')).toMatchObject({ ready: true, route: 'local' });
+  runner.run.mockClear();
+  fetcher.mockClear();
+  return { voice, runner, fetcher };
+}
+
+describe('off-turn dictation boundary', () => {
+  it('returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route', async () => {
+    const { voice, fetcher, runner } = fakeCloud();
+    await configureCloud(voice);
+    await publishPreset(voice, 1);
+    const token = `ggd_${'D'.repeat(43)}`;
+    const authorization = `Bearer ${token}`;
+    const codeHash = 'd'.repeat(64);
+    await t.container.repos.chat.createPairing(
+      'local',
+      codeHash,
+      new Date(t.clock.now().getTime() + 600_000).toISOString(),
+    );
+    await t.container.repos.chat.claimPairing({
+      codeHash,
+      claimId: randomUUID(),
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      label: 'Dictation phone',
+    });
+    fetcher.mockClear();
+    const startRun = vi.spyOn(t.container.manager, 'startRun');
+    const beginUpload = vi.spyOn(t.container.repos.chat, 'beginUpload');
+    const reserveAudio = vi.spyOn(t.container.repos.chat, 'reserveAudio');
+    const settingsWrite = vi.spyOn(t.container.repos.settings, 'set');
+    fetcher.mockImplementationOnce(() =>
+      Promise.resolve(new Response(JSON.stringify({ text: 'Draft dictated on the phone' }))),
+    );
+    const dictated = await dictate(voiceProbeSample(), { authorization });
+    expect(dictated.statusCode, dictated.body).toBe(200);
+    expect(dictated.headers['cache-control']).toBe('no-store');
+    expect(dictated.json()).toEqual({
+      text: 'Draft dictated on the phone',
+      route: 'cloud',
+      cloudProvider: 'OpenAI',
+    });
+    fetcher.mockImplementationOnce(() =>
+      Promise.resolve(new Response('PRIVATE_PROVIDER_BODY', { status: 500 })),
+    );
+    const failed = await dictate(voiceProbeSample(), { authorization });
+    expect(failed.statusCode, failed.body).toBe(502);
+    expect(failed.json()).toMatchObject({ code: expect.stringMatching(/^VOICE_[A-Z_]+$/) });
+    expect(failed.json()).not.toHaveProperty('text');
+    for (const response of [dictated, failed]) {
+      expect(response.body).not.toContain('PRIVATE_');
+      expect(response.body).not.toContain(cloud.secretName);
+    }
+    // One provider request per explicit dictation: a failure is neither retried nor sent locally.
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(startRun).not.toHaveBeenCalled();
+    expect(t.harness.started).toHaveLength(0);
+    expect(beginUpload).not.toHaveBeenCalled();
+    expect(reserveAudio).not.toHaveBeenCalled();
+    expect(
+      settingsWrite.mock.calls.filter(([, key]) => String(key).startsWith('chat.voice.route.')),
+    ).toEqual([]);
+    const conversations = await t.app.inject({
+      url: '/chat/conversations',
+      headers: { authorization },
+    });
+    expect(conversations.json()).toEqual({ items: [] });
+    expect(await dictationFiles()).toEqual([]);
+    expect(await voice.route('local')).toMatchObject({ ready: true, route: 'cloud' });
+  });
+
+  it('pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud', async () => {
+    const { voice, runner, fetcher } = await fakeAuto(true);
+    await publishPreset(voice, 1);
+    const wav = voiceProbeSample();
+    const staged: { names: string[]; bytes: Buffer[] } = { names: [], bytes: [] };
+    runner.run.mockImplementationOnce(async () => {
+      const names = await readdir(dictationDir());
+      staged.names = names;
+      staged.bytes = await Promise.all(names.map((name) => readFile(join(dictationDir(), name))));
+      return localResult('Dictated draft to edit');
+    });
+    const local = await dictate(wav);
+    expect(local.statusCode, local.body).toBe(200);
+    expect(local.json()).toEqual({ text: 'Dictated draft to edit', route: 'local' });
+    expect(staged.names).toEqual([expect.stringMatching(/^dictation-[^/\\]+\.wav$/)]);
+    expect(staged.bytes[0]?.equals(wav)).toBe(true);
+    expect(await dictationFiles()).toEqual([]);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    runner.run.mockResolvedValueOnce(localResult('', 1, 'PRIVATE_NATIVE_STDERR'));
+    const failed = await dictate(wav);
+    expect(failed.statusCode, failed.body).toBe(502);
+    expect(failed.json()).toMatchObject({ code: 'VOICE_LOCAL_FAILED' });
+    expect(failed.body).not.toContain('PRIVATE_');
+    expect(failed.body).not.toContain('dictation-');
+    expect(runner.run).toHaveBeenCalledTimes(2);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await dictationFiles()).toEqual([]);
+
+    // The failed local qualification is quarantined. Only a new explicit request may use the
+    // owner-permitted cloud fallback; the failed recording was not replayed there.
+    const session = await t.app.inject({ url: '/chat/session' });
+    expect(session.json().voice).toMatchObject({ ready: true, route: 'cloud' });
+    const fallback = await dictate(wav);
+    expect(fallback.statusCode, fallback.body).toBe(200);
+    expect(fallback.json()).toEqual({
+      text: sampleText,
+      route: 'cloud',
+      cloudProvider: 'OpenAI',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(runner.run).toHaveBeenCalledTimes(2);
+    expect(t.harness.started).toHaveLength(0);
+  });
+
+  it('never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails', async () => {
+    const { voice, runner, fetcher } = await fakeAuto(false);
+    await publishPreset(voice, 1);
+    runner.run.mockResolvedValueOnce(localResult('', 1));
+    const failed = await dictate(voiceProbeSample());
+    expect(failed.statusCode, failed.body).toBe(502);
+    expect(failed.json()).toMatchObject({ code: 'VOICE_LOCAL_FAILED' });
+    const refused = await dictate(voiceProbeSample());
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'CHAT_AUDIO_UNAVAILABLE' });
+    const direct = await rejection(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(direct).toMatchObject({ code: 'VOICE_NOT_READY', status: 409 });
+    // The cloud connection stays qualified; only the owner's routing policy refuses it.
+    const cloudProbe = (await voice.probes('local')).find((probe) => probe.route === 'cloud');
+    expect(cloudProbe?.suitable).toBe(true);
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await dictationFiles()).toEqual([]);
+  });
+
+  it('refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing', async () => {
+    const { voice, fetcher, runner } = fakeCloud();
+    await configureCloud(voice);
+    await publishPreset(voice, 1);
+    fetcher.mockClear();
+    const good = voiceProbeSample();
+    const stereo = Buffer.from(good);
+    stereo.writeUInt16LE(2, 22);
+    const tooLong = Buffer.alloc(44 + 32000 * 120 + 2);
+    good.copy(tooLong, 0, 0, 44);
+    tooLong.writeUInt32LE(tooLong.length - 8, 4);
+    tooLong.writeUInt32LE(tooLong.length - 44, 40);
+    for (const [contentType, payload, status, code] of [
+      ['audio/mpeg', good, 415, 'CHAT_MEDIA_UNSUPPORTED'],
+      ['audio/wav', Buffer.alloc(CHAT_MAX_AUDIO_BYTES + 1), 413, 'CHAT_AUDIO_TOO_LARGE'],
+      ['audio/wav', stereo, 400, 'CHAT_AUDIO_INVALID_WAV'],
+      ['audio/wav', tooLong, 413, 'CHAT_AUDIO_TOO_LONG'],
+    ] as const) {
+      const response = await dictate(payload, { 'content-type': contentType });
+      expect(response.statusCode, response.body).toBe(status);
+      expect(response.json()).toMatchObject({ code });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    // A transcript that cannot become editable chat text fails; it is never truncated or echoed.
+    for (const transcript of ['   ', 'x'.repeat(16_001)]) {
+      fetcher.mockImplementationOnce(() =>
+        Promise.resolve(new Response(JSON.stringify({ text: transcript }))),
+      );
+      const response = await dictate(good);
+      expect(response.statusCode, response.body).toBe(502);
+      expect(response.json()).not.toHaveProperty('text');
+      expect(response.body).not.toContain('x'.repeat(64));
+    }
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const accepted = await dictate(good, { 'content-type': 'audio/x-wav' });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(accepted.json()).toEqual({
+      text: sampleText,
+      route: 'cloud',
+      cloudProvider: 'OpenAI',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(t.harness.started).toHaveLength(0);
+  });
+
+  it('propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work', async () => {
+    const { voice, fetcher, runner } = fakeCloud();
+    await configureCloud(voice);
+    fetcher.mockClear();
+    const held = heldProviderRequest();
+    fetcher.mockImplementationOnce(held.request);
+    const caller = new AbortController();
+    const pending = rejection(voice.transcribe('local', voiceProbeSample(), caller.signal));
+    const providerSignal = await held.dispatched;
+    expect(providerSignal?.aborted).toBe(false);
+    caller.abort();
+    expect(providerSignal?.aborted).toBe(true);
+    const cancelled = await pending;
+    expect(cancelled).toMatchObject({ code: 'VOICE_TRANSCRIPTION_CANCELLED', status: 499 });
+    expect(cancelled.message).not.toContain('PRIVATE_');
+
+    const late = new AbortController();
+    const route = voice.route.bind(voice);
+    vi.spyOn(voice, 'route').mockImplementationOnce(async (...args) => {
+      const selected = await route(...args);
+      // The caller leaves after the route is pinned but before any provider receives audio.
+      late.abort();
+      return selected;
+    });
+    const abandoned = await rejection(voice.transcribe('local', voiceProbeSample(), late.signal));
+    expect(abandoned).toMatchObject({ code: 'VOICE_TRANSCRIPTION_CANCELLED', status: 499 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(voice.transcribe('local', voiceProbeSample(), live())).resolves.toEqual({
+      text: sampleText,
+      route: 'cloud',
+      cloudProvider: 'OpenAI',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(await voice.route('local')).toMatchObject({ ready: true, route: 'cloud' });
+  });
+
+  it('refuses a cloud dictation whose credential is deleted after route selection without contacting the provider', async () => {
+    const { voice, fetcher, runner } = fakeCloud();
+    await configureCloud(voice);
+    fetcher.mockClear();
+    const route = voice.route.bind(voice);
+    const selection = vi.spyOn(voice, 'route').mockImplementationOnce(async (...args) => {
+      const selected = await route(...args);
+      // A real secret deletion, timed by the fixture between route selection and dispatch.
+      await t.container.repos.secretsFor('local').delete(cloud.secretName);
+      return selected;
+    });
+    const revoked = await rejection(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(revoked).toMatchObject({ code: 'VOICE_SECRET_MISSING', status: 409 });
+    expect(revoked.message).not.toContain(cloud.secretName);
+    expect(selection).toHaveBeenCalledTimes(1);
+    const later = await rejection(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(later).toMatchObject({ code: 'VOICE_NOT_READY', status: 409 });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(runner.run).not.toHaveBeenCalled();
+  });
+
+  it('aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch', async () => {
+    const { voice, fetcher } = fakeCloud();
+    await configureCloud(voice);
+    fetcher.mockClear();
+    const held = heldProviderRequest();
+    fetcher.mockImplementationOnce(held.request);
+    const outcome = rejection(voice.transcribe('local', voiceProbeSample(), live()));
+    const providerSignal = await held.dispatched;
+    const closing = voice.close();
+    expect(providerSignal?.aborted).toBe(true);
+    await closing;
+    // Settled before close resolved: the owner's single dictation slot is free rather than busy.
+    const refused = await rejection(voice.transcribe('local', voiceProbeSample(), live()));
+    expect(refused).toMatchObject({ code: 'VOICE_NOT_READY', status: 409 });
+    const stopped = await outcome;
+    // Shutdown is not the caller's cancellation; it is a bounded failure of this dispatch only.
+    expect(stopped.status).toBe(502);
+    expect(stopped.code).not.toBe('VOICE_TRANSCRIPTION_CANCELLED');
+    expect(`${stopped.code} ${stopped.message}`).not.toContain('PRIVATE_');
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

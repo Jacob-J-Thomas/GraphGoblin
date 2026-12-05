@@ -90,32 +90,52 @@ async function worker() {
     const before = await io.stat(staging, { bigint: true });
     const foreign = 'foreign owner bytes';
     if (scenario === 'existing') await io.writeFile(path, foreign, { flag: 'wx' });
+    let method;
     try {
-      const method = await publishOwnerRecord(staging, path);
-      const after = await io.stat(path, { bigint: true });
-      process.send(
-        {
-          phase: 'probe',
-          method,
-          before: `${before.dev}:${before.ino}`,
-          after: `${after.dev}:${after.ino}`,
-          record,
-          bytes: await io.readFile(path, 'utf8'),
-          stagingExists: await exists(staging),
-        },
-        () => process.exit(0),
-      );
+      method = await publishOwnerRecord(staging, path);
     } catch (error) {
+      const code = [
+        'EACCES',
+        'EBUSY',
+        'EEXIST',
+        'EIO',
+        'ENOENT',
+        'ENOTSUP',
+        'EPERM',
+        'ETIMEDOUT',
+        'EXDEV',
+      ].includes(error?.code)
+        ? error.code
+        : 'UNKNOWN';
+      if (scenario !== 'existing' || code !== 'EEXIST')
+        throw Object.assign(new Error('Owner publication probe failed'), {
+          stage: 'publication',
+          code,
+        });
       process.send(
         {
           phase: 'probe',
-          code: error.code,
+          code,
           bytes: await io.readFile(path, 'utf8'),
           stagingBytes: await io.readFile(staging, 'utf8'),
         },
         () => process.exit(0),
       );
+      return;
     }
+    const after = await io.stat(path, { bigint: true });
+    process.send(
+      {
+        phase: 'probe',
+        method,
+        before: `${before.dev}:${before.ino}`,
+        after: `${after.dev}:${after.ino}`,
+        record,
+        bytes: await io.readFile(path, 'utf8'),
+        stagingExists: await exists(staging),
+      },
+      () => process.exit(0),
+    );
     return;
   }
   const { acquireDataDirLock, acquireDatabaseLock, StoreOwnershipRefusedError } =

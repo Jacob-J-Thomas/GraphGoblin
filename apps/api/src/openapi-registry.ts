@@ -31,6 +31,7 @@ import {
   UlidSchema,
   RunStatusSchema,
   WaitSpecSchema,
+  VoiceTranscriptionSchema,
 } from '@graphgoblin/contracts';
 import { z } from 'zod';
 
@@ -81,6 +82,7 @@ const COMPONENTS: ReadonlyArray<[z.ZodType, string]> = [
   [ChatTurnSchema, 'ChatTurn'],
   [ChatSendRequestSchema, 'ChatSendRequest'],
   [ChatAudioUploadSchema, 'ChatAudioUpload'],
+  [VoiceTranscriptionSchema, 'VoiceTranscription'],
   [ChatDeviceSchema, 'ChatDevice'],
   [ChatPairingCreatedSchema, 'ChatPairingCreated'],
   [ChatPairClaimRequestSchema, 'ChatPairClaimRequest'],

@@ -219,7 +219,13 @@ test('the command lists each problem and fails, and refuses unknown arguments', 
   assert.equal(failed.status, 1, failed.stderr);
   assert.match(failed.stderr, /Notice convention problems \(\d+\):/);
   assert.match(failed.stderr, /apps\/web\/src\/Field\.tsx:2:\d+: \[construction\] Use Notice/);
-  assert.match(failed.stderr, /\[unscanned\] Notice exception chat-copy-reply-button/);
+  const missing = NOTICE_EXCEPTIONS.filter(({ file }) => file !== FIELD && file !== PLAIN);
+  assert.ok(missing.length > 0);
+  const reported = Array.from(
+    failed.stderr.matchAll(/\[unscanned\] Notice exception (\S+) is for a file/g),
+    ([, name]) => name,
+  );
+  assert.deepEqual(reported.sort(), missing.map(({ name }) => name).sort());
   const usage = spawnSync(process.execPath, [script, '--unknown'], { encoding: 'utf8' });
   assert.equal(usage.status, 2);
   assert.match(usage.stderr, /Usage: node tooling\/scripts\/check-notice-conventions\.mjs/);

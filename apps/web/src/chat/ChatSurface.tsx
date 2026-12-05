@@ -7,10 +7,15 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { Icon } from '../components/icons/index.js';
 import { GoblinMark } from '../components/icons/Logo.js';
+import {
+  GoblinChatNavigation,
+  type GoblinChatNavigationProps,
+} from '../goblin/GoblinChatNavigation.js';
 import { PageHeader } from '../components/layout/index.js';
 import {
   Button,
@@ -30,8 +35,11 @@ import { ChatMarkdown, CopyReply } from './ChatMarkdown.js';
 import {
   getConversationRecorder,
   moveConversationRecorder,
+  type RecordingSurface,
   type VoiceSegment,
 } from './recorder.js';
+import { currentCompositionMode, useCompositionMode } from '../lib/composition-mode.js';
+import { useDictation } from './useDictation.js';
 
 export interface ChatSurfaceProps {
   client: ChatClient;
@@ -42,6 +50,25 @@ export interface ChatSurfaceProps {
   ownerSummary?: (systemLoopId: string) => ReactNode;
   onSetupVoice?: () => void;
   sessionRefreshKey?: number;
+}
+/** Keep approved composer/status JSX owned by ChatSurface while choosing its audience layout. */
+function ChatSurfaceFrame({
+  owner,
+  children,
+  ...navigation
+}: GoblinChatNavigationProps & { owner: boolean }) {
+  return owner ? (
+    <section
+      aria-label="Chat"
+      className="mx-auto flex w-full max-w-[calc(47.5rem+2*var(--space-page))] min-w-0 flex-1 flex-col px-page pt-page"
+    >
+      {children}
+    </section>
+  ) : (
+    <section aria-label="Goblin chat" className="flex w-full min-w-0 flex-1 flex-col">
+      <GoblinChatNavigation {...navigation}>{children}</GoblinChatNavigation>
+    </section>
+  );
 }
 const time = (value: string) =>
   new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -200,9 +227,10 @@ function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retire
           className="group max-w-[40rem] border-l-2 border-default pl-3.5"
         >
           <span className="sr-only">Reply: </span>
-          <ChatMarkdown text={turn.response.reply} />
+          <CopyReply text={turn.response.reply}>
+            <ChatMarkdown text={turn.response.reply} />
+          </CopyReply>
           <div className="mt-1 flex items-center gap-3">
-            <CopyReply text={turn.response.reply} />
             <time
               dateTime={turn.createdAt}
               className="font-mono text-xs text-subtle opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
@@ -416,12 +444,60 @@ export function ChatSurface({
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
   const audioProblemRef = useRef<HTMLDivElement>(null);
+  const dictationProblemRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const sendElementRef = useRef<HTMLButtonElement | null>(null);
+  const sendHadFocusRef = useRef(false);
+  // React detaches this ref while Send is still in the document, so a Send removed with its
+  // content can report whether it held focus and hand that focus on (see the effect below).
+  const sendRef = useCallback((element: HTMLButtonElement | null) => {
+    sendHadFocusRef.current = !element && sendElementRef.current === document.activeElement;
+    sendElementRef.current = element;
+  }, []);
+  const capturingRef = useRef(false);
   const restoredRef = useRef(false);
   const lastReplyRef = useRef<string | undefined>(undefined);
   const busyRef = useRef(false);
   const submittedRef = useRef<{ recorder: typeof recorder; requestId?: string } | undefined>(
     undefined,
   );
+  // The Settings choice decides only what the microphone starts (lib/composition-mode.ts).
+  const [compositionMode] = useCompositionMode();
+  const dictating = compositionMode === 'dictation';
+  const dictation = useDictation({
+    client,
+    storageKey,
+    maxAudioBytes: state.session?.limits.maxAudioBytes ?? 10 * 1024 * 1024,
+    // Another conversation, chat or credential state ends an attempt and drops a later result.
+    context: `${storageKey}/${state.conversationId ?? 'new'}/${state.authenticationFailed ? 'locked' : 'open'}`,
+    insert: (transcription) => {
+      const current = controller.getSnapshot();
+      const words = transcription.text.trim();
+      if (!words) return 'No speech was recognized. Nothing was added to your message.';
+      const next =
+        !current.draft || /\s$/.test(current.draft)
+          ? `${current.draft}${words}`
+          : `${current.draft} ${words}`;
+      // Refuse rather than cut words off: the draft must stay within what Chat accepts and saves.
+      const limit = Math.min(current.session?.limits.maxTextCharacters ?? 16_000, 16_000);
+      if (next.length > limit)
+        return `The dictated text would make your message longer than ${limit} characters. Nothing was added to it.`;
+      // Editable text only. Nothing is sent: only the user's own Send admits it as a text turn.
+      controller.setDraft(next);
+      setAnnouncement(
+        `Dictated text added to your message. ${
+          transcription.route === 'local'
+            ? 'Transcribed on this gateway.'
+            : `Transcribed by ${transcription.cloudProvider}.`
+        }`,
+      );
+      return undefined;
+    },
+    // The controller's own session read decides whether access was lost; dictation never does.
+    onAccessRefused: () => void controller.refresh(),
+    onInterrupted: () => setAnnouncement('Dictation stopped. Nothing was added to your message.'),
+  });
+  const dictationActive = dictation.phase !== 'idle';
   const revealTail = useCallback(
     () => endRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' }),
     [],
@@ -498,7 +574,7 @@ export function ChatSurface({
       element.style.height = 'auto';
       element.style.height = `${element.scrollHeight}px`;
     }
-  }, [state.draft]);
+  }, [state.draft, recording.status, dictation.phase]);
   const activeTurn = state.turns.find(
     (turn) => isActiveTurn(turn) && !state.retiredRequestIds.includes(turn.requestId),
   );
@@ -586,12 +662,40 @@ export function ChatSurface({
         : 'Voice messages are off for this device. The gateway owner can set them up.'
       : (state.session?.readiness.audio.message ?? 'Checking voice availability…')
     : undefined;
+  /**
+   * Dictation uses the guided voice route (ADR-0094). A chat loop with a custom voice step has no
+   * off-turn equivalent, so dictation is refused there with a reason, never replaced by recording.
+   */
+  const guidedVoice = state.session?.voice;
+  const dictationReason =
+    unavailableVoice || !state.session
+      ? undefined
+      : !guidedVoice
+        ? owner
+          ? 'Dictation uses Chat’s guided voice setup, and this chat loop has a custom voice step. Choose Voice message in Settings to send recordings instead.'
+          : 'Dictation isn’t available for this device’s chat loop. Choose Voice message in Settings to send recordings instead.'
+        : guidedVoice.ready
+          ? undefined
+          : (guidedVoice.message ?? 'Dictation is available once voice is ready.');
+  const dictationBlocked =
+    dictationReason ??
+    (!state.session || state.session.readiness.text.ready
+      ? undefined
+      : (state.session.readiness.text.message ?? 'Chat isn’t ready yet.'));
+  /**
+   * Send exists only for sendable content: text beyond whitespace, or voice (kept clips, a capture
+   * in progress or an uploaded recording). With nothing to send there is no Send at all, never an
+   * unexplained disabled one (#680, #629). Sendable content that cannot go yet keeps a present,
+   * aria-disabled Send described by its reason (sendReason).
+   */
+  const sendable = hasVoice || state.draft.trim().length > 0;
   const canSend =
     !blocked &&
+    !dictationActive &&
     uploadState.phase !== 'retired' &&
     recording.status !== 'requesting' &&
     !preparing &&
-    Boolean(hasVoice || state.draft.trim());
+    sendable;
   const send = async () => {
     if (!canSend || busyRef.current) return;
     if (getChatUpdateLocked()) {
@@ -604,6 +708,7 @@ export function ChatSurface({
     forceFollowRef.current = true;
     followingRef.current = true;
     setAudioError(undefined);
+    dictation.clearError();
     let finalizingRecording = false;
     try {
       if (hasVoice) {
@@ -685,6 +790,9 @@ export function ChatSurface({
     uploadState.phase === 'retired'
       ? 'Discard the expired upload before recording again.'
       : 'Send or discard the uploaded recording before recording more.';
+  // Only Goblin has the microphone picker and setup check; owner Chat records from the system
+  // default (#672). Voice messages and dictation both start the microphone on this one surface.
+  const recordingSurface: RecordingSurface = owner ? 'owner' : 'goblin';
   const toggleRecording = async () => {
     if (captureBusy) {
       setAudioError(undefined);
@@ -696,7 +804,7 @@ export function ChatSurface({
       showAudioError('The app is updating. Try recording again in a moment.');
       return;
     }
-    if (activeTurn || unresolved) return;
+    if (activeTurn || unresolved || dictationActive) return;
     if (uploadController.getSnapshot().saved?.audio && !recorder.getSnapshot().segments.length) {
       setAnnouncement(serverOnlyReason);
       return;
@@ -707,12 +815,102 @@ export function ChatSurface({
       return;
     }
     setAudioError(undefined);
+    dictation.clearError();
     invalidateUploadedDraft();
     recorder.thaw();
-    // Only Goblin has the microphone picker; owner Chat always uses the system default (#672).
-    await recordingErrors.run(() => recorder.start(owner ? 'owner' : 'goblin'));
+    await recordingErrors.run(() => recorder.start(recordingSurface));
     textareaRef.current?.focus();
   };
+  const recordingFailed = (error: unknown) =>
+    showAudioError(
+      error instanceof Error ? error.message : 'Recording failed. Your draft is kept.',
+    );
+  /** Dictation's microphone: recording's guards, plus its own guided-voice and readiness reason. */
+  const startDictation = async () => {
+    if (captureBusy || dictationActive || activeTurn || unresolved) return;
+    if (unavailableVoice) {
+      if (owner && voiceOff && onSetupVoice) onSetupVoice();
+      else setAnnouncement(audioReason ?? 'Voice is unavailable.');
+      return;
+    }
+    if (dictationBlocked) {
+      setAnnouncement(dictationBlocked);
+      return;
+    }
+    setAudioError(undefined);
+    await dictation.start(recordingSurface);
+  };
+  // The choice in force as the microphone starts decides what it does; nothing falls back.
+  const startMicrophone = () =>
+    void (currentCompositionMode() === 'dictation' ? startDictation() : toggleRecording()).catch(
+      recordingFailed,
+    );
+  // Recording replaces the microphone and the message box with its own controls. Focus left on a
+  // control that this swap removed moves to the control that replaced it: Done while recording,
+  // the message box after it. Focus anywhere else (Send, an error action) stays where it is.
+  const composerSwapped = captureBusy || dictationActive;
+  useEffect(() => {
+    if (capturingRef.current === composerSwapped) return;
+    capturingRef.current = composerSwapped;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (composerSwapped) doneRef.current?.focus();
+    else {
+      const element = textareaRef.current;
+      if (element) {
+        element.focus();
+        // Dictated words end the message: typing continues after them.
+        element.setSelectionRange(element.value.length, element.value.length);
+      }
+    }
+  }, [composerSwapped]);
+  // A Send that held focus and leaves with its content (a successful send, or a draft emptied)
+  // hands focus to the message box, never to the page. Focus anywhere else stays where it is.
+  useLayoutEffect(() => {
+    if (sendable || !sendHadFocusRef.current) return;
+    sendHadFocusRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const element = textareaRef.current;
+    if (element) {
+      element.focus();
+      element.setSelectionRange(element.value.length, element.value.length);
+    } else doneRef.current?.focus();
+  }, [sendable]);
+  // Escape in the composer finishes the recording, as Done does. Escape inside the × discard
+  // confirmation only closes that confirmation: it never finishes or discards the recording.
+  const dictationRecording = dictation.phase === 'recording';
+  const finishDictation = dictation.finish;
+  useEffect(() => {
+    if (!captureBusy && !dictationRecording) return;
+    const finish = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof Element) || !composerRef.current?.contains(target)) return;
+      if (target.closest('dialog')) return;
+      event.preventDefault();
+      if (!captureBusy) {
+        // Escape is Done for dictation too: it transcribes into the message box, never sends.
+        void finishDictation();
+        return;
+      }
+      setAudioError(undefined);
+      void recorder.stop().catch(() => undefined);
+    };
+    document.addEventListener('keydown', finish);
+    return () => document.removeEventListener('keydown', finish);
+  }, [captureBusy, recorder, dictationRecording, finishDictation]);
+  // The recorder's level is a linear peak; its square root lets ordinary speech move the bars a
+  // little, with no new timer, stream or audio node.
+  const voiceLevel = Math.round(Math.sqrt(recording.level) * 100) / 100;
+  // recorder.cancel is the whole-draft discard, so the confirmation says everything it removes.
+  const discardRecordingConsequence = recording.segments.length
+    ? `This stops recording and removes every recording in this draft, including ${
+        recording.segments.length === 1
+          ? 'the one you made earlier'
+          : `the ${recording.segments.length} you made earlier`
+      }. It does not submit a message.`
+    : 'This stops recording and keeps nothing from it. It does not submit a message.';
   useEffect(() => {
     if (recording.error && recording.errorRecovery !== 'retry' && !audioError && !uploadState.error)
       return;
@@ -725,6 +923,14 @@ export function ChatSurface({
       (element?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? element)?.focus();
     }
   }, [audioError, recording.error, recording.errorRecovery, uploadState.error]);
+  // A dictation problem takes focus as a recording problem does, never from outside the composer.
+  useEffect(() => {
+    if (!dictation.error) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !composerRef.current?.contains(active)) return;
+    if (active?.closest('dialog[open]')) return;
+    dictationProblemRef.current?.focus();
+  }, [dictation.error]);
   const uploadFailure =
     uploadState.error === 'Checking what happened…' ? undefined : uploadState.error;
   const audioRecovery =
@@ -748,11 +954,53 @@ export function ChatSurface({
     const recovery = audioProblemRef.current;
     (recovery?.querySelector<HTMLElement>(':scope > button:not([disabled])') ?? recovery)?.focus();
   };
+  const dictationNoticeClosed = () => {
+    const active = document.activeElement;
+    if (!active?.closest('[data-notice]') || !composerRef.current?.contains(active)) return;
+    dictationProblemRef.current?.focus();
+  };
+  // The voice message's level indicator, fed by the dictation recorder.
+  const dictationLevel = Math.round(Math.sqrt(dictation.recording.level) * 100) / 100;
+  const dictationStatus =
+    dictation.phase === 'transcribing'
+      ? 'Transcribing your dictation…'
+      : dictation.phase === 'finishing' || dictation.recording.status === 'finalizing'
+        ? 'Finishing your dictation…'
+        : dictation.recording.status === 'requesting'
+          ? 'Opening microphone…'
+          : dictation.recording.status === 'recording'
+            ? `Dictating ${duration(dictation.recording.totalDurationMs)} / 2:00`
+            : `Dictation paused at ${duration(dictation.recording.totalDurationMs)}. Press Done to transcribe it, or discard it.`;
+  const voiceRecoveryShown = Boolean(audioError || recording.error || uploadFailure);
+  // A present but unavailable Send is described by the reason shown beside it.
+  const sendReason = blocked
+    ? 'chat-send-reason'
+    : dictationActive
+      ? 'chat-dictation-status'
+      : recording.status === 'requesting'
+        ? 'chat-recording-status'
+        : uploadState.phase !== 'retired'
+          ? undefined
+          : recording.segments.length
+            ? voiceRecoveryShown
+              ? 'chat-voice-recovery-reason'
+              : undefined
+            : uploadState.saved
+              ? 'chat-voice-upload-state'
+              : undefined;
   const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
-    <section
-      aria-label={owner ? 'Chat' : 'Goblin chat'}
-      className="mx-auto flex w-full max-w-[calc(47.5rem+2*var(--space-page))] min-w-0 flex-1 flex-col px-page pt-page"
+    <ChatSurfaceFrame
+      owner={owner}
+      conversations={state.conversations}
+      selectedConversationId={state.conversationId}
+      showNewChat={state.turns.length > 0}
+      newChatDisabled={
+        Boolean(activeTurn) || unresolved || Boolean(uploadState.saved) || state.retryBlocked
+      }
+      selectionDisabled={unresolved || Boolean(uploadState.saved) || state.retryBlocked}
+      onNewChat={newConversation}
+      onSelectConversation={selectConversation}
     >
       {owner ? (
         <PageHeader
@@ -800,44 +1048,35 @@ export function ChatSurface({
           )}
         </p>
       ) : null}
-      {/* The selector takes the remaining width and New chat keeps the right edge (#677). */}
-      <div className="mt-4 flex flex-wrap items-end gap-2">
-        {state.conversations.length > 1 ||
-        (state.conversations.length > 0 && !state.conversationId) ? (
-          <FieldGroup className="grow basis-40">
-            <Label htmlFor="chat-conversation" className="sr-only">
-              Conversation
-            </Label>
-            <Select
-              id="chat-conversation"
-              value={state.conversationId ?? ''}
-              disabled={unresolved || Boolean(uploadState.saved)}
-              onChange={(event) => {
-                selectConversation(event.target.value);
-              }}
-            >
-              {!state.conversationId ? <option value="">New chat</option> : null}
-              {state.conversations.map((conversation) => (
-                <option key={conversation.id} value={conversation.id}>
-                  {conversation.title ?? 'Conversation'} ·{' '}
-                  {new Date(conversation.createdAt).toLocaleDateString()}
-                </option>
-              ))}
-            </Select>
-          </FieldGroup>
-        ) : null}
-        {!owner && state.turns.length ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto"
-            disabled={Boolean(activeTurn) || unresolved || Boolean(uploadState.saved)}
-            onClick={newConversation}
-          >
-            New chat
-          </Button>
-        ) : null}
-      </div>
+      {/* Owner Chat retains its full-width selector below the header (#677). */}
+      {owner ? (
+        <div className="mt-4 flex flex-wrap items-end gap-2">
+          {state.conversations.length > 1 ||
+          (state.conversations.length > 0 && !state.conversationId) ? (
+            <FieldGroup className="grow basis-40">
+              <Label htmlFor="chat-conversation" className="sr-only">
+                Conversation
+              </Label>
+              <Select
+                id="chat-conversation"
+                value={state.conversationId ?? ''}
+                disabled={unresolved || Boolean(uploadState.saved)}
+                onChange={(event) => {
+                  selectConversation(event.target.value);
+                }}
+              >
+                {!state.conversationId ? <option value="">New chat</option> : null}
+                {state.conversations.map((conversation) => (
+                  <option key={conversation.id} value={conversation.id}>
+                    {conversation.title ?? 'Conversation'} ·{' '}
+                    {new Date(conversation.createdAt).toLocaleDateString()}
+                  </option>
+                ))}
+              </Select>
+            </FieldGroup>
+          ) : null}
+        </div>
+      ) : null}
       {!state.session && !state.loading ? (
         <p className="my-auto py-16 text-center text-sm text-muted">
           Your conversation loads when {owner ? 'GraphGoblin' : 'Goblin'} can reach the gateway.
@@ -1045,7 +1284,7 @@ export function ChatSurface({
         ) : null}
         {!recording.segments.length && uploadState.saved && !state.pending ? (
           <div className="mb-2 flex items-center gap-2 text-sm">
-            <p>
+            <p id="chat-voice-upload-state">
               {uploadState.phase === 'retired'
                 ? 'This uploaded recording expired.'
                 : uploadState.saved.audio
@@ -1087,106 +1326,213 @@ export function ChatSurface({
               <span className="font-mono text-xs text-subtle">
                 {duration(recording.totalDurationMs)} / 2:00
               </span>
-              <ConfirmAction
-                name="voice draft"
-                accessibleName="Discard voice"
-                triggerLabel="Discard voice"
-                disabled={captureBusy || unresolved}
-                consequences={
-                  <p>This removes all recordings in this draft. Your typed caption stays.</p>
-                }
-                onConfirm={async () => {
-                  recorder.discard();
-                  if (uploadState.saved?.audio)
-                    await client.discardAudio(uploadState.saved.audio.id);
-                  uploadController.clear();
-                }}
-                returnFocusTo="chat-message"
-              />
+              {captureBusy ? null : (
+                <ConfirmAction
+                  name="voice draft"
+                  accessibleName="Discard voice"
+                  triggerLabel="Discard voice"
+                  disabled={unresolved}
+                  consequences={
+                    <p>This removes all recordings in this draft. Your typed caption stays.</p>
+                  }
+                  onConfirm={async () => {
+                    recorder.discard();
+                    if (uploadState.saved?.audio)
+                      await client.discardAudio(uploadState.saved.audio.id);
+                    uploadController.clear();
+                  }}
+                  returnFocusTo="chat-message"
+                />
+              )}
             </div>
           </div>
         ) : null}
         <div className="flex items-end gap-1 rounded-2xl border border-strong bg-surface-field p-1 hover:border-field-hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
-          <label htmlFor="chat-message" className="sr-only">
-            Message
-          </label>
-          <textarea
-            id="chat-message"
-            ref={textareaRef}
-            rows={1}
-            enterKeyHint="send"
-            maxLength={state.session?.limits.maxTextCharacters ?? 16_000}
-            value={state.draft}
-            placeholder="Tell the goblin…"
-            className="min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-[11px] text-lg leading-[22px] outline-none placeholder:text-subtle"
-            onChange={(event) => controller.setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && captureBusy) {
-                event.preventDefault();
-                void recorder
-                  .stop()
-                  .then(() => textareaRef.current?.focus())
-                  .catch(() => undefined);
-              }
-              if (
-                event.key === 'Enter' &&
-                !event.nativeEvent.isComposing &&
-                event.nativeEvent.keyCode !== 229 &&
-                !event.shiftKey
-              ) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45 ${recording.status === 'recording' ? 'animate-pulse bg-danger-subtle text-danger-on-subtle' : 'bg-transparent text-default hover:bg-surface-hover'}`}
-            aria-disabled={
-              !captureBusy &&
-              (Boolean(activeTurn) ||
-                unresolved ||
-                serverOnlyVoice ||
-                (unavailableVoice && !(owner && voiceOff)))
-            }
-            aria-pressed={recording.status === 'recording'}
-            aria-label={
-              captureBusy
-                ? 'Stop recording'
-                : recording.segments.length
-                  ? 'Add more voice'
-                  : 'Record voice message'
-            }
-            aria-describedby={
-              captureBusy
-                ? undefined
-                : activeTurn
-                  ? 'chat-send-reason'
-                  : serverOnlyVoice
-                    ? 'chat-voice-draft-reason'
-                    : audioReason
-                      ? 'chat-audio-reason'
-                      : undefined
-            }
-            onClick={() =>
-              void toggleRecording().catch((error: unknown) =>
-                showAudioError(
-                  error instanceof Error ? error.message : 'Recording failed. Your draft is kept.',
-                ),
-              )
-            }
-          >
-            <Icon name={captureBusy ? 'stop' : 'mic'} />
-          </button>
-          <button
-            type="submit"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-accent-strong bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
-            aria-label="Send message"
-            aria-disabled={!canSend}
-            aria-describedby={blocked ? 'chat-send-reason' : undefined}
-          >
-            <Icon name="send" />
-          </button>
+          {captureBusy ? (
+            <div
+              role="group"
+              aria-label="Voice recording"
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
+            >
+              {/* The settled ×: the shared confirmation's icon-only opener, named by what it
+                  discards. recorder.cancel drops the whole draft, clips made earlier included. */}
+              <ConfirmAction
+                name={recording.segments.length ? 'voice draft' : 'recording'}
+                accessibleName={
+                  recording.segments.length ? 'Discard voice draft' : 'Discard recording'
+                }
+                iconTrigger="close"
+                disabled={unresolved}
+                consequences={<p>{discardRecordingConsequence}</p>}
+                onConfirm={() => {
+                  if (busyRef.current) throw new Error('Wait until this message finishes sending.');
+                  recorder.cancel();
+                  invalidateUploadedDraft();
+                  return Promise.resolve();
+                }}
+                returnFocusTo="chat-message"
+              />
+              <span className="flex min-w-0 flex-1 justify-center">
+                <span
+                  aria-hidden="true"
+                  className="voice-level text-danger-on-subtle"
+                  style={{ '--voice-level': voiceLevel } as CSSProperties}
+                >
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </span>
+              <Button
+                ref={doneRef}
+                size="sm"
+                variant="outline"
+                aria-label="Done recording"
+                aria-disabled={recording.status === 'finalizing'}
+                onClick={() => void toggleRecording().catch(recordingFailed)}
+              >
+                <Icon name="check" />
+                Done
+              </Button>
+            </div>
+          ) : dictationActive ? (
+            <div
+              role="group"
+              aria-label="Dictation"
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
+            >
+              {/* × keeps nothing from this dictation. The message and any voice draft stay. */}
+              <ConfirmAction
+                name="dictation"
+                accessibleName="Discard dictation"
+                iconTrigger="close"
+                disabled={false}
+                consequences={
+                  <p>
+                    {dictation.phase === 'transcribing'
+                      ? 'This stops transcribing and keeps nothing from this dictation.'
+                      : 'This stops dictating and keeps nothing from it.'}{' '}
+                    Your message and any voice recordings stay. Nothing is sent.
+                  </p>
+                }
+                onConfirm={() => {
+                  dictation.cancel();
+                  return Promise.resolve();
+                }}
+                returnFocusTo="chat-message"
+              />
+              <span className="flex min-w-0 flex-1 justify-center">
+                {dictation.phase === 'transcribing' ? (
+                  <span aria-hidden="true" className="text-sm text-muted">
+                    Transcribing…
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="voice-level text-danger-on-subtle"
+                    style={{ '--voice-level': dictationLevel } as CSSProperties}
+                  >
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                )}
+              </span>
+              <Button
+                ref={doneRef}
+                size="sm"
+                variant="outline"
+                aria-label="Done dictating"
+                aria-describedby="chat-dictation-status"
+                aria-disabled={dictation.phase !== 'recording'}
+                onClick={() => void dictation.finish()}
+              >
+                <Icon name="check" />
+                Done
+              </Button>
+            </div>
+          ) : (
+            <>
+              {state.draft ? null : (
+                <button
+                  type="button"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-strong bg-transparent text-default hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
+                  aria-disabled={
+                    Boolean(activeTurn) ||
+                    unresolved ||
+                    (dictating ? Boolean(dictationBlocked) : serverOnlyVoice) ||
+                    (unavailableVoice && !(owner && voiceOff))
+                  }
+                  aria-label={
+                    dictating
+                      ? 'Dictate message'
+                      : recording.segments.length
+                        ? 'Add more voice'
+                        : 'Record voice message'
+                  }
+                  aria-describedby={
+                    activeTurn
+                      ? 'chat-send-reason'
+                      : !dictating && serverOnlyVoice
+                        ? 'chat-voice-draft-reason'
+                        : audioReason
+                          ? 'chat-audio-reason'
+                          : dictating && dictationReason
+                            ? 'chat-dictation-reason'
+                            : dictating && dictationBlocked && blocked
+                              ? 'chat-send-reason'
+                              : undefined
+                  }
+                  onClick={startMicrophone}
+                >
+                  <Icon name="mic" />
+                </button>
+              )}
+              <label htmlFor="chat-message" className="sr-only">
+                Message
+              </label>
+              <textarea
+                id="chat-message"
+                ref={textareaRef}
+                rows={1}
+                enterKeyHint="send"
+                maxLength={state.session?.limits.maxTextCharacters ?? 16_000}
+                value={state.draft}
+                placeholder="Tell the goblin…"
+                className="min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-[11px] text-lg leading-[1.375rem] outline-none placeholder:text-subtle"
+                onChange={(event) => controller.setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    !event.nativeEvent.isComposing &&
+                    event.nativeEvent.keyCode !== 229 &&
+                    !event.shiftKey
+                  ) {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+            </>
+          )}
+          {/* Send keeps the rightmost place: its arrival or removal only resizes the message box,
+              so no other action moves under a repeated click or key press. */}
+          {sendable ? (
+            <button
+              ref={sendRef}
+              type="submit"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-accent-strong bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
+              aria-label="Send message"
+              aria-disabled={!canSend}
+              aria-describedby={sendReason}
+            >
+              <Icon name="send" />
+            </button>
+          ) : null}
         </div>
         {serverOnlyVoice ? (
           <p id="chat-voice-draft-reason" className="mt-2 text-xs text-muted">
@@ -1194,11 +1540,16 @@ export function ChatSurface({
           </p>
         ) : null}
         {captureBusy || busyState ? (
-          <p className="mt-2 text-sm text-muted" role="status">
+          <p id="chat-recording-status" className="mt-2 text-sm text-muted" role="status">
             {busyState ??
               (recording.status === 'requesting'
                 ? 'Opening microphone…'
                 : `Recording ${duration(recording.totalDurationMs)} / 2:00`)}
+          </p>
+        ) : null}
+        {dictationActive ? (
+          <p id="chat-dictation-status" className="mt-2 text-sm text-muted" role="status">
+            {dictationStatus}
           </p>
         ) : null}
         {audioReason ? (
@@ -1214,7 +1565,12 @@ export function ChatSurface({
             ) : null}
           </p>
         ) : null}
-        {hasVoice && state.session?.voice ? (
+        {dictating && dictationReason ? (
+          <p id="chat-dictation-reason" className="mt-2 text-xs text-muted">
+            {dictationReason}
+          </p>
+        ) : null}
+        {(hasVoice || dictationActive) && state.session?.voice ? (
           <p className="mt-2 text-xs text-muted">
             {state.session.voice.message}
             {state.session.voice.route === 'cloud'
@@ -1244,7 +1600,7 @@ export function ChatSurface({
             Voice drafts stay in this open app; reloading or closing loses them.
           </p>
         ) : null}
-        {audioError || recording.error || uploadFailure ? (
+        {voiceRecoveryShown ? (
           <div className="mt-2 grid gap-2">
             {audioError ? (
               <Notice
@@ -1282,7 +1638,7 @@ export function ChatSurface({
               tabIndex={-1}
               className="text-sm text-muted"
             >
-              <p>{audioRecovery}</p>
+              <p id="chat-voice-recovery-reason">{audioRecovery}</p>
               {uploadState.phase === 'retired' && recording.segments.length ? (
                 <ConfirmAction
                   name="expired upload"
@@ -1319,11 +1675,36 @@ export function ChatSurface({
             </div>
           </div>
         ) : null}
+        {dictation.error ? (
+          <div className="mt-2 grid gap-2">
+            <Notice
+              kind="error"
+              aria-label="Dictation needs attention"
+              occurrence={dictation.error.occurrence}
+              onClose={dictationNoticeClosed}
+            >
+              {dictation.error.message}
+            </Notice>
+            {/* Recovery stays after the notice closes. No Try again: nothing is resent or sent. */}
+            <div
+              ref={dictationProblemRef}
+              role="group"
+              aria-label="Dictation recovery"
+              tabIndex={-1}
+              className="text-sm text-muted"
+            >
+              <p>
+                Nothing was sent. Your message and any voice recordings are kept. Dictate again when
+                you’re ready.
+              </p>
+            </div>
+          </div>
+        ) : null}
       </form>
       {/* Reply arrival and attempted disabled-control feedback are conversation/control status. */}
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-    </section>
+    </ChatSurfaceFrame>
   );
 }

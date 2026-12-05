@@ -1,4 +1,11 @@
-import { approvalLoop, chooseOptionByKeyboard, expect, openNode, test } from './fixtures.js';
+import {
+  approvalLoop,
+  chooseOptionByKeyboard,
+  closeNode,
+  expect,
+  openNode,
+  test,
+} from './fixtures.js';
 
 for (const theme of ['light', 'dark']) {
   test(`trigger types and optional preset keyboard review in ${theme}`, async ({
@@ -18,7 +25,17 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const dialog = await openNode(page, 'start');
     const type = dialog.getByLabel('Trigger type', { exact: true });
-    await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);
+    await expect(type.locator('option')).toHaveText([
+      'Manual',
+      'Cron',
+      'Cron (inactive)',
+      'Poll',
+      'Poll (inactive)',
+      'Event',
+      'Event (inactive)',
+      'Webhook',
+      'Webhook (inactive)',
+    ]);
     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);
     await expect(dialog.locator('[data-field="inputSchema"]')).toBeVisible();
     await expect(dialog.locator('[data-field="exposeTo"]')).toBeVisible();
@@ -117,6 +134,117 @@ for (const theme of ['light', 'dark']) {
     await page.screenshot({ path: testInfo.outputPath(`poll-fields-${theme}.png`) });
   });
 }
+
+test('an incomplete inactive Event persists and only a valid published activation accepts input', async ({
+  page,
+  request,
+}, testInfo) => {
+  const created = await request.post('/loops', {
+    data: { definition: approvalLoop('inactive Event lifecycle') },
+  });
+  expect(created.status()).toBe(201);
+  const id = ((await created.json()) as { loop: { id: string } }).loop.id;
+  type Definition = { nodes: { id: string; config: Record<string, unknown> }[] };
+  const stored = async () => {
+    const response = await request.get(`/loops/${id}`);
+    expect(response.status()).toBe(200);
+    return (await response.json()) as {
+      draft?: { definition: Definition };
+      current?: { definition: Definition };
+    };
+  };
+  const storedConfig = async () => {
+    const detail = await stored();
+    return (detail.draft ?? detail.current)?.definition.nodes.find((node) => node.id === 'start')
+      ?.config;
+  };
+  const publish = async () => {
+    await closeNode(page);
+    const response = page.waitForResponse(
+      (result) =>
+        result.url().endsWith(`/loops/${id}/publish`) && result.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    expect((await response).status()).toBe(200);
+  };
+  const ingest = () =>
+    request.post('/events', {
+      data: {
+        loopId: id,
+        triggerNodeId: 'start',
+        type: 'fixture-invoice-ready',
+        payload: { invoice: 17 },
+      },
+    });
+
+  await page.goto(`/app/loops/${id}/edit`);
+  let dialog = await openNode(page, 'start');
+  await dialog.getByLabel('Trigger type', { exact: true }).selectOption('event-inactive');
+  const inactive = { type: 'event', enabled: false };
+  await expect.poll(storedConfig).toEqual(inactive);
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  await page.reload();
+  dialog = await openNode(page, 'start');
+  await expect(dialog.getByLabel('Trigger type', { exact: true })).toHaveValue('event-inactive');
+  await expect(dialog.getByLabel('Event type', { exact: true })).toHaveValue('');
+  expect(await storedConfig()).toEqual(inactive);
+  await page.screenshot({ path: testInfo.outputPath('inactive-event-restored.png') });
+  await publish();
+  expect((await ingest()).status()).toBe(422);
+
+  // The API refuses the same incomplete activation; the durable inactive definition survives.
+  const publishedInactive = (await stored()).current!.definition;
+  const invalid = await request.put(`/loops/${id}/draft`, {
+    data: {
+      definition: {
+        ...publishedInactive,
+        nodes: publishedInactive.nodes.map((node) =>
+          node.id === 'start' ? { ...node, config: { ...node.config, enabled: true } } : node,
+        ),
+      },
+    },
+  });
+  expect(invalid.status()).toBe(400);
+  expect(await storedConfig()).toEqual(inactive);
+
+  dialog = await openNode(page, 'start');
+  await dialog.getByLabel('Trigger type', { exact: true }).selectOption('event');
+  const eventType = dialog.getByLabel('Event type', { exact: true });
+  await expect(eventType).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Ready to publish', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('save-state')).toHaveText('Saved on this device only');
+  expect(await storedConfig()).toEqual(inactive);
+  await page.screenshot({ path: testInfo.outputPath('invalid-event-activation.png') });
+
+  await eventType.fill('fixture-invoice-ready');
+  const active = { type: 'event', enabled: true, eventType: 'fixture-invoice-ready' };
+  await expect.poll(storedConfig).toEqual(active);
+  await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+  await page.reload();
+  dialog = await openNode(page, 'start');
+  await expect(dialog.getByLabel('Trigger type', { exact: true })).toHaveValue('event');
+  await expect(dialog.getByLabel('Event type', { exact: true })).toHaveValue(
+    'fixture-invoice-ready',
+  );
+  await expect(dialog.getByLabel('Enabled', { exact: true })).toBeChecked();
+  expect(await storedConfig()).toEqual(active);
+  // A saved draft cannot arm the still-inactive published version.
+  expect((await ingest()).status()).toBe(422);
+  await page.screenshot({ path: testInfo.outputPath('configured-event-restored.png') });
+  await publish();
+  const current = (await stored()).current!.definition.nodes.find((node) => node.id === 'start')!;
+  expect(current.config).toEqual(active);
+  const accepted = await ingest();
+  expect(accepted.status()).toBe(202);
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/runs?loopId=${id}`);
+      expect(response.status()).toBe(200);
+      const body = (await response.json()) as { items: { status: string }[] };
+      return body.items.map((run) => run.status);
+    })
+    .toEqual(['waiting']);
+});
 
 for (const width of [360, 1440]) {
   test(`general webhook configuration persists and validates at ${width}px`, async ({

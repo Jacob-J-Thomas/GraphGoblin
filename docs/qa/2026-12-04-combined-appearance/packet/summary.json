@@ -1,0 +1,46 @@
+{
+  "subject": {
+    "head": "e1c3cd1d23cb16296d7c57e07e4442c23378ae91",
+    "tree": "78bcadf020bd97983d1ca7ef764e3e298ce00378"
+  },
+  "platform": "Windows",
+  "node": "22.23.4",
+  "browser": {
+    "channel": "msedge",
+    "version": "158.0.4370.45",
+    "headless": true
+  },
+  "workers": 1,
+  "retries": 0,
+  "summary": [
+    {
+      "phase": "public",
+      "passed": 11,
+      "failed": 4
+    },
+    {
+      "phase": "public-corrected",
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "phase": "independent",
+      "passed": 12,
+      "failed": 0
+    }
+  ],
+  "productDefects": [
+    {
+      "id": "QA-L1",
+      "description": "At 320 CSS px with 200% root text, typed composer lines visibly overlap in owner Chat and paired Goblin, in both themes.",
+      "status": "Open; routed author repair pending"
+    }
+  ],
+  "evidenceLimits": [
+    "200% root text, not browser zoom",
+    "Touch input is browser emulation, not a physical touch device",
+    "Fake harness and disposable gateway data; no live-provider evidence",
+    "Original unmodified maintained suite did not stub passive device enumeration; its microphone setup may have queried browser-filtered device metadata. No permission grant or capture action occurred. Corrected and independent runs installed media stubs before navigation.",
+    "No owner acceptance, deployment or replacement runtime qualification"
+  ]
+}

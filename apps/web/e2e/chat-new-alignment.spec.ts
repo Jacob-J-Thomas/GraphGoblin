@@ -63,6 +63,24 @@ async function applyLayout(page: Page, layout: Layout): Promise<void> {
   }, layout);
 }
 
+/**
+ * The enabled button does not imply that the startup update guard has acquired its lease.
+ * Observe the normal shared lease before this document's first send, scoped to its surface
+ * (#775). This query neither acquires nor changes a lock.
+ */
+async function waitForChatReadiness(page: Page, scopePath: '/app/' | '/goblin/'): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(async (path) => {
+        const scope = new URL(path, window.location.origin).href;
+        const name = `graphgoblin-chat-update-v1:${scope}`;
+        const { held = [] } = await navigator.locks.query();
+        return held.some((lock) => lock.name === name && lock.mode === 'shared');
+      }, scopePath),
+    )
+    .toBe(true);
+}
+
 async function send(chat: Locator, text: string, reply: string): Promise<void> {
   const sendMessage = chat.getByRole('button', { name: 'Send message', exact: true });
   await chat.getByRole('textbox', { name: 'Message', exact: true }).fill(text);
@@ -202,28 +220,11 @@ async function expectAligned(
 }
 
 /** One surface without a selector, then beside a long one, then New chat in the tightest case. */
-async function checkSurface(
-  page: Page,
-  chat: Locator,
-  placement: Placement,
-  scopePath: '/app/' | '/goblin/',
-): Promise<void> {
+async function checkSurface(page: Page, chat: Locator, placement: Placement): Promise<void> {
   const newChat = chat.getByRole('button', { name: 'New chat', exact: true });
   const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });
   const empty = chat.getByRole('heading', { name: 'What’s the move?', exact: true });
-  // The enabled button does not imply that the startup update guard has acquired its lease.
-  // Like chat-voice.spec.ts, observe the browser's shared lease before this document's first
-  // send. Each surface uses its own scope. This query neither acquires nor changes a lock.
-  await expect
-    .poll(() =>
-      page.evaluate(async (path) => {
-        const scope = new URL(path, window.location.origin).href;
-        const name = `graphgoblin-chat-update-v1:${scope}`;
-        const { held = [] } = await navigator.locks.query();
-        return held.some((lock) => lock.name === name && lock.mode === 'shared');
-      }, scopePath),
-    )
-    .toBe(true);
+  await waitForChatReadiness(page, '/app/');
   await send(chat, 'First layout message', REPLIES[0]);
   for (const layout of LAYOUTS) {
     await applyLayout(page, layout);
@@ -246,6 +247,205 @@ async function checkSurface(
   await expect(selector.locator('option:checked')).toHaveText('New chat');
 }
 
+/** Open the local conversation drawer only when the responsive layout needs it. */
+async function openGoblinChats(chat: Locator): Promise<Locator> {
+  const opener = chat.getByRole('button', { name: 'Open chats', exact: true });
+  if (await opener.count()) {
+    await opener.focus();
+    await opener.press('Enter');
+    await expect(chat.getByRole('dialog', { name: 'Chats', exact: true })).toBeVisible();
+  }
+  return chat.getByRole('navigation', { name: 'Conversations', exact: true });
+}
+
+/** #680 replaces only Goblin's selector row with the approved sidebar/drawer composition. */
+async function expectGoblinAligned(
+  page: Page,
+  chat: Locator,
+  layout: Layout,
+  count: number,
+): Promise<void> {
+  const label = `Goblin ${layoutName(layout)}`;
+  await applyLayout(page, layout);
+  const status = page.getByTestId('goblin-status');
+  await expect(status).toContainText('Connected');
+  const headerGeometry = await status.evaluate((element) => {
+    const rect = (item: Element) => {
+      const { left, right, top, bottom, width, height } = item.getBoundingClientRect();
+      return { left, right, top, bottom, width, height };
+    };
+    const visible = [element, ...element.querySelectorAll('*')].filter((item) => {
+      const box = rect(item);
+      return box.width > 0 && box.height > 0;
+    });
+    return {
+      status: rect(element),
+      readable: visible.every(
+        (item) =>
+          rect(item).left >= 0 &&
+          rect(item).right <= window.innerWidth + 1 &&
+          item.scrollWidth <= item.clientWidth + 1,
+      ),
+      controls: [...element.closest('header')!.querySelectorAll('button')].map(rect),
+    };
+  });
+  expect(headerGeometry.readable, `${label}: full connection status reflows`).toBe(true);
+  for (const control of headerGeometry.controls) {
+    expect(
+      overlaps(headerGeometry.status, control),
+      `${label}: status does not overlap header controls`,
+    ).toBe(false);
+  }
+  await expectOwnHitArea(
+    page.getByRole('button', { name: 'Settings', exact: true }),
+    `${label}: Settings`,
+  );
+  const install = page.getByRole('button', { name: 'Install', exact: true });
+  if (await install.count()) await expectOwnHitArea(install, `${label}: Install`);
+  const nav = await openGoblinChats(chat);
+  await expect(nav).toBeVisible();
+  await expect(chat.getByRole('navigation')).toHaveCount(1);
+  await expect(chat.getByRole('combobox')).toHaveCount(0);
+  const choices = nav.getByRole('list', { name: 'Recent chats' }).getByRole('button');
+  await expect(choices).toHaveCount(count);
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  const newChat = nav.getByRole('button', { name: 'New chat', exact: true });
+  await expect(newChat).toBeEnabled();
+  await expectOwnHitArea(newChat, `${label}: New chat`);
+  const geometry = await nav.evaluate((element) => {
+    const rect = (item: Element) => {
+      const { left, right, top, bottom } = item.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const button = [...element.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === 'New chat',
+    )!;
+    const list = element.querySelector('ul')!;
+    const row = button.parentElement!;
+    return {
+      nav: rect(element),
+      button: rect(button),
+      list: rect(list),
+      viewport: window.innerWidth,
+      overflow: element.scrollWidth - element.clientWidth,
+      clipped: [button, ...button.querySelectorAll('*')].some(
+        (item) => item.clientWidth > 0 && item.scrollWidth > item.clientWidth + 1,
+      ),
+      neighbours: [...row.children].filter((item) => item !== button).map(rect),
+    };
+  });
+  near(geometry.button.right, geometry.nav.right, `${label}: New chat at sidebar right edge`);
+  expect(geometry.nav.left, label).toBeGreaterThanOrEqual(0);
+  expect(geometry.nav.right, label).toBeLessThanOrEqual(geometry.viewport + 1);
+  expect(geometry.overflow, label).toBeLessThanOrEqual(1);
+  expect(geometry.clipped, `${label}: whole New chat label`).toBe(false);
+  expect(geometry.button.bottom, `${label}: above recent conversations`).toBeLessThanOrEqual(
+    geometry.list.top,
+  );
+  for (const neighbour of geometry.neighbours)
+    expect(overlaps(geometry.button, neighbour), label).toBe(false);
+  for (const choice of await choices.all()) {
+    await expect(choice).toBeEnabled();
+    await expect(choice).toContainText(LONG_TITLE);
+    await expectOwnHitArea(choice, `${label}: conversation`);
+    expect(
+      await choice.evaluate((element) =>
+        [element, ...element.querySelectorAll('*')].every(
+          (item) => item.clientWidth === 0 || item.scrollWidth <= item.clientWidth + 1,
+        ),
+      ),
+      `${label}: readable full conversation title`,
+    ).toBe(true);
+  }
+  const opener = chat.getByRole('button', { name: 'Open chats', exact: true });
+  if (await opener.count()) {
+    const drawer = chat.getByRole('dialog', { name: 'Chats', exact: true });
+    await expect(drawer).toHaveAttribute('aria-modal', 'true');
+    const close = drawer.getByRole('button', { name: 'Close chats' });
+    await expectOwnHitArea(close, `${label}: drawer close`);
+    await close.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(choices.last()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(drawer).not.toBeVisible();
+    await expect(opener).toBeFocused();
+  } else {
+    const composer = chat.getByRole('textbox', { name: 'Message', exact: true });
+    await composer.fill('Kept layout draft');
+    await chat.getByRole('button', { name: 'Hide chats', exact: true }).click();
+    await expect(chat.getByRole('navigation')).toHaveCount(0);
+    const show = chat.getByRole('button', { name: 'Show chats', exact: true });
+    await expect(show).toBeFocused();
+    await expectOwnHitArea(show, `${label}: collapsed sidebar`);
+    await expect(composer).toHaveValue('Kept layout draft');
+    await show.press('Enter');
+    await expect(nav).toBeVisible();
+  }
+  const title = chat.locator('[data-goblin-conversation-title]');
+  await expect(title).toHaveText(LONG_TITLE);
+  expect(
+    await title.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+    `${label}: selected title reflows`,
+  ).toBe(true);
+  const composer = chat.getByRole('textbox', { name: 'Message', exact: true });
+  await expectOwnHitArea(composer, `${label}: composer`);
+  await composer.click();
+  await expect(composer).toBeFocused();
+  const keptDraft = await composer.inputValue();
+  if (!keptDraft.trim()) await composer.fill('Layout hit-area draft');
+  await expect(chat.getByRole('button', { name: 'Send message', exact: true })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+  await expectOwnHitArea(
+    chat.getByRole('button', { name: 'Send message', exact: true }),
+    `${label}: Send`,
+  );
+  await composer.fill(keptDraft);
+  // Erasing back to an empty draft removes Send; focus stays in the composer.
+  await expect(
+    chat.getByRole('button', { name: 'Send message', exact: true }),
+    `${label}: Send only for sendable text`,
+  ).toHaveCount(keptDraft.trim() ? 1 : 0);
+  await expect(composer, `${label}: composer keeps focus`).toBeFocused();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    `${label}: page reflows`,
+  ).toBe(true);
+}
+
+async function checkGoblinSurface(page: Page, chat: Locator): Promise<void> {
+  await expect(chat.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(0);
+  await waitForChatReadiness(page, '/goblin/');
+  await send(chat, 'First layout message', REPLIES[0]);
+  for (const layout of LAYOUTS) await expectGoblinAligned(page, chat, layout, 1);
+  let nav = await openGoblinChats(chat);
+  await nav.getByRole('button', { name: 'New chat', exact: true }).click();
+  await expect(chat.getByRole('heading', { name: 'What’s the move?', exact: true })).toBeVisible();
+  await send(chat, 'Second layout message', REPLIES[1]);
+  for (const layout of LAYOUTS) await expectGoblinAligned(page, chat, layout, 2);
+  await applyLayout(page, LAYOUTS[1]);
+  nav = await openGoblinChats(chat);
+  // Both rows deliberately have the same long title. Selection must use their actual IDs.
+  const previous = nav.locator('li button:not([aria-current])');
+  await expect(previous).toHaveCount(1);
+  await previous.focus();
+  await previous.press('Enter');
+  await expect(chat.locator('[data-chat-reply]')).toContainText(REPLIES[0]);
+  await expect(chat.getByRole('button', { name: 'Open chats' })).toBeFocused();
+  nav = await openGoblinChats(chat);
+  await nav.getByRole('button', { name: 'New chat', exact: true }).click();
+  await expect(chat.getByRole('heading', { name: 'What’s the move?', exact: true })).toBeVisible();
+  nav = await openGoblinChats(chat);
+  await expect(nav.getByRole('list', { name: 'Recent chats' }).getByRole('button')).toHaveCount(2);
+  await expect(nav.locator('[aria-current]')).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(chat.locator('[data-goblin-conversation-title]')).toHaveText('New chat');
+}
+
 test('owner Chat keeps New chat at the header right edge above a full-width selector', async ({
   page,
   request,
@@ -259,15 +459,10 @@ test('owner Chat keeps New chat at the header right edge above a full-width sele
   await page.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);
   await useLongTitles(page);
   await page.goto(`${String(instance['url'])}/app/chat`);
-  await checkSurface(
-    page,
-    page.getByRole('region', { name: 'Chat', exact: true }),
-    'header',
-    '/app/',
-  );
+  await checkSurface(page, page.getByRole('region', { name: 'Chat', exact: true }), 'header');
 });
 
-test('Goblin keeps New chat at the row right edge beside a long conversation selector', async ({
+test('Goblin keeps New chat above real conversations in its responsive sidebar and drawer', async ({
   page,
   request,
 }) => {
@@ -295,10 +490,5 @@ test('Goblin keeps New chat at the row right edge beside a long conversation sel
     .getByRole('dialog', { name: 'Set up your microphone', exact: true })
     .getByRole('button', { name: 'Not now', exact: true })
     .click();
-  await checkSurface(
-    page,
-    page.getByRole('region', { name: 'Goblin chat', exact: true }),
-    'row',
-    '/goblin/',
-  );
+  await checkGoblinSurface(page, page.getByRole('region', { name: 'Goblin chat', exact: true }));
 });

@@ -97,6 +97,11 @@ describe('code theme', () => {
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
     expect(css).toMatch(/\.cm-searchMatch \{[^}]*var\(--code-match\)/);
     expect(css).toMatch(/\.cm-searchMatch-selected \{[^}]*var\(--code-match-selected\)/);
+    expect(css).toMatch(/\.cm-selectionBackground \{[^}]*var\(--selection-bg\)/);
+    expect(css).toMatch(/::selection \{[^}]*var\(--selection-fg\)/);
+    expect(css).toContain('forced-colors: active');
+    expect(css).toContain('HighlightText');
+    expect(css).not.toMatch(/\.cm-selectionBackground \{[^}]*var\(--accent-subtle\)/);
   });
 
   it('colours Liquid delimiters and comments, and JSONata operators', () => {

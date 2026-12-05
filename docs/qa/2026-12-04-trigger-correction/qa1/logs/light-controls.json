@@ -1,0 +1,702 @@
+{
+  "schemaVersion": 1,
+  "kind": "lightweight-no-vitest-no-browser",
+  "runtime": "22.23.4",
+  "revisions": {
+    "before": "3b68e9007245eaa63ec39db186abd3f2215bc0dd",
+    "correction": "d73edecd738b799c8446029130f44c27eb1cb906",
+    "integrated": "233b0afcc14242e808c0211c1b2541806c0dc1bc",
+    "incoming": "4c37c4cb5fc7d73a89830bdaa06bfc8c4f44e93a"
+  },
+  "sources": {
+    "before": {
+      "revision": "3b68e9007245eaa63ec39db186abd3f2215bc0dd",
+      "sha256": "6c4e81b1156e4985514cf98f23a3bde13facd456bea9226fd7f92736be32fdd2"
+    },
+    "correction": {
+      "revision": "d73edecd738b799c8446029130f44c27eb1cb906",
+      "sha256": "e861115b623a2fb34d94740cf435c0043e3d2612d20cb99358ed9f3d03064065"
+    },
+    "integrated": {
+      "revision": "233b0afcc14242e808c0211c1b2541806c0dc1bc",
+      "sha256": "e861115b623a2fb34d94740cf435c0043e3d2612d20cb99358ed9f3d03064065"
+    }
+  },
+  "controls": [
+    {
+      "id": "body-signature-tagged-omitted",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "body-signature-tagged-true",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-tagged-false",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-cron",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "cron (inactive)",
+      "actual": "cron (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-webhook",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-event",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "event (inactive)",
+      "actual": "event (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-poll",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "poll (inactive)",
+      "actual": "poll (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "unknown-signing-tagged",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "reordered-configured-tagged",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-omitted",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "body-signature-untagged-true",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-false",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-cron",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "cron (inactive)",
+      "actual": "cron (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-webhook",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-event",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "event (inactive)",
+      "actual": "event (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-poll",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "poll (inactive)",
+      "actual": "poll (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "unknown-signing-untagged",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "manual",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "reordered-configured-untagged",
+      "source": "before",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "defaulted-literal-tagged",
+      "source": "before",
+      "scope": "targeted",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "own-undefined-default-tagged",
+      "source": "before",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "defaulted-literal-untagged",
+      "source": "before",
+      "scope": "targeted",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "own-undefined-default-untagged",
+      "source": "before",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "body-signature-tagged-omitted",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-tagged-true",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-tagged-false",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-cron",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "cron (inactive)",
+      "actual": "cron (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-webhook",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-event",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "event (inactive)",
+      "actual": "event (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-poll",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "poll (inactive)",
+      "actual": "poll (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "unknown-signing-tagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "reordered-configured-tagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-omitted",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-true",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-false",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-cron",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "cron (inactive)",
+      "actual": "cron (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-webhook",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-event",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "event (inactive)",
+      "actual": "event (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-poll",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "poll (inactive)",
+      "actual": "poll (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "unknown-signing-untagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "manual",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "reordered-configured-untagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "defaulted-literal-tagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": 1,
+      "actual": 1,
+      "passed": true
+    },
+    {
+      "id": "own-undefined-default-tagged",
+      "source": "correction",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "defaulted-literal-untagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": 1,
+      "actual": 1,
+      "passed": true
+    },
+    {
+      "id": "own-undefined-default-untagged",
+      "source": "correction",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "body-signature-tagged-omitted",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-tagged-true",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-tagged-false",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-cron",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "cron (inactive)",
+      "actual": "cron (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-webhook",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-event",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "event (inactive)",
+      "actual": "event (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-tagged-poll",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "poll (inactive)",
+      "actual": "poll (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "unknown-signing-tagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "reordered-configured-tagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-omitted",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-true",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "body-signature-untagged-false",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-cron",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "cron (inactive)",
+      "actual": "cron (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-webhook",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook (inactive)",
+      "actual": "webhook (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-event",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "event (inactive)",
+      "actual": "event (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "explicit-inactive-untagged-poll",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "poll (inactive)",
+      "actual": "poll (inactive)",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "unknown-signing-untagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "manual",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "reordered-configured-untagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "webhook",
+      "inputUnchanged": true,
+      "passed": true
+    },
+    {
+      "id": "defaulted-literal-tagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": 1,
+      "actual": 1,
+      "passed": true
+    },
+    {
+      "id": "own-undefined-default-tagged",
+      "source": "integrated",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "defaulted-literal-untagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": 1,
+      "actual": 1,
+      "passed": true
+    },
+    {
+      "id": "own-undefined-default-untagged",
+      "source": "integrated",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    }
+  ],
+  "interfaces": [
+    {
+      "source": "correction",
+      "revision": "d73edecd738b799c8446029130f44c27eb1cb906",
+      "openapiSha256": "74ccb109b2f2ac9ed64df82471bbab6ecde00a581d72f1643ee4285012f31287",
+      "typescriptSha256": "8269675ba672a2a6e3486a7744020d64bd0d6d03ab99e5a5ffcc0d93c5effa72",
+      "openapiHasTranscription": false,
+      "typescriptHasTranscription": false,
+      "openapiScheduledTaskOccurrences": 6,
+      "typescriptScheduledTaskOccurrences": 6,
+      "openapiHasTaskContextReferences": true,
+      "typescriptHasTaskContextReferences": true
+    },
+    {
+      "source": "incoming",
+      "revision": "4c37c4cb5fc7d73a89830bdaa06bfc8c4f44e93a",
+      "openapiSha256": "943c4060d85d59b9ae0e1b8469bbe567934e2ef4044fb3726bbb3274600e1d03",
+      "typescriptSha256": "47d588a2151186e557dd4cde9d8f15ac9e568ddfa493bcb7879a40d10aa4f9a5",
+      "openapiHasTranscription": true,
+      "typescriptHasTranscription": true,
+      "openapiScheduledTaskOccurrences": 0,
+      "typescriptScheduledTaskOccurrences": 0,
+      "openapiHasTaskContextReferences": false,
+      "typescriptHasTaskContextReferences": false
+    },
+    {
+      "source": "integrated",
+      "revision": "233b0afcc14242e808c0211c1b2541806c0dc1bc",
+      "openapiSha256": "34c8bdda2fcfab257f541543df2062153f51a685304d4318e37b94edd4f412d3",
+      "typescriptSha256": "d992ffa822525a0e9eff83de742e08699d9426460964226a1ce0fbcc8f296c72",
+      "openapiHasTranscription": true,
+      "typescriptHasTranscription": true,
+      "openapiScheduledTaskOccurrences": 6,
+      "typescriptScheduledTaskOccurrences": 6,
+      "openapiHasTaskContextReferences": true,
+      "typescriptHasTaskContextReferences": true
+    }
+  ],
+  "assembly": "Frozen before/correction TypeScript is transpiled without semantic edits; only imports are rewritten to the identical current trigger-contract source and unset constant. Integrated matcher imports the actual checkout source.",
+  "targetedCurrentFailures": [
+    {
+      "id": "unknown-signing-untagged",
+      "source": "correction",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "manual",
+      "inputUnchanged": true,
+      "passed": false
+    },
+    {
+      "id": "unknown-signing-untagged",
+      "source": "integrated",
+      "scope": "targeted",
+      "expected": "webhook",
+      "actual": "manual",
+      "inputUnchanged": true,
+      "passed": false
+    }
+  ],
+  "genericExistingLimits": [
+    {
+      "id": "own-undefined-default-tagged",
+      "source": "correction",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "own-undefined-default-untagged",
+      "source": "correction",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "own-undefined-default-tagged",
+      "source": "integrated",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    },
+    {
+      "id": "own-undefined-default-untagged",
+      "source": "integrated",
+      "scope": "generic-existing-limit",
+      "expected": 1,
+      "actual": 0,
+      "passed": false
+    }
+  ]
+}

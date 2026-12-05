@@ -34,7 +34,7 @@ export type SegmentedControlProps<T extends string> = Unset<T> & {
 /**
  * A choice among two to four options, drawn as connected segments in one row: the shared
  * `ChoiceGroup` in its `row` layout (radio semantics, keyboard, track, chosen and focus states,
- * forced colours), the chosen segment in the accent's subtle fill with a 3:1 inset edge. `notSet`
+ * forced colours), the chosen segment in the selection palette's subtle fill with a 3:1 inset edge. `notSet`
  * adds a first segment for "no value", so an optional choice can be left, or put back, unset. A
  * long label ends in an ellipsis, keeping the whole text as the radio's name and its tooltip.
  */
