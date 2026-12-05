@@ -203,7 +203,9 @@ UUID marker whose record matches a live process and its OS creation identity. Th
 that the directory and marker still match after the process probe. Otherwise a guard whose
 absence cannot be confirmed keeps the filesystem error naming the operation and code. No deletion
 is retried. If releasing the recovery guard fails after the main lock was acquired, acquisition
-rolls back the main lock and reports the cleanup failure.
+rolls back the main lock and reports the cleanup failure. When recovery release is reported as
+cleanup after a failed record write, its one-line detail also includes each failed read-only
+probe's closed label and vetted code, without a nested path or message.
 A failed rollback explicitly reports retained ownership. Failed releases keep their in-process
 holds, and additional cleanup failures retain the original refusal rather than replacing it.
 
