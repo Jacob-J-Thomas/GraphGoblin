@@ -1,0 +1,470 @@
+{
+  "scope": "Independent #667 correction and integration applicability; not formal review",
+  "head": "4710e8f4df15323524667acc1fc9f91c6f350f47",
+  "tree": "23793db7698c2017869247c17e084d5012009e13",
+  "parents": [
+    "f2527a35d9cd445fd4e230ce471002a3f6404e83",
+    "9536a027c01fc981e5ffeb85c160cdf2eab5e7f6"
+  ],
+  "budgetCorrection": "f2527a35d9cd445fd4e230ce471002a3f6404e83",
+  "priorPublishedSubject": "d78c24041752885192619bd2a80f8017e93eab64",
+  "immediateActualParentCandidate": "9536a027c01fc981e5ffeb85c160cdf2eab5e7f6",
+  "parentIsNotClaimedMergedOrRequalifiedHere": true,
+  "incomingPaths": 482,
+  "allIncomingPathsMatchImmediateParent": true,
+  "incomingPathBlobMapSha256": "e0d9371b6d54de5cc95dd55eff26ab0f4b7179675cfcd54a79a5c6c151637dbd",
+  "ownDocumentationUnchanged": true,
+  "ownSourceAndCriticalInputBindings": [
+    {
+      "path": "apps/api/src/data-dir-lock.ts",
+      "blob": "d10a8ab1dacf926b9e73352052a28d7c4b30f845",
+      "sha256": "3e379fbc8fa709f5b017d25a3074074ac92d86ec590545e25379a3667c217e74",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": true
+    },
+    {
+      "path": "apps/api/src/startup-cleanup.ts",
+      "blob": "731f75b1da29834e85d7b0bcfa56e2030214e5d6",
+      "sha256": "829659d91495ff77c01b9c57a5c399ca62044cf698250b70d235fdfbe90dac48",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": true
+    },
+    {
+      "path": "apps/api/src/data-dir-lock-failures.test.ts",
+      "blob": "e7353d82b91e75ecaa65cea3d3e67687499ecd7b",
+      "sha256": "a6155231873c341997105e737b614f7d21f42cc5b1d8d2cce9dd4d3f96617ea4",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": true
+    },
+    {
+      "path": "apps/api/src/container-startup-cleanup.test.ts",
+      "blob": "36b8d0c80c325d5521538f01c9afa65d6da47823",
+      "sha256": "00d8e3f0e169e85b30dc976620a52e715ea7163a71a01c564040edde7cfd1d1b",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": true
+    },
+    {
+      "path": "apps/api/src/serve-failure-output.test.ts",
+      "blob": "0a756de37fae9932a257d377b729148e896b9176",
+      "sha256": "e55a5ca368c2474f79563ff9299b5585ab66aaea498161f2957ee408296a31e4",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": true
+    },
+    {
+      "path": "apps/api/src/canonical-path.ts",
+      "blob": "f97533513a427faf3f600bda5f209bef2380d11d",
+      "sha256": "b85bd622802782c5a1be0978ad4e823d8117db20e91fef542142acad3bd506cf",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/owner-record-publication.ts",
+      "blob": "d5953973004d482b7e82dddb9e037c1dd390b532",
+      "sha256": "aa4179c04e5690a61477e8f2a0ea40c6ead699a303f825709ed1cd3d7fc9dd1e",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/windows-process-identity.ts",
+      "blob": "a763f1a9c17e223cab9520de748fbf3fc7d02ef9",
+      "sha256": "ea44e331a9b0a3b42f2b7fc45c8456b5756afe8512e97a6da8948bd3950b237e",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/serve.ts",
+      "blob": "b04be3e05a564ea831b8d6a19d866299cb15984c",
+      "sha256": "e9306888c92e073aa72ddb3c607886e430eb3c7a0136a2405e8c6a73d8cc647e",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/container.ts",
+      "blob": "def30e503a264698d37b18a81160c5aabe5ef8ca",
+      "sha256": "79a245bb60a15c3602f74e27b80fe173a5971f65326d1386d3681e7f6c19d4f7",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/master-key.ts",
+      "blob": "1b71f7e31f0049f0a0750ed2020e4887c6e37604",
+      "sha256": "1cd990a657514f9b34cfaa553b9569515ea6f06a9dd1ea8d251e65815e298524",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/defaults-refusal.ts",
+      "blob": "94ca78f3632f1d99d4f7caca2a8d590b34376574",
+      "sha256": "6a4398d8eba442e15968abaa792c45e3e86cbb0aee6c401d71b9cd310fb5145c",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/macos-local-key.ts",
+      "blob": "be6284971100a2402243fa383308d6b74b2b7aaa",
+      "sha256": "5cb16c8a1823b2bdd2dfe9511064c1735d9ee92807d538e0677dc3eef82a9330",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/store-refusal.ts",
+      "blob": "5dab664dbbe2dde509b91f9e8c61049c3b0e3d30",
+      "sha256": "c62ef5ce7520e1ba0aa62364f3627357dd75ae865a62da89e7d50143d7b0b433",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/shutdown.ts",
+      "blob": "204ff465f8e682aabb29c57444196469e9336de4",
+      "sha256": "3efcfb7f68a647a7cbf764b90a5661eddfa91ea8b3cb94fb8c56eb25d6c39754",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/shutdown-signals.ts",
+      "blob": "09bcf6c4da69ea698717fc62ba0cc37828214ca8",
+      "sha256": "b4a3e7d464e337a401246d92590b0740bd8fd547b43d4668469cefa374df5698",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/src/managed-log/guard.ts",
+      "blob": "0fa93394a6c9877f0445154addefd12eb7dcfd20",
+      "sha256": "68e7058f8dc1d1bbb03487091b36ef502ab1fa08f781e3cb09efddb8b3966541",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/vitest.config.ts",
+      "blob": "9aa6223b1b8489d52ca96ceb538d2a8094e65281",
+      "sha256": "da120868ada3276e8d8ba388ab9e21fa4a1d86abadd04942d2c7249659e9ac38",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "tooling/vitest.shared.mjs",
+      "blob": "7da6e7173e7fe4b57135fcc6855b19061995f345",
+      "sha256": "d9554239bb67a37b86c896e6df1eb1d444ea480a4ea291c4943e51a7ff8327e2",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/package.json",
+      "blob": "a3f3cf2d3b12c1a532030f97f13b078353db5032",
+      "sha256": "33c81976af69126e2e87b698b4890909a4612cd476fc2ac085751c833cea47c4",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "blob": "0ed32f0a4a33cbe31914db4829c67684e1f15243",
+      "sha256": "e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "blob": "a784037224ca4e00da67ae6e9163555dd1eb2d6a",
+      "sha256": "33a77d0d6ace8c63021f53cb84b9cf06289fd999fcd444608d968f5b72e73ae5",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": ".npmrc",
+      "blob": "4c2f52b3be71c9fc6c2d21cb8e25c26d151b8678",
+      "sha256": "4da021f5094d41187c3c55e7cd9c31c86b56f696c798417ed6de14cb18b5695c",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": ".nvmrc",
+      "blob": "2bd5a0a98a36cc08ada88b804d3be047e6aa5b8a",
+      "sha256": "f14b4987904bcb5814e4459a057ed4d20f58a633152288a761214dcd28780b56",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "tsconfig.base.json",
+      "blob": "f5c9fd5cc197bd042293d323c7b5d7da7a77eb40",
+      "sha256": "81757a024d4b72ee35d564542bd1d95209ea332ada0193aacb20130db9514f37",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/tsconfig.json",
+      "blob": "52ffc58c976b8a366109bdf87507ec12bfdc193b",
+      "sha256": "ac47a1b980b49b0aba089fe08f10d92a446a8ac613f2ae5ea94052dc6125f18a",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    },
+    {
+      "path": "apps/api/tsconfig.build.json",
+      "blob": "a8e2a0d53263cd3e2aa8df2a34ccf8da681e1ea7",
+      "sha256": "4e90aeeef07601d901b151340242b11d7b0bb7d677c7e0687b98bd86980b0158",
+      "matchesPriorBinding": true,
+      "historicalManifestSource": false
+    }
+  ],
+  "oldPacket": {
+    "path": "docs/qa/2026-12-05-667-diagnostics",
+    "files": 44,
+    "tree": "ce7626d27cc20aed198878017fbf625c01de1b22",
+    "manifestSha256": "599e31fa4d8ba1c57dbecb3274b749f4dca0d8ab79feccc552e58ff592827f01",
+    "allBytesMatchPriorSubjectAndPublicV2": true,
+    "preservedFiles": [
+      {
+        "path": ".gitattributes",
+        "bytes": 261,
+        "sha256": "1cfbf28a034ae2400dd3975c5ad3c04259feb3a14329eae8e857004aeea8183c"
+      },
+      {
+        "path": "APPLICABILITY.md",
+        "bytes": 6227,
+        "sha256": "6f150ae53782589a75c5cd86038d415e051748d9d2fcbcd31703de218e38065e"
+      },
+      {
+        "path": "MANIFEST.json",
+        "bytes": 7045,
+        "sha256": "599e31fa4d8ba1c57dbecb3274b749f4dca0d8ab79feccc552e58ff592827f01"
+      },
+      {
+        "path": "PRIVACY-CHECK.json",
+        "bytes": 899,
+        "sha256": "b56b00f4e99c2f96dcae56053b981ca0c4b226f74e18fad486eff2afdec6660d"
+      },
+      {
+        "path": "PUBLICATION-DERIVATIVES.json",
+        "bytes": 26623,
+        "sha256": "5d304b305d4b6adaa087ca86fe4f3baf1dbbc0a497a47aea2b913b2ce5d20004"
+      },
+      {
+        "path": "README.md",
+        "bytes": 4510,
+        "sha256": "ed9965118f1a1e8d2bfc04bf66d66ba5ebf08456068c2b3fc4c4b37058d07306"
+      },
+      {
+        "path": "environment/dependency-isolation-first-failure.json",
+        "bytes": 499,
+        "sha256": "f54feb023ea09560e1316e7a12cd7dd75a114b8b158e448aa18f33428ff6d73f"
+      },
+      {
+        "path": "environment/dependency-isolation.json",
+        "bytes": 718,
+        "sha256": "6a6fc81dc669c229906d2e45b0a43e97e9ae4067aa8ed1b22e6b89fab16b8811"
+      },
+      {
+        "path": "environment/object-diagrams-result.json",
+        "bytes": 1388,
+        "sha256": "8187f4dcf96cdfb269353932ec4c78b38ccd9c8d14d413b12bedf5d1c17e2a60"
+      },
+      {
+        "path": "gate-command-summaries.json",
+        "bytes": 11986,
+        "sha256": "57ead45156eb4a72d00a306edde40f56fced97eb4451b56e3da1a9d7883338e5"
+      },
+      {
+        "path": "gates/deps/output-0.log.txt",
+        "bytes": 329,
+        "sha256": "7123bce09a54a77a4c89348a319a54f1fcd7b89b4f5e7c8d8c3e6fca6fa7ee15"
+      },
+      {
+        "path": "gates/deps/result.json",
+        "bytes": 387,
+        "sha256": "53b496f209a4a6c93d557ed2ce5df5affecc33aa5794c5fa933d81f05d5e568e"
+      },
+      {
+        "path": "gates/format/output-0.log.txt",
+        "bytes": 66,
+        "sha256": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20"
+      },
+      {
+        "path": "gates/format/result.json",
+        "bytes": 389,
+        "sha256": "b1c8e244e0a00ed211572c044bc245c22897412d74aca010f76c7debdf98e778"
+      },
+      {
+        "path": "gates/guards/output-0.log.txt",
+        "bytes": 16,
+        "sha256": "4bb1baa55ca6bf99197ebc5b71a91d45fdb7b0a04d5cccab347f0c29d7890539"
+      },
+      {
+        "path": "gates/guards/output-1.log.txt",
+        "bytes": 37,
+        "sha256": "2361d526a9576a86fd083f40132de68dcdb370faab474a08a937ee9655157be0"
+      },
+      {
+        "path": "gates/guards/output-2.log.txt",
+        "bytes": 392,
+        "sha256": "e49005f1c89b2a8f87d52bb86ea8149cb61adcda027799c36786314eacdc2a57"
+      },
+      {
+        "path": "gates/guards/result.json",
+        "bytes": 725,
+        "sha256": "4c3168fe9ed857ec15f01e92a1172d5c0e59c805f586eff67fec532d2571d87a"
+      },
+      {
+        "path": "gates/install-cache/output-0.log.txt",
+        "bytes": 3760,
+        "sha256": "391a7d5b887c144c2dfcec087f044f1d6d62ae3dc2506b35a51ebebe7c346e86"
+      },
+      {
+        "path": "gates/install-cache/result.json",
+        "bytes": 396,
+        "sha256": "ce5796aa22b6979572585e8355a80864581e162417420508e96ecab612b65d88"
+      },
+      {
+        "path": "gates/install/output-0.log.txt",
+        "bytes": 882,
+        "sha256": "054a04d9b80c107abb29953d2cceb01d0992e40d8338500d0780c8f26f4da091"
+      },
+      {
+        "path": "gates/install/result.json",
+        "bytes": 390,
+        "sha256": "d42858920504fdf95d34cb3be453ec4a23bc8ef85c036a80aeddee72961d940b"
+      },
+      {
+        "path": "gates/lint/output-0.log.txt",
+        "bytes": 11,
+        "sha256": "050c69da23536758722729aeda55a8d0fb9d557495ef6d33d70873a3b64a71c1"
+      },
+      {
+        "path": "gates/lint/result.json",
+        "bytes": 387,
+        "sha256": "98b2fa4719e8a966e291744ac7d0abd8fa86d923748ff0a49526948ede0de0aa"
+      },
+      {
+        "path": "gates/object-diagrams/output-0.log.txt",
+        "bytes": 231,
+        "sha256": "41d0d33282df1756effeb5a2f57778c094b59030f195887185edd3511d516d35"
+      },
+      {
+        "path": "gates/object-diagrams/result.json",
+        "bytes": 398,
+        "sha256": "af0d74432219cd219d7984c146f2960ae41a51a5051991a530950ad7bd9652c4"
+      },
+      {
+        "path": "gates/typecheck/output-0.log.txt",
+        "bytes": 53,
+        "sha256": "33a187561d34a5b8dc187db3265247c3d279b73d7d1ee4ac766f5c6ca484d7f1"
+      },
+      {
+        "path": "gates/typecheck/result.json",
+        "bytes": 392,
+        "sha256": "81b54405b79c3b35dfbf1a1e3a3569c615fd06140c3d1cad9d8f17810071d1b1"
+      },
+      {
+        "path": "historical-evidence-map.json",
+        "bytes": 1034,
+        "sha256": "37edce081a00ac62f93767188945b69fc5bddc47d78fde72325f358032b3324d"
+      },
+      {
+        "path": "historical-helper/functional-controls-v1.log.txt",
+        "bytes": 1811,
+        "sha256": "22817213737c26cbf26f287c66e1a2e913cac9d831b7aeb66c059a917624f01c"
+      },
+      {
+        "path": "historical-helper/functional-controls-v1.mjs",
+        "bytes": 4423,
+        "sha256": "96877300f80a42aef8d1d35c51413ec397f098dbc87c8481943b9b3cecbef92b"
+      },
+      {
+        "path": "historical-helper/functional-controls.mjs",
+        "bytes": 4455,
+        "sha256": "2d2f5eb2d19b241134fc55357bdc543df472d50447581bb6f2c4bbd1e02546eb"
+      },
+      {
+        "path": "historical-helper/projected-applicability.md.txt",
+        "bytes": 4029,
+        "sha256": "29c240447b463ccb94285c5e78115a87d78cf4f6afa4002629536052ecee2fd1"
+      },
+      {
+        "path": "historical-helper/source-manifest.json",
+        "bytes": 2486,
+        "sha256": "31c3be995edf87baa524e57efadbd6e4168b90dd3321bc1495d3385628a12ab9"
+      },
+      {
+        "path": "historical-packet/.gitattributes",
+        "bytes": 42,
+        "sha256": "fe058ec699185df93087b57d1c22fad02a638cf6f4990fa103cdf579bf7a2d37"
+      },
+      {
+        "path": "historical-packet/FUNCTIONAL-QA.md.txt",
+        "bytes": 4744,
+        "sha256": "2bb2caa3d204a495175441a7498195d6125210a4b01b7eb65c3f3fd2ecdd85bc"
+      },
+      {
+        "path": "historical-packet/MANIFEST.json",
+        "bytes": 547,
+        "sha256": "e9d1531e32504b7a350ac8a44c7e2b1dca462a1bba2ddc531ae5f47787df8e8b"
+      },
+      {
+        "path": "historical-packet/README.md",
+        "bytes": 459,
+        "sha256": "2bfd03cb38b07622cd170da681f0ccd3490a4824a5e08cc156d486a8e8c2b100"
+      },
+      {
+        "path": "historical-packet/functional-controls.log.txt",
+        "bytes": 809,
+        "sha256": "7a562867aa62b959bc47321cc37f4aab385d4f5918d2d2668d722dce674bd8b4"
+      },
+      {
+        "path": "historical-packet/functional-vitest-corrected.log.txt",
+        "bytes": 19325,
+        "sha256": "e1636a3377d3bd15ed20e8c0bb7d0964e99207a1512394d4ac08486055b7a036"
+      },
+      {
+        "path": "historical-packet/functional-vitest.log.txt",
+        "bytes": 19302,
+        "sha256": "abef45a2d82052f00d03648fbf7cf5e34016d03d737fa770471ddf9988d04f7a"
+      },
+      {
+        "path": "local-gates.json",
+        "bytes": 3197,
+        "sha256": "d37bdf671cb71aa7522d6dcafecaef9839ad28e4f745d33ee67c8fed60a30775"
+      },
+      {
+        "path": "source-binding.json",
+        "bytes": 13203,
+        "sha256": "3bd2909a7ac5e2ced55979b4e8a9df7cbd5d550e146801c81f0be958c4f1010f"
+      },
+      {
+        "path": "staging-correction.patch",
+        "bytes": 2349,
+        "sha256": "c629dfa1de6328c920cf8230891866d7149d46e1e034d73abb876ad3d03f1a79"
+      }
+    ]
+  },
+  "historicalExecution": {
+    "initialHead": "7e6429cff1125eca781eaa2ef239b79869f40cfe",
+    "initialFocused": {
+      "passed": 107,
+      "failed": 1
+    },
+    "correctedHead": "439a3ae4587d61867a1db5152eace9d460860056",
+    "correctedFocused": {
+      "passed": 117,
+      "failed": 0
+    },
+    "pureHelpers": {
+      "head": "439a3ae4587d61867a1db5152eace9d460860056",
+      "passed": 6,
+      "failed": 0
+    },
+    "earlierContainer": {
+      "subject": "initial integrated subject 7e6429cff1125eca781eaa2ef239b79869f40cfe",
+      "passed": 16,
+      "failed": 0,
+      "includedInInitial107PassCount": true
+    }
+  },
+  "limits": [
+    "No cleanup test or broader parent behavior was rerun. Historical results retain their exact subjects.",
+    "Five historical source files and22 critical inputs are unchanged; this supports bounded cleanup applicability, not the entire transitive application.",
+    "The original107/1 staging oracle failure and first helper oracle failure remain preserved.",
+    "The Windows baseline/candidate recursive fixture teardown timeout remains unproved and unresolved; no product or libSQL cause, repair or relaxed deadline is claimed.",
+    "Current full hosted CI and routed reviews remain required. Parent evidence-only commits will need their own binding when propagated."
+  ],
+  "formalScansConsumed": 0,
+  "formalScansUsed": 0,
+  "formalCap": 3
+}
