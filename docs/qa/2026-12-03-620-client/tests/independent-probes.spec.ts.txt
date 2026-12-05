@@ -1,0 +1,129 @@
+import { test, expect, approvalLoop, control, publishLoop, showLoopPanel, openNode } from 'D:/ggq-20261130-implementation/623-dictation-02/GraphGoblin/apps/web/e2e/fixtures.ts';
+
+async function waiting(request, name) {
+ const id = await publishLoop(request, approvalLoop(name));
+ const started = await request.post('/loops/'+id+'/runs',{data:{triggerNodeId:'start',input:{}}});
+ expect(started.status()).toBe(202);
+ const {run}=await started.json();
+ await expect.poll(async()=> (await (await request.get('/runs/'+run.id)).json()).status).toBe('waiting');
+ return run.id;
+}
+
+for (const status of [409,401]) test('#609 independent: '+status+' result has truthful sent/refused copy', async ({page,request},info)=>{
+ const id=await waiting(request,'QA 609 cause '+status);
+ await page.addInitScript(()=>localStorage.setItem('graphgoblin-api-key','qa-simulated-first'));
+ // The app exercises simulated key generations; the trusted fixture API receives no dummy bearer.
+ await page.route('**/*',async route=>{
+  const headers={...route.request().headers()};delete headers.authorization;
+  await route.continue({headers});
+ });
+ let sends=0;
+ await page.route('**/runs/'+id+'/replay',async route=>{
+   if(route.request().method()!=='POST') return route.continue();
+   sends++;
+   await route.fulfill({status,contentType:'application/json',body:JSON.stringify({code:status===401?'UNAUTHORIZED':'REPLAY_EXISTS',message:status===401?'QA simulated key refusal':'QA earlier attempt refused',retriable:false})});
+ });
+ await page.goto('/app/runs/'+id);
+ await expect(page.getByRole('heading',{name:'Run '+id,exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Replay...',exact:true}).click();
+ const review=page.getByRole('dialog',{name:'Replay as a new run'});
+ await review.getByLabel('Replay from node').selectOption('done');
+ await review.getByRole('button',{name:'Create replay run',exact:true}).click();
+ if(status===409){
+   await expect(review.getByRole('group',{name:'Run command failure'})).toContainText('QA earlier attempt refused');
+   const other=await page.context().newPage();
+   await other.goto(page.url());
+   await other.evaluate(()=>localStorage.setItem('graphgoblin-api-key','qa-simulated-second'));
+   await page.bringToFront();
+   await expect(review).toHaveCount(0);
+   const feedback=page.locator('[data-run-command-feedback]');
+   await expect(feedback).toContainText('A choice from it was already sent');
+   await expect(feedback).not.toContainText('Nothing was sent');
+   await expect(page.locator('body')).not.toContainText('QA earlier attempt refused');
+   await page.screenshot({path:info.outputPath('609-earlier-sent.png'),fullPage:true});
+   await other.close();
+ } else {
+   await expect(page.getByRole('heading',{name:'API key required'})).toBeVisible();
+   await expect(page.locator('[data-run-command-feedback]')).toContainText('Replay was refused because the API did not accept its API key.');
+   await expect(page.locator('[data-run-command-feedback]')).not.toContainText('was requested before');
+   await expect(page.locator('[data-run-command-feedback]')).not.toContainText('Nothing was sent');
+   await page.screenshot({path:info.outputPath('609-known-refusal.png'),fullPage:true});
+ }
+ expect(sends).toBe(1);
+ await info.attach('cause-receipt',{body:JSON.stringify({status,simulated:true,replaySends:sends}),contentType:'application/json'});
+});
+
+test('#666 independent: two refused keys clear independently and never save refused text',async({page,request},info)=>{
+ const definition={...approvalLoop('QA 666 independent keys'),variables:{alpha:{type:'string'},beta:{type:'number'}}};
+ const created=await request.post('/loops',{data:{definition}}); expect(created.status()).toBe(201);
+ const {loop}=await created.json(); let saves=0;
+ page.on('request',r=>{if(r.method()==='PUT'&&r.url().endsWith('/loops/'+loop.id+'/draft'))saves++;});
+ await page.goto('/app/loops/'+loop.id+'/edit');
+ await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+ await showLoopPanel(page);
+ const first=page.getByLabel('Variables key 1',{exact:true});const second=page.getByLabel('Variables key 2',{exact:true});
+ await first.fill('__proto__');await expect(first).toHaveAttribute('aria-invalid','true');
+ await second.fill('__proto__');await expect(second).toHaveAttribute('aria-invalid','true');
+ await expect(first).toHaveValue('__proto__');
+ await expect(page.getByTestId('held-input-state')).toContainText('Field input kept in this window only');
+ await expect(page.getByTestId('draft-state')).toHaveText('Draft saved');
+ await page.screenshot({path:info.outputPath('666-two-refused.png'),fullPage:true});
+ await first.fill('alpha');
+ await expect(page.getByTestId('held-input-state')).toBeVisible();
+ await second.fill('beta');
+ await expect(page.getByTestId('held-input-state')).toHaveCount(0);
+ await expect(page.getByTestId('save-state')).toHaveText('All changes saved');
+ expect(saves).toBe(0);
+ const detail=await(await request.get('/loops/'+loop.id)).json();
+ expect((detail.draft??detail.current).definition.variables).toEqual(definition.variables);
+ await first.fill('beta');await expect(first).toHaveAttribute('aria-invalid','true');
+ await page.keyboard.press('Tab');await expect(first).toHaveValue('alpha');
+ await expect(page.getByTestId('held-input-state')).toHaveCount(0);
+ expect(saves).toBe(0);
+ await info.attach('held-receipt',{body:JSON.stringify({draftSaves:saves,multipleKeys:true,duplicateBlurReverted:true}),contentType:'application/json'});
+});
+
+test('#628 independent: modal covers editor and Cancel preserves route',async({page,request},info)=>{
+ const base=approvalLoop('QA 628 modal independent');
+ const definition={...base,nodes:[base.nodes[0],{id:'pick',kind:'decision',label:'Pick',config:{kind:'expression',jsonata:'"yes"',routes:[{id:'yes',label:'Yes'},{id:'no',label:'No'}]},ui:{x:260,y:80}},base.nodes[2]],edges:[{id:'start-pick',from:{node:'start',port:'out'},to:{node:'pick'}},{id:'yes-edge',from:{node:'pick',port:'yes'},to:{node:'done'}},{id:'no-edge',from:{node:'pick',port:'no'},to:{node:'done'}}]};
+ const created=await request.post('/loops',{data:{definition}});expect(created.status()).toBe(201);const{loop}=await created.json();
+ const before=await(await request.get('/loops/'+loop.id)).json();const beforeEdges=(before.draft??before.current).definition.edges;
+ await page.goto('/app/loops/'+loop.id+'/edit');
+ const editor=await openNode(page,'pick');
+ const remove=editor.getByRole('button',{name:'Remove routes 1',exact:true});await remove.click();
+ const dialog=page.getByRole('alertdialog',{name:'Remove connected route?'});
+ await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Cancel change',exact:true})).toBeFocused();
+ expect(await dialog.evaluate(e=>(e as HTMLDialogElement).matches(':modal'))).toBe(true);
+ await expect(dialog).toContainText('yes-edge');await expect(dialog).toContainText('in one undoable edit');
+ await page.screenshot({path:info.outputPath('628-native-modal.png'),fullPage:true});
+ const done=await editor.getByRole('button',{name:'Done',exact:true}).boundingBox();expect(done).toBeTruthy();await page.mouse.click(done!.x+done!.width/2,done!.y+done!.height/2);
+ await expect(dialog).toBeVisible();await expect(editor).toBeVisible();
+ await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(remove).toBeFocused();
+ await expect(editor.locator('[data-field="routes.0.id"] input')).toHaveValue('yes');
+ await editor.getByRole('button',{name:'Done',exact:true}).click();
+ const detail=await(await request.get('/loops/'+loop.id)).json();expect((detail.draft??detail.current).definition.edges).toEqual(beforeEdges);
+});
+
+test('#620 independent: disconnected last-observed view preserves input and hides commands',async({page,request},info)=>{
+ const id=await waiting(request,'QA 620 unavailable commands');
+ await page.goto('/app/runs/'+id);
+ const input=page.getByLabel('Input (JSON)');await input.fill('{"approved":true}');
+ const header=page.locator('header').filter({has:page.getByRole('heading',{name:'Run '+id})});
+ await expect(header.getByRole('button',{name:'Replay...',exact:true})).toBeVisible();
+ const writes=[];page.on('request',r=>{if(r.method()!=='GET'&&new URL(r.url()).pathname.startsWith('/runs'))writes.push(r.method());});
+ await control(request,'/api/listener',{listening:false});
+ try{
+  await expect(page.getByText('Last observed, may be out of date',{exact:true})).toBeVisible({timeout:20000});
+  for(const name of [/Pause/,/Resume/,/Cancel run/,'Replay...'])await expect(header.getByRole('button',{name})).toHaveCount(0);
+  await expect(header).not.toContainText('This run is still active');
+  await expect(input).toHaveValue('{"approved":true}');
+  await expect(page.getByRole('button',{name:'Submit input',exact:true})).toBeDisabled();
+  await page.screenshot({path:info.outputPath('620-last-observed.png'),fullPage:true});
+  expect(writes).toEqual([]);
+ }finally{await control(request,'/api/listener',{listening:true});}
+ await expect(page.getByText('Last observed, may be out of date',{exact:true})).toHaveCount(0,{timeout:45000});
+ await expect(input).toHaveValue('{"approved":true}');
+ await expect(page.getByRole('button',{name:'Submit input',exact:true})).toBeEnabled();
+ expect(writes).toEqual([]);
+});
+

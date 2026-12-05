@@ -376,6 +376,17 @@ console.log(JSON.stringify({type:'turn.started'}));setInterval(()=>{},1000);setT
     await expect(access(join(g.directory, 'graphgoblin.lock'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
+    // The open run page keeps its last observed view and read-only links, but offers no run
+    // command and no resume explanation that could contradict its status (#620). Which status it
+    // shows depends on whether the failure event arrived before the stop, so it is not asserted.
+    const lastObserved = page.getByText('Last observed, may be out of date', { exact: true });
+    const runHeading = page.getByRole('heading', { name: `Run ${runId}` });
+    const runHeader = page.locator('header').filter({ has: runHeading });
+    await expect(lastObserved).toBeVisible();
+    await expect(runHeader.getByRole('link', { name: 'loop', exact: true })).toBeVisible();
+    for (const name of [/Pause/, /Resume/, /Cancel run/, 'Replay...'])
+      await expect(runHeader.getByRole('button', { name })).toHaveCount(0);
+    await expect(runHeader.getByText(/^Resume (continues|unavailable)/)).toHaveCount(0);
     restarted = await gateway({ directory: g.directory, ...(g.env ? { env: g.env } : {}) });
     const recovered = await restarted.call(`/runs/${runId}`);
     expect(recovered).toMatchObject({
