@@ -1,0 +1,22 @@
+# #618 / PR #750 introduced CI contract correction
+
+Implementer: actual GPT-6.1 Sol, xhigh. Author correction only; no independent review or formal scan.
+Pre-correction source head: 41be587ef637893ecd24014ce002f1cc880cb9cc
+Admitted target: 920cf13e136ca3b4232500a7962a3b060a59f872
+
+Root reported CI run 46355001491, Coverage job 141637055106, failing tooling/scripts/windows-launcher-evidence.test.mjs:2061. The exact Windows schedule omitted the newly introduced owner-publication step, observed as anonymous #7. Original log SHA-256 c1360b0a0df1599622fea306eb6950dd66ef9eb3bf1d4d10d145fd7f9ab094d2 is preserved byte-for-byte in raw/hosted-coverage-failure.log. PR discussion: comment 7269374164. Native owner publication and Repository checks passed in that run; the full gate failed and is not represented as a flake or passing CI.
+
+Read the complete workflow parser, GitHub expression evaluator, scheduling simulator and all existing workflow acceptance cases before changing them. Local baseline reproduced the same sole failure: 43 passed, 1 failed in the 44-test file. That negative result is retained as raw/focused-before.log.
+
+Bounded correction:
+- Both owner-publication workflow steps now have the stable ID owner_publication.
+- The command remains exactly pnpm test:owner-publication, with unchanged implicit success() scheduling and position.
+- Exact Windows command/schedule oracles include the owner step without removing prior assertions.
+- Prior checkout/Node/install/build/focused-check failures or cancellation give the owner step its correct skipped/executed outcome.
+- Owner-step failure fails the Windows job while preserving independently conditioned evidence preparation, native launcher execution, finalization, upload and API-entry scheduling. Cancellation skips subsequent native/evidence/API-entry work as before.
+- The simulated finalizer environment is identical to the successful baseline after focused-check failure; no evidence schema or production recorder changes.
+- Ubuntu acceptance separately checks the unique stable ID, exact command, placement after recovery and before chat restart, build-failure skip, and failure/cancellation propagation with later ordinary checks skipped.
+
+Validation: the focused file passed all 44 tests after the batch. Scoped lint, scoped Prettier, git diff --check and check:qa passed. Raw receipts are retained. Native suites were not repeated while qa600 owns the host venue. No dependency, threshold, test exclusion or production ownership change occurred. No #601 WMI/history work, provider, formal scan, push, PR, merge, deployment or owner-environment mutation occurred.
+
+The correction manifest pins unchanged production ownership source Git blobs and all existing author packet files against the pre-correction head; old manifests/reports/raw evidence were not rewritten. The final Git head is supplied by the coordinator handoff because a commit cannot embed its own identity. Fresh hosted CI and independent review remain pending; this local correction does not claim a passing full gate.

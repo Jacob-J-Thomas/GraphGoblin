@@ -1,0 +1,186 @@
+TAP version 13
+# {"evidence":"stable-launch-update","port":60923,"old":{"pid":"26116","identity":"2e0c7e844dc42dca7400c7ecc371f0049d1da0c0ccf72bfb05da0ffe63edeeb1","launch":"v2:f592ba6f7a14635103053f6eaf6dadc053a05ad24029776cac174515b323c475"},"updated":{"pid":"13372","identity":"cf6766c39900a79b94681476862a309661ebd80b7c6f9804287345886dcfdcd9","launch":"v2:f592ba6f7a14635103053f6eaf6dadc053a05ad24029776cac174515b323c475"},"enrollmentUnchanged":true}
+# {"evidence":"stable-launch-cold-retarget-refusal","port":60923,"listener":false,"originalStoreUnchanged":true,"replacementUntouched":true,"enrollmentUnchanged":true}
+# Subtest: native Windows stable enrollment across ordinary build changes (\#710)
+ok 1 - native Windows stable enrollment across ordinary build changes (\#710)
+  ---
+  duration_ms: 23883.2182
+  type: 'test'
+  ...
+# Subtest: native Windows launcher readiness, reuse, races, refusals, detached lifetime and shell route
+    # Subtest: concurrent cold starts create one gateway and later clicks reuse its PID
+    ok 1 - concurrent cold starts create one gateway and later clicks reuse its PID
+      ---
+      duration_ms: 6776.1162
+      type: 'test'
+      ...
+    # Subtest: wrong store and changed gateway settings are refused without stopping the live gateway
+    ok 2 - wrong store and changed gateway settings are refused without stopping the live gateway
+      ---
+      duration_ms: 4125.5973
+      type: 'test'
+      ...
+    # Subtest: same database under a different data directory cannot acquire a second gateway
+    ok 3 - same database under a different data directory cannot acquire a second gateway
+      ---
+      duration_ms: 4234.065
+      type: 'test'
+      ...
+    # Subtest: warm reuse needs no runtime, checkout files or startup mutex, and edits need re-enrollment (\#566)
+    ok 4 - warm reuse needs no runtime, checkout files or startup mutex, and edits need re-enrollment (\#566)
+      ---
+      duration_ms: 1676.8024
+      type: 'test'
+      ...
+# {"evidence":"native-shell-shortcut-cold-route","beforePid":"20276","afterPid":"22576"}
+    # Subtest: normal drain releases ownership and a shell shortcut cold start runs the launcher
+    ok 5 - normal drain releases ownership and a shell shortcut cold start runs the launcher
+      ---
+      duration_ms: 6461.9933
+      type: 'test'
+      ...
+    # Subtest: native HWND COM relaunch command preserves the cold launcher route
+    ok 6 - native HWND COM relaunch command preserves the cold launcher route
+      ---
+      duration_ms: 5630.2524
+      type: 'test'
+      ...
+    # Subtest: cross-process HWND metadata survives stamper exit and relaunches
+    ok 7 - cross-process HWND metadata survives stamper exit and relaunches
+      ---
+      duration_ms: 5864.6104
+      type: 'test'
+      ...
+    # Subtest: a matching manual start is reused without a spawn (\#566)
+    ok 8 - a matching manual start is reused without a spawn (\#566)
+      ---
+      duration_ms: 7634.9364
+      type: 'test'
+      ...
+# {"evidence":"windows-launcher-warm-probe","connections":2,"closed":2,"healthProbes":1,"closedHealthProbes":1}
+    # Subtest: an inconclusive warm probe is re-probed under the startup locks (\#566)
+    ok 9 - an inconclusive warm probe is re-probed under the startup locks (\#566)
+      ---
+      duration_ms: 9095.3929
+      type: 'test'
+      ...
+    # Subtest: a configuration edited or removed during the lock wait is refused (\#566)
+    ok 10 - a configuration edited or removed during the lock wait is refused (\#566)
+      ---
+      duration_ms: 5839.8072
+      type: 'test'
+      ...
+    # Subtest: a definite missing web shell is refused before the startup locks, while ambiguity waits (\#566)
+    ok 11 - a definite missing web shell is refused before the startup locks, while ambiguity waits (\#566)
+      ---
+      duration_ms: 8132.6236
+      type: 'test'
+      ...
+    # Subtest: a live gateway is refused after its relative database alias is retargeted (\#566)
+    ok 12 - a live gateway is refused after its relative database alias is retargeted (\#566)
+      ---
+      duration_ms: 10774.6724
+      type: 'test'
+      ...
+# {"evidence":"windows-launcher-active-process-limit","limit":3,"noAttemptGate":"witnessed","control":{"limit":"none","selfPid":11180,"readback":{"flags":8192,"activeLimit":0},"siblingPid":17500,"setup":{"active":2,"total":2,"terminated":0,"pids":[11180,17500]},"setupWindow":{"observer":"fenced-quiet","denied":0,"admitted":[11180,17500],"exited":[],"other":0,"late":0,"raw":["6:11180","6:17500"]},"phases":[{"before":{"active":2,"total":2,"terminated":0,"pids":[11180,17500]},"launcherPid":21560,"settled":true,"exit":0,"stdout":"","stderr":"","after":{"active":4,"total":13,"terminated":0,"pids":[11180,17500,20252,22132]},"window":{"observer":"fenced-quiet","denied":0,"admitted":[21560,9968,2056,10432,26848,22132,20252,13180,15180,17588,15336],"exited":[9968,2056,10432,26848,13180,15180,17588,15336,21560],"other":0,"late":0,"raw":["6:21560","6:9968","6:2056","7:9968","7:2056","6:10432","6:26848","7:10432","7:26848","6:22132","6:20252","6:13180","6:15180","7:13180","7:15180","6:17588","6:15336","7:17588","7:15336","7:21560"]}}],"holding":true,"siblingAlive":true,"final":{"active":2,"total":13,"terminated":0,"pids":[11180,17500]},"siblingSettled":true},"quota":{"limit":"3","selfPid":18300,"readback":{"flags":8200,"activeLimit":3},"siblingPid":23920,"setup":{"active":2,"total":2,"terminated":0,"pids":[18300,23920]},"setupWindow":{"observer":"fenced-quiet","denied":0,"admitted":[18300,23920],"exited":[],"other":0,"late":0,"raw":["6:18300","6:23920"]},"probe":{"before":{"active":2,"total":2,"terminated":0,"pids":[18300,23920]},"filler":"admitted","fillerPid":17316,"full":{"active":3,"total":3,"terminated":0,"pids":[17316,18300,23920]},"plain":"refused:1816","jobList":"refused:1816","fillerSettled":true,"released":true,"after":{"active":2,"total":3,"terminated":0,"pids":[18300,23920]},"window":{"observer":"fenced-quiet","denied":2,"admitted":[17316],"exited":[17316],"other":0,"late":0,"raw":["6:17316","3:0","3:0","7:17316"]}},"phases":[{"before":{"active":2,"total":3,"terminated":0,"pids":[18300,23920]},"launcherPid":21680,"settled":true,"exit":1,"stdout":"","stderr":"Windows could not start an isolated launcher check. Verify the configured runtime and the host's job policy. Windows 10 or Windows Server 2016 or later with compatible nested jobs is required. No gateway was started.","released":true,"after":{"active":2,"total":4,"terminated":0,"pids":[18300,23920]},"window":{"observer":"fenced-quiet","denied":1,"admitted":[21680],"exited":[21680],"other":0,"late":0,"raw":["6:21680","3:0","7:21680"]}},{"before":{"active":2,"total":4,"terminated":0,"pids":[18300,23920]},"launcherPid":3440,"settled":true,"exit":0,"stdout":"","stderr":"","released":true,"after":{"active":2,"total":5,"terminated":0,"pids":[18300,23920]},"window":{"observer":"fenced-quiet","denied":0,"admitted":[3440],"exited":[3440],"other":0,"late":0,"raw":["6:3440","7:3440"]}}],"postProbe":{"before":{"active":2,"total":5,"terminated":0,"pids":[18300,23920]},"filler":"admitted","fillerPid":17052,"full":{"active":3,"total":6,"terminated":0,"pids":[17052,18300,23920]},"plain":"refused:1816","jobList":"refused:1816","fillerSettled":true,"released":true,"after":{"active":2,"total":6,"terminated":0,"pids":[18300,23920]},"window":{"observer":"fenced-quiet","denied":2,"admitted":[17052],"exited":[17052],"other":0,"late":0,"raw":["6:17052","3:0","3:0","7:17052"]}},"siblingAlive":true,"final":{"active":2,"total":6,"terminated":0,"pids":[18300,23920]},"siblingSettled":true},"calibration":"observed","release":"drained-pid-listener-leases","controlRelease":{"code":0,"released":"explicit","siblingAlive":true,"final":{"active":2,"total":13,"terminated":0,"pids":[11180,17500]},"siblingSettled":true}}
+    # Subtest: warm reuse under an outer active-process limit attempts no admission (\#544)
+    ok 13 - warm reuse under an outer active-process limit attempts no admission (\#544)
+      ---
+      duration_ms: 14375.2096
+      type: 'test'
+      ...
+    # Subtest: plain-health HTTP listener is refused and kept alive
+    ok 14 - plain-health HTTP listener is refused and kept alive
+      ---
+      duration_ms: 1397.6322
+      type: 'test'
+      ...
+    # Subtest: a silent TCP listener never permits a gateway spawn across repeated clicks
+    ok 15 - a silent TCP listener never permits a gateway spawn across repeated clicks
+      ---
+      duration_ms: 26269.0847
+      type: 'test'
+      ...
+    # Subtest: malformed store ownership is preserved and refused before starting a gateway
+    ok 16 - malformed store ownership is preserved and refused before starting a gateway
+      ---
+      duration_ms: 3598.5668
+      type: 'test'
+      ...
+    # Subtest: reused live PID in both locks and guards permits exactly one cold gateway
+    ok 17 - reused live PID in both locks and guards permits exactly one cold gateway
+      ---
+      duration_ms: 12946.1307
+      type: 'test'
+      ...
+# {"evidence":"protected-system-pid-reuse","selected":{"pid":1132,"name":"csrss.exe","windowsCreationTime":"134408443092723150","deniedOperation":"Process.HasExited","errorCode":5},"gatewayPid":"20992"}
+    # Subtest: a protected system PID with a different verified identity is recovered without touching that process
+    ok 18 - a protected system PID with a different verified identity is recovered without touching that process
+      ---
+      duration_ms: 17846.7559
+      type: 'test'
+      ...
+# {"evidence":"windows-launcher-native","artifacts":"<CANDIDATE>\\\\.tmp\\\\windows-launcher-0dbyJj"}
+    # Subtest: matching and unknown identities preserve locks, guards and the live process
+    ok 19 - matching and unknown identities preserve locks, guards and the live process
+      ---
+      duration_ms: 15714.0348
+      type: 'test'
+      ...
+    1..19
+ok 2 - native Windows launcher readiness, reuse, races, refusals, detached lifetime and shell route
+  ---
+  duration_ms: 170302.7894
+  type: 'test'
+  ...
+# {"evidence":"windows-launcher-checkout-alias","kind":"junction","requestedLinkType":"Junction","fixture":"<QA_ROOT>\\\\private-temp\\\\graphgoblin-launcher-alias-U7wOle\\\\junction-JkZqlk","commands":{"direct-identity":{"code":0,"signal":null,"stdout":"816bfee0d78343898c1d96fa4e84e4ac55686eea71156ea72c1392a5647337f5\\n","stderr":""},"alias-identity":{"code":0,"signal":null,"stdout":"816bfee0d78343898c1d96fa4e84e4ac55686eea71156ea72c1392a5647337f5\\n","stderr":""},"alias-store-state":{"code":0,"signal":null,"stdout":"{\\"state\\":\\"free\\"}\\n","stderr":""},"alias-import":{"code":0,"signal":null,"stdout":"","stderr":""},"alias-cold":{"code":0,"signal":null,"stdout":"","stderr":""},"alias-cold-alias-warm":{"code":0,"signal":null,"stdout":"","stderr":""},"alias-cold-direct-warm":{"code":0,"signal":null,"stdout":"","stderr":""},"alias-cold-wrong-store-config":{"code":1,"signal":null,"stdout":"","stderr":"unrelated or differently configured service"},"alias-cold-wrong-settings-config":{"code":1,"signal":null,"stdout":"","stderr":"unrelated or differently configured service"},"direct-cold":{"code":0,"signal":null,"stdout":"","stderr":""},"direct-cold-direct-warm":{"code":0,"signal":null,"stdout":"","stderr":""},"direct-cold-alias-warm":{"code":0,"signal":null,"stdout":"","stderr":""},"direct-cold-wrong-store-config":{"code":1,"signal":null,"stdout":"","stderr":"unrelated or differently configured service"},"direct-cold-wrong-settings-config":{"code":1,"signal":null,"stdout":"","stderr":"unrelated or differently configured service"}},"cold":[{"spelling":"alias","owner":{"pid":22500,"birth":"134408743167750590","executable":"<REDACTED_PERSONAL_PATH>","main":"<QA_ROOT>\\\\private-temp\\\\graphgoblin-launcher-alias-U7wOle\\\\junction-JkZqlk\\\\checkout alias-α\\\\apps\\\\api\\\\dist\\\\main.js","leases":{"graphgoblin.lock":"7405ae43dbb76e1cd83edacb2aad8a57de5552419418787267fdf0cd4fa81944","graphgoblin.db.graphgoblin.lock":"54f4e90c2c2037b9a33b17f0b224d751bd8c56264c60f419130df5ba5639a65e"},"incarnation":"cd91e2cc-fcae-4163-b42a-ced1d8eb87be"},"release":"drained-pid-listener-leases"},{"spelling":"direct","owner":{"pid":20648,"birth":"134408743291740790","executable":"<REDACTED_PERSONAL_PATH>","main":"<CANDIDATE>\\\\apps\\\\api\\\\dist\\\\main.js","leases":{"graphgoblin.lock":"66b9dac97972bcbb3398662db8136449d94e553ef03c3b8323e3dfc7d08fb65c","graphgoblin.db.graphgoblin.lock":"4052db01551b3d50249d9c279e8bf5acf40ecce68f2ceabe69b7d7e9019cae97"},"incarnation":"8c1ae9ec-569b-4e0c-837b-08d2c2dc3931"},"release":"drained-pid-listener-leases"}],"reparse":{"linkType":"Junction","directory":true,"reparsePoint":true},"port":60926,"storeEntriesBeforeCold":0,"aliasUnlinked":true}
+# Subtest: native Windows launcher accepts junction and directory symlink checkout paths
+    # Subtest: cold and warm native launcher with a Junction checkout
+    ok 1 - cold and warm native launcher with a Junction checkout
+      ---
+      duration_ms: 33880.3773
+      type: 'test'
+      ...
+# {"evidence":"windows-launcher-checkout-alias","kind":"dir","requestedLinkType":"SymbolicLink","fixture":"<QA_ROOT>\\\\private-temp\\\\graphgoblin-launcher-alias-U7wOle\\\\dir-b7E2zx","commands":{},"cold":[],"failure":{"stage":"create-alias","code":"EPERM","errno":-4048,"syscall":"symlink"},"aliasAbsent":true}
+# {"evidence":"windows-launcher-observation","seq":223,"at":"2026-12-04T16:12:18.133Z","type":"case-end","case":"checkout-alias","subtest":2,"result":"fail","elapsedMs":24,"failedSubtests":0,"failureKind":"system","failureCode":"EPERM","failureExit":null,"failureSignal":null}
+# {"evidence":"windows-launcher-observation","seq":219,"at":"2026-12-04T16:12:18.132Z","type":"child","case":"checkout-alias","subtest":2,"child":1,"tool":"system-tool","mode":"acl","outcome":"exit-zero","exitCode":0,"errorCode":null,"signal":null,"killed":false,"timeoutMs":null,"elapsedMs":21,"stdoutBytes":188,"stderrBytes":0,"diagnostic":"none"}
+# {"evidence":"windows-launcher-observation","seq":224,"at":"2026-12-04T16:12:18.134Z","type":"case-end","case":"checkout-alias","subtest":0,"result":"fail","elapsedMs":34118,"failedSubtests":1,"failureKind":"subtests","failureCode":null,"failureExit":null,"failureSignal":null}
+# {"evidence":"windows-launcher-observation","seq":172,"at":"2026-12-04T16:11:44.228Z","type":"child","case":"checkout-alias","subtest":0,"child":1,"tool":"compiler","mode":"compile","outcome":"exit-zero","exitCode":0,"errorCode":null,"signal":null,"killed":false,"timeoutMs":null,"elapsedMs":211,"stdoutBytes":0,"stderrBytes":0,"diagnostic":"none"}
+    # Subtest: cold and warm native launcher with a SymbolicLink checkout
+    not ok 2 - cold and warm native launcher with a SymbolicLink checkout
+      ---
+      duration_ms: 24.2764
+      type: 'test'
+      location: '<CANDIDATE>\\tooling\\scripts\\windows-launcher-evidence.mjs:1030:27'
+      failureType: 'testCodeFailure'
+      error: "EPERM: operation not permitted, symlink '<CANDIDATE>' -> '<QA_ROOT>\\private-temp\\graphgoblin-launcher-alias-U7wOle\\dir-b7E2zx\\checkout alias-α'"
+      code: 'EPERM'
+      stack: |-
+        async symlink (node:internal/fs/promises:1001:10)
+        async checkLauncherAlias (file:///<CANDIDATE>/tooling/scripts/windows-launcher.acceptance.mjs:3554:5)
+        async #run (file:///<CANDIDATE>/tooling/scripts/windows-launcher-evidence.mjs:1007:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async file:///<CANDIDATE>/tooling/scripts/windows-launcher.acceptance.mjs:3808:7
+        async #run (file:///<CANDIDATE>/tooling/scripts/windows-launcher-evidence.mjs:1007:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    1..2
+not ok 3 - native Windows launcher accepts junction and directory symlink checkout paths
+  ---
+  duration_ms: 34118.975
+  type: 'test'
+  location: '<CANDIDATE>\\tooling\\scripts\\windows-launcher.acceptance.mjs:3789:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..3
+# tests 24
+# suites 0
+# pass 22
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 228419.5399

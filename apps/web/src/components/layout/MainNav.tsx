@@ -15,7 +15,7 @@ export interface NavItem {
 }
 
 /**
- * The main navigation on the header. The current page gets a green underline directly under its
+ * The main navigation on the header. The current page gets a magenta underline directly under its
  * label. Below 640 px the links fold into a Menu button and a full-width panel, a disclosure that
  * Escape closes (from the button or from inside the panel), returning focus to the button.
  */
@@ -77,7 +77,7 @@ export function MainNav({ items }: { items: readonly NavItem[] }) {
               className={cn(
                 'relative after:absolute after:inset-x-0 after:-bottom-[5px] after:h-[3px]',
                 'after:rounded-full after:transition-colors',
-                'group-aria-[current=page]:after:bg-accent group-aria-[current=page]:after:glow-accent',
+                'group-aria-[current=page]:after:bg-selection-inverse group-aria-[current=page]:after:glow-selection',
               )}
             >
               {item.label}

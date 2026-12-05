@@ -146,7 +146,12 @@ const badge = (page: Page, id: string) =>
   card(page, id).getByRole('button', { name: new RegExp(`^\\d+ issues? on ${id}$`) });
 const popover = (page: Page, id: string) => page.getByRole('dialog', { name: `Issues on ${id}` });
 const renameNotice = (scope: Page | Locator, from: string, to: string) =>
-  scope.getByRole('status').filter({ hasText: `Renamed ${from} to ${to}` });
+  scope.getByRole('group', { name: `Renamed ${from} to ${to}`, exact: true });
+/** The draft-conflict decision's visible box; the shared announcer holds a hidden copy. */
+const draftConflict = (scope: Page | Locator) =>
+  scope.getByRole('group', { name: 'The draft changed on the server', exact: true });
+/** A shared notice without a title, by its words: the shared announcer holds a hidden copy. */
+const noticeWith = (page: Page, text: string) => page.getByRole('group').filter({ hasText: text });
 const saved = (page: Page) =>
   expect(page.getByTestId('save-state')).toHaveText('All changes saved', { timeout: 30_000 });
 /** The system Chat loop's response envelope expression. */
@@ -393,7 +398,7 @@ test('Starter assistant to writer: one saved step repairs the sibling Liquid and
 
   // Publish: the new version is the saved draft, and version 1 keeps its original ids.
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText('Published version 2.')).toBeVisible();
+  await expect(noticeWith(page, 'Published version 2.')).toBeVisible();
   const versions = (await (await request.get(`/loops/${loopId}/versions`)).json()) as {
     items: VersionRecord[];
   };
@@ -567,7 +572,7 @@ test('uncertain, optional and known-missing references: notice rows, badges and 
   const problem = (await refusal.json()) as { code: string; errors?: { code: string }[] };
   expect(problem.code).toBe('LOOP_INVALID');
   expect(problem.errors?.map((issue) => issue.code)).toContain('NODE_REFERENCE_MISSING');
-  await expect(page.getByRole('alert').filter({ hasText: 'Publish failed' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Publish failed', exact: true })).toBeVisible();
   expect((await detail(request, loopId)).loop.currentVersionId).toBe(v1.id);
 
   // A direct existence probe of the same gate is only a warning, and Publish accepts it.
@@ -586,7 +591,7 @@ test('uncertain, optional and known-missing references: notice rows, badges and 
   );
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   expect((await accepted).status()).toBe(200);
-  await expect(page.getByText('Published version 2.')).toBeVisible();
+  await expect(noticeWith(page, 'Published version 2.')).toBeVisible();
   const v1Now = (await (
     await request.get(`/loops/${loopId}/versions/${v1.id}`)
   ).json()) as VersionRecord;
@@ -806,9 +811,7 @@ test('a rename in a stale tab waits for Overwrite or Reload, and nothing is lost
   await a.bringToFront();
   const dialog = await openNode(a, 'work');
   await renameInDialog(dialog, 'draft');
-  await expect(dialog.getByText('The draft changed on the server')).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(draftConflict(dialog)).toBeVisible({ timeout: 30_000 });
   await expect(renameNotice(dialog, 'work', 'draft')).toBeVisible();
   let server = (await serverDraft(request, loopId)).definition;
   expect(server).toEqual({ ...original, description: 'from tab B' });
@@ -847,9 +850,7 @@ test('a rename in a stale tab waits for Overwrite or Reload, and nothing is lost
   await a.bringToFront();
   const second = await openNode(a, 'draft');
   await renameInDialog(second, 'final');
-  await expect(second.getByText('The draft changed on the server')).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(draftConflict(second)).toBeVisible({ timeout: 30_000 });
   await second.getByRole('button', { name: 'Reload server draft' }).click();
   await expect(a.getByRole('dialog')).toHaveCount(0);
   await expect(card(a, 'draft')).toBeVisible();
@@ -907,7 +908,7 @@ test('protected voice steps keep their ids, and renaming respond repairs the cha
     await dialog.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
-  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveAccessibleName('Undo');
+  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
 
   const respond = await openByKeyboard(page, 'respond');
   await renameInDialog(respond, 'reply');
@@ -922,5 +923,7 @@ test('protected voice steps keep their ids, and renaming respond repairs the cha
   );
   for (const id of ['chat-normalize', 'chat-normalize-check', 'chat-normalize-invalid'])
     expect(nodeOf(after, id)).toEqual(nodeOf(before, id));
-  await expect(page.getByText('Fix these to publish.')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Fix these to publish', exact: true })).toHaveCount(
+    0,
+  );
 });

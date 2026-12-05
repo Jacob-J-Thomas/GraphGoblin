@@ -1,0 +1,159 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatSurface } from './ChatSurface.js';
+import { getConversationRecorder, type VoiceSegment } from './recorder.js';
+import { MICROPHONE_DEVICE_KEY } from './microphone.js';
+import { setCompositionMode } from '../lib/composition-mode.js';
+import { mockChatClient, session } from './__fixtures__/chat.js';
+
+// No production component, recorder, dictation hook/session, lease or mode store is mocked.
+// Actual composition roots supply owner=true for ChatPage, and omit it for GoblinApp.
+class Track extends EventTarget {
+  readyState = 'live'; enabled = true; muted = false;
+  stop = vi.fn(() => { this.readyState = 'ended'; });
+}
+class Context extends EventTarget {
+  sampleRate = 16_000; state = 'running'; destination = {};
+  audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
+  resume = vi.fn().mockResolvedValue(undefined); close = vi.fn().mockResolvedValue(undefined);
+  createMediaStreamSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+}
+class Worklet {
+  static instances: Worklet[] = [];
+  sequence = 0; frames = 0;
+  connect = vi.fn(); disconnect = vi.fn();
+  port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    close: vi.fn(),
+    postMessage: vi.fn((message: { type: string }) => {
+      if (message.type === 'stop') queueMicrotask(() => this.emit({ type: 'stopped', sequence: this.sequence, frames: this.frames }));
+    }),
+  };
+  constructor() { Worklet.instances.push(this); }
+  emit(value: unknown) { this.port.onmessage?.({ data: value } as MessageEvent<unknown>); }
+  chunk() {
+    const samples = new Float32Array(160).fill(0.125); this.frames += samples.length;
+    this.emit({ type: 'chunk', sequence: ++this.sequence, samples: samples.buffer });
+  }
+}
+let capture: ReturnType<typeof vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>>;
+let key: string;
+let sequence = 0;
+let client: ReturnType<typeof mockChatClient>;
+const keys: string[] = [];
+const missing = 'synthetic-missing-headset';
+beforeEach(() => {
+  Worklet.instances = [];
+  key = `independent-dictation-${++sequence}`; keys.push(key);
+  client = mockChatClient();
+  client.session.mockResolvedValue({ ...session,
+    readiness: { text: { ready: true }, audio: { ready: true } },
+    voice: { ready: true, route: 'local', cloudFallbackAllowed: false, message: 'Synthetic local transcription route.' },
+  });
+  client.transcribe.mockResolvedValue({ text: 'Synthetic dictated words', route: 'local' });
+  capture = vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>().mockImplementation(async (constraints) => {
+    const audio = constraints.audio;
+    if (audio && typeof audio === 'object' && typeof audio.deviceId === 'object' && 'exact' in audio.deviceId && audio.deviceId.exact === missing)
+      throw new DOMException('Synthetic saved headset absent', 'OverconstrainedError');
+    const track = new Track();
+    return { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+  });
+  vi.stubGlobal('navigator', { onLine: true, mediaDevices: { getUserMedia: capture } });
+  vi.stubGlobal('AudioContext', Context); vi.stubGlobal('AudioWorkletNode', Worklet);
+  const BaseURL = URL;
+  vi.stubGlobal('URL', class extends BaseURL {
+    static createObjectURL = vi.fn(() => 'blob:synthetic-mounted-dictation');
+    static revokeObjectURL = vi.fn();
+  });
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('Network forbidden'))));
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  localStorage.setItem(MICROPHONE_DEVICE_KEY, missing);
+  setCompositionMode('voice-message');
+});
+afterEach(async () => {
+  cleanup();
+  await act(async () => { for (const x of keys.splice(0)) {
+    getConversationRecorder(`${x}/new`).discard();
+    getConversationRecorder(`${x}/dictation`).discard();
+  } });
+  vi.unstubAllGlobals(); vi.restoreAllMocks();
+});
+async function mount(owner: boolean) {
+  render(<MemoryRouter><ChatSurface client={client} storageKey={key} owner={owner} /></MemoryRouter>);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Record voice message' })).toHaveAttribute('aria-disabled', 'false'));
+}
+async function keepVoiceClip(): Promise<VoiceSegment> {
+  fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }));
+  await waitFor(() => expect(getConversationRecorder(`${key}/new`).getSnapshot().status).toBe('recording'));
+  act(() => Worklet.instances.at(-1)!.chunk());
+  fireEvent.click(screen.getByRole('button', { name: 'Done recording' }));
+  await screen.findByRole('list', { name: 'Voice recordings' });
+  return getConversationRecorder(`${key}/new`).getSnapshot().segments[0]!;
+}
+async function dictate() {
+  act(() => { setCompositionMode('dictation'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Dictate message' }));
+}
+function clipAndChoiceKept(clip: VoiceSegment, choice: string) {
+  expect(getConversationRecorder(`${key}/new`).getSnapshot().segments).toEqual([clip]);
+  expect(getConversationRecorder(`${key}/new`).getSnapshot().segments[0]).toBe(clip);
+  expect(screen.getByRole('list', { name: 'Voice recordings' }).children).toHaveLength(1);
+  expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe(choice);
+  expect(client.upload).not.toHaveBeenCalled(); expect(client.send).not.toHaveBeenCalled();
+  expect(client.createConversation).not.toHaveBeenCalled();
+}
+describe('Independent mounted production dictation chain', () => {
+  it('M1 owner uses default through voice and completed dictation while preserving its unsent clip and Goblin choice', async () => {
+    await mount(true); const clip = await keepVoiceClip();
+    await dictate();
+    await waitFor(() => expect(getConversationRecorder(`${key}/dictation`).getSnapshot().status).toBe('recording'));
+    act(() => Worklet.instances.at(-1)!.chunk());
+    fireEvent.click(screen.getByRole('button', { name: 'Done dictating' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Synthetic dictated words'));
+    expect(capture.mock.calls.map(([c]) => c)).toEqual([
+      { audio: { channelCount: 1, sampleRate: 16_000 }, video: false },
+      { audio: { channelCount: 1, sampleRate: 16_000 }, video: false },
+    ]);
+    expect(client.transcribe).toHaveBeenCalledOnce(); clipAndChoiceKept(clip, missing);
+    console.info('MOUNTED '+JSON.stringify({ id: 'M1', requests: capture.mock.calls.map(([c]) => c), keptSegments: 1, savedChoice: missing, transcriptions: 1, sends: 0 }));
+  });
+  it('M2 Goblin dictation refuses its missing exact choice without default fallback or losing the unsent voice clip', async () => {
+    localStorage.setItem(MICROPHONE_DEVICE_KEY, 'synthetic-a');
+    await mount(false); const clip = await keepVoiceClip();
+    localStorage.setItem(MICROPHONE_DEVICE_KEY, missing);
+    await dictate();
+    const error = await screen.findByRole('group', { name: 'Dictation needs attention' });
+    expect(error).toHaveTextContent(/selected microphone is unavailable/i);
+    expect(capture.mock.calls[1]?.[0]).toEqual({ audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: missing } }, video: false });
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(client.transcribe).not.toHaveBeenCalled(); clipAndChoiceKept(clip, missing);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    console.info('MOUNTED '+JSON.stringify({ id: 'M2', requests: capture.mock.calls.map(([c]) => c), problem: error.textContent, keptSegments: 1, savedChoice: missing, transcriptions: 0, sends: 0 }));
+  });
+  it('M3 Goblin completed dictation uses its exact available choice and preserves its unsent voice clip', async () => {
+    localStorage.setItem(MICROPHONE_DEVICE_KEY, 'synthetic-a');
+    await mount(false); const clip = await keepVoiceClip();
+    await dictate();
+    await waitFor(() => expect(getConversationRecorder(`${key}/dictation`).getSnapshot().status).toBe('recording'));
+    act(() => Worklet.instances.at(-1)!.chunk());
+    fireEvent.click(screen.getByRole('button', { name: 'Done dictating' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Synthetic dictated words'));
+    expect(capture.mock.calls.map(([c]) => c)).toEqual([
+      { audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'synthetic-a' } }, video: false },
+      { audio: { channelCount: 1, sampleRate: 16_000, deviceId: { exact: 'synthetic-a' } }, video: false },
+    ]);
+    expect(client.transcribe).toHaveBeenCalledOnce(); clipAndChoiceKept(clip, 'synthetic-a');
+    console.info('MOUNTED '+JSON.stringify({ id: 'M3', requests: capture.mock.calls.map(([c]) => c), keptSegments: 1, savedChoice: 'synthetic-a', transcriptions: 1, sends: 0 }));
+  });
+  it('M4 owner dictation failure uses applicable recovery and retains its existing unsent voice clip', async () => {
+    await mount(true); const clip = await keepVoiceClip();
+    capture.mockRejectedValueOnce(new DOMException('Synthetic default constraint failure', 'OverconstrainedError'));
+    await dictate();
+    const error = await screen.findByRole('group', { name: 'Dictation needs attention' });
+    expect(error).not.toHaveTextContent(/selected microphone|choose a microphone in Settings|microphone check/i);
+    expect(capture.mock.calls[1]?.[0]).toEqual({ audio: { channelCount: 1, sampleRate: 16_000 }, video: false });
+    expect(client.transcribe).not.toHaveBeenCalled(); clipAndChoiceKept(clip, missing);
+    console.info('MOUNTED '+JSON.stringify({ id: 'M4', requests: capture.mock.calls.map(([c]) => c), problem: error.textContent, keptSegments: 1, savedChoice: missing, transcriptions: 0, sends: 0 }));
+  });
+});

@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "source": "https://raw.githubusercontent.com/openai/codex/rust-v0.160.0/codex-rs/core/config.schema.json",
+  "sourceSha256": "7ce31bde1ed6ef15c53a96ba460bb1d0fb7b99fd9ab719b567c94c474f62b023",
+  "evidence": "Version-pinned public source, not generated from the installed executable",
+  "definitions": {
+    "SkillConfig": {
+      "properties": ["enabled", "name", "path"],
+      "additionalProperties": false
+    },
+    "SkillsConfig": {
+      "properties": ["bundled", "config", "include_instructions", "max_context_tokens"],
+      "additionalProperties": false
+    },
+    "PluginConfig": {
+      "properties": ["enabled", "mcp_servers"],
+      "additionalProperties": false
+    },
+    "PluginMcpServerConfig": {
+      "properties": [
+        "default_tools_approval_mode",
+        "disabled_tools",
+        "ema_auth",
+        "enabled",
+        "enabled_tools",
+        "tools"
+      ],
+      "additionalProperties": false
+    },
+    "RawMcpServerConfig": {
+      "properties": [
+        "args",
+        "auth",
+        "bearer_token_env_var",
+        "command",
+        "cwd",
+        "default_tools_approval_mode",
+        "disabled_tools",
+        "enabled",
+        "enabled_tools",
+        "env",
+        "env_http_headers",
+        "env_vars",
+        "environment_id",
+        "http_headers",
+        "http_headers_helper",
+        "name",
+        "oauth",
+        "oauth_resource",
+        "omit_tools_from",
+        "required",
+        "scopes",
+        "startup_readiness",
+        "startup_timeout_ms",
+        "startup_timeout_sec",
+        "supports_parallel_tool_calls",
+        "tool_input_schema_max_bytes",
+        "tool_timeout_sec",
+        "tools",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "MemoriesToml": {
+      "properties": [
+        "consolidation_model",
+        "dedicated_tools",
+        "disable_on_external_context",
+        "dual_write",
+        "extract_model",
+        "generate_memories",
+        "max_raw_memories_for_consolidation",
+        "max_rollout_age_days",
+        "max_rollouts_per_startup",
+        "max_unused_days",
+        "min_rate_limit_remaining_percent",
+        "min_rollout_idle_hours",
+        "use_memories",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "HooksToml": {
+      "properties": [
+        "Interrupt",
+        "PermissionRequest",
+        "PostCompact",
+        "PostToolUse",
+        "PreCompact",
+        "PreToolUse",
+        "SessionEnd",
+        "SessionStart",
+        "Stop",
+        "SubagentStart",
+        "SubagentStop",
+        "UserPromptSubmit",
+        "state"
+      ],
+      "additionalProperties": null
+    },
+    "HookStateToml": {
+      "properties": ["enabled", "trusted_hash"],
+      "additionalProperties": null
+    },
+    "AppsConfigToml": {
+      "properties": ["_default"],
+      "additionalProperties": {
+        "$ref": "#/definitions/AppConfig"
+      }
+    },
+    "ToolsToml": {
+      "properties": ["experimental_request_user_input", "update_plan", "web_search"],
+      "additionalProperties": false
+    }
+  }
+}

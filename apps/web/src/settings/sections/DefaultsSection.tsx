@@ -26,7 +26,7 @@ import {
   inheritedClaudeEfforts,
   unsupportedEffortMessage,
 } from '../../forms/fields/model.js';
-import { MutationError } from '../shared.js';
+import { MutationError, useMutationOccurrence } from '../shared.js';
 
 interface HarnessDefaults {
   model?: string;
@@ -139,7 +139,9 @@ export function DefaultsSection() {
   const catalogQuery = useModelCatalog();
   const preflightQuery = usePreflight();
   const processDefaults = useProcessModelDefaults();
+  const saveOccurrence = useMutationOccurrence();
   const save = useMutation({
+    onMutate: saveOccurrence.begin,
     mutationFn: async ({ harness, values }: SaveDefaults) => {
       const saved =
         queryClient.getQueryData<Record<string, unknown>>(keys.settings) ?? settingsQuery.data;
@@ -359,7 +361,10 @@ export function DefaultsSection() {
           );
         }}
       </QueryState>
-      <MutationError error={refusedHarness ? null : save.error} />
+      <MutationError
+        error={refusedHarness ? null : save.error}
+        occurrence={saveOccurrence.occurrence}
+      />
     </Card>
   );
 }

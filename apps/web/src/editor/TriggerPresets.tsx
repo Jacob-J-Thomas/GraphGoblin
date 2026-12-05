@@ -1,6 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { LoopDefinitionInput } from '@graphgoblin/contracts';
-import { Button, FieldGroup, HelpText, Input, Label, Select } from '../components/ui/index.js';
+import {
+  Button,
+  createNoticeOccurrence,
+  FieldGroup,
+  HelpText,
+  Input,
+  Label,
+  Notice,
+  Select,
+  type NoticeOccurrence,
+} from '../components/ui/index.js';
 import { previewGitHubPreset, type GitHubPresetPreview } from './github-fragment.js';
 import type { FieldErrors } from './history.js';
 import { triggerFieldLabel } from './trigger-field-labels.js';
@@ -19,6 +29,40 @@ const EMPTY_SETUP: GitHubTriggerSetup = {
   baseBranch: '',
   secretRef: '',
 };
+
+/**
+ * One refused Apply (#626): the owner's words and an occurrence created by that explicit attempt.
+ * Another refusal is another occurrence, even in the same words. Closing its notice removes the
+ * notice only: never the preview under review, the draft, its unfinished input or its history.
+ */
+interface ApplyRefusal {
+  message: string;
+  occurrence: NoticeOccurrence;
+}
+
+function refusalOf(problem: string | undefined): ApplyRefusal | undefined {
+  return problem ? { message: problem, occurrence: createNoticeOccurrence() } : undefined;
+}
+
+/**
+ * An unsupported saved signing scheme as a condition of this panel (#626). It begins when the
+ * panel shows one for this trigger in this editor load (`generation`) and continues while the
+ * saved scheme stays unsupported: its words, its secret name and fresh config objects are not
+ * events. It ends when the scheme is supported again or another trigger or load is shown, and its
+ * occurrence lives exactly that long, so a closed warning stays closed while the condition lasts.
+ * These props cannot tell a rename of this trigger from another trigger, so a new `triggerId`
+ * starts a new condition; so does a new mount (the node editor opened again), as nothing outside
+ * this view holds the condition.
+ */
+interface SigningCondition {
+  triggerId: string;
+  generation: number | undefined;
+  occurrence: NoticeOccurrence;
+}
+
+function signingCondition(triggerId: string, generation: number | undefined): SigningCondition {
+  return { triggerId, generation, occurrence: createNoticeOccurrence() };
+}
 
 /** An accessible setup panel that applies an editable GitHub starter config in one editor step. */
 export function TriggerPresets({
@@ -42,7 +86,7 @@ export function TriggerPresets({
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string>();
+  const [refusal, setRefusal] = useState<ApplyRefusal>();
   const previewButtonRef = useRef<HTMLButtonElement>(null);
   const previewRegionRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<{
@@ -68,6 +112,16 @@ export function TriggerPresets({
   const [preset, setPreset] = useState<GitHubTriggerPreset | ''>('');
   const [setup, setSetup] = useState(EMPTY_SETUP);
   const unsupported = unsupportedSigningScheme(config);
+  const [signing, setSigning] = useState(() =>
+    unsupported ? signingCondition(triggerId, generation) : undefined,
+  );
+  const currentSigning =
+    unsupported && signing?.triggerId === triggerId && signing.generation === generation
+      ? signing
+      : undefined;
+  // Derived from props during render, so no render presents a condition that has ended.
+  if (unsupported ? currentSigning === undefined : signing !== undefined)
+    setSigning(unsupported ? signingCondition(triggerId, generation) : undefined);
   const needsLabel = preset === 'issues-labeled' || preset === 'issues-poll';
   const needsBase = preset === 'pull-request-ready' || preset === 'pull-request-merged';
   const needsSecret = preset !== '' && preset !== 'issues-poll';
@@ -78,7 +132,7 @@ export function TriggerPresets({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(undefined);
+    setRefusal(undefined);
     if (preset && canApply)
       setPreview({
         config,
@@ -104,6 +158,7 @@ export function TriggerPresets({
           size="sm"
           aria-expanded={open}
           aria-controls={`${id}-setup`}
+          aria-describedby={unsupported ? `${id}-signing` : undefined}
           onClick={() => {
             setOpen(!open);
             setPreview(undefined);
@@ -111,16 +166,24 @@ export function TriggerPresets({
         >
           Start from a preset
         </Button>
+        {/* Durable context: the value and how to replace it outlast the closable warning. */}
+        {unsupported ? (
+          <HelpText id={`${id}-signing`}>
+            Saved signing scheme <code>{unsupported}</code> is unsupported and kept as saved. To
+            replace it deliberately, choose a supported trigger type or apply a preset.
+          </HelpText>
+        ) : null}
       </div>
 
-      {unsupported ? (
-        <p
-          role="alert"
-          className="rounded-md border border-status-bad-border bg-status-bad-bg px-3 py-2 text-sm text-status-bad-fg"
+      {currentSigning ? (
+        <Notice
+          kind="warning"
+          occurrence={currentSigning.occurrence}
+          aria-label="Unsupported signing scheme"
         >
           Saved signing scheme <code>{unsupported}</code> is not supported. Its value is preserved;
           choose a supported trigger type or apply a preset to replace it deliberately.
-        </p>
+        </Notice>
       ) : null}
 
       {open ? (
@@ -394,7 +457,7 @@ export function TriggerPresets({
                   )}
                   onClick={() => {
                     const problem = onApply(activePreview.replacement);
-                    setError(problem);
+                    setRefusal(refusalOf(problem));
                     if (!problem) setPreview(undefined);
                   }}
                 >
@@ -403,7 +466,11 @@ export function TriggerPresets({
               </div>
             </div>
           ) : null}
-          {error ? <p role="alert">{error}</p> : null}
+          {refusal ? (
+            <Notice kind="error" occurrence={refusal.occurrence} aria-label="Preset not applied">
+              {refusal.message}
+            </Notice>
+          ) : null}
         </div>
       ) : null}
     </section>

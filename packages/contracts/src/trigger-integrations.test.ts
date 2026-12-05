@@ -13,6 +13,7 @@ describe('general webhook configuration', () => {
   it('defaults nested objects and recipe-specific fields', () => {
     expect(WebhookConfigSchema.parse({ type: 'webhook' })).toEqual({
       type: 'webhook',
+      enabled: true,
       authentication: { type: 'none' },
       body: { type: 'json' },
       eventType: { source: 'constant', value: 'webhook' },

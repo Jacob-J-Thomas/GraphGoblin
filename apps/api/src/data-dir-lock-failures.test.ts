@@ -1139,7 +1139,10 @@ it.each(['ordinary', 'attested'] as const)(
 );
 
 it('explicitly reports retained ownership if both recovery release and main rollback fail', async () => {
-  vi.mocked(fs.unlink).mockRejectedValue(denied());
+  vi.mocked(fs.unlink).mockImplementation(async (target) => {
+    if (!String(target).endsWith('.tmp')) throw denied();
+    await actual.unlink(target);
+  });
   await expect(acquireDataDirLock(directory)).rejects.toThrow('ownership remains held');
   expect(JSON.parse(await fs.readFile(path, 'utf8'))).toMatchObject({ pid: process.pid });
   expect(await dataDirLockState(directory)).toMatchObject({ state: 'held' });
@@ -1170,7 +1173,7 @@ it('retains an acquisition refusal when unpublished staging cleanup also fails',
   expect(await fs.readFile(`${path}.reclaim`, 'utf8')).toBe('preserve old file guard');
 });
 
-describe('exclusive main record setup failures (#560)', () => {
+describe('unpublished main record setup failures (#560, #618)', () => {
   type Fault = 'write' | 'stat' | 'close' | 'unlink' | 'lookup';
   const codes: Record<Fault, string> = {
     write: 'ENOSPC',
@@ -1194,7 +1197,7 @@ describe('exclusive main record setup failures (#560)', () => {
    */
   function faultMainRecord(
     faults: readonly Fault[],
-    options: { guard?: boolean; afterClose?: () => Promise<void> } = {},
+    options: { guard?: boolean; afterClose?: (staging: string) => Promise<void> } = {},
   ) {
     const refusal = (fault: Fault) =>
       failure(`synthetic main record ${fault} refusal`, codes[fault]);
@@ -1206,9 +1209,16 @@ describe('exclusive main record setup failures (#560)', () => {
       lookup: refusal('lookup'),
     };
     const calls: string[] = [];
+    let staging: string | undefined;
     vi.mocked(fs.open).mockImplementation(async (target, flags, mode) => {
       const handle = await actual.open(target, flags, mode);
-      if (target !== path || flags !== 'wx') return handle;
+      if (
+        !String(target).startsWith(`${path}.`) ||
+        !String(target).endsWith('.tmp') ||
+        flags !== 'wx'
+      )
+        return handle;
+      staging = String(target);
       return new Proxy(handle, {
         get(real, key) {
           if (key === 'writeFile')
@@ -1228,7 +1238,7 @@ describe('exclusive main record setup failures (#560)', () => {
             return async () => {
               calls.push('close');
               await real.close();
-              await options.afterClose?.();
+              await options.afterClose?.(String(target));
               if (faults.includes('close')) throw errors.close;
             };
           const value: unknown = Reflect.get(real, key, real);
@@ -1238,7 +1248,7 @@ describe('exclusive main record setup failures (#560)', () => {
       });
     });
     vi.mocked(fs.unlink).mockImplementation(async (target) => {
-      if (target === path) {
+      if (target === staging) {
         calls.push('unlink');
         if (faults.includes('unlink')) throw errors.unlink;
       }
@@ -1247,13 +1257,13 @@ describe('exclusive main record setup failures (#560)', () => {
       await actual.unlink(target);
     });
     vi.mocked(fs.lstat).mockImplementation((async (target: string, statOptions?: object) => {
-      if (target === path) {
+      if (target === staging) {
         calls.push('lookup');
         if (faults.includes('lookup')) throw errors.lookup;
       }
       return actual.lstat(target, statOptions);
     }) as typeof fs.lstat);
-    return { calls, errors };
+    return { calls, errors, staging: () => staging! };
   }
 
   const proven = ['write', 'stat', 'close', 'lookup', 'unlink'];
@@ -1303,7 +1313,7 @@ describe('exclusive main record setup failures (#560)', () => {
     'keeps the first failure among $faults ahead of its cleanup (guard release also fails: $guardFails)',
     async ({ faults: armed, cleanup, retained, calls: expectedCalls, guardFails }) => {
       const faults: readonly Fault[] = armed;
-      const { calls, errors } = faultMainRecord(faults, { guard: guardFails });
+      const { calls, errors, staging } = faultMainRecord(faults, { guard: guardFails });
       const error = await acquireDataDirLock(directory).catch((caught: unknown) => caught);
       const primary = errors[faults[0]!];
       // One close in every case, and at most one cleanup unlink after a proof check.
@@ -1335,14 +1345,16 @@ describe('exclusive main record setup failures (#560)', () => {
             operation: 'recovery-marker-unlink',
             code: 'EPERM',
           });
-        expect(tagged.retained).toEqual(retained ? [{ resource: 'lock-record', path }] : []);
+        expect(tagged.retained).toEqual(
+          retained ? [{ resource: 'lock-record', path: staging() }] : [],
+        );
         const detail = [
           ...(expectedSteps.length
             ? [
                 `cleanup also failed: ${expectedSteps.map(([step, code]) => `${step} (${code})`).join(', ')}`,
               ]
             : []),
-          ...(retained ? [`ownership retained: lock record ${path}`] : []),
+          ...(retained ? [`ownership retained: lock record ${staging()}`] : []),
         ].join('; ');
         expect(tagged.detail).toBe(detail);
         expect(tagged.message).toBe(`${primary.message}; ${detail}`);
@@ -1355,23 +1367,15 @@ describe('exclusive main record setup failures (#560)', () => {
         expect(startupFailureCause('store', error)).toBe('store-unavailable');
       }
       if (retained) {
-        const bytes = await actual.readFile(path, 'utf8');
+        const bytes = await actual.readFile(staging(), 'utf8');
         if (faults.includes('write')) expect(bytes).toBe('{"pid":');
         else expect(JSON.parse(bytes)).toMatchObject({ pid: process.pid });
-        // The unresolved record keeps this process's reservation.
-        await expect(acquireDataDirLock(directory)).rejects.toThrow(
-          `another GraphGoblin process holds ${path}`,
-        );
-      } else await expect(actual.lstat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+      } else await expect(actual.lstat(staging())).rejects.toMatchObject({ code: 'ENOENT' });
+      // A failed record never reached the public path; retained staging debris does not own it.
+      await expect(actual.lstat(path)).rejects.toMatchObject({ code: 'ENOENT' });
       expect(await exists(guard)).toBe(guardFails);
       const state = await dataDirLockState(directory);
       if (guardFails) expect(state).toMatchObject({ state: 'held', path: guard });
-      else if (retained)
-        expect(state).toMatchObject({
-          state: 'held',
-          path,
-          detail: expect.stringContaining('another GraphGoblin process holds this store'),
-        });
       else expect(state).toEqual({ state: 'free' });
     },
   );
@@ -1436,7 +1440,7 @@ describe('exclusive main record setup failures (#560)', () => {
   });
   it('treats a partial record already gone before its proof lookup as settled', async () => {
     const { calls, errors } = faultMainRecord(['write'], {
-      afterClose: () => actual.unlink(path),
+      afterClose: (staging) => actual.unlink(staging),
     });
     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.write);
     expect(calls).toEqual(['write', 'stat', 'close', 'lookup']);
@@ -1445,9 +1449,9 @@ describe('exclusive main record setup failures (#560)', () => {
   });
 
   it('treats a proven record that disappears during its single unlink as settled', async () => {
-    const { calls, errors } = faultMainRecord(['write']);
+    const { calls, errors, staging } = faultMainRecord(['write']);
     vi.mocked(fs.unlink).mockImplementation(async (target) => {
-      if (target === path) {
+      if (target === staging()) {
         calls.push('unlink');
         await actual.unlink(target);
         throw failure('synthetic concurrent removal', 'ENOENT');
@@ -1461,36 +1465,32 @@ describe('exclusive main record setup failures (#560)', () => {
   });
 
   it('preserves a foreign file that replaced a partial record and ends only the local reservation', async () => {
-    const { calls, errors } = faultMainRecord(['write'], {
-      afterClose: async () => {
+    const { calls, errors, staging } = faultMainRecord(['write'], {
+      afterClose: async (staged) => {
         // The replacement exists before the original is gone: its identity cannot be reused.
         await actual.writeFile(`${path}.foreign`, 'foreign bytes');
-        await actual.rename(`${path}.foreign`, path);
+        await actual.rename(`${path}.foreign`, staged);
       },
     });
     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.write);
     expect(calls).toEqual(['write', 'stat', 'close', 'lookup']);
-    expect(await actual.readFile(path, 'utf8')).toBe('foreign bytes');
-    // Read from the file, not from an in-process reservation.
-    await expect(dataDirLockState(directory)).resolves.toMatchObject({
-      state: 'held',
-      path,
-      detail: expect.stringContaining('Store ownership could not be verified'),
-    });
+    expect(await actual.readFile(staging(), 'utf8')).toBe('foreign bytes');
+    await expect(actual.lstat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(dataDirLockState(directory)).resolves.toEqual({ state: 'free' });
     expect(await exists(guard)).toBe(false);
   });
 
   it('preserves a different record that replaced a complete one before a failed close', async () => {
     const foreign = JSON.stringify({ pid: deadPid, token: randomUUID() });
-    const { calls, errors } = faultMainRecord(['close'], {
-      afterClose: async () => {
+    const { calls, errors, staging } = faultMainRecord(['close'], {
+      afterClose: async (staged) => {
         await actual.writeFile(`${path}.foreign`, foreign);
-        await actual.rename(`${path}.foreign`, path);
+        await actual.rename(`${path}.foreign`, staged);
       },
     });
     await expect(acquireDataDirLock(directory)).rejects.toBe(errors.close);
     expect(calls).toEqual(['write', 'close', 'lookup']);
-    expect(await actual.readFile(path, 'utf8')).toBe(foreign);
+    expect(await actual.readFile(staging(), 'utf8')).toBe(foreign);
     // A stale foreign record, read from disk: no in-process reservation remains.
     await expect(dataDirLockState(directory)).resolves.toEqual({ state: 'free' });
   });

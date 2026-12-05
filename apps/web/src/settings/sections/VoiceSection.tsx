@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApi } from '../../api/context.js';
-import { Button, Card, HelpText } from '../../components/ui/index.js';
-import { VoiceSetupSheet } from '../VoiceSetupSheet.js';
+import { Button, Card, HelpText, Notice } from '../../components/ui/index.js';
+import { useVoiceReadNotice, VoiceSetupSheet } from '../VoiceSetupSheet.js';
 import { voiceErrorMessage, voiceSetup, voiceSetupKey } from '../voice-client.js';
 
 /** Setup and provider routing belong to the gateway owner, never to a paired device. */
@@ -13,6 +13,7 @@ export function VoiceSection() {
     queryKey: voiceSetupKey,
     queryFn: ({ signal }) => voiceSetup.get(client, signal),
   });
+  const readNotice = useVoiceReadNotice(query.dataUpdatedAt);
   return (
     <Card id="voice" title="Voice">
       <div className="grid gap-3">
@@ -35,9 +36,15 @@ export function VoiceSection() {
             </HelpText>
           </>
         ) : query.isError ? (
-          <HelpText role="alert" tone="bad">
-            {voiceErrorMessage(query.error)}
-          </HelpText>
+          open ? null : (
+            <Notice
+              kind="error"
+              aria-label="Voice setup load problem"
+              occurrence={readNotice.occurrence}
+            >
+              {voiceErrorMessage(query.error)}
+            </Notice>
+          )
         ) : (
           <p className="text-sm text-muted">Checking voice setup…</p>
         )}
@@ -47,7 +54,7 @@ export function VoiceSection() {
           </Button>
         </div>
       </div>
-      <VoiceSetupSheet open={open} onClose={() => setOpen(false)} />
+      <VoiceSetupSheet open={open} onClose={() => setOpen(false)} readNotice={readNotice} />
     </Card>
   );
 }

@@ -26,6 +26,10 @@ import {
   uniqueLoopName,
 } from './fixtures.js';
 
+/** A visible notice holding `text`, not the live channel's copy of its words (#626). */
+const shownNotice = (page: Page, text: string) =>
+  page.locator('[data-notice]').filter({ hasText: text });
+
 /** Actual screen boxes: pseudo-elements are outside xyflow's measured handle/card geometry. */
 const portBoxes = (page: Page) =>
   page.locator('.react-flow__handle').evaluateAll((handles) => {
@@ -366,9 +370,8 @@ for (const theme of ['dark', 'light'] as const) {
           (route) => route.abort('connectionrefused'),
         );
         await page.goto('/app/loops');
-        const offline = page
-          .getByRole('status')
-          .filter({ hasText: 'Cannot reach the GraphGoblin API' });
+        // The shell's offline warning notice, by its title (#626).
+        const offline = page.getByRole('group', { name: 'Cannot reach the GraphGoblin API' });
         await expect(offline).toBeVisible();
         await expect.poll(() => probes).toBeGreaterThan(0);
         await measure('Offline banner (API outage)', offline);
@@ -397,9 +400,10 @@ for (const theme of ['dark', 'light'] as const) {
             }),
         );
         await page.goto('/app/events');
-        const error = page.getByRole('alert').filter({ hasText: 'This screen failed to render' });
+        const error = page.getByRole('group', { name: 'This screen failed to render' });
         await expect(error).toBeVisible();
-        await measure('Error boundary', error);
+        // The boundary: its error notice and the Try again that stays beside it (#626).
+        await measure('Error boundary', error.locator('..'));
         await page.unrouteAll({ behavior: 'wait' });
       }
       const path = testInfo.outputPath('scroll-widths.json');
@@ -587,8 +591,11 @@ for (const theme of ['dark', 'light'] as const) {
       await page.goto(`/app/loops/${loopId}/edit`);
       await expect(page.getByTestId('node-approve')).toBeVisible();
       expect(await pageOverflows(page)).toBe(false);
-      // Every toolbar action is on screen, wrapped rather than cut off.
-      for (const name of [/^Undo/, /^Redo/, /error/, /^Publish$/])
+      const undo = page.getByRole('button', { name: /^Undo/ });
+      const redo = page.getByRole('button', { name: /^Redo/ });
+      await expect(undo).toHaveCount(0);
+      await expect(redo).toHaveCount(0);
+      for (const name of [/error/, /^Publish$/])
         await expect(page.getByRole('button', { name }).first()).toBeInViewport();
       await expect(page.getByRole('link', { name: 'Open in Runs' })).toBeInViewport();
 
@@ -604,6 +611,8 @@ for (const theme of ['dark', 'light'] as const) {
       await closeNode(page);
       await expect(page.getByTestId('node-approve')).toContainText('Approve release');
       await expect(page.locator('.react-flow__node[data-id="approve"]')).toHaveClass(/selected/);
+      await expect(undo).toBeInViewport();
+      await expect(redo).toHaveCount(0);
 
       // Connect: drag from the wait's output port to the exit's input on the canvas.
       await page.locator('.react-flow__controls-fitview').click();
@@ -614,8 +623,22 @@ for (const theme of ['dark', 'light'] as const) {
 
       // Validated: nothing left to fix, then published.
       await expect(page.getByText('Ready to publish')).toBeVisible();
+      // Undo the connection, keeping the rename so both history actions must fit.
+      await undo.click();
+      await expect(indicator).toBeVisible();
+      for (const action of [
+        undo,
+        redo,
+        indicator,
+        page.getByRole('button', { name: 'Publish', exact: true }),
+      ])
+        await expect(action).toBeInViewport();
+      expect(await pageOverflows(page)).toBe(false);
+      await redo.click();
+      await expect(redo).toHaveCount(0);
+      await expect(page.getByText('Ready to publish')).toBeVisible();
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
-      await expect(page.getByText('Published version 1.')).toBeVisible();
+      await expect(shownNotice(page, 'Published version 1.')).toBeVisible();
 
       // The loop panel floats over the canvas below 1024 px instead of narrowing it.
       const canvas = page.getByTestId('canvas');
@@ -684,7 +707,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.getByText('Ready to publish')).toBeVisible();
       await geometry(page, 'keyboard editor');
       await page.getByRole('button', { name: 'Publish', exact: true }).press('Enter');
-      await expect(page.getByText('Published version 1.')).toBeVisible();
+      await expect(shownNotice(page, 'Published version 1.')).toBeVisible();
     });
 
     /**

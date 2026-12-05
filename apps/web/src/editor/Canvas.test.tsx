@@ -9,6 +9,7 @@ import { Position, type ReactFlowProps } from '@xyflow/react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closePopovers, Popover } from '../components/ui/index.js';
+import type { NoticeOccurrence } from '../components/ui/notice.js';
 import { buildCardData, Canvas, canvasFocusTarget, createLoopBackCache } from './Canvas.js';
 import type { EditorIssue } from './model.js';
 import type { FlowNode } from './NodeCard.js';
@@ -396,6 +397,16 @@ describe('Canvas handlers', () => {
       );
     const occupied = /^port "out" of "prep" is already connected\. To connect it elsewhere/;
     const notice = () => store().connectionError;
+    /** The store but for the connection notice, which a refusal alone may change (#626). */
+    const domain = () => {
+      const {
+        connectionError: _error,
+        connectionErrorId: _occurrence,
+        connectionOccurrence: _presentation,
+        ...rest
+      } = store();
+      return rest;
+    };
     beforeEach(() => useEditorStore.setState({ connectionError: undefined }));
 
     it('names the reason for a drop on a port, whichever end the drag started from', () => {
@@ -524,6 +535,138 @@ describe('Canvas handlers', () => {
       click(handle('infer', 'in', 'target'));
       expect(notice()).toBeUndefined();
       expect(store().definition!.edges.filter((e) => e.from.node === 'prep')).toHaveLength(1);
+    });
+
+    it('records each refused drop as a refusal of its own, even in the same words, changing nothing else (#626)', () => {
+      renderCanvas();
+      const before = domain();
+      const occurrences = new Set<number>();
+      const presentations = new Set<NoticeOccurrence>();
+      /** A drop the canvas refuses: in the occupied port's words, and a refusal of its own. */
+      const refused = (...ends: Parameters<typeof drop>) => {
+        const previous = store().connectionErrorId;
+        const previousPresentation = store().connectionOccurrence;
+        drop(...ends);
+        expect(notice()).toMatch(occupied);
+        expect(store().connectionErrorId).not.toBe(previous);
+        occurrences.add(store().connectionErrorId);
+        const presentation = store().connectionOccurrence;
+        expect(presentation).toEqual(expect.any(Object));
+        expect(presentation).not.toBe(previousPresentation);
+        presentations.add(presentation!);
+      };
+      // The same drop again while the notice still holds its words, from the other end, and
+      // outside the port's radius: each is another refusal.
+      refused(end('prep', 'out', 'source'), end('done', 'in', 'target'), false);
+      refused(end('prep', 'out', 'source'), end('done', 'in', 'target'), false);
+      refused(end('done', 'in', 'target'), end('prep', 'out', 'source'), false);
+      refused(end('prep', 'out', 'source'), end('done', 'in', 'target'), null);
+      expect(occurrences.size).toBe(4);
+      expect(presentations.size).toBe(4);
+      // The pane, a port of the same type and a drop xyflow found valid (it connected through
+      // onConnect) are no refusals: the last one stays, the same occurrence.
+      const last = store().connectionErrorId;
+      const lastPresentation = store().connectionOccurrence;
+      drop(end('prep', 'out', 'source'), null, null);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      drop(end('prep', 'out', 'source'), end('infer', 'out', 'source'), false);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      drop(end('infer', 'in', 'target'), end('done', 'in', 'target'), false);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      drop(end('prep', 'out', 'source'), end('done', 'in', 'target'), true);
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      expect(store().connectionErrorId).toBe(last);
+      expect(notice()).toMatch(occupied);
+      // A refusal connects nothing: the draft, its history, revision, save state and selection
+      // are as they were.
+      expect(domain()).toEqual(before);
+      expect(store().definition).toBe(before.definition);
+      expect(store().past).toBe(before.past);
+    });
+
+    it('records each refused click-connect as a refusal of its own, and none for one that connected (#626)', () => {
+      renderCanvas();
+      const start = (nodeId: string, handleId: string, handleType: 'source' | 'target') =>
+        act(() =>
+          flow().onClickConnectStart!(new MouseEvent('click'), { nodeId, handleId, handleType }),
+        );
+      /** The end of a click-connect on the handle `handleId` of `nodeId`, as xyflow reports it. */
+      const click = (nodeId: string, handleId: string, type: 'source' | 'target') => {
+        const element = document.createElement('div');
+        element.className = `react-flow__handle ${type}`;
+        element.dataset['nodeid'] = nodeId;
+        element.dataset['handleid'] = handleId;
+        const target = element.appendChild(document.createElement('span'));
+        act(() =>
+          flow().onClickConnectEnd!(
+            { target } as unknown as MouseEvent,
+            { isValid: null, fromHandle: null, toHandle: null } as unknown as EndState,
+          ),
+        );
+      };
+      const occurrences = new Set<number>();
+      const presentations = new Set<NoticeOccurrence>();
+      const refused = (from: Parameters<typeof start>, to: Parameters<typeof click>) => {
+        const previous = store().connectionErrorId;
+        const previousPresentation = store().connectionOccurrence;
+        start(...from);
+        expect(store().connectionOccurrence).toBe(previousPresentation);
+        click(...to);
+        expect(notice()).toMatch(occupied);
+        expect(store().connectionErrorId).not.toBe(previous);
+        occurrences.add(store().connectionErrorId);
+        const presentation = store().connectionOccurrence;
+        expect(presentation).toEqual(expect.any(Object));
+        expect(presentation).not.toBe(previousPresentation);
+        presentations.add(presentation!);
+      };
+      const before = domain();
+      // The same click-connect again while the notice still holds its words, and reversed.
+      refused(['prep', 'out', 'source'], ['done', 'in', 'target']);
+      refused(['prep', 'out', 'source'], ['done', 'in', 'target']);
+      refused(['done', 'in', 'target'], ['prep', 'out', 'source']);
+      expect(occurrences.size).toBe(3);
+      expect(presentations.size).toBe(3);
+      // An end with no start, or on a port of the same type, is no refusal: the last one stays.
+      const last = store().connectionErrorId;
+      const lastPresentation = store().connectionOccurrence;
+      click('prep', 'out', 'source');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      start('prep', 'out', 'source');
+      click('infer', 'out', 'source');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      expect(store().connectionErrorId).toBe(last);
+      expect(domain()).toEqual(before);
+
+      // One that connected (xyflow calls onConnect before its end) clears the words, as a
+      // connection always has, in one step; its end, and the same end reported again, record no
+      // refusal.
+      act(() => store().removeEdge('e3'));
+      const steps = store().past.length;
+      start('prep', 'out', 'source');
+      act(() =>
+        flow().onConnect!({
+          source: 'prep',
+          sourceHandle: 'out',
+          target: 'infer',
+          targetHandle: 'in',
+        }),
+      );
+      click('infer', 'in', 'target');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      click('infer', 'in', 'target');
+      expect(store().connectionOccurrence).toBe(lastPresentation);
+      expect(notice()).toBeUndefined();
+      expect(store().connectionErrorId).toBe(last);
+      expect(store().past).toHaveLength(steps + 1);
+      expect(
+        store().definition!.edges.filter((e) => e.from.node === 'prep' && e.to.node === 'infer'),
+      ).toHaveLength(1);
+      // A refusal after it is again one of its own, and connects nothing.
+      refused(['prep', 'out', 'source'], ['done', 'in', 'target']);
+      expect(occurrences.size).toBe(4);
+      expect(presentations.size).toBe(4);
+      expect(store().past).toHaveLength(steps + 1);
     });
   });
 
@@ -1723,6 +1866,67 @@ describe('the selected connection is the one the user selected (#207)', () => {
     expect(selected()).toEqual(['return', 'return']);
   });
 
+  it('records each refused segment drag and nudge of an id two connections hold as a refusal of its own (#626)', () => {
+    const definition = routed();
+    // `work → check` takes the routed loop-back's id, with a manual route of its own.
+    const shared = definition.edges.find((e) => e.id === 'work-check')!;
+    shared.id = 'return';
+    shared.ui = { route: [450] };
+    load(definition);
+    render(<Live />);
+    select('return');
+    const handles = () => screen.getAllByRole('button', { name: /^Route segment/ });
+    const occurrences = new Set<number>();
+    /** Refused in the shared id's words, as a refusal of its own, and nothing changes. */
+    const refused = (attempt: () => void) => {
+      const previous = store().connectionErrorId;
+      attempt();
+      expect(store().connectionError).toBe(SHARED_RETURN);
+      expect(store().connectionErrorId).not.toBe(previous);
+      occurrences.add(store().connectionErrorId);
+      untouched(definition);
+    };
+    const drag = (index: number) => () => {
+      fireEvent.pointerDown(handles()[index]!, { button: 0, clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(window, { clientX: 40, clientY: 60 });
+      fireEvent.pointerUp(window);
+    };
+    const nudge = () => {
+      const vertical = handles().find((handle) =>
+        handle.getAttribute('aria-label')!.endsWith('vertical'),
+      )!;
+      fireEvent.keyDown(vertical, { key: 'ArrowRight' });
+    };
+    // The canvas refuses a drag at its press: the same drag again, while the notice still holds
+    // its words, and another segment's are each a refusal of its own.
+    refused(drag(0));
+    refused(drag(0));
+    refused(drag(handles().length - 1));
+    // The store refuses a nudge through the same operation.
+    refused(nudge);
+    refused(nudge);
+    expect(occurrences.size).toBe(5);
+    // No preview, nothing announced as changed, and the selection stays.
+    expect(edge('return').ariaLabel).not.toContain('set aside');
+    expect(said()).toBe('');
+    expect(selected()).toEqual(['return', 'return']);
+
+    // A drag of a connection with an id of its own is stored as before, and records no refusal:
+    // the last one stays as it was.
+    const last = store().connectionErrorId;
+    select('start-work');
+    const own = within(
+      canvas().querySelector<HTMLElement>('.react-flow__edge[data-id="start-work"]')!,
+    );
+    const trunk = own.getByRole('button', { name: 'Route segment 2 of 3, vertical' });
+    fireEvent.pointerDown(trunk, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 0 });
+    fireEvent.pointerUp(window);
+    expect(labels()).toEqual(['reroute start to work']);
+    expect(said()).toMatch(/^Route changed\./);
+    expect(store()).toMatchObject({ connectionError: SHARED_RETURN, connectionErrorId: last });
+  });
+
   it.each<[string, (definition: LoopDefinitionInput) => LoopDefinitionInput, string]>([
     ['the same ends', (definition) => definition, 'work'],
     [
@@ -2039,6 +2243,7 @@ describe('the selected connection is the one the user selected (#207)', () => {
       act(() => flow().onEdgesChange!([{ type: 'select', id, selected: false }]));
     const resetButton = () => screen.getByRole('button', { name: 'Reset route' });
     const removeButton = () => screen.getByRole('button', { name: 'Remove connection' });
+    const resetSlot = () => document.querySelector<HTMLElement>('[data-reset-route-slot]')!;
     /** Where the selected connection's toolbar is: the transform of the group that holds it. */
     const toolbarAt = () =>
       removeButton().closest('foreignObject')!.parentElement!.getAttribute('transform');
@@ -2051,7 +2256,7 @@ describe('the selected connection is the one the user selected (#207)', () => {
     };
 
     it.each(CONNECTIONS)(
-      'keeps the same two buttons through one Reset route on %s, then removes once on purpose: one step each, two Undos',
+      'keeps Remove connection and an empty shield through one Reset route on %s, then removes once on purpose: one step each, two Undos',
       (_, id) => {
         const definition = load(withRoute(id));
         render(<Live />);
@@ -2069,25 +2274,27 @@ describe('the selected connection is the one the user selected (#207)', () => {
         expect(said()).toBe('Route reset: the connection routes automatically.');
         const reseted = store().definition;
         expect(selected()).toEqual([id]);
-        // The route is automatic now; the toolbar, and the very buttons in it, are where they were.
+        // The route is automatic now. The toolbar and Remove stay where they were.
         expect(edge(id).ariaLabel).not.toMatch(/manual route/);
-        expect(resetButton()).toBe(reset);
+        expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
         expect(removeButton()).toBe(remove);
-        expect(reset.isConnected && remove.isConnected).toBe(true);
+        expect(reset.isConnected).toBe(false);
+        expect(remove.isConnected).toBe(true);
         expect(toolbarAt()).toBe(at);
         expect(toolbar()).toEqual(['Reset route', 'Remove connection']);
-        expect(reset).toHaveAttribute('aria-disabled', 'true');
-        expect(reset).toHaveAttribute('title', 'The connection already routes automatically.');
+        const slot = resetSlot();
+        expect(slot).toHaveAttribute('aria-hidden', 'true');
+        expect(slot).not.toHaveAttribute('tabindex');
         expect(remove).toBeEnabled();
         expect(remove).not.toHaveAttribute('aria-disabled');
 
         // The rest of a double click, a triple click and modifiers: nothing is written or removed.
-        fireEvent.click(reset, { detail: 2 });
-        fireEvent.doubleClick(reset);
-        fireEvent.click(reset, { detail: 3 });
-        fireEvent.click(reset, { ctrlKey: true });
-        fireEvent.click(reset, { metaKey: true });
-        fireEvent.click(reset, { shiftKey: true });
+        fireEvent.click(slot, { detail: 2 });
+        fireEvent.doubleClick(slot);
+        fireEvent.click(slot, { detail: 3 });
+        fireEvent.click(slot, { ctrlKey: true });
+        fireEvent.click(slot, { metaKey: true });
+        fireEvent.click(slot, { shiftKey: true });
         expect(labels()).toEqual([MANUAL[id].reset]);
         expect(store().definition).toBe(reseted);
         expect(selected()).toEqual([id]);
@@ -2115,14 +2322,14 @@ describe('the selected connection is the one the user selected (#207)', () => {
         const reset = resetButton();
         const at = toolbarAt();
         fireEvent.click(reset);
-        expect(reset).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
         act(() => store().undo());
         expect(store().definition).toEqual(definition);
         expect(edge(id).ariaLabel).toMatch(/manual route/);
-        // The selection survives Undo: the very same buttons, and Reset route available again.
-        expect(resetButton()).toBe(reset);
-        expect(reset).not.toHaveAttribute('aria-disabled');
-        expect(reset).not.toHaveAttribute('title');
+        // The selection survives Undo and Reset route is available again.
+        expect(resetButton()).not.toBe(reset);
+        expect(resetButton()).not.toHaveAttribute('aria-disabled');
+        expect(resetButton()).not.toHaveAttribute('title');
         expect(toolbarAt()).toBe(at);
 
         // The hold ended with the route Undo brought back: when it goes automatic some other way
@@ -2142,13 +2349,13 @@ describe('the selected connection is the one the user selected (#207)', () => {
         expect(resetButton()).not.toHaveAttribute('aria-disabled');
         fireEvent.click(resetButton());
         expect(toolbarAt()).toBe(at);
-        expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
         expect(labels()).toEqual([MANUAL[id].reset]);
       },
     );
 
     it.each(CONNECTIONS)(
-      'follows the label again at a keyboard nudge, a drag and a later Undo of the route a held Reset route reset on %s',
+      'follows the label again at a keyboard nudge, a drag and a later Undo after Reset on %s',
       (_, id) => {
         const lane =
           id === 'return'
@@ -2161,7 +2368,7 @@ describe('the selected connection is the one the user selected (#207)', () => {
         for (const how of ['nudge', 'drag'] as const) {
           fireEvent.click(resetButton());
           expect(toolbarAt()).toBe(at);
-          expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+          expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
           const handle = screen.getByRole('button', { name: lane.name });
           if (how === 'nudge') fireEvent.keyDown(handle, { key: lane.key });
           else {
@@ -2204,7 +2411,7 @@ describe('the selected connection is the one the user selected (#207)', () => {
         act(() => store().undo());
         expect(toolbar()).toEqual(['Reset route', 'Remove connection']);
         fireEvent.click(resetButton());
-        expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.queryByRole('button', { name: 'Reset route' })).toBeNull();
         act(() => store().load('L1', withRoute(id), { baseToken: 'server-2' }));
         expect(selected()).toEqual([]);
         expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();

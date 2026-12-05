@@ -1,0 +1,1138 @@
+{
+  "schema": "qa623-dictation-surface.v1",
+  "outcome": "Qualified PASS for corrected local rehearsal",
+  "identitiesAreLocalRehearsalsOnly": true,
+  "publicationProductTreeBindingRequired": true,
+  "preCorrection": {
+    "head": "ac2163f3f7915e69029465e95fcf07a5ddc84b8d",
+    "tree": "40b70c7342cae839188a89b8d6cba34a917fabc4",
+    "maintainedPassed": 192,
+    "typeScriptExit": 0,
+    "boundary": {
+      "passed": 2,
+      "failed": 1,
+      "cases": [
+        {
+          "name": "owner dictation uses default without changing the saved Goblin choice",
+          "status": "passed"
+        },
+        {
+          "name": "Goblin voice refuses an unavailable selected exact input",
+          "status": "passed"
+        },
+        {
+          "name": "Goblin dictation must preserve that same exact input instead of silently opening another",
+          "status": "failed"
+        }
+      ]
+    },
+    "observations": [
+      {
+        "mode": "owner-dictation",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          }
+        ],
+        "status": "recording"
+      },
+      {
+        "mode": "goblin-voice",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-missing-headset"
+              }
+            },
+            "video": false
+          }
+        ],
+        "status": "idle",
+        "error": "The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again."
+      },
+      {
+        "mode": "goblin-dictation",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          }
+        ],
+        "status": "recording",
+        "error": null
+      }
+    ],
+    "historicalDisposition": "#672 qualified PASS; #623 HOLD without correction"
+  },
+  "corrected": {
+    "head": "674a9438131e7d863083d38e66315908ea8624f6",
+    "tree": "55ab0fe2550a1cd79f9cb4c37329612f1f8b9fbd",
+    "maintained": {
+      "passed": 194,
+      "failed": 0,
+      "cases": [
+        {
+          "name": "keeps Voice message as the default when no choice is stored",
+          "status": "passed"
+        },
+        {
+          "name": "Done transcribes once into the editable draft and only an explicit Send submits text",
+          "status": "passed"
+        },
+        {
+          "name": "reports a refused transcription once, keeps the draft and never retries or sends",
+          "status": "passed"
+        },
+        {
+          "name": "aborts on a conversation change and never puts the late transcript in either draft",
+          "status": "passed"
+        },
+        {
+          "name": "switching modes keeps the voice draft and text; \u00d7 discards only the dictation",
+          "status": "passed"
+        },
+        {
+          "name": "\u00d7 while transcribing aborts the request and drops the late text",
+          "status": "passed"
+        },
+        {
+          "name": "refuses dictation where the chat loop has no guided voice, with no voice-message fallback",
+          "status": "passed"
+        },
+        {
+          "name": "starts owner dictation on that surface while a saved Goblin microphone is unavailable",
+          "status": "passed"
+        },
+        {
+          "name": "starts goblin dictation on that surface while a saved Goblin microphone is unavailable",
+          "status": "passed"
+        },
+        {
+          "name": "removes attachments, sends text on coarse-pointer Enter, preserves Shift Enter and IME",
+          "status": "passed"
+        },
+        {
+          "name": "owner unconfigured Mic opens the guided setup while device shows quiet audience copy",
+          "status": "passed"
+        },
+        {
+          "name": "retains Done, appends another segment, and sends a caption typed afterwards plus all finalized recording once",
+          "status": "passed"
+        },
+        {
+          "name": "removal and whole draft discard require explicit confirmation and preserve typed caption",
+          "status": "passed"
+        },
+        {
+          "name": "uses calm active state with cancellation consequences and accessible blocked explanation",
+          "status": "passed"
+        },
+        {
+          "name": "lost upload acknowledgement checks status and never admits automatically",
+          "status": "passed"
+        },
+        {
+          "name": "keeps a rejected caption and voice draft, but clears an admitted failed workflow",
+          "status": "passed"
+        },
+        {
+          "name": "refreshes readiness from Check connection props and retains per-conversation voice drafts",
+          "status": "passed"
+        },
+        {
+          "name": "leaves empty false-owner chat at the top through layout, initial measure, observer and viewport changes",
+          "status": "passed"
+        },
+        {
+          "name": "leaves empty true-owner chat at the top through layout, initial measure, observer and viewport changes",
+          "status": "passed"
+        },
+        {
+          "name": "uses current pending state in callbacks installed while the conversation was empty",
+          "status": "passed"
+        },
+        {
+          "name": "reveals the first reply and follows later composer measurements using current turns",
+          "status": "passed"
+        },
+        {
+          "name": "reveals restored history and follows its composer only while the reader stays at the bottom",
+          "status": "passed"
+        },
+        {
+          "name": "reveals restored pending recovery without replaying its request",
+          "status": "passed"
+        },
+        {
+          "name": "shows truthful cancelled terminal status",
+          "status": "passed"
+        },
+        {
+          "name": "shows truthful exhausted terminal status",
+          "status": "passed"
+        },
+        {
+          "name": "shows truthful succeeded terminal status",
+          "status": "passed"
+        },
+        {
+          "name": "shows queued without owner diagnostics to a device",
+          "status": "passed"
+        },
+        {
+          "name": "shows waiting without owner diagnostics to a device",
+          "status": "passed"
+        },
+        {
+          "name": "shows paused without owner diagnostics to a device",
+          "status": "passed"
+        },
+        {
+          "name": "shows a caption and voice-only transcript without duplicating the canonical caption",
+          "status": "passed"
+        },
+        {
+          "name": "does GET-only recovery before an explicit retry and keeps newer text intact",
+          "status": "passed"
+        },
+        {
+          "name": "clears unavailable pending recovery without repeating a command",
+          "status": "passed"
+        },
+        {
+          "name": "keeps older reading position on an incoming reply, then reveals the relevant tail on request",
+          "status": "passed"
+        },
+        {
+          "name": "cancellation failure retains its dialog and an asynchronous accepted cancellation shows Cancelling",
+          "status": "passed"
+        },
+        {
+          "name": "pauses capture on Escape and backgrounding, and surfaces finalization failures without upload",
+          "status": "passed"
+        },
+        {
+          "name": "unavailable owner credentials and offline readiness use audience-specific actionable copy",
+          "status": "passed"
+        },
+        {
+          "name": "discloses only actual recent-context omission (undefined pairs)",
+          "status": "passed"
+        },
+        {
+          "name": "discloses only actual recent-context omission (0 pairs)",
+          "status": "passed"
+        },
+        {
+          "name": "discloses only actual recent-context omission (1 pairs)",
+          "status": "passed"
+        },
+        {
+          "name": "discloses only actual recent-context omission (3 pairs)",
+          "status": "passed"
+        },
+        {
+          "name": "labels the local route pinned to the transcript rather than today\u2019s setting",
+          "status": "passed"
+        },
+        {
+          "name": "labels the cloud route pinned to the transcript rather than today\u2019s setting",
+          "status": "passed"
+        },
+        {
+          "name": "F1 sends once when a keyboard submit and Send arrive after Done entered finalizing",
+          "status": "passed"
+        },
+        {
+          "name": "F2 preserves a route back to the only saved conversation after New chat",
+          "status": "passed"
+        },
+        {
+          "name": "F3 removes a retained frozen segment after an out-of-band retry is definitively refused",
+          "status": "passed"
+        },
+        {
+          "name": "F5 explains an explicit Send held by an app update without upload or admission",
+          "status": "passed"
+        },
+        {
+          "name": "F6 keeps reload-recovered server audio until explicit Send or confirmed discard",
+          "status": "passed"
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for send-or-remove",
+          "status": "passed"
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for other-draft",
+          "status": "passed"
+        },
+        {
+          "name": "F4 keeps composer focus and avoids a dead-end Record again for wait",
+          "status": "passed"
+        },
+        {
+          "name": "H3 leaves WebKit IME keyCode229 confirmation in the composer",
+          "status": "passed"
+        },
+        {
+          "name": "H6 replaces a known retired upload only after confirmation and a later explicit Send",
+          "status": "passed"
+        },
+        {
+          "name": "sends a reload-recovered ready recording explicitly without recapturing or uploading it again",
+          "status": "passed"
+        },
+        {
+          "name": "R1 never invokes owner model observation in a peripheral Chat surface",
+          "status": "passed"
+        },
+        {
+          "name": "R2 clears the previous reply live announcement on intentional New chat and conversation selection",
+          "status": "passed"
+        },
+        {
+          "name": "R2 keeps uncertain admission recovery intact when New chat is blocked",
+          "status": "passed"
+        },
+        {
+          "name": "R3 shows one Sending status during a normal held POST and no uncertain-ack wording",
+          "status": "passed"
+        },
+        {
+          "name": "R3 reserves one Checking status for a lost acknowledgement",
+          "status": "passed"
+        },
+        {
+          "name": "N2 keeps Stop available when a focus refresh brings in an active turn during capture",
+          "status": "passed"
+        },
+        {
+          "name": "N2 keeps finalizing Stop idempotent after an incoming active turn",
+          "status": "passed"
+        },
+        {
+          "name": "N4 gives discard-and-record guidance after reload when a missing upload has no local audio",
+          "status": "passed"
+        },
+        {
+          "name": "N4 keeps explicit Send-again guidance when the missing upload still has retained local audio",
+          "status": "passed"
+        },
+        {
+          "name": "keeps the microphone left of the message box, hidden for any text including whitespace and restored when empty",
+          "status": "passed"
+        },
+        {
+          "name": "shows Send after the message box only for real text, keeping the box and its focus while typing and erasing",
+          "status": "passed"
+        },
+        {
+          "name": "hands focus to the message box when a keyboard-activated successful Send leaves with its text",
+          "status": "passed"
+        },
+        {
+          "name": "keeps an explained Send while a voice message is in flight, then removes it and returns focus to the message box",
+          "status": "passed"
+        },
+        {
+          "name": "replaces the microphone and message box with the \u00d7 opener, the existing level and Done",
+          "status": "passed"
+        },
+        {
+          "name": "names 0 earlier clips in the \u00d7 confirmation, and Keep loses none of them",
+          "status": "passed"
+        },
+        {
+          "name": "names 1 earlier clips in the \u00d7 confirmation, and Keep loses none of them",
+          "status": "passed"
+        },
+        {
+          "name": "names 3 earlier clips in the \u00d7 confirmation, and Keep loses none of them",
+          "status": "passed"
+        },
+        {
+          "name": "closes the \u00d7 confirmation on Escape without finishing capture, and discards the whole draft only once confirmed",
+          "status": "passed"
+        },
+        {
+          "name": "drops a clip still finalizing when \u00d7 is confirmed and never sends the discarded capture",
+          "status": "passed"
+        },
+        {
+          "name": "finishes capture on Escape inside the active composer only",
+          "status": "passed"
+        },
+        {
+          "name": "moves focus only away from controls the swap removed",
+          "status": "passed"
+        },
+        {
+          "name": "locks \u00d7 while Send finalizes the active clip, then sends every clip once",
+          "status": "passed"
+        },
+        {
+          "name": "keeps earlier clips and focus in the composer when Done cannot finalize, then records again",
+          "status": "passed"
+        },
+        {
+          "name": "shows audience-safe configured-by-loop responsibility only beside a voice draft (owner=true)",
+          "status": "passed"
+        },
+        {
+          "name": "shows audience-safe configured-by-loop responsibility only beside a voice draft (owner=false)",
+          "status": "passed"
+        },
+        {
+          "name": "does not add custom-normalizer guidance to a built-in local route",
+          "status": "passed"
+        },
+        {
+          "name": "does not add custom-normalizer guidance to a built-in cloud route",
+          "status": "passed"
+        },
+        {
+          "name": "closes only rejected-send prose, retains recovery and the draft, and shows a fresh same-text result",
+          "status": "passed"
+        },
+        {
+          "name": "keeps pending command recovery after dismissal and background checking, without replay or new identity",
+          "status": "passed"
+        },
+        {
+          "name": "retains a dismissed outage through failed passive reads and admits a new episode only after recovery",
+          "status": "passed"
+        },
+        {
+          "name": "keeps a recorder episode dismissed across fresh snapshots and conversation redisplay, then shows a new explicit failure",
+          "status": "passed"
+        },
+        {
+          "name": "closes the one upload warning without replacing, discarding or thawing its kept command",
+          "status": "passed"
+        },
+        {
+          "name": "records mounted owner Chat from the system default while a saved Goblin microphone is unavailable",
+          "status": "passed"
+        },
+        {
+          "name": "preserves independent Chat and recording warnings and keeps deliberately external focus",
+          "status": "passed"
+        },
+        {
+          "name": "keeps terminal outcomes, Open run and omitted-history context outside optional notices",
+          "status": "passed"
+        },
+        {
+          "name": "keeps errors beyond report time and preserves update-lock refusal after closing",
+          "status": "passed"
+        },
+        {
+          "name": "leaves a cancellation failure with its confirmation owner and keeps the choice after notice close",
+          "status": "passed"
+        },
+        {
+          "name": "shows a voice-only transcript without a click, once, with no title or disclosure",
+          "status": "passed"
+        },
+        {
+          "name": "shows a preset-composed transcript without a click, once, with no title or disclosure",
+          "status": "passed"
+        },
+        {
+          "name": "shows a separately captioned transcript without a click, once, with no title or disclosure",
+          "status": "passed"
+        },
+        {
+          "name": "shows a caption-only transcript without a click, once, with no title or disclosure",
+          "status": "passed"
+        },
+        {
+          "name": "shows a caption plus a blank rest transcript without a click, once, with no title or disclosure",
+          "status": "passed"
+        },
+        {
+          "name": "keeps a multiline transcript as literal plain text with its exact whitespace",
+          "status": "passed"
+        },
+        {
+          "name": "gives an admitted queued voice turn one short state, not an empty bubble",
+          "status": "passed"
+        },
+        {
+          "name": "gives an admitted running voice turn one short state, not an empty bubble",
+          "status": "passed"
+        },
+        {
+          "name": "gives an admitted waiting voice turn one short state, not an empty bubble",
+          "status": "passed"
+        },
+        {
+          "name": "gives an admitted paused voice turn one short state, not an empty bubble",
+          "status": "passed"
+        },
+        {
+          "name": "states a successful custom loop truthfully, without endless progress",
+          "status": "passed"
+        },
+        {
+          "name": "states a cancelled turn truthfully, without endless progress",
+          "status": "passed"
+        },
+        {
+          "name": "states an exhausted turn truthfully, without endless progress",
+          "status": "passed"
+        },
+        {
+          "name": "states an unrelated loop failure truthfully, without endless progress",
+          "status": "passed"
+        },
+        {
+          "name": "states a known transcription failure truthfully, without endless progress",
+          "status": "passed"
+        },
+        {
+          "name": "says an unconfirmed voice send is unconfirmed, never transcribing (caption undefined)",
+          "status": "passed"
+        },
+        {
+          "name": "says an unconfirmed voice send is unconfirmed, never transcribing (caption Kept caption)",
+          "status": "passed"
+        },
+        {
+          "name": "shows a transcript that a later read brings, then the reply",
+          "status": "passed"
+        },
+        {
+          "name": "keeps draft playback and invents no player for a sent voice bubble",
+          "status": "passed"
+        },
+        {
+          "name": "returns to the only saved chat after New chat without creating a conversation or losing its draft",
+          "status": "passed"
+        },
+        {
+          "name": "selects the actual conversation, restores each draft and sends using the selected ID",
+          "status": "passed"
+        },
+        {
+          "name": "allows selection during an active turn while keeping New chat unavailable",
+          "status": "passed"
+        },
+        {
+          "name": "keeps pending identity, input and recovery controls when navigation is blocked (404)",
+          "status": "passed"
+        },
+        {
+          "name": "keeps pending identity, input and recovery controls when navigation is blocked (410)",
+          "status": "passed"
+        },
+        {
+          "name": "keeps a recovered upload attached to its current conversation until explicit resolution",
+          "status": "passed"
+        },
+        {
+          "name": "reports the capped peak of each accepted chunk while recording, from the one capture graph",
+          "status": "passed"
+        },
+        {
+          "name": "measures the actual source-rate samples before native resampling without altering them",
+          "status": "passed"
+        },
+        {
+          "name": "starts each appended recording at zero, not at the previous clip level",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero when a hidden document pauses capture and keeps the clip",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero when a muted track pauses capture and keeps the clip",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero when an ended track pauses capture and keeps the clip",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero when a suspended context pauses capture and keeps the clip",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero when the worklet frame limit pauses capture and keeps the clip",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero when the recording time limit pauses capture and keeps the clip",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero on cancel and ignores a late chunk from the released capture",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero and keeps nothing when a non-finite chunk fails capture",
+          "status": "passed"
+        },
+        {
+          "name": "drops to zero and keeps nothing when a processor error fails capture",
+          "status": "passed"
+        },
+        {
+          "name": "reads zero while the permission prompt is open and after a refused start",
+          "status": "passed"
+        },
+        {
+          "name": "captures mono PCM, keeps short utterances and waits for final samples before releasing tracks",
+          "status": "passed"
+        },
+        {
+          "name": "appends paused segments and freezes ordered PCM beneath exactly one WAV header once",
+          "status": "passed"
+        },
+        {
+          "name": "Send while recording includes the tail and deduplicates concurrent Send/Stop",
+          "status": "passed"
+        },
+        {
+          "name": "cancels late permission results and late module events without reviving capture",
+          "status": "passed"
+        },
+        {
+          "name": "ignores late rejection after discard and can freeze empty safely",
+          "status": "passed"
+        },
+        {
+          "name": "discard invalidates pending Stop and Send, including delayed final chunks",
+          "status": "passed"
+        },
+        {
+          "name": "retains earlier audio after final acknowledgement timeout and prevents silent Send",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events null",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"unknown\"}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"error\"}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":2,\"samples\":{}}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"chunk\",\"sequence\":1,\"samples\":{}}",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up invalid worklet events {\"type\":\"stopped\",\"sequence\":9,\"frames\":0}",
+          "status": "passed"
+        },
+        {
+          "name": "handles processor exceptions and preserves prior valid segments",
+          "status": "passed"
+        },
+        {
+          "name": "stops on time limit, retains the clip and never creates a frozen upload",
+          "status": "passed"
+        },
+        {
+          "name": "enforces aggregate byte and segment caps and allows removal to free capacity",
+          "status": "passed"
+        },
+        {
+          "name": "uses actual 44100 Hz native resampling and preserves ordered input",
+          "status": "passed"
+        },
+        {
+          "name": "uses actual 48000 Hz native resampling and preserves ordered input",
+          "status": "passed"
+        },
+        {
+          "name": "uses actual 96000 Hz native resampling and preserves ordered input",
+          "status": "passed"
+        },
+        {
+          "name": "retains one native-resampled sample for a very short recording",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a mislabelled native result without erasing earlier clips",
+          "status": "passed"
+        },
+        {
+          "name": "bounds native processing time and ignores late completion after discard",
+          "status": "passed"
+        },
+        {
+          "name": "pauses on visibility interruption and retains audio",
+          "status": "passed"
+        },
+        {
+          "name": "pauses on suspended interruption and retains audio",
+          "status": "passed"
+        },
+        {
+          "name": "pauses on ended interruption and retains audio",
+          "status": "passed"
+        },
+        {
+          "name": "pauses on mute interruption and retains audio",
+          "status": "passed"
+        },
+        {
+          "name": "reports NotAllowedError honestly",
+          "status": "passed"
+        },
+        {
+          "name": "reports NotFoundError honestly",
+          "status": "passed"
+        },
+        {
+          "name": "reports NotReadableError honestly",
+          "status": "passed"
+        },
+        {
+          "name": "reports empty clips without inventing speech or silently dropping short clips",
+          "status": "passed"
+        },
+        {
+          "name": "rejects unsupported actual rate 0 and closes context before requesting microphone access",
+          "status": "passed"
+        },
+        {
+          "name": "rejects unsupported actual rate 192000 and closes context before requesting microphone access",
+          "status": "passed"
+        },
+        {
+          "name": "rejects unsupported actual rate 44100 and closes context before requesting microphone access",
+          "status": "passed"
+        },
+        {
+          "name": "does not advertise compressed recording fallback or request permission on unsupported platforms",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up module loading failure and missing native resampling support",
+          "status": "passed"
+        },
+        {
+          "name": "retains per-conversation drafts, publishes dirty changes and refuses a ninth without eviction",
+          "status": "passed"
+        },
+        {
+          "name": "serializes capture across conversations, including finalization",
+          "status": "passed"
+        },
+        {
+          "name": "synchronously refuses capture while a coordinated update owns the app",
+          "status": "passed"
+        },
+        {
+          "name": "falls back to the actual native rate only if the target AudioContext rate is unsupported",
+          "status": "passed"
+        },
+        {
+          "name": "pauses immediately when capture starts in an already hidden document",
+          "status": "passed"
+        },
+        {
+          "name": "retains prior audio when Send cancels a pending permission request",
+          "status": "passed"
+        },
+        {
+          "name": "keeps the capture reservation after discard until a previous native render settles",
+          "status": "passed"
+        },
+        {
+          "name": "does not let an old discarded finalizer unlock a newly started capture",
+          "status": "passed"
+        },
+        {
+          "name": "enforces the 120-second aggregate frame limit across paused recordings",
+          "status": "passed"
+        },
+        {
+          "name": "creates and resumes AudioContext synchronously before awaiting microphone permission",
+          "status": "passed"
+        },
+        {
+          "name": "bounds hung permission setup and cleans late results",
+          "status": "passed"
+        },
+        {
+          "name": "bounds hung resume setup and cleans late results",
+          "status": "passed"
+        },
+        {
+          "name": "bounds hung module setup and cleans late results",
+          "status": "passed"
+        },
+        {
+          "name": "cleans pending audio activation on stop and ignores late activation",
+          "status": "passed"
+        },
+        {
+          "name": "cleans pending audio activation on discard and ignores late activation",
+          "status": "passed"
+        },
+        {
+          "name": "handles rejected activation before permission settles without reporting microphone denial",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up a delayed Error activation rejection after permission and module loading",
+          "status": "passed"
+        },
+        {
+          "name": "cleans up a delayed NotAllowedError activation rejection after permission and module loading",
+          "status": "passed"
+        },
+        {
+          "name": "does not claim recording when an activated context becomes suspended during permission",
+          "status": "passed"
+        },
+        {
+          "name": "does not save a valid prefix when the worklet then reports an unconfirmed overflow",
+          "status": "passed"
+        },
+        {
+          "name": "clears the setup deadline after success and classifies browser and capacity recovery without copy matching",
+          "status": "passed"
+        },
+        {
+          "name": "keeps final-ACK failure explicit on an interrupted context and preserves only earlier completed segments",
+          "status": "passed"
+        },
+        {
+          "name": "retains an acknowledged worklet limit stop and exposes send-or-remove recovery",
+          "status": "passed"
+        },
+        {
+          "name": "applies the Goblin selected device only on a new explicit Start and preserves unsent segments",
+          "status": "passed"
+        },
+        {
+          "name": "keeps setup and recording exclusive in both directions without stopping either owner",
+          "status": "passed"
+        },
+        {
+          "name": "holds cancelled recorder permission against setup until late stream cleanup finishes",
+          "status": "passed"
+        },
+        {
+          "name": "releases failed setup to recording and reports an unavailable exact device without dropping a draft",
+          "status": "passed"
+        },
+        {
+          "name": "records owner Chat from the system default without reading, changing or naming the Goblin choice",
+          "status": "passed"
+        }
+      ]
+    },
+    "typeScriptExit": 0,
+    "independent": {
+      "passed": 7,
+      "failed": 0,
+      "cases": [
+        {
+          "name": "owner dictation uses default without changing the saved Goblin choice",
+          "status": "passed"
+        },
+        {
+          "name": "Goblin voice refuses an unavailable selected exact input",
+          "status": "passed"
+        },
+        {
+          "name": "Goblin dictation must preserve that same exact input instead of silently opening another",
+          "status": "passed"
+        },
+        {
+          "name": "M1 owner uses default through voice and completed dictation while preserving its unsent clip and Goblin choice",
+          "status": "passed"
+        },
+        {
+          "name": "M2 Goblin dictation refuses its missing exact choice without default fallback or losing the unsent voice clip",
+          "status": "passed"
+        },
+        {
+          "name": "M3 Goblin completed dictation uses its exact available choice and preserves its unsent voice clip",
+          "status": "passed"
+        },
+        {
+          "name": "M4 owner dictation failure uses applicable recovery and retains its existing unsent voice clip",
+          "status": "passed"
+        }
+      ]
+    },
+    "boundaryObservations": [
+      {
+        "mode": "owner-dictation",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          }
+        ],
+        "status": "recording"
+      },
+      {
+        "mode": "goblin-voice",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-missing-headset"
+              }
+            },
+            "video": false
+          }
+        ],
+        "status": "idle",
+        "error": "The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again."
+      },
+      {
+        "mode": "goblin-dictation",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-missing-headset"
+              }
+            },
+            "video": false
+          }
+        ],
+        "status": "idle",
+        "error": null
+      }
+    ],
+    "mountedObservations": [
+      {
+        "id": "M1",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          },
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          }
+        ],
+        "keptSegments": 1,
+        "savedChoice": "synthetic-missing-headset",
+        "transcriptions": 1,
+        "sends": 0
+      },
+      {
+        "id": "M2",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-a"
+              }
+            },
+            "video": false
+          },
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-missing-headset"
+              }
+            },
+            "video": false
+          }
+        ],
+        "problem": "The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.",
+        "keptSegments": 1,
+        "savedChoice": "synthetic-missing-headset",
+        "transcriptions": 0,
+        "sends": 0
+      },
+      {
+        "id": "M3",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-a"
+              }
+            },
+            "video": false
+          },
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000,
+              "deviceId": {
+                "exact": "synthetic-a"
+              }
+            },
+            "video": false
+          }
+        ],
+        "keptSegments": 1,
+        "savedChoice": "synthetic-a",
+        "transcriptions": 1,
+        "sends": 0
+      },
+      {
+        "id": "M4",
+        "requests": [
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          },
+          {
+            "audio": {
+              "channelCount": 1,
+              "sampleRate": 16000
+            },
+            "video": false
+          }
+        ],
+        "problem": "The microphone could not be opened. Check your device and try again.",
+        "keptSegments": 1,
+        "savedChoice": "synthetic-missing-headset",
+        "transcriptions": 0,
+        "sends": 0
+      }
+    ]
+  },
+  "boundaryAdaptation": {
+    "onlyRequiredSurfaceArgumentsChanged": true,
+    "changes": [
+      "--- pre-correction-boundary.test.ts.txt\n",
+      "+++ boundary.test.ts.txt\n",
+      "@@ -56,5 +56,5 @@\n",
+      "     const session = new DictationSession(client, audio, { context: () => 'owner/test', insert: () => undefined, accessRefused: () => undefined });",
+      "     sessions.push(session); unwatch.push(session.subscribe(() => undefined));",
+      "-    await session.start();",
+      "+    await session.start('owner');",
+      "     expect(capture).toHaveBeenCalledExactlyOnceWith({ audio: { channelCount: 1, sampleRate: 16_000 }, video: false });",
+      "     expect(audio.getSnapshot().status).toBe('recording');",
+      "@@ -78,5 +78,5 @@\n",
+      "     const session = new DictationSession(client, audio, { context: () => 'goblin/test', insert: () => undefined, accessRefused: () => undefined });",
+      "     sessions.push(session); unwatch.push(session.subscribe(() => undefined));",
+      "-    await session.start();",
+      "+    await session.start('goblin');",
+      "     console.info('BOUNDARY '+JSON.stringify({ mode: 'goblin-dictation', requests: capture.mock.calls.map(([c]) => c), status: audio.getSnapshot().status, error: audio.getSnapshot().error ?? null }));",
+      "     expect(client.transcribe).not.toHaveBeenCalled();"
+    ]
+  },
+  "sources": [
+    {
+      "path": "apps/web/src/chat/ChatSurface.tsx",
+      "preCorrectionBlob": "4fda9d83985bea6baece454f0599e87d7f051bae",
+      "correctedBlob": "ae63afe9f76371b0d3039c2690eea760e8039201"
+    },
+    {
+      "path": "apps/web/src/chat/useDictation.ts",
+      "preCorrectionBlob": "1a1a4e48804eeada00cb4f3043119fc051d3aae1",
+      "correctedBlob": "9445d8d9b8e459e013d72d07ca2b5273ffdca223"
+    },
+    {
+      "path": "apps/web/src/chat/recorder.ts",
+      "preCorrectionBlob": "52671ddb4a770680b0652865f027e65c65706ba9",
+      "correctedBlob": "52671ddb4a770680b0652865f027e65c65706ba9"
+    },
+    {
+      "path": "apps/web/src/chat/microphone.ts",
+      "preCorrectionBlob": "cab992175546f96ee7306b9af118bab796a7792f",
+      "correctedBlob": "cab992175546f96ee7306b9af118bab796a7792f"
+    },
+    {
+      "path": "apps/web/src/lib/composition-mode.ts",
+      "preCorrectionBlob": "861ffdf3cf64aeb4a62ee76b4d235473396c4a5a",
+      "correctedBlob": "861ffdf3cf64aeb4a62ee76b4d235473396c4a5a"
+    },
+    {
+      "path": "apps/web/src/app/ChatPage.tsx",
+      "preCorrectionBlob": "15504081d2c37aa2908d648ed821948445fdf6fd",
+      "correctedBlob": "15504081d2c37aa2908d648ed821948445fdf6fd"
+    },
+    {
+      "path": "apps/web/src/goblin/GoblinApp.tsx",
+      "preCorrectionBlob": "50a4a54f7e1d8d6de5a5803b589abcf5117ecc99",
+      "correctedBlob": "50a4a54f7e1d8d6de5a5803b589abcf5117ecc99"
+    }
+  ],
+  "sourceArtifacts": [
+    {
+      "file": "pre-correction-boundary.test.ts.txt",
+      "sha256": "f2de675fb0618fa9c021b7c20e08b857ac7d31f11b918cfd0b81538e9a78717a"
+    },
+    {
+      "file": "boundary.test.ts.txt",
+      "sha256": "b8bf54d291e13caa1dc57be51244771e272f35ef92f70c3ec2d34ad5d4446928"
+    },
+    {
+      "file": "mounted.test.tsx.txt",
+      "sha256": "4bab1f21b1e3ad86b40543b550bde2c709588faad7f90f9608e87faa32a03fe8"
+    }
+  ],
+  "restoration": {
+    "head": "7f7341a097cc2219b339a0ae2a688756764c9ab4",
+    "branch": "codex/626-confirmed-heading",
+    "clean": true,
+    "originalHead": "7f7341a097cc2219b339a0ae2a688756764c9ab4",
+    "originalBranch": "codex/626-confirmed-heading",
+    "restoredExactly": true
+  },
+  "formalScan": false,
+  "nativeAcceptance": false,
+  "published": false
+}

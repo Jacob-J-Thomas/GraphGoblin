@@ -1,33 +1,53 @@
 import { GraphGoblinApiError, modelCatalog } from '@graphgoblin/api-client';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeApi } from '../__fixtures__/fake-api.js';
 import { renderWith } from '../__fixtures__/render.js';
 import { useApi } from '../api/context.js';
+import { createNoticeOccurrence, NoticeAnnouncer } from '../components/ui/index.js';
 import { CATALOG_MESSAGES } from './sections/ModelCatalogSection.js';
-import { EnableSwitch, MutationError, restoreVanishedToggleFocus, SecretsLink } from './shared.js';
+import {
+  EnableSwitch,
+  MutationError,
+  SettingsFeedbackNotice,
+  restoreVanishedToggleFocus,
+  SecretsLink,
+} from './shared.js';
 
 describe('MutationError', () => {
   it('uses caller messages, otherwise preserves the normal error display', () => {
     const error = new GraphGoblinApiError({ status: 409, code: 'MODEL_MANAGED_BY_HARNESS' });
-    const { rerender } = renderWith(<MutationError error={error} announce />);
-    expect(screen.getByRole('alert')).toHaveTextContent('MODEL_MANAGED_BY_HARNESS');
+    const occurrence = createNoticeOccurrence();
+    const { rerender } = renderWith(<MutationError error={error} occurrence={occurrence} />);
+    expect(screen.getByRole('group', { name: 'Settings operation failed' })).toHaveTextContent(
+      'MODEL_MANAGED_BY_HARNESS',
+    );
     rerender(
       <MutationError
         error={error}
         messages={{ MODEL_MANAGED_BY_HARNESS: 'Managed elsewhere.' }}
-        announce
+        occurrence={occurrence}
       />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Managed elsewhere.');
-    rerender(
-      <MutationError error={new Error('Failed to save.')} messages={CATALOG_MESSAGES} announce />,
+    expect(screen.getByRole('group', { name: 'Settings operation failed' })).toHaveTextContent(
+      'Managed elsewhere.',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to save.');
-    rerender(<MutationError error={null} />);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(
+      <MutationError
+        error={new Error('Failed to save.')}
+        occurrence={occurrence}
+        messages={CATALOG_MESSAGES}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Settings operation failed' })).toHaveTextContent(
+      'Failed to save.',
+    );
+    rerender(<MutationError error={null} occurrence={occurrence} />);
+    expect(
+      screen.queryByRole('group', { name: 'Settings operation failed' }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -77,7 +97,9 @@ describe('EnableSwitch', () => {
       expect(onToggle).toHaveBeenCalledTimes(1);
       await act(() => Promise.resolve(finish()));
       const message = CATALOG_MESSAGES[code]!;
-      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(
+        await screen.findByRole('group', { name: 'Settings operation failed' }),
+      ).toHaveTextContent(message);
       expect(toggle).toBeChecked();
       expect(toggle).toHaveAttribute('aria-disabled', 'false');
       expect(toggle).toHaveAttribute('aria-busy', 'false');
@@ -86,7 +108,9 @@ describe('EnableSwitch', () => {
       onToggle.mockImplementation(() => Promise.resolve());
       await user.click(toggle);
       await waitFor(() => expect(toggle).toHaveAttribute('aria-busy', 'false'));
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('group', { name: 'Settings operation failed' }),
+      ).not.toBeInTheDocument();
       expect(within(toggle.parentElement!).getByRole('status')).toHaveTextContent(
         'Example: Disabled',
       );
@@ -277,5 +301,150 @@ describe('SecretsLink', () => {
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     plain.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(false);
+  });
+});
+
+describe('settings occurrence ownership', () => {
+  it('keeps a closed operation closed across presentation removal and gives a new attempt its own event', async () => {
+    const sameError = new Error('The write was refused.');
+    function Owner() {
+      const [occurrence, setOccurrence] = useState(createNoticeOccurrence);
+      const [shown, setShown] = useState(true);
+      const dialogRef = useRef<HTMLDialogElement>(null);
+      return (
+        <>
+          <button onClick={() => setShown((value) => !value)}>Move presentation</button>
+          <button onClick={() => setOccurrence(createNoticeOccurrence())}>Try again</button>
+          <button onClick={() => dialogRef.current?.showModal()}>Open dialog</button>
+          {shown ? <MutationError error={sameError} occurrence={occurrence} /> : null}
+          <button>Next setting</button>
+          <dialog ref={dialogRef} aria-modal="true" aria-label="Setting confirmation">
+            <button onClick={() => dialogRef.current?.close()}>Cancel dialog</button>
+          </dialog>
+        </>
+      );
+    }
+    renderWith(
+      <>
+        <NoticeAnnouncer />
+        <Owner />
+      </>,
+    );
+    const user = userEvent.setup();
+    const notice = await screen.findByRole('group', { name: 'Settings operation failed' });
+    expect(notice).toHaveAttribute('data-notice', 'error');
+    expect(notice.closest('[aria-live], [role="alert"], [role="status"]')).toBeNull();
+    const announcements = () => [...document.querySelectorAll('[data-notice-channel] p')];
+    await waitFor(() => expect(announcements()).toHaveLength(1));
+    const firstAnnouncement = announcements()[0];
+    // Match notice.test.tsx's controlled modal membership: jsdom has no native top layer.
+    // This models routing only, not native inertness, focus containment or screen-reader speech.
+    const matches = Element.prototype.matches;
+    const modalMembership = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector: string,
+    ) {
+      if (selector === ':modal') {
+        return (
+          this instanceof HTMLDialogElement &&
+          this.open &&
+          this.getAttribute('aria-modal') === 'true'
+        );
+      }
+      return matches.call(this, selector);
+    });
+    try {
+      await user.click(screen.getByRole('button', { name: 'Open dialog' }));
+      expect(screen.getByRole('dialog', { name: 'Setting confirmation' })).toBeVisible();
+      await waitFor(() => expect(announcements()).toHaveLength(0));
+      await user.click(screen.getByRole('button', { name: 'Cancel dialog' }));
+      await waitFor(() => expect(announcements()).toHaveLength(1));
+      expect(announcements()[0]).toBe(firstAnnouncement);
+    } finally {
+      modalMembership.mockRestore();
+    }
+    const returned = screen.getByRole('group', { name: 'Settings operation failed' });
+    await user.click(within(returned).getByRole('button', { name: 'Dismiss notice' }));
+    expect(screen.getByRole('button', { name: 'Next setting' })).toHaveFocus();
+    expect(announcements()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Move presentation' }));
+    await user.click(screen.getByRole('button', { name: 'Move presentation' }));
+    expect(
+      screen.queryByRole('group', { name: 'Settings operation failed' }),
+    ).not.toBeInTheDocument();
+    expect(announcements()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('group', { name: 'Settings operation failed' }),
+    ).toHaveTextContent('The write was refused.');
+    await waitFor(() => expect(announcements()).toHaveLength(1));
+    expect(announcements()[0]).not.toBe(firstAnnouncement);
+    expect(announcements()[0]).toHaveTextContent('The write was refused.');
+  });
+
+  it('closes only toggle feedback, retaining the refused value, linked help and explicit retry', async () => {
+    const error = new GraphGoblinApiError({ status: 403, code: 'FORBIDDEN' });
+    const onToggle = vi.fn(() => Promise.reject(error));
+    renderWith(
+      <>
+        <NoticeAnnouncer />
+        <EnableSwitch name="Example" enabled onToggle={onToggle} />
+        <button>Next setting</button>
+      </>,
+    );
+    const user = userEvent.setup();
+    const toggle = screen.getByRole('switch', { name: 'Enable Example' });
+    await user.click(toggle);
+    const first = await screen.findByRole('group', { name: 'Settings operation failed' });
+    await user.click(within(first).getByRole('button', { name: 'Dismiss notice' }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('Example: Enabled FORBIDDEN');
+    expect(screen.getByRole('button', { name: 'Next setting' })).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent('FORBIDDEN');
+    await user.click(toggle);
+    const second = await screen.findByRole('group', { name: 'Settings operation failed' });
+    expect(second).toHaveTextContent('FORBIDDEN');
+    expect(onToggle).toHaveBeenCalledTimes(2);
+    expect(toggle).toHaveAccessibleDescription('Example: Enabled FORBIDDEN');
+  });
+
+  it('uses the shared report clock while keeping durable result context', async () => {
+    vi.useFakeTimers();
+    try {
+      renderWith(
+        <>
+          <NoticeAnnouncer />
+          <SettingsFeedbackNotice
+            feedback={{
+              occurrence: createNoticeOccurrence(),
+              message: 'Models refreshed.',
+              kind: 'report',
+            }}
+          />
+          <p>Saved connection: http://127.0.0.1:11434</p>
+        </>,
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const notice = screen.getByRole('group', { name: 'Settings operation result' });
+      expect(notice).toHaveAttribute('data-notice', 'report');
+      fireEvent.mouseEnter(notice);
+      await act(() => vi.advanceTimersByTimeAsync(12_000));
+      expect(notice).toBeInTheDocument();
+      fireEvent.mouseLeave(notice);
+      await act(() => vi.advanceTimersByTimeAsync(5_999));
+      expect(notice).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(notice).not.toBeInTheDocument();
+      expect(screen.getByText('Saved connection: http://127.0.0.1:11434')).toBeInTheDocument();
+      expect(document.querySelector('[data-notice-announcer]')).not.toHaveTextContent(
+        'Models refreshed.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

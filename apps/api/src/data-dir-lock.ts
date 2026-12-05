@@ -15,6 +15,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path';
 import { inspect, type InspectOptions } from 'node:util';
 import { canonicalPath } from './canonical-path.js';
+import { publishOwnerRecord } from './owner-record-publication.js';
 import {
   cleanupStep,
   vettedCode,
@@ -98,11 +99,12 @@ export class StoreOwnershipRefusedError extends Error {
   override readonly name = 'StoreOwnershipRefusedError';
 }
 
-const held = (path: string, detail?: string): StoreOwnershipRefusedError =>
+const held = (path: string, detail?: string, cause?: unknown): StoreOwnershipRefusedError =>
   new StoreOwnershipRefusedError(
     detail && !detail.startsWith('another GraphGoblin process')
       ? `${detail}: ${path}; inspect the owner record and running GraphGoblin processes; resolve the ownership uncertainty before retrying`
       : `another GraphGoblin process holds ${path}; check its port/configuration; wait for the owning process to finish or stop it before retrying`,
+    cause === undefined ? undefined : { cause },
   );
 type HeldOwner = { state: 'held'; detail: string };
 type OwnerState = { state: 'absent' } | { state: 'stale' } | HeldOwner;
@@ -701,7 +703,7 @@ interface FileHold extends Hold {
   readonly verifyOwnedArtifact?: AttestedDataDirLock['verifyOwnedArtifact'];
 }
 
-/** A record write, attestation or close failure after exclusive creation, and its cleanup result. */
+/** A staging/setup/publication failure and its bounded cleanup result. */
 interface RecordFailure {
   readonly failure: {
     readonly primary: unknown;
@@ -714,8 +716,8 @@ interface RecordFailure {
  * Remove this acquisition's own record once, after its setup failed. A complete record is matched
  * by its exact random-token bytes, a partial one by the physical identity its handle reported, at
  * the configured path without following links. The check and unlink are not atomic; the held
- * recovery guard and exclusive creation keep conforming writers off the path meanwhile. True when
- * the record is proven gone or the path proven foreign (and kept); false retains ownership.
+ * recovery guard and unique staging names keep conforming writers off the path meanwhile. True
+ * when the record is proven gone or the path proven foreign (and kept); false leaves it retained.
  */
 async function removeOwnRecord(
   path: string,
@@ -753,16 +755,12 @@ async function acquireFile(
   record: string,
   attestation?: AttestLocalArtifact,
 ): Promise<FileHold | RecordFailure> {
-  let reclaimed = false;
-  const file = await open(path, 'wx', 0o600).catch(async (error: unknown) => {
-    if (!hasCode(error, 'EEXIST')) throw error;
-    reclaimed = await removeStale(path);
-    return open(path, 'wx', 0o600).catch((retryError: unknown) => {
-      if (hasCode(retryError, 'EEXIST')) throw held(path);
-      throw retryError;
-    });
-  });
-  heldPaths.add(path);
+  // The caller holds the exclusive reclamation guard throughout staging and publication.
+  // That serializes stale removal, while publication itself must also refuse any destination
+  // that appears unexpectedly: ordinary rename would silently replace it on some platforms.
+  const reclaimed = await removeStale(path);
+  const staging = `${path}.${randomUUID()}.tmp`;
+  const file = await open(staging, 'wx', 0o600);
   let acquired: OwnedWriterArtifact | undefined;
   let written = false;
   let primary: { error: unknown } | undefined;
@@ -793,14 +791,51 @@ async function acquireFile(
     else primary = { error };
   }
   if (primary) {
-    const settled = await removeOwnRecord(path, written ? record : identity, cleanup);
-    // Only proven removal, absence or foreign replacement ends the in-process reservation.
-    if (settled) heldPaths.delete(path);
+    const settled = await removeOwnRecord(staging, written ? record : identity, cleanup);
     return {
       failure: {
         primary: primary.error,
         cleanup,
-        retained: settled ? [] : [{ resource: 'lock-record', path }],
+        // Unpublished debris is reported but does not reserve the public owner path.
+        retained: settled ? [] : [{ resource: 'lock-record', path: staging }],
+      },
+    };
+  }
+  heldPaths.add(path);
+  let stagingUnlinkAttempted = false;
+  try {
+    const publication = await publishOwnerRecord(staging, path);
+    if (publication === 'linked') {
+      stagingUnlinkAttempted = true;
+      await unlink(staging).catch((error: unknown) => {
+        if (!hasCode(error, 'ENOENT')) throw error;
+      });
+    } else if (!(await readFile(path)).equals(Buffer.from(record, 'utf8'))) {
+      // A helper response is not ownership proof. Keep the guard and reservation until the
+      // exact public bytes are verified, or ownership-safe failure cleanup has settled.
+      throw held(path, unknown('published owner record does not match this acquisition').detail);
+    }
+  } catch (error) {
+    // A helper failure can be ambiguous after the atomic operation. Check the complete token
+    // bytes at both possible paths, never delete a foreign replacement and never retry unlink.
+    const settled = await removeOwnRecord(path, record, cleanup);
+    if (settled) heldPaths.delete(path);
+    const stagingSettled =
+      !stagingUnlinkAttempted && (await removeOwnRecord(staging, record, cleanup));
+    return {
+      failure: {
+        primary: hasCode(error, 'EEXIST')
+          ? held(
+              path,
+              unknown('an owner record appeared during exclusive publication').detail,
+              error,
+            )
+          : error,
+        cleanup,
+        retained: [
+          ...(settled ? [] : [{ resource: 'lock-record' as const, path }]),
+          ...(stagingSettled ? [] : [{ resource: 'lock-record' as const, path: staging }]),
+        ],
       },
     };
   }

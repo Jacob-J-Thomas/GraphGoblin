@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { ApiProvider, createAppClient } from '../api/context.js';
 import { refreshModelDefaults } from '../api/queries.js';
+import { NoticeAnnouncer } from '../components/ui/index.js';
 import { applyFont, currentFont, readStoredFont, useFontAcrossTabs } from '../lib/font.js';
 import { applyTheme, currentTheme, readStoredTheme, useThemeAcrossTabs } from '../lib/theme.js';
 import { startReachability } from '../lib/reachability.js';
@@ -108,6 +109,7 @@ export function bootstrap(container: HTMLElement, options: BootstrapOptions = {}
             <App />
           </BrowserRouter>
         </Providers>
+        <NoticeAnnouncer />
       </StrictMode>
     </>,
   );

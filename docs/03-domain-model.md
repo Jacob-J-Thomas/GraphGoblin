@@ -284,6 +284,13 @@ type Invocation = {
 
 The invocation is immutable for the life of the run and is embedded in the thread so templates and mappings can read it. A run forked by replay-at-node carries `replayOf`, naming the source run and the node it was forked at; its `run.queued` event carries the same object.
 
+An optional `invocation.scheduledTask` freezes the pinned cron entry's saved task identity,
+instructions, inputs and explicit context references. Its result destination and provenance are
+separate metadata: an origin conversation ID does not select a provider session or later messages.
+The loop retrieves current data and deliberately selected context when it executes. See
+[saved task invocation](08-triggers-and-integrations.md#saved-task-invocation-717) and
+[ADR-0095](decisions/ADR-0095-inactive-triggers-and-saved-task-invocations.md).
+
 JSON Patch treats property names such as `__proto__` as ordinary own JSON keys,
 including inside copied values. Custom subloop output patches obey the mutable
 regions too: they cannot write engine-owned counters or move a value out of an

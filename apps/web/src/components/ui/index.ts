@@ -2,7 +2,6 @@
  * The shared primitives. Each takes its look from the semantic tokens only (styles/theme.css), so a
  * theme or token change restyles every screen without touching a component.
  */
-export { Alert } from './alert.js';
 export { Badge, type Tone } from './badge.js';
 export {
   BoundedValue,
@@ -38,6 +37,15 @@ export {
 } from './field.js';
 export { Fieldset, Legend } from './fieldset.js';
 export { FilePicker, type FilePickerProps } from './file-picker.js';
+export {
+  createNoticeOccurrence,
+  Notice,
+  REPORT_NOTICE_MS,
+  type NoticeKind,
+  type NoticeOccurrence,
+  type NoticeProps,
+} from './notice.js';
+export { NoticeAnnouncer } from './notice-announcer.js';
 export {
   anchorInView,
   CLOSE_DELAY,

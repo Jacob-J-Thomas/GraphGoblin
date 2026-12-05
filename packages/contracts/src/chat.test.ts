@@ -25,6 +25,7 @@ import {
   LoopDefinitionSchema,
   LoopRecordSchema,
   SystemChatBindingSchema,
+  VoiceTranscriptionSchema,
 } from './index.js';
 import { fakeUlid, FIXTURE_TS, minimalLoop } from './testing/index.js';
 
@@ -320,5 +321,26 @@ describe('chat contracts', () => {
         deviceToken: claim.deviceToken,
       }).success,
     ).toBe(false);
+  });
+
+  it('bounds off-turn transcription results to text and the pinned route disclosure', () => {
+    const local = { text: '  Dictated draft.  ', route: 'local' };
+    const cloud = { text: 'Dictated draft.', route: 'cloud', cloudProvider: 'OpenAI' };
+    const longest = { ...local, text: 'x'.repeat(16_000) };
+    expect(VoiceTranscriptionSchema.parse(local)).toEqual(local);
+    expect(VoiceTranscriptionSchema.parse(cloud)).toEqual(cloud);
+    expect(VoiceTranscriptionSchema.parse(longest)).toEqual(longest);
+    for (const invalid of [
+      { ...local, text: ' \n' },
+      { ...local, text: 'x'.repeat(16_001) },
+      { ...local, cloudProvider: 'OpenAI' },
+      { ...cloud, cloudProvider: undefined },
+      { ...cloud, cloudProvider: 'Other' },
+      { ...local, route: 'browser' },
+      { ...local, path: '/private/dictation.wav' },
+      { ...local, stdout: 'raw provider output' },
+      { route: 'local' },
+    ])
+      expect(VoiceTranscriptionSchema.safeParse(invalid).success).toBe(false);
   });
 });

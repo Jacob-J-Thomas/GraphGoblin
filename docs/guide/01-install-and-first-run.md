@@ -110,6 +110,13 @@ The launcher also refuses those keys in manually edited configuration. Use the e
 data-directory `master.key` for encryption and set Jev's key through
 [Store secrets](06-settings-and-secrets.md#store-secrets). No acknowledgement bypass is offered.
 
+Before rerunning the installer for an existing managed installation, deliberately shut down its
+gateway and wait for its log writer to release the files. This applies even when the launcher
+folder is already private: installer preflight refuses an open managed-file writer. The installer
+never stops it automatically. Ordinary warm clicks can still reuse a matching running gateway;
+they do not run the installer. A manually started gateway does not necessarily use these managed
+log files, so inspect the actual holder rather than stopping unrelated processes.
+
 The installer also enrolls the gateway's launch identity: it runs the built checkout's read-only
 helper once with the configured runtime and settings, and records the result in the launcher's
 JSON together with a digest of the exact checkout, Node, data-directory, port and `GG_*` inputs.
@@ -142,24 +149,47 @@ restart a stopped/crashed backend.
 The launcher folder also holds the logs: the gateway's private server log `gateway.log` with one
 previous file `gateway.log.1` (4 MiB each), and the launcher's own `launcher.log` and
 `launcher.log.1` (256 KiB each). The folder must be private to your account, SYSTEM and
-Administrators on a local NTFS drive; the default folder under your profile normally is. Logs
-never fill the disk: older records roll off and records are dropped rather than slowing the
+Administrators on a local NTFS drive. The installer makes its new or reused folder private,
+removing inherited and extra account permissions from that folder, the launcher executable and
+configuration, and the four existing log files. It checks the same private-root rule used at
+launch before publishing. This also repairs extra permissions inherited from profile tools when
+you reinstall; no manual profile-permission change is needed. It changes only those verified
+entries you own, leaving parent folders and unrelated contents alone. An aliased folder, link,
+hard-linked managed file, foreign owner or unavailable ACL is refused with
+[log-folder guidance](07-troubleshooting.md#windows-launcher).
+New installer objects explicitly belong to your user account at creation even if Windows would
+otherwise choose a default group owner. Existing group-owned folders or files are never taken over.
+An unprivate existing file receives a byte-identical private replacement; its file identity
+changes, while its basic timestamps and ordinary attributes are retained. The original file's
+ACL is never edited, so an alias created during repair keeps its permissions. Already-private
+files need no replacement. Bounded repair refuses named streams, extended attributes, unusual
+attributes such as read-only/encrypted/compressed files, more than 16 MiB in one repaired file or
+64 MiB in total. Preserve such files and select a new install folder instead. An interrupted
+repair can leave `gg-launcher-private-*` originals/copies requiring maintainer inspection before
+retry; the installer never deletes ambiguous recovery files.
+Logs never fill the disk: older records roll off and records are dropped rather than slowing the
 gateway. Run failures keep their full private details there.
 
-Upgrading to this version is a coordinated cutover: shut down the running gateway deliberately,
-rebuild the checkout, then rerun the installer so the build and launcher change together. This
-launcher refuses to reuse a gateway started by an earlier build and refuses to start a second
-gateway while an earlier one still writes `gateway.log`. An oversized `gateway.log` left by an
-earlier version is cleared when the new gateway first starts.
+Upgrading from enrollment format 1 to format 2 requires an intentional installer run: update the
+API and Windows launcher together, deliberately stop the intended older gateway without the v2
+launch header, then rerun the installer. Enrollment is never rewritten automatically and no owner
+restart, store reset or conversion takes place.
 
-Upgrading to the enrolled launch identity is also a coordinated cutover: install the updated build
-and rerun the installer together. A gateway from an earlier build publishes no launch identity, so
-it needs one deliberate shutdown; nothing converts or resets it. A gateway you started by hand
-with the same settings is reused immediately.
+Once enrolled in format 2, ordinary build updates keep that record. Warm clicks can reuse an
+older same-install v2 gateway with the same explicit settings and verified store. A manually
+started gateway must use the same explicit settings, including `GG_WEB_DIST`, as the
+installer-managed launch; matching effective defaults alone is insufficient.
+
+A running older gateway keeps its build defaults until it restarts. A cold start adopts the
+installed build's defaults, including security defaults. Releases that change security defaults
+need explicit upgrade guidance, and an incompatible launch-identity change requires a new protocol
+boundary. The launcher never starts a second gateway while another writer still holds
+`gateway.log`. An oversized log left by an earlier version is cleared when the new gateway first
+starts.
 
 Repeated/concurrent clicks reuse one matching gateway. An older build with only plain health, an
 unrelated listener or a different configured store is refused with a diagnostic. Stop an older
-gateway through deliberate shutdown before the first launch of this version. When the PWA is not
+gateway through deliberate shutdown for the enrollment-format cutover. When the PWA is not
 open yet, simultaneous clicks wait briefly for each other so that only one opens its window, and a
 click whose window time runs out while it waits never starts Chrome late; if Chrome cannot be
 started, the message gives the address of the gateway, which keeps running.
@@ -292,6 +322,8 @@ pnpm start
 
 Run one API process per data directory and SQLite database file. The API takes `<data-directory>/graphgoblin.lock` and `<database-file>.graphgoblin.lock` before opening the database, applying migrations, or recovering runs. If its PID is still alive, a second start exits 1 with `another GraphGoblin process holds <path>`, even on a different port or with another `GG_DATA_DIR` pointing at the same external database. Directory junction/symlink aliases resolve to the same ownership path; a database with multiple hard links is refused. A dead PID's lock, or one naming this process's own PID without an in-process hold, is replaced automatically; a malformed lock or an owner whose death cannot be verified is refused. Stop the API before `--create-api-key` or a confirmed reset, which take the same writer locks. Read-only `--preflight` can run alongside a server. Keep the same `GG_DATA_DIR` with an external `GG_DB_URL` so the database and its master key/artifacts stay together.
 
+Both ownership records are written and closed before they become visible. Interrupted writes can leave ignored `<lock>.<UUID>.tmp` staging files, which do not block a later start. Windows can attempt an exclusive native move after a hard-link failure; neither publication method overwrites an existing destination. On other platforms, the data directory and the database's directory must support hard links. If publication is refused for missing hard-link support, use storage that permits hard links or move the stopped store there, then update `GG_DATA_DIR` and any external `GG_DB_URL`, preserving the database's association with its master key and artifacts. This operational requirement also applies when upgrading an existing store; support depends on the actual filesystem and mount configuration, including container mounts. An unreadable older record remains protected when its owner cannot be proven dead; the refusal identifies the path and missing evidence, without requiring you to delete files. See [atomic ownership publication](../decisions/ADR-0093-atomic-store-owner-publication.md).
+
 `pnpm --filter @graphgoblin/api start` is equivalent. The start scripts run the built entry point. Its source and runtime paths are:
 
 ```text
@@ -388,6 +420,28 @@ Under the configured data directory, the API creates these files and directories
 ```
 
 SQLite holds definitions, versions, runs, events, settings, encrypted secrets, API-key hashes, and trigger state. Artifacts hold transcripts and other stored payloads. Temporary workspaces live under the data directory; fixed workspaces can live elsewhere. The master-key file is created on first start unless you supply `GG_MASTER_KEY`; preserve it with the database. See [Back up and restore](06-settings-and-secrets.md#back-up-and-restore).
+
+## Set up the Goblin microphone
+
+[Install Goblin and pair it](08-offline-upgrade.md#install-goblin-and-pair-a-device) in the app you
+intend to use. After the first successful pairing, Goblin offers a short optional microphone
+setup. Select **Check microphone** and answer the normal browser permission prompt if it appears.
+The initial choice is **System default**. Choose another available input if needed, then select
+**Check microphone** again. Speak and watch the **Local input level** meter. A zero level can mean
+silence. Permission or movement alone does not confirm useful speech or gateway voice readiness.
+
+The check stays local: no audio is saved, sent or played, and it sends no message or starts any
+loop. It ends after at most 30 seconds of active checking. **Stop check**, **Done**, **Not now**,
+Close or Escape end it sooner. **Not now** leaves text chat available. To check later, open the
+sliders **Settings** control in Goblin and use **Microphone on this device**. Its **Gateway**
+section still contains connection, address and sign-out controls.
+
+Existing pairing and browser permission are reused where they remain available. Normal paired
+launches do not repeat the offer. Microphone permission belongs to this client at the actual
+Goblin origin and is separate from gateway connection and voice-service setup. You can check
+local input even when gateway voice is unavailable. This check does not enable hands-free
+listening or override mute. For blocked access or a lost input, see
+[Microphone setup](07-troubleshooting.md#goblin-microphone-setup).
 
 ## Stop and restart safely
 

@@ -107,3 +107,53 @@ other local accounts access (for example sandbox tools that add themselves to th
 is refused until the operator restricts it. The upgrade requires stopping the running gateway,
 rebuilding and reinstalling the launcher together. #458/#460 helper streams and #471 store locking
 are unchanged.
+
+## 2026-12-05 clarification - installer privacy repair (#687)
+
+This records the bounded installer implementation and the observed managed-writer prerequisite;
+it changes no runtime behavior or ownership authorization. The launcher's warm-reuse checks remain
+separate from installer preparation. See [#687](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/687)
+and the [privacy QA record](../qa/2026-12-04-installer-privacy/README.md).
+
+Installer repair operates on one verified physical local NTFS directory and six exact names:
+`GraphGoblin.exe`, its adjacent JSON configuration, and the four bounded logs. New objects select
+the current user as owner at creation. Reused objects must already belong to that user; the
+installer never transfers ownership, changes privileges, follows a selected directory alias, or
+recursively repairs unrelated entries. A directory-only DACL update suppresses automatic child
+propagation, so parent and unrelated descendant ACLs remain unchanged.
+
+Existing file ACLs are never edited. An unprivate ordinary file receives a private copy with the
+same default-stream bytes, basic attributes and timestamps, published through held-handle renames
+that never overwrite an unexpected entry. This costs bounded temporary disk space and changes
+repaired file identities, so installer publication rebinds the two EXE/config identities only
+after verifying their path, kind and original digest. It avoids the rejected alternative of
+changing an original inode's ACL while another hard link can be added: ordinary Windows sharing
+modes did not prevent that native operation. A late alias instead keeps the original inode,
+security and bytes. Already-private files retain their identities during preparation.
+
+The existing copy limits remain 16 MiB per repaired file and 64 MiB in total. Named streams,
+extended attributes and attributes beyond ordinary/archive are refused rather than incompletely
+copied. This clarification does not widen those limits or settle a different repair policy.
+Arbitrary audit SACL preservation and power-loss durability are not qualified. A handled failure
+restores the exact originals where their names remain available. Ambiguous replacement or abrupt
+interruption retains originals/private copies as `gg-launcher-private-*`; an original can still
+have its old broad ACL. Retry refuses pending work, never deletes it automatically, and reports
+fixed recovery guidance for deliberate maintainer inspection.
+
+Preflight opens **all six existing managed files** for actual data read and DELETE access with
+read sharing only, before the already-private skip. A live managed gateway's retained log-writer
+handle therefore prevents installer preparation even if that handle allows read/write/delete
+sharing and the directory already passes click-time admission. The native shared-writer probe
+confirmed refusal with unchanged file/root identity, bytes and ACLs; closing the writer allowed
+preparation. Consequently, a managed gateway must be deliberately stopped and its writer released
+before reinstalling. The installer neither identifies nor stops an unrelated holder. This does
+not assert that every manually started gateway uses these managed logs, and it does not change
+warm click reuse. Taking the stronger open only for unprivate files would be a different policy,
+not a change made by this clarification.
+
+Verification keeps the layers distinct. Native public-interface cases establish alias, metadata,
+holder and recovery behavior. Maintained hosted PowerShell-installer cases additionally exercise
+absent roots/parents, actual EXE/config repair followed by identity rebind/publication, and exact
+top-level recovery guidance with retained bytes. The same hosted cohort exercises the next
+gateway launch. Local native probes alone do not qualify that complete installer path or an
+owner installation, and no macOS qualification is implied.

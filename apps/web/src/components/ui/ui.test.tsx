@@ -1,10 +1,10 @@
+import { createRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Icon } from '../icons/index.js';
 import { ellipsize } from './ellipsis.js';
 import {
-  Alert,
   Badge,
   Button,
   buttonStyles,
@@ -89,6 +89,64 @@ describe('Button', () => {
     expect(label.parentElement).toBe(button);
     expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
   });
+
+  it('keeps its one-line ellipsis when wrap is omitted or false, and never renders wrap (#668)', () => {
+    const long = 'W'.repeat(64);
+    render(
+      <>
+        <Button size="sm">{long}</Button>
+        <Button size="sm" wrap={false}>
+          {long}
+        </Button>
+      </>,
+    );
+    const [omitted, unwrapped] = screen.getAllByRole('button', { name: long });
+    expect(unwrapped?.className).toBe(omitted?.className);
+    for (const button of [omitted, unwrapped]) {
+      expect(button).not.toHaveAttribute('wrap');
+      expect(button).toHaveClass('h-8', 'whitespace-nowrap');
+      expect(button).not.toHaveClass('h-auto');
+      expect(button?.firstElementChild).toHaveClass('min-w-0', 'overflow-x-clip', 'text-ellipsis');
+    }
+  });
+
+  it('wraps its label when asked, keeping the whole name, icon, ref, type and events (#668)', async () => {
+    const node = `worker${'W'.repeat(58)}`;
+    const onClick = vi.fn();
+    const ref = createRef<HTMLButtonElement>();
+    render(
+      <>
+        <Button ref={ref} wrap variant="outline" type="submit" className="mt-3" onClick={onClick}>
+          <Icon name="running" /> Start fresh session for {node}
+        </Button>
+        <Button wrap size="sm" aria-disabled>
+          Load older
+        </Button>
+        <Button wrap disabled>
+          Cancel
+        </Button>
+        <Button wrap size="icon" aria-label="Close" />
+      </>,
+    );
+    const button = screen.getByRole('button', { name: `Start fresh session for ${node}` });
+    expect(ref.current).toBe(button);
+    expect(button).toHaveAttribute('type', 'submit');
+    expect(button).not.toHaveAttribute('wrap');
+    expect(button).toHaveClass('bg-surface-raised', 'mt-3', 'h-auto', 'min-h-9', 'py-1.5');
+    expect(button).toHaveClass('[&>span]:whitespace-normal', '[&>span]:wrap-anywhere');
+    expect(button).toHaveClass('pointer-coarse:h-auto', 'pointer-coarse:min-h-11');
+    // One span holds the whole text beside the full-size icon, named in full, as without wrap.
+    const label = screen.getByText(`Start fresh session for ${node}`);
+    expect(label.parentElement).toBe(button);
+    expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    await userEvent.setup().click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    const paging = screen.getByRole('button', { name: 'Load older' });
+    expect(paging).toHaveAttribute('aria-disabled', 'true');
+    expect(paging).toHaveClass('h-8', 'h-auto', 'min-h-8');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close' })).not.toHaveClass('h-auto');
+  });
 });
 
 describe('fields', () => {
@@ -126,11 +184,11 @@ describe('fields', () => {
 });
 
 describe('Checkbox', () => {
-  it('is a native checkbox drawn as a box with an accent fill and a tick', async () => {
+  it('is a native checkbox drawn as a box with a magenta selection fill and a tick', async () => {
     const onChange = vi.fn();
     render(<Checkbox aria-label="Enable" className="extra" onChange={onChange} />);
     const box = screen.getByRole('checkbox', { name: 'Enable' });
-    expect(box).toHaveClass('appearance-none', 'border-strong', 'checked:bg-accent');
+    expect(box).toHaveClass('appearance-none', 'border-strong', 'checked:bg-selection-border');
     expect(box.parentElement).toHaveClass('extra');
     expect(box.parentElement?.querySelector('svg[data-icon="check"]')).not.toBeNull();
     await userEvent.setup().click(box);
@@ -236,57 +294,6 @@ describe('ellipsize', () => {
       'span:tail',
     ]);
     expect(ellipsize(undefined)).toEqual([]);
-  });
-});
-
-describe('Alert', () => {
-  it('announces failures as alerts and everything else as status, with a tone icon', () => {
-    render(
-      <>
-        <Alert title="Publish failed">The draft could not be saved.</Alert>
-        <Alert tone="warn" title="The draft changed on the server" />
-        <Alert tone="good">Published version 4.</Alert>
-        <Alert tone="info">Restored.</Alert>
-        <Alert tone="neutral" className="extra">
-          Nothing to publish.
-        </Alert>
-      </>,
-    );
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Publish failedThe draft could not be saved.');
-    expect(alert.querySelector('svg[data-icon="failed"]')).not.toBeNull();
-    const statuses = screen.getAllByRole('status');
-    expect(statuses).toHaveLength(4);
-    expect(statuses[0]?.querySelector('svg[data-icon="alert"]')).not.toBeNull();
-    expect(statuses[1]?.querySelector('svg[data-icon="check-circle"]')).not.toBeNull();
-    expect(statuses[2]?.querySelector('svg[data-icon="info"]')).not.toBeNull();
-    expect(statuses[3]).toHaveClass('bg-status-neutral-bg', 'extra');
-    expect(screen.getByText('The draft changed on the server')).toHaveClass('text-status-warn-fg');
-  });
-
-  it('renders a keyboard operable ghost dismissal button with a visible focus ring', async () => {
-    const user = userEvent.setup();
-    const onDismiss = vi.fn();
-    render(<Alert onDismiss={onDismiss}>Restored.</Alert>);
-
-    const dismiss = screen.getByRole('button', { name: 'Dismiss notice' });
-    expect(dismiss).toHaveClass('bg-transparent', 'size-8', 'focus-visible:outline-2');
-    expect(dismiss).toHaveClass('-my-1.5');
-    expect(dismiss.querySelector('svg[data-icon="close"]')).not.toBeNull();
-    expect(dismiss).toHaveClass('col-start-3', 'row-span-2');
-    expect(screen.getByText('Restored.')).toHaveClass('col-start-2');
-    await user.tab();
-    expect(dismiss).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(onDismiss).toHaveBeenCalledOnce();
-  });
-
-  it('breaks an overlong word instead of spilling out of its box', () => {
-    const word = 'W'.repeat(350);
-    render(<Alert title={word}>{word}</Alert>);
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveClass('wrap-anywhere', 'min-w-0', 'grid-cols-[auto_minmax(0,1fr)]');
-    expect(alert.lastElementChild).toHaveClass('min-w-0');
   });
 });
 

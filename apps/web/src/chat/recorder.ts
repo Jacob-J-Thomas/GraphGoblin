@@ -1,6 +1,12 @@
 import { pcmWav, resamplePcm, signed16, VOICE_SAMPLE_RATE, WAV_HEADER_BYTES } from './pcm.js';
 import { PCM_CHUNK_FRAMES, PCM_QUEUE_CHUNKS, PCM_WORKLET_SOURCE } from './pcm-worklet.js';
 import { getChatUpdateLocked } from '../pwa/chat-update-lock.js';
+import {
+  claimMicrophoneCapture,
+  microphoneConstraints,
+  selectedMicrophoneDevice,
+  type MicrophoneCaptureLease,
+} from './microphone.js';
 
 export const RECORDING_LIMIT_MS = 120_000;
 export const VOICE_MAX_BYTES = 10 * 1024 * 1024;
@@ -34,6 +40,16 @@ export interface RecordingState {
   status: 'idle' | 'requesting' | 'recording' | 'finalizing' | 'ready';
   segments: readonly VoiceSegment[];
   totalDurationMs: number;
+  /**
+   * Microphone level for a volume-reactive indicator, read from the same validated PCM chunks
+   * this capture records (no extra stream, permission prompt, audio node or timer). While
+   * `status` is `recording` it is the largest absolute sample of the latest accepted worklet
+   * chunk (PCM_CHUNK_FRAMES frames at the capture's actual sample rate, before resampling),
+   * capped at the PCM16 full scale of 1: linear, unsmoothed, and published with that chunk's
+   * existing notification. It is 0 before a capture's first chunk, for a silent chunk, and in
+   * every other status.
+   */
+  level: number;
   dirty: boolean;
   permission: 'unknown' | 'prompt' | 'granted' | 'denied';
   unsupported: boolean;
@@ -41,6 +57,11 @@ export interface RecordingState {
   error: string | undefined;
   errorRecovery?: 'retry' | 'send-or-remove' | 'other-draft' | 'wait' | 'unsupported' | undefined;
 }
+/**
+ * The Chat surface starting a capture (#672). Only Goblin has the local microphone picker and
+ * setup check, so only a Goblin Start applies the stored choice or names those controls.
+ */
+export type RecordingSurface = 'owner' | 'goblin';
 export function supportedChatAudioType(type: string): boolean {
   return type.split(';')[0]!.trim().toLowerCase() === 'audio/wav';
 }
@@ -65,7 +86,6 @@ function openAudioContext(): AudioContext {
 const dirtyRecorders = new Set<ChatRecorder>();
 const drafts = new Map<string, ChatRecorder>();
 const draftListeners = new Set<() => void>();
-let captureOwner: symbol | undefined;
 // OfflineAudioContext has no abort API. A timed-out render keeps its global memory
 // reservation until its native promise settles, even if its draft was discarded.
 let nativeProcessing: Promise<ArrayBuffer> | undefined;
@@ -118,12 +138,19 @@ interface Capture {
   reject: (error: Error) => void;
   cleanup: (() => void)[];
 }
+/** Largest absolute sample of one accepted chunk, capped at the PCM16 encoder's full scale. */
+function peakLevel(samples: Float32Array): number {
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  return Math.min(1, peak);
+}
 /** Local, bounded PCM capture only. Stop never uploads or submits. */
 export class ChatRecorder {
   private state: RecordingState = {
     status: 'idle',
     segments: [],
     totalDurationMs: 0,
+    level: 0,
     dirty: false,
     permission: 'unknown',
     unsupported: false,
@@ -141,7 +168,7 @@ export class ChatRecorder {
   private frozen: FrozenVoiceDraft | undefined;
   private failedFinalization = false;
   private segmentId = 0;
-  private readonly captureToken = Symbol('voice-capture');
+  private captureLease: MicrophoneCaptureLease | undefined;
   constructor(maxBytes = VOICE_MAX_BYTES) {
     this.maxBytes = Math.max(
       WAV_HEADER_BYTES,
@@ -160,6 +187,8 @@ export class ChatRecorder {
         : undefined
       : this.state.errorRecovery;
     this.state = { ...this.state, ...patch, errorRecovery };
+    // The level describes live capture only; any other status, including finalizing, reads 0.
+    if (this.state.status !== 'recording') this.state.level = 0;
     this.state.dirty =
       this.state.segments.length > 0 ||
       ['requesting', 'recording', 'finalizing'].includes(this.state.status);
@@ -187,7 +216,8 @@ export class ChatRecorder {
     if (this.capture === capture) this.capture = undefined;
   }
   private unlock(): void {
-    if (captureOwner === this.captureToken) captureOwner = undefined;
+    this.captureLease?.release();
+    this.captureLease = undefined;
   }
   private cancelOpening(): void {
     const opening = this.opening;
@@ -234,6 +264,7 @@ export class ChatRecorder {
       capture.node?.port.postMessage({ type: 'ack', sequence: capture.sequence });
       this.set({
         totalDurationMs: this.duration() + (capture.frames / capture.context.sampleRate) * 1000,
+        level: peakLevel(samples),
       });
     } else if (data.type === 'stopped') {
       if (
@@ -259,7 +290,8 @@ export class ChatRecorder {
       );
     } else this.failCapture(capture, 'Voice capture returned invalid audio. Record again.');
   }
-  start = async (): Promise<void> => {
+  /** Owner Chat, and any caller that does not name Goblin, records from the system default. */
+  start = async (surface: RecordingSurface = 'owner'): Promise<void> => {
     if (
       ['requesting', 'recording', 'finalizing'].includes(this.state.status) ||
       this.frozen ||
@@ -296,13 +328,6 @@ export class ChatRecorder {
       });
       return;
     }
-    if (captureOwner && captureOwner !== this.captureToken) {
-      this.set({
-        error: 'Pause the other recording and wait for it to finish before recording here.',
-        errorRecovery: 'wait',
-      });
-      return;
-    }
     if (!dirtyRecorders.has(this) && dirtyRecorders.size >= VOICE_MAX_DRAFTS) {
       this.set({
         error: 'Voice drafts are full. Send or discard a recording in another conversation first.',
@@ -331,8 +356,22 @@ export class ChatRecorder {
       });
       return;
     }
+    // Owner Chat has no picker: it never reads, changes or clears Goblin's origin-wide choice.
+    const goblin = surface === 'goblin';
+    const lease = claimMicrophoneCapture();
+    if (!lease) {
+      this.set({
+        error: goblin
+          ? 'Finish the other recording or microphone check first. An unanswered microphone request may still be pending.'
+          : 'Finish the other recording first. An unanswered microphone request may still be pending.',
+        errorRecovery: 'wait',
+      });
+      return;
+    }
     const generation = ++this.generation;
-    captureOwner = this.captureToken;
+    this.captureLease = lease;
+    // A Goblin preference change applies only to a new explicit Start, never to an active capture.
+    const deviceId = goblin ? selectedMicrophoneDevice() : '';
     this.failedFinalization = false;
     this.set({
       status: 'requesting',
@@ -390,9 +429,13 @@ export class ChatRecorder {
       const resumed = context.resume();
       // Audio activation failure is distinct from denied microphone permission.
       void resumed.catch(() => failSetup(new Error('audio-start-failed')));
-      const permission = navigator.mediaDevices
-        .getUserMedia({
-          audio: { channelCount: 1, sampleRate: VOICE_SAMPLE_RATE },
+      const permission = lease
+        .request({
+          audio: {
+            channelCount: 1,
+            sampleRate: VOICE_SAMPLE_RATE,
+            ...microphoneConstraints(deviceId),
+          },
           video: false,
         })
         .then((result) => {
@@ -526,16 +569,18 @@ export class ChatRecorder {
         unsupported,
         errorRecovery: unsupported ? 'unsupported' : 'retry',
         error: denied
-          ? 'Microphone is blocked for this site. Allow it in the browser site settings, then try again.'
+          ? 'Microphone access was blocked. Check browser site settings and operating-system microphone privacy settings, then try again.'
           : error instanceof DOMException && error.name === 'NotFoundError'
             ? 'No microphone found.'
-            : unsupported
-              ? "Voice recording isn't supported in this browser; text still works."
-              : error instanceof Error && error.message === 'setup-timeout'
-                ? 'The microphone took too long to start. Check browser access and try again.'
-                : error instanceof Error && error.message === 'audio-start-failed'
-                  ? 'Audio recording could not start. Tap the microphone and try again.'
-                  : 'The microphone could not be opened. Check your device and try again.',
+            : goblin && error instanceof DOMException && error.name === 'OverconstrainedError'
+              ? 'The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.'
+              : unsupported
+                ? "Voice recording isn't supported in this browser; text still works."
+                : error instanceof Error && error.message === 'setup-timeout'
+                  ? 'The microphone took too long to start. Check browser access and try again.'
+                  : error instanceof Error && error.message === 'audio-start-failed'
+                    ? 'Audio recording could not start. Tap the microphone and try again.'
+                    : 'The microphone could not be opened. Check your device and try again.',
       });
     }
   };

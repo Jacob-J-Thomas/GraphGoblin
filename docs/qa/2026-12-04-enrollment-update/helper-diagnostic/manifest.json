@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "issue": 710,
+  "purpose": "Failure-only closed diagnostic; hosted enrollment cause remains unresolved",
+  "baseHead": "e903036d925018533cc942bd8411a4b5e8cde65f",
+  "validation": {
+    "tier": "Static checks and tiny synthetic helper only; private HOME/AppData/temp",
+    "runtime": "v22.23.4",
+    "tests": {
+      "command": "node ../node_modules/vitest/vitest.mjs run scripts/windows-launcher-fixture-diagnostic.test.mjs",
+      "cwd": "tooling",
+      "passed": 13,
+      "failed": 0
+    },
+    "nodeSyntax": {
+      "files": 3,
+      "exitCode": 0
+    },
+    "eslint": {
+      "files": 3,
+      "exitCode": 0
+    },
+    "prettier": {
+      "files": 4,
+      "exitCode": 0
+    },
+    "qaPacket": {
+      "base": "e903036d925018533cc942bd8411a4b5e8cde65f",
+      "selectedPaths": 5,
+      "exitCode": 0,
+      "scope": "this additive diagnostic packet; origin/main is not available in the isolated checkout"
+    },
+    "nativeLauncher": "not run",
+    "realApi": "not run",
+    "fullSuite": "not run",
+    "hostedCheck": "pending parent execution"
+  },
+  "privateRawLog": {
+    "name": "ci806-helper-diagnostic-tests-final.log",
+    "bytes": 226,
+    "sha256": "0449d9f3ca5a9b1f5fbcb5c244359b6fd3e1d44bcbfb1a0275711dd097a3ab3e",
+    "transformation": "ANSI removal, checkout-path substitution and CRLF-to-LF normalization; published log has a separate hash"
+  },
+  "published": [
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/helper-diagnostic/README.md",
+      "bytes": 2779,
+      "sha256": "4a9adbf1b899e19abcc84d0f96d227ef191dda5d4b0ce4f9bc2485c6c93ea49a"
+    },
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/helper-diagnostic/focused-tests.log.txt",
+      "bytes": 181,
+      "sha256": "bada1ff3287b5eb63b744e307bcfa8d688ce71abc2f314ac067b668076165ab8"
+    },
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/helper-diagnostic/local-generated-state.json",
+      "bytes": 4090,
+      "sha256": "453a46f60c5f1fd6a3aafc4d79b86ea22e9eea7eb238ee72a10182314191c9bd"
+    },
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/helper-diagnostic/hosted-observation.json",
+      "bytes": 420,
+      "sha256": "aff81647a1f5a87798bdc47b9752de184c577cb799461e7edef3698ce975999d"
+    }
+  ],
+  "source": [
+    {
+      "path": "tooling/scripts/windows-launcher.acceptance.mjs",
+      "bytes": 226151,
+      "sha256": "60145761dc18703783df6f72508a3f0b7abc92e757a54d88cc1527f9d18444e7"
+    },
+    {
+      "path": "tooling/scripts/windows-launcher-fixture-diagnostic.mjs",
+      "bytes": 12751,
+      "sha256": "4f9a6ed6dd25db27535a5ef6457aca9bba566afaa5dc9279752a514da2174729"
+    },
+    {
+      "path": "tooling/scripts/windows-launcher-fixture-diagnostic.test.mjs",
+      "bytes": 11642,
+      "sha256": "98b5f7a67255ea1f186a6e8d52ea2f4810cb3bc5be0d635f46a4f89edaabb0b2"
+    }
+  ]
+}

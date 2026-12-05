@@ -1,0 +1,14 @@
+# #618 metadata publication follow-up receipt
+
+Old author/QA source candidate: 88dce25a64b2339e85aeab4b6e0f6f41582b2106
+Metadata-only successor: 7e6710b9da1e1723812dfafdb9ce147c6df87ad5
+
+Only three tracked paths changed: root .gitattributes, docs/decisions/README.md, and packet-local docs/qa/2026-11-29-atomic-store-ownership/.gitattributes.
+
+ADR-0093 now has one bounded index entry. The ADR-0083 entry is byte-identical to the old candidate; no #606 cleanup occurred. Root attributes are byte-identical to the admitted main base c910c30f1cc91b7c52915bc4c25d9e45d4853fa4. The packet-local rules keep raw/** and implementation-original.md.txt at text unset and whitespace unset.
+
+All 30 old author packet files are byte-identical to 88dce25a, including its original report, manifest and raw evidence. The original manifest SHA-256 remains 3cfb2bf294fc90b7d5bf0ebf4d2857843117f751f7d7510d6d7b756bd42a90ca. It remains a truthful seal of that old candidate: its root .gitattributes source pin intentionally differs from this successor. It was not rewritten to conceal the metadata delta. The new packet-local attributes file is an additive metadata file outside that original inventory.
+
+All 13 other source files pinned by the old manifest and all 8 observed ownership build artifacts retain their exact bytes. Git diff is limited to the three declared metadata paths. verification.json records source Git blobs, source/evidence SHA-256s, observed build-artifact SHA-256s and metadata index blobs for independent rebind.
+
+Scoped Prettier on the ADR index, git diff --check and check:qa passed. Runtime/native tests were not repeated. Worktree is clean; no push, PR, deployment, provider or formal review was performed. qa_618 retains its source-head 88dce25a observations and can rebind them through the preserved source identities.

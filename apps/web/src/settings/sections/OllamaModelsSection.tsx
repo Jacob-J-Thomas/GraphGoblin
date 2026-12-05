@@ -17,6 +17,8 @@ import {
   CHECKBOX_LABEL,
   Checkbox,
   Disclosure,
+  createNoticeOccurrence,
+  type NoticeOccurrence,
   FieldGroup,
   HelpText,
   Input,
@@ -27,7 +29,14 @@ import {
 } from '../../components/ui/index.js';
 import { effortOptionLabel } from '../../forms/fields/model.js';
 import { errorMessage, formatDateTime } from '../../lib/utils.js';
-import { EnableSwitch, restoreVanishedToggleFocus, type CatalogEntry } from '../shared.js';
+import {
+  EnableSwitch,
+  SettingsFeedbackNotice,
+  restoreVanishedToggleFocus,
+  useMutationOccurrence,
+  type CatalogEntry,
+  type SettingsFeedback,
+} from '../shared.js';
 
 export function discoveryRelativeTime(timestamp: string, now = Date.now()): string {
   const minutes = Math.floor(Math.max(0, now - Date.parse(timestamp)) / 60_000);
@@ -90,19 +99,27 @@ function ConnectionForm({
   onOutcome,
 }: {
   view: OllamaConnectionView;
-  onOutcome: (message: string) => void;
+  onOutcome: (feedback: SettingsFeedback) => void;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
   const [baseUrl, setBaseUrl] = useState(view.connection.baseUrl);
   const [enabled, setEnabled] = useState(view.connection.enabled);
   const [fieldError, setFieldError] = useState('');
+  const saveOccurrence = useMutationOccurrence();
   const save = useMutation({
+    onMutate: saveOccurrence.begin,
     mutationFn: (input: { enabled: boolean; baseUrl: string }) => ollama.configure(client, input),
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, _input, occurrence) => {
       setBaseUrl(saved.connection.baseUrl);
       setEnabled(saved.connection.enabled);
-      onOutcome(connectionOutcome(saved));
+      if (occurrence)
+        onOutcome({
+          occurrence,
+          message: connectionOutcome(saved),
+          kind:
+            saved.connection.enabled && saved.discovery.state === 'error' ? 'warning' : 'report',
+        });
       await refreshOllamaState(queryClient, saved);
     },
     onError: (error) => {
@@ -206,11 +223,17 @@ function ConnectionForm({
           <Button type="submit" size="sm" disabled={save.isPending} aria-busy={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save connection'}
           </Button>
-          {failure ? (
-            <HelpText role="alert" tone="bad">
-              {failure}
-            </HelpText>
-          ) : null}
+          <SettingsFeedbackNotice
+            feedback={
+              failure && saveOccurrence.occurrence
+                ? {
+                    occurrence: saveOccurrence.occurrence,
+                    message: failure,
+                    kind: 'error',
+                  }
+                : undefined
+            }
+          />
         </div>
       </form>
     </Disclosure>
@@ -223,21 +246,32 @@ export function OllamaModelsSection() {
   const queryClient = useQueryClient();
   const connection = useOllamaConnection();
   const catalog = useModelCatalog();
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<SettingsFeedback>();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const refreshBusyRef = useRef(false);
   const refresh = useMutation({
+    onMutate: (): NoticeOccurrence => createNoticeOccurrence(),
     mutationFn: () => ollama.refresh(client),
-    onSuccess: async (status) => {
-      setNotice(refreshOutcome(status));
+    onSuccess: async (status, _input, occurrence) => {
+      if (occurrence)
+        setNotice({
+          occurrence,
+          message: refreshOutcome(status),
+          kind: status.state === 'error' ? 'error' : 'report',
+        });
       await refreshOllamaState(queryClient);
     },
-    onError: (error) =>
-      setNotice(
-        error instanceof GraphGoblinApiError && error.status === 403
-          ? 'This API key can’t refresh models. Use a key that can change Settings.'
-          : `Couldn’t refresh Ollama models: ${errorMessage(error)}`,
-      ),
+    onError: (error, _input, occurrence) => {
+      if (occurrence)
+        setNotice({
+          occurrence,
+          kind: 'error',
+          message:
+            error instanceof GraphGoblinApiError && error.status === 403
+              ? 'This API key can’t refresh models. Use a key that can change Settings.'
+              : `Couldn’t refresh Ollama models: ${errorMessage(error)}`,
+        });
+    },
     onSettled: () => {
       refreshBusyRef.current = false;
     },
@@ -262,7 +296,7 @@ export function OllamaModelsSection() {
           onClick={() => {
             if (!canRefresh || refreshBusyRef.current) return;
             refreshBusyRef.current = true;
-            setNotice('');
+            setNotice(undefined);
             refresh.mutate();
           }}
         >
@@ -270,13 +304,7 @@ export function OllamaModelsSection() {
           Refresh Ollama models
         </Button>
       </div>
-      <span
-        role="status"
-        aria-atomic="true"
-        className={notice ? 'block px-5 pt-3 text-sm wrap-anywhere' : 'sr-only'}
-      >
-        {notice}
-      </span>
+      <SettingsFeedbackNotice feedback={notice} className="mx-5 mt-3" />
       <div className="grid gap-3 px-5 pt-3 pb-4">
         <QueryState query={connection} what="Ollama connection" keepDataOnError>
           {(view) => (
@@ -429,9 +457,16 @@ export function OllamaModelsSection() {
                               await refreshCatalogState(queryClient);
                             }}
                             onError={async (error, failure) => {
-                              if (!(error instanceof GraphGoblinApiError) || error.status !== 404)
-                                return;
-                              setNotice(`${entry.model}: This model is no longer in the catalog.`);
+                              const vanished =
+                                error instanceof GraphGoblinApiError && error.status === 404;
+                              setNotice({
+                                occurrence: failure.occurrence,
+                                kind: 'error',
+                                message: vanished
+                                  ? `${entry.model}: This model is no longer in the catalog.`
+                                  : errorMessage(error),
+                              });
+                              if (!vanished) return;
                               const pending = refreshCatalogState(queryClient);
                               restoreVanishedToggleFocus(failure, headingRef.current, pending);
                               await pending;
