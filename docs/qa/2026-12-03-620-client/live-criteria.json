@@ -1,0 +1,78 @@
+{
+  "n": 620,
+  "issue": {
+    "id": 6657120468,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/620",
+    "title": "[I12/U34/B99] Run page shows contradictory status and actions after a forced stop",
+    "issue_number": 620,
+    "body": "Part of #649\n\nFound while preparing owner QA on the #612 build (688f3661), 2026-11-27.\n\nAfter a forced gateway stop (#319 flow: drain, Force stop, Confirm), the open run page keeps its last-observed view, labelled \"Last observed, may be out of date\". That view shows contradictory content:\n\n- the status badge reads **failed**;\n- next to it, the stale line \"Resume unavailable: This run is still active. Pause it before continuing with Resume.\";\n- the **Pause** and **Cancel run** controls are still shown.\n\nExpected: while disconnected, the last-observed view does not show a status and action explanation that contradict each other. Run actions that can't be sent are not offered as if they could be.\n\nEvidence: `G:\\ggq\\qa-612\\runs-prep\\shots\\scratch\\319-*.png` and `G:\\ggq\\qa-612\\runs-prep\\logs\\walk-319-scratch.log`. Related: #319, #561, T3 (the inspector during outages).\n\nPart of #567's follow-up findings.\n",
+    "state": "open",
+    "user": {
+      "login": "Jacob-J-Thomas",
+      "name": "Jacob-J-Thomas",
+      "email": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/92639671?v=4",
+      "id": 92639671
+    },
+    "assignees": null,
+    "labels": [
+      {
+        "name": "aidlc-ready",
+        "color": "0E8A16",
+        "description": "Eligible for agent delivery under required review, QA, CI and merge authority."
+      },
+      {
+        "name": "qa:touched-systems",
+        "color": "FBCA04",
+        "description": "QA tests and catalogues every system the change touches, positive and negative"
+      },
+      {
+        "name": "impl:claude-opus-5.5",
+        "color": "0052CC",
+        "description": "Implementer: Claude Opus 5.5 (harder work), reasoning xhigh"
+      },
+      {
+        "name": "review:gpt-6.1-sol",
+        "color": "0E8A8A",
+        "description": "Cross-vendor reviewer: Codex gpt-6.1-sol"
+      },
+      {
+        "name": "type:bug",
+        "color": "D73A4A",
+        "description": "Something does not work as documented"
+      },
+      {
+        "name": "area:web",
+        "color": "BFDADC",
+        "description": "Web app shell and screens"
+      },
+      {
+        "name": "kind:bolt",
+        "color": "1d76db",
+        "description": "Bounded deliverable with dependencies and acceptance"
+      }
+    ],
+    "milestone": null,
+    "state_reason": null,
+    "comments": 3,
+    "created_at": "2026-11-28T01:17:02Z",
+    "updated_at": "2026-12-03T04:35:37Z",
+    "closed_at": null,
+    "display_url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/620",
+    "display_title": "[I12/U34/B99] Run page shows contradictory status and actions after a forced stop"
+  },
+  "comments": [
+    {
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/620#issuecomment-7234510770",
+      "body": "Refined on 2026-11-27. Reproduce first: the stale \"This run is still active\" text didn't appear in the owner-delegated R7 run on 2026-11-27. While the run page is disconnected, it must never show a status and an explanation that contradict each other. Following the owner's less-visual-noise principle (#629), it hides run actions that can't be sent rather than offering them."
+    },
+    {
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/620#issuecomment-7366324336",
+      "body": "Reproducing this issue in an isolated Windows checkout on the shared inspector notices in draft #772. Reproduce the disconnected inspector using the existing disposable shutdown test. Record what the last-observed badge, Resume explanation and controls actually show after Force stop. Hide unavailable run actions during an outage, preserve last-observed evidence, drafts, open review state and blocked writes, and restore valid actions only after a qualified read. Use the existing recovery and notice model. Test an outage and reconnection through the normal inspector. Keep gateway shutdown behavior and command semantics intact. The implementation route is Claude Code Opus 5.5 xhigh. Sol review, separate QA, CI and signed merge remain required."
+    },
+    {
+      "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/620#issuecomment-7367821757",
+      "body": "Draft [#781](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/781) at `9c174aa86eed08180814882e6c13191fd9d98b7b`. While disconnected or waiting for a fresh run record, the header hides Pause, Cancel run, Resume, Replay and the previous Resume explanation. The event badge, read-only parent link, existing drafts and command feedback stay available. Losing a focused command or closing an expired Replay review returns keyboard focus to the feedback line. An accepted fresh read restores the current record's commands.\n\nOn the parent, two controlled native shutdowns delivered the failed event while the final run read was refused. Both left the running explanation beside the failed badge. The correction passed four additional Windows Force stop and restart checks, two with normal timing and two with the later read refused. All four kept the stale explanation and commands out of the disconnected header. A regression case uses the gateway's actual running explanation and checks keyboard focus and recovery. Local checks passed 458 unit tests and 7 Edge cases.\n\nHosted Browser recorded 545 passes, 1 skips, 0 failures and 0 flaky cases. Web tests passed 3,580 cases in 241 suites. Template image success, macOS launcher success, Repository checks failure, Windows launcher success, Browser success, Coverage success, Gates failure. The dependency audit listed 4 blocking advisories. Independent review, touched-systems QA, the final audit and verified signed merge are pending. Formal scans used 0 of 3. [Hosted CI](https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47032481275)"
+    }
+  ]
+}
