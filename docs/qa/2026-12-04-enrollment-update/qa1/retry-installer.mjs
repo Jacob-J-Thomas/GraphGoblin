@@ -1,0 +1,31 @@
+// Run only after an explicit corrected immutable release is written to corrected-release.json.
+// Retain the first installer's stale-v1 failure; do not overwrite it or rerun unrelated checks.
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const qa=dirname(fileURLToPath(import.meta.url)),repo=process.argv[2];
+const release=JSON.parse(await readFile(join(qa,'corrected-release.json'),'utf8'));
+assert.equal(release.executionReleased,true);
+const git=(...args)=>execFileSync('git',args,{cwd:repo,env:process.env,windowsHide:true,encoding:'utf8'}).trim();
+assert.equal(git('rev-parse','HEAD'),release.candidate);assert.equal(git('status','--porcelain'),'');
+const original=JSON.parse(await readFile(join(qa,'packet/release-binding.json'),'utf8'));
+const changed=git('diff','--name-only',original.candidate,release.candidate).split(/\r?\n/).filter(Boolean);
+assert.deepEqual(changed,['tooling/scripts/windows-launcher.acceptance.mjs']);
+const delta=git('diff','--unified=3',original.candidate,release.candidate,'--',changed[0]);
+assert.equal(delta.split(/\r?\n/).filter(l=>l.startsWith('+')&&!l.startsWith('+++')).join('\n'),'+    assert.equal(config.Enrollment.Version, 2);');
+assert.equal(delta.split(/\r?\n/).filter(l=>l.startsWith('-')&&!l.startsWith('---')).join('\n'),'-    assert.equal(config.Enrollment.Version, 1);');
+const sha=b=>createHash('sha256').update(b).digest('hex');
+for(const input of original.inputs)if(input.path!==changed[0])assert.equal(sha(await readFile(join(repo,input.path))),input.sha256,input.path);
+const started=new Date().toISOString();
+const args=['--test','--test-concurrency=1','--test-name-pattern=PowerShell 5.1 installer','tooling/scripts/windows-launcher.acceptance.mjs'];
+const child=spawn(process.execPath,args,{cwd:repo,env:process.env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+const chunks=[];child.stdout.on('data',b=>chunks.push(b));child.stderr.on('data',b=>chunks.push(b));
+const timer=setTimeout(()=>child.kill(),180000);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});clearTimeout(timer);
+const raw=Buffer.concat(chunks).toString('utf8');
+await writeFile(join(qa,'restricted-raw/native-installer-corrected.log'),raw);
+await writeFile(join(qa,'packet/native-installer-corrected.log.txt'),raw.replaceAll(repo,'<CANDIDATE>').replaceAll(repo.replaceAll('\\','/'),'<CANDIDATE>').replaceAll(qa,'<QA_ROOT>').replaceAll(qa.replaceAll('\\','/'),'<QA_ROOT>'));
+await writeFile(join(qa,'packet/corrected-binding-and-installer.json'),JSON.stringify({release,originalCandidate:original.candidate,unchangedProductionInputsVerified:true,changed,changedFileSha256:sha(await readFile(join(repo,changed[0]))),delta,started,ended:new Date().toISOString(),exitCode:code,trackedWorktreeClean:git('status','--porcelain')===''},null,2)+'\n');
+console.log(`Corrected disposable native installer: ${code===0?'PASS':'FAIL'}`);process.exitCode=code;

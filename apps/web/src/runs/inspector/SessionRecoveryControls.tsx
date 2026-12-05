@@ -1,7 +1,7 @@
 import type { RunEvent, RunRecord } from '@graphgoblin/contracts';
 import { runs } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useApi } from '../../api/context.js';
 import { CredentialChangedError, sendUnder } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
@@ -16,11 +16,11 @@ import { errorMessage, formatDateTime, isOfflineError } from '../../lib/utils.js
 import {
   assertOpen,
   crossed,
+  handOffFocus,
   NOT_SENT,
   notSentByKey,
   requestedBeforeKey,
   sameCredential,
-  WRAPPING_LABEL,
   type WriteGate,
 } from './RunControls.js';
 
@@ -55,8 +55,11 @@ export interface SessionRecovery {
   readonly notice: string | undefined;
   /** Why the view cannot send a choice now; undefined while it can. */
   readonly blocked: string | undefined;
-  /** Queue a choice for the failure shown now, under the gate it is shown with. */
-  readonly choose: () => void;
+  /**
+   * Queue a choice for the failure shown now, under the gate it is shown with. `beforeSend` runs
+   * only when a choice is queued, before its control disables.
+   */
+  readonly choose: (beforeSend?: () => void) => void;
   readonly refusalOccurrence: NoticeOccurrence | undefined;
   readonly noticeOccurrence: NoticeOccurrence | undefined;
   readonly refusalKind: 'warning' | 'error';
@@ -179,7 +182,7 @@ export function useSessionRecovery({
                   ? "The fresh-session choice's outcome could not be confirmed. Check Runs before trying again."
                   : undefined,
     blocked: availability.blocked,
-    choose: () => {
+    choose: (beforeSend) => {
       if (pending || !run || !failed || !nodeId || !missing || !availability.open()) return;
       const choice = {
         owner,
@@ -193,6 +196,7 @@ export function useSessionRecovery({
         refusal: createNoticeOccurrence(),
         requested: createNoticeOccurrence(),
       });
+      beforeSend?.();
       action.mutate(choice);
     },
   };
@@ -203,11 +207,14 @@ export function SessionRecoveryControls({
   run,
   events,
   recovery,
+  focusAnchor,
 }: {
   run: RunRecord;
   events: readonly RunEvent[];
   /** The view's choice, from `useSessionRecovery` for this run and these events. */
   recovery: SessionRecovery;
+  /** Takes focus from the Start fresh session control before it disables (`handOffFocus`). */
+  focusAnchor?: RefObject<HTMLElement | null>;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -251,9 +258,14 @@ export function SessionRecoveryControls({
           <Button
             ref={triggerRef}
             variant="outline"
-            className={WRAPPING_LABEL.md}
+            wrap
             disabled={!recovery.answerable || recovery.pending || recovery.blocked !== undefined}
-            onClick={() => recovery.choose()}
+            onClick={(event) => {
+              const control = event.currentTarget;
+              recovery.choose(() =>
+                handOffFocus(control, focusAnchor?.current ?? statusRef.current),
+              );
+            }}
           >
             Start fresh session for {nodeId}
           </Button>

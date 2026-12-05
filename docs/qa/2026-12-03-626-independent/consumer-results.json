@@ -1,0 +1,540 @@
+[
+  {
+    "path": "apps/web/src/components/ErrorBoundary.tsx",
+    "area": "Fatal fallback",
+    "targetCallSites": 1,
+    "sourceSha256": "5e6d562da505cbbf290fd575f26a5bcfa93550fa9f2fe4743fb3a866400184a8",
+    "status": "PASS",
+    "files": [
+      "ErrorBoundary.test.tsx"
+    ],
+    "allCaseCount": 5,
+    "noticeAndPreservationCases": [
+      "ErrorBoundary shows the error as a notice in place of the screen and retries on request",
+      "ErrorBoundary closes the notice without retrying or resetting, and keeps Try again",
+      "ErrorBoundary shows a failure after Try again as a new notice, though the last was closed",
+      "ErrorBoundary keeps the error notice until it is closed: no time removes it"
+    ]
+  },
+  {
+    "path": "apps/web/src/components/status.tsx",
+    "area": "Shared query/offline state",
+    "targetCallSites": 2,
+    "sourceSha256": "d1c0669bdeaa1759ab2e24f45cf50ef5eef33838d12960d88ba80effceadf3da",
+    "status": "PASS",
+    "files": [
+      "status.test.tsx"
+    ],
+    "allCaseCount": 11,
+    "noticeAndPreservationCases": [
+      "QueryState closes the Offline warning without fetching, loading or showing data",
+      "QueryState shows a failed load as a lasting error, and closing it changes nothing else",
+      "QueryState stays closed while the same failure is read again, until the data loads",
+      "QueryState shows a failure in other words as a new notice, though the last was closed",
+      "QueryState keeps data through a failed refetch with keepDataOnError, without a notice",
+      "ErrorState shows an unreachable API as the Offline warning, other failures as errors",
+      "ErrorState closes silently, moves focus on, and stays closed while the failure lasts",
+      "ErrorState shows other words, another scope or another kind as a new notice"
+    ]
+  },
+  {
+    "path": "apps/web/src/components/ui/confirm-action.tsx",
+    "area": "Destructive confirmation",
+    "targetCallSites": 1,
+    "sourceSha256": "de7c811b38ea4fc94321a85a7c77383bceb857c952d9551d85dfbd099b61e6fe",
+    "status": "PASS",
+    "files": [
+      "confirm-action.test.tsx"
+    ],
+    "allCaseCount": 25,
+    "noticeAndPreservationCases": [
+      "ConfirmAction prevents busy Escape at keydown before the browser can close or restore background focus",
+      "ConfirmAction ignores a queued stale native close after an idle confirmation has reopened",
+      "ConfirmAction review: reopens a queued native close while busy",
+      "ConfirmAction review: follows an idle native close so the trigger can open again",
+      "ConfirmAction consumes a queued programmatic close after reopening without swallowing the next native close",
+      "ConfirmAction locks confirmation, Keep and Escape while pending, and closes after success",
+      "ConfirmAction keeps errors announced until retried or dismissed, including a second failure",
+      "ConfirmAction closes the failure notice silently, keeping the dialog, its choices and the original failure",
+      "ConfirmAction shows and announces each genuine same-text failure anew, closed in between or not",
+      "ConfirmAction wraps Tab and Shift+Tab through the failure notice\u2019s \u00d7 and hands its focus to Keep on close",
+      "ConfirmAction keeps delete pending display, busy guard and choices around a closed failure notice",
+      "ConfirmAction keeps revoke pending display, busy guard and choices around a closed failure notice",
+      "ConfirmAction keeps sign-out pending display, busy guard and choices around a closed failure notice",
+      "ConfirmAction keeps cancel-request pending display, busy guard and choices around a closed failure notice"
+    ]
+  },
+  {
+    "path": "apps/web/src/chat/ChatSurface.tsx",
+    "area": "Chat input",
+    "targetCallSites": 1,
+    "sourceSha256": "cb16a2168aa524cd24ebe234d8c6900fdb88f9e909065b89cb4f5b6c55918135",
+    "status": "PASS",
+    "files": [
+      "ChatSurface.test.tsx"
+    ],
+    "allCaseCount": 66,
+    "noticeAndPreservationCases": [
+      "safe per-turn context and transcription disclosure discloses only actual recent-context omission (undefined pairs)",
+      "safe per-turn context and transcription disclosure discloses only actual recent-context omission (0 pairs)",
+      "safe per-turn context and transcription disclosure discloses only actual recent-context omission (1 pairs)",
+      "safe per-turn context and transcription disclosure discloses only actual recent-context omission (3 pairs)",
+      "safe per-turn context and transcription disclosure labels the local route pinned to the transcript rather than today\u2019s setting",
+      "safe per-turn context and transcription disclosure labels the cloud route pinned to the transcript rather than today\u2019s setting",
+      "Fable review regressions F3 removes a retained frozen segment after an out-of-band retry is definitively refused",
+      "shared notice ownership in Chat closes only rejected-send prose, retains recovery and the draft, and shows a fresh same-text result",
+      "shared notice ownership in Chat keeps pending command recovery after dismissal and background checking, without replay or new identity",
+      "shared notice ownership in Chat retains a dismissed outage through failed passive reads and admits a new episode only after recovery",
+      "shared notice ownership in Chat keeps a recorder episode dismissed across fresh snapshots and conversation redisplay, then shows a new explicit failure",
+      "shared notice ownership in Chat closes the one upload warning without replacing, discarding or thawing its kept command",
+      "shared notice ownership in Chat preserves independent Chat and recording warnings and keeps deliberately external focus",
+      "shared notice ownership in Chat keeps terminal outcomes, Open run and omitted-history context outside optional notices",
+      "shared notice ownership in Chat keeps errors beyond report time and preserves update-lock refusal after closing",
+      "shared notice ownership in Chat leaves a cancellation failure with its confirmation owner and keeps the choice after notice close"
+    ]
+  },
+  {
+    "path": "apps/web/src/chat/DevicesPage.tsx",
+    "area": "Devices",
+    "targetCallSites": 4,
+    "sourceSha256": "641d37b407524b14c3c6d58648cd8ffead03250c40edc35487f5209d01e4f125",
+    "status": "PASS",
+    "files": [
+      "DevicesPage.test.tsx"
+    ],
+    "allCaseCount": 18,
+    "noticeAndPreservationCases": [
+      "owner chat devices reports a readiness check failure truthfully and retries the check without creating a code",
+      "owner chat devices rechecks prerequisites after generation reports that setup changed",
+      "owner chat devices shows rename failure in the field, closes it silently, and allows cancellation",
+      "owner chat devices reports read and pairing prerequisite errors, with explicit retry",
+      "owner chat devices keeps Retry now after the load error closes and shows each failed retry again",
+      "pairing expiry and clipboard lifecycle clears a copy report after six active seconds, held while hovered or focused",
+      "pairing expiry and clipboard lifecycle keeps a closed minute warning closed through countdown ticks and leaves focus at expiry"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/ConflictNotice.tsx",
+    "area": "Draft conflict",
+    "targetCallSites": 1,
+    "sourceSha256": "cca1da8192a32e16caf38f10b3e55644d178d5ea8427bcbafd1e939846997c43",
+    "status": "PASS",
+    "files": [
+      "EditorPage.conflict.test.tsx"
+    ],
+    "allCaseCount": 12,
+    "noticeAndPreservationCases": [
+      "draft conflicts (If-Match) sends the loaded token, and the token from each save after it",
+      "draft conflicts (If-Match) stops saving on a conflict and reloads the server draft on request",
+      "draft conflicts (If-Match) overwrites the server draft with this copy on request",
+      "draft conflicts (If-Match) asks the server for its token when the conflict did not carry one, and shows failures",
+      "draft conflicts (If-Match) answers a conflict from inside an open node editor",
+      "draft conflicts (If-Match) does not save over the server draft when leaving in conflict",
+      "draft conflicts (If-Match) keeps a restored device copy's stale token and requires explicit reconciliation before any save",
+      "draft conflicts (If-Match) saves an undo or redo like any edit: If-Match, the device copy, and the conflict stop",
+      "draft conflicts (If-Match) recognises only DRAFT_CONFLICT problems",
+      "draft tokens across editors and saves bases the save sent on leaving on the save still in flight, so it does not conflict"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/DeviceCopyNotices.tsx",
+    "area": "Device copies",
+    "targetCallSites": 3,
+    "sourceSha256": "2895c5c1957a42692c820db9bcb9e537587009559f414452b919d675915ee333",
+    "status": "PASS",
+    "files": [
+      "EditorPage.device.test.tsx",
+      "EditorPage.test.tsx"
+    ],
+    "allCaseCount": 49,
+    "noticeAndPreservationCases": [
+      "device storage blocked by an older tab says a schema-invalid edit is in this window only, then saves it on the device once the old tab closes",
+      "device storage blocked by an older tab shows a valid edit saved to the server, with the device notice apart, until the old tab closes",
+      "EditorPage closes Publish failed silently, keeping the refused draft, and shows the next failure afresh (#627)",
+      "EditorPage shows a repeated Publish refusal afresh after its \u00d7 closed, with the held field still held",
+      "EditorPage clears a report after its unheld time, while a warning and an error stay until their \u00d7",
+      "EditorPage shows a connection refusal made again in the same words afresh after its \u00d7, keeping the refusal and the draft (#626)",
+      "EditorPage shows a connection refusal made again afresh after its time ran out, with a full time of its own (#626)",
+      "EditorPage reports each refusal of a connection ID two connections share afresh, from Remove and Reset route alike, changing nothing (#626)",
+      "EditorPage shows each Publish outcome as a report of its own, whose \u00d7 closes only that report",
+      "EditorPage shows the draft conflict as one decision without \u00d7, in the open node dialog or else on the page",
+      "EditorPage keeps a closed name refusal closed as it moves into the node dialog and back, and shows the next one afresh",
+      "EditorPage describes valid pending JSON accurately and refuses Publish until applied or cancelled",
+      "EditorPage shows Harness in inference but not in the decision or loop settings",
+      "EditorPage adds a node dropped from the palette and refuses bad connections",
+      "EditorPage shows a dismissed save notice again after the draft returns to the same invalid state",
+      "EditorPage keeps a dismissed offline save notice hidden after an edit that remains offline",
+      "EditorPage restores an unsynced local draft and reports offline saves",
+      "EditorPage says on the page why a connection was refused; the node dialog carries no refusal of its own",
+      "EditorPage refuses to publish a draft that cannot be saved",
+      "EditorPage applies an id typed in the dialog when it closes, and stops once for an id that cannot apply"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/EditorPage.tsx",
+    "area": "Editor composition",
+    "targetCallSites": 16,
+    "sourceSha256": "f6e221b2bc18aa61e32108fe418de34cd4c2b4f943b738a4c59e4112accbada6",
+    "status": "PASS",
+    "files": [
+      "EditorPage.test.tsx",
+      "EditorPage.publish.test.tsx",
+      "EditorPage.conflict.test.tsx",
+      "EditorPage.connection.test.tsx"
+    ],
+    "allCaseCount": 103,
+    "noticeAndPreservationCases": [
+      "EditorPage closes Publish failed silently, keeping the refused draft, and shows the next failure afresh (#627)",
+      "EditorPage shows a repeated Publish refusal afresh after its \u00d7 closed, with the held field still held",
+      "EditorPage clears a report after its unheld time, while a warning and an error stay until their \u00d7",
+      "EditorPage shows a connection refusal made again in the same words afresh after its \u00d7, keeping the refusal and the draft (#626)",
+      "EditorPage shows a connection refusal made again afresh after its time ran out, with a full time of its own (#626)",
+      "EditorPage reports each refusal of a connection ID two connections share afresh, from Remove and Reset route alike, changing nothing (#626)",
+      "EditorPage shows each Publish outcome as a report of its own, whose \u00d7 closes only that report",
+      "EditorPage shows the draft conflict as one decision without \u00d7, in the open node dialog or else on the page",
+      "EditorPage keeps a closed name refusal closed as it moves into the node dialog and back, and shows the next one afresh",
+      "EditorPage describes valid pending JSON accurately and refuses Publish until applied or cancelled",
+      "EditorPage shows Harness in inference but not in the decision or loop settings",
+      "EditorPage adds a node dropped from the palette and refuses bad connections",
+      "EditorPage shows a dismissed save notice again after the draft returns to the same invalid state",
+      "EditorPage keeps a dismissed offline save notice hidden after an edit that remains offline",
+      "EditorPage restores an unsynced local draft and reports offline saves",
+      "EditorPage says on the page why a connection was refused; the node dialog carries no refusal of its own",
+      "EditorPage refuses to publish a draft that cannot be saved",
+      "EditorPage applies an id typed in the dialog when it closes, and stops once for an id that cannot apply",
+      "Publish (#237) reports a server error after the commit as unconfirmed, with the server\u2019s reason",
+      "Publish (#237) refuses when input is held while the publish\u2019s save is in flight",
+      "Publish after an unknown outcome, while its check is answered (#237) refuses held input that arrived during the check, and sends nothing",
+      "Publish after an unknown outcome, when the server holds another draft (#237) points to the conflict choice when the check after a lost request finds another draft",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) reads the server first after a held-input refusal, and sends no second request",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) stays unresolved through refusals and a failed check, until a check answers",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) stays unresolved through a Publish whose save failed, then sends once after a check",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) stays unresolved through a refusal met where the request would be sent",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) sends at once after a refusal when the last outcome was known (control)",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) sends at once after a refusal when the check after a lost request answered (control)",
+      "Publish after an unknown outcome and a refusal that sent nothing (#237) does not carry an unresolved request into a newer load of the editor (control)",
+      "Publish notices (#626) announces each attempt once, closes its warning alone, and shows a new attempt afresh",
+      "Readiness beside a refusal that holds the draft (#237) does not claim Ready to publish while another loop has the name",
+      "Readiness beside a refusal that holds the draft (#237) does not claim Ready to publish in a draft conflict",
+      "draft conflicts (If-Match) sends the loaded token, and the token from each save after it",
+      "draft conflicts (If-Match) stops saving on a conflict and reloads the server draft on request",
+      "draft conflicts (If-Match) overwrites the server draft with this copy on request",
+      "draft conflicts (If-Match) asks the server for its token when the conflict did not carry one, and shows failures",
+      "draft conflicts (If-Match) answers a conflict from inside an open node editor",
+      "draft conflicts (If-Match) does not save over the server draft when leaving in conflict",
+      "draft conflicts (If-Match) keeps a restored device copy's stale token and requires explicit reconciliation before any save",
+      "draft conflicts (If-Match) saves an undo or redo like any edit: If-Match, the device copy, and the conflict stop",
+      "draft conflicts (If-Match) recognises only DRAFT_CONFLICT problems",
+      "draft tokens across editors and saves bases the save sent on leaving on the save still in flight, so it does not conflict",
+      "a loaded editor and the connection banner is not triggered by an HTTP 500: no banner anywhere, the save notice says what failed",
+      "unrelated shell notices and strict mode leaves the storage and shutdown notices where they are, above the editor, beside the one banner",
+      "unrelated shell notices and strict mode draws one banner and leaves no claim behind under strict mode"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/NameConflictNotice.tsx",
+    "area": "Name conflict",
+    "targetCallSites": 1,
+    "sourceSha256": "da079044bc53dd53a74770bb3e8422ffdc36f555dc1ee42f4fd6a6e2364651a0",
+    "status": "PASS",
+    "files": [
+      "EditorPage.name-conflict.test.tsx"
+    ],
+    "allCaseCount": 11,
+    "noticeAndPreservationCases": [
+      "renaming to another loop\u2019s name (#209) closes with its \u00d7 and keeps the refusal: the field invalid, the name held, the edits kept",
+      "renaming to another loop\u2019s name (#209) opens and focuses the Name field from the notice, and Try again sends the name once",
+      "renaming to another loop\u2019s name (#209) treats a stale draft as a draft conflict first, then refuses the name on overwrite",
+      "renaming to another loop\u2019s name (#209) shows the notice inside the node dialog without Edit name",
+      "renaming to another loop\u2019s name (#209) clears the guidance on leaving without saving the refused name, and asks again on return",
+      "Try again is one deliberate save of the refused name (#209) settles a Try again that invalid companion text stopped, sending nothing",
+      "Try again is one deliberate save of the refused name (#209) sends nothing when only the companion text is repaired, then once on a fresh Try again",
+      "Try again is one deliberate save of the refused name (#209) keeps a Try again queued behind an ordinary save that then fails",
+      "Try again is one deliberate save of the refused name (#209) lets a stale draft stop a Try again queued behind the failing save"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/RenameNotice.tsx",
+    "area": "Rename",
+    "targetCallSites": 1,
+    "sourceSha256": "74aab3ec5375cb20e5dbd04606c563f8382044fe57369842d55f2ac3fcad2a00",
+    "status": "PASS",
+    "files": [
+      "RenameNotice.test.tsx"
+    ],
+    "allCaseCount": 4,
+    "noticeAndPreservationCases": [
+      "closes by its \u00d7 alone: the report goes, the rename and Undo stay, and the editor places focus"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/SystemChatAudio.tsx",
+    "area": "System chat audio",
+    "targetCallSites": 2,
+    "sourceSha256": "dfb13df839815ea0680ff962e67081f536192b719a6b543d603eda657d23663d",
+    "status": "PASS",
+    "files": [
+      "SystemChatAudio.test.tsx"
+    ],
+    "allCaseCount": 13,
+    "noticeAndPreservationCases": [
+      "owner voice configuration keeps staged values on helper refusal and never mutates until Add",
+      "voice setup draft and recovery limits allows cancelling continuation recovery without mutating and refuses a stale continuation choice",
+      "voice setup draft and recovery limits reports locked trigger damage honestly instead of claiming a broken setup works",
+      "voice notices and the system loop context (#626) clears a voice change report after about six seconds and keeps the voice controls",
+      "voice notices and the system loop context (#626) keeps the context, link and voice controls after the publish warning closes, and never times it away"
+    ]
+  },
+  {
+    "path": "apps/web/src/editor/VoicePreviewNotice.tsx",
+    "area": "Voice preview/review",
+    "targetCallSites": 3,
+    "sourceSha256": "6efe9fe8d7b10ad8e1f21a279ebd67c9def8e464a6f283323a65c8b4d2ceb54b",
+    "status": "PASS",
+    "files": [
+      "VoicePreviewNotice.test.tsx",
+      "EditorPage.voice.test.tsx"
+    ],
+    "allCaseCount": 25,
+    "noticeAndPreservationCases": [
+      "reviewed voice draft handoff reports a stale configuration CAS failure without modifying the editor",
+      "reviewed voice draft handoff refuses malformed route state and a mismatched stage acknowledgement",
+      "reviewed voice draft handoff waits for reconciliation and can dismiss a preview without saving",
+      "reviewed voice draft handoff closes the review mid-Apply without cancelling it, then reports the outcome",
+      "editor voice route handoff keeps one applied report after its route state is consumed, for six active seconds held by focus and hover",
+      "editor voice route handoff closes the applied report by its \u00d7 only, leaving the system chat link and voice controls reachable",
+      "editor voice route handoff keeps the review and storage warnings until their \u00d7, with Apply truthfully paused and the system chat controls reachable",
+      "editor voice route handoff keeps the review and Apply\u2019s progress exposed while a held stage freezes the editor, then reports the applied draft once"
+    ]
+  },
+  {
+    "path": "apps/web/src/goblin/PairScreen.tsx",
+    "area": "Goblin pairing",
+    "targetCallSites": 1,
+    "sourceSha256": "f348c49aa3bc7a4a5a69bd6e9abb466d3396e7e2f01c1deec1e63ea124ac470c",
+    "status": "PASS",
+    "files": [
+      "PairScreen.test.tsx"
+    ],
+    "allCaseCount": 47,
+    "noticeAndPreservationCases": [
+      "peripheral pair screen reports unavailable credential storage before making a claim",
+      "peripheral pair screen reports failed pending-state removal",
+      "peripheral pair screen retains in-memory recovery after explicit forgetting fails partway without a false success notice",
+      "pairing notices routes supplied error prose through one shared channel",
+      "pairing notices routes supplied warning prose through one shared channel",
+      "pairing notices routes supplied report prose through one shared channel",
+      "pairing notices expires a report after six active seconds, pausing hover and preserving focus elsewhere",
+      "pairing notices accepts caller-owned report and outage identities across keyed StrictMode remounts",
+      "pairing notices keeps invalid fields and non-live help after close, and shows a fresh identical validation failure",
+      "pairing notices dismisses a unconfirmed failure silently without changing recovery, then reports an explicit retry",
+      "pairing notices dismisses a rejected failure silently without changing recovery, then reports an explicit retry",
+      "pairing notices keeps offline guidance persistent and treats recovery followed by a new outage as a new event",
+      "pairing notices leaves manual copy and installation choices available when clipboard guidance closes",
+      "pairing notices pauses copied reports during focus and surfaces a fresh successful copy with identical text",
+      "pairing notices expires replacement feedback without changing the explicitly cleared attempt or input focus",
+      "pairing notices keeps gateway invalidity and safe field help after close until an explicit navigation succeeds"
+    ]
+  },
+  {
+    "path": "apps/web/src/loops/LoopsPage.tsx",
+    "area": "Loops list",
+    "targetCallSites": 4,
+    "sourceSha256": "bbf6c56775db48ad0843c416a6b69fdc33e978fb054c474726f3ad7e8645a71d",
+    "status": "PASS",
+    "files": [
+      "LoopsPage.test.tsx"
+    ],
+    "allCaseCount": 28,
+    "noticeAndPreservationCases": [
+      "LoopsPage reports a failed draft request and never retries it automatically",
+      "LoopsPage reports a failed create",
+      "LoopsPage imports an export file and reports bad files and server errors",
+      "LoopsPage refuses an older-format export and says it is not converted",
+      "LoopsPage deletes a loop after confirmation and shows refusals",
+      "LoopsPage notice lifetimes (#626) closes a create failure silently without changing its name, invalidity or stored loops",
+      "LoopsPage notice lifetimes (#626) keeps a refused file invalid and described after close, and reports a new choice in the same words",
+      "LoopsPage notice lifetimes (#626) expires a clean import report after six active seconds, pausing hover and focus without undoing the import",
+      "LoopsPage notice lifetimes (#626) keeps imported warning issues until close while preserving the created outcome",
+      "LoopsPage notice lifetimes (#626) keeps imported error issues until close while preserving the created outcome",
+      "LoopsPage notice lifetimes (#626) retains export dismissal and speech identity across list failures and shows a repeated explicit failure",
+      "LoopsPage notice lifetimes (#626) keeps the export guard across a temporary table absence and allows a different row to export"
+    ]
+  },
+  {
+    "path": "apps/web/src/loops/TemplateGallery.tsx",
+    "area": "Templates",
+    "targetCallSites": 3,
+    "sourceSha256": "9308d3c4d9e88d91afd0d1f5e25bef9b71fa1efcbae6a5e622eead08c7328be8",
+    "status": "PASS",
+    "files": [
+      "TemplateGallery.test.tsx"
+    ],
+    "allCaseCount": 15,
+    "noticeAndPreservationCases": [
+      "TemplateGallery reports create failures without automatically retrying the mutation",
+      "TemplateGallery closes a create failure silently, keeps its advice and shows a new failure in the same words",
+      "TemplateGallery keeps each card\u2019s closed failure closed across Hide templates and a new template version",
+      "TemplateGallery closes an editor-opening failure and keeps the created draft, its link and its reopening",
+      "TemplateGallery closes a name-in-use warning without ending the review, its field, its help or its choices",
+      "TemplateGallery keeps pending state, the cross-card guard and a deliberate focus move as notices come and go"
+    ]
+  },
+  {
+    "path": "apps/web/src/runs/HistoryEligibility.tsx",
+    "area": "History consent",
+    "targetCallSites": 2,
+    "sourceSha256": "70df509eedb5c0499b307001daae69b2588a1d5151834ca5d78b2ca4e665ea2e",
+    "status": "PASS",
+    "files": [
+      "HistoryEligibility.test.tsx"
+    ],
+    "allCaseCount": 34,
+    "noticeAndPreservationCases": [
+      "reports a preview error or a stale save, leaves history untouched, and requires a new review",
+      "keeps a newer review intact when a dismissed pending save returns HTTP 200",
+      "keeps a newer review intact when a dismissed pending save returns HTTP 409",
+      "reports the uncertain outcome of a confirmation already sent when its review expires (#416)",
+      "opens no second review after reconnecting while a confirmation sent before the outage is unresolved, and reports it when it fails in transport (#416)",
+      "opens no second review after reconnecting while a confirmation sent before the outage is unresolved, and reports it when it succeeds (#416)",
+      "reports the outcome of a pending confirmation the browser dismissed (#416)",
+      "keeps a confirmation sent before its controls were withheld the only one in the controls shown again, and reports there when it fails in transport (#416)",
+      "keeps a confirmation sent before its controls were withheld the only one in the controls shown again, and reports there when it succeeds (#416)",
+      "keeps a browser dismissal of a pending confirmation through withheld controls: a newer review is not confirmed before the first settles, which reports beside it (#416)",
+      "closes a withdrawal review when another key is accepted, names its trigger and returns focus to it (#562)",
+      "hides a confirmation saved under one key once another is accepted, and reports one settled after the change only as requested (#562)",
+      "keeps protected selection and recovery available after a silent warning close, then shows a new review",
+      "keeps a closed preview error blocking confirmation and announces a fresh same-text attempt",
+      "keeps a closed confirmation error blocking confirmation and announces a fresh same-text attempt",
+      "retains one failure across modal-to-controls handoff and withheld controls (dismiss: false, offline: false)",
+      "retains one failure across modal-to-controls handoff and withheld controls (dismiss: true, offline: false)",
+      "retains one failure across modal-to-controls handoff and withheld controls (dismiss: false, offline: true)",
+      "retains one failure across modal-to-controls handoff and withheld controls (dismiss: true, offline: true)",
+      "retains a successful confirmation while its report pauses, expires or is withheld, then reports a new same-text confirmation",
+      "keeps a non-live credential-expiry focus fallback after its warning closes without sending or revealing the old selection"
+    ]
+  },
+  {
+    "path": "apps/web/src/runs/RunInspectorPage.tsx",
+    "area": "Run inspector",
+    "targetCallSites": 5,
+    "sourceSha256": "5e6e3cbbe6ad37eea97e3a470b80d15dae3f16e0e3c206af46e971cef70f26bb",
+    "status": "PASS",
+    "files": [
+      "RunInspectorPage.test.tsx"
+    ],
+    "allCaseCount": 33,
+    "noticeAndPreservationCases": [
+      "RunInspectorPage reads seeded gate counts from the server before any decision event",
+      "RunInspectorPage shows Claude requested effort and states that effective effort is not reported",
+      "RunInspectorPage replays a child run from its seeded first event and reports logs that do not replay",
+      "page notice lifetimes (#626) closes only the failure notice, retaining its record, recovery, child link and result without a request or announcement",
+      "page notice lifetimes (#626) retains SCRIPT_OUTCOME_UNCERTAIN meaning and recovery after closing its optional notice",
+      "page notice lifetimes (#626) retains SCRIPT_START_FAILED meaning and recovery after closing its optional notice",
+      "page notice lifetimes (#626) keeps a closed evidence error through failed polls and renews it only after a successful read",
+      "page notice lifetimes (#626) separates current, selected and comparison failures, preserving the preceding thread and selection when closed",
+      "page notice lifetimes (#626) does not publish an old run read error after navigation to another run"
+    ]
+  },
+  {
+    "path": "apps/web/src/runs/inspector/Timeline.tsx",
+    "area": "Timeline",
+    "targetCallSites": 1,
+    "sourceSha256": "1433fa8478130b196ee9acb91e1cba0391f47e74e7ae6a3d883e3302b44d5e2e",
+    "status": "PASS",
+    "files": [
+      "Timeline.test.tsx"
+    ],
+    "allCaseCount": 19,
+    "noticeAndPreservationCases": [
+      "shows a stream error as an optional notice that closes silently and keeps the stream state (#626)",
+      "keeps dismissal through history loading while live, then permits a new error after recovery (#626)",
+      "keeps dismissal through history loading while finished, then permits a new error after recovery (#626)",
+      "does not create a blank stream notice, and still shows the first real error (#626)"
+    ]
+  },
+  {
+    "path": "apps/web/src/runs/inspector/WaitPanel.tsx",
+    "area": "Wait interaction",
+    "targetCallSites": 3,
+    "sourceSha256": "c8185a8f72c151b7f5a99ed607f3c302844988a7748cfc7dd5aa9f3d5f842895",
+    "status": "PASS",
+    "files": [
+      "WaitPanel.test.tsx"
+    ],
+    "allCaseCount": 23,
+    "noticeAndPreservationCases": [
+      "keeps the complete timer wait beyond report time (#626)",
+      "keeps the complete heartbeat wait beyond report time (#626)",
+      "keeps the complete child wait beyond report time (#626)",
+      "answers follow the accepted API key they were chosen under (#562) reports an answer accepted after the key changed only as requested, even once the run moved on",
+      "answers follow the accepted API key they were chosen under (#562) clears a requested report after its time, paused while hovered, keeping the wait (#626)",
+      "answers follow the accepted API key they were chosen under (#562) keeps a closed requested report closed once the run moves on, sending nothing (#626)",
+      "answers follow the accepted API key they were chosen under (#562) when the requested report can close keeps timer context and crossed-key guidance through branch changes (#626)",
+      "answers follow the accepted API key they were chosen under (#562) when the requested report can close keeps heartbeat context and crossed-key guidance through branch changes (#626)",
+      "answers follow the accepted API key they were chosen under (#562) when the requested report can close keeps child context and crossed-key guidance through branch changes (#626)",
+      "answers follow the accepted API key they were chosen under (#562) when the requested report can expire keeps timer context and crossed-key guidance through branch changes (#626)",
+      "answers follow the accepted API key they were chosen under (#562) when the requested report can expire keeps heartbeat context and crossed-key guidance through branch changes (#626)",
+      "answers follow the accepted API key they were chosen under (#562) when the requested report can expire keeps child context and crossed-key guidance through branch changes (#626)",
+      "answers follow the accepted API key they were chosen under (#562) keeps an old-key failure private after the requested report closes (#626)",
+      "closes a failure silently, keeping the draft and the outage, and shows it again for a new submit (#626)"
+    ]
+  },
+  {
+    "path": "apps/web/src/runs/new/NewRunPage.tsx",
+    "area": "New run",
+    "targetCallSites": 3,
+    "sourceSha256": "9891e2204b5f576e68c2445145e07b99f3fc0a0758fc98755d7f41e1cca8003a",
+    "status": "PASS",
+    "files": [
+      "NewRunPage.test.tsx"
+    ],
+    "allCaseCount": 13,
+    "noticeAndPreservationCases": [
+      "New run closes a failed start silently, and a fresh failed attempt shows again (#626)",
+      "New run closes why a deep-linked loop cannot start, keeping the way on (#626)",
+      "New run keeps the way to Chat after the system loop warning is closed (#626)",
+      "New run keeps the version choice when the no manual trigger warning is closed, and on rereads (#626)"
+    ]
+  },
+  {
+    "path": "apps/web/src/runs/new/RunLauncher.tsx",
+    "area": "Launch controls",
+    "targetCallSites": 3,
+    "sourceSha256": "b0442d2bdf994486f796f8264b69207ca4b28e9d0468bb52d401fb2da766ab0e",
+    "status": "PASS",
+    "files": [
+      "NewRunPage.test.tsx"
+    ],
+    "allCaseCount": 13,
+    "noticeAndPreservationCases": [
+      "New run closes a failed start silently, and a fresh failed attempt shows again (#626)",
+      "New run closes why a deep-linked loop cannot start, keeping the way on (#626)",
+      "New run keeps the way to Chat after the system loop warning is closed (#626)",
+      "New run keeps the version choice when the no manual trigger warning is closed, and on rereads (#626)"
+    ]
+  },
+  {
+    "path": "apps/web/src/settings/sections/ApiKeysSection.tsx",
+    "area": "API-key settings",
+    "targetCallSites": 1,
+    "sourceSha256": "c3cfe25d2444d220f23bd6b1c98e0f9306e1dbf572222cdb36466f2b641cc584",
+    "status": "PASS",
+    "files": [
+      "ApiKeysSection.test.tsx"
+    ],
+    "allCaseCount": 17,
+    "noticeAndPreservationCases": [
+      "the API key just created (#626: required data, not a notice) keeps the key and its guidance readable past a report\u2019s time, outside every notice and live region",
+      "the API key just created (#626: required data, not a notice) keeps the key, the failure and safe controls when the list refresh error notice is closed, sending nothing",
+      "the API key just created (#626: required data, not a notice) keeps the key, the failure and safe controls when the revocation error notice is closed, sending nothing",
+      "the API key just created (#626: required data, not a notice) keeps the label and the field when creation fails, showing the error with no key and no list refresh",
+      "the API key just created (#626: required data, not a notice) reports each successful creation once, without the key; its \u00d7, a rerender, a refresh and a later failure repeat nothing",
+      "current browser key in Settings marks A and revokes B without the browser warning or losing access",
+      "current browser key in Settings warns on A, closes after DELETE, and focuses the key panel on the rejected refresh",
+      "current browser key in Settings shows the softer trusted-mode warning only when a key is stored, key=undefined",
+      "current browser key in Settings shows the softer trusted-mode warning only when a key is stored, key=gg_stored",
+      "current browser key in Settings closes an open Revoke dialog when another tab changes the key and the list reloads"
+    ]
+  }
+]

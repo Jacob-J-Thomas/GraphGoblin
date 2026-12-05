@@ -1,0 +1,43 @@
+import fs from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+
+const root = 'C:/Users/98jak/Documents/Codex/2026-11-29/begin-graphgoblin-implementation-using-this-handoff/work/qa618-execution';
+const cwd = 'G:/ggq/gg-618-qa/GraphGoblin';
+const execution = '88dce25a64b2339e85aeab4b6e0f6f41582b2106';
+const publication = '7e6710b9da1e1723812dfafdb9ce147c6df87ad5';
+const target = 'c910c30f1cc91b7c52915bc4c25d9e45d4853fa4';
+const git = args => execFileSync('git', args, { cwd });
+const text = args => git(args).toString('utf8').trim();
+const bytes = (ref, path) => git(['show', ref + ':' + path]);
+const sha = value => createHash('sha256').update(value).digest('hex');
+const blob = (ref, path) => text(['rev-parse', ref + ':' + path]);
+const packet = 'docs/qa/2026-11-29-atomic-store-ownership';
+const manifestBytes = bytes(execution, packet + '/manifest.json');
+const authorManifest = JSON.parse(manifestBytes);
+const changed = text(['diff', '--name-only', execution, publication]).split('\n');
+assert.deepEqual(changed, ['.gitattributes', 'docs/decisions/README.md', packet + '/.gitattributes']);
+assert.equal(text(['rev-parse', publication + '^']), execution);
+assert.equal(blob(publication, '.gitattributes'), blob(target, '.gitattributes'));
+const pinnedSources = authorManifest.source_files.filter(x => x.path !== '.gitattributes').map(entry => {
+  const first = bytes(execution, entry.path); const next = bytes(publication, entry.path);
+  assert.equal(sha(first), entry.sha256, entry.path + ' original pin');
+  assert(first.equals(next), entry.path + ' successor changed');
+  return { path: entry.path, sha256: sha(next), executionBlob: blob(execution, entry.path), publicationBlob: blob(publication, entry.path) };
+});
+assert.equal(pinnedSources.length, 13);
+const originalPacketPaths = text(['ls-tree', '-r', '--name-only', execution, '--', packet]).split('\n');
+assert.equal(originalPacketPaths.length, 30);
+const preservedPacket = originalPacketPaths.map(path => {
+  const first = bytes(execution, path); const next = bytes(publication, path); assert(first.equals(next), path + ' packet changed');
+  const pin = authorManifest.evidence_files.find(x => x.path === path); if (pin) assert.equal(sha(first), pin.sha256, path + ' original evidence pin');
+  return { path, sha256: sha(next), executionBlob: blob(execution, path), publicationBlob: blob(publication, path) };
+});
+const oldIndex = bytes(execution, 'docs/decisions/README.md').toString('utf8');
+const newIndex = bytes(publication, 'docs/decisions/README.md').toString('utf8');
+assert(newIndex.startsWith(oldIndex));
+assert.match(newIndex.slice(oldIndex.length), /ADR-0093 - Atomic complete store-owner publication/);
+const result = { recordedAt: new Date().toISOString(), status: 'PASS', executionHead: execution, publicationSourceHead: publication, target, changedPaths: changed, originalManifestSha256: sha(manifestBytes), historicalRootAttributes: { sha256: sha(bytes(execution, '.gitattributes')), manifestPin: authorManifest.source_files.find(x => x.path === '.gitattributes').sha256, isCurrentPublicationPin: false }, restoredRootAttributesBlob: blob(publication, '.gitattributes'), localAttributes: bytes(publication, packet + '/.gitattributes').toString('utf8'), appendedIndexText: newIndex.slice(oldIndex.length), pinnedSources, preservedPacket, decision: 'Execution evidence at 88dce25a transfers to unchanged runtime blobs in 7e6710b9; no runtime/native rerun performed or represented.' };
+await fs.writeFile(root + '/successor-rebind.json', JSON.stringify(result, null, 2) + '\n');
+console.log(JSON.stringify({ status: result.status, executionHead: execution, publicationSourceHead: publication, pinnedSources: pinnedSources.length, preservedPacket: preservedPacket.length, originalManifestSha256: result.originalManifestSha256 }));

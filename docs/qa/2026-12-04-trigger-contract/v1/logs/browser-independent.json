@@ -1,0 +1,224 @@
+{
+  "config": {
+    "argv": [
+      "<absolute-path>",
+      "<checkout>\\apps\\web\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "e2e/qa717-independent.spec.ts",
+      "--workers=1",
+      "--retries=0",
+      "--reporter=list,json",
+      "--output=<private-scratch>\\browser-independent-output"
+    ],
+    "configFile": "<checkout>\\apps\\web\\playwright.config.ts",
+    "rootDir": "<checkout>/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": "<checkout>\\apps\\web\\e2e\\global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<private-scratch>/browser-independent-output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "<checkout>/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "qa717-independent.spec.ts",
+      "file": "qa717-independent.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "independent inactive entry picker persists, activates, undoes and reloads at 360px",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 3282,
+                  "error": {
+                    "message": "TypeError: expect(...).toHaveDisplayValue is not a function",
+                    "stack": "TypeError: expect(...).toHaveDisplayValue is not a function\n    at <checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts:10:64",
+                    "location": {
+                      "file": "<checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts",
+                      "column": 64,
+                      "line": 10
+                    },
+                    "snippet": "   8 |  const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};\n   9 |  for(const kind of ['cron','poll','event','webhook']){\n> 10 |   await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();\n     |                                                                ^\n  11 |   await expect.poll(stored).toMatchObject({type:kind,enabled:false});\n  12 |  }\n  13 |  await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts",
+                        "column": 64,
+                        "line": 10
+                      },
+                      "message": "TypeError: expect(...).toHaveDisplayValue is not a function\n\n   8 |  const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};\n   9 |  for(const kind of ['cron','poll','event','webhook']){\n> 10 |   await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();\n     |                                                                ^\n  11 |   await expect.poll(stored).toMatchObject({type:kind,enabled:false});\n  12 |  }\n  13 |  await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();\n    at <checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts:10:64"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:08:25.435Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<private-scratch>\\browser-independent-output\\qa717-independent-independ-da3c3-undoes-and-reloads-at-360px-chromium\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<private-scratch>\\browser-independent-output\\qa717-independent-independ-da3c3-undoes-and-reloads-at-360px-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts",
+                    "column": 64,
+                    "line": 10
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "42fe424e3d752d14a9ed-b96afc695628ceb61ae7",
+          "file": "qa717-independent.spec.ts",
+          "line": 2,
+          "column": 31
+        },
+        {
+          "title": "independent inactive entry picker persists, activates, undoes and reloads at 1440px",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 2752,
+                  "error": {
+                    "message": "TypeError: expect(...).toHaveDisplayValue is not a function",
+                    "stack": "TypeError: expect(...).toHaveDisplayValue is not a function\n    at <checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts:10:64",
+                    "location": {
+                      "file": "<checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts",
+                      "column": 64,
+                      "line": 10
+                    },
+                    "snippet": "   8 |  const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};\n   9 |  for(const kind of ['cron','poll','event','webhook']){\n> 10 |   await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();\n     |                                                                ^\n  11 |   await expect.poll(stored).toMatchObject({type:kind,enabled:false});\n  12 |  }\n  13 |  await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts",
+                        "column": 64,
+                        "line": 10
+                      },
+                      "message": "TypeError: expect(...).toHaveDisplayValue is not a function\n\n   8 |  const stored=async()=>{const r=await request.get(`/loops/${id}/export?draft=true`);expect(r.ok()).toBe(true);return (await r.json() as {loop:{nodes:{id:string;config:unknown}[]}}).loop.nodes.find(n=>n.id==='start')!.config;};\n   9 |  for(const kind of ['cron','poll','event','webhook']){\n> 10 |   await type.selectOption(kind+'-inactive');await expect(type).toHaveDisplayValue(kind[0]!.toUpperCase()+kind.slice(1)+' (inactive)');await expect(dialog.getByText(/stays inactive until/)).toBeVisible();\n     |                                                                ^\n  11 |   await expect.poll(stored).toMatchObject({type:kind,enabled:false});\n  12 |  }\n  13 |  await type.focus();await chooseOptionByKeyboard(page,type,'Event');await expect(type).toHaveValue('event');await expect(dialog.getByLabel('Event type',{exact:true})).toBeVisible();\n    at <checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts:10:64"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:08:32.926Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<private-scratch>\\browser-independent-output\\qa717-independent-independ-01331-ndoes-and-reloads-at-1440px-chromium\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<private-scratch>\\browser-independent-output\\qa717-independent-independ-01331-ndoes-and-reloads-at-1440px-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<checkout>\\apps\\web\\e2e\\qa717-independent.spec.ts",
+                    "column": 64,
+                    "line": 10
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "42fe424e3d752d14a9ed-cdc406c5011800ddb145",
+          "file": "qa717-independent.spec.ts",
+          "line": 2,
+          "column": 31
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-04T07:08:21.262Z",
+    "duration": 17993.061999999998,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 2,
+    "flaky": 0
+  }
+}

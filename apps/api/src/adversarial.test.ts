@@ -217,6 +217,7 @@ describe('adversarial API invariants', () => {
     'GET /chat/turns/{id}': 'chat:read',
     'POST /chat/turns/{id}/cancel': 'chat:write',
     'POST /chat/audio': 'chat:write',
+    'POST /chat/audio/transcribe': 'chat:write',
     'GET /chat/audio/requests/{uploadId}': 'chat:read',
     'DELETE /chat/audio/{id}': 'chat:write',
     'POST /chat/pairings': '*',

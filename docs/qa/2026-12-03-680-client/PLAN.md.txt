@@ -1,0 +1,24 @@
+# #680: Navigation and layout slice
+
+Independent functional QA, not a formal review. Exact cumulative subject: `2e411510f92395ec116a1a7356b914fc65f96a32`. Original PR #778: `14793833f63fef622e82c65e96ab2c52bbf7a04d`. Live issue and PR JSON are retained in `../intake/`.
+
+## Acceptance checks
+
+- Desktop sidebar and narrow drawer; conversation identity, New chat, draft preservation, resizing/focus and scrolling.
+- Compact Settings and independent owner-management tab, with no device credential handoff.
+
+## Execution
+
+- Maintained Goblin navigation/device-menu cases and component tests.
+- Independent keyboard resize boundary and unsent-draft preservation with desktop collapse/narrow drawer and overflow measurements.
+
+Build/unit/browser execution starts only after the coordinator releases the heavy slot. Node 22.23.4; installed dependencies only; no publication or source changes. Tests use ephemeral loopback servers/stores and fresh browser profiles. Ports 4747/4748 and owner devices/data are excluded.
+
+## Limits and pending observations
+
+- Real Schedules integration awaits #704 and prerequisites; this is the implemented navigation/menu slice.
+- Post-merge owner appearance/coherence acceptance remains pending on desktop and narrow screen.
+
+## Source authority
+
+`source-linkage.json` distinguishes unchanged original blobs from cumulative replacements. A cumulative pass is never reported as execution of the original head. Hosted results are historical supporting evidence, separately from this QA execution.

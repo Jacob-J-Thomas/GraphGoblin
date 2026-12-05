@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "comparisons": [
+    {
+      "file": "openapi.json",
+      "committedSha256": "34c8bdda2fcfab257f541543df2062153f51a685304d4318e37b94edd4f412d3",
+      "regeneratedSha256": "34c8bdda2fcfab257f541543df2062153f51a685304d4318e37b94edd4f412d3",
+      "identical": true
+    },
+    {
+      "file": "src/generated/schema.ts",
+      "committedSha256": "d992ffa822525a0e9eff83de742e08699d9426460964226a1ce0fbcc8f296c72",
+      "regeneratedSha256": "d992ffa822525a0e9eff83de742e08699d9426460964226a1ce0fbcc8f296c72",
+      "identical": true
+    }
+  ],
+  "cases": [
+    {
+      "name": "local transcript",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "cloud transcript",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "reject transcript {\"route\":\"local\",\"text\":\"\"}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject transcript {\"route\":\"local\",\"text\":\"   \"}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject transcript {\"route\":\"cloud\",\"text\":\"Fixture\"}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject transcript {\"route\":\"local\",\"text\":\"Fixture\",\"path\":\"private-path\"}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject transcript {\"route\":\"cloud\",\"cloudProvider\":\"other\",\"text\":\"Fixture\"}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "explicit saved task and separate result routing",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"providerSessionId\":\"implicit-session\"}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"history\":[]}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\" \",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"}}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject task {\"task\":{\"id\":17,\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"source\",\"reference\":\"explicit:source\"},{\"kind\":\"prior-result\",\"reference\":\"explicit:prior-result\"},{\"kind\":\"preferences\",\"reference\":\"explicit:preferences\"},{\"kind\":\"session-history\",\"reference\":\"explicit:session-history\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"}}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "reject task {\"task\":{\"id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"instructions\":\"Read current fixture invoices.\",\"inputs\":{\"customer\":\"Fixture\"},\"contextReferences\":[{\"kind\":\"implicit-history\",\"reference\":\"origin\"}]},\"resultDestination\":{\"kind\":\"conversation\",\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"},\"provenance\":{\"conversationId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"}}",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    }
+  ],
+  "typeScript": {
+    "diagnostics": [],
+    "positiveConsumerAssignments": 7,
+    "negativeExpectErrorControls": 6,
+    "passed": true
+  },
+  "structure": {
+    "transcriptionResponseRef": "#/components/schemas/VoiceTranscription",
+    "scheduledTaskCount": 6,
+    "strictTaskContainers": true,
+    "requiredTaskMeaning": true
+  },
+  "passed": true
+}

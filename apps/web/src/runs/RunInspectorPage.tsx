@@ -278,6 +278,9 @@ export function RunInspectorPage() {
   const client = useApi();
   const queryClient = useQueryClient();
   const header = useRunHeaderStatus(runId);
+  // The run heading. A chosen command's control hands its focus here before it disables or
+  // disappears (#269). The heading stays in place while this run is shown and never acts.
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const observation = useQuery({
     queryKey: keys.observation(runId),
     // A successful read, under the credentials it was sent with, is lifecycle evidence for the
@@ -611,7 +614,11 @@ export function RunInspectorPage() {
             <div className="col-start-1 row-start-1 flex flex-wrap items-center gap-x-4 gap-y-3">
               {/* The complete run ID wraps anywhere at narrow widths and enlarged text; nothing is
                   inserted, so a double click still selects exactly the ID (#563). */}
-              <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xl font-semibold tracking-[-0.01em] text-heading">
+              <h1
+                ref={headingRef}
+                tabIndex={-1}
+                className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xl font-semibold tracking-[-0.01em] text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
                 Run{' '}
                 <span className="font-mono text-md font-medium tracking-normal wrap-anywhere text-muted">
                   {run.id}
@@ -649,7 +656,7 @@ export function RunInspectorPage() {
               </Link>
             </div>
             <div className="col-start-2 row-start-1 justify-self-end max-sm:col-start-1 max-sm:row-start-3 max-sm:justify-self-start">
-              <RunControls run={run} availability={gate} />
+              <RunControls run={run} availability={gate} focusAnchor={headingRef} />
               <ScriptRecovery run={run} retry={scriptRetry} />
             </div>
           </header>
@@ -708,7 +715,12 @@ export function RunInspectorPage() {
               </p>
             </>
           ) : null}
-          <SessionRecoveryControls run={run} events={recovery} recovery={sessionRecovery} />
+          <SessionRecoveryControls
+            run={run}
+            events={recovery}
+            recovery={sessionRecovery}
+            focusAnchor={headingRef}
+          />
           {latestExit ? (
             <Card title="Exit evaluation" bodyClassName="min-w-0 wrap-anywhere">
               <p>{describeEvent(latestExit, sectionDefinition)}</p>
@@ -757,7 +769,12 @@ export function RunInspectorPage() {
               definitionLoading={!outage && versionQuery.isPending}
             />
           </div>
-          <WaitPanel run={run} definition={sectionDefinition} availability={gate} />
+          <WaitPanel
+            run={run}
+            definition={sectionDefinition}
+            availability={gate}
+            focusAnchor={headingRef}
+          />
           <DeliveryPanel run={run} />
         </Fragment>
       ) : run !== undefined && !refused && outage ? (

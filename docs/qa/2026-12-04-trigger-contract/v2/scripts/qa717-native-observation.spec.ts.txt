@@ -1,0 +1,28 @@
+import { LoopDefinitionSchema } from '@graphgoblin/contracts';
+import { approvalLoop, expect, test } from './fixtures.js';
+
+test('independent Event admission retains native input and completes through the inspector',async({page,request},info)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ const fixture=approvalLoop('qa717 native Event observation');
+ const def=LoopDefinitionSchema.parse({...fixture,nodes:fixture.nodes.map(n=>n.id==='start'?{...n,config:{type:'event',eventType:'fixture-invoice-ready'}}:n)});
+ const created=await request.post('/loops',{data:{definition:def}});expect(created.status()).toBe(201);const loopId=(await created.json() as {loop:{id:string}}).loop.id;
+ expect((await request.post(`/loops/${loopId}/publish`)).status()).toBe(200);
+ const payload={invoice:17,marker:'qa717-native-input'};
+ const ingest=(type:string)=>request.post('/events',{data:{loopId,triggerNodeId:'start',type,payload}});
+ expect((await ingest('wrong-event-type')).status()).toBe(422);
+ expect((await (await request.get(`/runs?loopId=${loopId}`)).json() as {items:unknown[]}).items).toEqual([]);
+ const accepted=await ingest('fixture-invoice-ready');expect(accepted.status()).toBe(202);
+ const delivery=await accepted.json() as {id:string;runIds:string[]};
+ await expect.poll(async()=>{const r=await request.get(`/runs?loopId=${loopId}`);return (await r.json() as {items:{id:string;status:string}[]}).items.map(x=>x.status)}).toEqual(['waiting']);
+ const list=await (await request.get(`/runs?loopId=${loopId}`)).json() as {items:{id:string;status:string}[]};const runId=list.items[0]!.id;
+ const thread=await (await request.get(`/runs/${runId}/thread`)).json() as {invocation:{source:string;trigger:{nodeId:string;kind:string;payload:unknown;eventType?:string}}};
+ expect(thread.invocation.source).toBe('event');expect(thread.invocation.trigger).toMatchObject({nodeId:'start',kind:'event',payload,eventType:'fixture-invoice-ready'});
+ const waiting=await (await request.get(`/runs/${runId}`)).json() as {waiting:{waitId:string}};
+ await page.goto(`/app/runs/${runId}`);const timeline=page.getByRole('list',{name:'Timeline'});await expect(timeline.getByText('run.waiting')).toBeVisible();
+ await page.getByLabel('Input (JSON)').fill('{"approved":true}');const answered=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith(`/runs/${runId}/input`));await page.getByRole('button',{name:'Submit input'}).click();
+ expect((await answered).postDataJSON()).toEqual({waitId:waiting.waiting.waitId,input:{approved:true}});
+ await expect(timeline.getByText('run.finished')).toBeVisible();await expect(page.locator('[data-status="succeeded"]')).toBeVisible();
+ const duplicate=await request.post(`/runs/${runId}/input`,{data:{waitId:waiting.waiting.waitId,input:false}});expect(duplicate.status()).toBe(409);expect(await duplicate.json()).toMatchObject({code:'WAIT_MISMATCH'});
+ await page.screenshot({path:info.outputPath('native-event-succeeded.png')});expect(errors).toEqual([]);
+ await info.attach('native-event-observation',{body:Buffer.from(JSON.stringify({deliveryId:delivery.id,runId,invocation:thread.invocation,finalStatus:'succeeded',duplicateInputStatus:duplicate.status()},null,2)),contentType:'application/json'});
+});

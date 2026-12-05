@@ -1,0 +1,149 @@
+COMMAND: pnpm.cmd exec turbo run test:coverage --filter=@graphgoblin/tooling
+
+   • turbo 2.11.6
+   • Packages in scope: @graphgoblin/tooling
+   • Running test:coverage in 1 package
+   • Remote caching disabled
+
+@graphgoblin/contracts:build: cache miss, executing 0594edc923f7c3b4
+@graphgoblin/contracts:build: $ tsc -b tsconfig.build.json
+@graphgoblin/domain:build: cache miss, executing b1e25c7551a4f0a2
+@graphgoblin/domain:build: $ tsc -b tsconfig.build.json
+@graphgoblin/engine:build: cache miss, executing f77c58a1a3749887
+@graphgoblin/engine:build: $ tsc -b tsconfig.build.json
+@graphgoblin/infrastructure:build: cache miss, executing 75260de36a9ac0d6
+@graphgoblin/adapter-codex:build: cache miss, executing 81c2da0213f3bc48
+@graphgoblin/adapter-jev:build: cache miss, executing 3d93aef3ce377245
+@graphgoblin/infrastructure:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-codex:build: $ tsc -b tsconfig.build.json
+@graphgoblin/adapter-jev:build: $ tsc -b tsconfig.build.json
+@graphgoblin/api:build: cache miss, executing c8ead9789d444e9f
+@graphgoblin/api:build: $ tsc -b tsconfig.build.json && node dist/templates/copy-catalog.js
+@graphgoblin/api-client:build: cache miss, executing cbc756f15c83aafb
+@graphgoblin/api-client:build: $ tsc -b tsconfig.build.json
+@graphgoblin/web:build: cache miss, executing 57f637fa8bb95884
+@graphgoblin/web:build: $ vite build && vite build --config vite.goblin.config.ts
+@graphgoblin/web:build: vite v8.3.4 building client environment for production...
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✓ 787 modules transformed.
+@graphgoblin/web:build: rendering chunks...
+@graphgoblin/web:build: computing gzip size...
+@graphgoblin/web:build: dist/manifest.webmanifest           0.47 kB
+@graphgoblin/web:build: dist/index.html                     2.40 kB │ gzip:   1.09 kB
+@graphgoblin/web:build: dist/assets/index-D1HjBu0R.css     93.81 kB │ gzip:  17.94 kB
+@graphgoblin/web:build: dist/assets/index-Be7J7QGA.js   2,168.59 kB │ gzip: 678.37 kB │ map: 9,714.68 kB
+@graphgoblin/web:build: 
+@graphgoblin/web:build: ✓ built in 1.69s
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  21 entries (2687.24 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   dist/sw.js.map
+@graphgoblin/web:build:   dist/sw.js
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js.map
+@graphgoblin/web:build:   dist/workbox-2fbc6a65.js
+@graphgoblin/web:build: vite v8.3.4 building client environment for production...
+@graphgoblin/web:build: transforming...
+@graphgoblin/web:build: ✓ 286 modules transformed.
+@graphgoblin/web:build: rendering chunks...
+@graphgoblin/web:build: computing gzip size...
+@graphgoblin/web:build: dist-goblin/manifest.webmanifest         0.46 kB
+@graphgoblin/web:build: dist-goblin/index.html                   2.16 kB │ gzip:   0.96 kB
+@graphgoblin/web:build: dist-goblin/assets/index-CwEy26sb.css   78.43 kB │ gzip:  15.71 kB
+@graphgoblin/web:build: dist-goblin/assets/index-CPpMk8L2.js   446.36 kB │ gzip: 134.40 kB │ map: 2,066.94 kB
+@graphgoblin/web:build: 
+@graphgoblin/web:build: ✓ built in 561ms
+@graphgoblin/web:build: 
+@graphgoblin/web:build: PWA v1.3.0
+@graphgoblin/web:build: mode      generateSW
+@graphgoblin/web:build: precache  21 entries (990.13 KiB)
+@graphgoblin/web:build: files generated
+@graphgoblin/web:build:   ../dist-goblin/sw.js.map
+@graphgoblin/web:build:   ../dist-goblin/sw.js
+@graphgoblin/web:build:   ../dist-goblin/workbox-5f44db27.js.map
+@graphgoblin/web:build:   ../dist-goblin/workbox-5f44db27.js
+@graphgoblin/tooling:test:coverage: cache bypass, force executing 1724a72c9fe1beab
+@graphgoblin/tooling:test:coverage: $ vitest run --coverage
+@graphgoblin/tooling:test:coverage: 
+@graphgoblin/tooling:test:coverage:  RUN  v5.0.3 G:/ggq/gg-606/GraphGoblin/tooling
+@graphgoblin/tooling:test:coverage:       Coverage enabled with v8
+@graphgoblin/tooling:test:coverage: 
+@graphgoblin/tooling:test:coverage:  ✓ scripts/windows-launcher-evidence.test.mjs (44 tests) 6914ms
+@graphgoblin/tooling:test:coverage:    ✓ real child processes are observed by exit, signal and spawn error with byte counts only 530ms
+@graphgoblin/tooling:test:coverage:    ✓ a real node:test suite records through process exit and keeps its failing exit 698ms
+@graphgoblin/tooling:test:coverage:    ✓ a node:test test that is cancelled ends failed once, whenever its body later returns (#534) 740ms
+@graphgoblin/tooling:test:coverage:    ✓ complete contention evidence needs every contender, live owner match and final cleanup 728ms
+@graphgoblin/tooling:test:coverage:    ✓ the CLI entry runs natively and reports usage and the real checkout 421ms
+@graphgoblin/tooling:test:coverage:    ✓ finalize and the recorder accept only the exact manifest init wrote, at every depth 446ms
+@graphgoblin/tooling:test:coverage:    ✓ complete evidence needs a verified revision binding and a known contradiction is never complete 631ms
+@graphgoblin/tooling:test:coverage:    ✓ complete evidence needs every run identity value, while runner diagnostics may be unavailable 452ms
+@graphgoblin/tooling:test:coverage:    ✓ through the real CLI, a verified run without its run ID keeps its files and is not complete 752ms
+@graphgoblin/tooling:test:coverage:  ✓ plugin-output.test.mjs (38 tests) 9161ms
+@graphgoblin/tooling:test:coverage:    ✓ generated plugin output (36)
+@graphgoblin/tooling:test:coverage:      ✓ publishes into a clean destination and refreshes owned files on rebuild 1276ms
+@graphgoblin/tooling:test:coverage:      ✓ restores the incumbent if publication fails after moving it 610ms
+@graphgoblin/tooling:test:coverage:      ✓ keeps the primary failure and the prior output when its restore also fails 1190ms
+@graphgoblin/tooling:test:coverage:      ✓ reports an unpublished staged tree that it could not remove 690ms
+@graphgoblin/tooling:test:coverage:      ✓ continues cleanup when the metadata helper fails to close 649ms
+@graphgoblin/tooling:test:coverage:      ✓ says the new artifact is published when removing the replaced output fails 652ms
+@graphgoblin/tooling:test:coverage:      ✓ keeps an entry that arrives in staging after publication and reports it 634ms
+@graphgoblin/tooling:test:coverage:      ✓ restores a moved tree if its post-move ownership check fails 566ms
+@graphgoblin/tooling:test:coverage:      ✓ preserves a Windows stream arriving during quarantine 675ms
+@graphgoblin/tooling:test:coverage:      ✓ leaves the prior output staged when another party recreates the destination 577ms
+@graphgoblin/tooling:test:coverage:      ✓ serializes writes and preserves a staging directory from an interrupted build 593ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/diagrams.test.mjs (27 tests) 25981ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI passes a repository whose diagrams open and are linked, staged or not 1654ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI reports each problem on its own line, skipping deleted and ignored files 746ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI exits 2 when it cannot run: bad arguments, no repository or no files 2296ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI checks this checkout by default and reports only diagram problems 20953ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/check-qa-packet.test.mjs (12 tests) 19050ms
+@graphgoblin/tooling:test:coverage:    ✓ new formatted prose passes and a raw original stored as .md.txt keeps its exact bytes 1136ms
+@graphgoblin/tooling:test:coverage:    ✓ unformatted new prose fails without writing, from a spaced subdirectory 1146ms
+@graphgoblin/tooling:test:coverage:    ✓ new Markdown hidden by an archive ignore rule is still checked, unlike prettier --check 1251ms
+@graphgoblin/tooling:test:coverage:    ✓ a newly added Markdown original is refused by its name; historical and other uses are not 1174ms
+@graphgoblin/tooling:test:coverage:    ✓ no changed QA path passes and still reports the base 997ms
+@graphgoblin/tooling:test:coverage:    ✓ a sparse checkout fails on selected paths it lacks while deletions stay deletions 1483ms
+@graphgoblin/tooling:test:coverage:    ✓ a page Prettier stops on fails with its cause; later pages and sparse omissions are still reported 3676ms
+@graphgoblin/tooling:test:coverage:    ✓ ordinary deletions pass, but a committed addition missing from the working tree fails 1615ms
+@graphgoblin/tooling:test:coverage:    ✓ committed, staged, unstaged, untracked and renamed changes are selected once; nothing is written 1672ms
+@graphgoblin/tooling:test:coverage:    ✓ a line-ending rewrite Git normalizes away is not selected; real content and EOL changes are 2060ms
+@graphgoblin/tooling:test:coverage:    ✓ an unusable argument, base or repository stops with exit 2 and no partial report 2332ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/macos-launcher-coverage.test.mjs (43 tests) 113ms
+@graphgoblin/tooling:test:coverage:  ✓ perf/observers.test.mjs (16 tests) 16ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/design-contrast.test.mjs (10 tests) 23803ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI writes a formatted table and accepts explicit tokens and CRLF freshness 7633ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI rejects stale and absent tables and checks the repository table read-only 7621ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI reports unreadable output, missing tokens and malformed arguments 2731ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI writes and checks a fresh table while returning failing contrast 5702ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/design-tokens.test.mjs (12 tests) 410ms
+@graphgoblin/tooling:test:coverage:    ✓ CLI deliberate violation fixture fails; clean fixture passes 396ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/launcher-identity.test.mjs (2 tests) 45506ms
+@graphgoblin/tooling:test:coverage:    ✓ reads the same identity and store state through a checkout link 12167ms
+@graphgoblin/tooling:test:coverage:    ✓ matches launcher identity to the built gateway with both bundled shells and retains refusal boundaries 33337ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/node-reference.test.mjs (9 tests) 9ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/check-decisions.test.mjs (8 tests) 1167ms
+@graphgoblin/tooling:test:coverage:    ✓ ADR index completeness check (8)
+@graphgoblin/tooling:test:coverage:      ✓ rejects missing inputs and invalid command arguments with exit code 2 383ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/licenses.test.mjs (31 tests) 9ms
+@graphgoblin/tooling:test:coverage:  ✓ plugin-output-metadata.test.mjs (14 tests) 48ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/dockerignore.test.mjs (6 tests) 796ms
+@graphgoblin/tooling:test:coverage:    ✓ the Goblin HTML alias resolves without rewriting absolute container source paths 698ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/cli-gates.test.mjs (7 tests) 8901ms
+@graphgoblin/tooling:test:coverage:    ✓ licence CLI checks supplied pnpm metadata, rejects forbidden and empty trees, and reports collection failure 448ms
+@graphgoblin/tooling:test:coverage:    ✓ reference generator writes formatted outputs, detects stale output and refuses a missing destination 2933ms
+@graphgoblin/tooling:test:coverage:    ✓ licence CLI collects the installed production dependency tree through pnpm 824ms
+@graphgoblin/tooling:test:coverage:    ✓ migration CLI confirms the installed schema without mutating the shipped ledger 4218ms
+@graphgoblin/tooling:test:coverage:  ✓ perf/browser-probes.test.mjs (11 tests) 384ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/api-reference.test.mjs (6 tests) 7ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/check-migrations.test.mjs (3 tests) 4394ms
+@graphgoblin/tooling:test:coverage:    ✓ migration gate confirms no-op generation and leaves shipped migrations untouched 1317ms
+@graphgoblin/tooling:test:coverage:    ✓ migration gate rejects a journal that would renumber, skip or misdiff migrations 1525ms
+@graphgoblin/tooling:test:coverage:    ✓ migration gate rejects an additive schema change without writing shipped migrations 1550ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/aliased-entry.test.mjs (4 tests) 2942ms
+@graphgoblin/tooling:test:coverage:    ✓ reference check rejects stale output through a checkout alias 1044ms
+@graphgoblin/tooling:test:coverage:    ✓ migration check confirms generation through a checkout alias 1555ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/layers.test.mjs (6 tests) 6ms
+@graphgoblin/tooling:test:coverage:  ✓ perf/hot-path-observers.test.mjs (2 tests) 7ms
+@graphgoblin/tooling:test:coverage:  ✓ scripts/release-notes.test.mjs (1 test) 2817ms
+@graphgoblin/tooling:test:coverage:    ✓ release and non-QA documentation never mention the migration ledger table 2815ms

@@ -11,8 +11,42 @@ import {
   RequiredMarker,
   RequiredNote,
   SegmentedControl,
+  Select,
   Switch,
+  Textarea,
 } from './index.js';
+
+describe('text-entry focus and errors', () => {
+  it('shares magenta focus while retaining invalid edges and native values', async () => {
+    render(
+      <>
+        <Input aria-label="Name" aria-invalid defaultValue="kept" />
+        <Textarea aria-label="Message" aria-invalid defaultValue="draft" />
+        <Select aria-label="Mode" aria-invalid defaultValue="one">
+          <option value="one">One</option>
+          <option value="two">Two</option>
+        </Select>
+      </>,
+    );
+    const user = userEvent.setup();
+    for (const name of ['Name', 'Message', 'Mode']) {
+      await user.tab();
+      const field = screen.getByLabelText(name);
+      expect(field).toHaveFocus();
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field).toHaveClass(
+        'focus-visible:border-focus',
+        'focus-visible:outline-focus',
+        'focus-visible:aria-invalid:border-status-bad-border',
+      );
+      expect(field).not.toHaveClass('focus-visible:border-accent-strong');
+    }
+    expect(screen.getByLabelText('Name')).toHaveValue('kept');
+    expect(screen.getByLabelText('Message')).toHaveValue('draft');
+    await user.selectOptions(screen.getByLabelText('Mode'), 'two');
+    expect(screen.getByLabelText('Mode')).toHaveValue('two');
+  });
+});
 
 function ControlledSwitch({ initial = false, disabled = false }) {
   const [on, setOn] = useState(initial);
@@ -64,7 +98,12 @@ describe('Switch', () => {
     const toggle = screen.getByRole('switch', { name: 'Enabled' });
     expect(toggle).toHaveAttribute('type', 'button');
     expect(toggle).not.toBeChecked();
-    expect(toggle).toHaveClass('h-6', 'w-11', 'aria-checked:bg-accent');
+    expect(toggle).toHaveClass(
+      'h-6',
+      'w-11',
+      'aria-checked:bg-accent',
+      'focus-visible:outline-focus',
+    );
     await user.click(toggle);
     expect(toggle).toBeChecked();
     toggle.focus();
@@ -190,8 +229,8 @@ describe('SegmentedControl', () => {
     expect(segment).toHaveClass('max-w-full', 'min-w-0', 'whitespace-nowrap');
     // The chosen, focus, and forced-colours states come from the shared ChoiceGroup.
     expect(segment).toHaveClass(
-      'peer-checked:bg-accent-subtle',
-      'peer-checked:ring-accent-strong',
+      'peer-checked:bg-selection-bg',
+      'peer-checked:ring-selection-border',
       'peer-focus-visible:outline-focus',
       'forced-colors:peer-checked:outline',
     );

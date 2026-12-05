@@ -29,6 +29,13 @@ unconnected or multiply connected output before applying. The stored discriminat
 
 ## Publish to arm automatic triggers
 
+An automatic entry can be saved and published inactive before you have a complete configuration.
+Choose **Cron (inactive)**, **Webhook (inactive)**, **Event (inactive)** or **Poll (inactive)** to
+leave it unarmed without dummy values. To configure it, choose that type's ordinary option,
+complete its fields and publish. Complete configured entries also have **Enabled**: clear it and
+publish to pause. New Goblin system-loop definitions include all four inactive entries alongside
+working manual chat. Schedule authoring from the main chat is tracked separately in #703.
+
 Edit a trigger's `config`, connect its `out` port, and publish. Cron, webhook, event, and poll triggers use published versions. Publishing replaces the armed version while existing runs keep theirs. Boot re-arms published loops. Every firing creates a new run; overlapping runs can execute in parallel.
 
 Inspect armed triggers through the API:

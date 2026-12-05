@@ -1,0 +1,12 @@
+# #623 corrective Send QA
+
+Pin: `4ae7788dce7c0666540d937222894b4e46e11325`. This is bounded functional QA of the empty-Send correction arising from #680/#629, not a formal review.
+
+- Preserve the original failing empty-Send acceptance probe and verify its corrected expectation in both owner Chat and paired Goblin at 320 CSS pixels.
+- Type, erase and enter whitespace; Send exists only for sendable content and focus remains in the composer.
+- Submit through the real disposable API and fake harness, hold the acknowledgement, repeat keyboard/pointer activation, then verify one turn and disappearance with focus restored.
+- Run maintained manual AudioWorklet and owner/paired Dictation cases; add paired-device manual AudioWorklet cases with real public sample capture and a fixture normalizer. Verify Send after successful manual and dictated submission and repeated empty activation.
+- Reuse the coordinator check script for build and maintained browser work. The 161 component cases in send-units03 are supporting prior evidence, not rerun here.
+- Record the new narrow transcription route-matrix row as source inventory only; its full execution is reserved for current CI.
+
+Use Node 22.23.4, existing dependencies, fresh browser/storage and ephemeral loopback fixtures. No physical devices, provider calls, personal profiles/stores/settings, or ports 4747/4748. Build and browser execution wait for the coordinator's heavy release. No source checkout edits or publication.

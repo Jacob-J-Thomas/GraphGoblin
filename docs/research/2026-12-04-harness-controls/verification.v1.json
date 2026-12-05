@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "revision": "712-static-2",
+  "checkedAt": "2026-12-04T15:34:33.958Z",
+  "base": "bc25feb68d12b08dc02308838aa398f0cbc0c87e",
+  "correctedCandidate": "4ebab27179882fad4823ae587bc71afda2fe0089",
+  "node": "v22.23.4",
+  "originalManifest": "verification.original-4ebab2717.json",
+  "checks": [
+    {
+      "kind": "author-static-fixtures",
+      "command": [
+        "node",
+        "--test",
+        "docs/research/2026-12-04-harness-controls/static-discovery.test.mjs"
+      ],
+      "exitCode": 0,
+      "passed": 34,
+      "failed": 0,
+      "skipped": 0,
+      "raw": "author-tests-correction-01.tap.txt",
+      "stdoutSha256": "868e8c3ace08e3bedcff87bdc0843ca026bedbf81fca2fca317b2c29fec3f698"
+    },
+    {
+      "kind": "author-rerun-of-independent-primary-source-control",
+      "command": ["node", "<qa-packet>/source-coverage.mjs"],
+      "exitCode": 0,
+      "passed": 1,
+      "raw": "author-source-coverage-correction-01.json",
+      "qualification": "Public documentation GET and matrix coverage only; independent QA recheck remains pending"
+    },
+    {
+      "kind": "scoped-prettier",
+      "result": "passed before evidence sealing"
+    },
+    {
+      "kind": "git-diff-check",
+      "result": "passed"
+    }
+  ],
+  "limits": [
+    "No new CLI/provider/account operation",
+    "No independent QA recheck claimed by this author",
+    "Original independent QA packet untouched",
+    "No full repository CI claimed",
+    "Runtime policy remains proposed"
+  ],
+  "originalFileBindings": "Original bytes and digests retained privately; this file is historical execution metadata, not a current-tree seal.",
+  "privacyProjection": true
+}

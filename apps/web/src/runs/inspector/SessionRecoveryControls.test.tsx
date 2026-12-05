@@ -1,7 +1,7 @@
 import type { RunEvent, RunRecord } from '@graphgoblin/contracts';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { event, FakeApi } from '../../__fixtures__/fake-api.js';
 import { renderWith } from '../../__fixtures__/render.js';
@@ -585,4 +585,75 @@ describe('Session recovery notice ownership (#626)', () => {
       view.unmount();
     }
   });
+});
+
+/** A run page in miniature: its stable heading, the run as last read, and the recovery section. */
+function RunPage({ run, events }: { run: RunRecord; events: readonly RunEvent[] }) {
+  const [visit] = useState<object>(() => ({}));
+  const [shown, setShown] = useState(run);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const recovery = useSessionRecovery({
+    owner: visit,
+    run: shown,
+    events,
+    availability: OPEN_GATE,
+  });
+  return (
+    <>
+      <h1 ref={headingRef} tabIndex={-1}>
+        Run {run.id}
+      </h1>
+      <button type="button" onClick={() => setShown({ ...run, status: 'running' })}>
+        Read the updated run
+      </button>
+      <SessionRecoveryControls
+        run={shown}
+        events={events}
+        recovery={recovery}
+        focusAnchor={headingRef}
+      />
+    </>
+  );
+}
+
+describe('Start fresh session focus (#269, #629)', () => {
+  it.each([false, true])(
+    'hands focus it held to the run heading before it disables, kept through its removal unless the reader moved (moved: %s)',
+    async (moved) => {
+      const { api, run, failed } = fixture();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      api.override('POST /runs/:id/recover-session', async () => {
+        await held;
+        return Response.json({ ...run, status: 'running' });
+      });
+      const view = renderWith(<RunPage run={run} events={[failed]} />, '/', api);
+      try {
+        const heading = screen.getByRole('heading', { name: 'Run ' + run.id });
+        const start = screen.getByRole('button', { name: 'Start fresh session for worker' });
+        const elsewhere = screen.getByRole('button', { name: 'Read the updated run' });
+        const user = userEvent.setup();
+        start.focus();
+        await user.keyboard('{Enter}');
+        // Moved before the control disabled: never to the page body or another command.
+        expect(heading).toHaveFocus();
+        await waitFor(() => expect(start).toBeDisabled());
+        // Enter again lands on the heading and chooses nothing more.
+        await user.keyboard('{Enter}');
+        if (moved) elsewhere.focus();
+        release();
+        await waitFor(() => expect(view.queryClient.isMutating()).toBe(0));
+        // The updated run snapshot removes the whole section; this click moves no focus.
+        fireEvent.click(elsewhere);
+        expect(start).not.toBeInTheDocument();
+        expect(moved ? elsewhere : heading).toHaveFocus();
+        expect(api.callsTo('POST', `/runs/${run.id}/recover-session`)).toHaveLength(1);
+      } finally {
+        release();
+        view.unmount();
+      }
+    },
+  );
 });

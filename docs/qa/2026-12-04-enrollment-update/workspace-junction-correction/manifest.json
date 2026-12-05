@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "issue": 710,
+  "baseHead": "bfa612a61e5acecb83c0fdd8b330c9312aa39267",
+  "purpose": "Restore copied runtime workspace package traversal without modifying source dependencies",
+  "validation": {
+    "tier": "Filesystem-only synthetic junctions in private HOME/AppData/temp",
+    "runtime": "v22.23.4",
+    "command": "node --test --test-name-pattern=\"copied Windows update fixture retains physical workspace package targets\" tooling/scripts/windows-launcher.acceptance.mjs",
+    "passed": 1,
+    "failed": 0,
+    "layouts": [
+      "api-local",
+      "root-hoisted"
+    ],
+    "syntax": "passed",
+    "focusedLint": "passed",
+    "formatting": "passed",
+    "whitespace": "passed",
+    "nativeLauncher": "not run",
+    "realApi": "not run",
+    "fullSuite": "not run",
+    "hostedRetest": "pending QA"
+  },
+  "privateRawLog": {
+    "name": "ci806-workspace-junction-proof.log",
+    "bytes": 362,
+    "sha256": "29d4095ab1974f25f8bd10b93f8b0076f5194e59c154f71998663176b3ed74bf",
+    "transformation": "ANSI removal and CRLF-to-LF normalization; published log has a separate hash"
+  },
+  "published": [
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/workspace-junction-correction/README.md",
+      "bytes": 1836,
+      "sha256": "9afbed5dfbaab8d5e6729bf010602f98fddaeca35bb999b037a5a5059c142d82"
+    },
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/workspace-junction-correction/hosted-observation.json",
+      "bytes": 1013,
+      "sha256": "a7371efb3e5efd60f9f47dc81e52b3d98d2916ab91d904cda118a8939f79c97e"
+    },
+    {
+      "path": "docs/qa/2026-12-04-enrollment-update/workspace-junction-correction/scoped-proof.log.txt",
+      "bytes": 346,
+      "sha256": "83d8e9022176e32e1026e44b3310bf8b5946174fcfd83de9672f697a44eb068c"
+    }
+  ],
+  "source": [
+    {
+      "path": "tooling/scripts/windows-launcher.acceptance.mjs",
+      "bytes": 229631,
+      "sha256": "3608e2b2c9226d2a123b79b04ba3fd83d5cb1034e60c8ab321e66832d16b8cc9"
+    }
+  ]
+}

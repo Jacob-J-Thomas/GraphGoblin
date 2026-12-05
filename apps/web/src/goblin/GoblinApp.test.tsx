@@ -48,6 +48,87 @@ afterEach(() => {
 });
 
 describe('standalone Goblin shell', () => {
+  it('offers microphone setup only after fresh pairing, keeps Not now usable, and provides later Settings access', async () => {
+    const capture = vi.fn();
+    const permission = Object.assign(new EventTarget(), { state: 'granted' });
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      userAgent: '',
+      mediaDevices: Object.assign(new EventTarget(), {
+        getUserMedia: capture,
+        enumerateDevices: vi.fn().mockResolvedValue([]),
+      }),
+      permissions: { query: vi.fn().mockResolvedValue(permission) },
+    });
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url) =>
+        Promise.resolve(
+          url === '/chat/pairings/claim'
+            ? new Response(JSON.stringify({ deviceId, label: 'Microphone phone' }))
+            : session(),
+        ),
+      );
+    const view = render(<GoblinApp initialCode={'A'.repeat(43)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pair this browser instead' }));
+    fireEvent.change(screen.getByLabelText('Device name'), {
+      target: { value: 'Microphone phone' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
+    const offer = await screen.findByRole('dialog', { name: 'Set up your microphone' });
+    await waitFor(() =>
+      expect(within(offer).getByTestId('microphone-permission')).toHaveTextContent('granted'),
+    );
+    expect(within(offer).queryByRole('region', { name: 'This device' })).not.toBeInTheDocument();
+    expect(capture).not.toHaveBeenCalled();
+    const credential = readDeviceRecord();
+    sessionStorage.setItem(GOBLIN_CHAT_STORAGE_KEY, 'unsent text');
+    localStorage.setItem('deliberate-mute', 'true');
+    fireEvent.click(within(offer).getByRole('button', { name: 'Not now' }));
+    expect(screen.getByText('Shared chat')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus();
+    expect(
+      screen.queryByRole('heading', { name: 'Microphone on this device' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    expect(within(settings).getByRole('heading', { name: 'Gateway' })).toBeVisible();
+    const loopEntry = within(settings).getByRole('link', {
+      name: 'Find this device’s chat loop on the gateway',
+    });
+    expect(loopEntry).toHaveAttribute(
+      'href',
+      `/app/chat/devices#device-${encodeURIComponent(deviceId)}`,
+    );
+    expect(
+      loopEntry.compareDocumentPosition(
+        within(settings).getByRole('heading', { name: 'Microphone on this device' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(settings).getByRole('heading', { name: 'Microphone on this device' }),
+    ).toBeVisible();
+    fireEvent.keyDown(settings, { key: 'Escape' });
+    expect(screen.getByText('Shared chat')).toBeVisible();
+    expect(readDeviceRecord()).toEqual(credential);
+    expect(sessionStorage.getItem(GOBLIN_CHAT_STORAGE_KEY)).toBe('unsent text');
+    expect(localStorage.getItem('deliberate-mute')).toBe('true');
+    expect(capture).not.toHaveBeenCalled();
+    expect(
+      fetcher.mock.calls.every(
+        ([url]) => url === '/chat/pairings/claim' || url === '/chat/session',
+      ),
+    ).toBe(true);
+    view.unmount();
+    render(<GoblinApp initialCode="" />);
+    await screen.findByText('Connected');
+    expect(
+      screen.queryByRole('dialog', { name: 'Set up your microphone' }),
+    ).not.toBeInTheDocument();
+    expect(capture).not.toHaveBeenCalled();
+    expect(fetcher.mock.calls.filter(([url]) => url === '/chat/pairings/claim')).toHaveLength(1);
+  });
+
   it('lets empty paired chat fill the remaining column under the actual header without a notice', async () => {
     pair();
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(session()));
@@ -77,6 +158,9 @@ describe('standalone Goblin shell', () => {
       target: { value: 'Layout phone' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
+    const offer = await screen.findByRole('dialog', { name: 'Set up your microphone' });
+    expect(within(offer).getByRole('heading', { name: 'Set up your microphone' })).toHaveFocus();
+    fireEvent.click(within(offer).getByRole('button', { name: 'Not now' }));
     const notice = await screen.findByText('Paired as Layout phone.');
     const shell = screen.getByRole('banner').parentElement!;
     expect(shell).toHaveClass('flex', 'min-h-dvh', 'flex-col');
@@ -85,7 +169,7 @@ describe('standalone Goblin shell', () => {
     expect(notices.parentElement).toBe(shell);
     expect(notices.previousElementSibling).toBe(screen.getByRole('banner'));
     expect(notices.nextElementSibling).toBe(screen.getByText('Shared chat'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Goblin' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus());
     expect(fetcher.mock.calls.filter(([url]) => url === '/chat/pairings/claim')).toHaveLength(1);
   });
 
@@ -159,9 +243,9 @@ describe('standalone Goblin shell', () => {
     );
     expect(get.mock.calls.every(([key]) => key === DEVICE_CREDENTIAL_KEY)).toBe(true);
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    expect(screen.queryByText('Settings')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
-    expect(screen.getByRole('dialog', { name: 'Gateway' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
     expect(screen.getByText('Kitchen tablet')).toBeVisible();
     expect(screen.getByText(window.location.origin)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
@@ -169,6 +253,75 @@ describe('standalone Goblin shell', () => {
     expect(surfaces.mock.lastCall?.[0]).toMatchObject({ sessionRefreshKey: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.getByRole('dialog', { hidden: true })).not.toHaveAttribute('open');
+  });
+
+  it('keeps the header to status and Settings and hands off to this device’s owner Devices row', async () => {
+    const device = pair();
+    sessionStorage.setItem(GOBLIN_CHAT_STORAGE_KEY, 'kept draft');
+    localStorage.setItem('graphgoblin-api-key', 'owner-secret');
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(session()));
+    render(<GoblinApp initialCode="" />);
+    await screen.findByText('Connected');
+    const prompt = vi.fn(() => Promise.resolve());
+    fireEvent(
+      window,
+      Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }),
+    );
+    const header = screen.getByRole('banner');
+    const trigger = within(header).getByRole('button', { name: 'Settings' });
+    expect(within(header).getAllByRole('button')).toHaveLength(1);
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveClass('size-11');
+    expect(within(header).getByTestId('goblin-status')).toHaveTextContent('Connected');
+    expect(window.location.host).not.toBe('');
+    expect(header.textContent).not.toContain(window.location.host);
+    expect(document.querySelector('a[href^="/app/"]')).toBeNull();
+    fireEvent.click(trigger);
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    const entryName = 'Find this device’s chat loop on the gateway';
+    const region = within(settings).getByRole('region', { name: 'This device' });
+    expect(within(region).getByText('Kitchen tablet')).toBeVisible();
+    const entry = within(region).getByRole('link', { name: entryName });
+    const href = `/app/chat/devices#device-${encodeURIComponent(device.deviceId)}`;
+    expect(entry).toHaveAttribute('href', href);
+    expect(entry).toHaveAttribute('target', '_blank');
+    expect(entry).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(entry).toHaveAccessibleDescription(/in a new tab, so this chat stays open/);
+    expect(href).not.toContain(device.deviceToken);
+    expect(href).not.toContain('owner-secret');
+    expect(new URL(href, window.location.origin).search).toBe('');
+    const gatewayHeading = within(settings).getByRole('heading', { name: 'Gateway' });
+    expect(
+      entry.compareDocumentPosition(gatewayHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(settings).getAllByRole('button', { name: /Install/ })).toHaveLength(1);
+    expect(within(settings).getByRole('button', { name: 'Sign out on this device' })).toBeVisible();
+    entry.focus();
+    expect(entry).toHaveFocus();
+    fireEvent.click(within(settings).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(document.querySelector('a[href^="/app/"]')).toBeNull();
+    fireEvent.click(trigger);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    expect(within(settings).queryByRole('link', { name: entryName })).not.toBeInTheDocument();
+    expect(
+      within(settings).getByText('Reconnect to open the gateway’s Devices page.'),
+    ).toBeVisible();
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    expect(within(settings).getByRole('link', { name: entryName })).toBeVisible();
+    await waitFor(() => expect(fetcher.mock.calls.length).toBeGreaterThan(1));
+    online.mockRestore();
+    expect(readDeviceRecord()).toEqual(device);
+    expect(sessionStorage.getItem(GOBLIN_CHAT_STORAGE_KEY)).toBe('kept draft');
+    expect(localStorage.getItem('graphgoblin-api-key')).toBe('owner-secret');
+    expect(prompt).not.toHaveBeenCalled();
+    expect(
+      fetcher.mock.calls.every(([url, init]) => url === '/chat/session' && init?.method === 'GET'),
+    ).toBe(true);
   });
 
   it('signs out locally after confirmation, clears its own unsent state, and makes no revoke request', async () => {
@@ -180,7 +333,7 @@ describe('standalone Goblin shell', () => {
       .mockImplementation(() => Promise.resolve(session()));
     render(<GoblinApp initialCode="" />);
     await screen.findByText('Connected');
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out on this device' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(readDeviceRecord()?.kind).toBe('device');
@@ -338,15 +491,20 @@ describe('standalone Goblin shell', () => {
       window,
       Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    expect(
+      within(screen.getByRole('banner')).queryByRole('button', { name: /Install/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Install Goblin' }));
     expect(
       await screen.findByText('Use your browser’s install option to install Goblin.'),
     ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent(
       window,
       Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Install Goblin' }));
     await waitFor(() => expect(prompt).toHaveBeenCalledTimes(2));
   });
@@ -364,7 +522,7 @@ describe('standalone Goblin shell', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(session()));
     render(<GoblinApp initialCode="" />);
     await screen.findByText('Connected');
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out on this device' }));
     const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
       throw new Error('blocked');
@@ -416,7 +574,7 @@ describe('standalone Goblin shell', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(session()));
     render(<GoblinApp initialCode="" />);
     await screen.findByText('Connected');
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy address' }));
     expect(
       screen.getByText('Couldn’t copy the address. Select it and copy it yourself.'),
@@ -570,7 +728,7 @@ describe('Goblin caller-owned notice events', () => {
     await screen.findByText('Connected');
     const prompt = vi.fn(() => Promise.resolve());
     offerInstall(prompt);
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out on this device' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     const result = await screen.findByRole('group', { name: 'Device notice' });
@@ -614,20 +772,33 @@ describe('Goblin caller-owned notice events', () => {
       );
     renderWithNotices('A'.repeat(43));
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser instead' }));
-    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Layout phone' } });
+    fireEvent.change(screen.getByLabelText('Device name'), {
+      target: { value: 'Layout phone' },
+    });
+    const reportStartedAt = Date.now();
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
     await advanceNotices(0);
     expect(screen.getByRole('group', { name: 'Device notice' })).toHaveTextContent(
       'Paired as Layout phone.',
     );
+    const offer = screen.getByRole('dialog', { name: 'Set up your microphone' });
+    fireEvent.click(within(offer).getByRole('button', { name: /^Not now$/ }));
+    // Closing moves the shared live host. Let its channel-restoration task finish, then its
+    // separate publication task, before observing speech. Never expose a background notice
+    // through the optional modal, and count this elapsed application time below.
+    await advanceNotices(0);
+    await act(() => vi.advanceTimersToNextTimerAsync());
+    expect(Date.now() - reportStartedAt).toBeLessThan(2_000);
     const said = noticeChannel('polite').firstElementChild;
     expect(said).toHaveTextContent('Paired as Layout phone.');
+    await advanceNotices(0);
+    expect(noticeChannel('polite').firstElementChild).toBe(said);
     const record = readDeviceRecord();
     const calls = fetcher.mock.calls.length;
-    await advanceNotices(2_000);
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    await advanceNotices(2_000 - (Date.now() - reportStartedAt));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     await advanceNotices(0);
-    const modal = screen.getByRole('dialog', { name: 'Gateway' });
+    const modal = screen.getByRole('dialog', { name: 'Settings' });
     expect(within(modal).getByRole('group', { name: 'Device notice' })).toBeVisible();
     expect(noticeChannel('polite').firstElementChild).toBe(said);
     await advanceNotices(2_000);
@@ -688,7 +859,7 @@ describe('Goblin caller-owned notice events', () => {
     const said = noticeChannel('polite').firstElementChild;
     dismissGoblinNotice('Device connection');
     expect(screen.getByTestId('goblin-status')).toHaveTextContent('Offline');
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     expect(screen.getByRole('button', { name: 'Check connection' })).toBeDisabled();
     expect(screen.queryByRole('group', { name: 'Device connection' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -731,8 +902,8 @@ describe('Goblin caller-owned notice events', () => {
     await screen.findByText('Connected');
     const prompt = vi.fn(() => Promise.reject(new Error('private installer detail')));
     offerInstall(prompt);
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
-    const modal = screen.getByRole('dialog', { name: 'Gateway' });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const modal = screen.getByRole('dialog', { name: 'Settings' });
     fireEvent.click(within(modal).getByRole('button', { name: 'Install Goblin' }));
     const result = await within(modal).findByRole('group', { name: 'Device notice' });
     expect(result).toHaveAttribute('data-notice', 'warning');
@@ -749,20 +920,20 @@ describe('Goblin caller-owned notice events', () => {
     await waitFor(() => expect(screen.getByRole('group', { name: 'Device notice' })).toBeVisible());
     expect(noticeChannel('polite').firstElementChild).toBe(said);
     expect(document.querySelectorAll('[data-notice-announcer]')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     await waitFor(() =>
       expect(within(modal).getByRole('group', { name: 'Device notice' })).toBeVisible(),
     );
     expect(noticeChannel('polite').firstElementChild).toBe(said);
     dismissGoblinNotice('Device notice');
-    expect(within(modal).getByRole('heading', { name: 'Gateway' })).toHaveFocus();
+    expect(within(modal).getByRole('heading', { name: 'Settings' })).toHaveFocus();
     expect(within(modal).getByText(window.location.origin)).toBeVisible();
     expect(within(modal).getByText('Kitchen tablet')).toBeVisible();
     expect(within(modal).getByText(/Use your browser’s install option if available/)).toBeVisible();
     fireEvent.click(within(modal).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('group', { name: 'Device notice' })).not.toBeInTheDocument();
     offerInstall(prompt);
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(within(modal).getByRole('button', { name: 'Install Goblin' }));
     await within(modal).findByRole('group', { name: 'Device notice' });
     await waitFor(() => expect(noticeChannel('polite').childElementCount).toBe(1));
@@ -794,9 +965,9 @@ describe('Goblin caller-owned notice events', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     renderWithNotices();
     await advanceNotices(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     await advanceNotices(0);
-    const modal = screen.getByRole('dialog', { name: 'Gateway' });
+    const modal = screen.getByRole('dialog', { name: 'Settings' });
     const copy = within(modal).getByRole('button', { name: 'Copy address' });
     fireEvent.click(copy);
     await advanceNotices(0);
@@ -804,7 +975,7 @@ describe('Goblin caller-owned notice events', () => {
     expect(said).toHaveTextContent('Address copied.');
     const calls = fetcher.mock.calls.length;
     dismissGoblinNotice('Gateway notice');
-    expect(within(modal).getByRole('heading', { name: 'Gateway' })).toHaveFocus();
+    expect(within(modal).getByRole('heading', { name: 'Settings' })).toHaveFocus();
     expect(writeText).toHaveBeenCalledOnce();
     fireEvent.click(copy);
     await advanceNotices(0);
@@ -852,7 +1023,7 @@ describe('Goblin caller-owned notice events', () => {
     await advanceNotices(0);
     expect(screen.getByTestId('goblin-status')).toHaveTextContent('Can’t reach gateway');
     expect(noticeChannel('polite')).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     await advanceNotices(0);
     expect(screen.getByRole('group', { name: 'Gateway notice' })).toHaveAttribute(
@@ -910,12 +1081,15 @@ describe('Goblin caller-owned notice events', () => {
     );
     renderWithNotices('A'.repeat(43));
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser instead' }));
-    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Private device' } });
+    fireEvent.change(screen.getByLabelText('Device name'), {
+      target: { value: 'Private device' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Pair this browser' }));
     await screen.findByRole('group', { name: 'Device notice' });
     await waitFor(() =>
       expect(noticeChannel('polite')).toHaveTextContent('Paired as Private device.'),
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     const stored = readDeviceRecord();
     if (stored?.kind !== 'device') throw new Error('Missing paired credential');
     const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
@@ -981,7 +1155,7 @@ describe('Goblin caller-owned notice events', () => {
     const view = renderWithNotices();
     await screen.findByText('Connected');
     deferred = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     expect(signal?.aborted).toBe(false);
     const calls = fetcher.mock.calls.length;

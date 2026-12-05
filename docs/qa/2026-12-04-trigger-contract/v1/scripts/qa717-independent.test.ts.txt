@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { NodeSchema, TriggerConfigSchema, type ChatSession, type LoopDefinition, type ChatConversation } from '@graphgoblin/contracts';
+import { fakeUlid } from '@graphgoblin/contracts/testing';
+import { createSystemChatDefinition, systemChatIssues } from '@graphgoblin/domain';
+import { createTestApp, type TestApp } from './testing/test-app.js';
+
+let t: TestApp | undefined;
+let root: string | undefined;
+afterEach(async () => { await t?.close(); t=undefined; globalThis.gc?.(); if(root)await rm(root,{recursive:true,force:true}); root=undefined; });
+async function put(id:string,def:LoopDefinition){
+ const s=await t!.app.inject({method:'PUT',url:`/loops/${id}/draft`,payload:{definition:def}});expect(s.statusCode,s.body).toBe(200);
+ return t!.app.inject({method:'POST',url:`/loops/${id}/publish`});
+}
+function config(def:LoopDefinition,type:string,value:unknown){
+ const node=def.nodes.find(n=>n.id===`chat-${type}`)!;const parsed=NodeSchema.parse({...node,config:value});
+ if(node.kind!=='trigger'||parsed.kind!=='trigger')throw new Error('fixture');node.config=parsed.config;
+}
+function armed(def:LoopDefinition){
+ config(def,'cron',{type:'cron',expression:'* * * * *'});
+ config(def,'webhook',{type:'webhook'});
+ config(def,'event',{type:'event',eventType:'qa-ready'});
+ config(def,'poll',{type:'poll',intervalSeconds:60,probe:{kind:'none'},fireWhen:'true'});return def;
+}
+function saved(instructions='TASK-V1'){
+ return {task:{id:fakeUlid('qa-independent-task'),instructions,inputs:{customer:'Example'},contextReferences:[{kind:'source' as const,reference:'invoices:Example'},{kind:'prior-result' as const,reference:'reports:last'},{kind:'preferences' as const,reference:'preferences:currency'},{kind:'session-history' as const,reference:'history:selected'}]},resultDestination:{kind:'conversation' as const,conversationId:fakeUlid('qa-origin')},provenance:{conversationId:fakeUlid('qa-origin')}};
+}
+async function send(conversationId:string,text:string){const r=await t!.app.inject({method:'POST',url:`/chat/conversations/${conversationId}/turns`,payload:{requestId:randomUUID(),input:{kind:'text',text}}});expect(r.statusCode,r.body).toBe(202);await t!.idle();}
+
+describe('independent #717 public-interface QA',()=>{
+ it('survives physical SQLite close/reopen with stable active registrations, executes all automatic kinds, then pauses without more effects',async()=>{
+  root=await mkdtemp(join(tmpdir(),'qa717-restart-'));const db='file:'+join(root,'store.db');
+  t=await createTestApp({env:{GG_DB_URL:db}});
+  const def=createSystemChatDefinition({name:'Independent restart',harness:'codex'});
+  const id=await t.publishLoop(def);
+  for(const kind of ['cron','webhook','event','poll']){
+   const r=await t.app.inject({method:'POST',url:`/loops/${id}/runs`,payload:{triggerNodeId:`chat-${kind}`,input:{}}});
+   expect(r.statusCode).not.toBe(202);expect(r.body).toContain('TRIGGER_NOT_FOUND');
+  }
+  expect(await t.container.repos.runs.list({loopId:id})).toEqual([]);
+  armed(def);expect((await put(id,def)).statusCode).toBe(200);
+  const before=await t.container.triggers.listForLoop(id);
+  expect(before.schedules.filter(x=>x.enabled)).toHaveLength(1);expect(before.webhooks.filter(x=>x.enabled)).toHaveLength(1);expect(before.polls).toHaveLength(1);
+  await t.close();t=undefined;globalThis.gc?.();
+  t=await createTestApp({env:{GG_DB_URL:db}});
+  await t.container.triggers.armAll();await t.container.triggers.armAll();
+  const after=await t.container.triggers.listForLoop(id);
+  expect(after.schedules.map(x=>[x.id,x.nextFireAt])).toEqual(before.schedules.map(x=>[x.id,x.nextFireAt]));
+  expect(after.webhooks.map(x=>[x.id,x.path])).toEqual(before.webhooks.map(x=>[x.id,x.path]));expect(after.polls).toHaveLength(1);
+  t.harness.script(Array.from({length:4},()=>({finalText:'Automatic reply'})));
+  const base=await t.app.listen({host:'127.0.0.1',port:0});expect(new URL(base).port).not.toMatch(/^(4747|4748)$/);
+  const event=await fetch(base+'/events',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({loopId:id,triggerNodeId:'chat-event',type:'qa-ready',payload:{from:'real-http'}})});expect(event.status).toBe(202);
+  const hook=await fetch(base+after.webhooks[0]!.path,{method:'POST',headers:{'content-type':'application/json'},body:'{"from":"real-http"}'});expect(hook.status).toBe(202);
+  t.clock.advance(60_000);expect(await t.container.cron.poll()).toBe(1);expect(await t.container.polls.poll()).toHaveLength(1);await t.idle();
+  const runs=await t.container.repos.runs.list({loopId:id});expect(runs).toHaveLength(4);expect(runs.every(x=>x.status==='succeeded')).toBe(true);
+  const sources=await Promise.all(runs.map(async x=>(await t!.container.repos.runs.getInitialThread(x.id))!.invocation.source));expect(sources.sort()).toEqual(['cron','event','poll','webhook']);
+  expect((await put(id,createSystemChatDefinition({name:def.name,harness:'codex'}))).statusCode).toBe(200);
+  await t.container.triggers.armAll();const paused=await t.container.triggers.listForLoop(id);
+  expect(paused.schedules.every(x=>!x.enabled)).toBe(true);expect(paused.webhooks.every(x=>!x.enabled)).toBe(true);expect(paused.polls).toEqual([]);
+  expect((await fetch(base+after.webhooks[0]!.path,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status).toBe(404);
+  t.clock.advance(120_000);expect(await t.container.cron.poll()).toBe(0);expect(await t.container.polls.poll()).toEqual([]);await t.idle();expect(await t.container.repos.runs.list({loopId:id})).toHaveLength(4);
+  expect((await put(id,def)).statusCode).toBe(200);const re=await t.container.triggers.listForLoop(id);expect(re.schedules.filter(x=>x.enabled)).toHaveLength(1);expect(re.webhooks.filter(x=>x.enabled)).toHaveLength(1);expect(re.polls).toHaveLength(1);
+ });
+
+ it('reads current local sources, selected prior results/preferences/history, freezes saved meaning, edits future runs and preserves native manual history',async()=>{
+  root=await mkdtemp(join(tmpdir(),'qa717-source-'));t=await createTestApp();
+  const session=(await t.app.inject('/chat/session')).json<ChatSession>();const id=session.systemLoopId!;
+  const conv=(await t.app.inject({method:'POST',url:'/chat/conversations',payload:{}})).json<ChatConversation>();
+  t.harness.script([{finalText:'Earlier answer'},{finalText:'Later answer'},{finalText:'Task 1'},{finalText:'Task 2'},{finalText:'Task 3'}]);
+  await send(conv.id,'EARLIER-UNRELATED-CANARY');
+  const def=structuredClone((await t.container.repos.loops.getLatestPublished(id))!.definition);
+  const source=join(root,'source.json');const reader=join(root,'read.mjs');
+  await writeFile(reader,'import {readFileSync} from "node:fs"; process.stdout.write(readFileSync(process.argv[2],"utf8"));');
+  await writeFile(source,JSON.stringify({currentTotal:42,priorResult:'EXPLICIT-PRIOR',preferences:'EUR',selectedHistory:'EXPLICIT-SELECTED-HISTORY'}));
+  const task=saved();task.resultDestination.conversationId=conv.id;task.provenance.conversationId=conv.id;
+  config(def,'cron',{type:'cron',expression:'* * * * *',scheduledTask:task});
+  def.nodes.push(NodeSchema.parse({id:'qa-read',kind:'script',label:'Read current selected sources',config:{command:process.execPath,args:[reader,source],stdin:'none',stdout:'last-output'}}));
+  def.edges.find(e=>e.from.node==='chat-cron')!.to.node='qa-read';def.edges.push({id:'qa-read-respond',from:{node:'qa-read',port:'out'},to:{node:'respond',port:'in'}});
+  const respond=def.nodes.find(n=>n.id==='respond')!;if(respond.kind!=='inference')throw new Error('fixture');respond.config.prompt.template+='\n{{ outputs["qa-read"].value | json }}';
+  expect(systemChatIssues(def)).toEqual([]);expect((await put(id,def)).statusCode).toBe(200);
+  await send(conv.id,'LATER-UNRELATED-CANARY');
+  const manualPrompt=t.harness.started.at(-1)!.turn.prompt;expect(manualPrompt).toContain('EARLIER-UNRELATED-CANARY');expect(manualPrompt).toContain('LATER-UNRELATED-CANARY');
+  t.clock.advance(60_000);expect(await t.container.cron.poll()).toBe(1);await t.idle();
+  const prompt1=t.harness.started.at(-1)!.turn.prompt;for(const marker of ['TASK-V1','EXPLICIT-PRIOR','EUR','EXPLICIT-SELECTED-HISTORY','42'])expect(prompt1).toContain(marker);
+  for(const marker of ['EARLIER-UNRELATED-CANARY','LATER-UNRELATED-CANARY',conv.id])expect(prompt1).not.toContain(marker);expect(t.harness.resumed).toEqual([]);
+  const run1=(await t.container.repos.runs.list({loopId:id})).find(x=>x.result && JSON.stringify(x.result).includes('Task 1'))!;expect(run1.status).toBe('succeeded');
+  const initial1=await t.container.repos.runs.getInitialThread(run1.id);expect(initial1!.invocation.scheduledTask).toEqual(task);expect(initial1!.messages).toEqual([]);
+  await writeFile(source,JSON.stringify({currentTotal:84,priorResult:'EXPLICIT-PRIOR',preferences:'EUR',selectedHistory:'EXPLICIT-SELECTED-HISTORY'}));
+  t.clock.advance(60_000);expect(await t.container.cron.poll()).toBe(1);await t.idle();const prompt2=t.harness.started.at(-1)!.turn.prompt;expect(prompt2).toContain('TASK-V1');expect(prompt2).toContain('84');
+  const edited=structuredClone(task);edited.task.instructions='TASK-V2';config(def,'cron',{type:'cron',expression:'* * * * *',scheduledTask:edited});expect((await put(id,def)).statusCode).toBe(200);
+  t.clock.advance(60_000);expect(await t.container.cron.poll()).toBe(1);await t.idle();expect(t.harness.started.at(-1)!.turn.prompt).toContain('TASK-V2');expect((await t.container.repos.runs.getInitialThread(run1.id))!.invocation.scheduledTask).toEqual(task);
+ });
+
+ it('rejects incomplete and invalid activation without changing the armed published version, and rejects forged task/session attachments',async()=>{
+  t=await createTestApp();const def=armed(createSystemChatDefinition({name:'Independent activation failures',harness:'codex'}));const id=await t.publishLoop(def);
+  const original=(await t.container.repos.loops.getLatestPublished(id))!;const registrations=await t.container.triggers.listForLoop(id);
+  for(const invalid of [{type:'cron',enabled:true},{type:'event',enabled:true},{type:'poll',enabled:true},{type:'webhook',enabled:true,authentication:{type:'hmac-sha256',message:'body'}},{type:'poll',enabled:true,intervalSeconds:1,probe:{kind:'none'},fireWhen:'true'}]){
+   const changed=structuredClone(def);const n=changed.nodes.find(n=>n.id===`chat-${invalid.type}`)!;Object.assign(n,{config:invalid});const r=await t.app.inject({method:'PUT',url:`/loops/${id}/draft`,payload:{definition:changed}});expect(r.statusCode,r.body).toBe(400);
+  }
+  config(def,'cron',{type:'cron',expression:'not a cron'});const refused=await put(id,def);expect(refused.statusCode,refused.body).toBe(422);expect(refused.body).toContain('CRON_INVALID');
+  expect((await t.container.repos.loops.getLatestPublished(id))!.id).toBe(original.id);expect(await t.container.triggers.listForLoop(id)).toEqual(registrations);
+  for(const extra of [{sessionId:'forged'},{history:[{role:'user',text:'forged'}]}])expect(TriggerConfigSchema.safeParse({type:'cron',expression:'* * * * *',scheduledTask:{...saved(),...extra}}).success).toBe(false);
+ });
+
+ it('round-trips inactive authored fields and saved task references through the public portable API and advertised OpenAPI',async()=>{
+  t=await createTestApp();const def=createSystemChatDefinition({name:'Independent portable',harness:'codex'});config(def,'cron',{type:'cron',enabled:false,expression:'unfinished expression',scheduledTask:saved()});
+  const id=await t.publishLoop(def);const exported=await t.app.inject(`/loops/${id}/export`);expect(exported.statusCode,exported.body).toBe(200);
+  const imported=await t.app.inject({method:'POST',url:'/loops/import?name=Independent%20portable%20copy',payload:exported.json()});expect(imported.statusCode,imported.body).toBe(201);
+  const copy=imported.json<{loop:{id:string}}>().loop.id;expect((await t.app.inject({method:'POST',url:`/loops/${copy}/publish`})).statusCode).toBe(200);
+  const read=(await t.container.repos.loops.getLatestPublished(copy))!.definition;expect(read.nodes).toEqual(def.nodes);expect(await t.container.triggers.listForLoop(copy)).toEqual({schedules:[],webhooks:[],polls:[]});
+  const openapi=await t.app.inject('/openapi.json');expect(openapi.statusCode,openapi.body).toBe(200);expect(openapi.body).toContain('scheduledTask');expect(openapi.body).toContain('contextReferences');
+ });
+});

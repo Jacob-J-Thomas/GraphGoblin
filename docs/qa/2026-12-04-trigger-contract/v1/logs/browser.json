@@ -1,0 +1,292 @@
+{
+  "config": {
+    "argv": [
+      "<absolute-path>",
+      "<checkout>\\apps\\web\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "e2e/trigger-types.spec.ts",
+      "--workers=1",
+      "--retries=0",
+      "--reporter=list,json",
+      "--output=<private-scratch>\\browser-output"
+    ],
+    "configFile": "<checkout>\\apps\\web\\playwright.config.ts",
+    "rootDir": "<checkout>/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": "<checkout>\\apps\\web\\e2e\\global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<private-scratch>/browser-output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "<checkout>/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "trigger-types.spec.ts",
+      "file": "trigger-types.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "trigger types and optional preset keyboard review in light",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 12241,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\nTimeout: 10000ms\n\u001b[32m- Expected  - 0\u001b[39m\n\u001b[31m+ Received  + 4\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"Manual\",\u001b[22m\n\u001b[2m    \"Cron\",\u001b[22m\n\u001b[31m+   \"Cron (inactive)\",\u001b[39m\n\u001b[2m    \"Poll\",\u001b[22m\n\u001b[31m+   \"Poll (inactive)\",\u001b[39m\n\u001b[2m    \"Event\",\u001b[22m\n\u001b[31m+   \"Event (inactive)\",\u001b[39m\n\u001b[2m    \"Webhook\",\u001b[22m\n\u001b[31m+   \"Webhook (inactive)\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\nCall lo<absolute-path>  - Expect \"toHaveText\" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\u001b[22m\n\u001b[2m    23 × locator resolved to 9 elements\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\nTimeout: 10000ms\n\u001b[32m- Expected  - 0\u001b[39m\n\u001b[31m+ Received  + 4\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"Manual\",\u001b[22m\n\u001b[2m    \"Cron\",\u001b[22m\n\u001b[31m+   \"Cron (inactive)\",\u001b[39m\n\u001b[2m    \"Poll\",\u001b[22m\n\u001b[31m+   \"Poll (inactive)\",\u001b[39m\n\u001b[2m    \"Event\",\u001b[22m\n\u001b[31m+   \"Event (inactive)\",\u001b[39m\n\u001b[2m    \"Webhook\",\u001b[22m\n\u001b[31m+   \"Webhook (inactive)\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\nCall lo<absolute-path>  - Expect \"toHaveText\" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\u001b[22m\n\u001b[2m    23 × locator resolved to 9 elements\u001b[22m\n\n    at <checkout>\\apps\\web\\e2e\\trigger-types.spec.ts:21:42",
+                    "location": {
+                      "file": "<checkout>\\apps\\web\\e2e\\trigger-types.spec.ts",
+                      "column": 42,
+                      "line": 21
+                    },
+                    "snippet": "  19 |     const dialog = await openNode(page, 'start');\n  20 |     const type = dialog.getByLabel('Trigger type', { exact: true });\n> 21 |     await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);\n     |                                          ^\n  22 |     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);\n  23 |     await expect(dialog.locator('[data-field=\"inputSchema\"]')).toBeVisible();\n  24 |     await expect(dialog.locator('[data-field=\"exposeTo\"]')).toBeVisible();"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<checkout>\\apps\\web\\e2e\\trigger-types.spec.ts",
+                        "column": 42,
+                        "line": 21
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\nTimeout: 10000ms\n\u001b[32m- Expected  - 0\u001b[39m\n\u001b[31m+ Received  + 4\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"Manual\",\u001b[22m\n\u001b[2m    \"Cron\",\u001b[22m\n\u001b[31m+   \"Cron (inactive)\",\u001b[39m\n\u001b[2m    \"Poll\",\u001b[22m\n\u001b[31m+   \"Poll (inactive)\",\u001b[39m\n\u001b[2m    \"Event\",\u001b[22m\n\u001b[31m+   \"Event (inactive)\",\u001b[39m\n\u001b[2m    \"Webhook\",\u001b[22m\n\u001b[31m+   \"Webhook (inactive)\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\nCall lo<absolute-path>  - Expect \"toHaveText\" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\u001b[22m\n\u001b[2m    23 × locator resolved to 9 elements\u001b[22m\n\n\n  19 |     const dialog = await openNode(page, 'start');\n  20 |     const type = dialog.getByLabel('Trigger type', { exact: true });\n> 21 |     await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);\n     |                                          ^\n  22 |     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);\n  23 |     await expect(dialog.locator('[data-field=\"inputSchema\"]')).toBeVisible();\n  24 |     await expect(dialog.locator('[data-field=\"exposeTo\"]')).toBeVisible();\n    at <checkout>\\apps\\web\\e2e\\trigger-types.spec.ts:21:42"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:06:00.801Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<private-scratch>\\browser-output\\trigger-types-trigger-type-4be44-et-keyboard-review-in-light-chromium\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<private-scratch>\\browser-output\\trigger-types-trigger-type-4be44-et-keyboard-review-in-light-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<checkout>\\apps\\web\\e2e\\trigger-types.spec.ts",
+                    "column": 42,
+                    "line": 21
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-a27f6dc8369172398a6b",
+          "file": "trigger-types.spec.ts",
+          "line": 4,
+          "column": 3
+        },
+        {
+          "title": "trigger types and optional preset keyboard review in dark",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 12620,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\nTimeout: 10000ms\n\u001b[32m- Expected  - 0\u001b[39m\n\u001b[31m+ Received  + 4\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"Manual\",\u001b[22m\n\u001b[2m    \"Cron\",\u001b[22m\n\u001b[31m+   \"Cron (inactive)\",\u001b[39m\n\u001b[2m    \"Poll\",\u001b[22m\n\u001b[31m+   \"Poll (inactive)\",\u001b[39m\n\u001b[2m    \"Event\",\u001b[22m\n\u001b[31m+   \"Event (inactive)\",\u001b[39m\n\u001b[2m    \"Webhook\",\u001b[22m\n\u001b[31m+   \"Webhook (inactive)\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\nCall lo<absolute-path>  - Expect \"toHaveText\" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\u001b[22m\n\u001b[2m    23 × locator resolved to 9 elements\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\nTimeout: 10000ms\n\u001b[32m- Expected  - 0\u001b[39m\n\u001b[31m+ Received  + 4\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"Manual\",\u001b[22m\n\u001b[2m    \"Cron\",\u001b[22m\n\u001b[31m+   \"Cron (inactive)\",\u001b[39m\n\u001b[2m    \"Poll\",\u001b[22m\n\u001b[31m+   \"Poll (inactive)\",\u001b[39m\n\u001b[2m    \"Event\",\u001b[22m\n\u001b[31m+   \"Event (inactive)\",\u001b[39m\n\u001b[2m    \"Webhook\",\u001b[22m\n\u001b[31m+   \"Webhook (inactive)\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\nCall lo<absolute-path>  - Expect \"toHaveText\" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\u001b[22m\n\u001b[2m    23 × locator resolved to 9 elements\u001b[22m\n\n    at <checkout>\\apps\\web\\e2e\\trigger-types.spec.ts:21:42",
+                    "location": {
+                      "file": "<checkout>\\apps\\web\\e2e\\trigger-types.spec.ts",
+                      "column": 42,
+                      "line": 21
+                    },
+                    "snippet": "  19 |     const dialog = await openNode(page, 'start');\n  20 |     const type = dialog.getByLabel('Trigger type', { exact: true });\n> 21 |     await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);\n     |                                          ^\n  22 |     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);\n  23 |     await expect(dialog.locator('[data-field=\"inputSchema\"]')).toBeVisible();\n  24 |     await expect(dialog.locator('[data-field=\"exposeTo\"]')).toBeVisible();"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<checkout>\\apps\\web\\e2e\\trigger-types.spec.ts",
+                        "column": 42,
+                        "line": 21
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\nTimeout: 10000ms\n\u001b[32m- Expected  - 0\u001b[39m\n\u001b[31m+ Received  + 4\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    \"Manual\",\u001b[22m\n\u001b[2m    \"Cron\",\u001b[22m\n\u001b[31m+   \"Cron (inactive)\",\u001b[39m\n\u001b[2m    \"Poll\",\u001b[22m\n\u001b[31m+   \"Poll (inactive)\",\u001b[39m\n\u001b[2m    \"Event\",\u001b[22m\n\u001b[31m+   \"Event (inactive)\",\u001b[39m\n\u001b[2m    \"Webhook\",\u001b[22m\n\u001b[31m+   \"Webhook (inactive)\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\nCall lo<absolute-path>  - Expect \"toHaveText\" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')\u001b[22m\n\u001b[2m    23 × locator resolved to 9 elements\u001b[22m\n\n\n  19 |     const dialog = await openNode(page, 'start');\n  20 |     const type = dialog.getByLabel('Trigger type', { exact: true });\n> 21 |     await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);\n     |                                          ^\n  22 |     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);\n  23 |     await expect(dialog.locator('[data-field=\"inputSchema\"]')).toBeVisible();\n  24 |     await expect(dialog.locator('[data-field=\"exposeTo\"]')).toBeVisible();\n    at <checkout>\\apps\\web\\e2e\\trigger-types.spec.ts:21:42"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:06:16.466Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<private-scratch>\\browser-output\\trigger-types-trigger-type-bca06-set-keyboard-review-in-dark-chromium\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<private-scratch>\\browser-output\\trigger-types-trigger-type-bca06-set-keyboard-review-in-dark-chromium\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<checkout>\\apps\\web\\e2e\\trigger-types.spec.ts",
+                    "column": 42,
+                    "line": 21
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-fa0e031912cfce756c46",
+          "file": "trigger-types.spec.ts",
+          "line": 4,
+          "column": 3
+        },
+        {
+          "title": "general webhook configuration persists and validates at 360px",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4178,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:06:31.023Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-64cdc6b53de9f7c8be3d",
+          "file": "trigger-types.spec.ts",
+          "line": 122,
+          "column": 3
+        },
+        {
+          "title": "general webhook configuration persists and validates at 1440px",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3682,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T07:06:35.700Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "beb9cc743a3e39d56896-4a07337fe07b2a2991b0",
+          "file": "trigger-types.spec.ts",
+          "line": 122,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-04T07:05:54.552Z",
+    "duration": 45770.598,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 2,
+    "flaky": 0
+  }
+}
