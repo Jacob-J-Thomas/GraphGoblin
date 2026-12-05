@@ -789,6 +789,17 @@ export class ChatService {
                 readiness,
                 await this.container.ports.modelCatalog.list(),
               );
+              // Queued audio can outlive its voice qualification. Refuse before native admission
+              // consumes the upload, retaining the original input for an explicit Continue.
+              if (request.input.kind === 'audio') {
+                const { readiness: current } = await this.readiness(auth);
+                if (!current.audio.ready)
+                  throw new ChatError(
+                    'CHAT_AUDIO_UNAVAILABLE',
+                    409,
+                    current.audio.message ?? 'audio is unavailable',
+                  );
+              }
             },
           );
           const stored = await chat.findRequest(scope, conversationId, request.requestId);
