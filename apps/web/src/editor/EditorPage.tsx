@@ -40,7 +40,7 @@ import {
 } from './DeviceCopyNotices.js';
 import { EditorConnectionBanner } from './EditorConnectionBanner.js';
 import { EditorToolbar } from './EditorToolbar.js';
-import { unsupportedEffortIssues } from './effort-issues.js';
+import { refusedEffortIssues, unsupportedEffortIssues } from './effort-issues.js';
 import {
   fieldErrorIssues,
   issueKey,
@@ -204,6 +204,7 @@ export function EditorPage() {
   const connectionError = useEditorStore((s) => s.connectionError);
   const connectionOccurrence = useEditorStore((s) => s.connectionOccurrence);
   const saveOccurrence = useEditorStore((s) => s.saveOccurrence);
+  const saveRefusal = useEditorStore((s) => s.saveRefusal);
   const selectedNodeId = useEditorStore((s) => s.selectedNodeId);
   const nodeDialogOpen = useEditorStore((s) => s.nodeDialogOpen);
   const nodeDialogSession = useEditorStore((s) => s.nodeDialogSession);
@@ -479,6 +480,21 @@ export function EditorPage() {
   // A failed save is an error notice; an offline or invalid draft, a warning.
   const saveKind =
     saveState === 'error' ? ({ kind: 'error' } as const) : ({ kind: 'warning' } as const);
+  // A save the API refused over kept efforts the editor finds itself (#621): the save notice names
+  // each step with its Effort field's own explanation, and opens that field. Any other refusal, or
+  // one of an earlier revision, keeps the server's words (`saveNotice`).
+  const notSaved = 'The draft was not saved.';
+  const refusedEfforts = (
+    saveState === 'error'
+      ? refusedEffortIssues(saveRefusal, revision, validation.issues, effortIssues)
+      : []
+  ).map((issue) => {
+    const step = def.nodes.find((node) => node.id === issue.nodeId)?.label || issue.nodeId || '';
+    return { issue, step, text: `${step}: ${issue.message}` };
+  });
+  const saveText = refusedEfforts.length
+    ? [notSaved, ...refusedEfforts.map(({ text }) => text)].join(' ')
+    : notice;
   // Keep the outcome available after its optional notice closes (#237/#627). Current warning
   // details and unresolved-request guidance are independent of notice presentation.
   const publishText =
@@ -696,7 +712,7 @@ export function EditorPage() {
     editing ? null : nameConflictNotice(false),
     // Closed by its × while that holds focus, the save notice hands focus on as the restore
     // report does; the save status goes on saying where the draft is.
-    notice ? (
+    saveText ? (
       <Notice
         key="save"
         {...(saveOccurrence ? { occurrence: saveOccurrence } : {})}
@@ -705,7 +721,28 @@ export function EditorPage() {
           handOffNoticeFocus(saveNoticeRef.current, noticeRegionRef.current, saveStatusRef.current)
         }
       >
-        <span ref={saveNoticeRef}>{notice}</span>
+        {refusedEfforts.length ? (
+          <span ref={saveNoticeRef} className="grid gap-1">
+            <span>{notSaved}</span>
+            {refusedEfforts.map(({ issue, step, text }) => (
+              <span key={issue.nodeId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>{text}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (issue.nodeId)
+                      useEditorStore.getState().openNode(issue.nodeId, { field: issue.path });
+                  }}
+                >
+                  {`Open Effort in ${step}`}
+                </Button>
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span ref={saveNoticeRef}>{saveText}</span>
+        )}
       </Notice>
     ) : null,
     // Device storage's own notice, apart from the save state: a server save still counts as one.
@@ -817,7 +854,7 @@ export function EditorPage() {
           saveState={saveState}
           device={device}
           heldInput={heldInput}
-          saveMessage={notice ?? saveMessage}
+          saveMessage={saveText ?? saveMessage}
           errors={errors}
           validation={
             <ValidationIndicator
