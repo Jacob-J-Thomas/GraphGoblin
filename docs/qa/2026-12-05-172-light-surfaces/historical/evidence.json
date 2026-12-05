@@ -1,0 +1,343 @@
+{
+  "kind": "Independent functional QA, not formal review",
+  "subject": {
+    "head": "1c27ced8505e1389786ebb92f180aa31aacf49a8",
+    "tree": "8f733c183931d7e9efee97520c94471926abefda",
+    "cumulativeDisposableForecast": true,
+    "productionOrSigned": false
+  },
+  "environment": {
+    "node": "v22.23.4",
+    "playwright": "1.63.0",
+    "edge": "158.0.4370.45",
+    "workers": 1,
+    "browserRetries": 0,
+    "serviceWorkers": "blocked",
+    "osTheme": "browser emulation only"
+  },
+  "summary": {
+    "unit": 29,
+    "publicEdge": 2,
+    "independentEdge": 5,
+    "allPassed": true,
+    "screenshots": 38
+  },
+  "unitCases": [
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction icon-only opener leaves the labelled default opener unchanged without an icon trigger",
+      "status": "passed",
+      "durationMs": 175.4902000000002
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction icon-only opener draws only the named icon, stays in the tab order and opens the same modal",
+      "status": "passed",
+      "durationMs": 329.41010000000097
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction icon-only opener keeps pending protection, failure retry and removal focus behind it",
+      "status": "passed",
+      "durationMs": 211.0649999999987
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction icon-only opener requires a name, refuses a visible label and disables like any opener",
+      "status": "passed",
+      "durationMs": 27.961999999999534
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction starts no removal watch after plain Keep, even when unrelated content renders",
+      "status": "passed",
+      "durationMs": 135.48679999999877
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction starts no removal watch after plain Escape, even when unrelated content renders",
+      "status": "passed",
+      "durationMs": 66.08680000000095
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction focuses the section heading when action settlement and row removal occur same tick",
+      "status": "passed",
+      "durationMs": 109.77189999999973
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction focuses the section heading when action settlement and row removal occur after the refresh frame",
+      "status": "passed",
+      "durationMs": 113.39079999999922
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction prevents busy Escape at keydown before the browser can close or restore background focus",
+      "status": "passed",
+      "durationMs": 108.9400999999998
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction ignores a queued stale native close after an idle confirmation has reopened",
+      "status": "passed",
+      "durationMs": 165.85059999999976
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction review: reopens a queued native close while busy",
+      "status": "passed",
+      "durationMs": 117.18099999999686
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction review: follows an idle native close so the trigger can open again",
+      "status": "passed",
+      "durationMs": 106.17669999999998
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction consumes a queued programmatic close after reopening without swallowing the next native close",
+      "status": "passed",
+      "durationMs": 230.57800000000134
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction preserves an existing tabindex on the explicit fallback target",
+      "status": "passed",
+      "durationMs": 141.82719999999972
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction review: derives the revoke name and announces a dialog with a ban icon",
+      "status": "passed",
+      "durationMs": 8.097700000002078
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction review: pending content cannot select status text through a disabled button",
+      "status": "passed",
+      "durationMs": 122.810300000001
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction review: an explicit focus target wins over the first section heading without tabindex residue",
+      "status": "passed",
+      "durationMs": 120.4142000000029
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction names the item, announces consequences, focuses Keep, and returns focus on cancellation",
+      "status": "passed",
+      "durationMs": 205.07069999999658
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction locks confirmation, Keep and Escape while pending, and closes after success",
+      "status": "passed",
+      "durationMs": 141.50080000000162
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction keeps errors announced until retried or dismissed, including a second failure",
+      "status": "passed",
+      "durationMs": 306.51510000000053
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction returns focus to a surviving heading after row removal (section: true)",
+      "status": "passed",
+      "durationMs": 148.14140000000043
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction returns focus to a surviving heading after row removal (section: false)",
+      "status": "passed",
+      "durationMs": 124.14940000000206
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction closes the failure notice silently, keeping the dialog, its choices and the original failure",
+      "status": "passed",
+      "durationMs": 152.67269999999917
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction shows and announces each genuine same-text failure anew, closed in between or not",
+      "status": "passed",
+      "durationMs": 283.35559999999896
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction wraps Tab and Shift+Tab through the failure notice’s × and hands its focus to Keep on close",
+      "status": "passed",
+      "durationMs": 746.2775000000001
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction keeps delete pending display, busy guard and choices around a closed failure notice",
+      "status": "passed",
+      "durationMs": 176.61809999999969
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction keeps revoke pending display, busy guard and choices around a closed failure notice",
+      "status": "passed",
+      "durationMs": 190.4310000000005
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction keeps sign-out pending display, busy guard and choices around a closed failure notice",
+      "status": "passed",
+      "durationMs": 173.54709999999977
+    },
+    {
+      "file": "apps/web/src/components/ui/confirm-action.test.tsx",
+      "title": "ConfirmAction keeps cancel-request pending display, busy guard and choices around a closed failure notice",
+      "status": "passed",
+      "durationMs": 154.35840000000098
+    }
+  ],
+  "publicCases": [
+    {
+      "title": "confirmation takes the warm dialog surface in dark",
+      "file": "magenta-focus.spec.ts",
+      "line": 236,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 1874
+        }
+      ]
+    },
+    {
+      "title": "confirmation takes the warm dialog surface in light",
+      "file": "magenta-focus.spec.ts",
+      "line": 236,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 625
+        }
+      ]
+    }
+  ],
+  "independentCases": [
+    {
+      "title": "#172 independent: representative served surfaces light 360",
+      "file": "independent.spec.ts",
+      "line": 39,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 3158
+        }
+      ]
+    },
+    {
+      "title": "#172 independent: representative served surfaces light 1440",
+      "file": "independent.spec.ts",
+      "line": 39,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 3254
+        }
+      ]
+    },
+    {
+      "title": "#172 independent: representative served surfaces dark 360",
+      "file": "independent.spec.ts",
+      "line": 39,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 2899
+        }
+      ]
+    },
+    {
+      "title": "#172 independent: representative served surfaces dark 1440",
+      "file": "independent.spec.ts",
+      "line": 39,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 3332
+        }
+      ]
+    },
+    {
+      "title": "#172 independent: reconstructed prior confirmation is a sensitive negative colour control",
+      "file": "independent.spec.ts",
+      "line": 70,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 2978
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    "confirmation-current-control.png",
+    "confirmation-reconstructed-prior-control.png",
+    "dark-1440-chat.png",
+    "dark-1440-confirmation.png",
+    "dark-1440-editor.png",
+    "dark-1440-goblin.png",
+    "dark-1440-inspector.png",
+    "dark-1440-loops.png",
+    "dark-1440-runs.png",
+    "dark-1440-settings.png",
+    "dark-1440-step.png",
+    "dark-360-chat.png",
+    "dark-360-confirmation.png",
+    "dark-360-editor.png",
+    "dark-360-goblin.png",
+    "dark-360-inspector.png",
+    "dark-360-loops.png",
+    "dark-360-runs.png",
+    "dark-360-settings.png",
+    "dark-360-step.png",
+    "light-1440-chat.png",
+    "light-1440-confirmation.png",
+    "light-1440-editor.png",
+    "light-1440-goblin.png",
+    "light-1440-inspector.png",
+    "light-1440-loops.png",
+    "light-1440-runs.png",
+    "light-1440-settings.png",
+    "light-1440-step.png",
+    "light-360-chat.png",
+    "light-360-confirmation.png",
+    "light-360-editor.png",
+    "light-360-goblin.png",
+    "light-360-inspector.png",
+    "light-360-loops.png",
+    "light-360-runs.png",
+    "light-360-settings.png",
+    "light-360-step.png"
+  ],
+  "ownerGate": "Owner merged-build aesthetic sign-off remains required on #172 and #329.",
+  "limitations": [
+    "Built production web and Goblin assets served by the repository in-memory test API with fake harnesses; no provider acceptance.",
+    "Current cumulative forecast only; no claim about later PR heads, merged build, CI or signed provenance.",
+    "No owner application, profile, data, settings, microphone or clipboard; all storage and profiles disposable.",
+    "One independent test collection error was corrected before cases ran; preserved in the parent troubleshooting artifacts."
+  ]
+}
