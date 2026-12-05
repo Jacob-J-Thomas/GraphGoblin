@@ -1,0 +1,19 @@
+Public path-redacted derivative; private original SHA-256 43cd78f9eca13a50682b1011dae13f37f4dbb825d5f187b4221b72ab1d636047.
+
+const config = require('<repository>/apps/web/playwright.config.ts').default;
+const edgeEnv = { ...process.env };
+for (const key of ['HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA']) {
+  const value = process.env['QA628_EDGE_' + key];
+  if (value === undefined) delete edgeEnv[key]; else edgeEnv[key] = value;
+}
+module.exports = {
+  ...config,
+  testDir: __dirname,
+  testMatch: 'selected.spec.ts',
+  grep: /two decision routes show only valid directions; a move keeps focus, identity and Remove clear of the pointer$/,
+  use: { ...config.use, serviceWorkers: 'block', launchOptions: { env: edgeEnv } },
+  globalSetup: require.resolve('./global-setup.ts'),
+  outputDir: process.env.QA628_RUN + '/browser-artifacts',
+  retries: 0,
+  workers: 1,
+};

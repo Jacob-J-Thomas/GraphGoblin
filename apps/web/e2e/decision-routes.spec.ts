@@ -1156,10 +1156,9 @@ test('two decision routes show only valid directions; a move keeps focus, identi
   // A deliberate removal still asks first. The one route left has no directions, and its Remove
   // stays where it was.
   await dialog.getByRole('button', { name: 'Remove routes 2', exact: true }).click();
-  await expect(dialog.getByRole('region', { name: 'Remove connected route?' })).toContainText(
-    'no-edge',
-  );
-  await dialog.getByRole('button', { name: 'Confirm change', exact: true }).click();
+  const removal = page.getByRole('alertdialog', { name: 'Remove connected route?' });
+  await expect(removal).toContainText('no-edge');
+  await removal.getByRole('button', { name: 'Confirm change', exact: true }).click();
   await expect(dialog.getByRole('button', { name: /^Move routes / })).toHaveCount(0);
   const single = await reorderLayout(dialog, 'routes');
   expect(single.map((item) => item.id)).toEqual([first]);

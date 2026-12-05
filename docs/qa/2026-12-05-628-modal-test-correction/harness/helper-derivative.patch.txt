@@ -1,0 +1,54 @@
+Public path-redacted derivative; private original SHA-256 5c3df00c9513bee271c0b1bbb83f995c69d5530641593906fd2f2a2cecb98aa8.
+
+--- retained/global-setup.ts
++++ derived/global-setup.ts
+@@ -6,7 +6,7 @@
+ import { createConnection } from 'node:net';
+ export default async function setup() {
+   const run = process.env['QA628_RUN']!;
+-  const child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'e2e/server.ts'], { cwd: resolve(dirname(fileURLToPath(import.meta.url)), '..'), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
++  const child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'e2e/server.ts'], { cwd: '<repository>/apps/web', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+   let output = '';
+   child.stderr.on('data', b => { output += b; });
+   let baseUrl = '', controlUrl = '';
+@@ -25,7 +25,7 @@
+     });
+     child.once('exit', code => { clearTimeout(timeout); fail(new Error('QA server early exit '+code)); });
+   });
+-  writeFileSync(join(run, 'server-start.json'), JSON.stringify({ pid: child.pid, baseUrl, controlUrl, privateFixture: true, sourceHead: 'bd7f75b5927965a89b19c3990fee797ce872f53a', builtSourceHead: 'c5e3d410daed2a2e01836abb8e4f7891f25abf42', productionUnchanged: true }, null, 2));
++  writeFileSync(join(run, 'server-start.json'), JSON.stringify({ pid: child.pid, baseUrl, controlUrl, privateFixture: true, sourceHead: process.env['QA628_HEAD'], sourcePatchSha256: process.env['QA628_PATCH'], builtSourceHead: 'c5e3d410daed2a2e01836abb8e4f7891f25abf42', productionUnchanged: true }, null, 2));
+   return async () => {
+     const closed = once(child, 'close'); child.stdin.end('stop\n');
+     let timer: ReturnType<typeof setTimeout>;
+--- retained/browser-config.ts
++++ derived/browser.config.cjs
+@@ -1,20 +1,17 @@
+-import config from './playwright.config.js';
+-// Edge's Windows known-folder lookup needs its normal environment. Its automation
+-// profile remains Playwright's fresh private user-data-dir under the private TEMP.
+-// The disposable API fixture keeps the redirected environment, independently.
++const config = require('<repository>/apps/web/playwright.config.ts').default;
+ const edgeEnv = { ...process.env };
+ for (const key of ['HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA']) {
+   const value = process.env['QA628_EDGE_' + key];
+-  if (value === undefined) delete edgeEnv[key];
+-  else edgeEnv[key] = value;
++  if (value === undefined) delete edgeEnv[key]; else edgeEnv[key] = value;
+ }
+-export default {
++module.exports = {
+   ...config,
+-  use: { ...config.use, launchOptions: { env: edgeEnv } },
+-  globalSetup: './e2e/qa628-global-setup.ts',
+-  testMatch: ['**/decision-routes.spec.ts', '**/shared-edge-ids.spec.ts', '**/qa628-independent.spec.ts'],
+-  grep: /removing a connected option|kind changes preview|removing the Decision route|route ID typed to collide|#628 independent/,
+-  outputDir: process.env['QA628_RUN'] + '/browser-artifacts',
++  testDir: __dirname,
++  testMatch: 'selected.spec.ts',
++  grep: /two decision routes show only valid directions; a move keeps focus, identity and Remove clear of the pointer$/,
++  use: { ...config.use, serviceWorkers: 'block', launchOptions: { env: edgeEnv } },
++  globalSetup: require.resolve('./global-setup.ts'),
++  outputDir: process.env.QA628_RUN + '/browser-artifacts',
+   retries: 0,
+   workers: 1,
+ };

@@ -1,0 +1,36 @@
+diff --git a/apps/web/e2e/decision-routes.spec.ts b/apps/web/e2e/decision-routes.spec.ts
+index c7706d1cc..5d9cf8f2d 100644
+--- a/apps/web/e2e/decision-routes.spec.ts
++++ b/apps/web/e2e/decision-routes.spec.ts
+@@ -1156,10 +1156,9 @@ test('two decision routes show only valid directions; a move keeps focus, identi
+   // A deliberate removal still asks first. The one route left has no directions, and its Remove
+   // stays where it was.
+   await dialog.getByRole('button', { name: 'Remove routes 2', exact: true }).click();
+-  await expect(dialog.getByRole('region', { name: 'Remove connected route?' })).toContainText(
+-    'no-edge',
+-  );
+-  await dialog.getByRole('button', { name: 'Confirm change', exact: true }).click();
++  const removal = page.getByRole('alertdialog', { name: 'Remove connected route?' });
++  await expect(removal).toContainText('no-edge');
++  await removal.getByRole('button', { name: 'Confirm change', exact: true }).click();
+   await expect(dialog.getByRole('button', { name: /^Move routes / })).toHaveCount(0);
+   const single = await reorderLayout(dialog, 'routes');
+   expect(single.map((item) => item.id)).toEqual([first]);
+diff --git a/apps/web/src/components/ui/dialog.test.tsx b/apps/web/src/components/ui/dialog.test.tsx
+index b67c7f863..098c3aef8 100644
+--- a/apps/web/src/components/ui/dialog.test.tsx
++++ b/apps/web/src/components/ui/dialog.test.tsx
+@@ -315,7 +315,12 @@ describe('Dialog', () => {
+     expect(confirm).toHaveFocus();
+     await user.tab({ shift: true });
+     expect(keep).toHaveFocus();
+-    await user.keyboard('{Escape}');
++    // The nested modal stops bubbling. Dispatch the browser's native cancel after
++    // checking that Escape from the focused choice allows the default action.
++    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
++    fireEvent(keep, escape);
++    expect(escape.defaultPrevented).toBe(false);
++    fireEvent(confirmation, new Event('cancel', { cancelable: true }));
+     await act(nextTask);
+     expect(confirmation).not.toHaveAttribute('open');
+     expect(outer).toHaveAttribute('open');
