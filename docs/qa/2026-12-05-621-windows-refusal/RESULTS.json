@@ -1,0 +1,557 @@
+{
+  "scope": "Independent Windows qualification of the admitted initial-enumeration refusal correction only",
+  "head": "cc70c6d777e109392f73bfcf13d61c640045c1bd",
+  "tree": "37db6199733902a0a6ef9df7fdfc2679be5d88bf",
+  "gates": [
+    {
+      "id": "admission-Is8oB6",
+      "kind": "admission",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "finishUtc": "2026-12-05T22:15:05.173Z"
+    },
+    {
+      "id": "build-nEjffO",
+      "kind": "build",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:17:44.381Z",
+      "finishUtc": "2026-12-05T22:17:47.486Z"
+    },
+    {
+      "id": "focused-kLzm5o",
+      "kind": "focused",
+      "exitCode": 1,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:17:56.958Z",
+      "finishUtc": "2026-12-05T22:18:06.115Z"
+    },
+    {
+      "id": "focused-remainder-0UdiEd",
+      "kind": "focused-remainder",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:22:01.694Z",
+      "finishUtc": "2026-12-05T22:22:12.893Z"
+    },
+    {
+      "id": "lint-SMzQHP",
+      "kind": "lint",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:17:07.570Z",
+      "finishUtc": "2026-12-05T22:17:35.656Z"
+    },
+    {
+      "id": "native-UoyS7y",
+      "kind": "native",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:25:18.530Z",
+      "finishUtc": "2026-12-05T22:25:43.839Z"
+    },
+    {
+      "id": "public-u2Z0Jz",
+      "kind": "public",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:24:36.867Z",
+      "finishUtc": "2026-12-05T22:24:40.474Z"
+    },
+    {
+      "id": "typecheck-k2pK78",
+      "kind": "typecheck",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "startUtc": "2026-12-05T22:15:21.371Z",
+      "finishUtc": "2026-12-05T22:15:40.725Z"
+    }
+  ],
+  "maintained": {
+    "uniquePassed": 169,
+    "passingExecutions": 191,
+    "initialEnvironmentFailure": 1,
+    "repeatedPreviouslyPassingCases": 22,
+    "filteredOutInContinuation": 40,
+    "automaticRetries": 0
+  },
+  "independentPublic": {
+    "passed": 23,
+    "failed": 0,
+    "cases": [
+      {
+        "name": "directory acquire win32 EPERM readdir",
+        "status": "passed",
+        "typedRefusal": true,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory query win32 EPERM readdir",
+        "status": "passed",
+        "typedRefusal": true,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database acquire win32 EPERM readdir",
+        "status": "passed",
+        "typedRefusal": true,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database query win32 EPERM readdir",
+        "status": "passed",
+        "typedRefusal": true,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory acquire linux EPERM readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": true
+      },
+      {
+        "name": "directory query linux EPERM readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": true
+      },
+      {
+        "name": "database acquire linux EPERM readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": true
+      },
+      {
+        "name": "database query linux EPERM readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": true
+      },
+      {
+        "name": "directory acquire win32 EACCES readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory query win32 EACCES readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database acquire win32 EACCES readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database query win32 EACCES readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory acquire win32 EIO readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory query win32 EIO readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database acquire win32 EIO readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database query win32 EIO readdir",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory acquire win32 EPERM lstat",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 0,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory query win32 EPERM lstat",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 0,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database acquire win32 EPERM lstat",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 0,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": true,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "database query win32 EPERM lstat",
+        "status": "passed",
+        "typedRefusal": false,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 0,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "queryMutations": 0,
+        "secondaryCleanupEvidenceRetained": false,
+        "modeledOsBoundary": false
+      },
+      {
+        "name": "directory normal real Windows acquisition query exclusion release",
+        "status": "passed",
+        "realWindows": true,
+        "ownRecordIdentityPreserved": true,
+        "release": "removed",
+        "idempotentRelease": true,
+        "queryBeforeAndAfter": "free",
+        "expectedResidueOnly": true
+      },
+      {
+        "name": "database normal real Windows acquisition query exclusion release",
+        "status": "passed",
+        "realWindows": true,
+        "ownRecordIdentityPreserved": true,
+        "release": "removed",
+        "idempotentRelease": true,
+        "queryBeforeAndAfter": "free",
+        "expectedResidueOnly": true
+      },
+      {
+        "name": "database acquire win32 EPERM readdir secondary-cleanup-failure",
+        "status": "passed",
+        "typedRefusal": true,
+        "exactOriginalCause": true,
+        "foreignBytesAndIdentitiesPreserved": true,
+        "enumerationAttempts": 1,
+        "denials": 1,
+        "sharedOwnerMutations": 0,
+        "privateStageCleaned": false,
+        "secondaryCleanupEvidenceRetained": true,
+        "modeledOsBoundary": false
+      }
+    ],
+    "allPrivateCaseRootsRemoved": true,
+    "osLimit": "Linux boundary is modeled on Windows; not actual Linux qualification"
+  },
+  "native": {
+    "suiteInvocations": 1,
+    "topLevelPassed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "unchangedScriptSha256": "217e4065725cea51cc288f72e4482573be80bb90f98a0904309121e94a9a47a9",
+    "cases": [
+      {
+        "scenario": "absent",
+        "hardLinkUnavailable": "simulated ENOTSUP",
+        "nativeMove": "actual Windows",
+        "result": "moved; source/destination identity equal; source absent"
+      },
+      {
+        "scenario": "existing",
+        "hardLinkUnavailable": "simulated ENOTSUP",
+        "nativeMove": "actual Windows",
+        "result": "EEXIST; foreign destination and staged bytes preserved"
+      },
+      {
+        "scenario": "contention",
+        "kind": "directory",
+        "mode": "normal",
+        "trial": 1,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "directory",
+        "mode": "normal",
+        "trial": 2,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "directory",
+        "mode": "normal",
+        "trial": 3,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "database",
+        "mode": "normal",
+        "trial": 1,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "database",
+        "mode": "normal",
+        "trial": 2,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "database",
+        "mode": "normal",
+        "trial": 3,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "directory",
+        "mode": "fallback",
+        "trial": 1,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "directory",
+        "mode": "fallback",
+        "trial": 2,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "directory",
+        "mode": "fallback",
+        "trial": 3,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "database",
+        "mode": "fallback",
+        "trial": 1,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "database",
+        "mode": "fallback",
+        "trial": 2,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "contention",
+        "kind": "database",
+        "mode": "fallback",
+        "trial": 3,
+        "acquired": 1,
+        "refused": 4,
+        "winnerIdentityReleaseAndResidueAssertions": "passed"
+      },
+      {
+        "scenario": "process-termination",
+        "kind": "directory",
+        "mode": "crash-write",
+        "recoveryOwnerIdentityReleaseAndExpectedResidue": "passed"
+      },
+      {
+        "scenario": "process-termination",
+        "kind": "directory",
+        "mode": "crash-published",
+        "recoveryOwnerIdentityReleaseAndExpectedResidue": "passed"
+      },
+      {
+        "scenario": "process-termination",
+        "kind": "database",
+        "mode": "crash-write",
+        "recoveryOwnerIdentityReleaseAndExpectedResidue": "passed"
+      },
+      {
+        "scenario": "process-termination",
+        "kind": "database",
+        "mode": "crash-published",
+        "recoveryOwnerIdentityReleaseAndExpectedResidue": "passed"
+      }
+    ]
+  },
+  "originalCiFailure": {
+    "run": 47572081202,
+    "job": 145836971943,
+    "head": "7db607c246c40f25166517dde1644cc21fe46fba",
+    "tree": "ed76839a6d401cdcd4d2822925e3ad4670257a3f",
+    "jobLogSha256": "c23cf1cacf6fe5f2030e786f12f766def4a03f928ad86d769e3fd3fd4e26a86c",
+    "observed": "one acquired, three refused, one raw EPERM scandir; identity/release/residue assertions not reached in that failed trial",
+    "rootCause": "unproved"
+  },
+  "limits": [
+    "Separate Mac-owned failure remains unresolved",
+    "Earlier #628 five-second publication timeout is not repaired or explained",
+    "Synthetic EPERM controls establish classification and preservation, not the original denial cause",
+    "Fresh complete hosted CI and remaining Astra MAX final scan3 still required; formal budget2/3"
+  ]
+}

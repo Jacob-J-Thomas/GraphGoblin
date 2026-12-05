@@ -1,0 +1,157 @@
+{
+  "subject": "cc70c6d777e109392f73bfcf13d61c640045c1bd",
+  "admission": "621-QA-SELECT-2",
+  "disposition": "Disclosure/accounting only; not retrospective authorization",
+  "initial": {
+    "pass": 62,
+    "fail": 1,
+    "unexecutedInFirstFile": 37,
+    "otherFilesUnexecuted": 2
+  },
+  "continuation": {
+    "pass": 129,
+    "filteredOut": 40,
+    "fail": 0
+  },
+  "uniqueMaintainedPasses": 169,
+  "passingExecutions": 191,
+  "previousPassingCasesRepeated": 22,
+  "automaticRetries": 0,
+  "initialFailure": [
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "rolls back a newly acquired ordinary main lock if its recovery marker cannot be released",
+      "status": "failed"
+    }
+  ],
+  "invalidatedPreflight": {
+    "path": "focused-remainder-0UdiEd/selection-proof.json",
+    "sha256": "2639f366f7140f22953a136c70caf1798a4e843446a29677027be096894aeb6d",
+    "reason": "JSON reporter fullName joins nesting with spaces; CLI filter uses createTaskName with > separators. Pre-run proof evaluated the JSON spelling, so it failed to exclude22 nested cases in actual execution.",
+    "claimPreviousPassingCaseRepeats0IsInvalid": true
+  },
+  "matcherEvidence": {
+    "path": "node_modules/vitest/dist/task-utils.js",
+    "fileSha256": "d2232bd7a41cac7b697d0719992902a08067891d44c19cd4812a3e3e01b3cedc",
+    "defaultSeparator": " > "
+  },
+  "repeatedCaseIdentities": [
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "post-probe rechecks after a positive foreign identity lookup (FUP084) rejects a successor whose sole marker was replaced in place while its directory stayed",
+      "actualMatcherName": "post-probe rechecks after a positive foreign identity lookup (FUP084) > rejects a successor whose sole marker was replaced in place while its directory stayed"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "post-probe rechecks after a positive foreign identity lookup (FUP084) rejects a successor whose final directory identity differs while its marker is unchanged",
+      "actualMatcherName": "post-probe rechecks after a positive foreign identity lookup (FUP084) > rejects a successor whose final directory identity differs while its marker is unchanged"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) keeps its main lock and claims nothing more when the denial exposes a verified live successor (stale guard first: false)",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > keeps its main lock and claims nothing more when the denial exposes a verified live successor (stale guard first: false)"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) keeps its main lock and claims nothing more when the denial exposes a verified live successor (stale guard first: true)",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > keeps its main lock and claims nothing more when the denial exposes a verified live successor (stale guard first: true)"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) rolls back its main lock on a persistent denial with an unchanged guard",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > rolls back its main lock on a persistent denial with an unchanged guard"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) rolls back its main lock on a persistent denial with a changed but empty guard",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > rolls back its main lock on a persistent denial with a changed but empty guard"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) rolls back its main lock when a successor has a mismatched UUID record",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > rolls back its main lock when a successor has a mismatched UUID record"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) rolls back its main lock when a successor has an unverifiable identity",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > rolls back its main lock when a successor has an unverifiable identity"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) reports a failed post-denial lookup of its guard as evidence and rolls back",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > reports a failed post-denial lookup of its guard as evidence and rolls back"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) prints the probe label and code even when the main lock rollback also fails",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > prints the probe label and code even when the main lock rollback also fails"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) cannot prove a successor and rolls back when its staged identity is unavailable",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its staged identity is unavailable"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) cannot prove a successor and rolls back when its staged identity differs",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its staged identity differs"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) cannot prove a successor and rolls back when its published identity is unknown (inode 0)",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published identity is unknown (inode 0)"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) cannot prove a successor and rolls back when its published identity is unstable",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published identity is unstable"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) cannot prove a successor and rolls back when its published guard does not list exactly its own marker",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published guard does not list exactly its own marker"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) cannot prove a successor and rolls back when its published guard cannot be listed",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published guard cannot be listed"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) does not classify a successor when its own marker was already gone at removal",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > does not classify a successor when its own marker was already gone at removal"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) publishes and releases normally when its guard identity cannot be captured",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > publishes and releases normally when its guard identity cannot be captured"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) keeps its missing outcome without touching the guard when its own marker is already gone",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > keeps its missing outcome without touching the guard when its own marker is already gone"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) keeps its existing release outcome for ENOENT without classifying a successor",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > keeps its existing release outcome for ENOENT without classifying a successor"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) keeps its existing release outcome for ENOTEMPTY without classifying a successor",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > keeps its existing release outcome for ENOTEMPTY without classifying a successor"
+    },
+    {
+      "file": "apps/api/src/data-dir-lock-failures.test.ts",
+      "name": "this caller's own Windows guard release (#542) preserves non-Windows rollback even when a verified live successor is present",
+      "actualMatcherName": "this caller's own Windows guard release (#542) > preserves non-Windows rollback even when a verified live successor is present"
+    }
+  ],
+  "additionalDeviation": {
+    "readOnlyAccountingHelper": "First helper expected pending instead of skipped; failed0vs40. Corrected only reporter-status accounting.",
+    "sequencing": "Independent public controls were launched after that helper failure before corrected accounting completed. Reported immediately. Native launch waited for successful complete proof.",
+    "productSourceOrAssertionChange": false,
+    "publicCaseRerun": false
+  },
+  "noFurtherMaintainedRerun": true
+}

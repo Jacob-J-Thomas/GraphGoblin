@@ -1,3 +1,4 @@
+import { GraphGoblinApiError } from '@graphgoblin/api-client';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import {
   LoopDefinitionSchema,
@@ -10,7 +11,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { FakeApi } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
-import { unsupportedEffortIssues } from './effort-issues.js';
+import { refusedEffortIssues, unsupportedEffortIssues } from './effort-issues.js';
+import type { EditorIssue } from './model.js';
+import { refusalIssues } from './useAutosave.js';
 
 const codex = (model: string, displayName: string, efforts: Effort[]): ModelCatalogEntry => ({
   harness: 'codex',
@@ -142,5 +145,87 @@ describe('unsupportedEffortIssues', () => {
     expect(
       unsupportedEffortIssues(definition('inference', 'gpt-6-luna', 'max'), [luna], undefined),
     ).toEqual([]);
+  });
+});
+
+describe('refusedEffortIssues (#621)', () => {
+  const own: EditorIssue = {
+    code: 'EFFORT_UNSUPPORTED',
+    severity: 'error',
+    nodeId: 'work',
+    path: 'config.effort',
+    message,
+  };
+  // The API's issue says less than the editor's own; the notice never shows its words.
+  const refused: EditorIssue = {
+    ...own,
+    message: 'The selected reasoning effort is not supported by this model',
+  };
+  const other: EditorIssue = {
+    code: 'MODEL_NOT_IN_CATALOG',
+    severity: 'error',
+    nodeId: 'polish',
+    path: 'config.model',
+    message: 'The model is not in the catalog',
+  };
+
+  it('names the issue the editor finds itself for a refusal of the current revision, once', () => {
+    expect(
+      refusedEffortIssues({ revision: 3, issues: [refused, refused] }, 3, [own], [own]),
+    ).toEqual([own]);
+  });
+
+  it('names none without a refusal, for an earlier revision, or for an effort the editor does not find', () => {
+    expect(refusedEffortIssues(undefined, 3, [own], [own])).toEqual([]);
+    // Corrected, undone or otherwise edited since: the refusal is of another revision.
+    expect(refusedEffortIssues({ revision: 2, issues: [refused] }, 3, [own], [own])).toEqual([]);
+    expect(refusedEffortIssues({ revision: 3, issues: [refused] }, 3, [], [])).toEqual([]);
+    const elsewhere = { ...refused, nodeId: 'polish' };
+    expect(refusedEffortIssues({ revision: 3, issues: [elsewhere] }, 3, [own], [own])).toEqual([]);
+  });
+
+  it('keeps a mixed refusal whole unless its other errors are already shown', () => {
+    const mixed = { revision: 3, issues: [refused, other] };
+    expect(refusedEffortIssues(mixed, 3, [own], [own])).toEqual([]);
+    expect(refusedEffortIssues(mixed, 3, [own, other], [own])).toEqual([own]);
+  });
+});
+
+describe('refusalIssues (#621)', () => {
+  const refusal = (code: string, errors: unknown) =>
+    new GraphGoblinApiError({
+      status: 400,
+      code,
+      detail: 'invalid evaluator or model configuration',
+      errors,
+    });
+  const issue = {
+    code: 'EFFORT_UNSUPPORTED',
+    severity: 'error',
+    nodeId: 'work',
+    path: 'config.effort',
+    message: 'The selected reasoning effort is not supported by this model',
+  };
+  const warning = {
+    code: 'HARNESS_READINESS_UNKNOWN',
+    severity: 'warning',
+    nodeId: 'work',
+    path: 'config.harness',
+    message: 'Not checked yet',
+  };
+
+  it('reads the error issues of a configuration refusal', () => {
+    expect(refusalIssues(refusal('EVALUATION_INVALID_CONFIGURATION', [issue, warning]))).toEqual([
+      issue,
+    ]);
+  });
+
+  it('reads nothing from another failure or from issues that do not parse', () => {
+    expect(refusalIssues(refusal('VALIDATION_FAILED', [issue]))).toBeUndefined();
+    expect(refusalIssues(refusal('EVALUATION_INVALID_CONFIGURATION', 'refused'))).toBeUndefined();
+    expect(
+      refusalIssues(refusal('EVALUATION_INVALID_CONFIGURATION', [{ code: 'EFFORT_UNSUPPORTED' }])),
+    ).toBeUndefined();
+    expect(refusalIssues(new Error('refused'))).toBeUndefined();
   });
 });
