@@ -908,7 +908,7 @@ test('protected voice steps keep their ids, and renaming respond repairs the cha
     await dialog.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
-  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveAccessibleName('Undo');
+  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
 
   const respond = await openByKeyboard(page, 'respond');
   await renameInDialog(respond, 'reply');

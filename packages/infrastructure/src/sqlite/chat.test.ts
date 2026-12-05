@@ -399,6 +399,62 @@ describe('durable chat identities', () => {
     foreign.queued = { ...foreign.queued, initialThread: foreign.initialThread };
     await expect(admission.create(foreign)).rejects.toMatchObject({ code: 'CHAT_NOT_FOUND' });
   });
+  it('checks automatic entry activation and exact pinned task meaning inside native admission, including replay', async () => {
+    const input = await prepare();
+    delete input.conversationTurn;
+    const original = def();
+    const cron = original.nodes.find((node) => node.id === 'chat-cron')!;
+    const saved = {
+      task: {
+        id: fakeUlid('task'),
+        instructions: 'Read current selected sources.',
+        inputs: {},
+        contextReferences: [],
+      },
+      provenance: { conversationId: fakeUlid('origin') },
+    };
+    const parsed = NodeSchema.parse({
+      ...cron,
+      config: { type: 'cron', expression: '* * * * *', scheduledTask: saved },
+    });
+    if (cron.kind !== 'trigger' || parsed.kind !== 'trigger') throw new Error('fixture');
+    cron.config = parsed.config;
+    await loopRepo.saveDraft(input.run.loopId, original);
+    const version = (await loopRepo.publish(input.run.loopId))!;
+    input.run.versionId = version.id;
+    input.initialThread.run.versionId = version.id;
+    input.initialThread.invocation.source = 'cron';
+    input.initialThread.invocation.trigger = {
+      ...input.initialThread.invocation.trigger,
+      nodeId: 'chat-cron',
+      kind: 'cron',
+      payload: { scheduledFor: clock.now().toISOString(), catchUp: false },
+    };
+    input.initialThread.invocation.scheduledTask = saved;
+    input.queued = { ...input.queued, versionId: version.id, initialThread: input.initialThread };
+    const inactive = structuredClone(input);
+    inactive.initialThread.invocation.trigger.nodeId = 'chat-event';
+    inactive.initialThread.invocation.trigger.kind = 'event';
+    inactive.queued = { ...inactive.queued, initialThread: inactive.initialThread };
+    await expect(admission.create(inactive)).rejects.toMatchObject({ code: 'CHAT_NOT_READY' });
+    const mismatch = structuredClone(input);
+    mismatch.initialThread.invocation.scheduledTask!.task.instructions = 'Substituted task';
+    mismatch.queued = { ...mismatch.queued, initialThread: mismatch.initialThread };
+    await expect(admission.create(mismatch)).rejects.toMatchObject({ code: 'CHAT_NOT_READY' });
+    expect(await handle.db.select().from(runs)).toEqual([]);
+    await admission.create(input);
+    expect(await handle.db.select().from(chatTurns)).toEqual([]);
+    const fork = replay(input);
+    fork.initialThread.invocation.replayOf!.nodeId = 'chat-cron';
+    fork.replayIntent!.nodeId = 'chat-cron';
+    fork.queued = {
+      ...fork.queued,
+      replayOf: fork.initialThread.invocation.replayOf!,
+      initialThread: fork.initialThread,
+    };
+    await admission.create(fork);
+    expect(await handle.db.select().from(runs)).toHaveLength(2);
+  });
   it('recovers exact complete native admission after commit acknowledgement loss, without replay or queued re-notification', async () => {
     const input = await prepare();
     const events = new SqliteEventStore(handle.db, clock);
@@ -578,6 +634,8 @@ describe('durable chat identities', () => {
       expect(await events.read(frozen.run.id)).toHaveLength(1);
     } finally {
       durable.close();
+      // Release closed native statements before unlinking the disposable Windows database.
+      globalThis.gc?.();
       expect(dir.startsWith(join(tmpdir(), 'gg-chat-restart-'))).toBe(true);
       await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
     }

@@ -1,0 +1,116 @@
+
+Running 4 tests using 1 worker
+
+(node:21188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e\trigger-types.spec.ts:4:3 › trigger types and optional preset keyboard review in light (12.2s)
+(node:18800) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  2 [chromium] › e2e\trigger-types.spec.ts:4:3 › trigger types and optional preset keyboard review in dark (12.6s)
+(node:11024) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 3 [chromium] › e2e\trigger-types.spec.ts:122:3 › general webhook configuration persists and validates at 360px (4.2s)
+  ok 4 [chromium] › e2e\trigger-types.spec.ts:122:3 › general webhook configuration persists and validates at 1440px (3.7s)
+
+
+  1) [chromium] › e2e\trigger-types.spec.ts:4:3 › trigger types and optional preset keyboard review in light 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')
+    Timeout: 10000ms
+    - Expected  - 0
+    + Received  + 4
+
+      Array [
+        "Manual",
+        "Cron",
+    +   "Cron (inactive)",
+        "Poll",
+    +   "Poll (inactive)",
+        "Event",
+    +   "Event (inactive)",
+        "Webhook",
+    +   "Webhook (inactive)",
+      ]
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms
+      - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')
+        23 × locator resolved to 9 elements
+
+
+      19 |     const dialog = await openNode(page, 'start');
+      20 |     const type = dialog.getByLabel('Trigger type', { exact: true });
+    > 21 |     await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);
+         |                                          ^
+      22 |     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);
+      23 |     await expect(dialog.locator('[data-field="inputSchema"]')).toBeVisible();
+      24 |     await expect(dialog.locator('[data-field="exposeTo"]')).toBeVisible();
+        at <checkout>\apps\web\e2e\trigger-types.spec.ts:21:42
+
+    Error Context: ..\..\..\qa-private-v1\browser-output\trigger-types-trigger-type-4be44-et-keyboard-review-in-light-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\qa-private-v1\browser-output\trigger-types-trigger-type-4be44-et-keyboard-review-in-light-chromium\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ..\..\..\qa-private-v1\browser-output\trigger-types-trigger-type-4be44-et-keyboard-review-in-light-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › e2e\trigger-types.spec.ts:4:3 › trigger types and optional preset keyboard review in dark 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')
+    Timeout: 10000ms
+    - Expected  - 0
+    + Received  + 4
+
+      Array [
+        "Manual",
+        "Cron",
+    +   "Cron (inactive)",
+        "Poll",
+    +   "Poll (inactive)",
+        "Event",
+    +   "Event (inactive)",
+        "Webhook",
+    +   "Webhook (inactive)",
+      ]
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option') with timeout 10000ms
+      - waiting for getByRole('dialog').getByLabel('Trigger type', { exact: true }).locator('option')
+        23 × locator resolved to 9 elements
+
+
+      19 |     const dialog = await openNode(page, 'start');
+      20 |     const type = dialog.getByLabel('Trigger type', { exact: true });
+    > 21 |     await expect(type.locator('option')).toHaveText(['Manual', 'Cron', 'Poll', 'Event', 'Webhook']);
+         |                                          ^
+      22 |     await expect(dialog.getByRole('form', { name: 'GitHub preset setup' })).toHaveCount(0);
+      23 |     await expect(dialog.locator('[data-field="inputSchema"]')).toBeVisible();
+      24 |     await expect(dialog.locator('[data-field="exposeTo"]')).toBeVisible();
+        at <checkout>\apps\web\e2e\trigger-types.spec.ts:21:42
+
+    Error Context: ..\..\..\qa-private-v1\browser-output\trigger-types-trigger-type-bca06-set-keyboard-review-in-dark-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\qa-private-v1\browser-output\trigger-types-trigger-type-bca06-set-keyboard-review-in-dark-chromium\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ..\..\..\qa-private-v1\browser-output\trigger-types-trigger-type-bca06-set-keyboard-review-in-dark-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium] › e2e\trigger-types.spec.ts:4:3 › trigger types and optional preset keyboard review in light 
+    [chromium] › e2e\trigger-types.spec.ts:4:3 › trigger types and optional preset keyboard review in dark 
+  2 passed (45.8s)
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in <absolute-path>
+  │ implementation\717\GraphGoblin\apps\web
+

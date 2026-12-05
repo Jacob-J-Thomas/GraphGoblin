@@ -1,0 +1,188 @@
+{
+  "head": "dbad15e69f37d10a7d4df0266938e46c5c6ca14b",
+  "verdict": "BEHAVIOR_PASS_DOCUMENTATION_ACTION_REPORTED",
+  "distinctPassingNativeControls": 12,
+  "distinctPassingBrowserCases": 3,
+  "backend": [
+    {
+      "id": "E2-public-text-positive",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "succeeded",
+      "replyPresent": true,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-text-bypass",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-text-empty",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-text-whitespace",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-positive",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "succeeded",
+      "replyPresent": true,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-bypass",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-empty",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E2-public-audio-whitespace",
+      "passed": true,
+      "publicEndpoint": true,
+      "runStatus": "failed",
+      "errorCode": "OUTPUT_SCHEMA_MISMATCH",
+      "replyPresent": false,
+      "audioNormalizer": "native Node script over synthetic upload",
+      "noPendingTurn": true
+    },
+    {
+      "id": "E5-saved-webhook-admission-survives-pause",
+      "passed": true,
+      "savedBeforePause": true,
+      "pinnedOldVersion": true,
+      "status": "succeeded",
+      "rawTokenPublished": false,
+      "syntheticInProcessHttpOnly": true
+    },
+    {
+      "id": "E1-publication-refuses-dead-end",
+      "passed": true,
+      "publicationStatus": 422,
+      "deadEndCannotBePublished": true
+    },
+    {
+      "id": "E1-gate-limit-routes-through-guard",
+      "passed": true,
+      "gateLimitRecorded": true,
+      "status": "failed",
+      "code": "OUTPUT_SCHEMA_MISMATCH",
+      "noSuccessfulCompletion": true
+    },
+    {
+      "id": "E5-in-flight-poll-survives-pause",
+      "passed": true,
+      "probeBeganBeforePause": true,
+      "pinnedOldVersion": true,
+      "status": "succeeded",
+      "noNetworkRequest": true,
+      "pausedFutureTargets": 0
+    }
+  ],
+  "editor": {
+    "head": "dbad15e69f37d10a7d4df0266938e46c5c6ca14b",
+    "cases": [
+      {
+        "id": "E3-cron-json-task",
+        "passed": true,
+        "noAutosaveOnOpen": true,
+        "jsonSerializedTaskBytesUnchanged": true,
+        "enableAndSameKindSwitchReload": true
+      },
+      {
+        "id": "E4-open-dialog-undo-redo",
+        "passed": true,
+        "pausedConfiguredBranchRetained": true,
+        "securityMetadataRetained": true
+      },
+      {
+        "id": "E4-api-change-open-dialog",
+        "passed": true,
+        "conflictExplicitlyResolved": true,
+        "reloadedConfiguredPausedBranch": true,
+        "externalConfigRetained": true
+      }
+    ],
+    "pageErrors": []
+  },
+  "retainedInitialBackendSetupFailures": [
+    {
+      "id": "E1-publication-refuses-dead-end",
+      "passed": false,
+      "error": {
+        "name": "AssertionError",
+        "message": "Expected values to be strictly equal:\n\n422 !== 400\n"
+      }
+    },
+    {
+      "id": "E1-gate-limit-routes-through-guard",
+      "passed": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"array\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"config\",\n      \"operations\"\n    ],\n    \"message\": \"Too small: expected array to have >=1 items\"\n  }\n]"
+      }
+    },
+    {
+      "id": "E5-in-flight-poll-survives-pause",
+      "passed": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"number\",\n    \"code\": \"too_small\",\n    \"minimum\": 5,\n    \"inclusive\": true,\n    \"path\": [\n      \"config\",\n      \"intervalSeconds\"\n    ],\n    \"message\": \"Too small: expected number to be >=5\"\n  }\n]"
+      }
+    }
+  ],
+  "retainedInitialEditorSetupFailure": "Unsupported context-reference label, before cases started",
+  "selectiveRecovery": {
+    "native": [
+      "E1-publication-refuses-dead-end",
+      "E1-gate-limit-routes-through-guard",
+      "E5-in-flight-poll-survives-pause"
+    ],
+    "browserPreviouslyUnstarted": true,
+    "passingNativeControlsNotRerun": true
+  },
+  "diagramUpdateConditionMet": true,
+  "limits": [
+    "Synthetic public text/audio transport with fake inference and native fixture normalizer; no physical microphone or real model.",
+    "No product/source/index/ref edits or new formal scan.",
+    "Earlier packets remain separate; historical terminal events are not rewritten."
+  ],
+  "release": {
+    "gitClean": true,
+    "scopedProcesses": 0,
+    "apisAndBrowsersClosed": true,
+    "heavySlotReleased": true
+  }
+}

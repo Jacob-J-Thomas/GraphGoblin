@@ -1,4 +1,5 @@
 import type {
+  ComponentPropsWithRef,
   HTMLAttributes,
   InputHTMLAttributes,
   LabelHTMLAttributes,
@@ -32,7 +33,7 @@ const NUMBER = [
   '[&::-webkit-outer-spin-button]:appearance-none',
 ];
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: ComponentPropsWithRef<'input'>) {
   return (
     <input
       className={cn(FIELD, 'h-9 pointer-coarse:h-11', props.type === 'number' && NUMBER, className)}

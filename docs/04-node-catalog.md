@@ -10,6 +10,12 @@ A failed authored field identifies the field and, where applicable, its entry or
 
 Starts a run. A loop may have several trigger nodes; each is an entry point that produces the same trigger envelope shape. The strict config discriminator is `type`; both webhook signing variants use `type: 'webhook'`.
 
+Every nonmanual kind accepts `enabled: false` without runnable configuration. Provided fields
+remain validated; activation requires all required fields. New system-chat definitions contain
+one active manual entry and four inactive automatic entries, each connected to the ordinary
+response workflow. Cron may also carry the saved task invocation described in
+[08 - Triggers and integrations](08-triggers-and-integrations.md#saved-task-invocation-717).
+
 | Type      | Config                                                                                                                         | Notes                                                                                                                           |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | `manual`  | `inputSchema?`, `exposeTo: ('ui' \| 'api' \| 'mcp')[]`                                                                         | Button in the UI, REST call, or MCP tool. Optional input validated against the schema.                                          |
