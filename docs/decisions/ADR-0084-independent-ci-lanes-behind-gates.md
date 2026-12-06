@@ -59,3 +59,19 @@ either lane fails Gates, so the dependency audit keeps blocking the gate indepen
 coverage. Evidence consumers that read one combined Gates log now read the two jobs by name.
 Hosted timings, queue latency and the live required-check configuration are confirmed on actual
 runs.
+
+## Amendment - 2026-12-05 (#667)
+
+The retained #485, #487, #490 and #501 timing evidence above remains the basis for the original
+30-minute lane budgets and 25-minute Coverage step cap. On 2026-12-05, the actual failed #667 run
+47567340754 reached the original 25-minute step cap while coverage was still progressing: 223 web
+files had completed, 47 during the final minute, including a file completed 0.894 seconds before
+cutoff. The cap cancelled the run. This evidence establishes neither a specific hang nor a host
+cause.
+
+The bounded #667 amendment changes only the current Coverage budgets: its job budget is 35 minutes
+and its step cap is 30 minutes, preserving the five-minute setup and report margin. The unchanged
+head was not blindly rerun; the admitted timeout correction grants five more minutes based on the
+failed run. Repository checks remains at 30 minutes, Gates at 2 minutes, and the other job budgets,
+commands, tests, workers, thresholds and artifact behavior are unchanged. The additional time is a
+bounded allowance, not a measured necessary duration or a pass guarantee.
