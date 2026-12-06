@@ -1,0 +1,37 @@
+# #666 diagnostic delta: independent pre-native QA
+
+Pre-native source checks pass. No concrete unsafe control or admission violation was found that blocks publishing this diagnostic candidate for its first genuine Mac run. Compilation, native behavior and coverage remain unqualified. This is bounded independent QA under 666-CI-MAC-2, not a formal adversarial scan or evidence of a causal repair.
+
+## Materialization and admission checks
+
+The actual Claude Opus 5.5 xhigh output, SHA-256 `6333c12d068bd75775000f4bec5992a71e8f4bc4c3d76b0b11d41aa4020c6a44`, contains 15 edits across four files. Independent replay against head `f7fb5a1090f7962677d4e2fd08ec1fe35bc7904b` matches every materialized byte, prepared file and source hash in the preflight/applied receipts. Only those four paths are dirty; the index has no staged delta. `git diff --check` passes. The main retarget record names `320764118002b0adf0d6fd3833597fe94a17f0a0` and retains the old prospective tree; this pass did not mutate or independently refresh GitHub state.
+
+- `OwnedDescriptor` keeps exactly one existing close, in deinit. The observer is optional and defaults nil; it receives value facts after close returns. There is no manual second close, retry, ownership transfer or owner retained by its own callback.
+- `Loopback` defaults to no trace. Production callers do not instantiate a recorder. Connect, getsockopt, send and recv errno values are saved before recording and those saved values feed the same original branches. The observe/classification/authority body is byte-identical. The untraced ready loop retains its original poll operation.
+- Facts comprise integer results/counts, masks, bounded known error-enum descriptions and monotonic instants. The recorder retains at most 64 events plus a dropped count; the fixture close log retains at most four events plus a count. The emitting fixture adds a UUID, port and fd. No request/response bytes, credentials or filesystem paths enter these traces. Passing controls do not print fixture traces.
+- The original optional-socket release sequence and physical TCP-refusal prerequisite remain. The complete five-peer-negative test body and installed-engine test file are unchanged. The 1,000 ms read, 3-second reservation and 4-second peer limits, workflow parallelism, coverage policy, launch authority and native acceptance drivers remain unchanged.
+- Package.swift already targets macOS 15.0, and the original source already imports Synchronization and uses Mutex. The new use follows that existing deployment target; this is source compatibility evidence, not a Swift compiler result.
+
+## Added controls and ownership safety
+
+There are six added registered tests: two descriptor controls and four Loopback/recorder controls. They expect one successful observed close, an unobserved default pipe-writer close evidenced by EOF, a genuine EBADF close outcome, released-port refusal trace, traced release/malformed/reset/stall classification, cancellation after send, and concurrent recorder capacity. The tuple of cases spans several assertions within each registered test.
+
+The descriptor tests do not manually close a still-owned fd. Each pipe end is assigned one owner; nonblocking input makes an unexpected live writer fail instead of hanging. Existing native ChildRunner spawns use POSIX_SPAWN_CLOEXEC_DEFAULT. The EBADF control uses getdtablesize as an out-of-table nonnegative sentinel; no parent-process descriptor-limit mutation appears in the Mac sources. This platform assumption, ARC scope timing, Swift Testing macro/type compatibility and the reset/stall terminal oracles require the actual Mac run. They are not presently claimed as native passes.
+
+## Diagnostic limits to preserve
+
+The recorder does not expose the raw Darwin.poll integer return: it retains calls, revents and thrown errors. A post-close timestamp is an upper bound on when close returned; a timestamp later than observation start alone does not prove close itself occurred late. Likewise, a zero close snapshot means no callback was observed by that snapshot, not proof that the descriptor remained open. Close count and event-array reads are separate snapshots. Use retained timestamps, outcomes and operation ordering together, and retain any uncertainty. No trace may turn ambiguity into refusal or launch authority.
+
+The new error tests exercise selected real outcomes, not every possible socket errno. Default nil tracing and all saved-errno branches have source evidence now; their compilation and behavior are pending. The unchanged Windows and UI evidence remains bound to its original source and is not new native or UI qualification for this delta.
+
+## Native QA plan for the exact new candidate
+
+Wait for root's exact published head and first workflow/run identity. Before assessment, bind the original checkout log and immutable tested merge/head/base/tree to that head and current main; retain all downloaded original log/ZIP bytes and hashes. A mutable pull-request base alone is insufficient.
+
+1. Inspect actual Swift compiler stdout/stderr and process receipts. Require successful compilation and execution, not merely a diagnostic build. Expect the original 191 registered tests plus six new tests (197 total); reconcile the event stream and parameterized events instead of trusting the expected count. Inspect every issue and each of the six new test results.
+2. Require successful close/default-owner/EBADF controls; refusal must be supported by immediate ECONNREFUSED or SO_ERROR ECONNREFUSED with the existing classification. Require release to remain release, malformed/reset/stall to remain ambiguous, cancellation to escape, and the concurrent bound to retain 64/drop 36. Check original physical-refusal/five-peer-negative and all four installed-engine callers, including cold/warm PID assertions.
+3. If a prerequisite fails, preserve its complete issue/event/streams and bounded reservation trace. Correlate token/port/fd, close return/errno and post-close instant, observation begin/deadline, connect, poll/revents/SO_ERROR and terminal cause. Determine the narrow proven phase; distinguish unobserved release, refused connect, transport error and deadline without guessing from duration. No repair or further execution before this trace is diagnosed and admitted.
+4. Inspect the actual production coverage output and inventory: both line and region coverage at least 90%, complete source/executable mapping, no new exclusion or lowered gate. A successful suite alone does not satisfy coverage.
+5. Require the same candidate's Mac API integration, installed native acceptance and complete hosted CI. Passing native CI qualifies these controls and this candidate; it does not establish why the older failure happened or prove a causal repair. Preserve adverse evidence. No workflow retry, skip, serialization or timeout change is part of this plan.
+
+Only `work/qa666-diagnostics/` was written by this lane. No install, browser/device/provider work, native compiler or test execution, source/index/GitHub/ref mutation or formal scan occurred. The machine binding and report hashes are in source-binding.json and receipt.json. Terminal native QA remains pending the exact new head/run from root.

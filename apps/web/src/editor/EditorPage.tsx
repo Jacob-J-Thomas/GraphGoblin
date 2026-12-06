@@ -26,6 +26,7 @@ import {
   type NoticeOccurrence,
 } from '../components/ui/index.js';
 import { focusById } from '../components/loop-name-conflict.js';
+import { HeldInputContext, useHeldInputRegistry } from '../forms/fields/shared.js';
 import { focusFallback } from '../lib/focus.js';
 import { sameLoopName } from '../lib/loop-names.js';
 import { errorMessage, formatDateTime, isOfflineError, problemIssues } from '../lib/utils.js';
@@ -235,11 +236,14 @@ export function EditorPage() {
   const revision = useEditorStore((s) => s.revision);
   const baseToken = useEditorStore((s) => s.baseToken);
   const fieldErrors = useEditorStore((s) => s.fieldErrors);
-  // Input a field holds apart from the draft, kept in this window only (#526). The indicator shows
+  // Input a field holds apart from the draft, kept in this window only (#526): unparsed or
+  // unapplied text in `fieldErrors`, or a record Key's refused rename, which the Key keeps in its
+  // own state and reports through `HeldInputContext` while it shows (#666). The indicator shows
   // it beside the draft's own state; a polite announcement says so once, as it begins, in the open
   // node dialog (the modal leaves the page behind it inert) or else on the page. A move between
   // them, typing while it lasts, and its end announce nothing.
-  const heldInput = hasHeldInput(fieldErrors);
+  const heldFields = useHeldInputRegistry();
+  const heldInput = hasHeldInput(fieldErrors, heldFields.held);
   const announcePlace = nodeDialogOpen ? `dialog ${String(nodeDialogSession)}` : 'page';
   const [heldSeen, setHeldSeen] = useState({ held: heldInput, place: announcePlace });
   const [heldAnnouncedIn, setHeldAnnouncedIn] = useState<string>();
@@ -904,38 +908,41 @@ export function EditorPage() {
       ) : null}
       <FrozenWhileStaging staging={voiceStaging}>
         {heldInputAnnouncement('page')}
-        <ReactFlowProvider>
-          <div className="relative flex min-h-0 flex-1">
-            <Palette expanded={paletteExpanded} onExpandedChange={setPaletteExpanded} />
-            <main className="min-w-0 flex-1">
-              <Canvas definition={def} issues={validation.issues} />
-            </main>
-            <LoopPanel
-              definition={def}
+        {/* Record Keys in the panel and the node dialog report refused renames here (#666). */}
+        <HeldInputContext value={heldFields.report}>
+          <ReactFlowProvider>
+            <div className="relative flex min-h-0 flex-1">
+              <Palette expanded={paletteExpanded} onExpandedChange={setPaletteExpanded} />
+              <main className="min-w-0 flex-1">
+                <Canvas definition={def} issues={validation.issues} />
+              </main>
+              <LoopPanel
+                definition={def}
+                system={Boolean(system)}
+                issues={validation.issues}
+                expanded={panelExpanded}
+                onExpandedChange={setPanelExpanded}
+              />
+            </div>
+          </ReactFlowProvider>
+          {/* Outside the canvas, so keys pressed in the dialog never reach the canvas handlers. */}
+          {editing ? (
+            <NodeEditorDialog
+              key={nodeDialogSession}
               system={Boolean(system)}
+              node={editing}
+              definition={def}
               issues={validation.issues}
-              expanded={panelExpanded}
-              onExpandedChange={setPanelExpanded}
+              loopId={loopId}
+              notice={
+                <>
+                  {heldInputAnnouncement(`dialog ${String(nodeDialogSession)}`)}
+                  {conflictNotice ?? nameConflictNotice(true)}
+                </>
+              }
             />
-          </div>
-        </ReactFlowProvider>
-        {/* Outside the canvas, so keys pressed in the dialog never reach the canvas handlers. */}
-        {editing ? (
-          <NodeEditorDialog
-            key={nodeDialogSession}
-            system={Boolean(system)}
-            node={editing}
-            definition={def}
-            issues={validation.issues}
-            loopId={loopId}
-            notice={
-              <>
-                {heldInputAnnouncement(`dialog ${String(nodeDialogSession)}`)}
-                {conflictNotice ?? nameConflictNotice(true)}
-              </>
-            }
-          />
-        ) : null}
+          ) : null}
+        </HeldInputContext>
       </FrozenWhileStaging>
     </div>
   );

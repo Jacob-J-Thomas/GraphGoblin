@@ -1,6 +1,8 @@
 import Darwin
+import Dispatch
 import Foundation
 import LaunchContract
+import Synchronization
 
 struct HTTPResponse {
     let status: Int
@@ -95,8 +97,61 @@ struct HealthIdentity {
     }
 }
 
+/// Opt-in, bounded socket facts for one diagnostic caller. Product observations construct none.
+final class LoopbackTrace: Sendable {
+    enum Step: Sendable, Equatable {
+        /// A read began; its operation deadline uses the AttemptTime clock.
+        case begin(deadline: UInt64)
+        case opened(fd: Int32)
+        /// connect's return and the errno read immediately after a nonzero return.
+        case connect(result: Int32, error: Int32)
+        /// OperationLimit.poll calls until revents became nonzero, or the error that ended them.
+        case polled(events: Int16, polls: Int, revents: Int16)
+        case pollFailed(events: Int16, polls: Int, revents: Int16, cause: String)
+        case socketError(result: Int32, error: Int32, value: Int32)
+        case sendFailed(result: Int, error: Int32)
+        case sent(bytes: Int)
+        /// End of input, a receive failure or an oversized response. Counts only, never bytes.
+        case received(result: Int, error: Int32, total: Int)
+        case parsed(status: Int)
+        case failed(String)
+    }
+
+    struct Event: Sendable, Equatable {
+        let step: Step
+        /// DispatchTime uptime nanoseconds, read after the recorded outcome.
+        let instant: UInt64
+    }
+
+    private static let capacity = 64
+    private let state = Mutex<(events: [Event], dropped: Int)>((events: [], dropped: 0))
+
+    static func cause(_ error: any Error) -> String { String(String(describing: error).prefix(64)) }
+
+    func record(_ step: Step) {
+        let event = Event(step: step, instant: DispatchTime.now().uptimeNanoseconds)
+        state.withLock { current in
+            if current.events.count < Self.capacity {
+                current.events.append(event)
+            } else {
+                current.dropped += 1
+            }
+        }
+    }
+
+    var events: [Event] { state.withLock { $0.events } }
+    var dropped: Int { state.withLock { $0.dropped } }
+}
+
 struct Loopback {
     let port: UInt16
+    /// Absent for product calls. Only a diagnostic fixture opts in.
+    let trace: LoopbackTrace?
+
+    init(port: UInt16, trace: LoopbackTrace? = nil) {
+        self.port = port
+        self.trace = trace
+    }
 
     func observe(
         fingerprint: String, expectedChild: pid_t?, appHTML: Data, goblinHTML: Data, limit: OperationLimit
@@ -148,9 +203,23 @@ struct Loopback {
     }
 
     private func read(_ path: String, limit: OperationLimit, bodyCap: Int) throws -> HTTPResponse {
+        guard let trace else { return try exchange(path, limit: limit, bodyCap: bodyCap) }
+        do {
+            let response = try exchange(path, limit: limit, bodyCap: bodyCap)
+            trace.record(.parsed(status: response.status))
+            return response
+        } catch {
+            trace.record(.failed(LoopbackTrace.cause(error)))
+            throw error
+        }
+    }
+
+    private func exchange(_ path: String, limit: OperationLimit, bodyCap: Int) throws -> HTTPResponse {
         let operation = OperationLimit(time: limit.time.window(milliseconds: 1_000), quitting: limit.quitting)
+        trace?.record(.begin(deadline: operation.time.end))
         try operation.check()
         let socket = try OwnedDescriptor(Darwin.socket(AF_INET, SOCK_STREAM, 0))
+        trace?.record(.opened(fd: socket.fd))
         var yes: Int32 = 1
         guard setsockopt(socket.fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size)) == 0,
               fcntl(socket.fd, F_SETFD, FD_CLOEXEC) == 0,
@@ -165,15 +234,18 @@ struct Loopback {
                 connect(socket.fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
+        let connectError = errno
+        trace?.record(.connect(result: connected, error: connected == 0 ? 0 : connectError))
         if connected != 0 {
-            if errno == ECONNREFUSED { throw OperationRefusal.disconnected }
-            guard errno == EINPROGRESS || errno == EINTR else { throw FileRefusal.system(errno) }
+            if connectError == ECONNREFUSED { throw OperationRefusal.disconnected }
+            guard connectError == EINPROGRESS || connectError == EINTR else { throw FileRefusal.system(connectError) }
             try ready(socket, events: POLLOUT, limit: operation)
             var result: Int32 = 0
             var size = socklen_t(MemoryLayout<Int32>.size)
-            guard getsockopt(socket.fd, SOL_SOCKET, SO_ERROR, &result, &size) == 0 else {
-                throw FileRefusal.system(errno)
-            }
+            let checked = getsockopt(socket.fd, SOL_SOCKET, SO_ERROR, &result, &size)
+            let checkError = errno
+            trace?.record(.socketError(result: checked, error: checked == 0 ? 0 : checkError, value: result))
+            guard checked == 0 else { throw FileRefusal.system(checkError) }
             if result == ECONNREFUSED { throw OperationRefusal.disconnected }
             guard result == 0 else { throw FileRefusal.system(result) }
         }
@@ -184,19 +256,29 @@ struct Loopback {
             while offset < bytes.count {
                 try ready(socket, events: POLLOUT, limit: operation)
                 let count = send(socket.fd, bytes.baseAddress!.advanced(by: offset), bytes.count - offset, 0)
-                if count < 0 && (errno == EINTR || errno == EAGAIN) { continue }
-                guard count > 0 else { throw FileRefusal.system(errno) }
+                let sendError = errno
+                if count < 0 && (sendError == EINTR || sendError == EAGAIN) { continue }
+                guard count > 0 else {
+                    trace?.record(.sendFailed(result: count, error: sendError))
+                    throw FileRefusal.system(sendError)
+                }
                 offset += count
             }
         }
+        trace?.record(.sent(bytes: request.count))
         var result = Data()
         var buffer = [UInt8](repeating: 0, count: 16_384)
         while true {
             try ready(socket, events: POLLIN, limit: operation)
             let count = buffer.withUnsafeMutableBytes { recv(socket.fd, $0.baseAddress, $0.count, 0) }
-            if count == 0 { break }
-            if count < 0 && (errno == EINTR || errno == EAGAIN) { continue }
+            let receiveError = errno
+            if count == 0 {
+                trace?.record(.received(result: 0, error: 0, total: result.count))
+                break
+            }
+            if count < 0 && (receiveError == EINTR || receiveError == EAGAIN) { continue }
             guard count > 0, result.count + count <= bodyCap + 16_388 else {
+                trace?.record(.received(result: count, error: count < 0 ? receiveError : 0, total: result.count))
                 throw OperationRefusal.invalid
             }
             result.append(contentsOf: buffer.prefix(count))
@@ -206,6 +288,21 @@ struct Loopback {
 
     private func ready(_ socket: OwnedDescriptor, events: Int32, limit: OperationLimit) throws {
         var entries = [pollfd(fd: socket.fd, events: Int16(events), revents: 0)]
-        repeat { try limit.poll(&entries) } while entries[0].revents == 0
+        guard let trace else {
+            repeat { try limit.poll(&entries) } while entries[0].revents == 0
+            return
+        }
+        var polls = 0
+        do {
+            repeat {
+                polls += 1
+                try limit.poll(&entries)
+            } while entries[0].revents == 0
+        } catch {
+            trace.record(.pollFailed(events: Int16(events), polls: polls, revents: entries[0].revents,
+                                     cause: LoopbackTrace.cause(error)))
+            throw error
+        }
+        trace.record(.polled(events: Int16(events), polls: polls, revents: entries[0].revents))
     }
 }
