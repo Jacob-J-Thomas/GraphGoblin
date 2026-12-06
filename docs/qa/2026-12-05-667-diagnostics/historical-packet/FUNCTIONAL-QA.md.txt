@@ -1,0 +1,43 @@
+# Independent functional QA: #667 with #618
+
+PASS within the bounded functional scope at `439a3ae4587d61867a1db5152eace9d460860056`, cumulative against signed main `e178169e10d42517218967c53ebecd597bd66780`.
+
+## Focused Vitest checks
+
+| Subject | Files | Outcome |
+| --- | --- | --- |
+| Initial `7e6429cff1125eca781eaa2ef239b79869f40cfe` | `data-dir-lock-failures.test.ts`, `container-startup-cleanup.test.ts` | 107 passed, 1 failed; Vitest exit 1. |
+| Corrected `439a3ae4587d61867a1db5152eace9d460860056` | `data-dir-lock-failures.test.ts`, `serve-failure-output.test.ts` | 117/117 passed; Vitest exit 0. |
+
+Commands: from `apps/api`, `pnpm.cmd exec vitest run src/data-dir-lock-failures.test.ts src/container-startup-cleanup.test.ts --maxWorkers 1 --reporter verbose --no-color`; corrected run substitutes `src/serve-failure-output.test.ts` for the container file. Node v22.23.4, pnpm 12.8.1. No coverage or build.
+
+The initial failure at `apps/api/src/data-dir-lock-failures.test.ts:1415` expected retained public `graphgoblin.lock`; the actual retained artifact was `graphgoblin.lock.<UUID>.tmp`. Before stopping, that test had passed its primary/cause identity, ordered cleanup codes, probe projection, and error-array assertions. The delivery agent corrected only this test's path expectations and added an explicit public-path ENOENT assertion. The corrected test now runs through diagnostic text, secondary cause retention, retained partial bytes, single guard-removal attempt, guard contents, and read-only held-state checks.
+
+All 16 container cleanup cases passed on the initial subject. The correction changes only nine lines of the combined-failure test; production and container-test bytes are unchanged. Those 16 cases were not rerun unnecessarily.
+
+## Ordinary diagnostic controls
+
+`functional-controls.mjs` imports the corrected source and invokes pure diagnostic helpers; it performs no filesystem ownership or process-identity probe. Six controls passed:
+
+1. Vetted codes: valid uppercase/underscore values and the 64-character boundary; malformed, overlong, non-string, and non-Error inputs become UNKNOWN.
+2. Existing ordinary cleanup detail remains exact when no probes exist.
+3. Multiple closed probe labels and vetted codes preserve supplied causal order, including UNKNOWN for invalid code text.
+4. Combined shell output keeps the primary and managed category and excludes every secondary message and hidden fixture path.
+5. Nested cleanup flattens in causal order while preserving primary, cause, and error object identity.
+6. Ordinary held refusal rendering, arbitrary AggregateError handling, and display-control escaping remain intact.
+
+Invocation: `pnpm.cmd exec tsx --conditions=development <evidence>/functional-controls.mjs <checkout>` from `apps/api`. Exit 0.
+
+The first independent helper-harness run failed because its expectation omitted Node's ordinary `util.inspect` rendering of the primary error's enumerable `code`. This was a harness expectation error, not a product failure. Both v1 script/log are retained; the final harness compares against `inspect(primary)`, consistent with the existing contract.
+
+## #618 impact on original QA
+
+Yes: #618 changes the unpublished-record failure contract. A failed partial write can retain a private staging artifact, and the public lock must remain absent. The original #667 combined test carried the former public-file expectations into the cumulative source, causing the observed negative above. The corrected test follows the actual staging artifact and asserts public absence explicitly.
+
+Earlier fixture expectations or conclusions that read or treat an unpublished public main lock as the failure residue cannot be carried forward unchanged. A failed guard release can still leave the recovery guard held; private staging debris alone does not own the public path. The existing matrix checks both guard-failure outcomes. Probe labels, code ordering, secondary-text redaction, typed refusal classification, and cleanup flattening pass on the cumulative source. Historical native qualification is not a new exact-head native result.
+
+## Scope and source integrity
+
+Functional role only. No source edits or Git writes by this QA worker; the delivery agent advanced the checkout after the initial run ended. Final HEAD is the corrected subject and final tracked/untracked Git status is clean. No builds, coverage, heavy suites, browsers, new native probes, personal applications, personal data, providers, or publication. Evidence uses fixture placeholders and contains no personal profile paths.
+
+This result establishes controlled functional behavior. It does not complete platform/native qualification, hosted CI, security review, merge, or deployment gates.

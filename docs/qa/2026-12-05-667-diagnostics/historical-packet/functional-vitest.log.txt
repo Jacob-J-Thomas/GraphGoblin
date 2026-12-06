@@ -1,0 +1,151 @@
+Subject: 7e6429cff1125eca781eaa2ef239b79869f40cfe
+
+ RUN  v5.0.3 <checkout>/apps/api
+
+ ✓ src/data-dir-lock-failures.test.ts > publishes after observing absence without trying to remove the shared guard first 29ms
+ ✓ src/data-dir-lock-failures.test.ts > preserves a live guard published after observing absence and before atomic publication 25ms
+ ✓ src/data-dir-lock-failures.test.ts > credits a guard removal only if the directory survived the marker read race (other contender also removed the directory: false) 21ms
+ ✓ src/data-dir-lock-failures.test.ts > credits a guard removal only if the directory survived the marker read race (other contender also removed the directory: true) 19ms
+ ✓ src/data-dir-lock-failures.test.ts > recognizes a Windows recovery marker that disappeared before its owner could be read 27ms
+ ✓ src/data-dir-lock-failures.test.ts > finds a live successor in a read-only check after the original marker disappears 20ms
+ ✓ src/data-dir-lock-failures.test.ts > refuses read-only ownership after bounded rechecks of repeatedly disappearing markers 25ms
+ ✓ src/data-dir-lock-failures.test.ts > reports the final acquisition outcome after 8 marker read losses 28ms
+ ✓ src/data-dir-lock-failures.test.ts > reports the final acquisition outcome after 7 marker read losses 31ms
+ ✓ src/data-dir-lock-failures.test.ts > reports uncertainty after seven marker read losses and a final lost stale-marker unlink 38ms
+ ✓ src/data-dir-lock-failures.test.ts > labels a refused win32 recovery marker read ("EPERM") that still exists, keeping its original cause 20ms
+ ✓ src/data-dir-lock-failures.test.ts > labels a refused linux recovery marker read ("EACCES") that still exists, keeping its original cause 17ms
+ ✓ src/data-dir-lock-failures.test.ts > labels a refused win32 recovery marker read ("not a vetted\ncode") that still exists, keeping its original cause 14ms
+ ✓ src/data-dir-lock-failures.test.ts > labels a refused linux recovery marker read (7) that still exists, keeping its original cause 15ms
+ ✓ src/data-dir-lock-failures.test.ts > labels a refused marker read in the read-only ownership check without changing anything 6ms
+ ✓ src/data-dir-lock-failures.test.ts > labels a refused read of its own recovery marker and rolls back its main lock 17ms
+ ✓ src/data-dir-lock-failures.test.ts > preserves a refused main owner record read even when its path is absent 2ms
+ ✓ src/data-dir-lock-failures.test.ts > accepts Windows EPERM only after the exact stale UUID marker is independently absent 18ms
+ ✓ src/data-dir-lock-failures.test.ts > never retries a refused stale-marker deletion or touches a successor marker 21ms
+ ✓ src/data-dir-lock-failures.test.ts > continues after Windows rmdir EPERM when the guard directory is independently absent 18ms
+ ✓ src/data-dir-lock-failures.test.ts > reports an ordinary held refusal when Windows directory EPERM exposes a verified live successor 23ms
+ ✓ src/data-dir-lock-failures.test.ts > continues without taking reclamation credit for a successor that releases during the identity probe 30ms
+ ✓ src/data-dir-lock-failures.test.ts > retains the original Windows directory denial for a persistent empty guard 15ms
+ ✓ src/data-dir-lock-failures.test.ts > keeps the original Windows directory denial for a successor with malformed JSON 18ms
+ ✓ src/data-dir-lock-failures.test.ts > keeps the original Windows directory denial for a successor with mismatched UUID 18ms
+ ✓ src/data-dir-lock-failures.test.ts > keeps the original Windows directory denial for a successor with missing identity 21ms
+ ✓ src/data-dir-lock-failures.test.ts > keeps the original Windows directory denial for a successor with own unheld PID 18ms
+ ✓ src/data-dir-lock-failures.test.ts > keeps Windows directory EPERM when the successor creation identity is unverified ({"reason":"WMI probe denied"}) 30ms
+ ✓ src/data-dir-lock-failures.test.ts > keeps Windows directory EPERM when the successor creation identity is unverified ({"identity":"134388256826197771"}) 55ms
+ ✓ src/data-dir-lock-failures.test.ts > reports a failed successor liveness probe as secondary evidence on the original denial 20ms
+ ✓ src/data-dir-lock-failures.test.ts > reports a failed successor inspection as secondary evidence on the original denial 19ms
+ ✓ src/data-dir-lock-failures.test.ts > preserves a live successor and the original denial when the directory recheck is inaccessible 14ms
+ ✓ src/data-dir-lock-failures.test.ts > retains Windows directory EPERM for an ambiguous successor directory 15ms
+ ✓ src/data-dir-lock-failures.test.ts > retains Windows directory EPERM when a link points to a valid successor directory 14ms
+ ✓ src/data-dir-lock-failures.test.ts > retains Windows directory EPERM when the sole valid-looking marker is a hard link 15ms
+ ✓ src/data-dir-lock-failures.test.ts > preserves the original denial when a physical successor is replaced during the identity probe 23ms
+ ✓ src/data-dir-lock-failures.test.ts > post-probe rechecks after a positive foreign identity lookup (FUP084) > rejects a successor whose sole marker was replaced in place while its directory stayed 20ms
+ ✓ src/data-dir-lock-failures.test.ts > post-probe rechecks after a positive foreign identity lookup (FUP084) > rejects a successor whose final directory identity differs while its marker is unchanged 18ms
+ ✓ src/data-dir-lock-failures.test.ts > preserves non-Windows directory EPERM even when a verified live successor is present 16ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > keeps its main lock and claims nothing more when the denial exposes a verified live successor (stale guard first: false) 25ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > keeps its main lock and claims nothing more when the denial exposes a verified live successor (stale guard first: true) 23ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > rolls back its main lock on a persistent denial with an unchanged guard 17ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > rolls back its main lock on a persistent denial with a changed but empty guard 15ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > rolls back its main lock when a successor has a mismatched UUID record 18ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > rolls back its main lock when a successor has an unverifiable identity 17ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > reports a failed post-denial lookup of its guard as evidence and rolls back 15ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > prints the probe label and code even when the main lock rollback also fails 13ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its staged identity is unavailable 19ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its staged identity differs 18ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published identity is unknown (inode 0) 22ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published identity is unstable 21ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published guard does not list exactly its own marker 20ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > cannot prove a successor and rolls back when its published guard cannot be listed 18ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > does not classify a successor when its own marker was already gone at removal 25ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > publishes and releases normally when its guard identity cannot be captured 18ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > keeps its missing outcome without touching the guard when its own marker is already gone 18ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > keeps its existing release outcome for ENOENT without classifying a successor 14ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > keeps its existing release outcome for ENOTEMPTY without classifying a successor 16ms
+ ✓ src/data-dir-lock-failures.test.ts > this caller's own Windows guard release (#542) > preserves non-Windows rollback even when a verified live successor is present 20ms
+ ✓ src/data-dir-lock-failures.test.ts > retains a genuine guard-directory removal failure and rolls back its main lock 18ms
+ ✓ src/data-dir-lock-failures.test.ts > never removes a successor published before an absent-marker EPERM recheck 21ms
+ ✓ src/data-dir-lock-failures.test.ts > preserves non-Windows EPERM even when a stale marker disappeared 14ms
+ ✓ src/data-dir-lock-failures.test.ts > rolls back a newly acquired ordinary main lock if its recovery marker cannot be released 25ms
+ ✓ src/data-dir-lock-failures.test.ts > rolls back a newly acquired attested main lock if its recovery marker cannot be released 22ms
+ ✓ src/data-dir-lock-failures.test.ts > explicitly reports retained ownership if both recovery release and main rollback fail 19ms
+ ✓ src/data-dir-lock-failures.test.ts > retains the original ownership refusal alongside recovery cleanup failures 13ms
+ ✓ src/data-dir-lock-failures.test.ts > retains an acquisition refusal when unpublished staging cleanup also fails 12ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write' ] ahead of its cleanup (guard release also fails: false) 15ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write' ] ahead of its cleanup (guard release also fails: true) 14ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'close' ] ahead of its cleanup (guard release also fails: false) 12ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'close' ] ahead of its cleanup (guard release also fails: true) 13ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'unlink' ] ahead of its cleanup (guard release also fails: false) 16ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'unlink' ] ahead of its cleanup (guard release also fails: true) 15ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'close', 'unlink' ] ahead of its cleanup (guard release also fails: false) 14ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'close', 'unlink' ] ahead of its cleanup (guard release also fails: true) 17ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'stat' ] ahead of its cleanup (guard release also fails: false) 15ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'stat' ] ahead of its cleanup (guard release also fails: true) 14ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'stat', 'close' ] ahead of its cleanup (guard release also fails: false) 16ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'stat', 'close' ] ahead of its cleanup (guard release also fails: true) 15ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'lookup' ] ahead of its cleanup (guard release also fails: false) 15ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'write', 'lookup' ] ahead of its cleanup (guard release also fails: true) 14ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'close' ] ahead of its cleanup (guard release also fails: false) 18ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'close' ] ahead of its cleanup (guard release also fails: true) 21ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'close', 'unlink' ] ahead of its cleanup (guard release also fails: false) 20ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps the first failure among [ 'close', 'unlink' ] ahead of its cleanup (guard release also fails: true) 18ms
+ × src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > prints only safe recovery probe evidence with combined record and cleanup failures 16ms
+   → expected [ { resource: 'lock-record', …(1) } ] to deeply equal [ { resource: 'lock-record', …(1) } ]
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > treats a partial record already gone before its proof lookup as settled 12ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > treats a proven record that disappears during its single unlink as settled 12ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > preserves a foreign file that replaced a partial record and ends only the local reservation 17ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > preserves a different record that replaced a complete one before a failed close 21ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > removes a complete attested record after its attestation fails and keeps that failure 18ms
+ ✓ src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > keeps attested acquisition and refuses its proof once release starts 17ms
+ ✓ src/container-startup-cleanup.test.ts > mutable SQLite setup failure cleanup > returns the exact original failure when every cleanup step succeeds 476ms
+ ✓ src/container-startup-cleanup.test.ts > mutable SQLite setup failure cleanup > retains both leases and releases neither after an unconfirmed database close 49ms
+ ✓ src/container-startup-cleanup.test.ts > mutable SQLite setup failure cleanup > attempts each lease release once, in order, when releasing the database lease fails 38ms
+ ✓ src/container-startup-cleanup.test.ts > mutable SQLite setup failure cleanup > attempts each lease release once, in order, when releasing the directory lease fails 40ms
+ ✓ src/container-startup-cleanup.test.ts > mutable SQLite setup failure cleanup > attempts each lease release once, in order, when releasing both leases fails 40ms
+ ✓ src/container-startup-cleanup.test.ts > setup failure cleanup without a database lease > reports a directory lease release failure for an in-memory store 27ms
+ ✓ src/container-startup-cleanup.test.ts > setup failure cleanup without a database lease > reports an unconfirmed in-memory database close for an in-memory store 26ms
+ ✓ src/container-startup-cleanup.test.ts > setup failure cleanup without a database lease > keeps a GG_DEFAULTS refusal before any database lease as the classified primary 28ms
+ ✓ src/container-startup-cleanup.test.ts > setup failure cleanup without a database lease > keeps a held database lock refusal first and releases the directory lease 41ms
+ ✓ src/container-startup-cleanup.test.ts > read-only SQLite setup close > keeps the exact store refusal when its read-only close and lease releases succeed 53ms
+ ✓ src/container-startup-cleanup.test.ts > read-only SQLite setup close > keeps a store refusal first and retains both leases when the read-only close also fails 54ms
+ ✓ src/container-startup-cleanup.test.ts > read-only SQLite setup close > makes a read-only close-only failure its own primary with retained ownership 257ms
+ ✓ src/container-startup-cleanup.test.ts > Mac-managed setup cleanup > releases both attested leases and keeps the exact key-source refusal 44ms
+ ✓ src/container-startup-cleanup.test.ts > Mac-managed setup cleanup > keeps the key-source refusal classified when a lease release also fails 47ms
+ ✓ src/container-startup-cleanup.test.ts > a tagged lease failure > passes through unchanged when the directory lease release succeeds 29ms
+ ✓ src/container-startup-cleanup.test.ts > a tagged lease failure > is flattened in causal order when the directory lease release also fails 29ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/data-dir-lock-failures.test.ts > unpublished main record setup failures (#560, #618) > prints only safe recovery probe evidence with combined record and cleanup failures
+AssertionError: expected [ { resource: 'lock-record', …(1) } ] to deeply equal [ { resource: 'lock-record', …(1) } ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "path": "<temp>\\gg-lock-failure-ZthEji\\graphgoblin.lock",
++     "path": "<temp>\\gg-lock-failure-ZthEji\\graphgoblin.lock.f46ea4ce-4121-417f-b823-1d3ebe786c8b.tmp",
+      "resource": "lock-record",
+    },
+  ]
+
+ ❯ src/data-dir-lock-failures.test.ts:1415:29
+    1413|     ]);
+    1414|     expect(tagged.errors).toEqual([errors.write, errors.stat, tagged.c…
+    1415|     expect(tagged.retained).toEqual([{ resource: 'lock-record', path }…
+       |                             ^
+    1416|
+    1417|     const detail =
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 107 passed (108)
+   Start at  11:37:04
+   Duration  11.82s (import 52%, tests 27%, transform 21%, setup 1%)
+
+     Import  263 modules were evaluated 506 times · 5.88s total, 52% of tracked time
+             ~2.82s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+
+Exit: 1

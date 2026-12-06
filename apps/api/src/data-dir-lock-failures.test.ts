@@ -1382,6 +1382,65 @@ describe('unpublished main record setup failures (#560, #618)', () => {
     },
   );
 
+  it('prints only safe recovery probe evidence with combined record and cleanup failures', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const directoryLookup = failure('private recovery directory /secret lookup', 'EACCES');
+    const directoryRemoval = failure('private recovery directory /secret removal', 'EPERM');
+    let recoveryRemovalAttempted = false;
+    const { errors, staging } = faultMainRecord(['write', 'stat']);
+    vi.mocked(fs.rmdir).mockImplementation(async (target) => {
+      if (target === guard) {
+        recoveryRemovalAttempted = true;
+        throw directoryRemoval;
+      }
+      await actual.rmdir(target);
+    });
+    vi.mocked(fs.lstat).mockImplementation((async (target: string, statOptions?: object) => {
+      if (target === guard && recoveryRemovalAttempted) throw directoryLookup;
+      return actual.lstat(target, statOptions);
+    }) as typeof fs.lstat);
+
+    const error = await acquireDataDirLock(directory).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(StartupCleanupError);
+    const tagged = error as StartupCleanupError;
+    expect(tagged.primary).toBe(errors.write);
+    expect(tagged.cause).toBe(errors.write);
+    expect(tagged.cleanup.map(({ operation, code }) => [operation, code])).toEqual([
+      ['main-record-identity', 'EIO'],
+      ['recovery-release', 'EPERM'],
+    ]);
+    expect(tagged.cleanup[0]!.error).toBe(errors.stat);
+    expect(tagged.cleanup[1]!.probes).toEqual([
+      { operation: 'recovery-directory-lookup', code: 'EACCES' },
+    ]);
+    expect(tagged.errors).toEqual([errors.write, errors.stat, tagged.cleanup[1]!.error]);
+    expect(tagged.retained).toEqual([{ resource: 'lock-record', path: staging() }]);
+
+    const detail =
+      `cleanup also failed: main-record-identity (EIO), ` +
+      `recovery-release (EPERM; probes: recovery-directory-lookup (EACCES)); ` +
+      `ownership retained: lock record ${staging()}`;
+    const output = shellFailureOutput(error) as string;
+    expect(output).toBe(`${inspect(errors.write)}\n${detail}`);
+    expect(output).not.toContain(directoryLookup.message);
+    expect(output).not.toContain(directoryRemoval.message);
+    expect(output).not.toContain(guard);
+    const releaseFailure = tagged.cleanup[1]!.error as Error & {
+      cause: unknown;
+      probeFailures: { cause: unknown }[];
+    };
+    expect(releaseFailure.cause).toBe(directoryRemoval);
+    expect(releaseFailure.probeFailures[0]!.cause).toBe(directoryLookup);
+
+    await expect(actual.lstat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await actual.readFile(staging(), 'utf8')).toBe('{"pid":');
+    await expect(actual.readdir(guard)).resolves.toEqual([]);
+    expect(vi.mocked(fs.rmdir).mock.calls).toEqual([[guard]]);
+    await expect(dataDirLockState(directory)).resolves.toMatchObject({
+      state: 'held',
+      path: guard,
+    });
+  });
   it('treats a partial record already gone before its proof lookup as settled', async () => {
     const { calls, errors } = faultMainRecord(['write'], {
       afterClose: (staging) => actual.unlink(staging),

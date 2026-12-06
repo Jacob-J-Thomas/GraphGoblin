@@ -1,0 +1,113 @@
+{
+  "head": "4710e8f4df15323524667acc1fc9f91c6f350f47",
+  "correctionCommit": "f2527a35d9cd445fd4e230ce471002a3f6404e83",
+  "comparisonHead": "d78c24041752885192619bd2a80f8017e93eab64",
+  "workflowPath": ".github/workflows/ci.yml",
+  "parser": "yaml 2.9.1",
+  "parseErrors": 0,
+  "semanticDifferenceExactly": [
+    {
+      "path": "jobs.coverage.timeout-minutes",
+      "before": 30,
+      "after": 35
+    },
+    {
+      "path": "jobs.coverage.steps[id=coverage].timeout-minutes",
+      "before": 25,
+      "after": 30
+    }
+  ],
+  "allOtherWorkflowBytesAndValuesUnchanged": true,
+  "workflowSha256": "e9e178359699618f10a3f8f6bdd63c05febcf97a9b3955f12d16e469216a8517",
+  "oldWorkflowSha256": "cede11689d0af54e0eb29896eb5e9ed2629f376956aaa2551e8dbde34ade1b33",
+  "coveragePackages": [
+    {
+      "name": "@graphgoblin/api",
+      "path": "apps/api/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/mcp",
+      "path": "apps/mcp/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/plugin-claude",
+      "path": "apps/plugin-claude/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/plugin-codex",
+      "path": "apps/plugin-codex/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/web",
+      "path": "apps/web/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/adapter-codex",
+      "path": "packages/adapter-codex/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/adapter-jev",
+      "path": "packages/adapter-jev/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/api-client",
+      "path": "packages/api-client/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/contracts",
+      "path": "packages/contracts/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/domain",
+      "path": "packages/domain/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/engine",
+      "path": "packages/engine/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/infrastructure",
+      "path": "packages/infrastructure/package.json",
+      "coverageScriptUnchanged": true
+    },
+    {
+      "name": "@graphgoblin/tooling",
+      "path": "tooling/package.json",
+      "coverageScriptUnchanged": true
+    }
+  ],
+  "coverageMetricThresholds": {
+    "lines": 90,
+    "branches": 90,
+    "functions": 90,
+    "statements": 90
+  },
+  "sharedVitestBlobUnchanged": true,
+  "webVitestBlobUnchanged": true,
+  "turboConcurrency": 1,
+  "webMaxWorkers": 2,
+  "webTestTimeoutMs": 20000,
+  "webHookTimeoutMs": 20000,
+  "browserRetries": 0,
+  "uploadAndStatusAlways": true,
+  "gatesStillRequiresSuccessfulRepositoryAndCoverage": true,
+  "scope": "Static configuration execution only; no runtime test, build or hosted CI execution.",
+  "staticCheckerSetupCorrection": {
+    "firstAttempt": "Local checker module loading failed before YAML assertions with ERR_UNSUPPORTED_ESM_URL_SCHEME.",
+    "diagnosedFix": "Used a file URL for the existing local YAML module. No source, dependency, assertion or policy changed.",
+    "firstHarnessSha256": "386bacf060f54911118ffebe87d0df4a2c98b91f91a4a791f84eb62b7f9cc504",
+    "firstFailureRetainedPrivately": true,
+    "correctedStaticCheck": "passed"
+  }
+}
