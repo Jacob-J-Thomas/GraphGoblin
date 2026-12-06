@@ -1,5 +1,6 @@
 import CryptoKit
 import Darwin
+import Dispatch
 import Foundation
 
 package enum FileRefusal: Error {
@@ -7,15 +8,37 @@ package enum FileRefusal: Error {
     case system(Int32)
 }
 
+/// The owner's single close, reported to an opted-in observer after close returned.
+package struct DescriptorClose: Sendable, Equatable {
+    package let fd: Int32
+    package let result: Int32
+    /// errno read immediately after a failed close; zero after success.
+    package let error: Int32
+    /// DispatchTime uptime nanoseconds (the AttemptTime clock), read after close returned.
+    package let instant: UInt64
+}
+
 package final class OwnedDescriptor: @unchecked Sendable {
     package let fd: Int32
+    private let onClose: (@Sendable (DescriptorClose) -> Void)?
 
-    package init(_ fd: Int32) throws {
-        guard fd >= 0 else { throw FileRefusal.system(errno) }
-        self.fd = fd
+    package convenience init(_ fd: Int32) throws {
+        try self.init(fd, onClose: nil)
     }
 
-    deinit { _ = close(fd) }
+    /// An observer only sees this owner's existing close. It cannot close, retry or extend the descriptor.
+    package init(_ fd: Int32, onClose: (@Sendable (DescriptorClose) -> Void)?) throws {
+        guard fd >= 0 else { throw FileRefusal.system(errno) }
+        self.fd = fd
+        self.onClose = onClose
+    }
+
+    deinit {
+        let result = close(fd)
+        let error = result == 0 ? 0 : errno
+        guard let onClose else { return }
+        onClose(DescriptorClose(fd: fd, result: result, error: error, instant: DispatchTime.now().uptimeNanoseconds))
+    }
 
     package func metadata() throws -> stat {
         var result = stat()
