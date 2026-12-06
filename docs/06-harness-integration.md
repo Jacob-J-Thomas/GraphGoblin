@@ -890,12 +890,18 @@ Each readiness operation exclusively creates its empty `gg-codex-probe-<hex>` cw
 The configured temporary root is canonicalized before capturing that physical route, so an
 ordinary symlink/junction alias can be used. Identity and non-reparse checks still apply to every
 captured physical ancestor and to subsequent admission, record updates and removal.
+The resolved route must remain inspectable and fit the supported path-length limits; an
+unavailable physical route refuses safely rather than falling back to an unbound path.
+On POSIX, every opened ownership record must belong to the effective process uid and grant no
+group or other write permission. Missing effective-uid evidence refuses adoption, deletion and
+archiving. This also applies when revalidating an already inspected record.
 
 If all 64 ownership slots are occupied, publication fails before creating a new cwd or starting
 the CLI. Foreign slots are preserved; this capacity refusal is not a provider authentication or
 version failure. The current user-facing refusal still uses generic unknown-readiness CLI-start
 guidance. Interrupted reservations, failed archive-slot retirement, foreign/malformed slots or
-lost ownership proof can exhaust these 64 names without a supported automatic recovery. This
+lost ownership proof can exhaust these 64 names without a supported automatic recovery. Released
+records also occupy slots while native cleanup is unavailable or the required handles stay held. This
 capacity/recovery and guidance gap remains on #614; no uncertain entry is adopted or deleted.
 
 On Windows the bundled CLI's maintained no-turn contract uses existing Windows PowerShell and Win32 Job APIs. Trusted internal composition can mark the same standard process-tree contract for qualified fixtures; a configured binary's path/version or a supplied runner is not such proof. The helper creates the child suspended, atomically assigns the non-breakaway, kill-on-close Job through process-creation attributes, then resumes it. Root exit and closed stdout/stderr are insufficient: only a successful accounting observation of zero active Job processes establishes release. A deadline includes helper setup, preserves its first failure and requests Job termination, followed by the two-second cleanup allowance. An unconfirmed result retains the folder without a current removal attempt. The same owned helper may observe release for at most five further seconds and publish that fact without rewriting the returned readiness result; only a distinct readiness call retries deletion. Helper output is bounded to 65,536 retained UTF-16 characters per stream and drained after failure. The outer helper watchdog is the command timeout plus eight seconds.
@@ -912,8 +918,12 @@ setup that failed before native entry, or an explicit native pre-creation failur
 no-start/release, not an unstopped CLI. Ambiguous helper or post-start failures remain unconfirmed.
 Unavailable containment fails closed rather than falling back to an opaque command; unavailable
 native cleanup may separately retain the proven-no-start folder and report failed removal.
+The CLI receives the helper's effective environment, which PowerShell may adjust (for example,
+`PSModulePath`); a sparse environment or policy restrictions can prevent setup.
 
 A sealed released record survives a gateway restart. A later check retries it once using an exclusive read/delete directory handle, with non-following attributes, matching volume serial/file index and physical ancestor handles held against rename. Those guards request traversal plus attribute access without delete sharing, so they participate in Windows share-delete checks. Only the expected empty directory and its exact ownership file are removed, through their checked handles; unexpected contents, reparse points, replacements, denied access and uncertainty preserve the affected entries. One batch cleanup helper handles at most 64 records within five seconds, and current cleanup has one additional five-second helper bound. No recovery action kills a discovered PID. Creator death can archive an abandoned metadata slot, but never authorizes deleting its folder.
+Traversal/access rights, compatible sharing and usable volume/file identities are prerequisites;
+incompatible handles or unavailable filesystem capabilities can therefore prevent safe cleanup.
 
 Every started POSIX readiness check normally retains one cwd and one archived ownership record.
 Every started Windows readiness check using configured `GG_CODEX_BINARY` is also opaque and
@@ -935,7 +945,7 @@ runtime-compiled native C#. The existing Windows CI jobs do not run these native
 controls. That CI qualification gap remains on #614; fresh independent native QA is required for
 native corrections, and neither historical byte applicability nor portable mocks closes it.
 
-Current cleanup keeps the check's state, version/authentication facts and original problems. Unconfirmed termination appends `Codex CLI check process did not confirm that it stopped.`; its own eligible failed removal appends `Codex readiness check could not remove its temporary folder.` once, each with the existing unknown action. A formerly ready check becomes unknown on its own cleanup failure. A failed retry of an earlier released probe instead logs the fixed `CODEX_PROBE_CLEANUP_DEFERRED` diagnostic without changing the new check's prerequisite facts or making a healthy provider unavailable. Missing native containment reports a fixed Windows-containment detail. No diagnostic includes a path, process output, credential, raw exception or manual cleanup instruction. Node-based publication and portable empty removal still have a check-to-pathname-mutation race; the Windows final deletion uses retained native handles. Identity comparisons include the volume root, device and inode. The private-filesystem provenance contract does not authenticate against an arbitrary same-user actor able to forge both metadata and paths. See the [dated ADR-0086 amendment](decisions/ADR-0086-windows-helper-job-lifetime.md#2026-12-05-amendment-codex-readiness-probes-614).
+Current cleanup keeps the check's state, version/authentication facts and original problems. Unconfirmed termination appends `Codex CLI check process did not confirm that it stopped.`; its own eligible failed removal appends `Codex readiness check could not remove its temporary folder.` once, each with the existing unknown action. A formerly ready check becomes unknown on its own cleanup failure. A failed retry of an earlier released probe instead logs the fixed `CODEX_PROBE_CLEANUP_DEFERRED` diagnostic without changing the new check's prerequisite facts or making a healthy provider unavailable. Missing native containment reports a fixed Windows-containment detail. No diagnostic includes a path, process output, credential, raw exception or manual cleanup instruction. Node-based publication and portable empty removal still have a check-to-pathname-mutation race; the Windows final deletion uses retained native handles. Identity comparisons include the volume root, device and inode. POSIX record ownership/write-mode checks also apply in shared sticky TEMP, but do not authenticate against a same-user actor able to forge both metadata and paths. Windows provenance continues to assume a private filesystem. See the [dated ADR-0086 amendment](decisions/ADR-0086-windows-helper-job-lifetime.md#2026-12-05-amendment-codex-readiness-probes-614).
 
 ### Fixtures (Decided)
 

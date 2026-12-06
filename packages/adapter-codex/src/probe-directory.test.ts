@@ -1,8 +1,8 @@
-import { describe, expect, it, vi, type MockInstance, type TestContext } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance, type TestContext } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as probeFs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readinessFailure } from '@graphgoblin/domain';
 import { createCodexHarness } from './index.js';
@@ -470,6 +470,264 @@ describe('Codex readiness probe settlement (#506)', () => {
           for (const hidden of ['PRIVATE', basename(directory)]) expect(text).not.toContain(hidden);
         } finally {
           remove.mockRestore();
+        }
+      })(context),
+  );
+});
+
+describe('POSIX recovery record provenance through public preflight (#614 N1)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function retainedRecord(probe: ProbeCase, state: 'released' | 'managed') {
+    const root = await probeFs.realpath(probe.root);
+    const cwd = join(root, 'gg-codex-probe-1234abcd');
+    await probeFs.mkdir(cwd, { mode: 0o700 });
+    const identify = async (path: string) => {
+      const stats = await probeFs.lstat(path, { bigint: true });
+      return {
+        volumeRoot: parse(path).root.toLowerCase(),
+        dev: String(stats.dev),
+        ino: String(stats.ino),
+      };
+    };
+    const route = [];
+    for (let current = root; ; current = dirname(current)) {
+      route.unshift(await identify(current));
+      if (current === parse(current).root) break;
+    }
+    const slot = join(root, 'gg-codex-probe-owner-0.json');
+    const text = JSON.stringify({
+      kind: 'graphgoblin-codex-probe',
+      version: 1,
+      token: 'a'.repeat(32),
+      creator: 2147483647,
+      name: basename(cwd),
+      route,
+      directory: await identify(cwd),
+      state,
+    });
+    await probeFs.writeFile(slot, text, { mode: 0o600 });
+    const recordIdentity = await identify(slot);
+    const cwdIdentity = await identify(cwd);
+    const stats = await probeFs.lstat(slot, { bigint: true });
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      // Model only this fixture's departed creator; no foreign process is signaled or created.
+      if (pid === 2147483647 && signal === 0)
+        throw Object.assign(new Error('modeled departed creator'), { code: 'ESRCH' });
+      return kill(pid, signal);
+    });
+    useTempRoot(root);
+    return { root, cwd, slot, text, stats, identify, recordIdentity, cwdIdentity };
+  }
+
+  type RetainedRecord = Awaited<ReturnType<typeof retainedRecord>>;
+
+  async function expectPreserved(record: RetainedRecord) {
+    expect((await probeFs.readdir(record.root)).sort()).toEqual([
+      basename(record.cwd),
+      basename(record.slot),
+    ]);
+    expect(await record.identify(record.slot)).toEqual(record.recordIdentity);
+    expect(await record.identify(record.cwd)).toEqual(record.cwdIdentity);
+    expect(await probeFs.readFile(record.slot, 'utf8')).toBe(record.text);
+    expect(await probeFs.readdir(record.cwd)).toEqual([]);
+    expect(probeFs.rmdir).not.toHaveBeenCalled();
+    expect(probeFs.unlink).not.toHaveBeenCalled();
+    // No archive creation or slot rewrite, including an archive later removed on failure.
+    expect(vi.mocked(probeFs.open).mock.calls.every(([, flags]) => flags === 'r')).toBe(true);
+  }
+
+  async function modelOpenedRecord(record: RetainedRecord, mode: bigint, afterFirst = mode) {
+    const { open } = await vi.importActual<typeof probeFs>('node:fs/promises');
+    let snapshots = 0;
+    vi.mocked(probeFs.open).mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      if (String(args[0]) === record.slot) {
+        const stats = await handle.stat({ bigint: true });
+        snapshots += 1;
+        vi.spyOn(handle, 'stat').mockResolvedValue(
+          Object.assign(stats, { mode: snapshots === 1 ? mode : afterFirst }),
+        );
+      }
+      return handle;
+    });
+  }
+
+  describe('unchanged missing malformed and replaced boundaries', () => {
+    it.for(['missing', 'malformed', 'replaced'] as const)(
+      'preserves an unproved leaf when its record is %s',
+      (boundary, context) =>
+        probeCase('gg-provenance-boundary-', async (probe) => {
+          const record = await retainedRecord(probe, 'released');
+          vi.stubGlobal('process', {
+            ...process,
+            platform: 'linux',
+            geteuid: () => Number(record.stats.uid),
+          });
+          if (boundary === 'missing') {
+            await probeFs.unlink(record.slot);
+            vi.mocked(probeFs.unlink).mockClear();
+          } else if (boundary === 'malformed') {
+            record.text = '{';
+            await probeFs.writeFile(record.slot, record.text);
+            await modelOpenedRecord(record, 0o100600n);
+          } else {
+            const { open } = await vi.importActual<typeof probeFs>('node:fs/promises');
+            let replaced = false;
+            vi.mocked(probeFs.open).mockImplementation(async (...args) => {
+              if (String(args[0]) === record.slot && !replaced) {
+                replaced = true;
+                // Replace after pathname inspection, retaining the original inode as evidence.
+                await probeFs.rename(record.slot, record.slot + '.original');
+                await probeFs.writeFile(record.slot, record.text, { mode: 0o600 });
+              }
+              return open(...args);
+            });
+          }
+          expect(await preflightCli(undefined, runCli, 1000)).toEqual(
+            readinessFailure('codex', 'cli-missing'),
+          );
+          expect(await record.identify(record.cwd)).toEqual(record.cwdIdentity);
+          expect(await probeFs.readdir(record.cwd)).toEqual([]);
+          expect(probeFs.rmdir).not.toHaveBeenCalled();
+          expect(probeFs.unlink).not.toHaveBeenCalled();
+          expect(vi.mocked(probeFs.open).mock.calls.every(([, flags]) => flags === 'r')).toBe(true);
+          if (boundary === 'malformed') await expectPreserved(record);
+          else if (boundary === 'missing')
+            expect(await probeFs.readdir(record.root)).toEqual([basename(record.cwd)]);
+          else {
+            expect((await probeFs.readdir(record.root)).sort()).toEqual([
+              basename(record.cwd),
+              basename(record.slot),
+              basename(record.slot) + '.original',
+            ]);
+            expect(await probeFs.readFile(record.slot, 'utf8')).toBe(record.text);
+            expect(await probeFs.readFile(record.slot + '.original', 'utf8')).toBe(record.text);
+            expect(await record.identify(record.slot + '.original')).toEqual(record.recordIdentity);
+            expect(await record.identify(record.slot)).not.toEqual(record.recordIdentity);
+          }
+        })(context),
+    );
+  });
+
+  it.for(
+    (['released', 'managed'] as const).flatMap((state) =>
+      (
+        [
+          'foreign uid',
+          'group writable',
+          'other writable',
+          'missing euid',
+          'throwing euid',
+          'invalid euid',
+        ] as const
+      ).map((fault) => ({ state, fault })),
+    ),
+  )(
+    'preserves a $state record with modeled $fault without cleanup or archive',
+    async ({ state, fault }, context) =>
+      probeCase('gg-provenance-model-', async (probe) => {
+        const record = await retainedRecord(probe, state);
+        const uid = Number(record.stats.uid);
+        vi.stubGlobal('process', {
+          ...process,
+          platform: 'linux',
+          geteuid:
+            fault === 'missing euid'
+              ? undefined
+              : () => {
+                  if (fault === 'throwing euid') throw new Error('effective identity unavailable');
+                  return fault === 'foreign uid' ? uid + 1 : fault === 'invalid euid' ? -1 : uid;
+                },
+        });
+        await modelOpenedRecord(
+          record,
+          fault === 'group writable'
+            ? 0o100620n
+            : fault === 'other writable'
+              ? 0o100602n
+              : 0o100600n,
+        );
+        expect(await preflightCli(undefined, runCli, 1000)).toEqual(
+          readinessFailure('codex', 'cli-missing'),
+        );
+        await expectPreserved(record);
+      })(context),
+  );
+
+  it.for(['released', 'managed'] as const)(
+    'accepts a safe same-account modeled %s record',
+    (state, context) =>
+      probeCase('gg-provenance-safe-', async (probe) => {
+        const record = await retainedRecord(probe, state);
+        vi.stubGlobal('process', {
+          ...process,
+          platform: 'linux',
+          geteuid: () => Number(record.stats.uid),
+        });
+        await modelOpenedRecord(record, 0o100600n);
+        expect((await preflightCli(undefined, runCli, 1000)).state).toBe('cli-missing');
+        if (state === 'released') expect(await probeFs.readdir(record.root)).toEqual([]);
+        else {
+          expect((await probeFs.readdir(record.root)).sort()).toEqual([
+            basename(record.cwd),
+            `gg-codex-probe-owner-${'a'.repeat(32)}.retained`,
+          ]);
+          expect(await record.identify(record.cwd)).toEqual(record.cwdIdentity);
+          expect(
+            await probeFs.readFile(
+              join(record.root, `gg-codex-probe-owner-${'a'.repeat(32)}.retained`),
+              'utf8',
+            ),
+          ).toBe(record.text);
+        }
+      })(context),
+  );
+
+  it.for(['released', 'managed'] as const)(
+    'revalidates modeled write permissions before removing or archiving a %s record',
+    (state, context) =>
+      probeCase('gg-provenance-revalidate-', async (probe) => {
+        const record = await retainedRecord(probe, state);
+        vi.stubGlobal('process', {
+          ...process,
+          platform: 'linux',
+          geteuid: () => Number(record.stats.uid),
+        });
+        await modelOpenedRecord(record, 0o100600n, 0o100620n);
+        expect((await preflightCli(undefined, runCli, 1000)).state).toBe('cli-missing');
+        await expectPreserved(record);
+      })(context),
+  );
+
+  it
+    .skipIf(process.platform === 'win32')
+    .for(
+      (['released', 'managed'] as const).flatMap((state) =>
+        [0o600, 0o620, 0o602].map((mode) => ({ state, mode })),
+      ),
+    )(
+    'checks real POSIX ownership and chmod $mode for a $state record',
+    async ({ state, mode }, context) =>
+      probeCase('gg-provenance-posix-', async (probe) => {
+        const record = await retainedRecord(probe, state);
+        await probeFs.chmod(record.slot, mode);
+        const native = await probeFs.lstat(record.slot, { bigint: true });
+        expect(native.uid).toBe(BigInt(process.geteuid!()));
+        expect(native.mode & 0o777n).toBe(BigInt(mode));
+        expect((await preflightCli(undefined, runCli, 1000)).state).toBe('cli-missing');
+        if (mode !== 0o600) await expectPreserved(record);
+        else if (state === 'released') expect(await probeFs.readdir(record.root)).toEqual([]);
+        else {
+          expect(await record.identify(record.cwd)).toEqual(record.cwdIdentity);
+          expect(
+            await probeFs.readFile(
+              join(record.root, `gg-codex-probe-owner-${'a'.repeat(32)}.retained`),
+              'utf8',
+            ),
+          ).toBe(record.text);
+          await expect(probeFs.access(record.slot)).rejects.toMatchObject({ code: 'ENOENT' });
         }
       })(context),
   );

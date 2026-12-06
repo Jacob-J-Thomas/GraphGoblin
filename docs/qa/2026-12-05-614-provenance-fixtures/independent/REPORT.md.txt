@@ -1,0 +1,112 @@
+# Independent behavior QA: #614 N1/R1 correction
+
+Verdict: PASS for the bounded Windows-host delta checks described below. Seven unique
+selected bodies passed once: four independently authored controls, two affected maintained
+API controls, and one affected maintained tooling control. This is independent behavior
+QA, not formal review, full #614 acceptance, native POSIX qualification, or deployment.
+
+Subject: head 3df81dbfcf3e8c56b5b17dc7ea577eba08809df8, tree
+37dd2479d09583dbc58a53d59d395ded30776489, immediate #172 parent
+bebf0af1fe80485ba0e3b1022f5f3352a21f2599. The eleven source files match the sealed
+N1/R1 correction inputs. Four unchanged Windows/native owning files and six retained
+built inputs were independently hash-bound before and after each collection/execution.
+The effective child patch SHA-256 is recorded in source-bindings.json. No tracked source,
+index, ref, GitHub, account, ACL, device or browser mutation was performed.
+
+## N1 provenance behavior
+
+Two independently authored bodies call the public CodexHarness.preflight() entry. Only
+installed-provider discovery is controlled missing; no CLI is started in these bodies.
+They use real exclusively created Windows filesystem objects, actual route/leaf/record
+identities and real read/archive/removal operations. POSIX platform, effective uid and
+opened record uid/mode are modeled at the operating-system boundary. The fixture creator's
+ESRCH result is controlled; no unrelated process or account is inspected or signaled.
+
+- A mixed six-record registry places foreign-uid released/managed records and group-writable
+  released/managed records next to safe same-uid released/managed controls. Public preflight
+  preserves all four rejected record byte strings and their original leaf/record identities,
+  with no removal or retained archive for those witnesses. It reclaims the safe released
+  leaf/record and archives only the safe managed record, preserving that managed leaf.
+  A second preflight in the same body leaves the rejected witnesses, archive identity and
+  unrelated neighboring bytes unchanged while preserving the primary cli-missing result.
+- With effective identity unavailable, public preflight preserves both otherwise-private
+  released and managed records and leaves the primary cli-missing result intact. No archive
+  creation, slot rewrite or witness removal occurs.
+
+This establishes modeled Windows-host behavior of the POSIX provenance path and its
+positive controls. It does not establish actual POSIX ownership/chmod, a real cross-account
+attack, or safety against the already disclosed same-user forgery/path-race limits.
+
+## R1 fixture lifetime and isolation
+
+Two independently authored bodies exercise the maintained createApiProcessFixture helper.
+The actual child executable is the pinned Node v22.23.4. Harmless preloads run before the
+API entry, record TEMP/TMP/TMPDIR and os.tmpdir(), and prevent provider/product startup.
+
+- Two actual Node children report the fixture root for all four temp observations and emit
+  distinguishable 128 KiB output bodies plus end markers. One ends ordinarily; the other
+  remains live until fixture disposal. Both exact close events observe the root and their
+  witnesses still present. Disposal joins both closes, preserves all emitted output, then
+  removes the root. Once disposal starts, further fixture starts are refused.
+- After an actual Node child has closed, its disposal receipt is deliberately deferred and
+  then rejected. Fixture disposal stays pending until receipt settlement, preserves the root
+  and witness after rejection, retains its unreleased cooperative port reservation, and
+  refuses further starts. Restoring the actual receipt permits ordinary cleanup. This is
+  controlled receipt uncertainty after observed close, not an actual stuck OS process.
+
+The three maintained bodies selected and executed are exactly:
+
+1. CLI evidence through Settings preflight and draft validation > cancels and joins its
+   exact readiness child before restoring TEMP or removing its fixture
+2. manual admission over pinned nested definitions > uses the codex executable fixture
+   through public nested admission
+3. maintained measurement CLI validates a bounded readiness workload with disposable stores
+
+These retain the maintained cancellation, public nested readiness/admission, actual private
+probe cwd/foreign-witness, temp-restoration, and tooling preflight-temp oracles. The API
+cancellation is an actual AbortController control, not an actual Vitest timeout. The tooling
+workload intentionally uses absent provider binaries. No provider turn is performed, and
+API-child close is not a claim of universal descendant containment or release.
+
+## Selection, execution and negative history
+
+Vitest list --staticParse=false dynamically collected the exact four private, two API and
+one tooling names before any bodies. The sealed selection proof includes source/helper
+hashes and zero native recovery cases. All groups used isolated profile/config/data/temp
+enclosures, scrubbed provider credentials, LIVE=0, Ollama discovery disabled, existing
+copied dependencies, dependency verification disabled, and pinned Node v22.23.4. No install
+or build was necessary; the retained built hashes match the exact author-tested inputs.
+
+Actual execution: 7 passed, 0 failed, 0 retries, 0 native C#/probe-recovery bodies, 0 native
+POSIX bodies. The API JSON lists 27 other cases skipped by selection and tooling lists 21;
+those 48 unselected cases did not execute. No passing body was replayed.
+
+The first private Vitest child exited 0 with 4/4 passes. Its enclosing Python launcher then
+exited 1 while printing Vitest's U+2713 checkmark through cp1252, after saving the raw child
+log, JSON tests and exit-0 result. Read-only diagnosis confirmed all four passes. The
+unchanged launcher used Python UTF-8 mode for only the previously unexecuted API/tooling
+groups, both exit 0. launcher-negative.md.txt retains the diagnostic and clearly labels its
+transcription; raw child evidence remains byte-for-byte preserved. There was no assertion,
+timeout, product-source or test-oracle change to address this transport failure.
+
+The author's earlier static/configuration failures, 82 unique N1 passes (including the
+disclosed 12 unplanned unchanged native repetitions), six Windows-skipped native POSIX
+cases, and 16 R1 author passes remain historical author evidence. This independent pass
+neither replaces nor re-executes those native Windows controls.
+
+## Remaining gates and limits
+
+The six actual POSIX chmod/current-euid cases still require current hosted Linux execution.
+Current full hosted CI and the sole remaining Astra MAX formal scan 3 belong to the
+coordinator; the formal budget remains 2/3 at this handoff. This QA found no new delta
+behavior blocker in its selected controls. It does not close #614 or qualify all original
+behavior. F3/F6, POSIX descendant release, external brokers, same-user forgery/path race,
+retention/capacity and physical-route/runtime availability limits remain open under #614.
+No owner acceptance, merge or deployment is implied.
+
+Evidence: source-bindings.json, case-accounting.json, selection-proof.json, original raw
+private command/result/log/test files and helper hashes, plus MANIFEST.json. The public
+packet retains this report unchanged because it contains no absolute account paths. Public
+logs, commands, collection and test files are explicitly privacy-derived copies: account
+paths are replaced with stable placeholders and original-byte hashes are included in the
+artifact map. They are not represented as byte-identical raw execution streams.

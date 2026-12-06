@@ -147,6 +147,9 @@ export async function createApiProcessFixture(
   );
   const env: NodeJS.ProcessEnv = {
     ...inherited,
+    TEMP: dataDir,
+    TMP: dataDir,
+    TMPDIR: dataDir,
     ...(process.env.GG_API_SUBPROCESS_V8_COVERAGE === '1'
       ? { NODE_V8_COVERAGE: join(dataDir, 'v8') }
       : {}),
@@ -164,7 +167,9 @@ export async function createApiProcessFixture(
     GG_MASTER_KEY: Buffer.alloc(32, 8).toString('base64'),
   };
   const children: ReturnType<typeof launch>[] = [];
+  let closing = false;
   const run = (args: string[] = [], overrides: NodeJS.ProcessEnv = {}) => {
+    if (closing) throw new Error('API fixture is closing; no new child may start.');
     const child = launch({ ...env, ...overrides }, args);
     children.push(child);
     return child;
@@ -193,19 +198,18 @@ export async function createApiProcessFixture(
         throw new Error(`Authenticated API readiness returned ${response.status}`);
     },
     async dispose() {
-      try {
-        const results = await Promise.allSettled(children.map((child) => child.dispose()));
-        const failed = results.find((result) => result.status === 'rejected');
-        if (failed) throw failed.reason;
-        await reservation.release();
-      } finally {
-        // libsql can retain closed native connections/statements until collection. On Windows
-        // those handles keep observer stores busy even after close(); API Vitest exposes gc,
-        // as it does for the other file-backed SQLite fixtures. Release them before removal.
-        globalThis.gc?.();
-        // Native handles can take a moment to release on Windows; cleanup is best effort.
-        await rm(dataDir, { recursive: true, force: true, maxRetries: 10 }).catch(() => undefined);
-      }
+      closing = true;
+      const results = await Promise.allSettled(children.map((child) => child.dispose()));
+      const failed = results.find((result) => result.status === 'rejected');
+      // Retain the fixture and reservation if any tracked child's close remains unconfirmed.
+      if (failed) throw failed.reason;
+      await reservation.release();
+      // libsql can retain closed native connections/statements until collection. On Windows
+      // those handles keep observer stores busy even after close(); API Vitest exposes gc,
+      // as it does for the other file-backed SQLite fixtures. Release them before removal.
+      globalThis.gc?.();
+      // Native handles can take a moment to release on Windows; cleanup is best effort.
+      await rm(dataDir, { recursive: true, force: true, maxRetries: 10 }).catch(() => undefined);
     },
   };
 }
