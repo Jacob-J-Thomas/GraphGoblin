@@ -1,0 +1,379 @@
+{
+  "kind": "Independent functional QA, not formal review",
+  "subject": {
+    "head": "1c27ced8505e1389786ebb92f180aa31aacf49a8",
+    "tree": "8f733c183931d7e9efee97520c94471926abefda",
+    "cumulativeDisposableForecast": true,
+    "productionOrSigned": false
+  },
+  "environment": {
+    "node": "v22.23.4",
+    "playwright": "1.63.0",
+    "edge": "158.0.4370.45",
+    "workers": 1,
+    "browserRetries": 0,
+    "serviceWorkers": "blocked",
+    "osTheme": "browser emulation only"
+  },
+  "summary": {
+    "unit": 47,
+    "publicEdge": 2,
+    "independentEdge": 2,
+    "allPassed": true,
+    "screenshots": 5
+  },
+  "unitCases": [
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage lists loops with publish state and last run status",
+      "status": "passed",
+      "durationMs": 319.1370999999999
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage uses loop summaries for old history and deterministic ties without a global run query",
+      "status": "passed",
+      "durationMs": 105.99110000000019
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage distinguishes unavailable pinned history from a loop with no history",
+      "status": "passed",
+      "durationMs": 94.40840000000026
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage distinguishes unavailable initial_thread history from a loop with no history",
+      "status": "passed",
+      "durationMs": 92.93229999999949
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage distinguishes unavailable thread_snapshot history from a loop with no history",
+      "status": "passed",
+      "durationMs": 75.68329999999969
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage distinguishes unavailable events history from a loop with no history",
+      "status": "passed",
+      "durationMs": 78.61180000000058
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage creates a loop and opens it in the editor",
+      "status": "passed",
+      "durationMs": 308.85180000000037
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage creates an editable template draft without setup, defaults, or readiness",
+      "status": "passed",
+      "durationMs": 142.77010000000064
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage keeps all gallery actions guarded while creating and opening a draft",
+      "status": "passed",
+      "durationMs": 279.27289999999994
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage omits setup readiness and setup-only queries while allowing a copy",
+      "status": "passed",
+      "durationMs": 154.65110000000004
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage reports a failed draft request and never retries it automatically",
+      "status": "passed",
+      "durationMs": 187.61809999999969
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage shows an empty gallery and still creates a template draft without typed settings defaults",
+      "status": "passed",
+      "durationMs": 269.0020999999997
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage reports a failed create",
+      "status": "passed",
+      "durationMs": 139.0601999999999
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage imports an export file and reports bad files and server errors",
+      "status": "passed",
+      "durationMs": 315.6264999999994
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage refuses an older-format export and says it is not converted",
+      "status": "passed",
+      "durationMs": 87.16269999999986
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage exports the published version or the draft as a download",
+      "status": "passed",
+      "durationMs": 301.4294999999993
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage deletes a loop after confirmation and shows refusals",
+      "status": "passed",
+      "durationMs": 653.2993999999999
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage returns focus to Loops when deleting the last ordinary loop removes its whole group",
+      "status": "passed",
+      "durationMs": 287.1054000000004
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage shows the exact server count beyond the global page limit",
+      "status": "passed",
+      "durationMs": 128.82999999999993
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage shows export progress and ignores repeated clicks until the request finishes",
+      "status": "passed",
+      "durationMs": 132.67169999999896
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage shows a clear offline state",
+      "status": "passed",
+      "durationMs": 62.27689999999893
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) closes a create failure silently without changing its name, invalidity or stored loops",
+      "status": "passed",
+      "durationMs": 532.9892
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) keeps a refused file invalid and described after close, and reports a new choice in the same words",
+      "status": "passed",
+      "durationMs": 236.4346999999998
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) expires a clean import report after six active seconds, pausing hover and focus without undoing the import",
+      "status": "passed",
+      "durationMs": 148.45659999999953
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) keeps imported warning issues until close while preserving the created outcome",
+      "status": "passed",
+      "durationMs": 183.66189999999915
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) keeps imported error issues until close while preserving the created outcome",
+      "status": "passed",
+      "durationMs": 178.38030000000072
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) retains export dismissal and speech identity across list failures and shows a repeated explicit failure",
+      "status": "passed",
+      "durationMs": 633.2952000000005
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage notice lifetimes (#626) keeps the export guard across a temporary table absence and allows a different row to export",
+      "status": "passed",
+      "durationMs": 279.59629999999925
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage first run and template catalogue (#260) leads an empty page, once loaded, with asking an agent over MCP and keeps every other start",
+      "status": "passed",
+      "durationMs": 49.582400000001144
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage first run and template catalogue (#260) retries a failed catalogue on its own request, shows a repeated failure once more and recovers in place",
+      "status": "passed",
+      "durationMs": 561.6996999999992
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage first run and template catalogue (#260) holds a failure and its focused Retry through an automatic re-read and says a same failure once",
+      "status": "passed",
+      "durationMs": 110.36230000000069
+    },
+    {
+      "file": "apps/web/src/loops/LoopsPage.test.tsx",
+      "title": "LoopsPage first run and template catalogue (#260) keeps a loaded gallery open and in use through a failed catalogue refresh",
+      "status": "passed",
+      "durationMs": 95.38349999999991
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery offers one Use action for quick-start and opens the returned ordinary draft",
+      "status": "passed",
+      "durationMs": 265.8621999999996
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery offers one Use action for implementation-workflow and opens the returned ordinary draft",
+      "status": "passed",
+      "durationMs": 123.08519999999771
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery offers one Use action for review and opens the returned ordinary draft",
+      "status": "passed",
+      "durationMs": 109.0122999999985
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery offers one Use action for qa and opens the returned ordinary draft",
+      "status": "passed",
+      "durationMs": 140.04260000000068
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery creates directly without settings or readiness and guards repeated cross-card activation",
+      "status": "passed",
+      "durationMs": 117.4961000000003
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery reports create failures without automatically retrying the mutation",
+      "status": "passed",
+      "durationMs": 160.3784999999989
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery retains the created id and retries editor opening without creating another draft",
+      "status": "passed",
+      "durationMs": 194.71959999999672
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery keeps keyboard focus after creation success",
+      "status": "passed",
+      "durationMs": 198.14210000000094
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery keeps keyboard focus after creation failure",
+      "status": "passed",
+      "durationMs": 220.36260000000038
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery preserves a deliberate focus move while creation is pending",
+      "status": "passed",
+      "durationMs": 100.88580000000002
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery closes a create failure silently, keeps its advice and shows a new failure in the same words",
+      "status": "passed",
+      "durationMs": 259.82870000000185
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery keeps each card’s closed failure closed across Hide templates and a new template version",
+      "status": "passed",
+      "durationMs": 439.53039999999964
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery closes an editor-opening failure and keeps the created draft, its link and its reopening",
+      "status": "passed",
+      "durationMs": 306.88400000000183
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery closes a name-in-use warning without ending the review, its field, its help or its choices",
+      "status": "passed",
+      "durationMs": 799.2309000000023
+    },
+    {
+      "file": "apps/web/src/loops/TemplateGallery.test.tsx",
+      "title": "TemplateGallery keeps pending state, the cross-card guard and a deliberate focus move as notices come and go",
+      "status": "passed",
+      "durationMs": 248.88070000000153
+    }
+  ],
+  "publicCases": [
+    {
+      "title": "an empty Loops page leads with an agent over MCP and keeps the other starts (#260)",
+      "file": "template-gallery.spec.ts",
+      "line": 402,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 754
+        }
+      ]
+    },
+    {
+      "title": "retries a failed template catalogue in place through a repeated failure and network recovery (#260)",
+      "file": "template-gallery.spec.ts",
+      "line": 430,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 3369
+        }
+      ]
+    }
+  ],
+  "independentCases": [
+    {
+      "title": "#260 independent: fresh system-only and controlled empty lists retain MCP/template alternatives",
+      "file": "independent.spec.ts",
+      "line": 56,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 909
+        }
+      ]
+    },
+    {
+      "title": "#260 independent: held catalogue, repeated failure, dismissal and in-place recovery",
+      "file": "independent.spec.ts",
+      "line": 61,
+      "ok": true,
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 3640
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    "catalogue-loading.png",
+    "catalogue-recovered.png",
+    "catalogue-repeated-failure.png",
+    "empty.png",
+    "fresh-system-only.png"
+  ],
+  "ownerGate": "No additional human QA gate for these objective criteria; #697 remains deferred.",
+  "limitations": [
+    "Built production web and Goblin assets served by the repository in-memory test API with fake harnesses; no provider acceptance.",
+    "Current cumulative forecast only; no claim about later PR heads, merged build, CI or signed provenance.",
+    "No owner application, profile, data, settings, microphone or clipboard; all storage and profiles disposable.",
+    "One independent test collection error was corrected before cases ran; preserved in the parent troubleshooting artifacts."
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "kind": "public derivative of private executed artifact",
+  "rawSha256": "a6ff39fa804bb5b040deeb64d9a657aa6dc011d9ef7d4b84c2e516d4bd6c8641",
+  "rawBytes": 3820,
+  "data": {
+    "head": "cc83ba1e8e9b0c420cf2c78480af10fa7ec2e694",
+    "tree": "a0c11c1583553402cb0592dfd0721bd135030fd8",
+    "trackedAndUntrackedSourceCleanBeforePacket": true,
+    "buildSourceAndPrivateCopiesUnchanged": true,
+    "buildAssetsVerified": 56,
+    "dependencyModulesSha256Unchanged": "a0ce2f4f28e1184121bcc637bb4dd6c68072044124e7d219ba7dfd49298c3aa5",
+    "fixturePortCheck": {
+      "observedPorts": [
+        55579,
+        55580,
+        58942,
+        58943,
+        61567,
+        61568,
+        64440
+      ],
+      "listeners": [],
+      "checkedUtc": "2026-12-05T20:45:11.2352326Z"
+    },
+    "fixtureObservations": {
+      "ports": [
+        55579,
+        55580,
+        58942,
+        58943,
+        61567,
+        61568,
+        64440
+      ],
+      "cases": [
+        {
+          "title": "an empty Loops page leads with an agent over MCP and keeps the other starts (#260)",
+          "result": "passed",
+          "captureAttempts": 0,
+          "loopMutations": [],
+          "endpoints": [
+            {
+              "hostname": "127.0.0.1",
+              "port": "55579"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "55580"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "55579"
+            }
+          ]
+        },
+        {
+          "title": "retries a failed template catalogue in place through a repeated failure and network recovery (#260)",
+          "result": "passed",
+          "captureAttempts": 0,
+          "loopMutations": [],
+          "endpoints": [
+            {
+              "hostname": "127.0.0.1",
+              "port": "55579"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "55580"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "55579"
+            }
+          ]
+        },
+        {
+          "title": "#260 independent: fresh system-only and controlled empty lists retain MCP/template alternatives",
+          "result": "passed",
+          "captureAttempts": 0,
+          "loopMutations": [],
+          "endpoints": [
+            {
+              "hostname": "127.0.0.1",
+              "port": "61567"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "61568"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "64440"
+            }
+          ]
+        },
+        {
+          "title": "#260 independent: held catalogue, repeated failure, dismissal and in-place recovery",
+          "result": "failed",
+          "captureAttempts": 0,
+          "loopMutations": [],
+          "endpoints": [
+            {
+              "hostname": "127.0.0.1",
+              "port": "61567"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "61568"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "61567"
+            }
+          ]
+        },
+        {
+          "title": "#260 independent: held catalogue, repeated failure, dismissal and in-place recovery",
+          "result": "passed",
+          "captureAttempts": 0,
+          "loopMutations": [],
+          "endpoints": [
+            {
+              "hostname": "127.0.0.1",
+              "port": "58942"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "58943"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "58942"
+            }
+          ]
+        }
+      ]
+    },
+    "browserDistinctPassingCases": 4,
+    "firstIndependentRun": {
+      "passed": 1,
+      "failed": 1,
+      "retry": 0,
+      "retained": true
+    },
+    "affectedUtf8Run": {
+      "passed": 1,
+      "failed": 0,
+      "retry": 0,
+      "passingCaseNotRepeated": true
+    },
+    "nativeDeviceEnumerationAndCapture": "stubbed; no actual device enumeration/capture",
+    "providers": "fake harnesses; no live inference",
+    "oldAndOwnerCheckoutsWritten": false,
+    "formalScansConsumed": 0,
+    "checkedUtc": "2026-12-05T20:45:11.975186+00:00"
+  }
+}

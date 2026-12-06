@@ -465,11 +465,19 @@ test('with GG_REQUIRE_API_KEY the shell loads, asks for a key, and uses it', asy
   await page.getByRole('textbox', { name: 'API key' }).fill(extra.token);
   await page.getByRole('button', { name: 'Use key' }).click();
   await expect(page.getByText('API key required')).toHaveCount(0);
+  // A fresh gateway has only its system loops, so the agent route leads (#260).
+  const guide = page.getByRole('region', { name: 'Start your first loop', exact: true });
   await expect(
-    page.getByText('No loops of your own yet. Create one above or import an export.', {
+    guide.getByText('You have no loops of your own yet. System loops are listed below.', {
       exact: true,
     }),
   ).toBeVisible();
+  await expect(
+    guide.getByRole('link', { name: 'Read the MCP guide', exact: true }),
+  ).toHaveAttribute(
+    'href',
+    'https://github.com/Jacob-J-Thomas/GraphGoblin/blob/main/docs/guide/05-mcp-and-codex-plugin.md',
+  );
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Forget key' }).click();
   await page.reload();
