@@ -1,0 +1,57 @@
+# #666 / PR #782: required Mac gate diagnosis
+
+The required Mac gate failed because the cold/warm installed-engine test could not establish its released-port prerequisite. The underlying socket or descriptor cause remains unproved. The artifacts support bounded diagnostic instrumentation, not a causal runtime repair, assertion change or blind retry. This delays original ticket #666 and its assigned descendants; it admits no additional ticket or Mac feature ownership.
+
+## Exact failed event
+
+- CI 47577970872, attempt 1, macOS job 145855610961, artifact 15957586089. The original Swift suite completed 191 tests with one issue in 12.384 seconds. Its process exited 1 with no signal or process error.
+- `coldCommitBindsDirectChildAndWarmAttemptKeepsItsPID()` recorded `Expectation failed: refused` at `Tests/Engine/LoopbackTests.swift:58:13`, with `Released fixture port returned ambiguous instead of TCP refusal`. The caller is `InstalledEngineTests.swift:290`.
+- The throwing prerequisite runs before `fixture.engine().run` at line 291. Consequently this case did not establish cold launch, child PID binding or warm reuse. It does not show those engine operations failed.
+- The issue occurred at 2026-12-05T22:41:37.404195Z, 1.014344 seconds after this test started. `Loopback.read` uses a 1,000 ms subdeadline within the fixture's 3-second limit. Timing is compatible with that subdeadline; it does not establish which operation failed or that the deadline fired.
+- This is not a compiler error or a measured coverage-threshold deficit. The collector threw on the nonzero Swift suite result before production coverage aggregation. Diagnostic `swift build --build-tests` then succeeded; it did not rerun the tests. The diagnostic scan captured no matching crash report.
+- The same job's API integration and installed native gateway acceptance passed. Its acceptance manifest reports `passed` with verified cleanup. All six other CI jobs passed. None of these passes clears the failed required Swift gate.
+
+## Immutable checkout and source comparison
+
+The original checkout log, artifact `004-checked-out-head.stdout`, acceptance manifest and immutable GitHub Git-commit GET agree:
+
+- Tested synthetic merge: `aaa6d6ac15e187ebe43f07f4efd2d679ae8b2289`.
+- Tested tree: `2ff8ab5ad3bb22a4abf0182c933c538942497b8d`.
+- Ordered merge parents: event base `1445331cfb8ee703ca6ad99fa6157ce8f4096a72`, event head `f7fb5a1090f7962677d4e2fd08ec1fe35bc7904b`.
+- Published head has that same tree, but its own parents are `84719fbda737c9b2066b68a553fe1bd112190fad` and `1445331cfb8ee703ca6ad99fa6157ce8f4096a72`. This distinguishes the published integration commit from the tested synthetic merge.
+
+Mutable `run.pull_requests[].base` is not used as event authority. The complete Mac subtree `856d88ae892a3850cab3364ceca30ba596c4923c` is identical at this head, passed #621 head `1445331...`, old failed #621 head `7db607...`, and main `5a6376aee2a528e3e5ed0d7cb4697178dae2669b`. Eleven selected source/configuration inputs, including the whole workflow, both native collectors and lockfile, are also identical. All 25 production-source digests from this artifact match the bound source.
+
+The prior #621 failure was the same helper assertion in `closedPortDiffersFromMalformedOversizeResetAndStalledPeers`, not this cold/warm case. In the present #666 run that closed-port test passed, including its malformed, two oversized, reset and stalled-peer negatives. Three other installed-engine reservation callers also passed: refused diagnostics, quit while observing held/releasing state, and the parameterized committed-child diagnostic case. The earlier #456 record describes another occurrence in a different caller and explicitly leaves cause unproved. Repeated symptoms and unchanged-source passes prove neither a shared cause nor a host flake.
+
+## Proven boundary and unresolved hypotheses
+
+`FixturePortReservation.releaseAndRequireRefusal` at LoopbackTests.swift:47-58 drops an optional `FixtureSocket` containing an `OwnedDescriptor`. The actual close is `OwnedDescriptor.deinit` at NativeFiles.swift:18; its result is ignored. No close event, fd state or selected port is captured for this failed reservation.
+
+`Loopback.observe` at Loopback.swift:101-117 returns `.refused` only for `OperationRefusal.disconnected`. The reader at lines 150-180 produces that condition from `ECONNREFUSED` at connect or `SO_ERROR`; other initial-health errors become `.ambiguous`. Neither the underlying error nor connect/poll/receive phase is retained. Production NativeLaunchEngine.swift:407-409 deliberately keeps ambiguous/conflict separate from the refused branch that may inspect store ownership and proceed toward launch.
+
+Possible explanations include descriptor lifetime beyond the nil assignment, close failure, port reuse by another participant, or a socket/poll/read/deadline error. They remain hypotheses. The captured memory/CPU numbers, approximate one-second duration, pass on another candidate, and repeated helper assertion do not establish one of them. No production defect introduced by #666 is demonstrated by these artifacts.
+
+## Smallest next proposal, requiring exact admission before edits
+
+Use diagnostic instrumentation rather than claiming an unproved fix. Preserve the failed event and make one genuine candidate with a narrowly opt-in recorder for this fixture:
+
+1. At the existing single close in OwnedDescriptor.deinit, record an opted-in reservation token, fd, monotonic instant, close return and immediately captured errno. Associate that token with the reserved port in the fixture. Keep the existing owner and exactly one close; record after it. Default production construction has no recorder. Do not manually close an fd still owned by OwnedDescriptor, retry close, or add another close path: deinit could otherwise close a reused fd.
+2. At the existing Loopback socket/error boundaries, retain a bounded trace for the opted-in fixture only: operation phase, connect return/immediate errno, poll result/revents, SO_ERROR, deadline/cancellation or final thrown error, and monotonic instants. Preserve the same control flow, deadlines, error classification and return values. Record no credentials, request bodies or raw paths. The purpose is to distinguish a release/lifetime failure from an actual connect/transport observation failure.
+
+These are two small observation seams, not a proposal to replace the descriptor abstraction or rewrite the launcher. If even these changes require a material architecture decision, bring the exact alternative to the owner before implementation. Keep scope with original #666's required native blocker and existing routed author/reviewer/QA gates. No implementation, test execution or CI rerun is authorized by this diagnosis itself. Only a resulting trace can justify a specific causal repair; a passing instrumented candidate alone still does not prove a fix.
+
+## Positive and negative verification for the proposed instrumentation
+
+- Establish that opted-in close events correspond to the existing owner and occur once; record release success/failure without adding a second close or changing ownership. Verify ordinary descriptors with no recorder retain existing behavior.
+- Establish that the recorder distinguishes immediate refusal, asynchronous SO_ERROR refusal, other socket errors and deadline/cancellation while returning exactly the existing observations. Keep malformed/reset/stalled/oversized responses ambiguous and cancellation throwing; instrumentation cannot turn uncertainty into permission to launch.
+- Recheck the cold/warm test's physical-refusal prerequisite and subsequent direct-child PID/warm reuse assertions, the four other reservation callers and all five peer negatives. Preserve every adverse trace and the existing assertions, timeout values, parallelism, coverage inventory and thresholds.
+- Then require complete current-candidate CI and independent behavior QA through the existing route. No retry-until-green, blanket serialization, skip, longer timeout, exclusion, coverage reduction or extra formal scan is proposed.
+
+## Preserved evidence and execution limits
+
+`artifact.zip` retains its original 121,288 bytes and SHA-256 `35e4e3e2915e4168771302dcf527cc58072c52b88f9491d1256a9751ae664c3e`, matching GitHub artifact metadata. All 138 entries were checked for contained paths, duplicates and symlinks before extraction; `zip-entry-hashes.json` preserves each SHA-256. All 20 coverage command stdout/stderr receipts were checked, and every original stream is retained under `extracted/`. `original-job.log` is a byte-identical copy of the supplied job log.
+
+`event-binding.json`, `source-binding.json`, `github-get.json` and `binding-receipt.json` bind the event, source and report. The direct individual-job connector GET was unsupported; the supported run-jobs GET supplied job/step metadata. Two local evidence-reader precondition failures are recorded separately, with the first helper preserved. They were diagnostic reader failures, not native test attempts.
+
+Only this diagnosis directory was written. No source/index/GitHub state change, native launch, test, review scan or CI retry was performed. The source checkout remained clean at the assigned head. Review budgets and original-ticket denominator are unchanged.

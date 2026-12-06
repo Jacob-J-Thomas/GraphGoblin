@@ -1,7 +1,24 @@
 import Darwin
+import Dispatch
 import Foundation
+import Synchronization
 @testable import LauncherEngine
 import Testing
+
+/// Bounded, thread-safe record of one owner's opted-in descriptor closes.
+final class DescriptorCloseLog: Sendable {
+    private let state = Mutex<(events: [DescriptorClose], count: Int)>((events: [], count: 0))
+
+    func append(_ event: DescriptorClose) {
+        state.withLock { current in
+            current.count += 1
+            if current.events.count < 4 { current.events.append(event) }
+        }
+    }
+
+    var events: [DescriptorClose] { state.withLock { $0.events } }
+    var count: Int { state.withLock { $0.count } }
+}
 
 @Suite struct NativeFilesTests {
     @Test func directoryRefusalsLeaveExistingEntriesIntact() throws {
@@ -32,6 +49,40 @@ import Testing
         #expect(try root.child("owned").identity == child.identity)
         #expect(try root.names() == ["owned"])
         #expect(try child.names().isEmpty)
+    }
+
+    @Test func optedInOwnerReportsItsSingleCloseWhileDefaultOwnerStaysQuiet() throws {
+        let log = DescriptorCloseLog()
+        var ends: [Int32] = [-1, -1]
+        try #require(pipe(&ends) == 0)
+        let opened = DispatchTime.now().uptimeNanoseconds
+        do {
+            let receiver = try OwnedDescriptor(ends[0], onClose: { log.append($0) })
+            do {
+                let writer = try OwnedDescriptor(ends[1])
+                try #require(fcntl(receiver.fd, F_SETFL, O_NONBLOCK) == 0)
+                try writeAll(writer, Data([120]))
+            }
+            // The released default writer reported nothing; the observed receiver is still used below.
+            #expect(log.count == 0)
+            // The default owner still closed its end once: the nonblocking reader reaches EOF, not EAGAIN.
+            #expect(try readBounded(receiver, maximum: 1) == Data([120]))
+        }
+        let released = DispatchTime.now().uptimeNanoseconds
+        let events = log.events
+        try #require(log.count == 1 && events.count == 1)
+        #expect(events[0].fd == ends[0] && events[0].result == 0 && events[0].error == 0)
+        #expect(opened <= events[0].instant && events[0].instant <= released)
+    }
+
+    @Test func optedInCloseFailureKeepsItsImmediateErrno() throws {
+        // No descriptor can be open at the process table size, so this owner's only close genuinely fails.
+        let unopened = getdtablesize()
+        let log = DescriptorCloseLog()
+        do { _ = try OwnedDescriptor(unopened, onClose: { log.append($0) }) }
+        let events = log.events
+        try #require(log.count == 1 && events.count == 1)
+        #expect(events[0].fd == unopened && events[0].result == -1 && events[0].error == EBADF)
     }
 
     @Test func namedFileCannotFollowAnInodeReplacement() throws {

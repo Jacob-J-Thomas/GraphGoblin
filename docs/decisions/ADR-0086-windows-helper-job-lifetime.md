@@ -146,6 +146,10 @@ each started configured-Windows-binary or opaque-runner check likewise retains i
 Stable reuse or another storage-bound strategy is not selected here. Interrupted reservations,
 failed archive-slot retirement, foreign/malformed slots and lost proof can exhaust the fixed
 slots; automatic recovery and specific capacity guidance remain unresolved on existing #614.
+Released records also consume slots while native cleanup is unavailable or required handles
+remain held. Physical-route inspection, supported path length, traversal/access rights,
+compatible sharing and usable volume/file identities are prerequisites; their absence refuses
+safely and can prevent readiness or cleanup.
 
 No application package, shared engine port, new dependency, native installation, gateway runtime replacement or provider turn is added. The shared MCP/direct runner and its cancellation/refusal protocol remain separate. The readiness helper and CLI inherit the intended command environment through ordinary process creation; environment values do not enter cmdlet-bound JSON. Proven helper/setup/native pre-creation failure reports no-start and release; an ambiguous or post-start failure does not. Containment remains mandatory, with no opaque fallback. A failed cleanup helper can still retain a proven-no-start folder and report removal failure truthfully.
 
@@ -156,6 +160,8 @@ Compare both native volume serial and file index for every guard, leaf and marke
 [directory access constants](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants)
 and [conditional PowerShell logging surface](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_logging_windows).
 No logging-policy inspection or change is required by the environment transport correction.
+The CLI inherits the helper's effective environment, which PowerShell may adjust (for example,
+`PSModulePath`); sparse environments or policy restrictions can prevent helper setup.
 
 A stale eligible cleanup failure produces fixed deferred-cleanup logging, not a new provider-readiness failure. Current-check cleanup retains its existing failure precedence and wording. Ownership identities include the volume root as well as device/inode; Node-based publication and metadata retirement remain conservative non-atomic operations.
 
@@ -173,7 +179,7 @@ conservatively rather than starting an uncontained command.
 
 [Windows Job inheritance](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) covers ordinary CreateProcess descendants and nested Jobs when breakaway is disabled. External brokers such as Win32_Process.Create are outside that guarantee. This is a scoped process-family lifetime proof, not a security sandbox or universal arbitrary-executable guarantee. [Creation-time Job attributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) avoid an uncontained execution gap. [Active-process accounting](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_accounting_information) supplies the release observation. [Handle-based disposition](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle) removes the checked filesystem object.
 
-Loss of proof before publication, malformed or legacy unmarked entries, arbitrary broker-created users, and full POSIX descendant release remain uncovered. No root/PID-only inference fills these gaps, and the issue is not eligible for full closure on this candidate alone. Metadata authentication assumes a private filesystem and does not defeat a same-user actor able to forge the whole record and tree. Node publication and portable empty removal retain a non-atomic pathname race; controlled replacements are revalidated and preserved.
+Loss of proof before publication, malformed or legacy unmarked entries, arbitrary broker-created users, and full POSIX descendant release remain uncovered. No root/PID-only inference fills these gaps, and the issue is not eligible for full closure on this candidate alone. Every opened POSIX ownership record must match the effective process uid and have no group/other write permission, including during revalidation before deletion or archiving. Unavailable effective identity fails closed. These checks apply in shared sticky TEMP but do not defeat a same-user actor able to forge the whole record and tree; Windows provenance still assumes a private filesystem. Node publication and portable empty removal retain a non-atomic pathname race; controlled replacements are revalidated and preserved.
 
 ### Alternatives and consequences
 
