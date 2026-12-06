@@ -1,0 +1,151 @@
+{
+  "candidate": "2d10331bc8723ff1a585171df0f2fd2f7d288fd0",
+  "status": "BLOCKED_POSIX_RETENTION",
+  "supported_windows_controls_pass": true,
+  "unique_controls": 16,
+  "worker_starts": 17,
+  "preparation_corrections": 1,
+  "original_harness_failure_retained": true,
+  "platform": "win32",
+  "node": "v22.23.4",
+  "cases": [
+    {
+      "case": "long-normal",
+      "pass": true,
+      "temp_characters": 226,
+      "cwd_characters": 250,
+      "ready": true,
+      "probe_and_record_removed": true
+    },
+    {
+      "case": "opaque-foreign",
+      "pass": true,
+      "opaque_retained": true,
+      "unmarked_unchanged": true,
+      "foreign_bytes_intact": true,
+      "diagnostic_order": true,
+      "canaries_hidden": true
+    },
+    {
+      "case": "seed-ready",
+      "pass": true,
+      "released_receipt": true,
+      "current_failure_precedence": true,
+      "processes_settled_before_restart": true
+    },
+    {
+      "case": "restart-held",
+      "pass": true,
+      "missing_cli_preserved": true,
+      "held_preserved": true,
+      "released_removed": false,
+      "separate_process": true
+    },
+    {
+      "case": "restart-free",
+      "pass": true,
+      "missing_cli_preserved": true,
+      "held_preserved": false,
+      "released_removed": true,
+      "separate_process": true
+    },
+    {
+      "case": "seed-auth",
+      "pass": true,
+      "released_receipt": true,
+      "current_failure_precedence": true,
+      "processes_settled_before_restart": true
+    },
+    {
+      "case": "job-descendant",
+      "pass": true,
+      "real_descendant_started": true,
+      "root_and_pipes_insufficient": true,
+      "job_zero_release_observed": true,
+      "original_timeout_retained": true
+    },
+    {
+      "case": "cwd-holder",
+      "pass": true,
+      "closed_pipe_live_holder_preserved": true,
+      "holder_released_itself": true,
+      "same_identity_removed_after_close": true
+    },
+    {
+      "case": "replacements",
+      "pass": true,
+      "empty_replacement_preserved": true,
+      "marker_replacement_preserved": true,
+      "junction_target_unchanged": true
+    },
+    {
+      "case": "public-race",
+      "pass": true,
+      "controlled_swap_after_public_validation": true,
+      "native_final_identity_refused": true,
+      "both_directory_generations_preserved": true,
+      "marker_unchanged": true
+    },
+    {
+      "case": "bounded-slots",
+      "pass": true,
+      "fixed_slots": 64,
+      "nonfollowing_identity_checks": 128,
+      "checks_per_existing_slot": 2,
+      "temp_enumerations": 0,
+      "runner_admissions": 0,
+      "foreign_slots_intact": true
+    },
+    {
+      "case": "malformed-records",
+      "pass": true,
+      "malformed_truncated_oversized_foreign_preserved": true,
+      "unavailable_liveness_retained": true,
+      "ancestor_junction_preserved": true
+    },
+    {
+      "case": "late-controlled",
+      "pass": true,
+      "controlled_release": true,
+      "managed_retained_before_release": true,
+      "published_without_removing": true,
+      "deferred_cleanup_one_attempt": true,
+      "deferred_diagnostic_once": true,
+      "new_prerequisite_state_preserved": true,
+      "distinct_call_removed": true,
+      "old_result_unchanged": true
+    },
+    {
+      "case": "interrupt-seed",
+      "pass": true,
+      "intentional_exit": 76,
+      "closed": true
+    },
+    {
+      "case": "interrupt-recover",
+      "pass": true,
+      "creator_interruption_did_not_authorize_delete": true,
+      "abandoned_metadata_archived": true
+    },
+    {
+      "case": "same-user-limit",
+      "pass": true,
+      "documented_limit": true,
+      "complete_same_user_forgery_is_not_authenticated": true,
+      "only_synthetic_empty_objects_removed": true
+    }
+  ],
+  "blocker": {
+    "id": "B1",
+    "file": "packages/adapter-codex/src/probe-directory.ts",
+    "line": 421,
+    "evidence": "source-level, no POSIX native execution",
+    "behavior": "Current-call managed POSIX rmdir uses root/output close without descendant proof",
+    "remedy": "Retain cwd through existing archive-and-return-false path; preserve healthy readiness and real no-start cleanup"
+  },
+  "posix_native_executed": false,
+  "native_late_kernel_release_forced": false,
+  "same_user_complete_forgery_authenticated": false,
+  "source_hashes_and_clean_git_state_unchanged": true,
+  "no_product_git_write_provider_gateway_pnpm_install_or_owner_temp_cleanup": true
+}

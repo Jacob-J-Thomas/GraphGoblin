@@ -1,0 +1,97 @@
+#614 corrected candidate: current Linux discovery and Coverage PASS
+
+New candidate 006da25d9e4e1afd9bc60caa090e2279b47974a3, tree
+c75f51d460d43758c61eb2cd6190b980ab236905, based on
+99385462bb313882f4eda5d326e3c907705bc2a7.
+CI run 1273 / 47559896427, attempt 1:
+https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47559896427
+Coverage job 145798623190 and Gates both completed successfully.
+This is a new test-only candidate plus evidence, not a retry of the failed head.
+
+Checked-out content and historical native applicability
+--------------------------------------------------------
+The Coverage log fetched and checked out merge
+6ad41aa0ca8ea182cb4c987b39a158b30c2a78fd. GitHub's merge object has the ordered parents
+[99385462bb313882f4eda5d326e3c907705bc2a7,
+ 006da25d9e4e1afd9bc60caa090e2279b47974a3] and the identical candidate tree c75f51d4.
+PR head/base/merge and run attempt were rechecked after log/artifact retrieval and
+still matched. This binding applies to those exact immutable objects.
+
+The published head adds nine QA files to test correction f4c043d. Relative to the
+failed head cae7be83, only two test files and those nine QA files changed. Production,
+packaged resource, dependencies, workflow and coverage configuration are unchanged.
+Independent Git comparison established adapter production identity with Windows-tested
+15e96ae. The three actual Windows controls remain byte-identical, with canonical
+native-suite suffix SHA-256
+345d7e6dc4ee8592b07b89232d8e1b9ced2dd2c08b448f5d2f1da1d07cea5b14.
+Historical Windows evidence remains attributed to its original head. No new native
+Windows execution is claimed by modeled Windows tests running on Linux.
+
+Actual Linux discovery and skips
+--------------------------------
+The runner was Ubuntu 26.04.1 LTS, image ubuntu-26.04 version 20261129.15.1,
+Node v22.23.5 and Vitest 5.0.3. The adapter test task was a cache MISS and executed
+vitest run --coverage through the existing unfiltered, concurrency-one Turbo command.
+
+  probe-recovery.test.ts: 28 cases, 25 passed, 3 skipped.
+    All 25 modeled ownership/public-preflight cases ran. The three unchanged real
+    native Windows cases remain skipped under their explicit platform gate.
+  windows-probe-cleanup.test.ts: all 15 protocol/public-function cases passed.
+    These exercise controlled helper responses, not an actual Windows helper.
+  probe-directory.test.ts: all 23 cases passed, with zero skips.
+    The unchanged source unconditionally includes exactly the real ready/auth pair.
+    Both assert managed archived ownership off Windows. The file does not stub
+    process.platform; filesystem/spawn spies retain real calls.
+
+Neither individual ready/auth line was printed by this run's default slow-case
+reporter. Both executions are bound by the exact unfiltered immutable file passing
+all 23 cases without skips, plus its unconditional two-case definition and assertions.
+No per-case duration is invented. The pair establishes actual post-root descendant
+use through a retained absolute reference, correct ready/auth facts, managed archive,
+housekeeping preservation and genuine no-start cleanup. Its child changes cwd to a
+separate control folder; this is not evidence of a live OS cwd holder.
+
+Adapter total: 783 passed / 8 skipped / 791 cases; 22 passed files and 1 skipped file.
+The eight skips are exactly three native Windows cases, four disabled LIVE=1 opt-in
+cases and one installed-SDK readiness case. That file's only runtime skip belongs to
+the installed-SDK test; the precise missing binary/login reason was not printed.
+The 25+15 modeled cases and actual Linux pair have no hidden platform skip.
+
+Coverage results
+-----------------
+Both original completed log and verified artifact report:
+  Statements: 977/1008 = 96.92%
+  Branches:   752/798  = 94.23%
+  Functions:  212/216  = 98.14%
+  Lines:      883/897  = 98.43%
+All four exceed the unchanged 90% package thresholds. All production denominators
+match the first failed run; no threshold or exclusion was weakened. All 13 uploaded
+package summaries also meet all four thresholds. Per-file values are retained for
+localization, not treated as a new per-file gate.
+
+The verified 23,604-byte coverage artifact is ID 15949124236, SHA-256
+e9d2a170c7b74b9942e1c23fc66ea6969ea33adbdbbec08b7eb690733e1c2a9e.
+Adapter summary SHA-256:
+a850bcdba20ce4f65d9593fec9a8642d44829adef423839133fefbf8fd0415d2.
+It contains 13 coverage-summary.json files; no exact line/branch maps were uploaded.
+
+Separate preserved evidence
+----------------------------
+corrected-ci-47559896427-binding.json: exact source/config/run identity and log excerpts.
+corrected-ci-47559896427-coverage.json: portable per-file and package coverage counters.
+corrected-ci-47559896427.decoded.log.txt: full plugin-decoded job log, SHA-256
+03147fd37727ae4a32b59d6b19726087487c1fbb6c93145570a249065cfb16fb.
+corrected-ci-47559896427-coverage.zip: original artifact, digest above.
+Raw log, ZIP and extracted originals remain private. The earlier run 47557577294,
+attempt 1, its failed metrics, log, ZIP and binding have not been overwritten.
+
+At the final metadata readback, Repository checks, macOS launcher, Windows launcher,
+Template image, Coverage and Gates had succeeded; Browser was still running. This
+report therefore establishes the current Linux/Coverage requirements, not completion
+of the entire workflow. Parent retains the other delivery gates.
+
+No test run, workflow retry, source/config edit, publication or formal scan was
+performed by this observation lane. The original adverse POSIX verdict remains
+historical evidence. Started POSIX/unproved lifetimes can still accumulate without
+a total storage bound, and complete same-user record/tree forgery remains unauthenticated.
+These results do not close #614 or establish owner acceptance or deployment.

@@ -1,0 +1,264 @@
+{
+  "recordedUtc": "2026-12-05T19:15:28.882Z",
+  "verdict": "LINUX_READY_AUTH_RETENTION_PASSED_REQUIRED_COVERAGE_FAILED",
+  "pr": {
+    "number": 812,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/812",
+    "head": "cae7be837c0209bb5106e3d8342520c49482b2a9",
+    "tree": "db7751997d2143060d98207a8825e2406701b570",
+    "base": "99385462bb313882f4eda5d326e3c907705bc2a7"
+  },
+  "workflow": {
+    "id": 47557577294,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47557577294",
+    "name": "CI",
+    "number": 1272,
+    "attempt": 1,
+    "event": "pull_request",
+    "path": ".github/workflows/ci.yml",
+    "startedUtc": "2026-12-05T19:05:51Z"
+  },
+  "checkout": {
+    "sha": "d3f98d0e5645d07e7538c989d0f3bff814e979a8",
+    "tree": "db7751997d2143060d98207a8825e2406701b570",
+    "parents": [
+      "99385462bb313882f4eda5d326e3c907705bc2a7",
+      "cae7be837c0209bb5106e3d8342520c49482b2a9"
+    ],
+    "checkoutObservedInLog": true,
+    "treeEqualsPublishedHead": true
+  },
+  "originalWindowsArtifact": {
+    "head": "15e96aeed3889c40b65a5b597e00c33cdefd312d",
+    "tree": "2837090e7e587d9162f0da8e959396f1e31ac6ac",
+    "difference": "17 QA evidence files only; adapter/tests/fixture/workflow/config/lock unchanged"
+  },
+  "environment": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "image": "ubuntu-26.04",
+    "imageVersion": "20261129.15.1",
+    "node": "v22.23.5",
+    "vitest": "5.0.3",
+    "actualExecution": true,
+    "adapterCoverageTaskCache": "miss"
+  },
+  "coverageJob": {
+    "id": 145791225634,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47557577294/job/145791225634",
+    "status": "completed",
+    "conclusion": "failure",
+    "failureStep": "Unit tests with coverage thresholds",
+    "failedBecause": "adapter-codex statements and branches below unchanged 90% threshold"
+  },
+  "command": "pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task",
+  "adapterCommand": "vitest run --coverage",
+  "selectedTests": {
+    "file": "packages/adapter-codex/src/probe-directory.test.ts",
+    "fileTests": 23,
+    "filePassed": 23,
+    "fileSkipped": 0,
+    "suite": "real closed-output descendant retention (#614)",
+    "suiteTests": 2,
+    "suitePassed": 2,
+    "suiteSkipped": 0,
+    "cases": [
+      {
+        "name": "ready preserves a live closed-output descendant reference and genuine no-start cleanup",
+        "status": "passed",
+        "evidence": "named green log entry plus green two-case suite",
+        "durationMs": 316
+      },
+      {
+        "name": "auth preserves a live closed-output descendant reference and genuine no-start cleanup",
+        "status": "passed",
+        "evidence": "green two-case suite and all 23 file tests passed without skips; immutable source unconditionally enumerates exactly ready/auth; default reporter omitted this faster case's individual line",
+        "durationMs": null
+      }
+    ],
+    "testNameFilter": null,
+    "platformSkip": false,
+    "conditionalCollection": false
+  },
+  "managedBranchBinding": {
+    "assertion": "expect(archived.state).toBe(process.platform === 'win32' ? 'opaque' : 'managed')",
+    "line": 521,
+    "platform": "linux",
+    "platformNotStubbedInFile": true,
+    "unconditionalPairLines": "413-415",
+    "fsAndSpawnMocks": "spy:true retains actual implementations",
+    "observableAssertions": [
+      "four direct roots no longer running",
+      "known detached closed-output child alive",
+      "probe exists and is empty",
+      "post-root child write via retained absolute reference succeeds",
+      "ready/auth facts and problem counts preserved",
+      "archive state managed",
+      "missing-CLI housekeeping preserves directory identity",
+      "genuine no-start cleans only its own new folder",
+      "stop plus read-only ESRCH required before disposable root teardown"
+    ],
+    "doesNotProve": "The child changes cwd to a control directory; this establishes absolute-reference use, not cwd holding."
+  },
+  "adapterSuite": {
+    "passed": 743,
+    "skipped": 33,
+    "total": 776,
+    "filesPassed": 20,
+    "filesSkipped": 2,
+    "fileTotal": 22,
+    "skips": [
+      {
+        "file": "src/probe-recovery.test.ts",
+        "count": 28,
+        "reason": "Windows-only describe.runIf(process.platform === 'win32') groups"
+      },
+      {
+        "file": "src/live.test.ts",
+        "count": 4,
+        "reason": "LIVE=1 opt-in suite disabled"
+      },
+      {
+        "file": "src/cli.test.ts",
+        "count": 1,
+        "name": "probes the actual installed SDK CLI without a model turn",
+        "reason": "This source has the file's only runtime skip; exact binary/login skip reason not printed in the default reporter"
+      }
+    ]
+  },
+  "coverageTotals": {
+    "statements": {
+      "covered": 900,
+      "total": 1008,
+      "pct": 89.28
+    },
+    "branches": {
+      "covered": 668,
+      "total": 798,
+      "pct": 83.7
+    },
+    "functions": {
+      "covered": 197,
+      "total": 216,
+      "pct": 91.2
+    },
+    "lines": {
+      "covered": 821,
+      "total": 897,
+      "pct": 91.52
+    },
+    "threshold": 90
+  },
+  "sourceGitObjects": {
+    "packages/adapter-codex": "f00352126b3973843171e627398cb36b8eb29d50",
+    ".github/workflows/ci.yml": "ddd12086ca270892577f29ecbe1ab7183d5a3432",
+    "packages/adapter-codex/package.json": "e3657fe710a5c39b5e702f25d44af3a365295780",
+    "packages/adapter-codex/src/fixtures/readiness-descendant.mjs": "48005a6cb1df36aacdaea6060ca6cca0af30ecbc",
+    "packages/adapter-codex/src/probe-directory.test.ts": "411545d515ed11a1a43938839367dfc857ab1ed3",
+    "packages/adapter-codex/vitest.config.ts": "2ee5a5361fc3db7b44a378381853127e37ef3b09",
+    "pnpm-lock.yaml": "0ed32f0a4a33cbe31914db4829c67684e1f15243",
+    "tooling/vitest.shared.mjs": "7da6e7173e7fe4b57135fcc6855b19061995f345",
+    "turbo.json": "3144bec4c9da0a656b8ebe7058d9b116973f2643"
+  },
+  "configurationBinding": [
+    "coverage job runs on ubuntu-latest, frozen install, normal build, unfiltered coverage command",
+    "shared Vitest config selects src/**/*.test.ts and development export condition",
+    "adapter config adds forks/--expose-gc, no test exclusion",
+    "90% shared thresholds unchanged"
+  ],
+  "log": {
+    "path": "linux-ci-coverage-first-attempt.decoded.log.txt",
+    "sha256": "3302fffda0cf428ac981b84a8ac4a37238a13fef124e181201741f6ece88232d",
+    "source": "GitHub plugin decoded job log",
+    "originalAttemptPreserved": true,
+    "excerpts": [
+      "2026-12-05T19:05:54.4216337Z ##[group]Operating System",
+      "2026-12-05T19:05:54.4216865Z Ubuntu",
+      "2026-12-05T19:05:54.4217462Z 26.04.1",
+      "2026-12-05T19:05:54.4219534Z Image: ubuntu-26.04",
+      "2026-12-05T19:05:54.4220111Z Version: 20261129.15.1",
+      "2026-12-05T19:05:55.5269994Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +d3f98d0e5645d07e7538c989d0f3bff814e979a8:refs/remotes/pull/812/merge",
+      "2026-12-05T19:06:23.0908815Z HEAD is now at d3f98d0e Merge cae7be837c0209bb5106e3d8342520c49482b2a9 into 99385462bb313882f4eda5d326e3c907705bc2a7",
+      "2026-12-05T19:06:26.6206918Z node: v22.23.5",
+      "2026-12-05T19:07:05.5420585Z ##[group]Run pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task",
+      "2026-12-05T19:08:13.4641310Z @graphgoblin/adapter-codex:test:coverage: cache miss, executing f471b5aaaa00a103",
+      "2026-12-05T19:08:13.4837568Z @graphgoblin/adapter-codex:test:coverage: $ vitest run --coverage",
+      "2026-12-05T19:08:17.0176782Z @graphgoblin/adapter-codex:test:coverage:  ↓ src/probe-recovery.test.ts (28 tests | 28 skipped)",
+      "2026-12-05T19:08:17.6854094Z @graphgoblin/adapter-codex:test:coverage:  ✓ src/probe-directory.test.ts (23 tests) 2964ms",
+      "2026-12-05T19:08:17.6941164Z @graphgoblin/adapter-codex:test:coverage:    ✓ real closed-output descendant retention (#614) (2)",
+      "2026-12-05T19:08:17.6963023Z @graphgoblin/adapter-codex:test:coverage:      ✓ ready preserves a live closed-output descendant reference and genuine no-start cleanup 316ms",
+      "2026-12-05T19:08:20.1190213Z @graphgoblin/adapter-codex:test:coverage:  ↓ src/live.test.ts (4 tests | 4 skipped)",
+      "2026-12-05T19:08:21.1723705Z @graphgoblin/adapter-codex:test:coverage:  ✓ src/cli.test.ts (41 tests | 1 skipped) 3710ms",
+      "2026-12-05T19:08:23.1431573Z @graphgoblin/adapter-codex:test:coverage:  Test Files  20 passed | 2 skipped (22)",
+      "2026-12-05T19:08:23.1433962Z @graphgoblin/adapter-codex:test:coverage:       Tests  743 passed | 33 skipped (776)",
+      "2026-12-05T19:08:23.1482729Z @graphgoblin/adapter-codex:test:coverage: Statements   : 89.28% ( 900/1008 )",
+      "2026-12-05T19:08:23.1483245Z @graphgoblin/adapter-codex:test:coverage: Branches     : 83.7% ( 668/798 )",
+      "2026-12-05T19:08:23.1483712Z @graphgoblin/adapter-codex:test:coverage: Functions    : 91.2% ( 197/216 )",
+      "2026-12-05T19:08:23.1484235Z @graphgoblin/adapter-codex:test:coverage: Lines        : 91.52% ( 821/897 )",
+      "2026-12-05T19:08:23.1673895Z @graphgoblin/adapter-codex:test:coverage: ERROR: Coverage for statements (89.28%) does not meet global threshold (90%)",
+      "2026-12-05T19:08:23.1674709Z @graphgoblin/adapter-codex:test:coverage: ERROR: Coverage for branches (83.7%) does not meet global threshold (90%)",
+      "2026-12-05T19:08:24.0210821Z Coverage step: failure; package summaries retained: 6"
+    ]
+  },
+  "artifact": {
+    "id": 15948875949,
+    "name": "coverage",
+    "url": "https://api.github.com/repos/Jacob-J-Thomas/GraphGoblin/actions/artifacts/15948875949",
+    "zip": "linux-ci-coverage-first-attempt.zip",
+    "bytes": 8274,
+    "sha256": "c8b55d7ae962eae02e328f0071338afd06c27975a20a7acef7ffb7ba31f3e218",
+    "digestMatched": true,
+    "contents": "six coverage-summary.json files only; no LCOV, coverage-final JSON or line/branch maps",
+    "uncoveredLineRangesAvailable": false
+  },
+  "latestJobs": [
+    {
+      "name": "Browser",
+      "id": 145791225438,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Coverage",
+      "id": 145791225634,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "name": "Template image",
+      "id": 145791225687,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Windows launcher",
+      "id": 145791225707,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Repository checks",
+      "id": 145791225719,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macOS launcher",
+      "id": 145791225760,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Gates",
+      "id": 145793787871,
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ],
+  "priorVerdictPreserved": "BLOCKED_POSIX_RETENTION on 2d10331bc; scoped static correction 6c602d43a; fresh current-candidate Linux safety controls now passed",
+  "limits": [
+    "Started POSIX and unproved lifetimes can accumulate without total storage bound",
+    "Same-user complete-record/tree forgery is not authenticated",
+    "Current Coverage and Gates are failed; no full CI or delivery acceptance",
+    "No new tests, reruns, workflow edits, product edits or formal review performed by this observation lane"
+  ]
+}
