@@ -1,0 +1,29 @@
+Public path-redacted derivative; private original SHA-256 9f352d9969771f9d5965df75e478a00716058fd04990a393248b4959f7c2092f.
+
+import { test, expect } from '<repository>/apps/web/e2e/fixtures.ts';
+import '<repository>/apps/web/e2e/decision-routes.spec.ts';
+const blocked = new WeakMap();
+test.beforeEach(async ({ context, page }) => {
+  const denied=[];blocked.set(page,denied);
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === '127.0.0.1' && !['4747','4748'].includes(url.port)) await route.continue();
+    else { denied.push({ host:url.hostname, port:url.port }); await route.abort('blockedbyclient'); }
+  });
+  await context.addInitScript(() => {
+    window.__qaCaptureAttempts = 0;
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+      enumerateDevices:async()=>[],
+      getUserMedia:async()=>{window.__qaCaptureAttempts++;throw new Error('QA prohibits capture');},
+      getDisplayMedia:async()=>{window.__qaCaptureAttempts++;throw new Error('QA prohibits capture');},
+      addEventListener:()=>{},removeEventListener:()=>{},
+    }});
+  });
+});
+test.afterEach(async ({ page }, info) => {
+  const captureAttempts = await page.evaluate(() => window.__qaCaptureAttempts ?? 0);
+  const endpoints = [process.env.GG_E2E_BASE_URL, process.env.GG_E2E_CONTROL_URL, page.url()].filter(Boolean).map(value => { const u=new URL(value); return {hostname:u.hostname,port:u.port}; });
+  await info.attach('bounded-fixture-observations',{body:JSON.stringify({captureAttempts,blockedRequests:blocked.get(page)??[],endpoints,sourceHead:process.env.QA628_HEAD,sourcePatchSha256:process.env.QA628_PATCH,browserVersion:page.context().browser()?.version()}),contentType:'application/json'});
+  expect(captureAttempts).toBe(0);
+  expect(blocked.get(page)??[]).toEqual([]);
+});

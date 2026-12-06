@@ -130,7 +130,7 @@ Success finishes `succeeded`, Failure finishes `failed`, and Exhausted finishes 
 
 ## Connect and validate
 
-Decision outputs connect by stable route **ID**, using the canvas handle. Readable labels can be renamed and rows reordered without changing identity. Removing a connected route first lists its connections for confirmation, including when its ID is unfinished; confirmation removes the route and its owned connections in one undoable edit. **Undo** and **Redo** restore the route, unfinished input and connections together. Section JSON matches surviving IDs, so an ID replaced in JSON loses its connections after a separate removal review. Blank or duplicate IDs and labels block publication.
+Decision outputs connect by stable route **ID**, using the canvas handle. Readable labels can be renamed and rows reordered without changing identity. Removing a connected route first lists its connections in a confirmation dialog on top of the card editor, including when its ID is unfinished. **Cancel change** (or Esc) keeps everything and returns you to the route; **Confirm change** removes the route and its owned connections in one undoable edit. **Undo** and **Redo** restore the route, unfinished input and connections together. Section JSON matches surviving IDs, so an ID replaced in JSON loses its connections after a separate removal review. Blank or duplicate IDs and labels block publication.
 
 Connect exactly one edge per output port. Multiple inputs may converge on a node, but each run follows one route at a time. Triggers have no input. Ordinary output ports are `out`, decision ports are route IDs, script ports include exit-code labels, and gates add `limit-reached` and exits have no outputs. Edge targets use `in`.
 

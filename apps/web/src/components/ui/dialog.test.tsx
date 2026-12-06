@@ -315,7 +315,12 @@ describe('Dialog', () => {
     expect(confirm).toHaveFocus();
     await user.tab({ shift: true });
     expect(keep).toHaveFocus();
-    await user.keyboard('{Escape}');
+    // The nested modal stops bubbling. Dispatch the browser's native cancel after
+    // checking that Escape from the focused choice allows the default action.
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    fireEvent(keep, escape);
+    expect(escape.defaultPrevented).toBe(false);
+    fireEvent(confirmation, new Event('cancel', { cancelable: true }));
     await act(nextTask);
     expect(confirmation).not.toHaveAttribute('open');
     expect(outer).toHaveAttribute('open');

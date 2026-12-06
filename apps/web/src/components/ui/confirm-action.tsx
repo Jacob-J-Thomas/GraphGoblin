@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react';
 import { restoreFocusAfterRemoval } from '../../lib/focus.js';
 import { errorMessage } from '../../lib/utils.js';
 import { Icon, type IconName } from '../icons/index.js';
@@ -67,13 +75,11 @@ export function ConfirmAction({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
   const programmaticClosesRef = useRef({ count: 0 });
   const failureRef = useRef<unknown>(undefined);
   const occurrencesRef = useRef(0);
   const cancelFocusRestoreRef = useRef<() => void>(() => {});
   const restoreRemovedFocusRef = useRef<(refresh?: Promise<unknown>) => void>(() => {});
-  const id = useId();
   const verb =
     action === 'delete'
       ? 'Delete'
@@ -177,43 +183,57 @@ export function ConfirmAction({
         <Icon name={iconTrigger ?? icon} />
         {iconTrigger ? null : (triggerLabel ?? verb)}
       </Button>
-      <dialog
-        ref={dialogRef}
-        role="alertdialog"
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-description`}
-        aria-modal="true"
-        aria-busy={pending}
-        tabIndex={-1}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && busyRef.current) {
-            event.preventDefault();
-            return;
-          }
-          if (event.key !== 'Tab') return;
-          if (busyRef.current) {
-            event.preventDefault();
-            return;
-          }
-          // Tab wraps among the modal's own choices. A shown failure notice's × comes first,
-          // before the confirmation, and Keep stays last. Shift+Tab from the modal itself, which
-          // holds focus after a failed attempt, goes to Keep rather than out of the modal.
-          const modal = event.currentTarget;
-          const active = document.activeElement;
-          const first =
-            modal.querySelector<HTMLElement>('[data-notice-close]') ?? confirmRef.current!;
-          if (!event.shiftKey && active === keepRef.current) {
-            event.preventDefault();
-            first.focus();
-          } else if (event.shiftKey && (active === first || active === modal)) {
-            event.preventDefault();
-            keepRef.current!.focus();
-          }
-        }}
-        onCancel={(event) => {
-          event.preventDefault();
-          if (!busyRef.current) dismiss();
-        }}
+      <ConfirmDialog
+        dialogRef={dialogRef}
+        keepRef={keepRef}
+        busyRef={busyRef}
+        pending={pending}
+        title={
+          action === 'sign-out'
+            ? 'Sign out on this device?'
+            : action === 'cancel-request'
+              ? 'Cancel this request?'
+              : `${verb} “${name}”?`
+        }
+        notice={
+          failureNotice ? (
+            <Notice
+              key={failureNotice.occurrence}
+              kind="error"
+              className="mt-4"
+              title={`Could not ${action} “${name}”.`}
+              onClose={noticeClosed}
+            >
+              {failureNotice.message}
+            </Notice>
+          ) : null
+        }
+        confirmLabel={
+          action === 'sign-out'
+            ? 'Sign out'
+            : action === 'cancel-request'
+              ? 'Cancel request'
+              : `Confirm ${action} ${name}`
+        }
+        confirm={
+          <>
+            <Icon name={icon} />
+            {pending
+              ? action === 'delete'
+                ? 'Deleting…'
+                : action === 'revoke'
+                  ? 'Revoking…'
+                  : 'Cancelling…'
+              : action === 'sign-out'
+                ? 'Sign out'
+                : action === 'cancel-request'
+                  ? 'Cancel request'
+                  : `Confirm ${action}`}
+          </>
+        }
+        keep={action === 'cancel-request' ? 'Keep running' : 'Keep'}
+        onConfirm={() => void confirm()}
+        onKeep={dismiss}
         onClose={(event) => {
           if (programmaticClosesRef.current.count > 0) {
             programmaticClosesRef.current.count--;
@@ -227,67 +247,199 @@ export function ConfirmAction({
             modal.focus();
           } else dismiss();
         }}
-        className={`fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%_-_2rem)] max-w-[520px] overflow-y-auto rounded-lg border border-strong bg-surface-overlay p-5 text-left whitespace-normal text-default shadow-3 backdrop:bg-surface-inverse/75 ${pending ? 'select-none' : ''}`}
       >
-        <h2 id={`${id}-title`} className="mb-3 text-lg font-semibold text-heading wrap-anywhere">
-          {action === 'sign-out'
-            ? 'Sign out on this device?'
-            : action === 'cancel-request'
-              ? 'Cancel this request?'
-              : `${verb} “${name}”?`}
-        </h2>
-        <div id={`${id}-description`} className="grid gap-3 text-sm wrap-anywhere">
-          {consequences}
-          {action === 'delete' || action === 'revoke' ? <p>This cannot be undone.</p> : null}
-        </div>
-        {failureNotice ? (
-          <Notice
-            key={failureNotice.occurrence}
-            kind="error"
-            className="mt-4"
-            title={`Could not ${action} “${name}”.`}
-            onClose={noticeClosed}
-          >
-            {failureNotice.message}
-          </Notice>
-        ) : null}
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button
-            ref={confirmRef}
-            size="sm"
-            variant="destructive"
-            disabled={pending}
-            aria-label={
-              action === 'sign-out'
-                ? 'Sign out'
-                : action === 'cancel-request'
-                  ? 'Cancel request'
-                  : `Confirm ${action} ${name}`
-            }
-            onClick={() => void confirm()}
-          >
-            <Icon name={icon} />
-            {pending
-              ? action === 'delete'
-                ? 'Deleting…'
-                : action === 'revoke'
-                  ? 'Revoking…'
-                  : 'Cancelling…'
-              : action === 'sign-out'
-                ? 'Sign out'
-                : action === 'cancel-request'
-                  ? 'Cancel request'
-                  : `Confirm ${action}`}
-          </Button>
-          <Button ref={keepRef} size="sm" variant="outline" disabled={pending} onClick={dismiss}>
-            {action === 'cancel-request' ? 'Keep running' : 'Keep'}
-          </Button>
-          {/* The action's own progress, not a notice (#626): a local status by design. */}
-          <span role="status" className="self-center text-sm text-muted">
-            {pending ? 'Please wait…' : ''}
-          </span>
-        </div>
-      </dialog>
+        {consequences}
+        {action === 'delete' || action === 'revoke' ? <p>This cannot be undone.</p> : null}
+      </ConfirmDialog>
     </>
+  );
+}
+
+/**
+ * The shared confirmation modal (#628): a native `<dialog role="alertdialog">` its owner shows
+ * with `showModal()`, so the browser blocks everything behind it, a dialog it opens from included.
+ * Tab wraps among its own choices; Escape takes the safe choice, `keep`, except while `busyRef`
+ * holds. Its keys, Escape and close stay inside it: React would otherwise pass them on to an
+ * enclosing dialog (whose Escape would close it too) or to a page shortcut.
+ */
+function ConfirmDialog({
+  dialogRef,
+  keepRef,
+  busyRef,
+  pending = false,
+  title,
+  children,
+  notice,
+  confirm,
+  confirmLabel,
+  keep,
+  onConfirm,
+  onKeep,
+  onClose,
+}: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  keepRef: RefObject<HTMLButtonElement | null>;
+  /** True while a confirmation is in flight: Escape and Tab then do nothing. */
+  busyRef?: RefObject<boolean> | undefined;
+  pending?: boolean;
+  title: ReactNode;
+  /** The consequences; they describe the modal. */
+  children: ReactNode;
+  /** Shown after the consequences, before the choices (a failure). */
+  notice?: ReactNode;
+  confirm: ReactNode;
+  confirmLabel?: string | undefined;
+  keep: ReactNode;
+  onConfirm: () => void;
+  onKeep: () => void;
+  /** The native close event, for the owner to tell its own closes from the browser's. */
+  onClose: (event: SyntheticEvent<HTMLDialogElement>) => void;
+}) {
+  const id = useId();
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-description`}
+      aria-modal="true"
+      aria-busy={pending}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        // Keys pressed in the modal are its own: no dialog or shortcut behind it acts on them.
+        event.stopPropagation();
+        const busy = busyRef?.current === true;
+        if (event.key === 'Escape' && busy) {
+          event.preventDefault();
+          return;
+        }
+        if (event.key !== 'Tab') return;
+        if (busy) {
+          event.preventDefault();
+          return;
+        }
+        // Tab wraps among the modal's own choices. A shown failure notice's × comes first,
+        // before the confirmation, and Keep stays last. Shift+Tab from the modal itself, which
+        // holds focus after a failed attempt, goes to Keep rather than out of the modal.
+        const modal = event.currentTarget;
+        const active = document.activeElement;
+        const first =
+          modal.querySelector<HTMLElement>('[data-notice-close]') ?? confirmRef.current!;
+        if (!event.shiftKey && active === keepRef.current) {
+          event.preventDefault();
+          first.focus();
+        } else if (event.shiftKey && (active === first || active === modal)) {
+          event.preventDefault();
+          keepRef.current!.focus();
+        }
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        // Escape answers this modal only, never a dialog it was opened from.
+        event.stopPropagation();
+        if (busyRef?.current !== true) onKeep();
+      }}
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose(event);
+      }}
+      className={`fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%_-_2rem)] max-w-[520px] overflow-y-auto rounded-lg border border-strong bg-surface-overlay p-5 text-left whitespace-normal text-default shadow-3 backdrop:bg-surface-inverse/75 ${pending ? 'select-none' : ''}`}
+    >
+      <h2 id={`${id}-title`} className="mb-3 text-lg font-semibold text-heading wrap-anywhere">
+        {title}
+      </h2>
+      <div id={`${id}-description`} className="grid gap-3 text-sm wrap-anywhere">
+        {children}
+      </div>
+      {notice}
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button
+          ref={confirmRef}
+          size="sm"
+          variant="destructive"
+          disabled={pending}
+          aria-label={confirmLabel}
+          onClick={onConfirm}
+        >
+          {confirm}
+        </Button>
+        <Button ref={keepRef} size="sm" variant="outline" disabled={pending} onClick={onKeep}>
+          {keep}
+        </Button>
+        {/* The action's own progress, not a notice (#626): a local status by design. */}
+        <span role="status" className="self-center text-sm text-muted">
+          {pending ? 'Please wait…' : ''}
+        </span>
+      </div>
+    </dialog>
+  );
+}
+
+/**
+ * The shared confirmation modal as a small controlled interface (#628): shown while mounted, for a
+ * confirmation whose opener lives elsewhere (a list row's ×, inside the card editor's own modal).
+ * Focus starts on `keep`, the safe choice. The owner unmounts it after either choice and places
+ * focus itself: the modal never moves focus as it closes or unmounts. Only the first choice
+ * counts, so a repeated press or key cannot confirm twice.
+ */
+export function ConfirmModal({
+  title,
+  children,
+  confirm,
+  keep,
+  onConfirm,
+  onKeep,
+}: {
+  title: ReactNode;
+  /** What confirming does; it describes the modal. */
+  children: ReactNode;
+  confirm: ReactNode;
+  keep: ReactNode;
+  onConfirm: () => void;
+  onKeep: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const closesRef = useRef({ count: 0 });
+  const chosenRef = useRef(false);
+  const choose = (choice: () => void) => {
+    if (chosenRef.current) return;
+    chosenRef.current = true;
+    choice();
+  };
+  useEffect(() => {
+    const modal = dialogRef.current!;
+    const closes = closesRef.current;
+    if (!modal.open) modal.showModal();
+    keepRef.current?.focus();
+    return () => {
+      if (modal.open) {
+        // Our own close (Strict Mode, or the owner unmounting it): its queued event is ignored.
+        closes.count++;
+        modal.close();
+      }
+    };
+  }, []);
+  return (
+    <ConfirmDialog
+      dialogRef={dialogRef}
+      keepRef={keepRef}
+      title={title}
+      confirm={confirm}
+      keep={keep}
+      onConfirm={() => choose(onConfirm)}
+      onKeep={() => choose(onKeep)}
+      onClose={(event) => {
+        if (closesRef.current.count > 0) {
+          closesRef.current.count--;
+          return;
+        }
+        // Closed by the browser (a repeated Esc) and not reopened since: the safe choice.
+        if (!event.currentTarget.open) choose(onKeep);
+      }}
+    >
+      {children}
+    </ConfirmDialog>
   );
 }

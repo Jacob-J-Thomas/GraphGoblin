@@ -1,0 +1,177 @@
+{
+  "dialog": {
+    "passed": 16,
+    "failed": 0,
+    "assertions": [
+      {
+        "name": "Dialog opens as a named, described modal with focus on its heading, and returns focus on close",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog asks to close on Esc, and the owner may refuse",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog follows the browser when it closes the dialog without asking",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog stays open under Strict Mode, whose replayed effect closes and reopens it (close is a task)",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog ignores a close event that arrives while the dialog is open again",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog closes on a click on the backdrop only when the press started there too",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog ignores the rest of the double-click that opened it, and only that",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog ignores the backdrop when closing there could lose input",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog keeps Tab and Shift+Tab inside the dialog, in visual order",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog wraps past a closed nested confirmation and leaves its open cycle and Escape with that confirmation",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog does not intercept Tab from an open nested dialog that relies on native keyboard behavior",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog returns focus where the owner says, and only to an element still on the page",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog leaves focus to the browser when its opener is gone too",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog closes and returns focus when it unmounts while open",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog does nothing on Tab when it holds no controls but its own",
+        "status": "passed"
+      },
+      {
+        "name": "Dialog shows header actions between the title and the close button, outside its name",
+        "status": "passed"
+      }
+    ]
+  },
+  "firstBrowserAttempt": {
+    "classification": "Private helper module identity failure before any test body",
+    "stats": {
+      "startTime": "2026-12-05T21:35:57.858Z",
+      "duration": 4438.698,
+      "expected": 0,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "errors": [
+      "No exports main defined for ESM-only @graphgoblin/contracts under the CommonJS helper identity",
+      "No tests found"
+    ],
+    "retained": true,
+    "disposition": "628-QA-SELECT-1 approved adding only type:module to the private helper package, matching prior external QA identity. No source/assertion/timeout/dependency/build changes."
+  },
+  "selectedBrowserCase": [
+    {
+      "name": "two decision routes show only valid directions; a move keeps focus, identity and Remove clear of the pointer",
+      "source": "apps/web/e2e/decision-routes.spec.ts",
+      "line": 1101,
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "retry": 0,
+          "durationMs": 4596,
+          "measurements": [
+            {
+              "captureAttempts": 0,
+              "blockedRequests": [],
+              "endpoints": [
+                {
+                  "hostname": "127.0.0.1",
+                  "port": "50975"
+                },
+                {
+                  "hostname": "127.0.0.1",
+                  "port": "50976"
+                },
+                {
+                  "hostname": "127.0.0.1",
+                  "port": "50975"
+                }
+              ],
+              "sourceHead": "4a5f580bd0041398e997daac07f4eec22525ea92",
+              "sourcePatchSha256": "92017cfd93be82d1fc48a8295721bd9ac538d09c2106690a012a1b71774ada39",
+              "browserVersion": "158.0.4370.61"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "browserRetries": 0,
+  "maintainedBrowserCasesExecuted": 1,
+  "unrelatedBrowserCasesRepeated": 0,
+  "gates": {
+    "dialog": {
+      "mode": "dialog",
+      "head": "4a5f580bd0041398e997daac07f4eec22525ea92",
+      "patchSha256": "92017cfd93be82d1fc48a8295721bd9ac538d09c2106690a012a1b71774ada39",
+      "startedUtc": "2026-12-05T21:35:05.407220+00:00",
+      "finishedUtc": "2026-12-05T21:35:13.279464+00:00",
+      "exitCode": 0,
+      "retries": 0
+    },
+    "browser": {
+      "mode": "browser",
+      "head": "4a5f580bd0041398e997daac07f4eec22525ea92",
+      "patchSha256": "92017cfd93be82d1fc48a8295721bd9ac538d09c2106690a012a1b71774ada39",
+      "startedUtc": "2026-12-05T21:35:56.998809+00:00",
+      "finishedUtc": "2026-12-05T21:36:02.334566+00:00",
+      "exitCode": 1,
+      "retries": 0
+    },
+    "browser-esm": {
+      "mode": "browser-esm",
+      "head": "4a5f580bd0041398e997daac07f4eec22525ea92",
+      "patchSha256": "92017cfd93be82d1fc48a8295721bd9ac538d09c2106690a012a1b71774ada39",
+      "startedUtc": "2026-12-05T21:36:58.611891+00:00",
+      "finishedUtc": "2026-12-05T21:37:34.697332+00:00",
+      "exitCode": 0,
+      "retries": 0
+    },
+    "format": {
+      "mode": "format",
+      "head": "4a5f580bd0041398e997daac07f4eec22525ea92",
+      "patchSha256": "92017cfd93be82d1fc48a8295721bd9ac538d09c2106690a012a1b71774ada39",
+      "startedUtc": "2026-12-05T21:36:32.593617+00:00",
+      "finishedUtc": "2026-12-05T21:36:33.369134+00:00",
+      "exitCode": 0,
+      "retries": 0
+    },
+    "typecheck": {
+      "mode": "typecheck",
+      "head": "4a5f580bd0041398e997daac07f4eec22525ea92",
+      "patchSha256": "92017cfd93be82d1fc48a8295721bd9ac538d09c2106690a012a1b71774ada39",
+      "startedUtc": "2026-12-05T21:36:33.880639+00:00",
+      "finishedUtc": "2026-12-05T21:37:04.576006+00:00",
+      "exitCode": 0,
+      "retries": 0
+    }
+  }
+}
