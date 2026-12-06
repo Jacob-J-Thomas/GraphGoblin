@@ -91,6 +91,17 @@ async function snapshot(path: string): Promise<Snapshot> {
       stats.size > BigInt(MAX_BYTES)
     )
       throw new Error('probe record changed');
+    if (process.platform !== 'win32') {
+      const uid = process.geteuid?.();
+      if (
+        typeof uid !== 'number' ||
+        !Number.isSafeInteger(uid) ||
+        uid < 0 ||
+        stats.uid !== BigInt(uid) ||
+        (stats.mode & 0o022n) !== 0n
+      )
+        throw new Error('probe record ownership unavailable');
+    }
     const bytes = Buffer.alloc(MAX_BYTES + 1);
     const read = await file.read(bytes, 0, bytes.length, 0);
     if (read.bytesRead > MAX_BYTES || !same(await physical(path, false), before))

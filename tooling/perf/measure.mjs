@@ -356,6 +356,9 @@ async function preflight() {
     Object.entries(process.env).filter(([name]) => !name.startsWith('GG_')),
   );
   Object.assign(env, {
+    TEMP: dataDir,
+    TMP: dataDir,
+    TMPDIR: dataDir,
     GG_DATA_DIR: dataDir,
     GG_SWAGGER_UI: 'false',
     GG_MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),
@@ -370,20 +373,39 @@ async function preflight() {
     });
   let stdout = '',
     errors = '';
-  cli.stdout.on('data', (chunk) => {
+  let closed = false;
+  let spawnFailure;
+  const completion = new Promise((resolve) =>
+    cli.once('close', (code) => {
+      closed = true;
+      resolve(code);
+    }),
+  );
+  cli.once('error', (error) => {
+    spawnFailure = error;
+  });
+  cli.stdout?.on('data', (chunk) => {
     stdout += chunk;
   });
-  cli.stderr.on('data', (chunk) => {
+  cli.stderr?.on('data', (chunk) => {
     errors += chunk;
   });
-  const [exitCode] = await once(cli, 'exit');
-  return {
-    wallMs: performance.now() - at,
-    exitCode,
-    stdout,
-    stderr: errors,
-    harnessCondition: 'Intentionally unavailable executable paths; store checks real, no provider',
-  };
+  // Close, rather than root exit, includes stdout/stderr settlement for this exact child.
+  try {
+    const exitCode = await completion;
+    if (spawnFailure) throw spawnFailure;
+    return {
+      wallMs: performance.now() - at,
+      exitCode,
+      stdout,
+      stderr: errors,
+      harnessCondition:
+        'Intentionally unavailable executable paths; store checks real, no provider',
+    };
+  } finally {
+    if (!closed) cli.kill();
+    await completion;
+  }
 }
 let failure;
 try {

@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { afterEach, describe, expect, it, vi, type TestContext } from 'vitest';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CodexHarness } from '@graphgoblin/adapter-codex';
 import { ClaudeHarness } from '@graphgoblin/infrastructure/claude';
@@ -80,10 +79,70 @@ let t: TestApp;
 let claude: CountingHarness;
 let codex: CountingHarness;
 let dataDir: string;
+let settleExecutable: (() => Promise<void>) | undefined;
 afterEach(async () => {
+  if (settleExecutable) {
+    const finish = settleExecutable;
+    settleExecutable = undefined;
+    await finish();
+    return;
+  }
   await t?.close();
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
+
+/** Only the two actual executable cases own children and redirect process TEMP. */
+function isolatedExecutableCase(
+  context: TestContext,
+  body: (owned: {
+    root: string;
+    signal: AbortSignal;
+    children: { child: ChildProcess; closed: Promise<void>; didClose: boolean }[];
+  }) => Promise<void>,
+) {
+  context.signal.throwIfAborted();
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  context.signal.addEventListener('abort', cancel, { once: true });
+  const names = ['TEMP', 'TMP', 'TMPDIR'] as const;
+  const saved = names.map((name) => process.env[name]);
+  const children: { child: ChildProcess; closed: Promise<void>; didClose: boolean }[] = [];
+  controller.signal.addEventListener(
+    'abort',
+    () => {
+      for (const entry of children) if (!entry.didClose) entry.child.kill();
+    },
+    { once: true },
+  );
+  let root: string | undefined;
+  const work = (async () => {
+    await open();
+    root = await realpath(dataDir);
+    await writeFile(join(root, 'foreign-readiness.txt'), 'outside probe leaves');
+    for (const name of names) process.env[name] = root;
+    controller.signal.throwIfAborted();
+    await body({ root, signal: controller.signal, children });
+  })();
+  settleExecutable = async () => {
+    cancel();
+    const [outcome] = await Promise.allSettled([work]);
+    await Promise.all(children.map((entry) => entry.closed));
+    await t?.close();
+    if (root)
+      expect(await readFile(join(root, 'foreign-readiness.txt'), 'utf8')).toBe(
+        'outside probe leaves',
+      );
+    expect(children.every((entry) => entry.didClose)).toBe(true);
+    for (const [index, name] of names.entries()) {
+      if (saved[index] === undefined) delete process.env[name];
+      else process.env[name] = saved[index];
+    }
+    context.signal.removeEventListener('abort', cancel);
+    if (root) await rm(root, { recursive: true, force: true });
+    if (context.signal.aborted && outcome.status === 'rejected') throw outcome.reason;
+  };
+  return work;
+}
 async function open() {
   claude = new CountingHarness([], 'claude');
   codex = new CountingHarness([], 'codex');
@@ -437,85 +496,107 @@ describe('manual admission over pinned nested definitions', () => {
     expect([claude.probes, codex.probes]).toEqual([0, 1]);
   });
 
-  it.each(['claude', 'codex'] as const)(
+  it.for(['claude', 'codex'] as const)(
     'uses the %s executable fixture through public nested admission',
-    async (id) => {
-      await open();
-      let scenario = 'ready';
-      const commands: string[][] = [];
-      const fixture = fileURLToPath(
-        new URL(
+    (id, context) =>
+      isolatedExecutableCase(context, async (owned) => {
+        let scenario = 'ready';
+        const commands: string[][] = [];
+        const fixture = fileURLToPath(
+          new URL(
+            id === 'claude'
+              ? '../../../packages/infrastructure/src/claude/fixtures/readiness-cli.mjs'
+              : '../../../packages/adapter-codex/src/fixtures/readiness-cli.mjs',
+            import.meta.url,
+          ),
+        );
+        async function runFixture(args: readonly string[], cwd: string, stdin?: string) {
+          owned.signal.throwIfAborted();
+          expect(dirname(await realpath(cwd))).toBe(owned.root);
+          owned.signal.throwIfAborted();
+          commands.push([...args]);
+          const childProcess = spawn(process.execPath, [fixture, scenario, ...args], {
+            cwd,
+            windowsHide: true,
+            stdio: ['pipe', 'pipe', 'pipe'],
+          });
+          let code: number | null = null;
+          let failure: Error | undefined;
+          const entry = { child: childProcess, didClose: false, closed: Promise.resolve() };
+          entry.closed = new Promise<void>((resolve) =>
+            childProcess.once('close', (value) => {
+              code = value;
+              entry.didClose = true;
+              resolve();
+            }),
+          );
+          owned.children.push(entry);
+          childProcess.once('error', (error) => {
+            failure = error;
+          });
+          childProcess.stdin.on('error', (error) => {
+            failure ??= error;
+          });
+          childProcess.stdin.end(stdin ?? '');
+          let stdout = '';
+          let stderr = '';
+          childProcess.stdout.on('data', (data: Buffer) => {
+            stdout += data.toString();
+          });
+          childProcess.stderr.on('data', (data: Buffer) => {
+            stderr += data.toString();
+          });
+          await entry.closed;
+          if (failure) throw failure;
+          return { code, stdout, stderr };
+        }
+        const probe =
           id === 'claude'
-            ? '../../../packages/infrastructure/src/claude/fixtures/readiness-cli.mjs'
-            : '../../../packages/adapter-codex/src/fixtures/readiness-cli.mjs',
-          import.meta.url,
-        ),
-      );
-      async function runFixture(args: readonly string[], cwd: string, stdin?: string) {
-        commands.push([...args]);
-        const childProcess = spawn(process.execPath, [fixture, scenario, ...args], {
-          cwd,
-          windowsHide: true,
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        childProcess.stdin.end(stdin ?? '');
-        let stdout = '';
-        let stderr = '';
-        childProcess.stdout.on('data', (data: Buffer) => {
-          stdout += data.toString();
-        });
-        childProcess.stderr.on('data', (data: Buffer) => {
-          stderr += data.toString();
-        });
-        const [code] = await once(childProcess, 'close');
-        return { code: typeof code === 'number' ? code : null, stdout, stderr };
-      }
-      const probe =
-        id === 'claude'
-          ? new ClaudeHarness({
-              platform: 'win32',
-              runner: async (request) => {
-                const result = await runFixture(request.args, request.cwd, request.stdin);
-                return {
-                  exitCode: result.code,
-                  stdout: result.stdout,
-                  timedOut: false,
-                  aborted: false,
-                  overflow: false,
-                };
-              },
-            })
-          : new CodexHarness({
-              codexBinary: process.execPath,
-              cliRunner: async (cli, args) => {
-                const result = await runFixture(args, cli.cwd!);
-                return {
-                  code: result.code,
-                  output: result.stdout + result.stderr,
-                  stdout: result.stdout,
-                };
-              },
-            });
-      const harness = id === 'claude' ? claude : codex;
-      harness.readinessProbe = () => probe.preflight();
-      const childId = await t.publishLoop(graph('Executable child', [inference(id)]));
-      const root = await t.publishLoop(graph('Root', [mutation, child(childId)]));
-      scenario = 'auth';
-      commands.length = 0;
-      reset();
-      const response = await start(root);
-      expect(response.statusCode).toBe(422);
-      expect(response.body).toContain('HARNESS_READINESS_AUTH');
-      expect(harness.probes).toBe(1);
-      expect(commands.filter((args) => args.includes('--version'))).toHaveLength(1);
-      expect(
-        commands.every(
-          (args) =>
-            args.includes('--version') || args.includes('--help') || args.includes('status'),
-        ),
-      ).toBe(true);
-      expect((await t.app.inject('/runs')).json().items).toEqual([]);
-      expect(harness.started).toEqual([]);
-    },
+            ? new ClaudeHarness({
+                platform: 'win32',
+                runner: async (request) => {
+                  const result = await runFixture(request.args, request.cwd, request.stdin);
+                  return {
+                    exitCode: result.code,
+                    stdout: result.stdout,
+                    timedOut: false,
+                    aborted: false,
+                    overflow: false,
+                  };
+                },
+              })
+            : new CodexHarness({
+                codexBinary: process.execPath,
+                cliRunner: async (cli, args) => {
+                  const result = await runFixture(args, cli.cwd!);
+                  return {
+                    code: result.code,
+                    output: result.stdout + result.stderr,
+                    stdout: result.stdout,
+                  };
+                },
+              });
+        const harness = id === 'claude' ? claude : codex;
+        harness.readinessProbe = () => probe.preflight();
+        const childId = await t.publishLoop(graph('Executable child', [inference(id)]));
+        const root = await t.publishLoop(graph('Root', [mutation, child(childId)]));
+        scenario = 'auth';
+        commands.length = 0;
+        reset();
+        const response = await start(root);
+        expect(response.statusCode).toBe(422);
+        expect(response.body).toContain('HARNESS_READINESS_AUTH');
+        expect(harness.probes).toBe(1);
+        expect(commands.filter((args) => args.includes('--version'))).toHaveLength(1);
+        expect(
+          commands.every(
+            (args) =>
+              args.includes('--version') || args.includes('--help') || args.includes('status'),
+          ),
+        ).toBe(true);
+        expect((await t.app.inject('/runs')).json().items).toEqual([]);
+        expect(harness.started).toEqual([]);
+        expect(owned.children.every((entry) => entry.didClose)).toBe(true);
+      }),
   );
 });
