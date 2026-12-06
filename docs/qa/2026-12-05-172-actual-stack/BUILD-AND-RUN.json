@@ -1,0 +1,537 @@
+{
+  "kind": "Allowlisted fresh execution summaries at this head only; raw machine commands/configuration/logs remain private",
+  "sourceHead": "9b890711fe8d9b226c3b50648f9eeee7a0e98b59",
+  "sourceTree": "4b359fd5cd266b49b63d0f47037c9d7884695b8b",
+  "runs": [
+    {
+      "issue": 172,
+      "mode": "build",
+      "head": "9b890711fe8d9b226c3b50648f9eeee7a0e98b59",
+      "tree": "4b359fd5cd266b49b63d0f47037c9d7884695b8b",
+      "startUtc": "2026-12-05T21:47:36.042871+00:00",
+      "finishUtc": "2026-12-05T21:47:50.810353+00:00",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "automaticRetries": 0
+    },
+    {
+      "issue": 172,
+      "mode": "browser",
+      "head": "9b890711fe8d9b226c3b50648f9eeee7a0e98b59",
+      "tree": "4b359fd5cd266b49b63d0f47037c9d7884695b8b",
+      "startUtc": "2026-12-05T21:48:16.801043+00:00",
+      "finishUtc": "2026-12-05T21:48:29.116641+00:00",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "automaticRetries": 0
+    }
+  ],
+  "combinedPublicObservations": {
+    "kind": "Fresh actual integration execution at this exact subject only",
+    "issue": 172,
+    "head": "9b890711fe8d9b226c3b50648f9eeee7a0e98b59",
+    "tree": "4b359fd5cd266b49b63d0f47037c9d7884695b8b",
+    "cases": [
+      {
+        "title": "actual #172+#211: System and explicit choices resolve the combined overlay palette",
+        "status": "passed",
+        "retry": 0,
+        "durationMs": 5023
+      }
+    ],
+    "observations": [
+      {
+        "name": "combined-behavior",
+        "value": {
+          "measurements": [
+            {
+              "theme": "light",
+              "expected": {
+                "surface": "rgb(248, 243, 236)",
+                "heading": "rgb(53, 39, 24)",
+                "focus": "rgb(215, 65, 173)"
+              },
+              "preference": "system",
+              "actualTheme": "light"
+            },
+            {
+              "theme": "dark",
+              "expected": {
+                "surface": "rgb(38, 35, 31)",
+                "heading": "rgb(237, 235, 230)",
+                "focus": "rgb(226, 84, 186)"
+              },
+              "preference": "system",
+              "actualTheme": "dark"
+            },
+            {
+              "theme": "light",
+              "expected": {
+                "surface": "rgb(248, 243, 236)",
+                "heading": "rgb(53, 39, 24)",
+                "focus": "rgb(215, 65, 173)"
+              },
+              "preference": "light",
+              "actualTheme": "light"
+            },
+            {
+              "theme": "dark",
+              "expected": {
+                "surface": "rgb(38, 35, 31)",
+                "heading": "rgb(237, 235, 230)",
+                "focus": "rgb(226, 84, 186)"
+              },
+              "preference": "dark",
+              "actualTheme": "dark"
+            }
+          ],
+          "SystemFollowedLightThenDark": true,
+          "explicitLightSurvivedOppositeOSAndReload": true,
+          "explicitDarkSurvivedOppositeOS": true,
+          "limit": "Browser-emulated OS/DOM palette only, not native OS/physical flash/owner acceptance"
+        }
+      },
+      {
+        "name": "bounded-fixture",
+        "value": {
+          "captureAttempts": 0,
+          "endpoints": [
+            {
+              "hostname": "127.0.0.1",
+              "port": "51432"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "51433"
+            },
+            {
+              "hostname": "127.0.0.1",
+              "port": "51432"
+            }
+          ]
+        }
+      }
+    ],
+    "fixtureInputs": [
+      {
+        "path": "apps/web/e2e/fixtures.ts",
+        "sha256": "37f9150c4ecc9726b79a692bb61ec516f784b0736d12af3562dd00d55fd9d73c"
+      },
+      {
+        "path": "apps/web/e2e/server.ts",
+        "sha256": "e5224c43ae90c2377f9df6502bf3a1107268423dc9f19300e22fc1fcfb7bdd40"
+      },
+      {
+        "path": "apps/web/e2e/global-setup.ts",
+        "sha256": "6db11f63ccc684766896a5456a2f25133b849f3dadb0db1649a47b00281daea4"
+      },
+      {
+        "path": "apps/web/playwright.config.ts",
+        "sha256": "0a9a993619237a9f9da470f70575aff7e5df152bdb75220ec6e1b2117d5b8b16"
+      },
+      {
+        "path": "apps/web/vite.config.ts",
+        "sha256": "6309a4934e061f2081d86a01fb53b8c39a03e35fb5f10e0c51bb6a66598a5dbe"
+      },
+      {
+        "path": "apps/web/vite.goblin.config.ts",
+        "sha256": "01bc16f954719b651d29bc77032694de12da55dbd75337b0914cec6281961ce9"
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "sha256": "e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f"
+      }
+    ],
+    "assetsVerifiedUnchanged": 56,
+    "sourceAndDependencyMetadataUnchanged": true,
+    "portsObserved": [
+      51432,
+      51433
+    ],
+    "newScreenshots": 0,
+    "browser": "installed Edge",
+    "serviceWorkers": "blocked",
+    "media": "fully stubbed",
+    "network": "loopback only",
+    "providerAndOwnerStateUsed": false,
+    "formalScansConsumed": 0,
+    "checkedUtc": "2026-12-05T21:55:09.401180+00:00"
+  },
+  "assetBinding": {
+    "head": "9b890711fe8d9b226c3b50648f9eeee7a0e98b59",
+    "tree": "4b359fd5cd266b49b63d0f47037c9d7884695b8b",
+    "assets": [
+      {
+        "source": "apps/web/dist/assets/index-DAAwsLFs.css",
+        "copy": "app/assets/index-DAAwsLFs.css",
+        "sha256": "f28ae71b259ad34fc4e08d7a06ed75b2f8d02724c075c5449a492ee79aa7f345",
+        "bytes": 98411
+      },
+      {
+        "source": "apps/web/dist/assets/index-o01n-0as.js",
+        "copy": "app/assets/index-o01n-0as.js",
+        "sha256": "e8a51af2fbb03fa5649feaf554ba7629839c7a3c68a98844939cf34fabcb10fb",
+        "bytes": 2255726
+      },
+      {
+        "source": "apps/web/dist/assets/index-o01n-0as.js.map",
+        "copy": "app/assets/index-o01n-0as.js.map",
+        "sha256": "e0b7757eb9b021fc483621f329dfc284b38a9e036efacfa8d97f5ddc1474e100",
+        "bytes": 10130168
+      },
+      {
+        "source": "apps/web/dist/chat-update-worker.js",
+        "copy": "app/chat-update-worker.js",
+        "sha256": "1cc478ccb1f6e134e06d92afa3f2604a815288557a85dd90a24e63f4ff5cb208",
+        "bytes": 7828
+      },
+      {
+        "source": "apps/web/dist/favicon.svg",
+        "copy": "app/favicon.svg",
+        "sha256": "a3fe58abcd425e60e1245ed6baa0591e4e6b38580eade8472c099fd267ab023a",
+        "bytes": 278
+      },
+      {
+        "source": "apps/web/dist/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
+        "copy": "app/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
+        "sha256": "229f28e5533a79ee06dc7a403909671bc14405bd0db2210b2dbf84dab16e9a0f",
+        "bytes": 33788
+      },
+      {
+        "source": "apps/web/dist/fonts/ChakraPetch-Bold.woff2",
+        "copy": "app/fonts/ChakraPetch-Bold.woff2",
+        "sha256": "29ffeb8cbb760c5e224a5352e3689a4285d38db517afd952d0ba7f27794a8b13",
+        "bytes": 9296
+      },
+      {
+        "source": "apps/web/dist/fonts/ChakraPetch-SemiBold.woff2",
+        "copy": "app/fonts/ChakraPetch-SemiBold.woff2",
+        "sha256": "f9aef47a359e6f2049762506e1593eb059a6998cb6d296c626217a245b3836f3",
+        "bytes": 9424
+      },
+      {
+        "source": "apps/web/dist/fonts/Geist-Variable.woff2",
+        "copy": "app/fonts/Geist-Variable.woff2",
+        "sha256": "a369fcf5628ea2aa4e1b9e2ec6a5b3624e365bda588e1f0f2f12b564f728fbb8",
+        "bytes": 69652
+      },
+      {
+        "source": "apps/web/dist/fonts/GeistMono-Variable.woff2",
+        "copy": "app/fonts/GeistMono-Variable.woff2",
+        "sha256": "fba8f577f38a2bbcbe818efa6348dd58f36303a10b8737c42fefad275be563ab",
+        "bytes": 71368
+      },
+      {
+        "source": "apps/web/dist/fonts/Inter-Variable.woff2",
+        "copy": "app/fonts/Inter-Variable.woff2",
+        "sha256": "e998470b12b64b2cc1d8ca31ae60ee8dd76c503a2ba194a72d3321d46f049a87",
+        "bytes": 46964
+      },
+      {
+        "source": "apps/web/dist/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+        "copy": "app/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+        "sha256": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030",
+        "bytes": 4431
+      },
+      {
+        "source": "apps/web/dist/fonts/OFL-ChakraPetch.txt",
+        "copy": "app/fonts/OFL-ChakraPetch.txt",
+        "sha256": "13831d02389d917d22fcfa6c79f98f8acbf61d230add0e73a4d4dc5f3bfb9e56",
+        "bytes": 4396
+      },
+      {
+        "source": "apps/web/dist/fonts/OFL-Inter.txt",
+        "copy": "app/fonts/OFL-Inter.txt",
+        "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
+        "bytes": 4377
+      },
+      {
+        "source": "apps/web/dist/fonts/OFL-OpenDyslexic.txt",
+        "copy": "app/fonts/OFL-OpenDyslexic.txt",
+        "sha256": "caafcccfb70fc72458fcbda812ec8f0a06cb300cbabb87eabbb30b946124394b",
+        "bytes": 4453
+      },
+      {
+        "source": "apps/web/dist/fonts/OFL-SpaceGrotesk.txt",
+        "copy": "app/fonts/OFL-SpaceGrotesk.txt",
+        "sha256": "c6dec685825f73b18c20926fddc65e8315642e12986f15db0699170940a09efc",
+        "bytes": 4402
+      },
+      {
+        "source": "apps/web/dist/fonts/OFL.txt",
+        "copy": "app/fonts/OFL.txt",
+        "sha256": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
+        "bytes": 4368
+      },
+      {
+        "source": "apps/web/dist/fonts/OpenDyslexic-Bold.woff2",
+        "copy": "app/fonts/OpenDyslexic-Bold.woff2",
+        "sha256": "b534a0b84ef3cca941ebdb506ce3f4e0010aa4ef881271bac8b6959dbf694fbf",
+        "bytes": 108068
+      },
+      {
+        "source": "apps/web/dist/fonts/OpenDyslexic-Regular.woff2",
+        "copy": "app/fonts/OpenDyslexic-Regular.woff2",
+        "sha256": "0441bc21071e42db57c217f93fbc48d3b55a2987c02814c94dc93621c42e8695",
+        "bytes": 103336
+      },
+      {
+        "source": "apps/web/dist/fonts/SpaceGrotesk-Variable.woff2",
+        "copy": "app/fonts/SpaceGrotesk-Variable.woff2",
+        "sha256": "cacae3b69e6a42ec1abe64aa56e06a42eafc79595334721fa2079fedb5a64a36",
+        "bytes": 21756
+      },
+      {
+        "source": "apps/web/dist/icons/icon-192.png",
+        "copy": "app/icons/icon-192.png",
+        "sha256": "ef66b116a430fd4c69e6bf1b80ba084abc6c0c78fd765f56242ef6b0cbd74e5c",
+        "bytes": 841
+      },
+      {
+        "source": "apps/web/dist/icons/icon-512.png",
+        "copy": "app/icons/icon-512.png",
+        "sha256": "92eecf72cb3249294a98bad05803c3f25f2541e0685028af1033daaf3b2689d6",
+        "bytes": 3855
+      },
+      {
+        "source": "apps/web/dist/index.html",
+        "copy": "app/index.html",
+        "sha256": "39d56ea8717e55d21de1d505c13ac7ca7003660cc133a5c62df219b029644b2d",
+        "bytes": 2581
+      },
+      {
+        "source": "apps/web/dist/manifest.webmanifest",
+        "copy": "app/manifest.webmanifest",
+        "sha256": "25424cf330537c74d3a281b458cbefaac646552037cd60e69e8ad3df53f37eb7",
+        "bytes": 470
+      },
+      {
+        "source": "apps/web/dist/sw.js",
+        "copy": "app/sw.js",
+        "sha256": "9408c9dea2ed3a62919b46cd2fed02361fc3120899d01e562f2d7a2bfc937423",
+        "bytes": 2535
+      },
+      {
+        "source": "apps/web/dist/sw.js.map",
+        "copy": "app/sw.js.map",
+        "sha256": "d7023280604fd78057ce04a9888bc2a117d1c3739dda227b8433be1fa1dd5444",
+        "bytes": 5747
+      },
+      {
+        "source": "apps/web/dist/workbox-2fbc6a65.js",
+        "copy": "app/workbox-2fbc6a65.js",
+        "sha256": "c7351afad07c7a3f5421b85f64e1e811dfd6ba40cf9d7a82af275179f4e23eb7",
+        "bytes": 15116
+      },
+      {
+        "source": "apps/web/dist/workbox-2fbc6a65.js.map",
+        "copy": "app/workbox-2fbc6a65.js.map",
+        "sha256": "eee0b56fb187d2d0e8d29de9c0936ac5703d78144d83e069f1ff9e643f9e23ef",
+        "bytes": 150069
+      },
+      {
+        "source": "apps/web/dist-goblin/assets/index-DKvO167N.js",
+        "copy": "goblin/assets/index-DKvO167N.js",
+        "sha256": "da7d99951e2b79ecbd52ec66777730804d3ce027df43171ff83bf150aa48010f",
+        "bytes": 553885
+      },
+      {
+        "source": "apps/web/dist-goblin/assets/index-DKvO167N.js.map",
+        "copy": "goblin/assets/index-DKvO167N.js.map",
+        "sha256": "3111b7da61bb45b5950c5b3c729354526b8aff9d0edae12f44e2aad6325c8301",
+        "bytes": 2453167
+      },
+      {
+        "source": "apps/web/dist-goblin/assets/index-Ug-LchcA.css",
+        "copy": "goblin/assets/index-Ug-LchcA.css",
+        "sha256": "ca076f4bdc5f7513adc6619b9f261102be7ee623957f04e0226655343b6ade8e",
+        "bytes": 83034
+      },
+      {
+        "source": "apps/web/dist-goblin/chat-update-worker.js",
+        "copy": "goblin/chat-update-worker.js",
+        "sha256": "1cc478ccb1f6e134e06d92afa3f2604a815288557a85dd90a24e63f4ff5cb208",
+        "bytes": 7828
+      },
+      {
+        "source": "apps/web/dist-goblin/favicon.svg",
+        "copy": "goblin/favicon.svg",
+        "sha256": "a3fe58abcd425e60e1245ed6baa0591e4e6b38580eade8472c099fd267ab023a",
+        "bytes": 278
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
+        "copy": "goblin/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
+        "sha256": "229f28e5533a79ee06dc7a403909671bc14405bd0db2210b2dbf84dab16e9a0f",
+        "bytes": 33788
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/ChakraPetch-Bold.woff2",
+        "copy": "goblin/fonts/ChakraPetch-Bold.woff2",
+        "sha256": "29ffeb8cbb760c5e224a5352e3689a4285d38db517afd952d0ba7f27794a8b13",
+        "bytes": 9296
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/ChakraPetch-SemiBold.woff2",
+        "copy": "goblin/fonts/ChakraPetch-SemiBold.woff2",
+        "sha256": "f9aef47a359e6f2049762506e1593eb059a6998cb6d296c626217a245b3836f3",
+        "bytes": 9424
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/Geist-Variable.woff2",
+        "copy": "goblin/fonts/Geist-Variable.woff2",
+        "sha256": "a369fcf5628ea2aa4e1b9e2ec6a5b3624e365bda588e1f0f2f12b564f728fbb8",
+        "bytes": 69652
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/GeistMono-Variable.woff2",
+        "copy": "goblin/fonts/GeistMono-Variable.woff2",
+        "sha256": "fba8f577f38a2bbcbe818efa6348dd58f36303a10b8737c42fefad275be563ab",
+        "bytes": 71368
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/Inter-Variable.woff2",
+        "copy": "goblin/fonts/Inter-Variable.woff2",
+        "sha256": "e998470b12b64b2cc1d8ca31ae60ee8dd76c503a2ba194a72d3321d46f049a87",
+        "bytes": 46964
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+        "copy": "goblin/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+        "sha256": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030",
+        "bytes": 4431
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OFL-ChakraPetch.txt",
+        "copy": "goblin/fonts/OFL-ChakraPetch.txt",
+        "sha256": "13831d02389d917d22fcfa6c79f98f8acbf61d230add0e73a4d4dc5f3bfb9e56",
+        "bytes": 4396
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OFL-Inter.txt",
+        "copy": "goblin/fonts/OFL-Inter.txt",
+        "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
+        "bytes": 4377
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OFL-OpenDyslexic.txt",
+        "copy": "goblin/fonts/OFL-OpenDyslexic.txt",
+        "sha256": "caafcccfb70fc72458fcbda812ec8f0a06cb300cbabb87eabbb30b946124394b",
+        "bytes": 4453
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OFL-SpaceGrotesk.txt",
+        "copy": "goblin/fonts/OFL-SpaceGrotesk.txt",
+        "sha256": "c6dec685825f73b18c20926fddc65e8315642e12986f15db0699170940a09efc",
+        "bytes": 4402
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OFL.txt",
+        "copy": "goblin/fonts/OFL.txt",
+        "sha256": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
+        "bytes": 4368
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OpenDyslexic-Bold.woff2",
+        "copy": "goblin/fonts/OpenDyslexic-Bold.woff2",
+        "sha256": "b534a0b84ef3cca941ebdb506ce3f4e0010aa4ef881271bac8b6959dbf694fbf",
+        "bytes": 108068
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/OpenDyslexic-Regular.woff2",
+        "copy": "goblin/fonts/OpenDyslexic-Regular.woff2",
+        "sha256": "0441bc21071e42db57c217f93fbc48d3b55a2987c02814c94dc93621c42e8695",
+        "bytes": 103336
+      },
+      {
+        "source": "apps/web/dist-goblin/fonts/SpaceGrotesk-Variable.woff2",
+        "copy": "goblin/fonts/SpaceGrotesk-Variable.woff2",
+        "sha256": "cacae3b69e6a42ec1abe64aa56e06a42eafc79595334721fa2079fedb5a64a36",
+        "bytes": 21756
+      },
+      {
+        "source": "apps/web/dist-goblin/icons/icon-192.png",
+        "copy": "goblin/icons/icon-192.png",
+        "sha256": "ef66b116a430fd4c69e6bf1b80ba084abc6c0c78fd765f56242ef6b0cbd74e5c",
+        "bytes": 841
+      },
+      {
+        "source": "apps/web/dist-goblin/icons/icon-512.png",
+        "copy": "goblin/icons/icon-512.png",
+        "sha256": "92eecf72cb3249294a98bad05803c3f25f2541e0685028af1033daaf3b2689d6",
+        "bytes": 3855
+      },
+      {
+        "source": "apps/web/dist-goblin/index.html",
+        "copy": "goblin/index.html",
+        "sha256": "41d4dbd67f2d7021f0ccff31f40e5ce296bec0a9c3321546d0a736015b71d102",
+        "bytes": 2344
+      },
+      {
+        "source": "apps/web/dist-goblin/manifest.webmanifest",
+        "copy": "goblin/manifest.webmanifest",
+        "sha256": "d40578d3a63a081b41e340ba53dcbde84a666ede834c8230d78668ac180f2c59",
+        "bytes": 467
+      },
+      {
+        "source": "apps/web/dist-goblin/sw.js",
+        "copy": "goblin/sw.js",
+        "sha256": "bb8bd635bf7773fa90db812dd772c705030caaa00a7fff64619f15b1a5d98c9d",
+        "bytes": 2600
+      },
+      {
+        "source": "apps/web/dist-goblin/sw.js.map",
+        "copy": "goblin/sw.js.map",
+        "sha256": "0d7412dae374c3425b973a86f44164605881ea0ad984b7c650173a475493ae09",
+        "bytes": 6121
+      },
+      {
+        "source": "apps/web/dist-goblin/workbox-5f44db27.js",
+        "copy": "goblin/workbox-5f44db27.js",
+        "sha256": "6e2d9e6537a11db7f59deeeed402d5d6bab5600f9724bb931de0e5162b154f17",
+        "bytes": 15246
+      },
+      {
+        "source": "apps/web/dist-goblin/workbox-5f44db27.js.map",
+        "copy": "goblin/workbox-5f44db27.js.map",
+        "sha256": "d496a2c9ab3c0d8c9e5326a92f368b56d66db055a7d368b6ff80045bb28a8b12",
+        "bytes": 150197
+      }
+    ]
+  },
+  "dependencyIsolation": {
+    "issue": 172,
+    "modulesSha256": "6ecbcc81802a092983731f56e512926336d269b3760a711b0c11235164dfbd0a",
+    "lockfileSha256": "e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f",
+    "regularFiles": 33598,
+    "internalLinks": 2942,
+    "externalBrokenHardlinked": 0,
+    "freshPathLstatUsed": true,
+    "privateCopiedDependencies": true,
+    "noInstallOrDownloads": true
+  },
+  "harnessBinding": {
+    "privateHarnessSha256": "ef548b53a6142bd39a7e11c7514eac835a4caea63210beb847e4cb246d398622",
+    "newCombinedCaseBodySha256": "0e202035570a75c5912a5c4b103e11c2d508f53aced2c4c4699b17f12c101b89",
+    "repositoryFixturesImportedDirectly": true,
+    "assertionPurpose": "New minimal actual integration, prior tests/packets unchanged",
+    "globalSetup": "apps/web/e2e/global-setup.ts",
+    "timeoutMatchesRepositoryMs": 60000,
+    "expectTimeoutMatchesRepositoryMs": 10000,
+    "workers": 1,
+    "retries": 0,
+    "sourceMutations": false
+  },
+  "teardown": {
+    "observedPorts": [
+      51432,
+      51433
+    ],
+    "listeningSockets": 0,
+    "captureAttempts": 0
+  },
+  "newScreenshots": 0,
+  "noPriorImagesOrLogsDuplicated": true,
+  "caseRetries": 0,
+  "nativeOrPhysicalOrOwnerAcceptance": false
+}

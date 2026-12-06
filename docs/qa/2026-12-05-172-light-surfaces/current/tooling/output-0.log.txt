@@ -1,0 +1,32 @@
+Path-redacted publication derivative; private raw SHA256 425f73e01c0c87fee0721846259c8bb87008d458714fe9484b04cadd2f9c2b28
+
+
+ RUN  v5.0.3 <checkout>/tooling
+
+ ❯ scripts/design-contrast.test.mjs (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  scripts/design-contrast.test.mjs [ scripts/design-contrast.test.mjs ]
+Error: ENOENT: no such file or directory, open '<checkout>\docs\design\visual-direction\tokens.css'
+ ❯ scripts/design-contrast.test.mjs:21:16
+     19| // plus what integration added (for example the code search-match toke…
+     20| const samplePath = resolve(here, '../../docs/design/visual-direction/t…
+     21| const sample = readFileSync(samplePath, 'utf8');
+       |                ^
+     22| const shippedPath = resolve(here, '../../apps/web/src/styles/tokens.cs…
+     23| const shipped = readFileSync(shippedPath, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  15:14:51
+   Duration  274ms (worker 96%, environment 4%)
+
+JSON report written to <qa-work>/execution/tooling/tests.json
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in <checkout>\tooling
+
