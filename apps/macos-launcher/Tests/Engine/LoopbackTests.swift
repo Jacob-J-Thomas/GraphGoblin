@@ -10,8 +10,8 @@ struct FixtureSocket: Sendable {
     let handle: OwnedDescriptor
     let port: UInt16
 
-    init() throws {
-        let handle = try OwnedDescriptor(Darwin.socket(AF_INET, SOCK_STREAM, 0))
+    init(onClose: (@Sendable (DescriptorClose) -> Void)? = nil) throws {
+        let handle = try OwnedDescriptor(Darwin.socket(AF_INET, SOCK_STREAM, 0), onClose: onClose)
         guard fcntl(handle.fd, F_SETFD, FD_CLOEXEC) == 0 else {
             throw FileRefusal.system(errno)
         }
@@ -34,13 +34,44 @@ struct FixtureSocket: Sendable {
 }
 
 struct FixturePortReservation {
+    /// Facts from one release. Native evidence carries them only when the prerequisite fails.
+    struct Released {
+        let token: UUID
+        let port: UInt16
+        let fd: Int32
+        let closesBeforeObserve: Int
+        let closeCount: Int
+        let closes: [DescriptorClose]
+        let began: UInt64
+        let trace: LoopbackTrace
+
+        var evidence: String {
+            let observed = closes.map {
+                "fd=\($0.fd) result=\($0.result) errno=\($0.error) at=\(offset($0.instant))ns"
+            }
+            let steps = trace.events.map { "\(offset($0.instant))ns \($0.step)" }
+            return "reservation=\(token.uuidString) port=\(port) fd=\(fd) began=\(began) "
+                + "closesBeforeObserve=\(closesBeforeObserve) closes=\(closeCount) [\(observed.joined(separator: "; "))] "
+                + "loopback=[\(steps.joined(separator: " | "))] dropped=\(trace.dropped)"
+        }
+
+        private func offset(_ instant: UInt64) -> Int64 { Int64(bitPattern: instant &- began) }
+    }
+
     let port: UInt16
+    let token = UUID()
+    private let fd: Int32
+    private let closes: DescriptorCloseLog
     private var socket: FixtureSocket?
+    private(set) var released: Released?
 
     init() throws {
-        let socket = try FixtureSocket()
+        let closes = DescriptorCloseLog()
+        let socket = try FixtureSocket(onClose: { closes.append($0) })
         try #require(socket.port != 4747 && socket.port != 4748)
         port = socket.port
+        fd = socket.handle.fd
+        self.closes = closes
         self.socket = socket
     }
 
@@ -48,14 +79,33 @@ struct FixturePortReservation {
         // A bound, non-listening socket did not prove refusal on the hosted Darwin runner.
         withExtendedLifetime(socket) {}
         socket = nil
-        let observation = try Loopback(port: port).observe(
-            fingerprint: LoopbackTests.fingerprint, expectedChild: nil,
-            appHTML: LoopbackTests.app, goblinHTML: LoopbackTests.goblin,
-            limit: OperationLimit(time: AttemptTime(seconds: 3), quitting: { false })
-        )
+        // Only observe the existing release; nothing here closes, retries or extends the descriptor.
+        let closesBeforeObserve = closes.count
+        let trace = LoopbackTrace()
+        let began = DispatchTime.now().uptimeNanoseconds
+        let observation: GatewayObservation
+        do {
+            observation = try Loopback(port: port, trace: trace).observe(
+                fingerprint: LoopbackTests.fingerprint, expectedChild: nil,
+                appHTML: LoopbackTests.app, goblinHTML: LoopbackTests.goblin,
+                limit: OperationLimit(time: AttemptTime(seconds: 3), quitting: { false })
+            )
+        } catch {
+            let facts = collect(trace, closesBeforeObserve: closesBeforeObserve, began: began)
+            released = facts
+            Issue.record("Released fixture port observation threw \(error); \(facts.evidence)")
+            throw error
+        }
+        let facts = collect(trace, closesBeforeObserve: closesBeforeObserve, began: began)
+        released = facts
         let refused: Bool
         if case .refused = observation { refused = true } else { refused = false }
-        try #require(refused, "Released fixture port returned \(observation) instead of TCP refusal")
+        try #require(refused, "Released fixture port returned \(observation) instead of TCP refusal; \(facts.evidence)")
+    }
+
+    private func collect(_ trace: LoopbackTrace, closesBeforeObserve: Int, began: UInt64) -> Released {
+        Released(token: token, port: port, fd: fd, closesBeforeObserve: closesBeforeObserve,
+                 closeCount: closes.count, closes: closes.events, began: began, trace: trace)
     }
 }
 
@@ -161,8 +211,8 @@ final class ScriptedLoopbackPeer: Sendable {
         http(body, status: status, headers: ["Content-Type: \(type)"])
     }
 
-    private func observe(port: UInt16, pid: pid_t? = nil) throws -> GatewayObservation {
-        try Loopback(port: port).observe(
+    private func observe(port: UInt16, pid: pid_t? = nil, trace: LoopbackTrace? = nil) throws -> GatewayObservation {
+        try Loopback(port: port, trace: trace).observe(
             fingerprint: Self.fingerprint, expectedChild: pid, appHTML: Self.app, goblinHTML: Self.goblin,
             limit: OperationLimit(time: AttemptTime(seconds: 4), quitting: { false })
         )
@@ -299,6 +349,103 @@ final class ScriptedLoopbackPeer: Sendable {
             return
         }
         try expectRequests(peer, ["/healthz", "/app/"])
+    }
+
+    @Test func releasedReservationClosesOnceBeforeTheRefusalItsTraceExplains() throws {
+        var reservation = try FixturePortReservation()
+        try reservation.releaseAndRequireRefusal()
+        let facts = try #require(reservation.released)
+        let steps = facts.trace.events.map(\.step)
+        // Dropping the only owner reported its existing close once, before the observation began.
+        #expect(facts.closesBeforeObserve == 1 && facts.closeCount == 1, "\(facts.evidence)")
+        let close = try #require(facts.closes.first, "\(facts.evidence)")
+        #expect(close.fd == facts.fd && close.result == 0 && close.instant <= facts.began, "\(facts.evidence)")
+        // Darwin may refuse during connect or later through SO_ERROR; exactly one of them classified it.
+        let immediate = steps.contains(.connect(result: -1, error: ECONNREFUSED))
+        let delayed = steps.contains(.socketError(result: 0, error: 0, value: ECONNREFUSED))
+        #expect(immediate != delayed && facts.trace.dropped == 0, "\(facts.evidence)")
+        #expect(steps.last == .failed("disconnected"), "\(facts.evidence)")
+    }
+
+    @Test func tracedPeersKeepTheirClassificationAndRecordTerminalFacts() throws {
+        let releasing = try ScriptedLoopbackPeer([.bytes(Self.health(phase: "ready"))])
+        let control = LoopbackTrace()
+        guard case .release = try observe(port: releasing.port, trace: control) else {
+            Issue.record("A traced releasing peer must keep its untraced classification")
+            return
+        }
+        try expectRequests(releasing, ["/healthz"])
+        #expect(control.events.last?.step == .parsed(status: 200))
+        for reply: ScriptedLoopbackPeer.Reply in [
+            .bytes(Data("unexpected bytes".utf8)), .reset, .stallUntilClientCloses
+        ] {
+            let peer = try ScriptedLoopbackPeer([reply])
+            let trace = LoopbackTrace()
+            let observation = try observe(port: peer.port, trace: trace)
+            let events = trace.events
+            let steps = events.map(\.step)
+            guard case .ambiguous = observation else {
+                Issue.record("A traced responding socket without authority must remain ambiguous: \(steps)")
+                return
+            }
+            try expectRequests(peer, ["/healthz"])
+            let request = "GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:\(peer.port)\r\n"
+                + "Connection: close\r\nCache-Control: no-cache\r\n\r\n"
+            // The listener took the whole request, so no refusal fact may classify this socket.
+            #expect(steps.contains(.sent(bytes: request.utf8.count)) && !steps.contains(.failed("disconnected"))
+                    && trace.dropped == 0, "\(steps)")
+            switch reply {
+            case .bytes:
+                #expect(Array(steps.suffix(2)) == [.received(result: 0, error: 0, total: 16), .failed("invalid")],
+                        "\(steps)")
+            case .reset:
+                var emptyTerminalReceive = false
+                if case .received(result: _, error: _, total: 0)? = steps.dropLast().last {
+                    emptyTerminalReceive = true
+                }
+                #expect(emptyTerminalReceive && steps.last == .failed("invalid"), "\(steps)")
+            case .stallUntilClientCloses:
+                // The POLLIN wait ended at this read's own deadline, which then failed the read.
+                let ended = try #require(events.dropLast().last, "\(steps)")
+                guard case .begin(let deadline)? = steps.first,
+                      case .pollFailed(events: let mask, polls: _, revents: _, cause: "deadline") = ended.step else {
+                    Issue.record("A stalled peer must end at its read deadline: \(steps)")
+                    return
+                }
+                #expect(mask == Int16(POLLIN) && ended.instant >= deadline && steps.last == .failed("deadline"),
+                        "\(steps)")
+            }
+        }
+    }
+
+    @Test func tracedCancellationStillEscapesAfterItsRequestWasSent() throws {
+        let peer = try ScriptedLoopbackPeer([.stallUntilClientCloses])
+        let trace = LoopbackTrace()
+        let quitting: () -> Bool = {
+            trace.events.contains { event in
+                if case .sent = event.step { return true }
+                return false
+            }
+        }
+        #expect(throws: OperationRefusal.cancelled) {
+            try Loopback(port: peer.port, trace: trace).observe(
+                fingerprint: Self.fingerprint, expectedChild: nil, appHTML: Self.app, goblinHTML: Self.goblin,
+                limit: OperationLimit(time: AttemptTime(seconds: 4), quitting: quitting)
+            )
+        }
+        try expectRequests(peer, ["/healthz"])
+        let steps = trace.events.map(\.step)
+        var cancelledWait = false
+        if case .pollFailed(events: _, polls: _, revents: _, cause: "cancelled")? = steps.dropLast().last {
+            cancelledWait = true
+        }
+        #expect(cancelledWait && steps.last == .failed("cancelled"), "\(steps)")
+    }
+
+    @Test func loopbackTraceStaysBoundedUnderConcurrentRecording() {
+        let trace = LoopbackTrace()
+        DispatchQueue.concurrentPerform(iterations: 100) { index in trace.record(.sent(bytes: index)) }
+        #expect(trace.events.count == 64 && trace.dropped == 36)
     }
 
     @Test func rejectsAmbiguousHTTPFramingBeforeIdentityParsing() {
