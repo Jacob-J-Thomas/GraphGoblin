@@ -223,6 +223,14 @@ Use **Export** on the Loops page to download JSON. It exports the published defi
 GET /loops/{id}/export?draft=true
 ```
 
+Moving a script-backed loop to a second gateway: the export carries only the loop definition, including each script node's `command`, `args` templates, `cwd` and `env` entries (including their names and `secret:<name>` references), and the loop's `workingDirectory` setting. It does not include the program itself, helper files or the secret values resolved from those references.
+
+Copy the helper files the script runs (for example, a Python helper) separately onto the destination gateway's host, before or after importing. Configure referenced secrets on the destination gateway using the same names.
+
+After importing, click **Edit** on the **Loops** page to open the imported draft. For each script node, set `command` to the destination's program path, update any `args` that contain file paths, and set `cwd` to `workspace` or a destination path. In **Loop settings**, set the fixed `workingDirectory` path to a directory that exists on the destination, or switch to `temp`.
+
+Before clicking **Publish**, check the imported draft's validation on the nodes and beside **Publish**, and the `issues` listed in the import response; resolve any validation issues first. Validation cannot confirm that a path exists on the destination host: a nonexistent program path causes a script start failure (`SCRIPT_START_FAILED`) on the first run. Import and **Publish** do not rewrite these paths.
+
 Each Loops row groups **Edit**, **Export**, and **Delete** as buttons; Edit opens the editor. Export shows **Exporting…** while pending, keeps keyboard focus, and accepts one request at a time. Delete opens a confirmation naming the loop: the loop, all its versions, triggers and runs are deleted, including run history and artifact references (the run count is shown when the listing is complete), and loops using it as a subloop can no longer start it. Cancel queued, running, waiting or paused runs first. Shared artifact files remain on disk. This cannot be undone. Choose **Keep** or press Escape to cancel while idle, or **Confirm delete** to remove it. A 409 `LOOP_IN_USE` keeps the API's reason visible in the confirmation until you dismiss it or retry. Confirmation and Keep are disabled while the request is pending; repeated Escape presses cannot dismiss it.
 
 Use the Loops page's file picker, or `POST /loops/import`, to import an export envelope or a bare definition.
