@@ -1,0 +1,103 @@
+#614-COV-1 — bounded QA applicability and next-CI expectations
+
+This is independent behavior-evidence/test binding, not a formal adversarial review.
+No new test, coverage run, workflow execution, product edit or formal scan was
+performed by this QA lane. The first CI failure remains preserved with zero CI reruns.
+
+Immutable correction
+---------------------
+Head f4c043d383b174964ddb4037211e3cc9c909c2d3
+Tree 2dcce5d4bfa6d148ebbc6b0c22e386dd88f1c066
+Parent cae7be837c0209bb5106e3d8342520c49482b2a9
+
+Independent Git object comparison finds exactly two paths:
+  modified packages/adapter-codex/src/probe-recovery.test.ts
+  added packages/adapter-codex/src/windows-probe-cleanup.test.ts
+Every other tracked byte is unchanged from the failed-CI head. In particular, no
+production code, resource, dependency, workflow, coverage configuration, threshold,
+exclusion, product document or native helper changed. The 90% gate remains intact.
+test-correction-binding.json records exact source hashes and scope.
+
+The recovery diff, ignoring indentation, changes only the controlled suite's admission
+and name, adds a per-case process.platform='win32' dispatch stub, and restores globals
+after each case. All 25 existing controlled assertion bodies remain. Real disposable
+filesystem publication/refusal remains, while native runner/cleanup seams stay mocked.
+These tests model Windows ownership decisions on any host; they do not supply native
+Windows Jobs/handle proof or establish POSIX descendant release.
+
+The 15 added cleanup public-function controls substitute only the promisified execFile
+boundary. They cover empty/no-host behavior, ordered outcomes and bound request/resource
+input, fixed helper arguments and limits, fallback/absent stdin, invalid protocol,
+launch failure and rejected/timed-out completion without retry. They invoke no real
+PowerShell helper and perform no native filesystem mutation. One case deliberately
+models off-Windows unavailability; simulated dispatch is explicit and restored.
+
+Native Windows preservation
+-----------------------------
+The complete existing native suite is byte-identical in parent and candidate, including
+its Windows platform gate, setup/teardown and all three actual controls:
+  runs public no-turn readiness with actual Jobs and preserves the long cwd limit;
+  refuses an actual live closed-pipe cwd holder, then removes the same identity after close;
+  does not mistake root/pipes close for release of an actual Job descendant.
+
+Independent native-block SHA-256:
+  345d7e6dc4ee8592b07b89232d8e1b9ced2dd2c08b448f5d2f1da1d07cea5b14
+The digest covers canonical Git-blob UTF-8/LF bytes from the native describe.runIf
+declaration through EOF, including the final LF. Equality was checked before hashing.
+The author's hash 0ae32bed44e45a2b3da433f1da57d819aff8b7c32ca0db0ee3a6cca4245e1558
+uses the same unchanged bytes after excluding that declaration's anchor through the
+closing quote of the suite name. Its boundary starts at the following comma; it is
+a different extraction boundary, not different native-suite source.
+
+Earlier native Windows controls at 15e96ae and their published evidence remain
+applicable to unchanged production/native-test paths by this exact-delta analysis.
+They remain executions at their original heads, not new native tests at f4c043d.
+The real Linux ready/auth pair, fixture and assertion at probe-directory.test.ts:521
+are also unchanged. Their successful first-run execution remains bound to cae7be83 /
+test merge d3f98d0e; the next CI still needs to validate the corrected whole test tree.
+
+Author checks and their limits
+-------------------------------
+The final author-focused Windows command selected only probe-recovery.test.ts and
+windows-probe-cleanup.test.ts, with the explicit negative name filter excluding
+'native readiness Job and filesystem release', one worker and no file parallelism.
+It passed 40 cases and deliberately skipped those three native cases, with zero failed
+assertions, from 19:21:00Z to 19:21:07Z under Node v22.23.4. It is neither Linux nor full
+coverage evidence. The three skips must not be concealed as fresh native qualification.
+
+The author confirmed that all source/format edits preceded the final focused/typecheck/
+lint batch; no further edits occurred before the 19:22:18Z commit. Independent Git reads
+bind the committed content. The command runner did not capture source hashes at test
+time, so this is chronology plus immutable-source binding, not a standalone cryptographic
+run-time source seal. author-focused-results.json records this distinction and every
+selected case/status, retaining hashes of original private receipts/logs.
+
+An earlier focused run also passed 40/3 and its typecheck passed. The initial lint run
+failed consistent-type-imports in the new cleanup test. The author replaced the inline
+import type annotation with an explicit type import; no assertion was weakened.
+The final focused test, typecheck and lint passed. All original negative records remain.
+There were no CI reruns and no new tests executed by this independent QA lane.
+
+Expected fresh Linux discovery
+-------------------------------
+On the next admitted candidate's existing Ubuntu Coverage job, require actual current
+source/config/run binding and preserve all logs, failures and skips. Expected discovery:
+  probe-recovery.test.ts: 25 controlled Windows-dispatch cases execute and pass;
+    exactly the three real native Windows cases remain skipped on Linux.
+  windows-probe-cleanup.test.ts: all 15 modeled protocol/public-function cases execute
+    and pass, with no platform skip hiding them.
+  probe-directory.test.ts: all 23 cases still execute, including both actual Linux
+    ready/auth descendant controls and managed-archive assertions, with no skip.
+
+If no other adapter changes occur, the suite has 791 cases across 23 files. With the
+same installed-SDK readiness skip as the first run, expect 783 passed / 8 skipped:
+three native Windows, four disabled live cases and one conditional installed-SDK case.
+That installed-SDK outcome is environmental; a legitimate pass changes the aggregate
+by one and must be recorded. The three named groups and their skip semantics matter
+more than matching an aggregate number. No numeric expected total establishes a pass.
+
+The unchanged package coverage thresholds must actually pass on the corrected run;
+this note predicts discovery, not coverage percentages. Full current CI and required
+reviews/merge gates remain root-owned. The scoped correction adds test coverage only;
+it does not alter normal POSIX/unproved lifetime accumulation, same-user forgery limits,
+owner acceptance, deployment or #614 closure authority.

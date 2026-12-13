@@ -1,0 +1,7 @@
+# Single permitted harness correction
+
+The first attempt stopped after ten passing cases at bounded-slots. Its assertion expected at most 64 lstat calls. It correctly observed 64 distinct slot names, no directory enumeration and no runner admission, but snapshot() intentionally verifies each existing record's physical identity both before and after the bounded read. The expected operation count is therefore 128 non-following identity reads for these 64 existing foreign files, not 64. This is a harness expectation error, not an implementation change or a reason to weaken the fixed-slot bound.
+
+Original scripts, output, first assertion and partial summary remain unchanged under the first attempt. worker-03/coordinator-03 retain them and correct only this operation-count expectation for recheck. Five unexecuted cases then continue, with additional prebound unavailable-liveness, ancestor-reparse and stale-cleanup-deferred assertions inside their existing controls. No passed primary case is rerun, and no product or Git file changes.
+
+The affected control and five unexecuted cases run once in fresh synthetic roots with the same immutable candidate/environment controls. A second failed control ends independent QA for parent disposition; no second preparation correction is authorized by this pass.

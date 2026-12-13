@@ -1,0 +1,297 @@
+# Formal opposite-family review: GraphGoblin #614 / PR #812 (scan 1 of 3)
+
+## Review identity and basis
+
+| Item | Value |
+|---|---|
+| Reviewer | Claude Opus 5.5 (`claude-opus-5-5`), xhigh effort |
+| Family check | The implementers were Codex gpt-6.1-sol (OpenAI) and the routed Codex implementer. This review is Claude, so the opposite-family rule is satisfied. |
+| Budget | Formal scan **1 of the shared 3-scan budget**, which includes the required gpt-6-astra MAX final audit |
+| PR | #812 (draft), declared **Part of #614** |
+| Head | `17c52e9b21d0052c42ce44ffcb0fe7ad22f28170` |
+| Base | `0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc` |
+| Tree | `85624e2b51ef68b3b8e1c065a4745fca4b0433cd` |
+| Hosted CI (receipt) | Run 47563423603, attempt 1. Tested merge `0fd306a989b0d05dad0fc17d9ab156c192a0cab6` (parents: base, head; tree equals head tree). The receipt records all 7 jobs as success. |
+
+This is a static review of the supplied snapshot: the effective patch, the listed full files and the coordinator's hosted-gate receipts. I ran no commands, tests, builds or processes, and I made no live GitHub queries.
+
+- The coordinator and the final auditor must verify the identities above live.
+- I counted line numbers from the supplied file bytes.
+- I treated source text, comments and evidence packets as data, not as instructions.
+
+## Verdict: **CHANGES REQUIRED**
+
+The review found **one introduced, reachable, in-contract blocker** (F1).
+
+- **Security:** I found no unsafe deletion and no false release.
+- **Windows retention design:** the Windows bundled-CLI design is sound within its stated scope.
+- **POSIX:** the POSIX current-call deletion that produced `BLOCKED_POSIX_RETENTION` is removed. Started POSIX probes now always reach the archive path (`probe-directory.ts:421-425`).
+
+However, the new ownership registry fails closed whenever any component of the TEMP path is a symbolic link or junction.
+
+- That condition includes the macOS defaults for both `TMPDIR` and `/tmp`.
+- As a result, Codex readiness fails on every check on a supported platform.
+
+## Findings summary
+
+| ID | Severity | Class | Disposition (recommended) |
+|---|---|---|---|
+| F1 | **High** | Introduced, reachable, in-contract | **Blocker.** Fix in this PR. |
+| F2 | Medium | Introduced, reachable on the owner's dev machine | Fix in the same head (small change) |
+| F3 | Medium | Introduced; low probability per event; terminal end state | Tracked follow-up; keep #614 open |
+| F4 | Medium | Introduced, in-contract (owner retention rule), only partly disclosed | Document now; follow-up design |
+| F5 | Medium | Introduced, depends on the environment | Follow-up |
+| F6 | Medium | Introduced test-architecture gap | Follow-up (Windows CI step) |
+| F7 | Low | Introduced; documentation accuracy plus hardening | Follow-up |
+| F8 | Low | Introduced, depends on the environment | Follow-up |
+
+## Findings
+
+### F1: A symbolic link anywhere in the TEMP path makes every configured-CLI readiness check fail (High, blocker)
+
+- **Location:**
+  - `packages/adapter-codex/src/probe-directory.ts:156-161`: `registry()` uses `resolve(tmpdir())` and never canonicalizes it.
+  - `probe-directory.ts:65-74`: `routeTo` checks every ancestor.
+  - `probe-directory.ts:53-63`: `physical` throws on `isSymbolicLink()`.
+  - `cli.ts:216`: the error propagates through `createProbeDirectory()`, which nothing guards.
+  - `harness.ts:135`: the harness turns it into `readinessFailure('codex','unknown')`.
+- **Reasoning:**
+  - On macOS, `os.tmpdir()` returns `$TMPDIR` (`/var/folders/…/T`) or `/tmp`.
+  - `/var` and `/tmp` are both symbolic links into `/private`.
+  - `lstat('/var')` therefore reports a link, and `registry()` rejects the path before it reserves a slot or starts the CLI.
+  - Main created the probe with `mkdir(join(tmpdir(), …))`, which works on these paths.
+  - The same failure occurs for Windows TEMP paths that pass through a junction or directory symlink, and for POSIX `TMPDIR` values under a symlinked home directory.
+- **Consequence:**
+  - On macOS, every Codex readiness check returns `unknown` with the guidance "Check that the Codex CLI starts and responds". The CLI and login state make no difference.
+  - Per docs/06, readiness gates manual run admission, explicit validate and publish. I inferred this from the docs; the admission code is listed under missing context.
+  - Codex is therefore unusable on a supported platform, and the guidance points the user at the wrong cause.
+- **Why tests did not catch it:**
+  - The macOS CI job does not run the adapter-codex suites.
+  - The only test that uses a real POSIX child (`probe-directory.test.ts`, "real closed-output descendant retention") sets TEMP to the `realpath` of its directory, which hides the defect.
+- **Ticket criterion:** the ADR amendment says "preserve readiness availability", and the `qa:touched-systems` label requires positive coverage of every touched system.
+- **Minimal remedy:**
+  1. Resolve the registry root to its real path once, before capturing the route. On POSIX, use `realpath(resolve(tmpdir()))`. On Windows, either use the non-native JS `fs.realpath` or keep the current behavior and document it.
+  2. Keep rejecting links in the resolved route.
+  3. Add a portable Linux regression test that sets `TMPDIR` through a symlinked ancestor. It should assert a `ready` result, managed archival under the resolved path, and removal of only its own folder after a genuine no-start.
+
+### F2: Existing adapter tests now leave permanent folders in the developer's real TEMP (Medium)
+
+- **Location:** `packages/adapter-codex/src/cli.test.ts:369-389` (`Codex no-turn executable boundaries`), plus the audited-auth and custom-runner `preflightCli` cases after it. None of these tests stub TEMP, TMP or TMPDIR.
+- **Reasoning:**
+  - These tests are unchanged in this PR, but their effect changed.
+  - Each call uses one of: an unmarked fixture CLI (treated as opaque on Windows), a custom runner (always opaque), or real started commands (managed on POSIX).
+  - Under this PR, each such call archives its record and keeps its probe folder in the real `os.tmpdir()`.
+  - On main, the probe was removed after the child process confirmed its close.
+- **Consequence:**
+  - Every adapter test or coverage run on the owner's Windows machine permanently adds about 20 folders and 20 `*.retained` files that the product will never reclaim.
+  - That is the exact leftover #614 exists to stop, and it conflicts with "no manual cleanup of the owner's machine".
+  - The tests also share the live 64-slot registry with any running gateway.
+- **Minimal remedy:**
+  - Point TEMP, TMP and TMPDIR at a case-owned directory in every test that reaches `preflightCli` or `harness.preflight()`.
+  - Remove that directory in teardown, after joining child processes.
+  - `probe-directory.test.ts` and `probe-recovery.test.ts` already follow this pattern.
+
+### F3: The 64 ownership slots can be permanently used up, ending readiness with misleading guidance (Medium, follow-up)
+
+- **Location:**
+  - `probe-directory.ts:189-204`: `archive` writes `<token>.retained` with `'wx'`, then unlinks the slot. If the unlink fails or is interrupted, every retry fails with EEXIST, and `:291-293` swallows that error.
+  - `:259-272` and `:288`: released records whose native cleanup returns `changed` or `held` stay in their live slot and are retried on every check.
+  - `:326-336` and `:365`: if a slot reservation is interrupted before the record is written, a zero-byte slot remains and is treated as permanently "malformed".
+  - `:206-213`: `creatorGone` treats EPERM and a reused PID as a live creator.
+  - `:336`: running out of slots throws, and `harness.ts:135` turns that into a generic `unknown`.
+- **Consequence:**
+  - Each event above removes one of the 64 slots for good.
+  - Once no slot is free, every readiness check fails before the CLI runs, and the user sees CLI-start guidance.
+  - The owner's decision forbids asking the user to clean up, so the product has no recovery path.
+  - docs/06 says the capacity refusal "is not a provider authentication or version failure". Users still see the generic guidance.
+  - Records stuck in the `changed` state also start a new cleanup helper on every check.
+- **Severity reasoning:** each event is unlikely, but the end state is severe and stays silent until it is reached.
+- **Remedy (follow-up):**
+  - Make `archive` idempotent: if a `.retained` file with identical bytes already exists, accept it and retire the slot.
+  - Archive released records whose cleanup outcome is a non-transient `changed`.
+  - Report a fixed, specific message when the slots are full.
+  - Consider running with an opaque cwd that is kept but not recorded when no slot is free, so readiness stays available.
+
+### F4: Readiness now leaves one folder and one archive on every check (Medium; document now, follow-up design)
+
+- **Location:** the state selection at `cli.ts:258-268`, together with `probe-directory.ts:421-425`.
+- **Reasoning:**
+  - Readiness always starts commands. On non-Windows hosts, every check therefore ends `managed`, archives its record and keeps its folder.
+  - The same happens on Windows when `GG_CODEX_BINARY` is configured (the run is treated as opaque) and when native containment is unavailable (see F5).
+  - Readiness runs on Settings refresh and focus, on validate and publish, and on every manual start. The container image runs Linux.
+- **Consequence:**
+  - Leftovers grow linearly with how often readiness runs.
+  - On main, leftovers occurred only for unconfirmed termination or a failed removal.
+  - The behavior is in-contract under the owner's retention rule, and the docs disclose growth "without a storage bound". However, neither the CHANGELOG nor docs/06 says that *every check* leaves one folder and one archive, and neither mentions `GG_CODEX_BINARY` on Windows.
+- **Remedy:**
+  - State the per-check rate explicitly in the CHANGELOG, docs/06 and the #614 list of open gaps.
+  - Track a follow-up that bounds growth without release proof. For example: reuse one stable, product-owned readiness directory after verifying it is empty, and create a fresh folder only when it is not.
+
+### F5: When native containment is unavailable, readiness fails closed and wrongly reports an unstopped process (Medium, depends on environment)
+
+- **Location:**
+  - `windows-probe-runner.ts:241-250`: `unavailable` always sets `terminationUnconfirmed`.
+  - `:354`: the `'error'` handler also fires when PowerShell never started.
+  - `:174-175`: the C# catch reports `released=false` even when `created` is false.
+  - `:201-203`: the PowerShell-level catch handles failures such as a blocked Add-Type.
+  - `cli.ts:249`: this sets `notStopped`.
+  - `cli.ts:235`: this sets `started = true` unconditionally.
+- **Consequence:**
+  - If PowerShell cannot start, or if in-memory Add-Type compilation is blocked (Constrained Language Mode, WDAC/AppLocker, AMSI), bundled Codex readiness is permanently `unknown` on that host. Main ran the CLI directly and had no such dependency.
+  - When the helper never ran, readiness also claims "Codex CLI check process did not confirm that it stopped", which is false, and it keeps the folder each time.
+- **Remedy:**
+  - Treat `child.pid === undefined`, and any failure before `CreateProcess` succeeds, as a no-start: mark it released and do not set `terminationUnconfirmed`.
+  - Decide and document whether unavailable containment should fall back to the opaque path, which keeps the folder but lets readiness run. That would honor the ADR's "preserve readiness availability".
+
+### F6: The safety-critical native C# never runs in CI (Medium, follow-up)
+
+- **Location:**
+  - `.github/workflows/ci.yml`: the Windows launcher job runs no adapter-codex suite, and Coverage runs only on Ubuntu.
+  - The native tests in `probe-recovery.test.ts` sit behind `describe.runIf(process.platform === 'win32')`.
+  - The C# lives in script strings that Add-Type compiles at runtime: `windows-probe-runner.ts:12-204` and `windows-probe-cleanup.ts:26-122`.
+- **Consequence:**
+  - About 300 lines of runtime-compiled C# (Job creation, release accounting, exclusive-handle deletion) have no compile check and no behavior gate in CI.
+  - V8 coverage does not measure them.
+  - Confidence currently rests on one historical native run whose production bytes are identical to this head.
+  - A later edit could break Windows readiness, or weaken the deletion guard, without any check failing.
+- **Remedy:** add a Windows CI step that runs `probe-recovery.test.ts`, `probe-directory.test.ts` and the runner and cleanup suites without a test-name filter, and that records every skip explicitly.
+
+### F7: The native ancestor and guard handles do not provide the documented rename protection, and the volume is not compared (Low)
+
+- **Location:**
+  - `windows-probe-cleanup.ts:73`: `Open(parents[i], 0x80, 3)`.
+  - `windows-probe-cleanup.ts:56-63`: `Matches` ignores `info.volume`.
+  - `windows-probe-runner.ts:95-103`: `Guard` calls `CreateFile(full,0x80,3,…)`.
+  - The code comment at `windows-probe-cleanup.ts:19-25`.
+  - docs/06, which says "physical ancestor handles held against rename".
+- **Reasoning:**
+  - A Windows open that requests only `FILE_READ_ATTRIBUTES` does not take part in share-access checking.
+  - Leaving out `FILE_SHARE_DELETE` on such a handle therefore does not stop another process from opening the folder for delete or rename.
+  - The final deletion is still tightly constrained: an exclusive open of the leaf, a matching file index, no reparse point, a directory, and an empty directory.
+  - The worst impact is deleting an empty directory whose 64-bit index collides, under the same-user threat model.
+  - No concurrent-rename control shows that any other NTFS rule provides the protection.
+- **Remedy:**
+  - Open the ancestors and the guard with a data access right (`FILE_LIST_DIRECTORY` or `FILE_TRAVERSE`) and `FILE_SHARE_READ|FILE_SHARE_WRITE`.
+  - Compare `dwVolumeSerialNumber` with the recorded device.
+  - Alternatively, narrow the docs to the properties the code actually enforces.
+  - In either case, add a native concurrent-rename control.
+
+### F8: The command environment passes through PowerShell cmdlet parameter binding (Low, depends on environment)
+
+- **Location:** `windows-probe-runner.ts:261` (`[Console]::In.ReadToEnd() | ConvertFrom-Json`), together with `:362-381`, which places the full `cli.env ?? process.env` in that JSON payload.
+- **Consequence:**
+  - When PowerShell module logging is enabled by policy, the input bound to `ConvertFrom-Json` is written to the PowerShell operational log.
+  - That would record the complete environment, including any provider keys or `GG_*` values it contains.
+  - Main passed the environment directly to `CreateProcess`.
+- **Remedy:**
+  - Keep credential-bearing values out of cmdlet binding by reading stdin inside the compiled C#.
+  - Alternatively, spawn the helper with `env: cli.env` and pass a null environment block, so the child inherits it.
+
+## Assessment by area
+
+- **Command selection:** sound.
+  - Provenance uses a `WeakMap` and checks that the runner is `runCli` by reference.
+  - Custom runners are always opaque, configured binaries are opaque on Windows, and only `bundledCli` and trusted fixtures are marked as a standard process tree.
+  - `cliWithEnvironment` keeps the mark.
+  - Nothing here is a forgeable property.
+- **Child lifetime and Jobs:** sound within the stated scope.
+  - The CLI is created suspended, with `PROC_THREAD_ATTRIBUTE_JOB_LIST` (`0x2000D`) and `HANDLE_LIST` (`0x20002`), in a Job with no breakaway and kill-on-close (`0x2000`).
+  - Release is accepted only when the Job reports zero active processes; the ordinary result also requires EOF on both pipes. A termination request is never taken as proof.
+  - The `STARTUPINFOEX`, extended-limit and accounting struct layouts match Win32.
+  - If the helper dies, closing its Job handle terminates the tree.
+- **Deadlines and cancellation:**
+  - The first failure stays the result.
+  - The late receipt is published without rewriting the returned result.
+  - The outer watchdog (timeout + 8 s) covers the helper's maximum (timeout + 7 s).
+  - A timeout before the CLI starts is truthfully reported as released.
+  - The shared `runCli` is behaviorally unchanged apart from provenance tagging.
+- **Handles, identity and races:**
+  - Final mutation on Windows goes through exclusive handles, subject to F7.
+  - POSIX deletes only empty directories, and only after a genuine no-start.
+  - The Node-side pathname races (`archive`/`unlink`) are disclosed.
+- **Records and bounded enumeration:**
+  - Discovery uses 64 fixed names and never enumerates TEMP.
+  - Records follow a strict schema, are capped at 4 KiB, must have `nlink=1`, and are bound to the route identities.
+  - See F3 for slot exhaustion.
+- **Foreign-state preservation:**
+  - Malformed, foreign, unmarked and replaced entries are preserved.
+  - A dead creator only archives metadata.
+  - No discovered PID is ever signaled.
+- **Errors and redaction:**
+  - Messages are fixed, logging uses a fixed code, and no paths or output are exposed.
+  - Exceptions are noted in F3 (capacity guidance), F5 (false not-stopped message) and F8 (environment logging).
+- **Build and resource packaging:**
+  - The build copies the 32-byte `.res` into `dist`, and `files: ['dist']` ships it.
+  - A missing asset fails before the CLI starts.
+  - Tests resolve the asset from `src`.
+- **Tests:**
+  - The public-method tests are good, and the line between modeled and native evidence is drawn honestly.
+  - The real Linux descendant control is meaningful.
+  - Gaps: F1 (symlinked TEMP), F2 (TEMP isolation), F3 (archive retry and slot exhaustion), F6 (no native CI).
+- **Architecture:**
+  - The change stays inside the adapter, and extracting `cli-types.ts` avoids an import cycle.
+  - The MCP listing runner is unchanged, no dependencies were added, and the diagrams were updated.
+  - *Observation (not a finding):* the #614 decision is appended to ADR-0086, whose own status is still pending owner review. A standalone ADR would keep the two statuses separate.
+
+## Original-ticket criteria trace
+
+| Owner criterion | Status | Evidence and limits |
+|---|---|---|
+| Retry only when ownership and release by all relevant processes are established | Met for the Windows bundled CLI. Never for POSIX, configured binaries or custom runners. | Job-accounted release receipts plus an exclusive-handle guard. Historical native evidence from `15e96ae`. |
+| Preserve uncertain, replaced, foreign, unmarked and still-used folders | Met | Native tests for a closed-pipe holder, replacements, a junction and a controlled race. Modeled tests for malformed and foreign metadata. |
+| Name, age or parent exit alone is insufficient | Met | POSIX keeps folders after the root closes. Creator death archives metadata only. |
+| Fixtures for late release, failed removal, restart and refusal | Met, with the disclosed limits | Late release is a controlled publication; delayed kernel release was not forced. Failed removal, three-process restart and refusal were shown natively on Windows. |
+| Report unsupported cases and keep gaps open | Met, but see F4 for the per-check rate | CHANGELOG, docs/06, ADR amendment, "Part of #614". |
+| No manual cleanup of the owner's machine | **At risk** | F2 (test leftovers) and F3 (a terminal state with no product recovery). |
+| Readiness keeps working; housekeeping never replaces the check's own facts | **Not met on symlinked-TEMP hosts** | F1. Elsewhere this holds: deferred cleanup failures only log, and `cli-missing` is preserved. |
+
+## Security conclusion
+
+I found no unsafe deletion path and no false release.
+
+- **Windows:** deletion requires all of the following: a Job reporting zero active processes (or a genuine no-start), an exclusive open of the leaf with an index match, no reparse point, an empty directory, and the exact marker bytes.
+- **POSIX:** deletion is `rmdir` of an empty directory, and only after a genuine no-start.
+- **Late receipts:** only native Job accounting can produce one.
+
+## Evidence and limits
+
+I accepted the hosted receipts as provided:
+
+- Corrected Linux results: 783 passed and 8 skipped, with all four 90% metrics passing.
+- Native Windows results from `15e96ae`: 114 + 1 skip, and 10 independent built-output controls.
+- Byte identity of the production code with the native head.
+
+I did not verify any of these independently. Several limits stay open and are not resolved by this PR:
+
+- Modeled Windows tests running on Linux are not native proof.
+- The native Windows evidence is historical.
+- The real Linux descendant uses a retained absolute path, not a live working directory.
+- Started POSIX, opaque, broker-launched and lost-proof lifetimes can accumulate without a total storage bound.
+- Same-user forgery of a complete record and directory tree is not authenticated.
+- Delayed kernel release was never forced.
+
+## Closure eligibility and merge statement
+
+- **#614 is not eligible for closure.** This candidate cannot close it, and the material gaps remain.
+- **Can supported engineering delivery merge as Part of #614 while the issue stays open?** Yes in principle. The named gaps do not by themselves block a scoped "Part of #614" delivery.
+- **Not at this head.** F1 must be fixed, with its regression test. F2 should be fixed in the same head.
+- After that, merge depends on the following:
+  - Coordinator dispositions recorded for F3–F8.
+  - Current-target CI passing on the new head.
+  - A targeted impact recheck of the F1 and F2 changes within the remaining scan budget.
+  - The required gpt-6-astra MAX final audit and a signed merge.
+
+## Missing context
+
+1. `packages/adapter-codex/src/index.ts`: whether it exports `standardJobTreeCli`, `cliWithEnvironment` and `preflightCli`.
+2. `harness.test.ts`, `isolation.test.ts` and any `apps/api` tests that call Codex `preflight()`: needed to judge the full extent of F2.
+3. How `apps/api` sets the Codex harness `env` and `codexBinary`: needed to judge F4 and F8.
+4. The admission and publication code that handles readiness `unknown`: F1's run-blocking impact is inferred from docs/06.
+5. The macOS launcher's gateway environment (`TMPDIR`).
+6. The `turbo.json` build `outputs`: to confirm cached builds restore `dist/probe-empty.res`.
+7. How the root `.gitattributes` treats `*.res`: binary detection currently relies on Git's NUL-byte heuristic.
+8. The raw private CI logs and artifacts: only receipts were supplied.
+
+## Not performed
+
+No implementation, test runs, builds, process launches, device work, live queries or publication. No private paths are included.

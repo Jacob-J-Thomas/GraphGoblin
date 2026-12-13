@@ -46,6 +46,59 @@ const nativeSignals = describe.skipIf(process.platform !== 'linux');
 const icacls = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'icacls.exe');
 const whoami = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'whoami.exe');
 
+describe('owned readiness subprocess fixture (#614 R1)', () => {
+  it('uses its existing store as actual child TEMP and closes before removing it', async () => {
+    const f = await fixture();
+    const witness = join(f.dataDir, 'temp-witness.json');
+    const preload =
+      'data:text/javascript,' +
+      encodeURIComponent(
+        "import {writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';" +
+          'writeFileSync(process.env.READINESS_TEMP_WITNESS,JSON.stringify({TEMP:process.env.TEMP,TMP:process.env.TMP,TMPDIR:process.env.TMPDIR,actual:tmpdir()}));',
+      );
+    const child = f.run(['--preflight'], {
+      NODE_OPTIONS: '--import=' + preload,
+      READINESS_TEMP_WITNESS: witness,
+      GG_CODEX_BINARY: join(f.dataDir, 'absent-codex'),
+      GG_CLAUDE_BINARY: join(f.dataDir, 'absent-claude'),
+    });
+    expect(await child.waitForExit()).toEqual({ code: 1, signal: null });
+    expect(child.stdout).toContain('GraphGoblin preflight');
+    expect(JSON.parse(await readFile(witness, 'utf8'))).toEqual({
+      TEMP: f.dataDir,
+      TMP: f.dataDir,
+      TMPDIR: f.dataDir,
+      actual: f.dataDir,
+    });
+    expect(child.exited).toBe(true); // This fixture records close, including drained output.
+    await f.dispose();
+    fixtures.splice(fixtures.indexOf(f), 1);
+    await expect(access(f.dataDir)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(() => f.run()).toThrow('API fixture is closing');
+  });
+
+  it('retains the fixture and refuses new children when a tracked close is unconfirmed', async (context) => {
+    const f = await fixture();
+    const witness = join(f.dataDir, 'preserved.txt');
+    await writeFile(witness, 'unconfirmed fixture stays');
+    const child = f.run(['--create-api-key']);
+    expect(await child.waitForExit()).toEqual({ code: 2, signal: null });
+    const unknown = new Error('modeled unconfirmed tracked close');
+    const disposal = vi.spyOn(child, 'dispose').mockRejectedValueOnce(unknown);
+    try {
+      await expect(f.dispose()).rejects.toBe(unknown);
+      expect(await readFile(witness, 'utf8')).toBe('unconfirmed fixture stays');
+      expect(() => f.run()).toThrow('API fixture is closing');
+    } finally {
+      disposal.mockRestore();
+    }
+    // Ordinary afterEach now has the real close receipt and owns the eventual cleanup.
+    context.onTestFinished(async () => {
+      await expect(access(f.dataDir)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+  });
+});
+
 describe('built entry and the reserved Windows launcher variable (#438)', () => {
   it('emits the exact protocol declaration within 4 KiB beside the guard module', async () => {
     const built = fileURLToPath(new URL('../dist/main.js', import.meta.url));

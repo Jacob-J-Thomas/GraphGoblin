@@ -252,6 +252,16 @@ test.each(['long', 'context', 'artifacts', 'replay', 'readiness', 'browser', 'ap
     );
     if (workload === 'browser' && process.env.GG_E2E_BROWSER_CHANNEL !== undefined)
       env.GG_E2E_BROWSER_CHANNEL = process.env.GG_E2E_BROWSER_CHANNEL;
+    if (workload === 'readiness') {
+      env.READINESS_TEMP_WITNESS = join(output, 'preflight-temp.json');
+      const preload =
+        'data:text/javascript,' +
+        encodeURIComponent(
+          "import {writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';" +
+            "if(process.argv.includes('--preflight'))writeFileSync(process.env.READINESS_TEMP_WITNESS,JSON.stringify({TEMP:process.env.TEMP,TMP:process.env.TMP,TMPDIR:process.env.TMPDIR,actual:tmpdir()}));",
+        );
+      env.NODE_OPTIONS = '--import=' + preload;
+    }
     let result;
     try {
       result = await exec(process.execPath, args, {
@@ -286,6 +296,13 @@ test.each(['long', 'context', 'artifacts', 'replay', 'readiness', 'browser', 'ap
       assert.equal(summary.cases[0].browser.pages.length, 3);
     }
     if (workload === 'readiness') {
+      assert.deepEqual(JSON.parse(await readFile(join(output, 'preflight-temp.json'), 'utf8')), {
+        TEMP: summary.dataDir,
+        TMP: summary.dataDir,
+        TMPDIR: summary.dataDir,
+        actual: summary.dataDir,
+      });
+      assert.match(summary.cases[0].cli.stdout, /GraphGoblin preflight/);
       const cold = summary.cases[0].cold;
       assert.equal(cold.entryPoint, 'apps/api/dist/main.js');
       assert.ok(Number.isFinite(cold.startupToFirstResponseMs));

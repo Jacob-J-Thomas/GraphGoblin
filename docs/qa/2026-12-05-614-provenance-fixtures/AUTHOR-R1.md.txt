@@ -1,0 +1,136 @@
+#614 R1 routed author handoff - bounded fixture repair
+
+AUTHOR IMPLEMENTATION COMPLETE. Part of #614; not acceptance, independent QA, formal review,
+merge, deployment or closure. Formal budget remains2/3. No further test execution is planned.
+
+Admission614-REVIEW-R1 was read before source edits. Baseline HEAD:
+44e1dc0360056d0de4cd6d4f75fbd882f7c3fd60, tree d2e9ba33cf2376b27bc921c49a256bc4fee73f89.
+Only the six admitted R1 paths changed beyond N1. All five N1 source hashes and all47 entries
+in author614-n1/MANIFEST.json verified unchanged. Original N1 native12 deviation/evidence remain.
+No integration with the newly published #172 parent, staging, commit, push or publication occurred.
+
+Changes and retained assertions
+
+- apps/api/src/readiness-evidence.test.ts: its nine real readiness/state/Settings/validation cases
+  now own a physical fixture enclosure, probe TEMP/TMP/TMPDIR and an external-to-probes witness.
+  Each exact fake CLI is registered synchronously, has a real close promise and captured errors;
+  cancellation kills only registered, not-yet-closed children. Runner checks cancellation before
+  and after async cwd inspection, so a later abort cannot admit a new child. Teardown cancels,
+  joins the full body and every child close, closes its app, checks the witness, restores only
+  the three saved temp variables and then removes the owned enclosure. An unconfirmed child
+  close leaves the hook pending and the enclosure retained. Existing state/auth/message/no-turn,
+  unchanged-Settings and no-runs oracles remain. The 60000ms timeout value is unchanged.
+  New controlled cancellation test uses real CodexHarness.preflight with its real fake Node
+  readiness CLI, cancels after registering the fourth child, confirms all four closed, refuses
+  a fifth start, and observes restored environment/root absence after teardown.
+
+- apps/api/src/nested-readiness.test.ts: only the two executable-fixture cases receive a scoped
+  TEMP redirect to their existing case-owned physical store root. Exact children are tracked,
+  canceled and joined before app/store cleanup and temp restoration. The case body is joined
+  when Vitest abandons it, and runner admission checks cancellation around cwd inspection.
+  Normal cases assert their actual cwd parent and every child close; the foreign witness remains
+  unchanged. Existing nested authorization/readiness/count/no-run/no-start assertions remain.
+  Other fake-readiness cases keep their existing lifecycle. No timeout or worker policy changed.
+
+- apps/api/src/testing/api-subprocess.ts: actual API child environment now defaults all three
+  temp variables to the fixture's existing disposable dataDir. Teardown first closes admission
+  to new children, settles all tracked API children, then releases its reservation and performs
+  existing best-effort store cleanup. A rejected child-disposal receipt now retains both root
+  and reservation; it no longer falls through a finally block that removes an uncertain root.
+  This tracks API roots, not arbitrary descendants. Existing native shutdown PID proofs are
+  unchanged and were not executed here.
+
+- apps/api/src/main.test.ts: two new controls use the public process fixture. The positive runs
+  actual built API --preflight with intentionally absent configured provider binaries. A bounded
+  Node preload writes effective TEMP/TMP/TMPDIR plus os.tmpdir from inside that real API process;
+  all match the fixture dataDir. The actual close is observed before fixture deletion, and later
+  fixture starts refuse. The negative injects a disposal rejection after a real API child has
+  already closed: the witness/root survive, no new child can start, and ordinary teardown later
+  uses the actual close receipt for cleanup. This is MODELED uncertainty at the disposal seam,
+  not execution of an unkillable child or proof about arbitrary descendants. Existing real
+  API-key/preflight dispatch assertions remain and passed unchanged.
+
+- tooling/perf/measure.mjs: only readiness preflight gets TEMP/TMP/TMPDIR set to the existing
+  disposable performance store. Its exact subprocess now settles on close and captures spawn
+  failure until close; exceptional cleanup kills only that exact child if needed and joins its
+  close. No additional deadline, global env mutation, worker redesign or other workload change.
+  Performance output/store evidence already remains retained; no new root deletion is introduced.
+
+- tooling/perf/runtime.test.mjs: only the existing bounded readiness workload gains an actual
+  child temp witness, using a Node preload gated on --preflight. Effective values are asserted
+  against the real summary.dataDir; original measurement/cold-start assertions remain. Raw
+  preflight-temp.json is copied into this private evidence directory with perf-observation.json.
+  No browser/other workload, optional integration or native launcher body was executed.
+
+Selection BEFORE execution
+
+Installed Vitest5 defaults list to static parsing. The first static list retained literal%s
+titles and did not establish actual registered identities; it was rejected as a preflight proof.
+Dynamic `vitest list --staticParse=false` then collected exact expanded names without bodies.
+selection-proof.json verifies15API and1tooling, including actual ' > ' matcher separators and
+all six current source hashes. Its SHA256 is
+6404ad14a6d136acc46c13ae1ccd49c8d3b609d38a11da5a869d51a589f21e5b.
+The execution wrapper refuses bodies without that proof or when a bound source hash differs.
+
+Actual executions (case-accounting.json contains every name/status)
+
+- API:15 passed,40 not executed (skipped),55 registered across exactly three selected files.
+  Nine existing readiness cases + two existing nested cases + one existing dispatch case +
+  three new lifecycle/isolation controls. No unexpected passing identity.
+- Tooling:one existing bounded readiness workload passed,21 not executed,22 registered.
+- Total16 unique passed:13 maintained,3 new; zero repeated passing bodies and framework retries.
+- No probe-recovery/native12 suite, Windows native launcher, device, live provider, owner store
+  or optional unlimited-mode integration body was run. Real Windows child/API observations do
+  not establish Linux/macOS or universal descendant containment.
+
+Verification environment and command evidence
+
+Node22.23.4 and existing isolated dependencies only; pnpm.cmd uses
+--config.verify-deps-before-run=false and offline/store settings. Each mode has its own private
+profile/TEMP/data under ignored .turbo/author614-r1-<mode>, LIVE=0, CI=true, and scrubbed provider,
+credential and inherited NODE_OPTIONS/NODE_PATH environment. No installs/global-config edits.
+Each command-N.json records exact executable/argv, cwd, source hashes, timestamps and fixture;
+output-N.log/result.json preserve actual command outcomes and log hashes.
+
+Successful final checks: direct adapter-codex build (including existing resource copy), direct
+API build (tsc project references plus existing catalog copy), corrected API typecheck, scoped
+API ESLint for four files, scoped tooling ESLint for two files, six-file Prettier check, both
+expanded collect-only invocations, both exact body selections and git diff --check. All exit0.
+FINAL.json binds the exact source bytes; built-inputs.json identifies the built entries/helpers.
+
+Preserved tooling negatives - never counted as body passes
+
+1. First edit apply_patch refused a blank-line mismatch; baseline hash remained unchanged.
+2. First private formatting wrapper passed no file args due PowerShell outer-array grouping;
+   Prettier refused before source mutation. pnpm's retained receipt is exit2 (tool envelope1).
+   Original wrapper and command/log remain; grouping was diagnosed and corrected.
+3. First typecheck/lint failed because .for retained .each's third-position timeout argument.
+   Corrected the declaration to the supported options-before-callback order, keeping60000ms.
+   Original type and unsafe-any lint errors remain. No body ran on the erroneous declaration.
+4. Initial static collection was insufficient (five unexpanded API titles, zero tooling matches).
+   Installed CLI source established staticParse=true; dynamic collection supplied actual names.
+5. Turbo refused its private global-config path before building any package. Existing direct
+   package scripts produced the required current built API/dependencies without global repair.
+6. First read-only finalizer incorrectly expected every negative exit to equal1; inspection
+   established format2/typecheck1/lint1/build1. Original finalizer and diagnosis remain; the
+   corrected parser preserves exact statuses and makes no test or source change.
+
+Applicability and remaining gates
+
+R1-only patch SHA256: e00a8a17758ab1951fbf9762e1d83ccacea31844daefd1e4365595aa7e98e4df.
+Combined N1/R1 effective patch SHA256:
+a63d6ff30ce219802ba31920f47e27a92523e95390c4e8545e6dbe2e519acea5.
+candidate paths remain unstaged at the stated baseline. Substantive fixture changes account for
+the new helper/lifetime code; much of readiness/nested line churn is wrapping/indentation of the
+preserved maintained assertions. No new tracked source file was added.
+
+The real cancellation control uses a controlled AbortController, not an actual Vitest timeout.
+Unconfirmed disposal is modeled as described above. API temp witness values were asserted before
+legitimate root deletion; the perf raw witness is retained. Source describes timeout/abandonment
+paths that this bounded run does not independently qualify. No all-descendant release is inferred
+from API exit. Optional unlimited-mode integration remains discovered-only and unchanged because
+no required current614 gate delay was evidenced.
+
+Root owns parent integration, exact-head combined independent QA, current full CI (including
+the six N1 real POSIX cases) and sole remaining Astra MAX scan3. F3/F6, disclosed #614 limitations,
+owner acceptance and deployment remain separate/open. This author handoff is not a formal scan.

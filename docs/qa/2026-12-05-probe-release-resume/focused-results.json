@@ -1,0 +1,619 @@
+{
+  "head": "15e96aeed3889c40b65a5b597e00c33cdefd312d",
+  "tree": "2837090e7e587d9162f0da8e959396f1e31ac6ac",
+  "platform": "win32",
+  "node": "v22.23.4",
+  "startUtc": "2026-12-05T18:55:45.824Z",
+  "finishUtc": "2026-12-05T18:56:17.184Z",
+  "sourceUnchanged": true,
+  "success": true,
+  "tests": 115,
+  "passed": 114,
+  "failed": 0,
+  "skipped": 1,
+  "retries": 0,
+  "filter": "^(?!.*probes the actual installed SDK CLI)",
+  "rawReportSha256": "705b82c8fae5f5e9d1e644c713a80e4c9b4fac7f7d95ebb85fb06764be66114f",
+  "rawLogSha256": "f889e2faa4bb37e169280031812a125b7e7678dfe91b2f54796948cb8404979d",
+  "files": [
+    {
+      "path": "packages/adapter-codex/src/cli.test.ts",
+      "status": "passed",
+      "assertions": [
+        {
+          "name": "bundledCli resolves the launcher of the CLI the SDK depends on",
+          "status": "passed",
+          "durationMs": 7.460199999999986
+        },
+        {
+          "name": "bundledCli returns undefined when the SDK cannot be resolved",
+          "status": "passed",
+          "durationMs": 0.30700000000001637
+        },
+        {
+          "name": "cliFor runs JavaScript launchers through Node and executables directly",
+          "status": "passed",
+          "durationMs": 0.8796999999999571
+        },
+        {
+          "name": "runCli captures stdout and stderr together, stdout alone, and the exit code",
+          "status": "passed",
+          "durationMs": 69.7844
+        },
+        {
+          "name": "runCli reports a missing binary as a spawn error",
+          "status": "passed",
+          "durationMs": 7.880400000000009
+        },
+        {
+          "name": "runCli kills a process that exceeds the timeout and returns only once it has closed (#506)",
+          "status": "passed",
+          "durationMs": 228.437
+        },
+        {
+          "name": "runCli ends a running process on cancellation and returns only once it has closed (#506)",
+          "status": "passed",
+          "durationMs": 72.43190000000016
+        },
+        {
+          "name": "runCli settlement under test control (#506) keeps a timeout, asks the child to stop and resolves only at its close, whatever its exit code",
+          "status": "passed",
+          "durationMs": 4.820299999999861
+        },
+        {
+          "name": "runCli settlement under test control (#506) bounds the wait with one stronger request, then reports termination unconfirmed",
+          "status": "passed",
+          "durationMs": 2.106499999999869
+        },
+        {
+          "name": "runCli settlement under test control (#506) sends no stronger request to a child that exited (1, null) while its output stays open",
+          "status": "passed",
+          "durationMs": 0.7942000000000462
+        },
+        {
+          "name": "runCli settlement under test control (#506) sends no stronger request to a child that exited (null, SIGTERM) while its output stays open",
+          "status": "passed",
+          "durationMs": 0.5601999999998952
+        },
+        {
+          "name": "runCli settlement under test control (#506) keeps a cancellation, cancels the deadline and resolves only at the close",
+          "status": "passed",
+          "durationMs": 0.8126999999999498
+        },
+        {
+          "name": "runCli settlement under test control (#506) keeps a timeout when a cancellation follows it",
+          "status": "passed",
+          "durationMs": 0.5067000000001372
+        },
+        {
+          "name": "runCli settlement under test control (#506) keeps the first failure when a termination request throws or the child reports an error",
+          "status": "passed",
+          "durationMs": 0.6493000000000393
+        },
+        {
+          "name": "runCli settlement under test control (#506) stops a started child that reports an error, keeping that error as the cause",
+          "status": "passed",
+          "durationMs": 0.5597999999999956
+        },
+        {
+          "name": "runCli settlement under test control (#506) starts nothing when the call is already cancelled",
+          "status": "passed",
+          "durationMs": 1.2653999999999996
+        },
+        {
+          "name": "runCli settlement under test control (#506) reports a start failure at once, leaving no timer, listener or termination request",
+          "status": "passed",
+          "durationMs": 0.5965000000001055
+        },
+        {
+          "name": "runCli settlement under test control (#506) reports a cancellation that comes before a start failure without waiting",
+          "status": "passed",
+          "durationMs": 0.5162000000000262
+        },
+        {
+          "name": "runCli settlement under test control (#506) resolves an ordinary completion at its close and removes its deadline and listener",
+          "status": "passed",
+          "durationMs": 0.4697999999998501
+        },
+        {
+          "name": "preflightCli reports a missing bundled CLI",
+          "status": "passed",
+          "durationMs": 13.798700000000053
+        },
+        {
+          "name": "Codex no-turn executable boundaries ready reports ready",
+          "status": "passed",
+          "durationMs": 363.2575999999999
+        },
+        {
+          "name": "Codex no-turn executable boundaries old reports cli-incompatible",
+          "status": "passed",
+          "durationMs": 123.83809999999994
+        },
+        {
+          "name": "Codex no-turn executable boundaries missing-model reports cli-incompatible",
+          "status": "passed",
+          "durationMs": 196.84670000000006
+        },
+        {
+          "name": "Codex no-turn executable boundaries missing-effort reports cli-incompatible",
+          "status": "passed",
+          "durationMs": 197.10510000000022
+        },
+        {
+          "name": "Codex no-turn executable boundaries missing-resume-json reports cli-incompatible",
+          "status": "passed",
+          "durationMs": 277.5846999999999
+        },
+        {
+          "name": "Codex no-turn executable boundaries prerelease reports ready",
+          "status": "passed",
+          "durationMs": 360.51929999999993
+        },
+        {
+          "name": "Codex no-turn executable boundaries auth reports auth",
+          "status": "passed",
+          "durationMs": 358.32410000000027
+        },
+        {
+          "name": "Codex no-turn executable boundaries quota reports quota",
+          "status": "passed",
+          "durationMs": 364.2188000000001
+        },
+        {
+          "name": "Codex no-turn executable boundaries transport reports transport",
+          "status": "passed",
+          "durationMs": 375.68139999999994
+        },
+        {
+          "name": "Codex no-turn executable boundaries unknown reports unknown",
+          "status": "passed",
+          "durationMs": 366.8756000000003
+        },
+        {
+          "name": "Codex no-turn executable boundaries hang reports unknown",
+          "status": "passed",
+          "durationMs": 1323.1273
+        },
+        {
+          "name": "Codex no-turn executable boundaries probes the actual installed SDK CLI without a model turn",
+          "status": "skipped",
+          "durationMs": null
+        },
+        {
+          "name": "audited Codex auth evidence auth-network preserves auth evidence through the executable boundary",
+          "status": "passed",
+          "durationMs": 379.77859999999964
+        },
+        {
+          "name": "audited Codex auth evidence quota-network preserves quota evidence through the executable boundary",
+          "status": "passed",
+          "durationMs": 374.04240000000027
+        },
+        {
+          "name": "audited Codex auth evidence stdout-quota-warning preserves quota evidence through the executable boundary",
+          "status": "passed",
+          "durationMs": 369.15220000000045
+        },
+        {
+          "name": "audited Codex auth evidence auth-empty preserves unknown evidence through the executable boundary",
+          "status": "passed",
+          "durationMs": 361.2981
+        },
+        {
+          "name": "audited Codex auth evidence auth-unrecognised preserves unknown evidence through the executable boundary",
+          "status": "passed",
+          "durationMs": 353.8760000000002
+        },
+        {
+          "name": "keeps a timed-out lookup unknown even when partial output mentions quota",
+          "status": "passed",
+          "durationMs": 52.35310000000027
+        },
+        {
+          "name": "leaves login unknown if a pre-login command reports an auth diagnostic",
+          "status": "passed",
+          "durationMs": 45.45960000000014
+        },
+        {
+          "name": "names the version probe when version syntax cannot be established: {\"code\":1,\"output\":\"unknown option --version\",\"stdout\":\"\"}",
+          "status": "passed",
+          "durationMs": 46.83289999999943
+        },
+        {
+          "name": "names the version probe when version syntax cannot be established: {\"code\":0,\"output\":\"unparseable version\",\"stdout\":\"unparseable version\"}",
+          "status": "passed",
+          "durationMs": 48.24289999999928
+        }
+      ]
+    },
+    {
+      "path": "packages/adapter-codex/src/probe-directory.test.ts",
+      "status": "passed",
+      "assertions": [
+        {
+          "name": "Codex readiness probe directory runs the opaque fake CLI under a 226-character root and preserves its empty probe",
+          "status": "passed",
+          "durationMs": 430.2858000000001
+        },
+        {
+          "name": "Codex readiness probe directory preserves 1 existing collision directories and bounds retries",
+          "status": "passed",
+          "durationMs": 370.09110000000055
+        },
+        {
+          "name": "Codex readiness probe directory preserves 4 existing collision directories and bounds retries",
+          "status": "passed",
+          "durationMs": 50.9961000000003
+        },
+        {
+          "name": "Codex readiness probe directory fails a real directory creation fault before starting the fake CLI or removing anything",
+          "status": "passed",
+          "durationMs": 11.623099999999795
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) joins a timed-out opaque fake CLI and preserves its probe, keeping the typed timeout",
+          "status": "passed",
+          "durationMs": 1324.5279999999993
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) reports genuine no-start without waiting and removes only its own empty probe",
+          "status": "passed",
+          "durationMs": 683.7398000000003
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) retains its opaque probe, given a timed-out check that did not confirm …",
+          "status": "passed",
+          "durationMs": 66.73120000000017
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) retains its opaque probe, given a timed-out check that closed",
+          "status": "passed",
+          "durationMs": 67.10930000000008
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) keeps the check result of a timeout whose probe directory stayed if its ownership-record retirement fails",
+          "status": "passed",
+          "durationMs": 65.93019999999979
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) keeps the check result of a signed-out CLI whose probe directory … if its ownership-record retirement fails",
+          "status": "passed",
+          "durationMs": 67.35379999999986
+        },
+        {
+          "name": "Codex readiness probe settlement (#506) keeps the check result of a ready CLI whose probe directory stayed if its ownership-record retirement fails",
+          "status": "passed",
+          "durationMs": 64.5668999999998
+        },
+        {
+          "name": "real closed-output descendant retention (#614) ready preserves a live closed-output descendant reference and genuine no-start cleanup",
+          "status": "passed",
+          "durationMs": 1153.6407
+        },
+        {
+          "name": "real closed-output descendant retention (#614) auth preserves a live closed-output descendant reference and genuine no-start cleanup",
+          "status": "passed",
+          "durationMs": 1140.7798000000003
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) settles a case abandoned before its first fake CLI starts before the case finishes",
+          "status": "passed",
+          "durationMs": 64.95279999999912
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) settles a case abandoned while a fake CLI runs before the case finishes",
+          "status": "passed",
+          "durationMs": 299.97029999999904
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) reports an ordinary case failure once, after the same settlement",
+          "status": "passed",
+          "durationMs": 362.72519999999895
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) reports a body failure after its abort once, and a failed case-root removal, after the same settlement",
+          "status": "passed",
+          "durationMs": 304.66079999999965
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) reports a body failure without an abort once, and a failed case-root removal, after the same settlement",
+          "status": "passed",
+          "durationMs": 362.26850000000013
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) starts nothing in a probe case entered after its Vitest case was aborted, and rejects with that reason",
+          "status": "passed",
+          "durationMs": 1.2330999999994674
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) starts nothing in a lifecycle test entered after its Vitest case was aborted, and rejects with that reason",
+          "status": "passed",
+          "durationMs": 0.32079999999950815
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) reports only an error other than the abort reason when a lifecycle test aborted mid-body ends with the abort reason",
+          "status": "passed",
+          "durationMs": 0.7001999999993131
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) reports only an error other than the abort reason when a lifecycle test aborted mid-body ends with a copy of the abort reason",
+          "status": "passed",
+          "durationMs": 6.52980000000025
+        },
+        {
+          "name": "Codex readiness probe case lifecycle (#466) abandons the probe case of a lifecycle test whose Vitest case is aborted while a fake CLI runs",
+          "status": "passed",
+          "durationMs": 300.5514000000003
+        }
+      ]
+    },
+    {
+      "path": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "status": "passed",
+      "assertions": [
+        {
+          "name": "prospective readiness recovery through public preflight shares one empty cwd across four no-turn commands and removes only its owned empty directory",
+          "status": "passed",
+          "durationMs": 62.69150000000002
+        },
+        {
+          "name": "prospective readiness recovery through public preflight retries a failed released cleanup once per later readiness call and preserves the old result",
+          "status": "passed",
+          "durationMs": 145.42520000000002
+        },
+        {
+          "name": "prospective readiness recovery through public preflight recovers a released folder even when the CLI later disappears, without creating another cwd",
+          "status": "passed",
+          "durationMs": 59.73280000000011
+        },
+        {
+          "name": "prospective readiness recovery through public preflight keeps new harness readiness available while a prior eligible cleanup remains deferred",
+          "status": "passed",
+          "durationMs": 150.46409999999992
+        },
+        {
+          "name": "prospective readiness recovery through public preflight keeps a missing-CLI fact when its housekeeping root cannot be inspected",
+          "status": "passed",
+          "durationMs": 9.955499999999802
+        },
+        {
+          "name": "prospective readiness recovery through public preflight publishes late native release without deleting until a distinct invocation",
+          "status": "passed",
+          "durationMs": 192.8835999999999
+        },
+        {
+          "name": "prospective readiness recovery through public preflight keeps opaque results even if they claim ordinary completion",
+          "status": "passed",
+          "durationMs": 93.83010000000013
+        },
+        {
+          "name": "prospective readiness recovery through public preflight retains an unmarked configured executable without treating its path as lifetime proof",
+          "status": "passed",
+          "durationMs": 356.2090999999998
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves the maintained Job contract across the harness environment copy",
+          "status": "passed",
+          "durationMs": 51.14269999999988
+        },
+        {
+          "name": "prospective readiness recovery through public preflight reports native containment unavailability with fixed output-free guidance",
+          "status": "passed",
+          "durationMs": 104.15780000000018
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves truncated metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 89.96810000000005
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves oversized metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 96.98199999999997
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves foreign metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 99.47649999999976
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves outside metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 103.14999999999964
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves pending metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 103.8424
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves extra metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 106.07409999999982
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves token metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 110.5989999999997
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves creator metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 102.01899999999978
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves state-array metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 100.87950000000001
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves wrong-volume metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 107.48340000000007
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves route metadata byte-for-byte",
+          "status": "passed",
+          "durationMs": 112.50450000000001
+        },
+        {
+          "name": "prospective readiness recovery through public preflight bounds slot discovery and refuses full foreign slots before runner admission",
+          "status": "passed",
+          "durationMs": 244.6930000000002
+        },
+        {
+          "name": "prospective readiness recovery through public preflight preserves legacy unmarked names without enumerating TEMP",
+          "status": "passed",
+          "durationMs": 56.84529999999995
+        },
+        {
+          "name": "prospective readiness recovery through public preflight creator ESRCH never authorizes deletion of an unproved folder",
+          "status": "passed",
+          "durationMs": 108.00370000000021
+        },
+        {
+          "name": "prospective readiness recovery through public preflight creator EPERM never authorizes deletion of an unproved folder",
+          "status": "passed",
+          "durationMs": 105.54269999999997
+        },
+        {
+          "name": "native readiness Job and filesystem release runs public no-turn readiness with actual Jobs and preserves the long cwd limit",
+          "status": "passed",
+          "durationMs": 3418.3807999999995
+        },
+        {
+          "name": "native readiness Job and filesystem release refuses an actual live closed-pipe cwd holder, then removes the same identity after close",
+          "status": "passed",
+          "durationMs": 1121.366
+        },
+        {
+          "name": "native readiness Job and filesystem release does not mistake root/pipes close for release of an actual Job descendant",
+          "status": "passed",
+          "durationMs": 3049.847099999999
+        }
+      ]
+    },
+    {
+      "path": "packages/adapter-codex/src/windows-probe-runner.test.ts",
+      "status": "passed",
+      "assertions": [
+        {
+          "name": "keeps a valid result and native release separate from helper close",
+          "status": "passed",
+          "durationMs": 20.850400000000008
+        },
+        {
+          "name": "publishes a late Job release without rewriting the original unconfirmed timeout",
+          "status": "passed",
+          "durationMs": 1.9566999999999837
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: not JSON PRIVATE_PAYLOAD",
+          "status": "passed",
+          "durationMs": 1.8706999999999994
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: null",
+          "status": "passed",
+          "durationMs": 1.7589000000000397
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: []",
+          "status": "passed",
+          "durationMs": 2.5640000000000214
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"released\"}",
+          "status": "passed",
+          "durationMs": 1.372099999999989
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"other\"}",
+          "status": "passed",
+          "durationMs": 1.2082000000000335
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":\"0\",\"output\":\"\",\"stdout\":\"\",\"released\":true}",
+          "status": "passed",
+          "durationMs": 1.3502000000000294
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":[],\"stdout\":\"\",\"released\":true}",
+          "status": "passed",
+          "durationMs": 2.122600000000034
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":[],\"released\":true}",
+          "status": "passed",
+          "durationMs": 1.6188999999999965
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":\"true\"}",
+          "status": "passed",
+          "durationMs": 1.195600000000013
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true,\"spawnError\":42}",
+          "status": "passed",
+          "durationMs": 1.1187999999999647
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":false}",
+          "status": "passed",
+          "durationMs": 1.0711000000000013
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":null,\"output\":\"\",\"stdout\":\"\",\"released\":true}",
+          "status": "passed",
+          "durationMs": 1.0680000000000405
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true,\"terminationUnconfirmed\":true}",
+          "status": "passed",
+          "durationMs": 1.0749999999999886
+        },
+        {
+          "name": "refuses malformed helper protocol without exposing it: {\"kind\":\"result\",\"code\":0,\"output\":\"\",\"stdout\":\"\",\"released\":true,\"extra\":\"PRIVATE\"}",
+          "status": "passed",
+          "durationMs": 1.1496999999999957
+        },
+        {
+          "name": "does not mint a release receipt after corrupt late protocol",
+          "status": "passed",
+          "durationMs": 2.055499999999995
+        },
+        {
+          "name": "bounds helper lifetime and signals only the exact owned helper",
+          "status": "passed",
+          "durationMs": 3.394999999999982
+        },
+        {
+          "name": "bounds incomplete protocol retention",
+          "status": "passed",
+          "durationMs": 3.0749000000000137
+        },
+        {
+          "name": "keeps an unavailable error observation conservative",
+          "status": "passed",
+          "durationMs": 1.6488000000000511
+        },
+        {
+          "name": "keeps an unavailable stdin observation conservative",
+          "status": "passed",
+          "durationMs": 1.237600000000043
+        },
+        {
+          "name": "keeps an unavailable close observation conservative",
+          "status": "passed",
+          "durationMs": 1.2860000000000014
+        },
+        {
+          "name": "decodes a UTF-8 character split across protocol chunks",
+          "status": "passed",
+          "durationMs": 1.0474999999999568
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,279 @@
+{
+  "recordedUtc": "2026-12-05T19:52:59.550Z",
+  "verdict": "PASS_CURRENT_LINUX_DISCOVERY_AND_ALL_COVERAGE_METRICS",
+  "pr": {
+    "number": 812,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/pull/812",
+    "head": "006da25d9e4e1afd9bc60caa090e2279b47974a3",
+    "tree": "c75f51d460d43758c61eb2cd6190b980ab236905",
+    "base": "99385462bb313882f4eda5d326e3c907705bc2a7"
+  },
+  "run": {
+    "id": 47559896427,
+    "number": 1273,
+    "attempt": 1,
+    "event": "pull_request",
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47559896427",
+    "path": ".github/workflows/ci.yml",
+    "createdUtc": "2026-12-05T19:29:39Z",
+    "status": "in_progress",
+    "conclusion": null,
+    "newRunForChangedCandidate": true,
+    "retryOfFailedHead": false
+  },
+  "checkout": {
+    "sha": "6ad41aa0ca8ea182cb4c987b39a158b30c2a78fd",
+    "tree": "c75f51d460d43758c61eb2cd6190b980ab236905",
+    "parents": [
+      "99385462bb313882f4eda5d326e3c907705bc2a7",
+      "006da25d9e4e1afd9bc60caa090e2279b47974a3"
+    ],
+    "actualCheckoutInLog": true,
+    "treeEqualsPublishedHead": true
+  },
+  "coverageJob": {
+    "id": 145798623190,
+    "url": "https://github.com/Jacob-J-Thomas/GraphGoblin/actions/runs/47559896427/job/145798623190",
+    "status": "completed",
+    "conclusion": "success"
+  },
+  "gatesJob": {
+    "id": 145804261497,
+    "status": "completed",
+    "conclusion": "success"
+  },
+  "platform": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "image": "ubuntu-26.04",
+    "imageVersion": "20261129.15.1",
+    "node": "v22.23.5",
+    "vitest": "5.0.3",
+    "adapterTaskCache": "miss",
+    "adapterTaskKey": "cf557f96d941defc"
+  },
+  "command": "pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task",
+  "adapterCommand": "vitest run --coverage",
+  "testNameFilter": null,
+  "discovery": [
+    {
+      "file": "packages/adapter-codex/src/probe-recovery.test.ts",
+      "total": 28,
+      "passed": 25,
+      "skipped": 3,
+      "scope": "25 modeled Windows ownership/public-preflight decisions; three unchanged native Windows cases skipped on Linux",
+      "nativeProof": false
+    },
+    {
+      "file": "packages/adapter-codex/src/windows-probe-cleanup.test.ts",
+      "total": 15,
+      "passed": 15,
+      "skipped": 0,
+      "scope": "modeled helper protocol/public-function decisions; no actual Windows helper",
+      "nativeProof": false
+    },
+    {
+      "file": "packages/adapter-codex/src/probe-directory.test.ts",
+      "total": 23,
+      "passed": 23,
+      "skipped": 0,
+      "scope": "unchanged real Linux ready/auth descendant pair plus the existing probe cases",
+      "linuxPair": [
+        "ready preserves a live closed-output descendant reference and genuine no-start cleanup",
+        "auth preserves a live closed-output descendant reference and genuine no-start cleanup"
+      ],
+      "evidence": "Both individual fast-case lines omitted by default reporter. The exact unfiltered immutable file passed all 23 tests with no skips; its unconditional it.for(['ready','auth']) and managed archive assertion bind both actual Linux executions.",
+      "platformUnstubbedInThisFile": true,
+      "managedArchiveAssertionLine": 521,
+      "spawningAndFsSpiesRetainRealOperations": true
+    }
+  ],
+  "adapterSuite": {
+    "passed": 783,
+    "skipped": 8,
+    "total": 791,
+    "filesPassed": 22,
+    "filesSkipped": 1,
+    "filesTotal": 23,
+    "skips": [
+      {
+        "file": "src/probe-recovery.test.ts",
+        "count": 3,
+        "reason": "preserved real native Windows runIf gate",
+        "names": [
+          "runs public no-turn readiness with actual Jobs and preserves the long cwd limit",
+          "refuses an actual live closed-pipe cwd holder, then removes the same identity after close",
+          "does not mistake root/pipes close for release of an actual Job descendant"
+        ]
+      },
+      {
+        "file": "src/live.test.ts",
+        "count": 4,
+        "reason": "LIVE=1 opt-in suite disabled"
+      },
+      {
+        "file": "src/cli.test.ts",
+        "count": 1,
+        "name": "probes the actual installed SDK CLI without a model turn",
+        "reason": "Source has this file's only runtime skip; precise missing binary/login reason was not printed"
+      }
+    ]
+  },
+  "coverage": {
+    "threshold": 90,
+    "thresholdsChanged": false,
+    "exclusionsChanged": false,
+    "statements": {
+      "covered": 977,
+      "total": 1008,
+      "pct": 96.92
+    },
+    "branches": {
+      "covered": 752,
+      "total": 798,
+      "pct": 94.23
+    },
+    "functions": {
+      "covered": 212,
+      "total": 216,
+      "pct": 98.14
+    },
+    "lines": {
+      "covered": 883,
+      "total": 897,
+      "pct": 98.43
+    },
+    "allFourPass": true,
+    "all13UploadedPackageSummariesMeetAllFourThresholds": true,
+    "denominatorsEqualFirstRun": true
+  },
+  "sourceBinding": {
+    "testCorrectionHead": "f4c043d383b174964ddb4037211e3cc9c909c2d3",
+    "testCorrectionTree": "2dcce5d4bfa6d148ebbc6b0c22e386dd88f1c066",
+    "deltaFromCorrection": "nine QA evidence files only",
+    "deltaFromFailedHead": "two test files plus nine evidence files",
+    "productionIdenticalToWindowsArtifact": "15e96aeed3889c40b65a5b597e00c33cdefd312d",
+    "nativeWindowsBlockSha256": "345d7e6dc4ee8592b07b89232d8e1b9ced2dd2c08b448f5d2f1da1d07cea5b14",
+    "nativeBlockConvention": "Git UTF-8/LF from native describe.runIf through EOF including final LF",
+    "nativeCasesUnchanged": true,
+    "workflowConfigDependenciesResourceUnchanged": true,
+    "gitBlobs": {
+      ".github/workflows/ci.yml": "ddd12086ca270892577f29ecbe1ab7183d5a3432",
+      "tooling/vitest.shared.mjs": "7da6e7173e7fe4b57135fcc6855b19061995f345",
+      "pnpm-lock.yaml": "0ed32f0a4a33cbe31914db4829c67684e1f15243",
+      "packages/adapter-codex/src/probe-directory.test.ts": "411545d515ed11a1a43938839367dfc857ab1ed3",
+      "packages/adapter-codex/src/fixtures/readiness-descendant.mjs": "48005a6cb1df36aacdaea6060ca6cca0af30ecbc",
+      "packages/adapter-codex/src/probe-recovery.test.ts": "055a8814c4403e915579433c2e60f99a4eb45cd6",
+      "packages/adapter-codex/src/windows-probe-cleanup.test.ts": "5874aa9951e91623645ff170d97bfeeb8ba86a28",
+      "packages/adapter-codex/src/cli.ts": "8dbdf801756f48d757ce9ce37684f6e9da050cea",
+      "packages/adapter-codex/src/probe-directory.ts": "de8fc5073acdb37b69fc00be50050ae88e9d6e45",
+      "packages/adapter-codex/src/windows-probe-cleanup.ts": "a1630b420f66d7759216942cb7e15ff5398f00f4",
+      "packages/adapter-codex/src/windows-probe-runner.ts": "997aca50d8a65756328dfac0e2ff181ea2d13cf9",
+      "packages/adapter-codex/src/probe-empty.res": "36f26e234a8ac66a47e95cec6d496cf2f1442471"
+    }
+  },
+  "priorFailure": {
+    "runId": 47557577294,
+    "attempt": 1,
+    "head": "cae7be837c0209bb5106e3d8342520c49482b2a9",
+    "preserved": true,
+    "overwritten": false,
+    "statementPct": 89.28,
+    "branchPct": 83.7
+  },
+  "evidence": {
+    "decodedLog": "corrected-ci-47559896427.decoded.log.txt",
+    "decodedLogSha256": "03147fd37727ae4a32b59d6b19726087487c1fbb6c93145570a249065cfb16fb",
+    "artifactId": 15949124236,
+    "artifactZip": "corrected-ci-47559896427-coverage.zip",
+    "artifactBytes": 23604,
+    "artifactZipSha256": "e9d2a170c7b74b9942e1c23fc66ea6969ea33adbdbbec08b7eb690733e1c2a9e",
+    "artifactDigestMatched": true,
+    "adapterSummarySha256": "a850bcdba20ce4f65d9593fec9a8642d44829adef423839133fefbf8fd0415d2",
+    "contents": "13 coverage-summary.json files; no line/branch maps",
+    "rawLogAndZipPrivate": true,
+    "logExcerpts": [
+      "2026-12-05T19:30:02.5976268Z ##[group]Operating System",
+      "2026-12-05T19:30:02.5976690Z Ubuntu",
+      "2026-12-05T19:30:02.5977096Z 26.04.1",
+      "2026-12-05T19:30:02.5978614Z Image: ubuntu-26.04",
+      "2026-12-05T19:30:02.5979037Z Version: 20261129.15.1",
+      "2026-12-05T19:30:09.7859451Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +6ad41aa0ca8ea182cb4c987b39a158b30c2a78fd:refs/remotes/pull/812/merge",
+      "2026-12-05T19:30:39.8943165Z HEAD is now at 6ad41aa0 Merge 006da25d9e4e1afd9bc60caa090e2279b47974a3 into 99385462bb313882f4eda5d326e3c907705bc2a7",
+      "2026-12-05T19:30:50.7428967Z node: v22.23.5",
+      "2026-12-05T19:31:38.1300783Z ##[group]Run pnpm exec turbo run test:coverage --concurrency=1 --log-order=stream --log-prefix=task",
+      "2026-12-05T19:32:12.6961035Z @graphgoblin/adapter-codex:test:coverage: cache miss, executing cf557f96d941defc",
+      "2026-12-05T19:32:12.7133821Z @graphgoblin/adapter-codex:test:coverage: $ vitest run --coverage",
+      "2026-12-05T19:32:16.7315127Z @graphgoblin/adapter-codex:test:coverage:  ✓ src/probe-directory.test.ts (23 tests) 2713ms",
+      "2026-12-05T19:32:17.0180728Z @graphgoblin/adapter-codex:test:coverage:  ✓ src/probe-recovery.test.ts (28 tests | 3 skipped) 715ms",
+      "2026-12-05T19:32:19.3730018Z @graphgoblin/adapter-codex:test:coverage:  ↓ src/live.test.ts (4 tests | 4 skipped)",
+      "2026-12-05T19:32:20.5121568Z @graphgoblin/adapter-codex:test:coverage:  ✓ src/windows-probe-cleanup.test.ts (15 tests) 13ms",
+      "2026-12-05T19:32:20.5358655Z @graphgoblin/adapter-codex:test:coverage:  ✓ src/cli.test.ts (41 tests | 1 skipped) 3266ms",
+      "2026-12-05T19:32:22.3156761Z @graphgoblin/adapter-codex:test:coverage:  Test Files  22 passed | 1 skipped (23)",
+      "2026-12-05T19:32:22.3159168Z @graphgoblin/adapter-codex:test:coverage:       Tests  783 passed | 8 skipped (791)",
+      "2026-12-05T19:32:22.3212342Z @graphgoblin/adapter-codex:test:coverage: Statements   : 96.92% ( 977/1008 )",
+      "2026-12-05T19:32:22.3213070Z @graphgoblin/adapter-codex:test:coverage: Branches     : 94.23% ( 752/798 )",
+      "2026-12-05T19:32:22.3213792Z @graphgoblin/adapter-codex:test:coverage: Functions    : 98.14% ( 212/216 )",
+      "2026-12-05T19:32:22.3214473Z @graphgoblin/adapter-codex:test:coverage: Lines        : 98.43% ( 883/897 )",
+      "2026-12-05T19:48:33.1174313Z Coverage step: success; package summaries retained: 13"
+    ]
+  },
+  "latestJobs": [
+    {
+      "name": "macOS launcher",
+      "id": 145798622967,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Repository checks",
+      "id": 145798623181,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Coverage",
+      "id": 145798623190,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Template image",
+      "id": 145798623228,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Windows launcher",
+      "id": 145798623235,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Browser",
+      "id": 145798623236,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Gates",
+      "id": 145804261497,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "limits": [
+    "Modeled Windows ownership/protocol tests on Linux do not supply native Windows kernel proof; historical native evidence remains attributed to its original head",
+    "Real Linux descendant tests establish post-root absolute-reference use, not live OS cwd holding",
+    "Started POSIX and unproved lifetimes can still accumulate without total storage bound",
+    "Complete same-user ownership record/tree forgery remains unauthenticated",
+    "Browser was still in progress at snapshot; this is not a full-workflow completion claim",
+    "No issue closure, owner acceptance or deployment is established"
+  ],
+  "observationActions": {
+    "newTestsRun": 0,
+    "workflowRerunsTriggered": 0,
+    "sourceOrWorkflowEdits": 0,
+    "publication": 0,
+    "formalReviewScansConsumed": 0
+  }
+}
