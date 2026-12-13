@@ -769,12 +769,7 @@ export function RunInspectorPage() {
               definitionLoading={!outage && versionQuery.isPending}
             />
           </div>
-          <WaitPanel
-            run={run}
-            definition={sectionDefinition}
-            availability={gate}
-            focusAnchor={headingRef}
-          />
+          <WaitPanel run={run} definition={sectionDefinition} availability={gate} />
           <DeliveryPanel run={run} />
         </Fragment>
       ) : run !== undefined && !refused && outage ? (

@@ -553,6 +553,114 @@ describe('RunInspectorPage', () => {
     await waitFor(() => expect(screen.queryByText('Approve the plan?')).not.toBeInTheDocument());
   });
 
+  it('keeps a refused wait answer local to its draft in the real inspector (#809)', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const run = seedRun(api, {
+      status: 'waiting',
+      waiting: {
+        waitId: 'refused-wait',
+        startedSeq: 1,
+        nodeId: 'approve',
+        kind: 'input',
+        prompt: 'Approve the plan?',
+        inputSchema: { type: 'object', properties: { note: { type: 'string' } } },
+      },
+    });
+    let answer!: (response: Response) => void;
+    api.override(
+      'POST /runs/:id/input',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    renderApp(`/runs/${run.id}`, api);
+    const draft = await screen.findByLabelText('note');
+    const form = screen.getByRole('form', { name: 'Submit input' });
+    const destination = screen.getByText('Wait answer');
+    const heading = screen.getByRole('heading', { name: 'Run ' + run.id });
+    await user.type(draft, 'keep this answer{Enter}');
+    expect(destination).toHaveFocus();
+    expect(destination.tagName).toBe('P');
+    expect(destination).toBeVisible();
+    expect(destination).toHaveAttribute('tabindex', '-1');
+    expect(form.previousElementSibling).toBe(destination);
+    expect(heading).not.toHaveFocus();
+    await waitFor(() => expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Submit input' })).toBeDisabled(),
+    );
+    answer(problem(409, 'WAIT_ANSWERED', 'This wait was already answered.'));
+    const failure = await screen.findByRole('group', { name: 'Submit input failed' });
+    expect(failure).toHaveTextContent('This wait was already answered.');
+    expect(
+      Array.from(form.parentElement!.children).filter((node) => !node.hasAttribute('hidden')),
+    ).toEqual([destination, form, failure]);
+    expect(form.parentElement).toHaveClass('gap-2');
+    expect(screen.getByLabelText('note')).toBe(draft);
+    expect(draft).toHaveValue('keep this answer');
+    expect(screen.getByText('Wait answer')).toBe(destination);
+    expect(destination).toHaveFocus();
+    expect(heading).not.toHaveFocus();
+    expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1);
+    expect(api.callsTo('POST', `/runs/${run.id}/input`)[0]!.body).toEqual({
+      waitId: 'refused-wait',
+      input: { note: 'keep this answer' },
+    });
+  });
+
+  it.each(['refusal', 'success'] as const)(
+    'leaves reader focus elsewhere in the inspector after a wait %s (#809)',
+    async (outcome) => {
+      const user = userEvent.setup();
+      const api = new FakeApi();
+      const run = seedRun(api, {
+        status: 'waiting',
+        waiting: {
+          waitId: 'reader-wait',
+          startedSeq: 1,
+          nodeId: 'approve',
+          kind: 'input',
+          inputSchema: { type: 'object', properties: { note: { type: 'string' } } },
+        },
+      });
+      let answer!: (response: Response) => void;
+      api.override(
+        'POST /runs/:id/input',
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const view = renderApp(`/runs/${run.id}`, api);
+      await user.type(await screen.findByLabelText('note'), 'answer{Enter}');
+      const destination = screen.getByText('Wait answer');
+      expect(destination).toHaveFocus();
+      await waitFor(() => expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1));
+      const reader = await screen.findByRole('button', { name: 'Full thread JSON' });
+      await user.click(reader);
+      expect(reader).toHaveFocus();
+      if (outcome === 'success') {
+        const { waiting: _wait, ...rest } = run;
+        api.runs.set(run.id, { ...rest, status: 'running' });
+        answer(Response.json({ run: { ...rest, status: 'running' } }));
+        await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
+      } else {
+        answer(problem(409, 'WAIT_ANSWERED', 'This wait was already answered.'));
+        await screen.findByRole('group', { name: 'Submit input failed' });
+        expect(screen.getByLabelText('note')).toHaveValue('answer');
+      }
+      await waitFor(() =>
+        expect(view.queryClient.getQueryState(keys.run(run.id))?.fetchStatus).toBe('idle'),
+      );
+      expect(reader).toHaveFocus();
+      expect(screen.getByText('Wait answer')).toBe(destination);
+      expect(screen.getByRole('heading', { name: 'Run ' + run.id })).not.toHaveFocus();
+      expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1);
+    },
+  );
+
   it('sends a signal to a run waiting for one, and describes timer waits', async () => {
     const user = userEvent.setup();
     const api = new FakeApi();

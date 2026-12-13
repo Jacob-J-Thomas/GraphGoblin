@@ -3,7 +3,7 @@ import type { LoopDefinition } from '@graphgoblin/contracts';
 import { nodeName } from '../projections.js';
 import { runs } from '@graphgoblin/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState } from 'react';
 import { useApi } from '../../api/context.js';
 import { CredentialChangedError } from '../../api/credential-dispatch.js';
 import { keys } from '../../api/queries.js';
@@ -19,7 +19,6 @@ import { JsonSchemaForm } from '../../forms/JsonSchemaForm.js';
 import { errorMessage, formatDateTime } from '../../lib/utils.js';
 import {
   crossed,
-  handOffFocus,
   notSentByKey,
   OPEN_GATE,
   refusedByKey,
@@ -54,17 +53,10 @@ export function WaitPanel({
   run,
   definition,
   availability = OPEN_GATE,
-  focusAnchor,
 }: {
   run: RunRecord;
   definition?: LoopDefinition | undefined;
   availability?: WriteGate;
-  /**
-   * A stable, non-interactive element of the view (the inspector's run heading). An accepted
-   * answer's own focused field or Submit hands its focus here before Submit disables and the
-   * answered form goes (#269). Without one, focus is left where it is.
-   */
-  focusAnchor?: RefObject<HTMLElement | null> | undefined;
 }) {
   const client = useApi();
   const queryClient = useQueryClient();
@@ -75,6 +67,7 @@ export function WaitPanel({
   const [outcome, setOutcome] = useState<Outcome>();
   // The open form's column: only focus inside its form is handed on when an answer is accepted.
   const columnRef = useRef<HTMLDivElement>(null);
+  const answerRef = useRef<HTMLParagraphElement>(null);
   const respond = useMutation({
     // A refetch may replace mutation callbacks while onMutate is pending. Keep the
     // submitted snapshot in variables so answer A can never acquire wait B's identity, and
@@ -131,107 +124,127 @@ export function WaitPanel({
             ? errorMessage(respond.error)
             : undefined
       : undefined;
-  // The answer is reported even once the run has moved on from the wait it answered.
-  if (run.status !== 'waiting' || !waiting) return notice;
-  if (waiting.kind !== 'input' && waiting.kind !== 'signal') {
-    // The run's current wait: lasting context, never an outcome timed or closed away (#626).
-    return (
-      <>
+  const activeWait = run.status === 'waiting' ? waiting : undefined;
+  const formWait =
+    activeWait?.kind === 'input' || activeWait?.kind === 'signal' ? activeWait : undefined;
+  // Keep the destination's card, column and response group in place after the form goes.
+  const showAnswer = formWait !== undefined || outcome !== undefined;
+  return (
+    <>
+      {showAnswer ? (
+        <Card
+          title={
+            formWait ? (
+              <>
+                <KindChip kind="wait" size="sm" />
+                {formWait.kind === 'input'
+                  ? 'Input requested'
+                  : `Waiting for signal "${formWait.signalName ?? ''}"`}
+              </>
+            ) : undefined
+          }
+        >
+          {/* One column that shrinks with the card, whose text breaks anywhere when a word
+              cannot fit: the prompt, the form and its labels stay inside the card at 320 px
+              with 200% text (#563). */}
+          <div ref={columnRef} className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-anywhere">
+            {formWait ? (
+              <>
+                <p className="min-w-0 text-sm wrap-anywhere text-muted">
+                  At {nodeName(definition, formWait.nodeId)}
+                </p>
+                {formWait.prompt ? (
+                  <BoundedValue
+                    value={formWait.prompt}
+                    text
+                    tone="heading"
+                    label="Prompt"
+                    labelled
+                    className="-mx-3"
+                  />
+                ) : null}
+              </>
+            ) : null}
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+              {/* A visible, non-actionable place before the draft, outside its keyed lifetime.
+                  It stays mounted through pending, refusal and successful form removal. */}
+              <p
+                ref={answerRef}
+                tabIndex={-1}
+                className="min-w-0 text-sm wrap-anywhere text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                Wait answer
+              </p>
+              {formWait ? (
+                <JsonSchemaForm
+                  // One form per wait: the next wait (even at the same node) starts empty, while a
+                  // refetch of the same wait keeps what was typed. `waitId` is the park identity.
+                  key={JSON.stringify([
+                    formWait.nodeId,
+                    formWait.kind,
+                    formWait.waitId,
+                    formWait.signalName ?? null,
+                    formWait.inputSchema ?? null,
+                  ])}
+                  schema={formWait.kind === 'input' ? formWait.inputSchema : undefined}
+                  submitLabel={formWait.kind === 'input' ? 'Submit input' : 'Send signal'}
+                  // The draft stays editable during an outage; only sending waits for a fresh read.
+                  busy={respond.isPending || availability.blocked !== undefined}
+                  onSubmit={(value) => {
+                    // Keyboard submission reaches here even while the button is disabled.
+                    if (!availability.open()) return;
+                    const chosen: Answer = {
+                      runId: run.id,
+                      waitId: formWait.waitId,
+                      value,
+                      target:
+                        formWait.kind === 'signal'
+                          ? { kind: 'signal', name: formWait.signalName ?? '' }
+                          : { kind: 'input' },
+                      gate: availability,
+                    };
+                    // A new explicit submission is a new outcome, even when its words repeat (#626).
+                    setOutcome({
+                      answer: chosen,
+                      requested: createNoticeOccurrence(),
+                      failure: createNoticeOccurrence(),
+                    });
+                    // Hand off only this form's focus, before Submit disables. Invalid and blocked
+                    // submissions never get here; later responses never reclaim the reader's focus.
+                    const active = document.activeElement;
+                    if (
+                      active instanceof HTMLElement &&
+                      columnRef.current?.contains(active.closest('form'))
+                    )
+                      answerRef.current?.focus({ preventScroll: true });
+                    respond.mutate(chosen);
+                  }}
+                />
+              ) : null}
+              {formWait && shown && failure !== undefined ? (
+                <Notice
+                  kind="error"
+                  occurrence={shown.failure}
+                  aria-label={`${answerName(shown.answer)} failed`}
+                >
+                  {failure}
+                </Notice>
+              ) : null}
+            </div>
+          </div>
+        </Card>
+      ) : null}
+      {activeWait && !formWait ? (
         <Card>
           <p className="min-w-0 text-sm wrap-anywhere">
-            Waiting for {waiting.kind}
-            {waiting.until ? ` until ${formatDateTime(waiting.until)}` : ''} at{' '}
-            <code className="wrap-anywhere">{nodeName(definition, waiting.nodeId)}</code>.
+            Waiting for {activeWait.kind}
+            {activeWait.until ? ` until ${formatDateTime(activeWait.until)}` : ''} at{' '}
+            <code className="wrap-anywhere">{nodeName(definition, activeWait.nodeId)}</code>.
           </p>
         </Card>
-        {notice}
-      </>
-    );
-  }
-  return (
-    <Card
-      title={
-        <>
-          <KindChip kind="wait" size="sm" />
-          {waiting.kind === 'input'
-            ? 'Input requested'
-            : `Waiting for signal "${waiting.signalName ?? ''}"`}
-        </>
-      }
-    >
-      {/* One column that shrinks with the card, whose text breaks anywhere when a word cannot
-          fit: the prompt, the form and its labels stay inside the card at 320 px with 200%
-          text (#563). */}
-      <div ref={columnRef} className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-anywhere">
-        <p className="min-w-0 text-sm wrap-anywhere text-muted">
-          At {nodeName(definition, waiting.nodeId)}
-        </p>
-        {waiting.prompt ? (
-          <BoundedValue
-            value={waiting.prompt}
-            text
-            tone="heading"
-            label="Prompt"
-            labelled
-            className="-mx-3"
-          />
-        ) : null}
-        <JsonSchemaForm
-          // One form per wait: the next wait (even at the same node) starts empty, while a refetch
-          // of the same wait keeps what was typed. `waitId` is the observed park identity.
-          key={JSON.stringify([
-            waiting.nodeId,
-            waiting.kind,
-            waiting.waitId,
-            waiting.signalName ?? null,
-            waiting.inputSchema ?? null,
-          ])}
-          schema={waiting.kind === 'input' ? waiting.inputSchema : undefined}
-          submitLabel={waiting.kind === 'input' ? 'Submit input' : 'Send signal'}
-          // The draft stays editable during an outage; only sending waits for a fresh read.
-          busy={respond.isPending || availability.blocked !== undefined}
-          onSubmit={(value) => {
-            // Keyboard submission reaches here even while the button is disabled.
-            if (!availability.open()) return;
-            const chosen: Answer = {
-              runId: run.id,
-              waitId: waiting.waitId,
-              value,
-              target:
-                waiting.kind === 'signal'
-                  ? { kind: 'signal', name: waiting.signalName ?? '' }
-                  : { kind: 'input' },
-              gate: availability,
-            };
-            // A new explicit submission is a new outcome, even when its words repeat (#626).
-            setOutcome({
-              answer: chosen,
-              requested: createNoticeOccurrence(),
-              failure: createNoticeOccurrence(),
-            });
-            // Its own focused field or Submit hands focus to the run heading before Submit
-            // disables and the answered form goes (#269). Blocked and invalid submissions never
-            // get here; focus anywhere else is the reader's own, and no response moves it.
-            const active = document.activeElement;
-            if (
-              active instanceof HTMLElement &&
-              columnRef.current?.contains(active.closest('form'))
-            )
-              handOffFocus(active, focusAnchor?.current ?? null);
-            respond.mutate(chosen);
-          }}
-        />
-        {shown && failure !== undefined ? (
-          <Notice
-            kind="error"
-            occurrence={shown.failure}
-            aria-label={`${answerName(shown.answer)} failed`}
-          >
-            {failure}
-          </Notice>
-        ) : null}
-        {notice}
-      </div>
-    </Card>
+      ) : null}
+      {/* One outcome slot across form removal and other wait kinds keeps its notice lifetime. */}
+      {notice}
+    </>
   );
 }
