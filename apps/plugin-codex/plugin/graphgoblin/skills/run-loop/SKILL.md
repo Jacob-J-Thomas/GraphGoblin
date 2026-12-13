@@ -36,7 +36,7 @@ You drive the loop through the `graphgoblin` MCP tools. Never call the REST API 
 
 - `succeeded`: give the user `run.result` (the exit node's return mapping) in readable form, plus the run id.
 - `failed`: report `run.failure.code` and `run.failure.message` and the node it failed at (`failure.nodeId`). Offer to inspect it with `$inspect-run`.
-- `exhausted`: the loop hit its iteration or duration limit; say which and show the last result if any.
+- `exhausted`: the run ended at an Exit node authored with the exhausted outcome; `exit.evaluated` names that node and `run.finished` carries the status. Read the events: if a `decision.made` routed into that Exit, report its route; name a limit (`max-passes` or `max-run-time` from that decision's `gate.limit`) only when that same decision took the `limit-reached` port. An earlier `limit-reached` route that did not lead to this Exit is not the cause. With no decision or no recorded limit, say the loop gave up at that Exit; do not name or guess a limit or other cause. Show `run.result` if present, plus the run id.
 - `cancelled`: say who or what cancelled it if the events show it.
 
 ## Errors
