@@ -24,3 +24,4 @@ export * from './triggers.js';
 export * from './store-format.js';
 export * from './admission.js';
 export * from './chat.js';
+export * from './chat-queue.js';

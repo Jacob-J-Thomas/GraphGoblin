@@ -1,0 +1,255 @@
+{
+  "config": {
+    "argv": [
+      "<user-home>\\.claude\\codex-runs\\GraphGoblin\\runtime\\node-v22.23.4-win-x64\\node.exe",
+      "<author-source>\\node_modules\\.pnpm\\@playwright+test@1.63.0\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config",
+      "<qa-root>\\public-v3\\playwright.queue.config.mjs"
+    ],
+    "configFile": "<qa-root>\\public-v3\\playwright.queue.config.mjs",
+    "rootDir": "<qa-root>/public-v3",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<qa-root>/runtime/chromium-v3-renewed01/runner-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "<qa-root>/public-v3",
+        "testIgnore": [],
+        "testMatch": [
+          "independent-queue.spec.mjs"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "<qa-root>\\runtime\\chromium-v3-renewed01\\runner-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "as-run\\independent-queue.spec.mjs",
+      "file": "as-run/independent-queue.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "owner: remote Continue and another failure produce a fresh status event",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8868,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T20:03:33.100Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFsKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIKICAgIH0sCiAgICB7CiAgICAgICJ0eXBlIjogImNoaWxkTGlzdCIsCiAgICAgICJ0ZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iCiAgICB9CiAgXSwKICAibWVkaWEiOiBbCiAgICB7CiAgICAgICJlbnVtZXJhdGlvbiI6IDAsCiAgICAgICJjYXB0dXJlIjogMCwKICAgICAgImRpc3BsYXkiOiAwCiAgICB9LAogICAgewogICAgICAiZW51bWVyYXRpb24iOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfQogIF0sCiAgImFjdHVhbEFzc2lzdGl2ZVRlY2hub2xvZ3lPYnNlcnZlZCI6IGZhbHNlCn0="
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "183d318f0481cc5f0a03-b04864d015529be86825",
+          "file": "as-run/independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        },
+        {
+          "title": "goblin: remote Continue and another failure produce a fresh status event",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7436,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T20:03:46.090Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFsKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIKICAgIH0sCiAgICB7CiAgICAgICJ0eXBlIjogImNoaWxkTGlzdCIsCiAgICAgICJ0ZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iCiAgICB9CiAgXSwKICAibWVkaWEiOiBbCiAgICB7CiAgICAgICJlbnVtZXJhdGlvbiI6IDAsCiAgICAgICJjYXB0dXJlIjogMCwKICAgICAgImRpc3BsYXkiOiAwCiAgICB9LAogICAgewogICAgICAiZW51bWVyYXRpb24iOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfQogIF0sCiAgImFjdHVhbEFzc2lzdGl2ZVRlY2hub2xvZ3lPYnNlcnZlZCI6IGZhbHNlCn0="
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "183d318f0481cc5f0a03-7f0578de44ac70b401c8",
+          "file": "as-run/independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        }
+      ]
+    },
+    {
+      "title": "independent-queue.spec.mjs",
+      "file": "independent-queue.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "owner: remote Continue and another failure produce a fresh status event",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 19420,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T20:03:53.605Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFsKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFtdCiAgICB9LAogICAgewogICAgICAidHlwZSI6ICJjaGlsZExpc3QiLAogICAgICAidGV4dCI6ICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIiwKICAgICAgImFkZGVkIjogWwogICAgICAgICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIgogICAgICBdCiAgICB9CiAgXSwKICAic3RhYmxlTXV0YXRpb25zIjogW10sCiAgInJlbmV3ZWRNdXRhdGlvbnMiOiBbCiAgICB7CiAgICAgICJ0eXBlIjogImNoaWxkTGlzdCIsCiAgICAgICJ0ZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICAgICAiYWRkZWQiOiBbXQogICAgfSwKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFsKICAgICAgICAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIKICAgICAgXQogICAgfQogIF0sCiAgImZpcnN0RXZlbnRBZGRpdGlvbnMiOiAxLAogICJkcmFmdEFuZFNlbGVjdGlvblJldGFpbmVkIjogdHJ1ZSwKICAiaG9sZFRva2Vuc0hpZGRlbiI6IHRydWUsCiAgIm1lZGlhIjogWwogICAgewogICAgICAiZW51bWVyYXRpb24iOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfSwKICAgIHsKICAgICAgImVudW1lcmF0aW9uIjogMCwKICAgICAgImNhcHR1cmUiOiAwLAogICAgICAiZGlzcGxheSI6IDAKICAgIH0KICBdLAogICJhY3R1YWxBc3Npc3RpdmVUZWNobm9sb2d5T2JzZXJ2ZWQiOiBmYWxzZQp9"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4d2c7aa5490d24b21e12-6e261c35578a9dd7fdda",
+          "file": "independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        },
+        {
+          "title": "goblin: remote Continue and another failure produce a fresh status event",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 17504,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T20:04:17.156Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFsKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFtdCiAgICB9LAogICAgewogICAgICAidHlwZSI6ICJjaGlsZExpc3QiLAogICAgICAidGV4dCI6ICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIiwKICAgICAgImFkZGVkIjogWwogICAgICAgICJXYWl0aW5nIG1lc3NhZ2VzIGFyZSBoZWxkLiBOb3RoaW5nIG1vcmUgZ29lcyB0byB0aGUgY2hhdCBsb29wIHVudGlsIHlvdSBjb250aW51ZSB0aGUgcXVldWUuIgogICAgICBdCiAgICB9CiAgXSwKICAic3RhYmxlTXV0YXRpb25zIjogW10sCiAgInJlbmV3ZWRNdXRhdGlvbnMiOiBbCiAgICB7CiAgICAgICJ0eXBlIjogImNoaWxkTGlzdCIsCiAgICAgICJ0ZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICAgICAiYWRkZWQiOiBbXQogICAgfSwKICAgIHsKICAgICAgInR5cGUiOiAiY2hpbGRMaXN0IiwKICAgICAgInRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgICAgICJhZGRlZCI6IFsKICAgICAgICAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIKICAgICAgXQogICAgfQogIF0sCiAgImZpcnN0RXZlbnRBZGRpdGlvbnMiOiAxLAogICJkcmFmdEFuZFNlbGVjdGlvblJldGFpbmVkIjogdHJ1ZSwKICAiaG9sZFRva2Vuc0hpZGRlbiI6IHRydWUsCiAgIm1lZGlhIjogWwogICAgewogICAgICAiZW51bWVyYXRpb24iOiAwLAogICAgICAiY2FwdHVyZSI6IDAsCiAgICAgICJkaXNwbGF5IjogMAogICAgfSwKICAgIHsKICAgICAgImVudW1lcmF0aW9uIjogMCwKICAgICAgImNhcHR1cmUiOiAwLAogICAgICAiZGlzcGxheSI6IDAKICAgIH0KICBdLAogICJhY3R1YWxBc3Npc3RpdmVUZWNobm9sb2d5T2JzZXJ2ZWQiOiBmYWxzZQp9"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4d2c7aa5490d24b21e12-6bc34c664e268337a184",
+          "file": "independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-04T20:03:32.463Z",
+    "duration": 62446.899,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

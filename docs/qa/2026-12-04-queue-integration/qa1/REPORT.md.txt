@@ -1,0 +1,31 @@
+# Independent #707 / PR #807 CI correction supplement
+
+Selected QA passes at candidate `b182517e9a6a8bae52318d1e436c580f6031da73`, tree `dd4d5872f7ef6393d5ccee2452c3853846b40e99`, after signed main `392a19696437d9aa4387881a853b65175d062f78`. This is supplementary evidence for the five test-only corrections after merge `1b076862b`. It does not replace the earlier adverse findings or establish a current-head hosted gate.
+
+## Preflight, scopes and normalization
+
+Direct Node 22/Vitest checks passed **76/76 selected cases**: preflight 34, all-route/every-scope matrix 1, voice configuration/normalization/boundaries 41. The other 33 adversarial cases were intentionally unselected. The scope matrix includes queue read, Continue and pending removal. The exact four-pending-migration fixture retains read-only main-database/WAL checks. The local normalization fixture proves pending receipts have no run, a turn lookup returns 404 before admission, explicit Continue admits each distinct input once, and later failures hold again. No full coverage run was attempted.
+
+## Credential revocation timing
+
+Three independently authored groups passed. Deleting the disposable credential before admission returns 409 `CHAT_AUDIO_UNAVAILABLE`, leaving no queue item, native run, inference or provider dispatch. Deleting it after the pinned normalizer selects its cloud route admits a run then fails `VOICE_SECRET_MISSING`; cloud attribution remains, the secret is absent from the response, and provider/inference dispatch stays zero. That failure holds a distinct survivor until the exact Continue; the failed input is never retried. [The observations](data/independent-observations.json) distinguish these two timing boundaries.
+
+Two bounded harness repairs preceded the pass: a Windows loader argument needed a file URL, then the early 409 assertion needed RFC 9457's top-level code. Both failed attempts and receipts remain under `raw/independent/`; neither was a product regression or an assertion relaxation.
+
+## Queue holds and both transcript surfaces
+
+The one-worker Chromium run passed **13/13 cases, zero retries**. Owner and Goblin transcripts preserve literal user text, attribution, failure/no-transcript states, wrapping and arriving-reply status, with no chat mutation during read-only presentation. Canonical source copies differ only in the fixture import, recorded by hashes.
+
+Both independently authored remote-Continue reproductions passed: a subsequent failure before any new reply creates one fresh status text-node event while the status region stays stable; held polling creates no duplicate event; a third hold creates another event. Draft/cursor positions survive and hold UUIDs stay hidden. This is observed DOM behavior, with **no actual screen-reader claim**.
+
+## Current #699 and #678 compatibility
+
+Eight selected #699 cases passed on owner/Goblin in both themes: 360px focus/selection/hairline, plus 320px with 200% root text and multiline spacing, geometry and 44px targets. Reduced-motion and forced-colors assertions remain. The copy-reply case covers both surfaces at secure loopback and a simulated insecure HTTP origin, including fresh pairing/message IDs without `crypto.randomUUID`, selectable replies, raw-text copy reports and truthful insecure-origin refusal. Clipboard writes use a recording stand-in; the reserved LAN address is intercepted and served from loopback, never contacted.
+
+## Isolation, provenance and limits
+
+All 1,479 capsule files and 1,229 supplied build files matched their hashes. Owner/Goblin builds were produced at this candidate; 1,173 backend files were unchanged from the previous release. Source and installed lock hashes stayed unchanged. Execution used Node 22.23.4 and existing Playwright 1.63.0 / Chromium 153.0.8010.12 headless shell revision 1243, not installed Edge/PWA/native-device qualification. Fresh owned homes, stores, temporary directories and loopback port 0 fixtures were used. Media enumeration/capture/display were replaced before page navigation; capture/display observations were zero. No install, actual provider/account, owner service/profile/store, native microphone, OS clipboard, GitHub write or formal scan occurred.
+
+Cleanup found zero owned processes and zero listeners across 13 known fixture ports; the heavy slot was explicitly released. Only the independent scratch contains untracked QA scripts. Original author checkout remained clean. The original hosted nine API failures, two browser failures and exact local nine-failure reproduction remain preserved, with hashes in [CI negatives](data/ci-negatives.json). Earlier v2/v3 seals and publication derivative are unchanged. Current-head hosted CI, existing independent-review requirements and owner acceptance remain separate gates.
+
+This directory contains no archives. All text, including diagnostics, was recursively checked for local paths, identities, credentials and embedded JSON; publication transformations and original/derivative hashes are in `derivative-map.json`. Placeholder bootstrap paths in derivative scripts require an explicitly isolated environment before future reproduction. Raw local originals remain unchanged.

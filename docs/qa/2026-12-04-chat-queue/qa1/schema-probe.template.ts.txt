@@ -1,0 +1,48 @@
+import type { components, paths } from '__API_CLIENT_MODULE__';
+
+type Receipt = paths['/chat/conversations/{id}/turns']['post']['responses'][202]['content']['application/json'];
+type Pending = components['schemas']['ChatPendingInput'];
+type Removed = components['schemas']['ChatRemovedInput'];
+type Turn = components['schemas']['ChatTurn'];
+type Queue = paths['/chat/conversations/{id}/queue']['get']['responses'][200]['content']['application/json'];
+type ContinueBody = paths['/chat/conversations/{id}/queue/continue']['post']['requestBody']['content']['application/json'];
+type RemovedResponse = paths['/chat/conversations/{id}/requests/{requestId}']['delete']['responses'][200]['content']['application/json'];
+
+const identity = { id: '01JQ0000000000000000000001', conversationId: '01JQ0000000000000000000002', requestId: '00000000-0000-4000-8000-000000000001', createdAt: '2026-12-04T00:00:00.000Z' };
+const pending: Pending = { ...identity, state: 'pending', position: 1, input: { kind: 'text', text: 'Synthetic typed probe' } };
+const removed: Removed = { ...identity, state: 'removed', position: 1 };
+const turn: Turn = { ...identity, runId: '01JQ0000000000000000000003', turn: 1, input: { kind: 'text', text: 'Synthetic admitted probe' }, runStatus: 'running' };
+const receipts: Receipt[] = [pending, removed, turn];
+const removedResponse: RemovedResponse = removed;
+const queue: Queue = { items: [pending], hold: { token: '00000000-0000-4000-8000-000000000002', reason: 'failure' } };
+const continuation: ContinueBody = { holdToken: '00000000-0000-4000-8000-000000000002' };
+
+const impossiblePending: Pending = {
+  ...pending,
+  // @ts-expect-error A waiting receipt must not pretend a native run exists.
+  runId: turn.runId,
+};
+const impossibleRemoved: Removed = {
+  ...removed,
+  // @ts-expect-error A removed receipt must not retain input content.
+  input: pending.input,
+};
+// @ts-expect-error A real admitted turn requires its native run ID.
+const impossibleTurn: Turn = { ...identity, turn: 1, input: pending.input, runStatus: 'running' };
+// @ts-expect-error Continue must identify the observed hold generation.
+const impossibleContinue: ContinueBody = { token: continuation.holdToken };
+const impossibleQueue: Queue = {
+  items: [pending],
+  // @ts-expect-error Only approved hold reasons are part of the public contract.
+  hold: { token: continuation.holdToken, reason: 'automatic-retry' },
+};
+function actualRunId(receipt: Receipt): string | undefined {
+  if ('state' in receipt) {
+    // @ts-expect-error Neither pending nor removed public receipts expose run IDs.
+    const inventedRun = receipt.runId;
+    void inventedRun;
+    return undefined;
+  }
+  return receipt.runId;
+}
+void [receipts, removedResponse, queue, continuation, impossiblePending, impossibleRemoved, impossibleTurn, impossibleContinue, impossibleQueue, actualRunId];

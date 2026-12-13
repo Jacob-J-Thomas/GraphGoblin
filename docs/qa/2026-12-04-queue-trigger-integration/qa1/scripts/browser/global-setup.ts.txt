@@ -1,0 +1,14 @@
+import setup from '../global-setup.js';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+export default async function () {
+  if(process.env.LIVE !== '0' || process.env.GG_E2E_MAIN_PORT || process.env.GG_E2E_CONTROL_PORT) throw new Error('Requires fake fixtures and loopback port0');
+  const stop = await setup();
+  const urls = {api:process.env.GG_E2E_BASE_URL,control:process.env.GG_E2E_CONTROL_URL};
+  for(const value of Object.values(urls)) {
+    const url = new URL(value!);
+    if(url.hostname!=='127.0.0.1'||!Number(url.port)||[4747,4748].includes(Number(url.port))) {await stop();throw new Error('Unexpected fixture bind');}
+  }
+  await writeFile(join(process.env.QA_WORK_ROOT!,'browser-startup.json'),JSON.stringify({urls,pid:process.pid,LIVE:0},null,2));
+  return stop;
+}

@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {pathToFileURL} from 'node:url';
+const source=process.env.QA_SOURCE_ROOT,work=process.env.QA_WORK_ROOT,store=join(work,'store');await mkdir(store,{recursive:true});
+const {CHAT_PROTOCOL}=await import(pathToFileURL(join(source,'packages/contracts/dist/index.js')).href);
+const observations=[],children=[];let child,closed,server,messages;
+async function until(read,predicate,label){const deadline=Date.now()+20000;for(;;){const value=await read();if(predicate(value))return value;assert.ok(Date.now()<deadline,label);await delay(50);}}
+async function boot(bootstrap){messages=[];let diagnostics='';child=spawn(process.execPath,[join(import.meta.dirname,'gateway.fixture.mjs')],{cwd:source,env:{...process.env,QA_DATA_DIR:store,QA_BOOTSTRAP:bootstrap?'1':'0',QA_CRASH_HOLD:'0'},windowsHide:true,stdio:['ignore','pipe','pipe','ipc']});children.push(child.pid);for(const stream of[child.stdout,child.stderr])stream.on('data',bytes=>diagnostics+=bytes);child.on('message',message=>messages.push(message));closed=new Promise((done,reject)=>{child.once('error',reject);child.once('close',done);});server=await until(()=>{assert.equal(child.exitCode,null,diagnostics);return messages.find(m=>m.type==='ready');},Boolean,'isolated gateway startup');assert.equal(new URL(server.origin).hostname,'127.0.0.1');assert.ok(![4747,4748].includes(Number(new URL(server.origin).port)));}
+async function stop(){if(child&&child.exitCode===null){child.send({type:'stop'});await closed;}}
+async function call(method,path,payload,status=200){const response=await fetch(server.origin+path,{method,signal:AbortSignal.timeout(10000),headers:{authorization:`Bearer ${server.ownerToken}`,...(payload===undefined?{}:{'content-type':'application/json'})},...(payload===undefined?{}:{body:JSON.stringify(payload)})});assert.equal(response.status,status,await response.clone().text());return response.json();}
+async function inspect(runId){const key=randomUUID();child.send({type:'inspect-native',runId,key});return until(()=>messages.find(m=>m.type==='native-inspection'&&m.key===key),Boolean,'native inspection');}
+async function publish(definition){await call('PUT',`/loops/${server.ownerLoopId}/draft`,{definition});await call('POST',`/loops/${server.ownerLoopId}/publish`,{});}
+try{
+ await boot(true);const original=(await call('GET',`/loops/${server.ownerLoopId}`)).current.definition;
+ const automatic=original.nodes.filter(n=>n.kind==='trigger'&&n.config.type!=='manual');assert.equal(automatic.length,4);assert.ok(automatic.every(n=>n.config.enabled===false));
+ const malformed=structuredClone(original),edge=malformed.edges.find(e=>e.from.node==='respond');assert.ok(edge);edge.to={node:'chat-return'};
+ // Keep the envelope reachable through an inactive entry. The selected manual path still bypasses it.
+ malformed.edges.find(e=>e.from.node==='chat-event').to={node:'chat-envelope'};await publish(malformed);
+ const cid=(await call('POST','/chat/conversations',{},201)).id,base='/chat/conversations/'+cid;
+ const send=(text)=>call('POST',base+'/turns',{requestId:randomUUID(),input:{kind:'text',text}},202);
+ const first=await send('A native effect followed by an unpackaged bound reply'),waiting=await send('Distinct retained survivor');assert.equal(waiting.state,'pending');assert.equal(waiting.runId,undefined);
+ const failed=await until(()=>call('GET',base+'/requests/'+first.requestId),r=>r.runStatus==='failed','bound reply failure');assert.equal(failed.error.code,'OUTPUT_SCHEMA_MISMATCH');
+ const native=await inspect(first.runId);assert.equal(native.run.failure.code,'OUTPUT_SCHEMA_MISMATCH');assert.equal(native.run.failure.resumable,false);assert.equal(native.run.result,undefined);assert.ok(native.events.includes('run.failed'));assert.ok(!native.events.includes('run.finished'));assert.ok(!native.events.includes('return.delivered'));
+ const held=(await call('GET',base+'/queue')).hold;assert.equal(held.reason,'failure');
+ observations.push({id:'bound-invalid-reply',status:'pass',failureCode:native.run.failure.code,resumable:false,runFailed:true,runFinished:false,returnDelivered:false,pendingHasNoNativeRun:true,seedInactiveEntries:automatic.length});
+ const independentId=randomUUID();const separate=(await call('POST',`/loops/${server.ownerLoopId}/runs`,{input:{protocol:CHAT_PROTOCOL,conversationId:cid,requestId:independentId,turn:1,input:{kind:'text',text:'Independent physical native failure [fail]'},history:[]}},202)).run;
+ const independent=await until(()=>inspect(separate.id),x=>x.run.status==='failed','independent physical Script failure');assert.equal(independent.run.failure.code,'SCRIPT_EXIT_CODE');assert.deepEqual((await call('GET',base+'/queue')).hold,held);assert.equal((await call('GET',base+'/turns')).items.length,1);
+ observations.push({id:'independent-native-failure',status:'pass',failureCode:independent.run.failure.code,physicalProcessScript:true,sameLoop:true,conversationPayloadDoesNotAttachTurn:true,holdUnchanged:true,conversationTurnCount:1});
+ await stop();await boot(false);assert.deepEqual((await call('GET',base+'/queue')).hold,held);assert.equal((await call('GET',base+'/requests/'+waiting.requestId)).state,'pending');
+ await publish(original);await delay(300);assert.deepEqual((await call('GET',base+'/queue')).hold,held);assert.equal((await call('GET',base+'/requests/'+waiting.requestId)).state,'pending');
+ await call('POST',base+'/queue/continue',{holdToken:held.token});await call('POST',base+'/queue/continue',{holdToken:held.token});
+ const succeeded=await until(()=>call('GET',base+'/requests/'+waiting.requestId),r=>r.runStatus==='succeeded','explicit Continue survivor');assert.equal(succeeded.turn,2);assert.equal(succeeded.response.reply,'Synthetic fixture reply');
+ const effects=(await readFile(join(store,'effects.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);for(const requestId of[first.requestId,independentId,waiting.requestId])assert.equal(effects.filter(e=>e.requestId===requestId).length,1);assert.equal((await inspect(first.runId)).run.status,'failed');
+ observations.push({id:'restart-republish-explicit-continue',status:'pass',fileSqliteReopened:true,holdSurvivesRestart:true,republishDoesNotClearHold:true,duplicateContinueSingleAdmission:true,failedNativeEffectCount:1,independentNativeEffectCount:1,survivorNativeEffectCount:1,turn:2});
+ await stop();await writeFile(join(work,'native-observations.json'),JSON.stringify({candidate:'c2976a4d8bbabce554e9ed4b4d331236db4a9359',evidence:'Real HTTP + file SQLite + native ProcessScripts + controlled FakeHarness',observations,ownedPids:children},null,2));console.log(JSON.stringify({groups:observations.length,status:'pass'}));
+}catch(error){await writeFile(join(work,'native-observations.json'),JSON.stringify({observations,error:{name:error.name,message:error.message},ownedPids:children},null,2));throw error;}finally{if(child&&child.exitCode===null){child.kill('SIGKILL');await closed;}}

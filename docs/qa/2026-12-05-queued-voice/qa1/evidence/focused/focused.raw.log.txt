@@ -1,0 +1,67 @@
+
+ RUN  v5.0.3 <LOCAL_PATH>
+
+ ✓ src/chat.test.ts (26 tests) 12680ms
+   ✓ off-turn dictation transcription route (11)
+     ✓ returns the configured transcript as editable text and persists no turn, run or upload 1889ms
+     ✓ admits dictation only where this audience can already send guided voice messages 354ms
+     ✓ refuses unsupported or oversized input before admission and keeps a separate dictation budget 360ms
+     ✓ admits owner keys and paired devices per audience, with separate budgets and revocation 392ms
+   ✓ native workflow chat (4)
+     ✓ seeds one real published loop, admits once, and returns the exact native response and history 603ms
+     ✓ keeps active turns single-file and cancels only through native run commands 2235ms
+   ✓ isolated device authorization and enrollment (5)
+     ✓ clones once per claim, separates audiences, protects management, and revokes every request 394ms
+   ✓ workflow audio transport and projection (5)
+     ✓ keeps finalized voice and its caption unsent behind text, then admits the same audio once 1858ms
+     ✓ preserves bytes for a real Script normalizer, exposes its actual transcript, and consumes once 867ms
+     ✓ rejects empty/unsupported/oversized uploads, discards unused files, and reports expired/foreign IDs 321ms
+     ✓ stops malformed normalization before inference and suppresses an assistant response 412ms
+     ✓ releases upload reservations on storage/stream errors and applies audience limits before reading a body 407ms
+ ✓ src/chat-queue.test.ts (8 tests) 10327ms
+   ✓ holds a bound invalid reply before completion while independent native runs keep their own outcome 2113ms
+   ✓ conversation FIFO through public Chat API (#707) (6)
+     ✓ queues two messages, recovers receipts read-only, and hands off once in FIFO order 973ms
+     ✓ holds failure and Stop, retains unsent messages, and never retries the failed request on Continue 3159ms
+     ✓ removes exactly one unsent row; repeated removal or send cannot resurrect it; an admitted removal never cancels 2282ms
+     ✓ refuses new quota-exhausted input and holds an already accepted head when allowance changes before admission 604ms
+   ✓ keeps scheduled work and an independent run of the same loop outside a held conversation 891ms
+ ✓ src/chat/service.test.ts (25 tests) 7989ms
+   ✓ durable native result projection (2)
+     ✓ treats tombstones/missing history as gone and rejects noncanonical successful values or missing pins 2033ms
+     ✓ builds most recent whole valid pairs, enforces the character bound, and omits deleted/invalid history 386ms
+   ✓ admission uncertainty and counter recovery (6)
+     ✓ rebuilds a stale snapshot once, then returns the same native admitted identity after lost acknowledgement 363ms
+     ✓ recovers a duplicate that commits between its early lookup and the context snapshot 332ms
+     ✓ pages past one hundred invalid terminal results to find older valid history 313ms
+   ✓ projects fixed voice errors only from the pinned built-in normalizer and prioritizes native safety 317ms
+   ✓ off-turn dictation admission and owner dispatch (#623) (11)
+     ✓ anchors the refusal in the actual voice-message helper: the built-in normalizer runs only without arguments 488ms
+     ✓ stores no conversation, turn, run or model work around refused or completed dictation 319ms
+ ✓ src/chat/voice-service.test.ts (22 tests) 7615ms
+   ✓ guided voice setup (3)
+     ✓ saves only validated revision-checked configuration and rejects generic settings bypass 1589ms
+   ✓ normalization stays inside the native loop (2)
+     ✓ passes text through a published preset without a transcriber or cloud credential 514ms
+   ✓ pinned local transcription (1)
+     ✓ combines caption and transcript, records local route, and recovers the same upload without writing again 1601ms
+   ✓ off-turn configured transcription (8)
+     ✓ reports one fixed diagnostic when cleanup still fails and keeps each dispatch outcome 593ms
+ ✓ src/chat/voice-boundaries.test.ts (23 tests) 12668ms
+   ✓ cloud voice admission and pinned execution (7)
+     ✓ retains queued gateway audio when its credential changes before admission, then Continues once 3357ms
+     ✓ retains queued gateway audio when its configuration changes before admission, then Continues once 1753ms
+     ✓ retains queued device audio when its credential changes before admission, then Continues once 1678ms
+     ✓ retains queued device audio when its configuration changes before admission, then Continues once 1810ms
+     ✓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection 656ms
+   ✓ protected normalizer input (1)
+     ✓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work 388ms
+   ✓ off-turn dictation boundary (7)
+     ✓ pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud 366ms
+
+ Test Files  5 passed (5)
+      Tests  104 passed (104)
+   Start at  23:02:53
+   Duration  69.34s (tests 75%, import 20%, transform 4%)
+
+JSON report written to <LOCAL_PATH>

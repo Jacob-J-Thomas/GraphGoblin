@@ -1,0 +1,52 @@
+
+ RUN  v5.0.3 <QA_WORK_ROOT>/source/packages/infrastructure
+
+ ❯ src/sqlite/qa-held-diagnostic.test.ts (5 tests | 1 failed | 4 skipped) 371ms
+   ❯ QA held-diagnostic (5)
+     × same hold keeps the first refusal and exact stored input 369ms
+     ↓ obsolete pre-Continue refusal cannot re-hold or reject the fresh in-flight admission
+     ↓ obsolete pre-Continue refusal cannot corrupt an already admitted active turn
+     ↓ a genuinely fresh refusal after Continue creates a new hold
+     ↓ an obsolete refusal cannot overwrite the fresh failure already holding the next attempt
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/sqlite/qa-held-diagnostic.test.ts > QA held-diagnostic > same hold keeps the first refusal and exact stored input
+AssertionError: expected { items: [ { …(8) } ], hold: { …(2) } } to deeply equal { items: [ { …(8) } ], hold: { …(2) } }
+
+- Expected
++ Received
+
+@@ -6,12 +6,12 @@
+    "items": [
+      {
+        "conversationId": "00000000000000000000000003",
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "error": {
+-         "code": "CHAT_NOT_READY",
+-         "message": "Earlier readiness refusal.",
++         "code": "CHAT_AUDIO_UNAVAILABLE",
++         "message": "Obsolete dispatch refusal.",
+        },
+        "id": "00000000000000000000000007",
+        "input": {
+          "kind": "text",
+          "text": "retain this exact input",
+
+ ❯ src/sqlite/qa-held-diagnostic.test.ts:195:19
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 skipped (5)
+   Start at  01:28:12
+   Duration  4.95s (import 49%, transform 43%, tests 8%)
+
+  Transform  transforming modules took 2.06s · 43% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             on CI this only helps when the cache directory is persisted between runs
+             learn more: http<LOCAL_PATH>
+
+JSON report written to <QA_WORK_ROOT>/runtime/parent/results.json

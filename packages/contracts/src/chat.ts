@@ -148,6 +148,43 @@ export const ChatTurnSchema = z.strictObject({
   error: z.strictObject({ code: z.string().min(1).max(128), message: text(1000) }).optional(),
 });
 export type ChatTurn = z.infer<typeof ChatTurnSchema>;
+/** A persisted submission has no native run until normal admission commits. */
+const pendingIdentity = {
+  id: UlidSchema,
+  conversationId: UlidSchema,
+  requestId: z.uuid(),
+  position: z.number().int().positive().safe(),
+  createdAt: TimestampSchema,
+};
+export const ChatPendingInputSchema = z.strictObject({
+  ...pendingIdentity,
+  state: z.literal('pending'),
+  input: ChatSendInputSchema,
+  error: z.strictObject({ code: z.string().min(1).max(128), message: text(1000) }).optional(),
+});
+export type ChatPendingInput = z.infer<typeof ChatPendingInputSchema>;
+export const ChatRemovedInputSchema = z.strictObject({
+  ...pendingIdentity,
+  state: z.literal('removed'),
+});
+export type ChatRemovedInput = z.infer<typeof ChatRemovedInputSchema>;
+export const ChatRequestSchema = z.union([
+  ChatTurnSchema,
+  ChatPendingInputSchema,
+  ChatRemovedInputSchema,
+]);
+export type ChatRequest = z.infer<typeof ChatRequestSchema>;
+export const ChatQueueSchema = z.strictObject({
+  items: z.array(ChatPendingInputSchema),
+  hold: z
+    .strictObject({
+      token: z.uuid(),
+      reason: z.enum(['failure', 'stopped', 'unavailable']),
+    })
+    .optional(),
+});
+export type ChatQueue = z.infer<typeof ChatQueueSchema>;
+export const ChatContinueQueueSchema = z.strictObject({ holdToken: z.uuid() });
 const readiness = z.strictObject({
   ready: z.boolean(),
   code: z.string().min(1).max(128).optional(),

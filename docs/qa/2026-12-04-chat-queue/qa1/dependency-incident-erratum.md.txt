@@ -1,0 +1,11 @@
+# Dependency incident erratum
+
+The sealed v2 packet's statement that no author dependency write was observed was incomplete. It checked the author's physical virtual-store contents and metadata, but missed dependency links inside shared package namespaces.
+
+A later independent read-only audit found **46 of 212** direct/namespace-child entries in the isolated author checkout redirected to QA's scratch virtual store. Their 19:00:26–27 UTC timestamps align with the earlier automatic pnpm install. The QA setup had shared namespace directories through junctions; the installer rewrote their children. This was not a deliberate dependency adjustment. No package-manager command has run since that incident.
+
+The coordinator authorized the implementer to restore only those recorded individual junction objects, after comparing the matching package endpoints. The implementer reports complete package manifests before/after, unchanged endpoints, and differences limited to generated shim installation-root text between the two stores. QA did not concurrently repair links or change dependency endpoints. The scratch dependency paths remain preserved.
+
+The independent follow-up audit inspected the same 212 direct/namespace-child entries and found **zero** targets into QA scratch. The implementer's broader receipt also reports no redirects among 2,759 original author virtual-store links or workspace `.bin` references. That broader result is implementer evidence, distinct from the independent 212-entry follow-up.
+
+The original automatic-install violation, logs, audits and v2 packet remain retained. Product source, lockfile and frozen build-file hash checks remain valid; the earlier dependency-boundary conclusion is corrected here. No owner store, service, browser profile or unrelated checkout was repaired or removed by QA.

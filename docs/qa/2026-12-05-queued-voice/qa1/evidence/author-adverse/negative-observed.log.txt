@@ -1,0 +1,205 @@
+
+ RUN  v5.0.3 <LOCAL_PATH>
+
+ ❯ src/chat/voice-boundaries.test.ts (23 tests | 4 failed | 19 skipped) 4070ms
+   ❯ cloud voice admission and pinned execution (7)
+     × retains queued gateway audio when its credential changes before admission, then Continues once 2161ms
+     × retains queued gateway audio when its configuration changes before admission, then Continues once 650ms
+     × retains queued device audio when its credential changes before admission, then Continues once 617ms
+     × retains queued device audio when its configuration changes before admission, then Continues once 639ms
+     ↓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection
+     ↓ requires explicit permission for automatic cloud routing and fresh qualification after each policy change
+     ↓ does not cache a cloud qualification if the credential changes during the sample
+   ↓ guided setup failures and acknowledgement recovery (7)
+     ↓ rejects relative local paths and admits only one concurrent configuration revision
+     ↓ keeps missing connections unavailable and never dispatches their sample to another route
+     ↓ offers model download for a qualified runtime but refuses an unverified selected model
+     ↓ does not qualify an installed model with an unreviewed or changed runtime
+     ↓ retains a sanitized failed operation without replaying a provider or an unexpected exception
+     ↓ returns a bounded admission error when setup identity capacity is exhausted
+     ↓ does not install after configuration changes during setup, and preserves failed installation identity
+   ↓ refreshes an existing preset precisely and refuses stale or foreign editor previews
+   ↓ protected normalizer input (1)
+     ↓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work
+   ↓ off-turn dictation boundary (7)
+     ↓ returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route
+     ↓ pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud
+     ↓ never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails
+     ↓ refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing
+     ↓ propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work
+     ↓ refuses a cloud dictation whose credential is deleted after route selection without contacting the provider
+     ↓ aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its credential changes before admission, then Continues once
+AssertionError: expected { hold: 'failure', …(5) } to match object { hold: 'unavailable', …(5) }
+(16 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "audio": {
+-     "state": "ready",
++     "state": "consumed",
+    },
+-   "hold": "unavailable",
+-   "normalizations": 1,
++   "hold": "failure",
++   "normalizations": 2,
+    "providerCalls": 1,
+    "receipt": {
+      "id": "01M3Y7RKG0WCHR1KG9BTY5JYVZ",
+      "input": {
+        "audioId": "01M3Y7RKG0WCHR1KG9BTY5JYVQ",
+        "caption": "Keep this caption",
+        "kind": "audio",
+      },
+-     "state": "pending",
+    },
+-   "runs": 1,
++   "runs": 2,
+  }
+
+ ❯ src/chat/voice-boundaries.test.ts:191:10
+    189|         normalizations: normalization.mock.calls.length,
+
+    190|         providerCalls: fetcher.mock.calls.length,
+    191|       }).toMatchObject({
+       |          ^
+    192|         hold: 'unavailable',
+    193|         receipt: { id: accepted.id, state: 'pending', input: request.i…
+ Test Files  1 failed (1)
+      Tests  4 failed | 19 skipped (23)
+   Start at  22:49:44
+   Duration  12.08s (import 40%, tests 35%, transform 25%)
+
+  Transform  transforming modules took 2.96s · 25% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+
+JSON report written to <LOCAL_PATH>
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its configuration changes before admission, then Continues once
+AssertionError: expected { hold: 'failure', …(5) } to match object { hold: 'unavailable', …(5) }
+(16 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "audio": {
+-     "state": "ready",
++     "state": "consumed",
+    },
+-   "hold": "unavailable",
+-   "normalizations": 1,
++   "hold": "failure",
++   "normalizations": 2,
+    "providerCalls": 1,
+    "receipt": {
+      "id": "01M3Y7RKG0D22QBN9ZSTX75CN1",
+      "input": {
+        "audioId": "01M3Y7RKG0D22QBN9ZSTX75CMV",
+        "caption": "Keep this caption",
+        "kind": "audio",
+      },
+-     "state": "pending",
+    },
+-   "runs": 1,
++   "runs": 2,
+  }
+
+ ❯ src/chat/voice-boundaries.test.ts:191:10
+    189|         normalizations: normalization.mock.calls.length,
+    190|         providerCalls: fetcher.mock.calls.length,
+    191|       }).toMatchObject({
+       |          ^
+    192|         hold: 'unavailable',
+    193|         receipt: { id: accepted.id, state: 'pending', input: request.i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued device audio when its credential changes before admission, then Continues once
+AssertionError: expected { hold: 'failure', …(5) } to match object { hold: 'unavailable', …(5) }
+(16 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "audio": {
+-     "state": "ready",
++     "state": "consumed",
+    },
+-   "hold": "unavailable",
+-   "normalizations": 1,
++   "hold": "failure",
++   "normalizations": 2,
+    "providerCalls": 1,
+    "receipt": {
+      "id": "01M3Y7RKG0ZMED1TR66B2R7KZW",
+      "input": {
+        "audioId": "01M3Y7RKG0ZMED1TR66B2R7KZP",
+        "caption": "Keep this caption",
+        "kind": "audio",
+      },
+-     "state": "pending",
+    },
+-   "runs": 1,
++   "runs": 2,
+  }
+
+ ❯ src/chat/voice-boundaries.test.ts:191:10
+    189|         normalizations: normalization.mock.calls.length,
+    190|         providerCalls: fetcher.mock.calls.length,
+    191|       }).toMatchObject({
+       |          ^
+    192|         hold: 'unavailable',
+    193|         receipt: { id: accepted.id, state: 'pending', input: request.i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued device audio when its configuration changes before admission, then Continues once
+AssertionError: expected { hold: 'failure', …(5) } to match object { hold: 'unavailable', …(5) }
+(16 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "audio": {
+-     "state": "ready",
++     "state": "consumed",
+    },
+-   "hold": "unavailable",
+-   "normalizations": 1,
++   "hold": "failure",
++   "normalizations": 2,
+    "providerCalls": 1,
+    "receipt": {
+      "id": "01M3Y7RKG0V5AZSAZ5Z6E041XM",
+      "input": {
+        "audioId": "01M3Y7RKG0V5AZSAZ5Z6E041XE",
+        "caption": "Keep this caption",
+        "kind": "audio",
+      },
+-     "state": "pending",
+    },
+-   "runs": 1,
++   "runs": 2,
+  }
+
+ ❯ src/chat/voice-boundaries.test.ts:191:10
+    189|         normalizations: normalization.mock.calls.length,
+    190|         providerCalls: fetcher.mock.calls.length,
+    191|       }).toMatchObject({
+       |          ^
+    192|         hold: 'unavailable',
+    193|         receipt: { id: accepted.id, state: 'pending', input: request.i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+

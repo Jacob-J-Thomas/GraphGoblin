@@ -1,0 +1,33 @@
+# Independent #707 / #717 integration QA
+
+Selected integration QA **passes** at `c2976a4d8bbabce554e9ed4b4d331236db4a9359`, tree `6117c7125b6fa9071a5260e90797bf0c9859a8ab`, combining signed main `75969b27929afe6341bf2c8440306a00338f2691`. No new product finding was observed. Current-head hosted CI, required independent review and owner acceptance remain separate.
+
+## Reply validation and conversation holds
+
+Direct installed runners passed **28/28 selected component cases**: API queue/inactive intake 11, bound replies/saved tasks 16, SQLite task-activation/pinned-meaning/replay 1. Another 37 SQLite cases were intentionally unselected. Positive and negative cases cover valid manual/automatic replies, malformed bound results, quiet failures, unbound results, inactive-entry refusal, exact frozen task meaning, explicit context, independent schedules and unchanged FIFO/Stop/Remove semantics.
+
+An independently authored protocol passed **3 groups** over real HTTP, file-backed SQLite and physical ProcessScripts with a fake inference harness. A native effect followed by a missing reply envelope records nonresumable `OUTPUT_SCHEMA_MISMATCH`, `run.failed`, no `run.finished`, no return delivery and no result. Its next message remains pending without a run. A separate native Script failure on the same bound loop, even carrying that conversation ID in its payload, records `SCRIPT_EXIT_CODE` without changing the hold or attaching a conversation turn. Restart and publishing a repaired workflow preserve the hold; duplicate explicit Continue admits the survivor once. All three native effects occur once; the failed request is not replayed.
+
+The first custom fixture was structurally rejected with 422 `NODE_UNREACHABLE` before execution. Keeping the envelope reachable through an inactive entry repaired the fixture while preserving the intended malformed selected path. Both attempts remain in evidence.
+
+## Schema and generated SDK
+
+All **3 schema/SDK groups** passed: strict generated types with eight expected negatives (including saved task meaning/context), live/committed agreement for eight paths and 18 referenced schemas, and real SDK pending/admitted/removed, Stop/Continue, conflict, malformed input and foreign-audience round trips. [Observations](evidence/schema/schema-observations.json) identify the selected canonical schema hash.
+
+## Diagram and ADR integration
+
+Independent comparison checked 68 editable cells and 68 rendered groups against both parents. Only subtitle and exit-validation model cells differ from the queue parent; the exit label, styles and geometry agree with main. FIFO trigger/admission/cancellation/failure cells and unrelated content are preserved. Accessible description covers both contracts. ADR-0065 retains #717 refinement and #707 FIFO amendment; ADR-0095 equals main. The unchanged 31-entry journal still ends at SQL0030.
+
+The initial XML equality assertion tripped on indentation inherited from the queue parent; attribute/label/geometry inspection confirmed the difference was formatting whitespace. Semantic comparison then passed without modifying the diagram. Its current Chromium rendering was inspected and is included.
+
+## Shared Chat and editor
+
+The guarded one-worker browser run passed **10/10, zero retries**: owner/Goblin remote Continue then renewed failure; both themes at 360px for shared focus/selection/hairline; both editor keyboard/type/preset journeys; incomplete inactive Event save/reload, invalid activation, configured draft and explicit publication; and diagram rendering. Renewed holds produce fresh DOM status events, stable held polls do not repeat them, and draft/cursor positions survive. This is DOM evidence, with no actual screen-reader claim.
+
+## Provenance and limits
+
+All 1,292 release files and 1,233 supplied build files verified. All supplied builds still matched after execution; both source/installed lock hashes were unchanged. Git object hashes prove the prior Chat, Goblin and API Chat trees, copy/transcript specs and migration journal are unchanged. The earlier #807 supplement and original CI negatives remain unchanged; their results retain their original candidate scope. This integration reran the changed native boundaries and served shared UI, not full coverage or every previous test.
+
+Execution used pinned Node 22.23.4, existing Playwright 1.63.0 / Chromium 153.0.8010.12 headless shell revision 1243, fresh owned stores/homes/profiles, loopback ephemeral ports and synthetic inputs. All browser pages received inert enumeration/capture/display before navigation; capture/display counts were zero. No installs, actual provider/account, owner service/store/profile, native media, clipboard, OS changes, GitHub writes or formal scan occurred. Cleanup found zero owned processes and zero listeners across nine known fixture ports; the heavy slot was explicitly released.
+
+This archive-free privacy derivative uses `evidence/` rather than ignored `data/` folders. Recursive checks include diagnostics and embedded JSON. Original and derivative hashes are recorded in `derivative-map.json`; machine-specific bootstrap placeholders must be configured before future isolated reproduction. Originals remain local and untouched.

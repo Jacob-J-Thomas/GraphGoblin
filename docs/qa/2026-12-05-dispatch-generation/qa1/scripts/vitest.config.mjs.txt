@@ -1,0 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createVitestConfig } from './source/tooling/vitest.shared.mjs';
+const source = resolve(import.meta.dirname, 'source');
+const alias = [];
+for (const name of ['contracts', 'domain', 'engine', 'infrastructure']) {
+  const directory = resolve(source, 'packages', name);
+  const pkg = JSON.parse(readFileSync(resolve(directory, 'package.json'), 'utf8'));
+  for (const [subpath, entry] of Object.entries(pkg.exports)) {
+    if (!entry.development) continue;
+    const specifier = `@graphgoblin/${name}${subpath === '.' ? '' : subpath.slice(1)}`;
+    alias.push({ find: new RegExp('^' + specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), replacement: resolve(directory, entry.development) });
+  }
+}
+export default createVitestConfig({
+  root: resolve(source, 'packages/infrastructure'),
+  cacheDir: resolve(import.meta.dirname, 'cache'),
+  resolve: { alias, conditions: ['development'] },
+  test: { pool: 'forks', execArgv: ['--expose-gc'], maxWorkers: 1, fileParallelism: false, testTimeout: 20_000, hookTimeout: 20_000, server: { deps: { inline: [/^@graphgoblin\//] } } },
+});

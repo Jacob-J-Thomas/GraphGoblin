@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:net';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+assert.match(process.version, /^v22\./);
+const source = resolve(process.env.QA_SOURCE_ROOT);
+const work = resolve(process.env.QA_WORK_ROOT);
+const mode = process.argv[2];
+for (const path of ['home','appdata','localappdata','temp','logs']) await mkdir(join(work,path),{recursive:true});
+const home = join(work,'home');
+const env = { XDG_CONFIG_HOME:join(work,'appdata'), XDG_CACHE_HOME:join(work,'localappdata'), TURBO_CONFIG_DIR_PATH:join(work,'appdata'),
+  HOMEDRIVE:home.slice(0,2), HOMEPATH:home.slice(2), SystemDrive:'<LOCAL_DRIVE>', USERNAME:'isolated-qa',
+  SystemRoot:'<LOCAL_PATH>', WINDIR:'<LOCAL_PATH>', ComSpec:'<LOCAL_PATH>', PATHEXT:'.COM;.EXE;.BAT;.CMD',
+  PATH:dirname(process.execPath)+';<LOCAL_PATH>', HOME:home, USERPROFILE:home,
+  APPDATA:join(work,'appdata'), LOCALAPPDATA:join(work,'localappdata'), TEMP:join(work,'temp'), TMP:join(work,'temp'),
+  ProgramFiles:'<LOCAL_PATH>', 'ProgramFiles(x86)':'<LOCAL_PATH>', ProgramData:join(work,'localappdata'),
+  CI:'true', NO_COLOR:'1', DO_NOT_TRACK:'1', LIVE:'0', GG_OLLAMA_ENABLED:'false',
+  QA_SOURCE_ROOT:source, QA_WORK_ROOT:work };
+let args, cwd;
+if (['preflight','scope','voice'].includes(mode)) {
+  const probe=createServer();
+  await new Promise((done,reject)=>{probe.once('error',reject);probe.listen({host:'127.0.0.1',port:0,exclusive:true},done);});
+  const port=probe.address().port;
+  assert.ok(![4747,4748].includes(port));
+  await new Promise(done=>probe.close(done));
+  env.GG_TEST_PORT_START=String(port); env.GG_TEST_PORT_COUNT='1';
+  args=[join(source,'node_modules/vitest/vitest.mjs'),'run',
+    ...(mode==='preflight'?['src/preflight-catalog.test.ts']:mode==='scope'?['src/adversarial.test.ts','-t','ADV-008: every advertised route against every scope']:['src/chat/voice-service.test.ts','src/chat/voice-boundaries.test.ts']),
+    '--maxWorkers=1','--reporter=default','--reporter=json','--outputFile='+join(work,mode+'-results.json')];
+  cwd=join(source,'apps/api');
+} else if(mode==='independent') {
+  args=['--conditions=development','--import',pathToFileURL(join(source,'apps/api/node_modules/tsx/dist/loader.mjs')).href,join(import.meta.dirname,'ci807-independent.mjs')];
+  cwd=source;
+} else if(mode==='browser') {
+  for(const key of ['QA_BROWSER_EXECUTABLE','PLAYWRIGHT_BROWSERS_PATH']) assert.ok(process.env[key],key);
+  Object.assign(env,{QA_BROWSER_EXECUTABLE:process.env.QA_BROWSER_EXECUTABLE,PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH,
+    GG_E2E_WEB_DIST:join(source,'apps/web/dist'), GG_QA_NETWORK_LOG:join(work,'network.jsonl'),
+    NODE_OPTIONS:'--require='+join(import.meta.dirname,'ci807-network.cjs')});
+  const require=createRequire(join(source,'apps/web/package.json'));
+  const testPackage=require.resolve('@playwright/test/package.json');
+  assert.equal(require('@playwright/test/package.json').version,'1.63.0');
+  assert.equal(createHash('sha256').update(await readFile(env.QA_BROWSER_EXECUTABLE)).digest('hex'),'addfa79abb060e1e514e155ed745d4bf96140bca402735958bb4e223aea0b98c');
+  args=[join(dirname(testPackage),'cli.js'),'test','--config',join(source,'apps/web/e2e/ci807-independent/playwright.config.mjs')];
+  cwd=join(source,'apps/web');
+} else throw new Error('Unknown mode');
+const start=new Date().toISOString();
+let output='';
+const child=spawn(process.execPath,args,{cwd,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+for(const stream of [child.stdout,child.stderr]) stream.on('data',bytes=>{output+=bytes;process.stdout.write(bytes);});
+const code=await new Promise((done,reject)=>{child.once('error',reject);child.once('close',done);});
+await writeFile(join(work,'logs',mode+'.raw.log'),output);
+await writeFile(join(work,mode+'-receipt.json'),JSON.stringify({mode,start,end:new Date().toISOString(),code,node:process.version,environmentKeys:Object.keys(env).sort(),args,cwd,childPid:child.pid},null,2));
+process.exitCode=code;

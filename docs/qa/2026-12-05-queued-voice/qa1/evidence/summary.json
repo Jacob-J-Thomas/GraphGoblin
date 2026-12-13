@@ -1,0 +1,572 @@
+{
+  "candidate": "086ccd3d793f73937ca6376d0c6d2d686d91d047",
+  "disposition": "NONPASSING",
+  "remainingFinding": "Configuration qualification and republication during pre-admission makes latest readiness pass while the pinned normalizer is stale",
+  "focused": {
+    "passed": 104,
+    "failed": 0,
+    "cases": [
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "holds a bound invalid reply before completion while independent native runs keep their own outcome",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "conversation FIFO through public Chat API (#707) queues two messages, recovers receipts read-only, and hands off once in FIFO order",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "conversation FIFO through public Chat API (#707) holds failure and Stop, retains unsent messages, and never retries the failed request on Continue",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "conversation FIFO through public Chat API (#707) removes exactly one unsent row; repeated removal or send cannot resurrect it; an admitted removal never cancels",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "conversation FIFO through public Chat API (#707) refuses new quota-exhausted input and holds an already accepted head when allowance changes before admission",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "conversation FIFO through public Chat API (#707) rechecks persisted API-key revocation before dispatch and preserves its input",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "conversation FIFO through public Chat API (#707) publishes a durable removed tombstone after concurrent removal/admission and never replays a lost acknowledgement",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat-queue.test.ts",
+        "title": "keeps scheduled work and an independent run of the same loop outside a held conversation",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route returns the configured transcript as editable text and persists no turn, run or upload",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route admits dictation only where this audience can already send guided voice messages",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route refuses unsupported or oversized input before admission and keeps a separate dictation budget",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route forwards bounded service failures without private detail and admits one at a time",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route admits owner keys and paired devices per audience, with separate budgets and revocation",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route aborts the configured transcription when the client closes the request",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route does not dispatch a recording completed after its device was revoked",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route dispatches a recording completed while its credential and readiness are unchanged",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route does not dispatch a recording completed after its API key was revoked",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route does not dispatch a recording completed after its API key was resolved to another principal",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "off-turn dictation transcription route does not dispatch a recording completed after its audience lost the guided voice preset",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "native workflow chat seeds one real published loop, admits once, and returns the exact native response and history",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "native workflow chat rejects boundary saves/deletion while preserving interior edits and ordinary imports",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "native workflow chat reports setup/readiness honestly, rejects target overrides, and bounds unknown object access",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "native workflow chat keeps active turns single-file and cancels only through native run commands",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "isolated device authorization and enrollment creates distinct system loop names without changing equivalent device labels",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "isolated device authorization and enrollment clones once per claim, separates audiences, protects management, and revokes every request",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "isolated device authorization and enrollment enforces chat scopes, wildcard enrollment, secure URL prerequisites, exact public mutation and rate limits",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "isolated device authorization and enrollment keeps device restrictions in local trusted mode and rejects expired claims without logging credential hashes",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "isolated device authorization and enrollment caps enrollment attempts globally across source addresses",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "workflow audio transport and projection keeps finalized voice and its caption unsent behind text, then admits the same audio once",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "workflow audio transport and projection preserves bytes for a real Script normalizer, exposes its actual transcript, and consumes once",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "workflow audio transport and projection rejects empty/unsupported/oversized uploads, discards unused files, and reports expired/foreign IDs",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "workflow audio transport and projection stops malformed normalization before inference and suppresses an assistant response",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "workflow audio transport and projection releases upload reservations on storage/stream errors and applies audience limits before reading a body",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat.test.ts",
+        "title": "normalizes only documented media metadata and safe configured pairing origins",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "durable native result projection treats tombstones/missing history as gone and rejects noncanonical successful values or missing pins",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "durable native result projection builds most recent whole valid pairs, enforces the character bound, and omits deleted/invalid history",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "admission uncertainty and counter recovery rebuilds a stale snapshot once, then returns the same native admitted identity after lost acknowledgement",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "admission uncertainty and counter recovery stops after a second stale snapshot and never retries an unknown fresh identity",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "admission uncertainty and counter recovery preserves unsent input after shutdown, typed refusal and unknown commit acknowledgement failures",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "admission uncertainty and counter recovery returns no setup identity for an unpublished/corrupt binding and rethrows unexpected storage failures",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "admission uncertainty and counter recovery recovers a duplicate that commits between its early lookup and the context snapshot",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "admission uncertainty and counter recovery pages past one hundred invalid terminal results to find older valid history",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "reports nested readiness from the exact published reference and handles missing references",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "qualifies selected Ollama context metadata during readiness without starting inference",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "derives a bounded title from the first text without another model call",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "projects an actionable safe output limit without raw provider diagnostics",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "projects fixed voice errors only from the pinned built-in normalizer and prioritizes native safety",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "addresses publication recovery to device users through the owner",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) admits only the currently published guided preset, never its draft or a later text-only version",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) refuses a published preset whose owner route is not ready or whose voice settings changed",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) refuses dictation, as it refuses voice messages, while the published chat loop is not ready",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) refuses dictation for a custom normalizer that still accepts voice messages",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) refuses the built-in normalizer with authored arguments wherever voice readiness is read, then admits it without them",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) anchors the refusal in the actual voice-message helper: the built-in normalizer runs only without arguments",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) binds admission to the requesting audience and owner rather than the ready gateway preset",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) admits a device through its own published guided preset with owner-directed refusals",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) dispatches to the configured voice service as the caller owner with the exact bytes, signal and outcome",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) stores no conversation, turn, run or model work around refused or completed dictation",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/service.test.ts",
+        "title": "off-turn dictation admission and owner dispatch (#623) holds one configured dispatch per owner and cancels before dispatch when its caller leaves",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution retains queued gateway audio when its credential changes before admission, then Continues once",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution retains queued gateway audio when its configuration changes before admission, then Continues once",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution retains queued device audio when its credential changes before admission, then Continues once",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution retains queued device audio when its configuration changes before admission, then Continues once",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution requires explicit permission for automatic cloud routing and fresh qualification after each policy change",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution does not cache a cloud qualification if the credential changes during the sample",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery rejects relative local paths and admits only one concurrent configuration revision",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery keeps missing connections unavailable and never dispatches their sample to another route",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery offers model download for a qualified runtime but refuses an unverified selected model",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery does not qualify an installed model with an unreviewed or changed runtime",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery retains a sanitized failed operation without replaying a provider or an unexpected exception",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery returns a bounded admission error when setup identity capacity is exhausted",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "guided setup failures and acknowledgement recovery does not install after configuration changes during setup, and preserves failed installation identity",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "refreshes an existing preset precisely and refuses stale or foreign editor previews",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "protected normalizer input accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary refuses a cloud dictation whose credential is deleted after route selection without contacting the provider",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "off-turn dictation boundary aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "guided voice setup saves only validated revision-checked configuration and rejects generic settings bypass",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "guided voice setup previews without a mutation, stages only matching configuration/draft/preview, and never publishes",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "guided voice setup deduplicates explicit probes and recovers acknowledgement with reads only",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "normalization stays inside the native loop passes text through a published preset without a transcriber or cloud credential",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "normalization stays inside the native loop labels custom prompts as customized and refuses to overwrite custom normalizers",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "pinned local transcription combines caption and transcript, records local route, and recovers the same upload without writing again",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "cloud connection and management isolation uses the dedicated encrypted credential, redacts diagnostics and invalidates qualification after replacement",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "cloud connection and management isolation denies every setup route to devices while allowing scoped read-only upload recovery",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "cloud connection and management isolation treats persisted interrupted operations as terminal and never reruns them on GET",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "serializes model installations across distinct identities and exposes read-only progress",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "reserves generic voice deletion and keeps setup metadata outside ordinary settings",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "rejects incidental sample substrings and unrelated word matches",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "preserves noncanonical custom WAV while the guided preset rejects the same bytes",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "refuses legacy raw-input prompts and accepts explicitly normalized custom prompts without overwriting them",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription transcribes one canonical WAV on the pinned local route without a Chat run or kept audio",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription admits one transcription per owner and reports cancellation without quarantine",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription reports native uncertainty without private output and quarantines the local route",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription uses the selected cloud route with its dedicated secret and sanitizes provider failures",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription creates its file exclusively and never overwrites or removes a colliding file",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription closes the handle and removes only its own partial file after an incomplete write",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription retries transient cleanup briefly with a non-recursive unlink and keeps the transcript",
+        "status": "passed"
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "off-turn configured transcription reports one fixed diagnostic when cleanup still fails and keeps each dispatch outcome",
+        "status": "passed"
+      }
+    ]
+  },
+  "parentLateControls": {
+    "adverseReproduced": 4,
+    "variant": "Actual parent service module"
+  },
+  "candidateLateControls": {
+    "passed": 4,
+    "matrix": "gateway/device x credential/configuration"
+  },
+  "postSelectionGroupsPassed": 3,
+  "customAnd623GroupsPassed": 2,
+  "additionalPublicationControl": {
+    "failed": 1,
+    "scope": "gateway configuration publication during preflight",
+    "observation": {
+      "variant": "publication-race",
+      "audience": "gateway",
+      "change": "configuration",
+      "mutationBoundary": "After successful original-actor native preflight returned, before admission commit",
+      "hold": "failure",
+      "receiptState": "admitted",
+      "runStatus": "failed",
+      "errorCode": "VOICE_CONFIG_CHANGED",
+      "uploadState": "consumed",
+      "nativeRuns": 2,
+      "normalizations": 2,
+      "providerCalls": 2,
+      "readinessAfterMutation": [
+        {
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        }
+      ],
+      "disposition": "candidate publication boundary observation",
+      "pinnedVersionIsCurrent": false,
+      "pinnedConfigRevision": 1,
+      "liveConfigRevision": 2
+    }
+  },
+  "runtime": "Node 22.23.4; existing installed dependencies; synthetic provider/harness only",
+  "newFormalReviewOrScan": false
+}

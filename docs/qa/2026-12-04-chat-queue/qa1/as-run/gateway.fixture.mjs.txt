@@ -1,0 +1,110 @@
+// Independent #707 disposable gateway. Execute only after candidate and slot release.
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
+
+assert.match(process.version, /^v22\./);
+const root = resolve(process.env.QA_SOURCE_ROOT);
+const data = resolve(process.env.QA_DATA_DIR);
+assert.notEqual(root, data);
+const fromRoot = (path) => import(pathToFileURL(join(root, path)).href);
+const { createContainer } = await fromRoot('apps/api/dist/container.js');
+const { buildApp } = await fromRoot('apps/api/dist/app.js');
+const { loadConfig } = await fromRoot('apps/api/dist/config.js');
+const { FakeHarness } = await fromRoot('packages/engine/dist/testing/index.js');
+const { ProcessScripts } = await fromRoot('packages/infrastructure/dist/process/index.js');
+const { createSystemChatDefinition, enableChatAudio } = await fromRoot('packages/domain/dist/index.js');
+const marker = join(data, 'effects.jsonl');
+const harness = new FakeHarness(Array.from({ length: 500 }, () => ({ finalText: 'Synthetic fixture reply' })));
+const native = new ProcessScripts({ baseEnv: process.env });
+const container = await createContainer(loadConfig({
+  GG_HOST: '127.0.0.1', GG_PORT: '0', GG_DATA_DIR: data,
+  GG_REQUIRE_API_KEY: 'true', GG_MASTER_KEY: Buffer.alloc(32, 17).toString('base64'),
+  GG_OLLAMA_ENABLED: 'false', GG_JEV_API_KEY: '', GG_LOG_LEVEL: 'silent', GG_SWAGGER_UI: 'false',
+  GG_WEB_DIST: join(root, 'apps/web/dist'), GG_GOBLIN_DIST: join(root, 'apps/web/dist-goblin'),
+  GG_TIMER_POLL_MS: '100',
+}), {
+  harnesses: { codex: harness },
+  clock: { now: () => new Date(Date.now() + Number(process.env.QA_CLOCK_OFFSET_MS ?? 0)) },
+  scripts: {
+    async run(request) {
+      const result = await native.run(request);
+      if (process.env.QA_CRASH_HOLD === '1' && request.env.QA_PHASE === 'effect') {
+        assert.equal(result.state, 'completed');
+        assert.equal(result.exitCode, 0);
+        const payload = JSON.parse(request.stdin).invocation.trigger.payload;
+        process.send?.({ type: 'effect-held', requestId: payload.requestId });
+        await new Promise((done) => request.signal.addEventListener('abort', done, { once: true }));
+      }
+      return result;
+    },
+  },
+});
+await container.start();
+const app = await buildApp(container, { logger: false });
+app.addHook('onSend', async (request, _reply, payload) => {
+  if (request.headers['x-independent-drop-ack'] === '1' && request.method === 'POST' && request.routeOptions.url === '/chat/conversations/:id/turns') {
+    const receipt = JSON.parse(payload);
+    process.send?.({ type: 'persisted-without-ack', receipt });
+    await new Promise(() => undefined);
+  }
+  return payload;
+});
+const origin = await app.listen({ host: '127.0.0.1', port: 0 });
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.ok(![4747, 4748].includes(Number(new URL(origin).port)));
+
+async function inject(method, url, token, payload, expected = 200) {
+  const response = await app.inject({ method, url,
+    ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    ...(payload === undefined ? {} : { payload }),
+  });
+  assert.equal(response.statusCode, expected, response.body);
+  return response.json();
+}
+
+function definition(name) {
+  const normalizerCode = "const fs=require('node:fs');let s='';process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>{const p=JSON.parse(s).invocation.trigger.payload;const text=p.input.kind==='text'?p.input.text:'Synthetic audio '+(p.input.caption||'');process.stdout.write(JSON.stringify({text}));});";
+  const effectCode = "const fs=require('node:fs');let s='';process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>{const p=JSON.parse(s).invocation.trigger.payload;const text=p.input.kind==='text'?p.input.text:(p.input.caption||'');fs.appendFileSync(process.env.QA_EFFECTS,JSON.stringify({requestId:p.requestId,kind:p.input.kind,phase:'effect'})+'\\n');setTimeout(()=>{if(text.includes('[fail]'))process.exit(3);process.stdout.write('{}');},text.includes('[slow]')?12000:350);});";
+  const def = enableChatAudio(createSystemChatDefinition({ name, harness: 'codex' }), {
+    id: 'chat-normalize', kind: 'script', label: 'Synthetic normalizer', ui: { x: 160, y: 0 },
+    config: { command: process.execPath, args: ['-e', normalizerCode] },
+  });
+  const continuation = def.edges.find((edge) => edge.from.node === 'chat-normalize-check' && edge.from.port === 'valid');
+  continuation.to = { node: 'qa-effect', port: 'in' };
+  def.nodes.push({ id: 'qa-effect', kind: 'script', label: 'Disposable native effect', ui: { x: 240, y: 0 },
+    config: { command: process.execPath, args: ['-e', effectCode], env: { QA_EFFECTS: marker, QA_PHASE: 'effect' } },
+  });
+  def.edges.push({ id: 'qa-effect-response', from: { node: 'qa-effect', port: 'out' }, to: { node: 'respond', port: 'in' } });
+  return def;
+}
+
+let credentials;
+if (process.env.QA_BOOTSTRAP === '1') {
+  const { token: ownerToken } = await container.repos.apiKeys.create('local', 'Independent disposable queue QA', ['*']);
+  const session = await inject('GET', '/chat/session', ownerToken);
+  await inject('PUT', `/loops/${session.systemLoopId}/draft`, ownerToken, { definition: definition('Independent native queue fixture') });
+  await inject('POST', `/loops/${session.systemLoopId}/publish`, ownerToken, {});
+  const pairing = await inject('POST', '/chat/pairings', ownerToken, {}, 201);
+  const deviceToken = `ggd_${randomBytes(32).toString('base64url')}`;
+  const device = await inject('POST', '/chat/pairings/claim', undefined, {
+    code: pairing.code, claimId: randomUUID(), deviceToken, label: 'Synthetic independent device',
+  });
+  credentials = { ownerToken, deviceToken, deviceId: device.deviceId, label: device.label, ownerLoopId: session.systemLoopId };
+  await writeFile(join(data, 'credentials.private.json'), JSON.stringify(credentials));
+} else {
+  credentials = JSON.parse(await readFile(join(data, 'credentials.private.json'), 'utf8'));
+}
+
+await writeFile(join(data, 'session.private.json'), JSON.stringify({ origin, pid: process.pid, ...credentials }));
+process.send?.({ type: 'ready', origin, ...credentials });
+process.on('message', async (message) => {
+  if (message.type === 'stop') {
+    await app.close();
+    await container.stop();
+    process.exit(0);
+  }
+});

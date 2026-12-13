@@ -1,0 +1,27 @@
+
+ RUN  v5.0.3 <LOCAL_PATH>
+
+ ✓ src/chat-queue.test.ts (8 tests) 9210ms
+   ✓ holds a bound invalid reply before completion while independent native runs keep their own outcome 1704ms
+   ✓ conversation FIFO through public Chat API (#707) (6)
+     ✓ queues two messages, recovers receipts read-only, and hands off once in FIFO order 783ms
+     ✓ holds failure and Stop, retains unsent messages, and never retries the failed request on Continue 2995ms
+     ✓ removes exactly one unsent row; repeated removal or send cannot resurrect it; an admitted removal never cancels 2220ms
+     ✓ refuses new quota-exhausted input and holds an already accepted head when allowance changes before admission 487ms
+   ✓ keeps scheduled work and an independent run of the same loop outside a held conversation 779ms
+ ✓ src/inactive-triggers.test.ts (3 tests) 2436ms
+   ✓ inactive entries and central registration (2)
+     ✓ publishes an immediately usable five-kind seed, arms only configured entries, pauses and rearms idempotently 1515ms
+   ✓ scheduled task context boundary through the native API (1)
+     ✓ uses persisted task meaning without earlier/later origin-chat messages or provider-session reuse 746ms
+
+ Test Files  2 passed (2)
+      Tests  11 passed (11)
+   Start at  21:22:17
+   Duration  19.42s (tests 61%, import 29%, transform 10%)
+
+     Import  274 modules were evaluated 527 times · 5.46s total, 29% of tracked time
+             ~2.62s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+
+JSON report written to <LOCAL_PATH>

@@ -9,6 +9,9 @@ import {
   ChatSendRequestSchema,
   ChatSessionSchema,
   ChatTurnSchema,
+  ChatRequestSchema,
+  ChatQueueSchema,
+  ChatContinueQueueSchema,
   UlidSchema,
   VoiceTranscriptionSchema,
 } from '@graphgoblin/contracts';
@@ -57,6 +60,37 @@ async function readDictationAudio(body: Readable): Promise<Buffer> {
 export function registerChatRoutes(app: ApiInstance, container: Container): void {
   const { chat } = container.repos;
   const service = new ChatService(container);
+  let queueCursor = '';
+  let queueStopped = false;
+  let queuePolling: Promise<void> | undefined;
+  const pollQueue = (): Promise<void> => {
+    if (queueStopped) return Promise.resolve();
+    queuePolling ??= service
+      .advanceQueues(queueCursor)
+      .then((cursor) => {
+        queueCursor = cursor;
+      })
+      .catch(() => {
+        container.ports.logger.warn({}, 'Chat queue recovery could not finish');
+      })
+      .finally(() => {
+        queuePolling = undefined;
+      });
+    return queuePolling;
+  };
+  let queueTimer: ReturnType<typeof setInterval> | undefined;
+  app.addHook('onReady', async () => {
+    await pollQueue();
+    queueTimer = setInterval(() => {
+      void pollQueue();
+    }, 250);
+    queueTimer.unref();
+  });
+  app.addHook('onClose', async () => {
+    queueStopped = true;
+    clearInterval(queueTimer);
+    await queuePolling;
+  });
   registerChatPairingRoutes(app, container);
   const sends = new FixedWindowRateLimiter(container.ports.clock, 30);
   const uploads = new FixedWindowRateLimiter(container.ports.clock, 6);
@@ -285,10 +319,10 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
     {
       schema: {
         tags: ['chat'],
-        summary: 'Admit one idempotent native workflow turn',
+        summary: 'Persist ordered input and admit it when its conversation is eligible',
         params: IdParams,
         body: ChatSendRequestSchema,
-        response: { 202: ChatTurnSchema },
+        response: { 202: ChatRequestSchema },
       },
     },
     async (request, reply) => {
@@ -305,17 +339,11 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
         tags: ['chat'],
         summary: 'Recover an admission acknowledgement without replay',
         params: IdParams.extend({ requestId: z.uuid() }),
-        response: { 200: ChatTurnSchema },
+        response: { 200: ChatRequestSchema },
       },
     },
     async (request) => {
-      const turn = await chat.findRequest(
-        chatScope(request.auth),
-        request.params.id,
-        request.params.requestId,
-      );
-      if (!turn) throw new ChatError('CHAT_NOT_FOUND', 404, 'request not found');
-      return service.project(turn);
+      return service.request(request.auth, request.params.id, request.params.requestId);
     },
   );
 
@@ -351,9 +379,53 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
       const turn = await chat.getTurn(chatScope(request.auth), request.params.id);
       if (!turn) throw new ChatError('CHAT_NOT_FOUND', 404, 'turn not found');
       await service.project(turn); // Tombstones never reach a native command.
-      await container.manager.cancel(turn.runId, request.auth.actor);
+      try {
+        await container.manager.cancel(turn.runId, request.auth.actor);
+      } catch (error) {
+        // The button targets this exact turn, even if completion/admission won the race.
+        if (!(error instanceof Error && 'code' in error && error.code === 'INVALID_STATE'))
+          throw error;
+      }
       return service.project(turn);
     },
+  );
+
+  app.get(
+    '/chat/conversations/:id/queue',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Read unsent messages and the durable conversation hold',
+        params: IdParams,
+        response: { 200: ChatQueueSchema },
+      },
+    },
+    (request) => service.queue(request.auth, request.params.id),
+  );
+  app.post(
+    '/chat/conversations/:id/queue/continue',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Release only the observed hold and send the next eligible message',
+        params: IdParams,
+        body: ChatContinueQueueSchema,
+        response: { 200: ChatQueueSchema },
+      },
+    },
+    (request) => service.continueQueue(request.auth, request.params.id, request.body.holdToken),
+  );
+  app.delete(
+    '/chat/conversations/:id/requests/:requestId',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Remove one unsent message without cancelling an admitted turn',
+        params: IdParams.extend({ requestId: z.uuid() }),
+        response: { 200: ChatRequestSchema },
+      },
+    },
+    (request) => service.remove(request.auth, request.params.id, request.params.requestId),
   );
 
   app.post(

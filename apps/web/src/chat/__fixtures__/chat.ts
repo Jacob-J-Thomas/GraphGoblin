@@ -1,6 +1,13 @@
 import type { ChatClient } from '../client.js';
 import { vi } from 'vitest';
-import type { ChatConversation, ChatDevice, ChatSession, ChatTurn } from '@graphgoblin/contracts';
+import type {
+  ChatConversation,
+  ChatDevice,
+  ChatPendingInput,
+  ChatRemovedInput,
+  ChatSession,
+  ChatTurn,
+} from '@graphgoblin/contracts';
 export const conversation: ChatConversation = {
   id: '01J00000000000000000000001',
   createdAt: '2026-11-07T10:00:00.000Z',
@@ -34,6 +41,26 @@ export const device: ChatDevice = {
   loopId: session.systemLoopId!,
   createdAt: conversation.createdAt,
 };
+/** A server-owned waiting message: a FIFO position, but no run and no admitted turn number. */
+export const pendingInput: ChatPendingInput = {
+  state: 'pending',
+  id: '01J00000000000000000000008',
+  conversationId: conversation.id,
+  requestId: '6f1c2b0a-8d3e-4b5f-9a7c-1e2d3f4a5b6c',
+  position: 1,
+  createdAt: '2026-11-07T10:01:00.000Z',
+  input: { kind: 'text', text: 'Queued while busy' },
+};
+/** Removal won: a tombstone for the same identity that carries no content. */
+export const removedInput: ChatRemovedInput = {
+  state: 'removed',
+  id: pendingInput.id,
+  conversationId: pendingInput.conversationId,
+  requestId: pendingInput.requestId,
+  position: pendingInput.position,
+  createdAt: pendingInput.createdAt,
+};
+export const holdToken = '8b3f2c1d-4e5a-4b6c-8d7e-9f0a1b2c3d4e';
 export function mockChatClient() {
   return {
     session: vi.fn<ChatClient['session']>().mockResolvedValue(session),
@@ -49,6 +76,13 @@ export function mockChatClient() {
       }),
     ),
     request: vi.fn<ChatClient['request']>().mockResolvedValue(turn),
+    queue: vi.fn<ChatClient['queue']>().mockResolvedValue({ items: [] }),
+    continueQueue: vi.fn<ChatClient['continueQueue']>().mockResolvedValue({ items: [] }),
+    removeRequest: vi
+      .fn<ChatClient['removeRequest']>()
+      .mockImplementation((conversationId, requestId) =>
+        Promise.resolve({ ...removedInput, conversationId, requestId }),
+      ),
     cancel: vi
       .fn<ChatClient['cancel']>()
       .mockResolvedValue({ ...turn, runStatus: 'cancelled', response: undefined }),

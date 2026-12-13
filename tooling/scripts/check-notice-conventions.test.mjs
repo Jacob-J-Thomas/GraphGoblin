@@ -103,6 +103,32 @@ test('a changed construction, or a duplicate of its identity, leaves its excepti
   assert.match(ambiguous.message, /ambiguous/);
 });
 
+test('the reviewed queued-chat microphone binding stays exact when its availability changes', () => {
+  const file = 'apps/web/src/chat/ChatSurface.tsx';
+  const source = readFileSync(resolve(here, '../..', file), 'utf8');
+  const exceptions = NOTICE_EXCEPTIONS.filter((entry) => entry.file === file);
+  const entry = exceptions.find(({ name }) => name === 'chat-microphone-button');
+  assert.equal(
+    entry?.identity,
+    'v1:ecd9d6afb0ab6c3d0f2635befc8c568dba407960ef73a1b295efe15a77d04848',
+  );
+  const root = repository({ [file]: source });
+  assert.deepEqual(scan(root, exceptions).problems, []);
+  // Restore the former busy condition only in this disposable fixture. Any future construction
+  // change still requires exact-site review; refreshing this binding does not relax the guard.
+  const before =
+    'unresolved ||\n                    (dictating ? Boolean(dictationBlocked) : serverOnlyVoice)';
+  const changed = source.replace(before, `Boolean(activeTurn) || ${before}`);
+  assert.notEqual(changed, source);
+  writeFileSync(join(root, file), changed);
+  const problems = scan(root, exceptions).problems;
+  assert.deepEqual(kinds({ problems }), [`construction ${file}`, `exception ${file}`]);
+  assert.match(
+    problems.find(({ kind }) => kind === 'exception').message,
+    /chat-microphone-button is stale/,
+  );
+});
+
 test('an exception whose file was ignored, deleted or not parsed is reported unscanned', () => {
   const IGNORED = 'apps/web/src/Ignored.tsx';
   const root = repository(

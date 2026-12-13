@@ -1,0 +1,173 @@
+
+ RUN  v5.0.3 <LOCAL_PATH>
+
+ ❯ src/chat/voice-boundaries.test.ts (23 tests | 4 failed | 19 skipped) 11553ms
+   ❯ cloud voice admission and pinned execution (7)
+     × retains queued gateway audio when its credential changes before admission, then Continues once 5292ms
+     × retains queued gateway audio when its configuration changes before admission, then Continues once 2102ms
+     × retains queued device audio when its credential changes before admission, then Continues once 1914ms
+     × retains queued device audio when its configuration changes before admission, then Continues once 2242ms
+     ↓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection
+     ↓ requires explicit permission for automatic cloud routing and fresh qualification after each policy change
+     ↓ does not cache a cloud qualification if the credential changes during the sample
+   ↓ guided setup failures and acknowledgement recovery (7)
+     ↓ rejects relative local paths and admits only one concurrent configuration revision
+     ↓ keeps missing connections unavailable and never dispatches their sample to another route
+     ↓ offers model download for a qualified runtime but refuses an unverified selected model
+     ↓ does not qualify an installed model with an unreviewed or changed runtime
+     ↓ retains a sanitized failed operation without replaying a provider or an unexpected exception
+     ↓ returns a bounded admission error when setup identity capacity is exhausted
+     ↓ does not install after configuration changes during setup, and preserves failed installation identity
+   ↓ refreshes an existing preset precisely and refuses stale or foreign editor previews
+   ↓ protected normalizer input (1)
+     ↓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work
+   ↓ off-turn dictation boundary (7)
+     ↓ returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route
+     ↓ pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud
+     ↓ never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails
+     ↓ refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing
+     ↓ propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work
+     ↓ refuses a cloud dictation whose credential is deleted after route selection without contacting the provider
+     ↓ aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its credential changes before admission, then Continues once
+AssertionError: expected { …(11) } to match object { …(7) }
+(9 matching properties omitted from actual)
+
+- Expected
++ Received
+
+@@ -3,11 +3,13 @@
+    "input": {
+      "audioId": "01M3Y7RKG0QC9G2YBZVAZNZBYB",
+      "caption": "Keep this caption",
+      "kind": "audio",
+    },
+-   "inputTranscript": "My fellow Americans ask what your country can do",
++   "inputTranscript": "Keep this caption
++
++ My fellow Americans ask what your country can do",
+    "requestId": "cfbb7c93-9171-4f75-9dce-ef0d1f884f7e",
+    "response": {
+      "reply": "heard retained audio",
+    },
+    "runStatus": "succeeded",
+
+ ❯ src/chat/voice-boundaries.test.ts:254:48
+    252|       await t.idle();
+    253|       await advance();
+    254|       expect(await recover(request.requestId)).toMatchObject({
+       |                                                ^
+    255|         id: accepted.id,
+    256|         requestId: request.requestId,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its configuration changes before admission, then Continues once
+AssertionError: expected { …(11) } to match object { …(7) }
+(9 matching properties omitted from actual)
+
+- Expected
++ Received
+
+@@ -3,11 +3,13 @@
+    "input": {
+      "audioId": "01M3Y7RKG01K6FQ1Q9HQ8M43PK",
+      "caption": "Keep this caption",
+      "kind": "audio",
+    },
+-   "inputTranscript": "My fellow Americans ask what your country can do",
++   "inputTranscript": "Keep this caption
++
++ My fellow Americans ask what your country can do",
+    "requestId": "d44653c3-96a6-4fb8-8182-e96da23f5de0",
+    "response": {
+      "reply": "heard retained audio",
+    },
+    "runStatus": "succeeded",
+
+ ❯ src/chat/voice-boundaries.test.ts:254:48
+    252|       await t.idle();
+    253|       await advance();
+    254|       expect(await recover(request.requestId)).toMatchObject({
+       |                                                ^
+    255|         id: accepted.id,
+    256|         requestId: request.requestId,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued device audio when its credential changes before admission, then Continues once
+AssertionError: expected { …(11) } to match object { …(7) }
+(9 matching properties omitted from actual)
+
+- Expected
++ Received
+
+@@ -3,11 +3,13 @@
+    "input": {
+      "audioId": "01M3Y7RKG0FW9AMY78BNBBSVGE",
+      "caption": "Keep this caption",
+      "kind": "audio",
+    },
+-   "inputTranscript": "My fellow Americans ask what your country can do",
++   "inputTranscript": "Keep this caption
++
++ My fellow Americans ask what your country can do",
+    "requestId": "16df8202-78dc-4f71-b3bb-b2f189e4ab2c",
+    "response": {
+      "reply": "heard retained audio",
+    },
+    "runStatus": "succeeded",
+
+ ❯ src/chat/voice-boundaries.test.ts:254:48
+    252|       await t.idle();
+    253|       await advance();
+    254|       expect(await recover(request.requestId)).toMatchObject({
+       |                                                ^
+    255|         id: accepted.id,
+    256|         requestId: request.requestId,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued device audio when its configuration changes before admission, then Continues once
+AssertionError: expected { …(11) } to match object { …(7) }
+(9 matching properties omitted from actual)
+
+- Expected
++ Received
+
+@@ -3,11 +3,13 @@
+    "input": {
+      "audioId": "01M3Y7RKG087VWZ0VT144N51N0",
+      "caption": "Keep this caption",
+      "kind": "audio",
+    },
+-   "inputTranscript": "My fellow Americans ask what your country can do",
++   "inputTranscript": "Keep this caption
++
++ My fellow Americans ask what your country can do",
+    "requestId": "d5a7b43b-18ca-42e6-aa85-dcbdd25a88b4",
+    "response": {
+      "reply": "heard retained audio",
+    },
+    "runStatus": "succeeded",
+
+ ❯ src/chat/voice-boundaries.test.ts:254:48
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 19 skipped (23)
+   Start at  22:50:13
+   Duration  20.59s (tests 57%, import 25%, transform 17%)
+
+JSON report written to <LOCAL_PATH>
+    252|       await t.idle();
+    253|       await advance();
+    254|       expect(await recover(request.requestId)).toMatchObject({
+       |                                                ^
+    255|         id: accepted.id,
+    256|         requestId: request.requestId,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+

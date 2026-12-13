@@ -7,6 +7,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'driz
 import type { Database } from './db.js';
 import { loopVersions, loops, runs } from './schema.js';
 import { deleteRuns } from './delete-runs.js';
+import { holdChatQueueForRun } from './chat-queue.js';
 
 import {
   rawRunColumns,
@@ -141,6 +142,17 @@ export class SqliteRunRepository implements RunRepository {
         .where(eq(runs.id, runId))
         .returning(rawRunColumns);
       if (!updated) throw new Error(`run ${runId} not found`);
+      if (
+        changes.status &&
+        changes.status !== current.status &&
+        ['succeeded', 'failed', 'cancelled', 'exhausted'].includes(changes.status)
+      )
+        await holdChatQueueForRun(
+          tx,
+          runId,
+          'failure',
+          changes.status === 'succeeded' ? updated.result : undefined,
+        );
       return decodeRunRecord(updated);
     });
   }
@@ -178,6 +190,18 @@ export class SqliteRunRepository implements RunRepository {
           ),
         )
         .returning(rawRunColumns);
+      if (
+        updated &&
+        changes.status &&
+        changes.status !== current.status &&
+        ['succeeded', 'failed', 'cancelled', 'exhausted'].includes(changes.status)
+      )
+        await holdChatQueueForRun(
+          tx,
+          runId,
+          'failure',
+          changes.status === 'succeeded' ? updated.result : undefined,
+        );
       return updated ? decodeRunRecord(updated) : undefined;
     });
   }
@@ -187,15 +211,18 @@ export class SqliteRunRepository implements RunRepository {
     from: readonly RunStatus[],
     at: string,
   ): Promise<RunRecord | undefined> {
-    const updated = await this.db
-      .update(runs)
-      .set({ cancelRequestedAt: at })
-      .where(
-        and(eq(runs.id, runId), isNull(runs.cancelRequestedAt), inArray(runs.status, [...from])),
-      )
-      .returning(rawRunColumns);
-    const row = updated[0];
-    return row ? decodeRunRecord(row) : undefined;
+    return this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(runs)
+        .set({ cancelRequestedAt: at })
+        .where(
+          and(eq(runs.id, runId), isNull(runs.cancelRequestedAt), inArray(runs.status, [...from])),
+        )
+        .returning(rawRunColumns);
+      const row = updated[0];
+      if (row) await holdChatQueueForRun(tx, runId, 'stopped');
+      return row ? decodeRunRecord(row) : undefined;
+    });
   }
 
   async markFinalized(runId: string): Promise<void> {

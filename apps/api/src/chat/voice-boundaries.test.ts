@@ -8,7 +8,7 @@ import {
   VOICE_CONFIG_KEY,
   VOICE_NORMALIZER_COMMAND,
 } from '@graphgoblin/contracts';
-import type { ContextThread } from '@graphgoblin/contracts';
+import type { ChatQueue, ChatRequest, ContextThread } from '@graphgoblin/contracts';
 import type { ScriptRunRequest, ScriptRunResult } from '@graphgoblin/engine';
 import { VoiceProviderError } from '@graphgoblin/infrastructure/process';
 import {
@@ -17,6 +17,7 @@ import {
   SYSTEM_CHAT_TEXT_PROMPT,
 } from '@graphgoblin/domain';
 import { ChatError } from './errors.js';
+import { ChatService } from './service.js';
 import { VoiceService, VoiceScripts } from './voice-service.js';
 import { voiceProbeSample } from './voice-sample.js';
 import { createTestApp, type TestApp } from '../testing/test-app.js';
@@ -75,6 +76,276 @@ function uploadHeaders(wav: Buffer, authorization?: string) {
 }
 
 describe('cloud voice admission and pinned execution', () => {
+  it.each([
+    { change: 'credential', audience: 'gateway' },
+    { change: 'configuration', audience: 'gateway' },
+    { change: 'credential', audience: 'device' },
+    { change: 'configuration', audience: 'device' },
+    { change: 'publication', audience: 'gateway' },
+    { change: 'publication', audience: 'device' },
+    { change: 'commit-configuration', audience: 'gateway' },
+    { change: 'commit-configuration', audience: 'device' },
+  ] as const)(
+    'retains queued $audience audio when its $change changes before admission, then Continues once',
+    async ({ change, audience }) => {
+      const { voice, fetcher, runner } = fakeCloud();
+      await configureCloud(voice);
+      await publishPreset(voice, 1);
+      let audienceKey = 'gateway';
+      let headers: Record<string, string> = {};
+      if (audience === 'device') {
+        const token = `ggd_${'B'.repeat(43)}`;
+        const codeHash = 'b'.repeat(64);
+        await t.container.repos.chat.createPairing(
+          'local',
+          codeHash,
+          new Date(t.clock.now().getTime() + 600_000).toISOString(),
+        );
+        const device = await t.container.repos.chat.claimPairing({
+          codeHash,
+          claimId: randomUUID(),
+          tokenHash: createHash('sha256').update(token).digest('hex'),
+          label: 'Queued voice phone',
+        });
+        audienceKey = `device:${device.id}`;
+        headers = { authorization: `Bearer ${token}` };
+      }
+      const scope = { ownerId: 'local', audienceKey };
+      const conversation = await t.container.repos.chat.createConversation(scope);
+      const base = `/chat/conversations/${conversation.id}`;
+      const queue = async () =>
+        (await t.app.inject({ url: `${base}/queue`, headers })).json<ChatQueue>();
+      const recover = async (requestId: string) =>
+        (await t.app.inject({ url: `${base}/requests/${requestId}`, headers })).json<ChatRequest>();
+      const advance = async () => {
+        await new ChatService(t.container).advanceQueues();
+        await t.idle();
+      };
+      const wav = voiceProbeSample();
+      const upload = await t.app.inject({
+        method: 'POST',
+        url: '/chat/audio',
+        headers: uploadHeaders(wav, headers.authorization),
+        payload: wav,
+      });
+      expect(upload.statusCode, upload.body).toBe(201);
+      const audioId = upload.json<{ id: string }>().id;
+      const originalAudio = await t.container.repos.chat.getAudio(scope, audioId);
+      expect(originalAudio).toMatchObject({ state: 'ready' });
+      const normalization = vi.spyOn(voice, 'normalize');
+      t.harness.script([{ finalText: 'first reply' }, { finalText: 'heard retained audio' }]);
+      // Hold an actual native text run without a timing-dependent sleep or provider call.
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const start = t.harness.start.bind(t.harness);
+      vi.spyOn(t.harness, 'start').mockImplementationOnce((request, signal) => {
+        const session = start(request, signal);
+        return { ...session, result: gate.then(() => session.result) };
+      });
+      const request = {
+        requestId: randomUUID(),
+        input: { kind: 'audio' as const, audioId, caption: 'Keep this caption' },
+      };
+      const publishCurrent = async (revision: number) => {
+        for (const item of await voice.loops('local')) {
+          const preview = await voice.preview('local', item.loopId, item.definitionHash, revision);
+          await t.container.repos.loops.saveDraft(item.loopId, preview.definition);
+          await t.container.repos.loops.publish(item.loopId, preview.definition);
+        }
+      };
+      const changeConfiguration = async () => {
+        await voice.update('local', {
+          expectedRevision: 1,
+          enabled: true,
+          mode: 'cloud',
+          cloud,
+          cloudFallbackAllowed: true,
+        });
+      };
+      let accepted: ChatRequest;
+      let publicationTask: ReturnType<typeof t.harness.preflight> | undefined;
+      let publicationHold: Promise<void> | undefined;
+      let restorePublication: (() => void) | undefined;
+      try {
+        const first = await t.app.inject({
+          method: 'POST',
+          url: `${base}/turns`,
+          headers,
+          payload: { requestId: randomUUID(), input: { kind: 'text', text: 'hold the queue' } },
+        });
+        expect(first.statusCode, first.body).toBe(202);
+        await vi.waitFor(() => expect(t.harness.started).toHaveLength(1));
+        const waiting = await t.app.inject({
+          method: 'POST',
+          url: `${base}/turns`,
+          headers,
+          payload: request,
+        });
+        expect(waiting.statusCode, waiting.body).toBe(202);
+        accepted = waiting.json<ChatRequest>();
+        expect(accepted).toMatchObject({ state: 'pending', input: request.input });
+        expect(accepted).not.toHaveProperty('runId');
+        if (change === 'credential') {
+          await t.container.repos.secretsFor('local').delete(cloud.secretName);
+        } else if (change === 'publication') {
+          // Isolate this exact pinned plan from pollers that could observe half-updated setup.
+          // Competing dispatch and Continue races remain exercised by their separate controls.
+          let claimed = false;
+          const head = t.container.repos.chat.queue.head.bind(t.container.repos.chat.queue);
+          const headSpy = vi
+            .spyOn(t.container.repos.chat.queue, 'head')
+            .mockImplementation(async (...args) => {
+              const row = await head(...args);
+              if (row?.requestId === request.requestId) {
+                if (claimed) return undefined;
+                claimed = true;
+              }
+              return row;
+            });
+          const blocked = t.container.repos.chat.queue.blocked.bind(t.container.repos.chat.queue);
+          const blockedSpy = vi
+            .spyOn(t.container.repos.chat.queue, 'blocked')
+            .mockImplementation((scope, row, error) => {
+              const task = blocked(scope, row, error);
+              if (row.requestId === request.requestId) publicationHold ??= task;
+              return task;
+            });
+          const preflight = t.harness.preflight.bind(t.harness);
+          const preflightSpy = vi.spyOn(t.harness, 'preflight').mockImplementationOnce(() => {
+            publicationTask = (async () => {
+              const result = await preflight();
+              await changeConfiguration();
+              await voice.probe('local', 'cloud', 2, true);
+              await publishCurrent(2);
+              return result;
+            })();
+            return publicationTask;
+          });
+          restorePublication = () => {
+            headSpy.mockRestore();
+            blockedSpy.mockRestore();
+            preflightSpy.mockRestore();
+          };
+        } else if (change === 'commit-configuration') {
+          const create = t.container.ports.admission.create.bind(t.container.ports.admission);
+          vi.spyOn(t.container.ports.admission, 'create').mockImplementationOnce(async (input) => {
+            await changeConfiguration();
+            return create(input);
+          });
+        } else await changeConfiguration();
+      } finally {
+        release();
+      }
+      await t.idle();
+      try {
+        await advance();
+        if (change === 'publication') {
+          // idle() covers admitted execution, not an asynchronous pre-admission policy owned
+          // by another poller. Join both the real mutation and its first durable refusal.
+          await vi.waitFor(() => expect(publicationTask).toBeDefined());
+          await publicationTask;
+          await vi.waitFor(() => expect(publicationHold).toBeDefined());
+          await publicationHold;
+        }
+      } finally {
+        restorePublication?.();
+      }
+      const held = await queue();
+      expect({
+        hold: held.hold?.reason,
+        receipt: await recover(request.requestId),
+        audio: await t.container.repos.chat.getAudio(scope, audioId),
+        runs: (await t.container.repos.runs.list({})).length,
+        normalizations: normalization.mock.calls.length,
+        providerCalls: fetcher.mock.calls.length,
+      }).toMatchObject({
+        hold: 'unavailable',
+        receipt: { id: accepted.id, state: 'pending', input: request.input },
+        audio: { state: 'ready' },
+        runs: 1,
+        normalizations: 1,
+        providerCalls: change === 'publication' ? 2 : 1,
+      });
+      expect(held.items).toHaveLength(1);
+      expect(held.items[0]).toMatchObject({
+        id: accepted.id,
+        requestId: request.requestId,
+        input: request.input,
+        error: {
+          code: ['publication', 'commit-configuration'].includes(change)
+            ? 'CHAT_NOT_READY'
+            : 'CHAT_AUDIO_UNAVAILABLE',
+        },
+      });
+      expect(held.items[0]).not.toHaveProperty('runId');
+      expect(await t.container.repos.runs.list({})).toHaveLength(1);
+      expect(await t.container.repos.chat.getAudio(scope, audioId)).toEqual(originalAudio);
+      expect(await readFile(originalAudio!.path)).toEqual(wav);
+      expect(fetcher).toHaveBeenCalledTimes(change === 'publication' ? 2 : 1); // Explicit probes only.
+      expect(normalization).toHaveBeenCalledOnce(); // The first text run, no audio invocation.
+      expect(runner.run).not.toHaveBeenCalled();
+      const duplicate = await t.app.inject({
+        method: 'POST',
+        url: `${base}/turns`,
+        headers,
+        payload: request,
+      });
+      expect(duplicate.statusCode, duplicate.body).toBe(202);
+      expect(duplicate.json<ChatRequest>()).toEqual(held.items[0]);
+      if (audience === 'device') {
+        expect((await t.app.inject(`${base}/requests/${request.requestId}`)).statusCode).toBe(404);
+      }
+      if (change === 'credential') {
+        await t.container.repos
+          .secretsFor('local')
+          .set(cloud.secretName, 'PRIVATE_TRANSCRIPTION_KEY');
+      }
+      if (change !== 'publication') {
+        const revision = change === 'credential' ? 1 : 2;
+        await voice.probe('local', 'cloud', revision, true);
+        if (change !== 'credential') await publishCurrent(revision);
+      }
+      await advance();
+      expect((await queue()).hold).toEqual(held.hold);
+      expect(await recover(request.requestId)).toEqual(held.items[0]);
+      const continued = await Promise.all(
+        Array.from({ length: 3 }, () =>
+          t.app.inject({
+            method: 'POST',
+            url: `${base}/queue/continue`,
+            headers,
+            payload: { holdToken: held.hold!.token },
+          }),
+        ),
+      );
+      expect(continued.map((result) => result.statusCode)).toEqual([200, 200, 200]);
+      await t.idle();
+      await advance();
+      expect(await recover(request.requestId)).toMatchObject({
+        id: accepted.id,
+        requestId: request.requestId,
+        turn: 2,
+        runStatus: 'succeeded',
+        input: request.input,
+        inputTranscript: `Keep this caption\n\n${sampleText}`,
+        response: { reply: 'heard retained audio' },
+      });
+      expect(await t.container.repos.chat.getAudio(scope, audioId)).toMatchObject({
+        state: 'consumed',
+        consumedTurnId: accepted.id,
+      });
+      expect(await queue()).toEqual({ items: [] });
+      expect(await t.container.repos.runs.list({})).toHaveLength(2);
+      expect(t.harness.started).toHaveLength(2);
+      expect(t.harness.started[1]!.turn.prompt).toContain(`Keep this caption\n\n${sampleText}`);
+      expect(fetcher).toHaveBeenCalledTimes(3); // Two explicit probes and one admitted transcription.
+      expect(normalization).toHaveBeenCalledTimes(2);
+      expect(runner.run).not.toHaveBeenCalled();
+    },
+  );
+
   it('binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection', async () => {
     const { voice, fetcher, runner } = fakeCloud();
     await configureCloud(voice);
@@ -196,11 +467,20 @@ describe('cloud voice admission and pinned execution', () => {
     });
     expect(nextUpload.statusCode).toBe(201);
     const route = voice.route.bind(voice);
-    vi.spyOn(voice, 'route').mockImplementation(async (...args) => {
-      const selected = await route(...args);
-      // Model the owner revoking a credential between selection and the provider dispatch.
-      await t.container.repos.secretsFor('local').delete(cloud.secretName);
-      return selected;
+    const normalize = voice.normalize.bind(voice);
+    const normalization = vi.spyOn(voice, 'normalize').mockImplementationOnce(async (request) => {
+      // Admission also checks readiness. Race the pinned normalizer's route selection specifically,
+      // after that check, so this still exercises credential revocation before provider dispatch.
+      const selection = vi.spyOn(voice, 'route').mockImplementationOnce(async (...args) => {
+        const selected = await route(...args);
+        await t.container.repos.secretsFor('local').delete(cloud.secretName);
+        return selected;
+      });
+      try {
+        return await normalize(request);
+      } finally {
+        selection.mockRestore();
+      }
     });
     const revoked = await send(nextUpload.json().id);
     expect(revoked.statusCode, revoked.body).toBe(202);
@@ -216,6 +496,7 @@ describe('cloud voice admission and pinned execution', () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(t.harness.started).toHaveLength(1);
+    expect(normalization).toHaveBeenCalledOnce();
   });
 
   it('requires explicit permission for automatic cloud routing and fresh qualification after each policy change', async () => {

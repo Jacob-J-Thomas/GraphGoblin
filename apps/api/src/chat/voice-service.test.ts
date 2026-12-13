@@ -8,6 +8,8 @@ import { voiceProbeSample } from './voice-sample.js';
 import type { ScriptRunResult } from '@graphgoblin/engine';
 import {
   CHAT_MAX_AUDIO_BYTES,
+  type ChatQueue,
+  type ChatTurn,
   VOICE_CONFIG_KEY,
   VOICE_NORMALIZER_COMMAND,
   VoicePreviewSchema,
@@ -385,17 +387,47 @@ describe('pinned local transcription', () => {
       headers: { ...headers, 'idempotency-key': randomUUID() },
       payload: wav,
     });
+    const oversizedRequestId = randomUUID();
     const oversizedTurn = await t.app.inject({
       method: 'POST',
       url: `/chat/conversations/${conversation.id}/turns`,
       payload: {
-        requestId: randomUUID(),
+        requestId: oversizedRequestId,
         input: { kind: 'audio', audioId: oversizedUpload.json().id, caption: 'x'.repeat(16000) },
       },
     });
+    expect(oversizedTurn.statusCode, oversizedTurn.body).toBe(202);
+    expect(oversizedTurn.json()).toMatchObject({ state: 'pending', requestId: oversizedRequestId });
+    expect(oversizedTurn.json()).not.toHaveProperty('runId');
+    await t.idle();
+    // Retesting the voice route does not acknowledge the previous conversation failure. The next
+    // audio stays unsent until the owner explicitly continues this exact hold.
+    const held = (
+      await t.app.inject(`/chat/conversations/${conversation.id}/queue`)
+    ).json<ChatQueue>();
+    expect(held.hold?.reason).toBe('failure');
+    expect(held.items.map((item) => item.requestId)).toEqual([oversizedRequestId]);
+    expect((await t.app.inject(`/chat/turns/${oversizedTurn.json().id}`)).statusCode).toBe(404);
+    expect(
+      (
+        await t.app.inject(`/chat/conversations/${conversation.id}/requests/${oversizedRequestId}`)
+      ).json(),
+    ).toMatchObject({ state: 'pending' });
+    expect(t.harness.started).toHaveLength(1);
+    expect(
+      (
+        await t.app.inject({
+          method: 'POST',
+          url: `/chat/conversations/${conversation.id}/queue/continue`,
+          payload: { holdToken: held.hold!.token },
+        })
+      ).statusCode,
+    ).toBe(200);
     await t.idle();
     expect(
-      (await t.app.inject({ url: `/chat/turns/${oversizedTurn.json().id}` })).json(),
+      (
+        await t.app.inject(`/chat/conversations/${conversation.id}/requests/${oversizedRequestId}`)
+      ).json(),
     ).toMatchObject({ runStatus: 'failed', error: { code: 'VOICE_NORMALIZATION_FAILED' } });
     expect(t.harness.started).toHaveLength(1);
     expect((await voice.route('local')).ready).toBe(true);
@@ -443,8 +475,29 @@ describe('pinned local transcription', () => {
         payload: { requestId: randomUUID(), input: { kind: 'audio', audioId: id } },
       });
       expect(accepted.statusCode, accepted.body).toBe(202);
+      expect(accepted.json()).toMatchObject({ state: 'pending' });
+      expect(accepted.json()).not.toHaveProperty('runId');
       await t.idle();
-      const result = (await t.app.inject({ url: `/chat/turns/${accepted.json().id}` })).json();
+      const waiting = (
+        await t.app.inject(`/chat/conversations/${conversation.id}/queue`)
+      ).json<ChatQueue>();
+      expect(waiting.hold?.reason).toBe('failure');
+      expect(waiting.items.map((item) => item.requestId)).toEqual([accepted.json().requestId]);
+      expect(
+        (
+          await t.app.inject({
+            method: 'POST',
+            url: `/chat/conversations/${conversation.id}/queue/continue`,
+            payload: { holdToken: waiting.hold!.token },
+          })
+        ).statusCode,
+      ).toBe(200);
+      await t.idle();
+      const result = (
+        await t.app.inject(
+          `/chat/conversations/${conversation.id}/requests/${accepted.json().requestId}`,
+        )
+      ).json();
       expect(result).toMatchObject({ runStatus: 'failed', error: { code: fixture.error } });
       expect(JSON.stringify(result)).not.toContain('PRIVATE');
       if (fixture.error === 'SCRIPT_TERMINATION_UNCONFIRMED')
@@ -452,6 +505,12 @@ describe('pinned local transcription', () => {
       expect((await voice.route('local')).ready).toBe(!fixture.quarantine);
       expect(fetcher).not.toHaveBeenCalled();
     }
+    const history = (await t.app.inject(`/chat/conversations/${conversation.id}/turns`)).json<{
+      items: ChatTurn[];
+    }>();
+    expect(history.items.map((item) => item.turn)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(history.items[1]!.id).toBe(failedTurn.json().id);
+    expect(t.harness.started).toHaveLength(1); // Continue never reruns a failed transcription.
   });
 });
 

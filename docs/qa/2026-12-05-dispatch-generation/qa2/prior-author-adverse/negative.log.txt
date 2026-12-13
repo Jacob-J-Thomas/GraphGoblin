@@ -1,0 +1,156 @@
+
+ RUN  v5.0.3 <SOURCE_REPOSITORY>/packages/infrastructure
+
+ ❯ src/sqlite/chat.test.ts (51 tests | 2 failed | 49 skipped) 297ms
+   ↓ durable chat identities (14)
+     ↓ seeds once, joins classification through every loop read, protects save/publication/deletion and reports corruption
+     ↓ does not publish a system draft changed after its validated read
+     ↓ clones the current publication atomically, retries one claim, rejects competing/expired/revoked identities and keeps loops
+     ↓ does not create orphan devices or loops when seed is absent, unpublished, invalid, or token is already owned
+     ↓ atomically admits one run/event/turn/counter for concurrent retry and rejects body changes, stale context and busy turns
+     ↓ refuses inconsistent canonical attachments and invalid pinned boundaries before mutation
+     ↓ permits canonical generic text and verifies native replay source input before retaining its authority
+     ↓ checks automatic entry activation and exact pinned task meaning inside native admission, including replay
+     ↓ recovers exact complete native admission after commit acknowledgement loss, without replay or queued re-notification
+     ↓ refuses acknowledgement recovery when complete committed native proof is missing
+     ↓ rolls back admission on a failing chat write and leaves neither native run nor turn
+     ↓ checks ownership and live revocation at commit, including auth-to-admission races
+     ↓ retains durable request tombstones after deletion and never re-executes the old key
+     ↓ returns an acknowledged admission after closing/reopening the store and does not repeat seeds or pair claims
+   ↓ audio metadata lifecycle (19)
+     ↓ reserves quota before bytes, permits three ready uploads, expires abandoned work and retries exact-ID cleanup until acknowledged
+     ↓ reports the same audio quota refusal when the gateway has eight in-flight uploads
+     ↓ reserves worst-case bytes across retained consumed uploads and enforces audience and gateway byte quotas
+     ↓ redacts credential-bearing driver errors and throttles the durable device last-seen timestamp
+     ↓ rejects invalid metadata, stale reservation and foreign/unknown access without exposing paths
+     ↓ refuses stale, foreign or changed audio metadata at native commit without consuming it
+     ↓ refuses missing guided voice authority at native commit without consuming audio
+     ↓ refuses malformed guided voice authority at native commit without consuming audio
+     ↓ refuses disabled guided voice authority at native commit without consuming audio
+     ↓ refuses changed guided voice authority at native commit without consuming audio
+     ↓ refuses republished guided voice authority at native commit without consuming audio
+     ↓ refuses pinned-malformed guided voice authority at native commit without consuming audio
+     ↓ recovers an admitted guided voice identity after its configuration and publication change
+     ↓ keeps a custom audio publication pin independent of guided voice settings
+     ↓ keeps a custom text publication pin independent of guided voice settings
+     ↓ readback of lost commit acknowledgement requires and preserves the consumed audio link
+     ↓ retains a Windows audio path encoded in a surviving initialThread until its final history is deleted
+     ↓ retains a Windows audio path encoded in a surviving threadSnapshot until its final history is deleted
+     ↓ claims bytes exactly once, validates immutable metadata, retains consumed files for native replays, then queues final deletion
+   ↓ durable audio upload identities (2)
+     ↓ scopes identity, conflicts changed digests and preserves retired tombstones
+     ↓ marks interrupted uploads failed on restart without resuming them
+   ❯ durable conversation FIFO (#707) (14)
+     ↓ persists FIFO and deduplicates without pretending a run exists
+     ↓ admits the exact head once and rejects reordered, removed and overlapping input
+     ↓ serializes competing removal and admission without implicit cancellation
+     ↓ atomically holds terminal failed, preserves removal and only releases the observed generation
+     ↓ atomically holds terminal exhausted, preserves removal and only releases the observed generation
+     ↓ atomically holds terminal cancelled, preserves removal and only releases the observed generation
+     ↓ Stop claim holds before terminal status, Continue waits, and stale Stop cannot hold the next turn
+     ↓ keeps other conversations and independent native runs outside a held queue
+     ↓ pins accepted audio beyond upload expiry and refuses discard/reuse until removal
+     ↓ retains blocked input, holds once, and isolates reads and withdrawals by audience
+     ↓ ignores blocked writes from a non-head, foreign audience, removed row or missing conversation
+     ↓ keeps active and terminal holds intact, permits a new failure after Continue, and ignores an admitted loser
+     × rejects an obsolete blocked snapshot after Continue without holding a fresh prepared admission 201ms
+     × rejects an obsolete successful admission after Continue while a fresh intent admits once 94ms
+   ↓ queued input qualification boundaries (#707) (2)
+     ↓ admits accepted audio after its upload expiry with its immutable caption and no reroute
+     ↓ rechecks device revocation at handoff and does not change another audience
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/sqlite/chat.test.ts > durable conversation FIFO (#707) > rejects an obsolete blocked snapshot after Continue without holding a fresh prepared admission
+AssertionError: expected { items: [ { …(8) } ], hold: { …(2) } } to deeply equal { items: [ { …(7) } ] }
+
+- Expected
++ Received
+
+@@ -1,10 +1,18 @@
+  {
++   "hold": {
++     "reason": "unavailable",
++     "token": "ab8d3448-47d4-4aa6-be1f-4256411a74ab",
++   },
+    "items": [
+      {
+        "conversationId": "00000000000000000000000003",
+        "createdAt": "2030-01-01T00:00:00.000Z",
++       "error": {
++         "code": "CHAT_AUDIO_UNAVAILABLE",
++         "message": "Obsolete refusal.",
++       },
+        "id": "00000000000000000000000007",
+        "input": {
+          "kind": "text",
+          "text": "original input",
+        },
+
+ ❯ src/sqlite/chat.test.ts:1307:48
+
+    1305|     const continued = await repo.queue.state(scope, cid);
+    1306|     await repo.queue.blocked(scope, obsolete, { code: 'CHAT_AUDIO_UNAV…
+    1307|     expect(await repo.queue.state(scope, cid)).toEqual(continued);
+       |                                                ^
+    1308|     expect((await repo.queue.find(scope, cid, fresh.requestId))?.actor…
+    1309|     expect((await admission.create(intent)).id).toBe(intent.run.id);
+ Test Files  1 failed (1)
+      Tests  2 failed | 49 skipped (51)
+   Start at  01:41:24
+   Duration  3.63s (import 61%, transform 30%, tests 9%)
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/sqlite/chat.test.ts > durable conversation FIFO (#707) > rejects an obsolete successful admission after Continue while a fresh intent admits once
+AssertionError: promise resolved "{ …(10) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "createdAt": "2030-01-01T00:00:00.000Z",
++   "id": "00000000000000000000000008",
++   "invocationId": "00000000000000000000000009",
++   "iteration": 1,
++   "lastEventSeq": 1,
++   "loopId": "00000000000000000000000001",
++   "ownerId": "local",
++   "pinned": {
++     "classifiers": {},
++     "defaults": {
++       "owner": {
++         "byHarness": {},
++       },
++       "process": {
++         "byHarness": {},
++       },
++     },
++     "label": "Minimal v1",
++     "limits": {
++       "maxNodeVisits": 10,
++       "runDeadlineSeconds": null,
++       "structuredTimeoutMs": null,
++     },
++     "name": "Minimal",
++     "source": "published",
++     "version": 1,
++   },
++   "status": "queued",
++   "versionId": "00000000000000000000000002",
+  }
+
+ ❯ src/sqlite/chat.test.ts:1322:48
+    1320|     const fresh = (await repo.queue.head(scope, cid))!;
+    1321|     const currentIntent = await preparedPending(fresh);
+    1322|     await expect(admission.create(staleIntent)).rejects.toMatchObject(…
+       |                                                ^
+    1323|     expect(await handle.db.select().from(runs)).toEqual([]);
+    1324|     expect((await repo.queue.find(scope, cid, fresh.requestId))?.input…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+JSON report written to <LOCAL_PATH>
