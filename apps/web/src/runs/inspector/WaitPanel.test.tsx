@@ -738,6 +738,105 @@ function LocalFocusHarness({
 }
 
 describe('an accepted answer keeps focus beside its draft (#809)', () => {
+  it.each(['twelve fields', 'tall JSON textarea'] as const)(
+    'keeps a %s draft through refusal and reserves its focused destination through success',
+    async (layout) => {
+      const user = userEvent.setup();
+      const api = new FakeApi();
+      const signal = layout === 'tall JSON textarea';
+      const spec = signal
+        ? { kind: 'signal' as const, signalName: 'go' }
+        : {
+            kind: 'input' as const,
+            inputSchema: {
+              type: 'object',
+              properties: Object.fromEntries(
+                Array.from({ length: 12 }, (_, index) => [`field${index + 1}`, { type: 'string' }]),
+              ),
+            },
+          };
+      const run = runRecord({
+        status: 'waiting',
+        lastEventSeq: 5,
+        waiting: {
+          waitId: '4',
+          nodeId: 'hold',
+          startedSeq: 4,
+          prompt: 'Context before the answer. '.repeat(80),
+          ...spec,
+        },
+      });
+      const { waiting: _wait, ...rest } = run;
+      const label = signal ? 'Send signal' : 'Submit input';
+      const path = `/runs/${run.id}/${signal ? 'signals/go' : 'input'}`;
+      let answer!: (response: Response) => void;
+      api.override(
+        signal ? 'POST /runs/:id/signals/:name' : 'POST /runs/:id/input',
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      renderWith(<LocalFocusHarness runs={[run, { ...rest, status: 'running' }]} />, '/', api);
+      const form = screen.getByRole('form', { name: label });
+      const group = form.parentElement!;
+      const destination = screen.getByText('Wait answer');
+      const focus = vi.spyOn(destination, 'focus');
+      const draft = screen.getByLabelText(signal ? 'Input (JSON)' : 'field12');
+      const value = signal ? JSON.stringify({ note: 'kept draft' }, null, 2) : 'kept draft';
+      expect(within(form).getAllByRole('textbox')).toHaveLength(signal ? 1 : 12);
+      if (signal) draft.style.height = '1200px';
+      // jsdom has no layout. Include the removed prompt/header in the measured card;
+      // browser QA establishes sticky visibility and scroll preservation at narrow widths.
+      const measure = vi
+        .spyOn(form.closest('section')!, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, -900, 320, 1500));
+      fireEvent.change(draft, { target: { value } });
+      await user.click(draft);
+      const submit = screen.getByRole('button', { name: label });
+      if (signal) await user.click(submit);
+      else await user.keyboard('{Enter}');
+      expect(destination).toHaveFocus();
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+      expect(measure).toHaveBeenCalledTimes(1);
+      expect(group.style.minHeight).toBe('');
+      await waitFor(() => expect(api.callsTo('POST', path)).toHaveLength(1));
+      await waitFor(() => expect(submit).toBeDisabled());
+      answer(problem(409, 'WAIT_ANSWERED', 'This wait was already answered.'));
+      const failure = await screen.findByRole('group', { name: `${label} failed` });
+      expect(destination).toHaveFocus();
+      expect(screen.getByLabelText(signal ? 'Input (JSON)' : 'field12')).toBe(draft);
+      expect(draft).toHaveValue(value);
+      expect(failure).toHaveTextContent('This wait was already answered.');
+      expect(failure.parentElement).toBe(group);
+      expect(form.previousElementSibling).toBe(destination);
+      expect(group.style.minHeight).toBe('');
+
+      // Only another explicit submit sends again, with the same retained value.
+      await user.click(screen.getByRole('button', { name: 'Read elsewhere' }));
+      expect(destination).not.toHaveFocus();
+      await user.click(submit);
+      expect(destination).toHaveFocus();
+      expect(measure).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(api.callsTo('POST', path)).toHaveLength(2));
+      expect(api.callsTo('POST', path)[1]!.body).toEqual(api.callsTo('POST', path)[0]!.body);
+      answer(Response.json({ run: { ...rest, status: 'running' } }));
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Refetch' }));
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Prompt')).not.toBeInTheDocument();
+      expect(screen.getByText('Wait answer')).toBe(destination);
+      expect(destination).toHaveFocus();
+      expect(group.style.minHeight).toBe('1500px');
+      expect(focus).toHaveBeenCalledTimes(2);
+      await user.tab();
+      expect(destination).not.toHaveFocus();
+      expect(group.style.minHeight).toBe('');
+      expect(focus).toHaveBeenCalledTimes(2);
+      expect(api.callsTo('POST', path)).toHaveLength(2);
+    },
+  );
+
   it.each(['keyboard signal', 'pointer signal', 'keyboard input'] as const)(
     'hands off a %s before disabling and keeps the refused draft beside its error',
     async (submission) => {
@@ -875,6 +974,10 @@ describe('an accepted answer keeps focus beside its draft (#809)', () => {
       );
       renderWith(<LocalFocusHarness runs={[run, { ...rest, status: 'running' }]} />, '/', api);
       const destination = screen.getByText('Wait answer');
+      const group = destination.parentElement!;
+      vi.spyOn(destination.closest('section')!, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, -900, 320, 1500),
+      );
       const focus = vi.spyOn(destination, 'focus');
       await user.type(screen.getByLabelText('note'), 'answer{Enter}');
       expect(destination).toHaveFocus();
@@ -897,6 +1000,7 @@ describe('an accepted answer keeps focus beside its draft (#809)', () => {
         expect(screen.queryByRole('form')).not.toBeInTheDocument();
       }
       expect(reader).toHaveFocus();
+      expect(group.style.minHeight).toBe('');
       expect(focus).toHaveBeenCalledTimes(1);
       expect(screen.getByText('Wait answer')).toBe(destination);
       expect(api.callsTo('POST', `/runs/${run.id}/input`)).toHaveLength(1);

@@ -68,6 +68,8 @@ export function WaitPanel({
   // The open form's column: only focus inside its form is handed on when an answer is accepted.
   const columnRef = useRef<HTMLDivElement>(null);
   const answerRef = useRef<HTMLParagraphElement>(null);
+  // Preserve local scroll space while focus outlives a completed form and its prompt.
+  const [answerHeight, setAnswerHeight] = useState<number>();
   const respond = useMutation({
     // A refetch may replace mutation callbacks while onMutate is pending. Keep the
     // submitted snapshot in variables so answer A can never acquire wait B's identity, and
@@ -165,13 +167,23 @@ export function WaitPanel({
                 ) : null}
               </>
             ) : null}
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-              {/* A visible, non-actionable place before the draft, outside its keyed lifetime.
-                  It stays mounted through pending, refusal and successful form removal. */}
+            <div
+              className="flex min-w-0 flex-col gap-2"
+              style={{ minHeight: formWait ? undefined : answerHeight }}
+            >
+              {/* Focus pins this non-actionable destination inside a long form's response group.
+                  On success, keep the whole card's space until focus leaves: removing its header,
+                  prompt and form must not clip the destination or clamp the reader's scroll. */}
               <p
                 ref={answerRef}
                 tabIndex={-1}
-                className="min-w-0 text-sm wrap-anywhere text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                onFocus={(event) => {
+                  setAnswerHeight(
+                    event.currentTarget.closest('section')?.getBoundingClientRect().height,
+                  );
+                }}
+                onBlur={() => setAnswerHeight(undefined)}
+                className="min-w-0 self-start text-sm wrap-anywhere text-muted focus:sticky focus:top-4 focus:z-10 focus:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
                 Wait answer
               </p>
