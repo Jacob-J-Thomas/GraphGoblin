@@ -44,9 +44,181 @@ function props(overrides: Partial<GoblinChatNavigationProps> = {}): GoblinChatNa
   };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+function stickyNavigation(resizeObserver = true) {
+  const resize = viewport(true);
+  const geometry = { headerHeight: 60, layoutTop: 60 };
+  const observers: {
+    observe: ReturnType<typeof vi.fn>;
+    disconnect: ReturnType<typeof vi.fn>;
+    notify: () => void;
+  }[] = [];
+  class Observer implements ResizeObserver {
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+
+    constructor(callback: ResizeObserverCallback) {
+      observers.push({
+        observe: this.observe,
+        disconnect: this.disconnect,
+        notify: () => act(() => callback([], this)),
+      });
+    }
+  }
+  vi.stubGlobal('ResizeObserver', resizeObserver ? Observer : undefined);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.dataset['testid'] === 'navigation-header') {
+      return new DOMRect(0, 0, 1280, geometry.headerHeight);
+    }
+    if (this.parentElement?.hasAttribute('data-navigation-section')) {
+      return new DOMRect(0, geometry.layoutTop, 1280, 1000);
+    }
+    return new DOMRect();
+  });
+  const input = props({ selectedConversationId: conversations[1]!.id });
+  const shell = (notice?: string) => (
+    <div>
+      <header data-testid="navigation-header" style={{ position: 'sticky' }}>
+        Gateway
+      </header>
+      <div data-testid="navigation-notices">{notice}</div>
+      <section data-navigation-section="">
+        <GoblinChatNavigation {...input} />
+      </section>
+    </div>
+  );
+  const view = render(shell());
+  const aside = screen.getByRole('complementary', { name: 'Chats' });
+  const layout = aside.parentElement!.parentElement!;
+  return {
+    ...view,
+    resize,
+    geometry,
+    observers,
+    layout,
+    header: screen.getByTestId('navigation-header'),
+    notices: screen.getByTestId('navigation-notices'),
+    showNotice: (notice?: string) => view.rerender(shell(notice)),
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('Goblin conversation navigation', () => {
+  it('retains navigation state as observed notices appear, resize and scroll away', () => {
+    const { geometry, observers, layout, header, notices, showNotice } = stickyNavigation();
+    const observer = observers[0]!;
+    expect(notices).toBeEmptyDOMElement();
+    expect(observer.observe.mock.calls.map(([element]) => element)).toEqual([header, notices]);
+    expect(layout.style.getPropertyValue('--goblin-navigation-top')).toBe('60px');
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('60px');
+
+    const nav = screen.getByRole('navigation', { name: 'Conversations' });
+    const selected = within(nav).getByRole('button', { name: /^Second chat/ });
+    const list = nav.parentElement!;
+    const composer = screen.getByRole('textbox', { name: 'Message' });
+    list.scrollTop = 120;
+    selected.focus();
+    const retained = () => {
+      expect(screen.getByRole('navigation', { name: 'Conversations' })).toBe(nav);
+      expect(within(nav).getByRole('button', { name: /^Second chat/ })).toBe(selected);
+      expect(selected).toHaveAttribute('aria-current', 'page');
+      expect(selected).toHaveFocus();
+      expect(list.scrollTop).toBe(120);
+      expect(screen.getByRole('textbox', { name: 'Message' })).toBe(composer);
+      expect(composer).toHaveValue('Kept draft');
+    };
+
+    geometry.layoutTop = 116;
+    showNotice('Devices notice');
+    expect(screen.getByTestId('navigation-notices')).toBe(notices);
+    observer.notify();
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('116px');
+    retained();
+
+    geometry.layoutTop = 172;
+    showNotice('Devices notice with additional details');
+    observer.notify();
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('172px');
+    retained();
+
+    vi.stubGlobal('scrollY', 620);
+    geometry.layoutTop = -448;
+    fireEvent.scroll(window);
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('60px');
+    retained();
+
+    geometry.headerHeight = 72;
+    geometry.layoutTop = -436;
+    fireEvent.resize(window);
+    expect(layout.style.getPropertyValue('--goblin-navigation-top')).toBe('72px');
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('72px');
+    retained();
+
+    vi.stubGlobal('scrollY', 0);
+    geometry.layoutTop = 72;
+    showNotice();
+    observer.notify();
+    expect(notices).toBeEmptyDOMElement();
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('72px');
+    retained();
+
+    const writes = vi.spyOn(layout.style, 'setProperty');
+    observer.notify();
+    fireEvent.scroll(window);
+    fireEvent.resize(window);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it('cleans up desktop measurements on breakpoint changes and unmount', () => {
+    const addListener = vi.spyOn(window, 'addEventListener');
+    const removeListener = vi.spyOn(window, 'removeEventListener');
+    const { resize, observers, layout, unmount } = stickyNavigation();
+    expect(addListener).toHaveBeenCalledWith('scroll', expect.any(Function), { passive: true });
+    expect(addListener).toHaveBeenCalledWith('resize', expect.any(Function));
+    const measure = vi.spyOn(layout, 'getBoundingClientRect');
+
+    resize(false);
+    expect(observers[0]!.disconnect).toHaveBeenCalledOnce();
+    measure.mockClear();
+    fireEvent.scroll(window);
+    fireEvent.resize(window);
+    expect(measure).not.toHaveBeenCalled();
+
+    resize(true);
+    expect(observers).toHaveLength(2);
+    expect(addListener.mock.calls.filter(([event]) => event === 'scroll')).toHaveLength(2);
+    expect(addListener.mock.calls.filter(([event]) => event === 'resize')).toHaveLength(2);
+    unmount();
+    expect(observers[1]!.disconnect).toHaveBeenCalledOnce();
+    measure.mockClear();
+    fireEvent.scroll(window);
+    fireEvent.resize(window);
+    expect(measure).not.toHaveBeenCalled();
+    for (const [event, listener] of addListener.mock.calls) {
+      if (event === 'scroll' || event === 'resize') {
+        expect(removeListener).toHaveBeenCalledWith(event, listener);
+      }
+    }
+  });
+
+  it('refreshes desktop bounds on scroll and resize without ResizeObserver', () => {
+    const { geometry, observers, layout } = stickyNavigation(false);
+    expect(observers).toHaveLength(0);
+    geometry.layoutTop = 116;
+    fireEvent.resize(window);
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('116px');
+    vi.stubGlobal('scrollY', 620);
+    geometry.layoutTop = -504;
+    fireEvent.scroll(window);
+    expect(layout.style.getPropertyValue('--goblin-navigation-start')).toBe('60px');
+  });
+
   it('renders real titles, selected identity and a persistent desktop collapse/reopen control', async () => {
     viewport(true);
     const input = props();

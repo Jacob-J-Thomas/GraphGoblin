@@ -1,11 +1,13 @@
 import { resolve } from 'node:path';
 import type { APIRequestContext, Page, TestInfo } from '@playwright/test';
-import type {
-  ChatDevice,
-  ChatPairClaimRequest,
-  ChatPairingCreated,
-  ChatSession,
-  ChatTurn,
+import {
+  ChatConversationSchema,
+  ChatTurnSchema,
+  type ChatDevice,
+  type ChatPairClaimRequest,
+  type ChatPairingCreated,
+  type ChatSession,
+  type ChatTurn,
 } from '@graphgoblin/contracts';
 import { control, expect, test } from './fixtures.js';
 
@@ -1127,4 +1129,245 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   await expect(page.locator('a[href^="/app/"]')).toHaveCount(0);
   expect(mutations).toHaveLength(sent);
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
+});
+
+/** Sample the immediate geometry too, so an observer-delivery transition survives in the trace. */
+async function navigationGeometry(page: Page) {
+  return page.evaluate(async () => {
+    const read = () => {
+      const box = (element: Element) => {
+        const { top, bottom, height } = element.getBoundingClientRect();
+        return { top, bottom, height };
+      };
+      const chat = document.querySelector('section[aria-label="Goblin chat"]')!;
+      const navigation = chat.querySelector('nav[aria-label="Conversations"]')!;
+      const panel = navigation.closest('dialog, aside')!;
+      return {
+        panel: box(panel),
+        header: box(document.querySelector('header')!),
+        notices: box(document.querySelector('[aria-label="Goblin notices"]')!),
+        viewportHeight: window.innerHeight,
+        scrollTop: window.scrollY,
+        listScroll: navigation.parentElement!.scrollTop,
+        reply: box(chat.querySelector('[data-chat-reply]')!),
+      };
+    };
+    const samples = [read()];
+    for (let frame = 0; frame < 3; frame++) {
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      samples.push(read());
+    }
+    return samples;
+  });
+}
+
+test.describe('Goblin navigation follows notices', () => {
+  // Only these layout fixtures intercept reads; preserve the original worker/cache suite above.
+  test.use({ serviceWorkers: 'block' });
+
+  for (const width of [1280, 360]) {
+    for (const rootText of [100, 200]) {
+      test(`chats survive notice recovery at ${width}px and ${rootText}% text`, async ({
+        page,
+        context,
+        request,
+      }, testInfo) => {
+        const gatewayApp = await gateway(request);
+        const createdAt = '2026-11-07T10:00:00.000Z';
+        const id = (index: number) => `01J802NAV${String(index).padStart(17, '0')}`;
+        const chats = Array.from({ length: 32 }, (_, index) =>
+          ChatConversationSchema.parse({
+            id: id(index),
+            title: `Navigation chat ${index + 1}`,
+            createdAt,
+            updatedAt: createdAt,
+            lastTurn: 1,
+          }),
+        );
+        const selectedChat = chats[chats.length - 1]!;
+        const turn = ChatTurnSchema.parse({
+          id: id(100),
+          conversationId: selectedChat.id,
+          requestId: '00000000-0000-4000-8000-000000000802',
+          runId: id(101),
+          createdAt,
+          turn: 1,
+          input: { kind: 'text', text: 'Read the long reply' },
+          runStatus: 'succeeded',
+          response: { protocol: 'graphgoblin.chat.v1', reply: LONG_REPLY },
+        });
+        // Pairing, session and connectivity are real; only history reads are deterministic.
+        await page.route(
+          (url) => url.pathname.startsWith('/chat/conversations'),
+          async (route) => {
+            const path = new URL(route.request().url()).pathname;
+            const json =
+              route.request().method() !== 'GET'
+                ? undefined
+                : path === '/chat/conversations'
+                  ? { items: chats }
+                  : path === `/chat/conversations/${selectedChat.id}/turns`
+                    ? { items: [turn] }
+                    : undefined;
+            if (json === undefined) await route.continue();
+            else await route.fulfill({ json });
+          },
+        );
+        const draft = 'Keep this navigation draft';
+        await page.addInitScript(
+          (saved) => sessionStorage.setItem('graphgoblin.goblin.chat.v1', JSON.stringify(saved)),
+          { conversationId: selectedChat.id, draft },
+        );
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(gatewayApp.pairing.url!);
+        await page.getByRole('button', { name: 'Pair this browser instead', exact: true }).click();
+        await page.getByLabel('Device name', { exact: true }).fill('Navigation fixture');
+        await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
+        await page
+          .getByRole('dialog', { name: 'Set up your microphone', exact: true })
+          .getByRole('button', { name: 'Not now', exact: true })
+          .click();
+        // A restored device has an empty, already-mounted notice wrapper.
+        await page.reload();
+        await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+        await page.evaluate((percent) => {
+          document.documentElement.style.fontSize = `${percent}%`;
+        }, rootText);
+        const chat = page.locator('section[aria-label="Goblin chat"]');
+        const notices = page.locator('[aria-label="Goblin notices"]');
+        const message = chat.locator('textarea');
+        await expect(chat.locator('[data-chat-reply]')).toContainText(
+          `Long reply paragraph ${LONG_REPLY_PARAGRAPHS}:`,
+        );
+        await expect(notices).toBeEmpty();
+        await settleLayout(page);
+        if (width === 1280) {
+          await expect
+            .poll(() =>
+              chat
+                .locator(':scope > div')
+                .evaluate((layout) => layout.style.getPropertyValue('--goblin-navigation-start')),
+            )
+            .not.toBe('');
+        }
+        // Enter through a surviving control, then reach the final chat only with real keys.
+        const entry = chat.getByRole('button', {
+          name: width === 1280 ? 'Hide chats' : 'Open chats',
+          exact: true,
+        });
+        await entry.focus();
+        if (width === 360) await entry.press('Enter');
+        const nav = chat.getByRole('navigation', { name: 'Conversations', exact: true });
+        const choices = nav.getByRole('list', { name: 'Recent chats' }).getByRole('button');
+        await expect(choices).toHaveCount(chats.length);
+        const selected = choices.last();
+        await expect(selected).toHaveAttribute('aria-current', 'page');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        const beforeKeyScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
+        await page.keyboard.press('PageDown');
+        await expect
+          .poll(() => nav.evaluate((element) => element.parentElement!.scrollTop))
+          .toBeGreaterThan(beforeKeyScroll);
+        const reachSelected = async () => {
+          for (let presses = 0; presses < chats.length + 3; presses++) {
+            if (await selected.evaluate((element) => element === document.activeElement)) break;
+            await page.keyboard.press('Tab');
+          }
+          await expect(selected).toBeFocused();
+          expect(
+            await selected.evaluate((element) => {
+              const bounds = element.getBoundingClientRect();
+              const scroller = element.closest('nav')!.parentElement!.getBoundingClientRect();
+              const x = bounds.left + bounds.width / 2;
+              const y = bounds.top + bounds.height / 2;
+              return (
+                bounds.top >= scroller.top - 1 &&
+                bounds.bottom <= Math.min(scroller.bottom, window.innerHeight) + 1 &&
+                element.contains(document.elementFromPoint(x, y))
+              );
+            }),
+          ).toBe(true);
+        };
+        await reachSelected();
+        // Keep a middle row focused during resizing: its scroll offset cannot be clamped by
+        // an expanding list viewport, unlike an offset at the very bottom.
+        for (let presses = 0; presses < 12; presses++) await page.keyboard.press('Shift+Tab');
+        const keptFocus = await page.locator(':focus').elementHandle();
+        const keptNav = await nav.elementHandle();
+        const keptSelection = await selected.elementHandle();
+        const listScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
+        expect(listScroll).toBeGreaterThan(0);
+        const retained = async () => {
+          expect(await keptFocus!.evaluate((element) => element === document.activeElement)).toBe(
+            true,
+          );
+          expect(await keptNav!.evaluate((element) => element.isConnected)).toBe(true);
+          expect(await keptSelection!.evaluate((element) => element.isConnected)).toBe(true);
+          await expect(selected).toHaveAttribute('aria-current', 'page');
+          expect(await nav.evaluate((element) => element.parentElement!.scrollTop)).toBe(
+            listScroll,
+          );
+          await expect(message).toHaveValue(draft);
+          await expect(chat.locator('[data-goblin-conversation-title]')).toHaveText(
+            selectedChat.title!,
+          );
+        };
+        const measurements: {
+          phase: string;
+          samples: Awaited<ReturnType<typeof navigationGeometry>>;
+        }[] = [];
+        const measure = async (phase: string) => {
+          const samples = await navigationGeometry(page);
+          measurements.push({ phase, samples });
+          const last = samples[samples.length - 1]!;
+          expect(Math.abs(last.panel.bottom - last.viewportHeight), phase).toBeLessThanOrEqual(1);
+          if (width === 360) expect(Math.abs(last.panel.top), phase).toBeLessThanOrEqual(1);
+          else expect(last.panel.top, phase).toBeGreaterThanOrEqual(last.header.bottom - 1);
+          await retained();
+          return last;
+        };
+        try {
+          await measure('empty mounted notice wrapper');
+          await context.setOffline(true);
+          await expect(page.getByTestId('goblin-status')).toContainText('Offline');
+          const notice = notices.locator('[data-notice][aria-label="Device connection"]');
+          await expect(notice).toContainText('You’re offline.');
+          await measure('late notice content');
+          await notice.evaluate((element) => {
+            element.style.minHeight = '12rem';
+          });
+          const tall = await measure('notice height grows');
+          await notice.evaluate((element) => {
+            element.style.minHeight = '';
+          });
+          const short = await measure('notice height shrinks');
+          expect(tall.notices.height).toBeGreaterThan(short.notices.height);
+          await page.evaluate(() => window.scrollTo({ top: 620, behavior: 'instant' }));
+          const away = await measure('notice scrolls away');
+          expect(away.scrollTop).toBeGreaterThan(0);
+          expect(away.notices.bottom).toBeLessThanOrEqual(away.header.bottom);
+          await context.setOffline(false);
+          await expect(page.getByTestId('goblin-status')).toContainText('Connected');
+          await expect(notice).toHaveCount(0);
+          const recovered = await measure('notice disappears after reconnect');
+          expect(Math.abs(recovered.reply.top - away.reply.top)).toBeLessThanOrEqual(1);
+          // Recheck real keyboard reach after all notice and connectivity transitions.
+          await page.keyboard.press('PageDown');
+          await reachSelected();
+          if (width === 360) {
+            await page.keyboard.press('Escape');
+            await expect(chat.getByRole('dialog', { name: 'Chats' })).toHaveCount(0);
+            await expect(entry).toBeFocused();
+          }
+        } finally {
+          await context.setOffline(false);
+          await testInfo.attach('navigation-notice-geometry', {
+            contentType: 'application/json',
+            body: JSON.stringify(measurements, null, 2),
+          });
+        }
+      });
+    }
+  }
 });

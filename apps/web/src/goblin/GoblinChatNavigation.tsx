@@ -85,14 +85,15 @@ export function GoblinChatNavigation({
     const measure = () => {
       const layout = layoutRef.current;
       if (!layout) return;
-      layout.style.setProperty(
-        '--goblin-navigation-top',
-        `${header.getBoundingClientRect().height}px`,
-      );
-      layout.style.setProperty(
-        '--goblin-navigation-start',
-        `${layout.getBoundingClientRect().top + window.scrollY}px`,
-      );
+      const headerHeight = header.getBoundingClientRect().height;
+      const top = `${headerHeight}px`;
+      const start = `${Math.max(headerHeight, layout.getBoundingClientRect().top)}px`;
+      if (layout.style.getPropertyValue('--goblin-navigation-top') !== top) {
+        layout.style.setProperty('--goblin-navigation-top', top);
+      }
+      if (layout.style.getPropertyValue('--goblin-navigation-start') !== start) {
+        layout.style.setProperty('--goblin-navigation-start', start);
+      }
     };
     measure();
     const observer =
@@ -101,7 +102,13 @@ export function GoblinChatNavigation({
       if (element === section) break;
       observer?.observe(element);
     }
-    return () => observer?.disconnect();
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
   }, [desktop]);
 
   const recent = (
