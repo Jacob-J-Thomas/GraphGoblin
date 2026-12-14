@@ -1140,15 +1140,17 @@ async function navigationGeometry(page: Page) {
         return { top, bottom, height };
       };
       const chat = document.querySelector('section[aria-label="Goblin chat"]')!;
-      const navigation = chat.querySelector('nav[aria-label="Conversations"]')!;
-      const panel = navigation.closest('dialog, aside')!;
+      const navigation = chat.querySelector(
+        'aside nav[aria-label="Conversations"], dialog[open] nav[aria-label="Conversations"]',
+      );
+      const panel = navigation?.closest('dialog, aside');
       return {
-        panel: box(panel),
+        panel: panel ? box(panel) : null,
         header: box(document.querySelector('header')!),
         notices: box(document.querySelector('[aria-label="Goblin notices"]')!),
         viewportHeight: window.innerHeight,
         scrollTop: window.scrollY,
-        listScroll: navigation.parentElement!.scrollTop,
+        listScroll: navigation?.parentElement?.scrollTop ?? null,
         reply: box(chat.querySelector('[data-chat-reply]')!),
       };
     };
@@ -1290,76 +1292,165 @@ test.describe('Goblin navigation follows notices', () => {
           ).toBe(true);
         };
         await reachSelected();
-        // Keep a middle row focused during resizing: its scroll offset cannot be clamped by
-        // an expanding list viewport, unlike an offset at the very bottom.
-        for (let presses = 0; presses < 12; presses++) await page.keyboard.press('Shift+Tab');
-        const keptFocus = await page.locator(':focus').elementHandle();
-        const keptNav = await nav.elementHandle();
-        const keptSelection = await selected.elementHandle();
-        const listScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
-        expect(listScroll).toBeGreaterThan(0);
-        const retained = async () => {
-          expect(await keptFocus!.evaluate((element) => element === document.activeElement)).toBe(
-            true,
-          );
-          expect(await keptNav!.evaluate((element) => element.isConnected)).toBe(true);
-          expect(await keptSelection!.evaluate((element) => element.isConnected)).toBe(true);
-          await expect(selected).toHaveAttribute('aria-current', 'page');
-          expect(await nav.evaluate((element) => element.parentElement!.scrollTop)).toBe(
-            listScroll,
-          );
+        const chatRetained = async () => {
           await expect(message).toHaveValue(draft);
           await expect(chat.locator('[data-goblin-conversation-title]')).toHaveText(
             selectedChat.title!,
           );
         };
+        const keepNavigation = async () => {
+          // A middle row's offset cannot be clamped by an expanding list viewport.
+          for (let presses = 0; presses < 12; presses++) {
+            await page.keyboard.press('Shift+Tab');
+          }
+          const keptFocus = await page.locator(':focus').elementHandle();
+          const keptNav = await nav.elementHandle();
+          const keptSelection = await selected.elementHandle();
+          const listScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
+          expect(listScroll).toBeGreaterThan(0);
+          return async () => {
+            expect(await keptFocus.evaluate((element) => element === document.activeElement)).toBe(
+              true,
+            );
+            expect(await keptNav.evaluate((element) => element.isConnected)).toBe(true);
+            expect(await keptSelection.evaluate((element) => element.isConnected)).toBe(true);
+            await expect(selected).toHaveAttribute('aria-current', 'page');
+            expect(await nav.evaluate((element) => element.parentElement!.scrollTop)).toBe(
+              listScroll,
+            );
+            await chatRetained();
+          };
+        };
+        let retained = await keepNavigation();
+        const notice = notices.locator('[data-notice][aria-label="Device connection"]');
+        const closeDrawer = async () => {
+          await page.keyboard.press('Escape');
+          await expect(chat.getByRole('dialog', { name: 'Chats' })).toHaveCount(0);
+          await expect(nav).toHaveCount(0);
+          await expect(entry).toBeFocused();
+          await expect(entry).toHaveAttribute('aria-expanded', 'false');
+          await chatRetained();
+        };
+        const openDrawer = async () => {
+          // Wheel scrolling leaves the opener focused, even when it is offscreen.
+          await expect(entry).toBeFocused();
+          await page.keyboard.press('Enter');
+          const drawer = chat.getByRole('dialog', { name: 'Chats' });
+          await expect(drawer).toHaveAttribute('aria-modal', 'true');
+          await expect(drawer.getByRole('heading', { name: 'Chats', exact: true })).toBeFocused();
+          await expect(entry).toHaveAttribute('aria-expanded', 'true');
+          await expect(notice).toHaveCount(0);
+          await expect(choices).toHaveCount(chats.length);
+          await expect(selected).toHaveAttribute('aria-current', 'page');
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Tab');
+          const beforeKeyScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
+          await page.keyboard.press('PageDown');
+          await expect
+            .poll(() => nav.evaluate((element) => element.parentElement!.scrollTop))
+            .toBeGreaterThan(beforeKeyScroll);
+          await reachSelected();
+          retained = await keepNavigation();
+        };
         const measurements: {
           phase: string;
           samples: Awaited<ReturnType<typeof navigationGeometry>>;
         }[] = [];
-        const measure = async (phase: string) => {
+        const measure = async (phase: string, navigationOpen = true) => {
           const samples = await navigationGeometry(page);
           measurements.push({ phase, samples });
           const last = samples[samples.length - 1]!;
-          expect(Math.abs(last.panel.bottom - last.viewportHeight), phase).toBeLessThanOrEqual(1);
-          if (width === 360) expect(Math.abs(last.panel.top), phase).toBeLessThanOrEqual(1);
-          else expect(last.panel.top, phase).toBeGreaterThanOrEqual(last.header.bottom - 1);
-          await retained();
+          if (navigationOpen) {
+            if (!last.panel) throw new Error(`Missing open Chats panel during ${phase}`);
+            expect(Math.abs(last.panel.bottom - last.viewportHeight), phase).toBeLessThanOrEqual(1);
+            if (width === 360) expect(Math.abs(last.panel.top), phase).toBeLessThanOrEqual(1);
+            else expect(last.panel.top, phase).toBeGreaterThanOrEqual(last.header.bottom - 1);
+            await retained();
+          } else {
+            expect(width).toBe(360);
+            expect(last.panel, phase).toBeNull();
+            expect(last.listScroll, phase).toBeNull();
+            await expect(nav).toHaveCount(0);
+            await expect(entry).toBeFocused();
+            await expect(entry).toHaveAttribute('aria-expanded', 'false');
+            await chatRetained();
+          }
           return last;
         };
         try {
           await measure('empty mounted notice wrapper');
+          if (width === 360) await closeDrawer();
           await context.setOffline(true);
           await expect(page.getByTestId('goblin-status')).toContainText('Offline');
-          const notice = notices.locator('[data-notice][aria-label="Device connection"]');
           await expect(notice).toContainText('You’re offline.');
-          await measure('late notice content');
+          await expect(notice).toBeVisible();
+          await measure('late notice content', width === 1280);
           await notice.evaluate((element) => {
             element.style.minHeight = '12rem';
           });
-          const tall = await measure('notice height grows');
+          const tall = await measure('notice height grows', width === 1280);
           await notice.evaluate((element) => {
             element.style.minHeight = '';
           });
-          const short = await measure('notice height shrinks');
+          const short = await measure('notice height shrinks', width === 1280);
           expect(tall.notices.height).toBeGreaterThan(short.notices.height);
-          await page.evaluate(() => window.scrollTo({ top: 620, behavior: 'instant' }));
-          const away = await measure('notice scrolls away');
+          if (width === 360) {
+            await openDrawer();
+            await measure('notice suppressed behind Chats modal');
+            await closeDrawer();
+            await expect(notice).toContainText('You’re offline.');
+            await expect(notice).toBeVisible();
+            await measure('notice restored after Escape', false);
+          }
+
+          // Scroll the window through the exposed reply, with the narrow modal closed.
+          const wheelPoint = await chat.evaluate((section) => {
+            const reply = section.querySelector('[data-chat-reply]')!;
+            const bounds = reply.getBoundingClientRect();
+            const header = document.querySelector('header')!.getBoundingClientRect();
+            const composer = section.querySelector('form')!.getBoundingClientRect();
+            const top = Math.max(0, bounds.top, header.bottom);
+            const bottom = Math.min(window.innerHeight, bounds.bottom, composer.top);
+            const x = Math.max(1, Math.min(window.innerWidth - 1, bounds.left + bounds.width / 2));
+            const y = (top + bottom) / 2;
+            if (bottom <= top || !reply.contains(document.elementFromPoint(x, y))) {
+              throw new Error('The long reply must be exposed before window wheel scrolling');
+            }
+            return { x, y };
+          });
+          await page.mouse.move(wheelPoint.x, wheelPoint.y);
+          const beforeWheel = await page.evaluate(() => window.scrollY);
+          await page.mouse.wheel(0, 620);
+          await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(beforeWheel + 620);
+          await settleLayout(page);
+          const away = await measure('notice scrolls away', width === 1280);
           expect(away.scrollTop).toBeGreaterThan(0);
-          expect(away.notices.bottom).toBeLessThanOrEqual(away.header.bottom);
+          if (width === 360) expect(away.notices.bottom).toBeLessThanOrEqual(0);
+          else expect(away.notices.bottom).toBeLessThanOrEqual(away.header.bottom);
+
+          let beforeReconnect = away;
+          if (width === 360) {
+            await openDrawer();
+            beforeReconnect = await measure('scrolled offline drawer before reconnect');
+          }
+          const reconnected = page.waitForResponse(
+            (response) =>
+              response.request().method() === 'GET' &&
+              new URL(response.url()).pathname === '/chat/session' &&
+              response.status() === 200,
+          );
           await context.setOffline(false);
+          const session = await reconnected;
+          expect(await session.finished()).toBeNull();
           await expect(page.getByTestId('goblin-status')).toContainText('Connected');
           await expect(notice).toHaveCount(0);
+          await settleLayout(page);
           const recovered = await measure('notice disappears after reconnect');
-          expect(Math.abs(recovered.reply.top - away.reply.top)).toBeLessThanOrEqual(1);
+          expect(Math.abs(recovered.reply.top - beforeReconnect.reply.top)).toBeLessThanOrEqual(1);
           // Recheck real keyboard reach after all notice and connectivity transitions.
           await page.keyboard.press('PageDown');
           await reachSelected();
-          if (width === 360) {
-            await page.keyboard.press('Escape');
-            await expect(chat.getByRole('dialog', { name: 'Chats' })).toHaveCount(0);
-            await expect(entry).toBeFocused();
-          }
+          if (width === 360) await closeDrawer();
         } finally {
           await context.setOffline(false);
           await testInfo.attach('navigation-notice-geometry', {

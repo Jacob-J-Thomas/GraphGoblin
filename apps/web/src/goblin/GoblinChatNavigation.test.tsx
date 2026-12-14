@@ -48,12 +48,12 @@ function stickyNavigation(resizeObserver = true) {
   const resize = viewport(true);
   const geometry = { headerHeight: 60, layoutTop: 60 };
   const observers: {
-    observe: ReturnType<typeof vi.fn>;
+    observe: ReturnType<typeof vi.fn<ResizeObserver['observe']>>;
     disconnect: ReturnType<typeof vi.fn>;
     notify: () => void;
   }[] = [];
   class Observer implements ResizeObserver {
-    observe = vi.fn();
+    observe = vi.fn<ResizeObserver['observe']>();
     unobserve = vi.fn();
     disconnect = vi.fn();
 
