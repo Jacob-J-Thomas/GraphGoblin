@@ -1403,8 +1403,24 @@ test.describe('Goblin navigation follows notices', () => {
             await measure('notice restored after Escape', false);
           }
 
-          // Scroll the window through the exposed reply, with the narrow modal closed.
-          const wheelPoint = await chat.evaluate((section) => {
+          // Scroll through page content with the narrow modal closed, starting at the top.
+          await page.mouse.move(width === 1280 ? 960 : 190, 315);
+          await page.mouse.wheel(0, -90000);
+          await settleLayout(page);
+          await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+          await expect
+            .poll(() =>
+              page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+            )
+            .toBeGreaterThanOrEqual(620);
+          await page.mouse.wheel(0, 620);
+          await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(620);
+          await settleLayout(page);
+          const away = await measure('notice scrolls away', width === 1280);
+          expect(away.scrollTop).toBeGreaterThan(0);
+          if (width === 360) expect(away.notices.bottom).toBeLessThanOrEqual(0);
+          else expect(away.notices.bottom).toBeLessThanOrEqual(away.header.bottom);
+          await chat.evaluate((section) => {
             const reply = section.querySelector('[data-chat-reply]')!;
             const bounds = reply.getBoundingClientRect();
             const header = document.querySelector('header')!.getBoundingClientRect();
@@ -1414,19 +1430,9 @@ test.describe('Goblin navigation follows notices', () => {
             const x = Math.max(1, Math.min(window.innerWidth - 1, bounds.left + bounds.width / 2));
             const y = (top + bottom) / 2;
             if (bottom <= top || !reply.contains(document.elementFromPoint(x, y))) {
-              throw new Error('The long reply must be exposed before window wheel scrolling');
+              throw new Error('The long reply must be exposed after window wheel scrolling');
             }
-            return { x, y };
           });
-          await page.mouse.move(wheelPoint.x, wheelPoint.y);
-          const beforeWheel = await page.evaluate(() => window.scrollY);
-          await page.mouse.wheel(0, 620);
-          await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(beforeWheel + 620);
-          await settleLayout(page);
-          const away = await measure('notice scrolls away', width === 1280);
-          expect(away.scrollTop).toBeGreaterThan(0);
-          if (width === 360) expect(away.notices.bottom).toBeLessThanOrEqual(0);
-          else expect(away.notices.bottom).toBeLessThanOrEqual(away.header.bottom);
 
           let beforeReconnect = away;
           if (width === 360) {
