@@ -1131,27 +1131,33 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
 });
 
-/** Wait for terminal scrolling before navigation input or geometry comparisons. */
+/** Wait for target progress and a quiet interval before input or geometry comparisons. */
 async function observeNavigationScroll(page: Page) {
   return page.evaluateHandle(() => {
-    if (!('onscrollend' in document)) throw new Error('Navigation tests require scrollend');
-    const pending = new Set<EventTarget>();
-    const started = new Map<EventTarget, number>();
-    const completed = new Map<EventTarget, number>();
-    const required = new Map<EventTarget, number>();
-    let sequence = 0;
-    const onScroll = (event: Event) => {
-      if (!event.target) return;
-      pending.add(event.target);
-      started.set(event.target, ++sequence);
+    let required: { target: 'page' | 'list'; element: Element; start: number } | undefined;
+    let previous: string | undefined;
+    let quietSince = performance.now();
+    const quietInterval = 500;
+    const scroller = (target: 'page' | 'list') =>
+      target === 'page'
+        ? document.scrollingElement
+        : document.querySelector('section[aria-label="Goblin chat"] nav')?.parentElement;
+    const markActivity = () => {
+      quietSince = performance.now();
     };
-    const onScrollEnd = (event: Event) => {
-      if (!event.target) return;
-      completed.set(event.target, started.get(event.target) ?? 0);
-      pending.delete(event.target);
+    const onScroll = (event: Event) => {
+      if (
+        event.target === document ||
+        event.target === scroller('page') ||
+        event.target === scroller('list')
+      ) {
+        markActivity();
+      }
     };
     document.addEventListener('scroll', onScroll, true);
-    document.addEventListener('scrollend', onScrollEnd, true);
+    document.addEventListener('keydown', markActivity, true);
+    document.addEventListener('wheel', markActivity, { capture: true, passive: true });
+    window.addEventListener('resize', markActivity);
 
     const geometry = () => {
       const chat = document.querySelector('section[aria-label="Goblin chat"]')!;
@@ -1183,44 +1189,45 @@ async function observeNavigationScroll(page: Page) {
 
     return {
       expectScroll(target: 'page' | 'list') {
-        const scroller =
-          target === 'page'
-            ? document
-            : document.querySelector('section[aria-label="Goblin chat"] nav')?.parentElement;
-        if (!scroller) throw new Error(`Missing ${target} scroll target`);
-        required.set(scroller, sequence);
+        const element = scroller(target);
+        if (!element) throw new Error(`Missing ${target} scroll target`);
+        if (required) throw new Error('Previous navigation scroll has not settled');
+        required = { target, element, start: element.scrollTop };
+        markActivity();
       },
       async settle() {
         await document.fonts.ready;
         const deadline = performance.now() + 5000;
-        let previous: string | undefined;
-        let stableFrames = 0;
         while (performance.now() < deadline) {
           await new Promise<void>((done) => requestAnimationFrame(() => done()));
-          const waitingForEnd = [...required].some(
-            ([target, after]) => (completed.get(target) ?? 0) <= after,
-          );
-          // A changed offset is progress; scrollend establishes the terminal position.
-          if (pending.size > 0 || waitingForEnd) {
-            previous = undefined;
-            stableFrames = 0;
-            continue;
+          if (required && required.element !== scroller(required.target)) {
+            throw new Error(`The ${required.target} scroll target changed before settling`);
           }
           const current = geometry();
-          stableFrames = current === previous ? stableFrames + 1 : 0;
-          previous = current;
-          if (stableFrames === 2) {
-            required.clear();
+          if (current !== previous) {
+            previous = current;
+            markActivity();
+          }
+          // Events alone cannot prove progress or completion. Observe the requested offset
+          // and all relevant boxes for a full quiet interval after the last input or change.
+          const progressed = !required || required.element.scrollTop !== required.start;
+          if (progressed && performance.now() - quietSince >= quietInterval) {
+            required = undefined;
             return;
           }
         }
+        const progress = required
+          ? `${required.target} offset ${required.start} -> ${required.element.scrollTop}`
+          : 'no requested scroll';
         throw new Error(
-          `Navigation did not settle: ${pending.size} scrolling targets, ${required.size} required completions`,
+          `Navigation did not settle: ${progress}; ${Math.round(performance.now() - quietSince)} ms quiet`,
         );
       },
       dispose() {
         document.removeEventListener('scroll', onScroll, true);
-        document.removeEventListener('scrollend', onScrollEnd, true);
+        document.removeEventListener('keydown', markActivity, true);
+        document.removeEventListener('wheel', markActivity, true);
+        window.removeEventListener('resize', markActivity);
       },
     };
   });
@@ -1555,10 +1562,13 @@ test.describe('Goblin navigation follows notices', () => {
           await settleNavigation();
           await page.mouse.move(width === 1280 ? 960 : 190, 315);
           await moveToPageContent();
-          await scrolling.evaluate((monitor) => {
-            if (window.scrollY > 0) monitor.expectScroll('page');
-          });
-          await page.mouse.wheel(0, -90000);
+          // Do not inject an upward wheel at the top: it can leave elastic motion behind.
+          if (await page.evaluate(() => window.scrollY > 0)) {
+            await scrolling.evaluate((monitor) => {
+              if (window.scrollY > 0) monitor.expectScroll('page');
+            });
+            await page.mouse.wheel(0, -90000);
+          }
           await settleNavigation();
           await settleLayout(page);
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
@@ -1573,11 +1583,19 @@ test.describe('Goblin navigation follows notices', () => {
             ),
           ).toBeGreaterThan(620);
           await moveToPageContent();
+          const wheelStart = await page.evaluate(() => ({
+            top: window.scrollY,
+            remaining:
+              document.scrollingElement!.scrollHeight - window.innerHeight - window.scrollY,
+          }));
+          expect(wheelStart.top).toBe(0);
+          expect(wheelStart.remaining).toBeGreaterThan(620);
           await scrolling.evaluate((monitor) => monitor.expectScroll('page'));
           await page.mouse.wheel(0, 620);
           await settleNavigation();
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(620);
           await settleLayout(page);
+          expect(await page.evaluate((start) => window.scrollY - start, wheelStart.top)).toBe(620);
           const away = await measure('notice scrolls away', width === 1280);
           expect(away.scrollTop).toBeGreaterThan(0);
           if (width === 360) expect(away.notices.bottom).toBeLessThanOrEqual(0);
@@ -1618,8 +1636,15 @@ test.describe('Goblin navigation follows notices', () => {
           expect(Math.abs(recovered.reply.top - beforeReconnect.reply.top)).toBeLessThanOrEqual(1);
           // Recheck real keyboard reach after all notice and connectivity transitions.
           await settleNavigation();
+          const beforeRecoveryKeyScroll = await nav.evaluate(
+            (element) => element.parentElement!.scrollTop,
+          );
+          await scrolling.evaluate((monitor) => monitor.expectScroll('list'));
           await page.keyboard.press('PageDown');
           await settleNavigation();
+          await expect
+            .poll(() => nav.evaluate((element) => element.parentElement!.scrollTop))
+            .toBeGreaterThan(beforeRecoveryKeyScroll);
           await reachSelected();
           if (width === 360) await closeDrawer();
         } finally {
