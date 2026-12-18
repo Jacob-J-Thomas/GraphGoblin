@@ -1131,6 +1131,101 @@ test('Goblin Settings opens this device’s owner Devices row in a separate tab 
   expect(mutations.filter((value) => value.endsWith('/pairings/claim'))).toHaveLength(1);
 });
 
+/** Wait for terminal scrolling before navigation input or geometry comparisons. */
+async function observeNavigationScroll(page: Page) {
+  return page.evaluateHandle(() => {
+    if (!('onscrollend' in document)) throw new Error('Navigation tests require scrollend');
+    const pending = new Set<EventTarget>();
+    const started = new Map<EventTarget, number>();
+    const completed = new Map<EventTarget, number>();
+    const required = new Map<EventTarget, number>();
+    let sequence = 0;
+    const onScroll = (event: Event) => {
+      if (!event.target) return;
+      pending.add(event.target);
+      started.set(event.target, ++sequence);
+    };
+    const onScrollEnd = (event: Event) => {
+      if (!event.target) return;
+      completed.set(event.target, started.get(event.target) ?? 0);
+      pending.delete(event.target);
+    };
+    document.addEventListener('scroll', onScroll, true);
+    document.addEventListener('scrollend', onScrollEnd, true);
+
+    const geometry = () => {
+      const chat = document.querySelector('section[aria-label="Goblin chat"]')!;
+      const navigation = chat.querySelector('nav[aria-label="Conversations"]');
+      const elements = [
+        document.scrollingElement!,
+        document.querySelector('header')!,
+        document.querySelector('[aria-label="Goblin notices"]')!,
+        chat,
+        ...chat.querySelectorAll('aside, dialog[open], [data-chat-reply], form'),
+      ];
+      if (navigation) elements.push(navigation, navigation.parentElement!);
+      return JSON.stringify({
+        viewport: [window.innerWidth, window.innerHeight],
+        elements: elements.map((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [
+            x,
+            y,
+            width,
+            height,
+            element.scrollTop,
+            element.scrollHeight,
+            element.clientHeight,
+          ];
+        }),
+      });
+    };
+
+    return {
+      expectScroll(target: 'page' | 'list') {
+        const scroller =
+          target === 'page'
+            ? document
+            : document.querySelector('section[aria-label="Goblin chat"] nav')?.parentElement;
+        if (!scroller) throw new Error(`Missing ${target} scroll target`);
+        required.set(scroller, sequence);
+      },
+      async settle() {
+        await document.fonts.ready;
+        const deadline = performance.now() + 5000;
+        let previous: string | undefined;
+        let stableFrames = 0;
+        while (performance.now() < deadline) {
+          await new Promise<void>((done) => requestAnimationFrame(() => done()));
+          const waitingForEnd = [...required].some(
+            ([target, after]) => (completed.get(target) ?? 0) <= after,
+          );
+          // A changed offset is progress; scrollend establishes the terminal position.
+          if (pending.size > 0 || waitingForEnd) {
+            previous = undefined;
+            stableFrames = 0;
+            continue;
+          }
+          const current = geometry();
+          stableFrames = current === previous ? stableFrames + 1 : 0;
+          previous = current;
+          if (stableFrames === 2) {
+            required.clear();
+            return;
+          }
+        }
+        throw new Error(
+          `Navigation did not settle: ${pending.size} scrolling targets, ${required.size} required completions`,
+        );
+      },
+      dispose() {
+        document.removeEventListener('scroll', onScroll, true);
+        document.removeEventListener('scrollend', onScrollEnd, true);
+      },
+    };
+  });
+}
+
 /** Sample the immediate geometry too, so an observer-delivery transition survives in the trace. */
 async function navigationGeometry(page: Page) {
   return page.evaluate(async () => {
@@ -1252,30 +1347,41 @@ test.describe('Goblin navigation follows notices', () => {
             )
             .not.toBe('');
         }
+        const scrolling = await observeNavigationScroll(page);
+        const settleNavigation = () => scrolling.evaluate((monitor) => monitor.settle());
+        await settleNavigation();
         // Enter through a surviving control, then reach the final chat only with real keys.
         const entry = chat.getByRole('button', {
           name: width === 1280 ? 'Hide chats' : 'Open chats',
           exact: true,
         });
         await entry.focus();
+        await settleNavigation();
         if (width === 360) await entry.press('Enter');
+        await settleNavigation();
         const nav = chat.getByRole('navigation', { name: 'Conversations', exact: true });
         const choices = nav.getByRole('list', { name: 'Recent chats' }).getByRole('button');
         await expect(choices).toHaveCount(chats.length);
         const selected = choices.last();
         await expect(selected).toHaveAttribute('aria-current', 'page');
         await page.keyboard.press('Tab');
+        await settleNavigation();
         await page.keyboard.press('Tab');
+        await settleNavigation();
         const beforeKeyScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
+        await scrolling.evaluate((monitor) => monitor.expectScroll('list'));
         await page.keyboard.press('PageDown');
+        await settleNavigation();
         await expect
           .poll(() => nav.evaluate((element) => element.parentElement!.scrollTop))
           .toBeGreaterThan(beforeKeyScroll);
         const reachSelected = async () => {
           for (let presses = 0; presses < chats.length + 3; presses++) {
+            await settleNavigation();
             if (await selected.evaluate((element) => element === document.activeElement)) break;
             await page.keyboard.press('Tab');
           }
+          await settleNavigation();
           await expect(selected).toBeFocused();
           expect(
             await selected.evaluate((element) => {
@@ -1293,6 +1399,7 @@ test.describe('Goblin navigation follows notices', () => {
         };
         await reachSelected();
         const chatRetained = async () => {
+          await settleNavigation();
           await expect(message).toHaveValue(draft);
           await expect(chat.locator('[data-goblin-conversation-title]')).toHaveText(
             selectedChat.title!,
@@ -1301,14 +1408,17 @@ test.describe('Goblin navigation follows notices', () => {
         const keepNavigation = async () => {
           // A middle row's offset cannot be clamped by an expanding list viewport.
           for (let presses = 0; presses < 12; presses++) {
+            await settleNavigation();
             await page.keyboard.press('Shift+Tab');
           }
+          await settleNavigation();
           const keptFocus = await page.locator(':focus').elementHandle();
           const keptNav = await nav.elementHandle();
           const keptSelection = await selected.elementHandle();
           const listScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
           expect(listScroll).toBeGreaterThan(0);
           return async () => {
+            await settleNavigation();
             expect(await keptFocus.evaluate((element) => element === document.activeElement)).toBe(
               true,
             );
@@ -1324,7 +1434,9 @@ test.describe('Goblin navigation follows notices', () => {
         let retained = await keepNavigation();
         const notice = notices.locator('[data-notice][aria-label="Device connection"]');
         const closeDrawer = async () => {
+          await settleNavigation();
           await page.keyboard.press('Escape');
+          await settleNavigation();
           await expect(chat.getByRole('dialog', { name: 'Chats' })).toHaveCount(0);
           await expect(nav).toHaveCount(0);
           await expect(entry).toBeFocused();
@@ -1333,8 +1445,10 @@ test.describe('Goblin navigation follows notices', () => {
         };
         const openDrawer = async () => {
           // Wheel scrolling leaves the opener focused, even when it is offscreen.
+          await settleNavigation();
           await expect(entry).toBeFocused();
           await page.keyboard.press('Enter');
+          await settleNavigation();
           const drawer = chat.getByRole('dialog', { name: 'Chats' });
           await expect(drawer).toHaveAttribute('aria-modal', 'true');
           await expect(drawer.getByRole('heading', { name: 'Chats', exact: true })).toBeFocused();
@@ -1343,9 +1457,13 @@ test.describe('Goblin navigation follows notices', () => {
           await expect(choices).toHaveCount(chats.length);
           await expect(selected).toHaveAttribute('aria-current', 'page');
           await page.keyboard.press('Tab');
+          await settleNavigation();
           await page.keyboard.press('Tab');
+          await settleNavigation();
           const beforeKeyScroll = await nav.evaluate((element) => element.parentElement!.scrollTop);
+          await scrolling.evaluate((monitor) => monitor.expectScroll('list'));
           await page.keyboard.press('PageDown');
+          await settleNavigation();
           await expect
             .poll(() => nav.evaluate((element) => element.parentElement!.scrollTop))
             .toBeGreaterThan(beforeKeyScroll);
@@ -1357,6 +1475,7 @@ test.describe('Goblin navigation follows notices', () => {
           samples: Awaited<ReturnType<typeof navigationGeometry>>;
         }[] = [];
         const measure = async (phase: string, navigationOpen = true) => {
+          await settleNavigation();
           const samples = await navigationGeometry(page);
           measurements.push({ phase, samples });
           const last = samples[samples.length - 1]!;
@@ -1377,9 +1496,38 @@ test.describe('Goblin navigation follows notices', () => {
           }
           return last;
         };
+        // Root text changes the sticky composer; hit-test a wheel target in the page column.
+        const moveToPageContent = async () => {
+          await settleNavigation();
+          const point = await chat.evaluate((section) => {
+            const bounds = section.querySelector('[data-chat-reply]')!.getBoundingClientRect();
+            const header = document.querySelector('header')!.getBoundingClientRect();
+            const composer = section.querySelector('form')!.getBoundingClientRect();
+            const top = Math.max(1, header.bottom, section.getBoundingClientRect().top);
+            const bottom = Math.min(window.innerHeight - 1, composer.top);
+            const x = Math.max(1, Math.min(window.innerWidth - 1, bounds.left + bounds.width / 2));
+            if (bottom > top) {
+              for (const fraction of [0.5, 0.25, 0.75]) {
+                const y = top + (bottom - top) * fraction;
+                const hit = document.elementFromPoint(x, y);
+                if (
+                  hit &&
+                  section.contains(hit) &&
+                  !hit.closest('aside, nav, dialog, form, textarea')
+                ) {
+                  return { x, y };
+                }
+              }
+            }
+            throw new Error('No page-content wheel target outside the chat list and composer');
+          });
+          await page.mouse.move(point.x, point.y);
+          await settleNavigation();
+        };
         try {
           await measure('empty mounted notice wrapper');
           if (width === 360) await closeDrawer();
+          await settleNavigation();
           await context.setOffline(true);
           await expect(page.getByTestId('goblin-status')).toContainText('Offline');
           await expect(notice).toContainText('You’re offline.');
@@ -1404,8 +1552,14 @@ test.describe('Goblin navigation follows notices', () => {
           }
 
           // Scroll through page content with the narrow modal closed, starting at the top.
+          await settleNavigation();
           await page.mouse.move(width === 1280 ? 960 : 190, 315);
+          await moveToPageContent();
+          await scrolling.evaluate((monitor) => {
+            if (window.scrollY > 0) monitor.expectScroll('page');
+          });
           await page.mouse.wheel(0, -90000);
+          await settleNavigation();
           await settleLayout(page);
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
           await expect
@@ -1413,7 +1567,15 @@ test.describe('Goblin navigation follows notices', () => {
               page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
             )
             .toBeGreaterThanOrEqual(620);
+          expect(
+            await page.evaluate(
+              () => document.scrollingElement!.scrollHeight - window.innerHeight - window.scrollY,
+            ),
+          ).toBeGreaterThan(620);
+          await moveToPageContent();
+          await scrolling.evaluate((monitor) => monitor.expectScroll('page'));
           await page.mouse.wheel(0, 620);
+          await settleNavigation();
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(620);
           await settleLayout(page);
           const away = await measure('notice scrolls away', width === 1280);
@@ -1439,6 +1601,7 @@ test.describe('Goblin navigation follows notices', () => {
             await openDrawer();
             beforeReconnect = await measure('scrolled offline drawer before reconnect');
           }
+          await settleNavigation();
           const reconnected = page.waitForResponse(
             (response) =>
               response.request().method() === 'GET' &&
@@ -1454,10 +1617,14 @@ test.describe('Goblin navigation follows notices', () => {
           const recovered = await measure('notice disappears after reconnect');
           expect(Math.abs(recovered.reply.top - beforeReconnect.reply.top)).toBeLessThanOrEqual(1);
           // Recheck real keyboard reach after all notice and connectivity transitions.
+          await settleNavigation();
           await page.keyboard.press('PageDown');
+          await settleNavigation();
           await reachSelected();
           if (width === 360) await closeDrawer();
         } finally {
+          await scrolling.evaluate((monitor) => monitor.dispose());
+          await scrolling.dispose();
           await context.setOffline(false);
           await testInfo.attach('navigation-notice-geometry', {
             contentType: 'application/json',
