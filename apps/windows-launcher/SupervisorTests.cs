@@ -134,8 +134,40 @@ namespace GraphGoblin.Desktop {
             h=Restart(h);
             Expect(!h.OperatorStop(new Sample("absent")),"in-memory only");
         }
+        static void StartupObservation(long now) {
+            var cfg=new Settings();
+            var h=new Health();
+            for(int i=0;i<3;i++)h.Advance(cfg,new Sample("foreign-listener"),now+=15000);
+            Expect(h.current.actionable&&h.Confirmed(cfg),"confirmed outage");
+            h=Restart(h);h.Begin();
+            Expect(h.Advance(cfg,new Sample("foreign-listener"),now+=15000)=="observe"&&!h.Confirmed(cfg),"restored outage needs reconfirmation");
+            h.Advance(cfg,new Sample("foreign-listener"),now+=15000);
+            Expect(!h.Confirmed(cfg),"two observations are not enough");
+            h.Advance(cfg,new Sample("foreign-listener"),now+=15000);
+            Expect(h.Confirmed(cfg)&&h.current.actionable,"reconfirmed while running");
+            int requests=0,alerts=0;
+            Action save=()=>{};
+            Func<Incident,bool,bool> deliver=(record,close)=>{requests++;return true;};
+            Action<Incident> local=record=>{alerts++;};
+            var g=new Health();
+            g.Integration(cfg,"Blocked","aidlc-ledger",true,now+=60000,save,deliver,local);
+            g.Integration(cfg,"Blocked","aidlc-ledger",true,now+=60000,save,deliver,local);
+            Expect(g.external==null&&requests==0&&alerts==0&&g.adapter=="Degraded","unconfirmed integration signal");
+            g.Integration(cfg,"Waiting",null,false,now+=60000,save,deliver,local);
+            g.Integration(cfg,"Blocked","aidlc-ledger",true,now+=60000,save,deliver,local);
+            g.Integration(cfg,"Blocked","aidlc-ledger",true,now+=60000,save,deliver,local);
+            Expect(g.external==null&&requests==0,"an interruption restarts confirmation");
+            g.Integration(cfg,"Blocked","aidlc-ledger",true,now+=60000,save,deliver,local);
+            Expect(g.external!=null&&g.external.delivery=="primary"&&requests==1&&g.state=="Blocked","a persistent signal opens one incident");
+            g.external.delivery="pending";g.external.retryAt=0;
+            g=Restart(g);g.Begin();
+            g.Integration(cfg,"Blocked","aidlc-ledger",true,now+=60000,save,deliver,local);
+            Expect(requests==1&&alerts==0,"a restored incident is not redelivered on the first check");
+            g.Integration(cfg,"Waiting",null,false,now+=60000,save,deliver,local);
+            Expect(g.external==null&&requests==2,"a resolution observed after start is delivered");
+        }
         public static int Main() {
-            Recovery(Health.Time());Messages(Health.Time());OperatorStops();
+            Recovery(Health.Time());Messages(Health.Time());OperatorStops();StartupObservation(Health.Time());
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;
         }

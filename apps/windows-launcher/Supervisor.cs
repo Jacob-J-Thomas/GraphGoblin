@@ -154,6 +154,19 @@ namespace GraphGoblin.Desktop
             // can match the original durable receipt. Transport attempts stay local.
             entry.retryAt=now+Math.Min(900000,60000L<<Math.Min(4,entry.retries++));
         }
+        // In memory only: consecutive actionable Blocked integration observations by this process.
+        int blocked;
+        // A watcher start reconfirms every outage before it notifies or opens an incident, so a
+        // record written before this process started never acts on its own.
+        public void Begin(){misses=0;blocked=0;}
+        public bool Confirmed(Settings p){return misses>=p.misses;}
+        public void Integration(Settings p,string status,string reason,bool action,long now,Action save,
+            Func<Incident,bool,bool> deliver,Action<Incident> fallback) {
+            bool block=status=="Blocked"&&action;
+            blocked=block?Math.Min(blocked+1,p.misses):0;
+            if(block&&blocked<p.misses){status="Degraded";action=false;}
+            Reconcile(status,reason,action,now,save,deliver,fallback);
+        }
         // In memory only. A shutdown that this watcher did not request is the operator's, even
         // when the gateway could not write its stop record: once it is gone, hold it stopped.
         bool stopSeen,repairing;
@@ -641,7 +654,7 @@ namespace GraphGoblin.Desktop
                 }
             }
             string before=health.adapter;
-            health.Reconcile(status,code,action,now,()=>Save(),Deliver,Native);
+            health.Integration(settings,status,code,action,now,()=>Save(),Deliver,Native);
             if(health.adapter!=before)Log("integration "+health.adapter+" "+code);
         }
         public void Tick() {
@@ -669,9 +682,9 @@ namespace GraphGoblin.Desktop
                 try {if(Drain(true,seen)){health.code="draining";health.Repairing();}}catch(Exception ex){health.code="owner-uncertain";Log("drain-refused "+Fault(ex));}
             }
             if(health.state+" "+health.code!=before)Log("state "+health.state+" "+health.code);
-            if (health.current!=null&&health.current.actionable&&!health.current.fallback) Native(health.current);
+            if(health.current!=null&&health.current.actionable&&!health.current.fallback&&health.Confirmed(settings))Native(health.current);
             if(hold==null && (seen.code=="ready"||seen.code=="busy"||seen.code=="dependency")&&
-                (adapterChecked==0||now-adapterChecked>=60000)){
+                (adapterChecked==0||now-adapterChecked>=Math.Min(60,settings.interval*4)*1000L)){
                 adapterChecked=now;Integrations(now);
             }
             Save();
@@ -687,6 +700,7 @@ namespace GraphGoblin.Desktop
                     // The task relaunches a retired watcher every minute. It exits here without a record.
                     if(File.Exists(retire))return;
                     Log("watch-start");
+                    health.Begin();
                     while(!File.Exists(retire)) {
                         // No single failed check ends supervision. Record it and check again next interval.
                         try {

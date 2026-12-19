@@ -208,16 +208,33 @@ sys.exit(1 if mode=='offline' else 0)
     Assert-Result ((Invoke-Guard Probe).pid -eq $next.pid) 'Watcher restart replaced the gateway'
     $report.watcherCrashSurvived=$true
     Stop-FixtureGuard $watcher
+    # The adapter runs every fourth check, at most once a minute. A Blocked result opens or changes
+    # an incident only after the configured misses, all observed by the running watcher.
+    $period=if ($Defaults) {60} else {8}
     foreach($status in 'offline','changed','ready') {
         [IO.File]::WriteAllText($stateFile,$status)
+        $written=if ([IO.File]::Exists($receipt)) {@([IO.File]::ReadAllLines($receipt)).Count} else {0}
         $watcher=New-GuardProcess
         Start-Sleep -Seconds 5
-        $seen=Invoke-Guard Status
-        if ($status -eq 'offline') {Assert-Result ($seen.record.external.fallback -and $seen.record.external.delivery -eq 'pending') 'Fallback not reserved'}
-        if ($status -eq 'changed') {Assert-Result ($seen.record.external.delivery -eq 'primary') 'Primary reconciliation failed'}
-        if ($status -eq 'ready') {Assert-Result (!$seen.record.external -and !$seen.record.closures.Count) 'Closure not reconciled'}
+        if ($status -ne 'ready') {
+            $initial=Invoke-Guard Status
+            $count=if ([IO.File]::Exists($receipt)) {@([IO.File]::ReadAllLines($receipt)).Count} else {0}
+            Assert-Result ($count -eq $written -and ($status -ne 'offline' -or !$initial.record.external)) "The first check after a watcher start acted on $status"
+        }
+        $until=[datetime]::UtcNow.AddSeconds($period*4+30)
+        do {
+            $seen=Invoke-Guard Status
+            $done=switch ($status) {
+                'offline' {$seen.record.external.fallback -and $seen.record.external.delivery -eq 'pending'}
+                'changed' {$seen.record.external.delivery -eq 'primary'}
+                'ready' {!$seen.record.external -and !$seen.record.closures.Count}
+            }
+            if (!$done) {Start-Sleep -Seconds 1}
+        } until ($done -or [datetime]::UtcNow -ge $until)
+        Assert-Result $done "Adapter state $status was not reconciled"
         Stop-FixtureGuard $watcher
     }
+    $report.firstCheckObservedOnly=$true
     $events=@(Get-Content $receipt|ForEach-Object {$_|ConvertFrom-Json})
     Assert-Result ($events.Count -eq 3 -and @($events.id|Select-Object -Unique).Count -eq 1 -and
         $events[0].code -eq 'aidlc-ledger' -and $events[1].code -eq 'aidlc-controller' -and $events[2].state -eq 'Healthy') 'Duplicate or incorrect adapter writes'
