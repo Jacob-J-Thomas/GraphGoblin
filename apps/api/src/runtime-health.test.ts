@@ -2,11 +2,15 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
+  rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createTestApp, type TestApp } from './testing/test-app.js';
@@ -136,6 +140,33 @@ it('never writes through an aliased marker or a replaced directory', async () =>
   mkdirSync(dir);
   expect(record).toThrow('directory changed');
   expect(existsSync(join(dir, 'graphgoblin-stop.json'))).toBe(false);
+});
+
+it('continues a requested stop when its marker cannot be written', async () => {
+  fixture = await createTestApp();
+  const file = join(fixture.dataDir, 'unrelated.txt');
+  writeFileSync(file, 'keep');
+  linkSync(file, marker());
+  const response = await operate(await drainHeaders(), { action: 'drain' });
+  expect(response.statusCode).toBe(202);
+  expect(response.json<{ phase: string }>().phase).not.toBe('running');
+  expect(readFileSync(file, 'utf8')).toBe('keep');
+});
+
+it('records a stop under a data directory reached through a linked parent', () => {
+  const base = mkdtempSync(join(tmpdir(), 'gg-stop-'));
+  const link = join(base, 'link');
+  try {
+    mkdirSync(join(base, 'real', 'data'), { recursive: true });
+    symlinkSync(join(base, 'real'), link, 'junction');
+    createStopRecorder(join(link, 'data'), 'fixture')();
+    expect(
+      JSON.parse(readFileSync(join(base, 'real', 'data', 'graphgoblin-stop.json'), 'utf8')),
+    ).toMatchObject({ version: 1, launch: 'fixture' });
+  } finally {
+    rmSync(link, { force: true });
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 it('does not expose counts or allow maintenance to unauthenticated clients', async () => {

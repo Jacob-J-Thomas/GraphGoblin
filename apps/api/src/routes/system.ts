@@ -131,8 +131,17 @@ export function registerSystemRoutes(
       try {
         // A fresh manual drain/force commits operator intent. Never write it on
         // stale, refused or maintenance requests, or while simply acknowledging a wait.
-        if (!idleOnly && current.phase === 'running' && action !== 'wait')
-          container.recordIntentionalStop();
+        if (!idleOnly && current.phase === 'running' && action !== 'wait') {
+          try {
+            container.recordIntentionalStop();
+          } catch {
+            // The operator's stop still happens. A watcher that observes this shutdown holds the
+            // gateway stopped as well, so only a missed observation can bring it back automatically.
+            request.log.warn(
+              'Could not record stop intent. Continuing the requested shutdown; disable automatic startup to keep it stopped.',
+            );
+          }
+        }
         const state = await container.requestShutdown(action);
         reply.status(202);
         return snapshot(state);

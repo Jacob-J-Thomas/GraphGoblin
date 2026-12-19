@@ -154,6 +154,16 @@ namespace GraphGoblin.Desktop
             // can match the original durable receipt. Transport attempts stay local.
             entry.retryAt=now+Math.Min(900000,60000L<<Math.Min(4,entry.retries++));
         }
+        // In memory only. A shutdown that this watcher did not request is the operator's, even
+        // when the gateway could not write its stop record: once it is gone, hold it stopped.
+        bool stopSeen,repairing;
+        public void Repairing(){repairing=true;}
+        public bool OperatorStop(Sample observation) {
+            string c=observation.code;
+            if(c=="ready"||c=="busy"||c=="dependency"||c=="auth-required"){stopSeen=repairing=false;return false;}
+            if((c=="draining"||c=="drain-failed")&&!repairing)stopSeen=true;
+            return stopSeen&&c=="absent";
+        }
         public string Advance(Settings p,Sample observation,long now) {
             string action=Observe(p,observation,now);
             // A faster gateway sample cannot clear the slower adapter observation.
@@ -290,7 +300,7 @@ namespace GraphGoblin.Desktop
         readonly Configuration config;
         readonly ConfigurationFile snapshot;
         readonly int pid=Process.GetCurrentProcess().Id;
-        bool saveFailing;
+        bool saveFailing,stopHeld;
         string lastFailure;
         // A small rotating record, so a watcher that stops can be explained afterwards. Event
         // names, codes, exception types and HRESULTs only: never messages, paths, settings or tokens.
@@ -613,6 +623,14 @@ namespace GraphGoblin.Desktop
             try {hold=LifecycleGate.Hold(config,path,true);}
             catch {hold="control-invalid";}
             Sample seen=hold==null?Probe():new Sample(hold);
+            if(health.OperatorStop(seen)) {
+                if(!stopHeld) {
+                    stopHeld=true;
+                    try {LifecycleGate.Mark(root,"stopped",DateTime.UtcNow);Log("operator-stop");}
+                    catch(Exception ex){Log("operator-stop unrecorded "+Fault(ex));}
+                }
+                seen=new Sample("stopped");
+            } else if(seen.code!="absent")stopHeld=false;
             if(seen.code=="absent"&&Build()==null)seen.code="web-unavailable";
             long now=Health.Time();
             string before=health.state+" "+health.code;
@@ -622,7 +640,7 @@ namespace GraphGoblin.Desktop
             if(action=="start"){Log("start");Launch();}
             else if(action=="drain") {
                 Log("drain");
-                try {if(Drain(true,seen))health.code="draining";}catch(Exception ex){health.code="owner-uncertain";Log("drain-refused "+Fault(ex));}
+                try {if(Drain(true,seen)){health.code="draining";health.Repairing();}}catch(Exception ex){health.code="owner-uncertain";Log("drain-refused "+Fault(ex));}
             }
             if(health.state+" "+health.code!=before)Log("state "+health.state+" "+health.code);
             if (health.current!=null&&health.current.actionable&&!health.current.fallback) Native(health.current);

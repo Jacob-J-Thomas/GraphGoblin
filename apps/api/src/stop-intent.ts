@@ -17,6 +17,9 @@ import { join } from 'node:path';
  */
 export function createStopRecorder(directory: string, launch: string): () => void {
   const root = lstatSync(directory, { bigint: true });
+  // Later resolutions must match this one, not the configured spelling: separators, letter case,
+  // short names or a linked parent directory must not refuse every stop.
+  const canonical = realpathSync.native(directory);
   const startedAt = Math.trunc(Date.now() - process.uptime() * 1000);
   const target = join(directory, 'graphgoblin-stop.json');
   const verify = (): void => {
@@ -26,7 +29,7 @@ export function createStopRecorder(directory: string, launch: string): () => voi
       !current.isDirectory() ||
       current.dev !== root.dev ||
       current.ino !== root.ino ||
-      realpathSync.native(directory) !== directory
+      realpathSync.native(directory) !== canonical
     )
       throw new Error('Stop marker directory changed');
     const file = lstatSync(target, { throwIfNoEntry: false });

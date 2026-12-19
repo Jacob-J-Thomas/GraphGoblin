@@ -28,7 +28,7 @@ flowchart TD
     Adapter -->|Primary unavailable| Incident
 ```
 
-The gateway publishes closed, aggregate health. A recommended restart requires a fresh ownership and identity proof and a conditional drain. The gateway checks the work epoch immediately before it admits a maintenance shutdown. Durable stop intent belongs to the user session. A launcher start supersedes only older stops. A separate switch disables automatic startup indefinitely. Closing a client leaves the server available.
+The gateway publishes closed, aggregate health. A recommended restart requires a fresh ownership and identity proof and a conditional drain. The gateway checks the work epoch immediately before it admits a maintenance shutdown. Durable stop intent belongs to the user session. A launcher start supersedes only older stops. Recording the intent never blocks the stop: if the gateway cannot write its record, the requested shutdown proceeds and the gateway logs a warning. A watcher that observes a shutdown it did not request records its own stop and holds the gateway stopped. A gateway that exits between two checks without a record looks like a crash and is restarted. A separate switch disables automatic startup indefinitely. Closing a client leaves the server available.
 
 The engine owns definition integrity, session provenance and explicit consent for retrying unknown execution. Quarantined waits stay intact. Adapters own the domain-specific reconciliation of leases, remote effects and human decisions. A dependency outage cannot authorize a restart or an external retry. A bounded display history and a separate pending-resolution queue keep unconfirmed notifications recoverable.
 

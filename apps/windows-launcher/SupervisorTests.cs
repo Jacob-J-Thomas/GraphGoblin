@@ -118,8 +118,24 @@ namespace GraphGoblin.Desktop {
             lost=false;now+=60000;poll(null);
             Expect(alerts==2&&service.Count==2&&service.Values.All(s=>s=="Done"),"resolve lost create on restart");
         }
+        static void OperatorStops() {
+            var h=new Health();
+            Expect(!h.OperatorStop(new Sample("ready"))&&!h.OperatorStop(new Sample("absent")),"a crash is not a stop");
+            h.OperatorStop(new Sample("ready"));
+            Expect(!h.OperatorStop(new Sample("draining"))&&h.OperatorStop(new Sample("absent"))&&h.OperatorStop(new Sample("absent")),"observed shutdown holds");
+            Expect(!h.OperatorStop(new Sample("dependency"))&&!h.OperatorStop(new Sample("absent")),"a manual start clears the hold");
+            h.OperatorStop(new Sample("drain-failed"));
+            Expect(h.OperatorStop(new Sample("absent")),"a stuck drain that exits is a stop");
+            h.OperatorStop(new Sample("busy"));
+            h.Repairing();
+            Expect(!h.OperatorStop(new Sample("draining"))&&!h.OperatorStop(new Sample("absent")),"own repair restarts");
+            h.OperatorStop(new Sample("ready"));
+            Expect(!h.OperatorStop(new Sample("draining"))&&h.OperatorStop(new Sample("absent")),"repair flag ends with recovery");
+            h=Restart(h);
+            Expect(!h.OperatorStop(new Sample("absent")),"in-memory only");
+        }
         public static int Main() {
-            Recovery(Health.Time());Messages(Health.Time());
+            Recovery(Health.Time());Messages(Health.Time());OperatorStops();
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;
         }

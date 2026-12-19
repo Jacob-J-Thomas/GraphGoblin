@@ -40,7 +40,7 @@ Use `./scripts/gateway.ps1 -Action Start` for a terminal or agent launch. The de
 
 | Control | Effect |
 | --- | --- |
-| Stop | Requests an idle managed drain and suppresses automatic start until a deliberate start or the next sign-in. |
+| Stop | Requests an idle managed drain and suppresses automatic start until a deliberate start or the next sign-in. A stop requested in the app is recorded in `graphgoblin-stop.json` in the data directory. If that record cannot be written, the stop still proceeds and the gateway logs a warning; a watcher that saw the shutdown holds it as stopped. Disable automatic startup to be certain. |
 | Disable | Keeps automatic startup off across updates and sign-ins. A manually started gateway can still run. |
 | Enable | Restores automatic startup subject to stops and maintenance. |
 | Maintenance and Resume | Fence and release startup for an upgrade. Neither grants permission to restart work. |
