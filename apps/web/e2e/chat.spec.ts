@@ -44,7 +44,14 @@ test('owner Chat recovers a lost native-turn acknowledgement by read only, and s
   await page.goto(`${url}/app/`);
   await expect(page).toHaveURL(`${url}/app/chat`);
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link')).toHaveText(['Chat', 'Loops', 'Runs', 'Events', 'Settings']);
+  await expect(nav.getByRole('link')).toHaveText([
+    'Chat',
+    'Loops',
+    'Runs',
+    'Events',
+    'System Health',
+    'Settings',
+  ]);
   // Send is gated until this document's PWA update guard holds its shared Web Lock lease
   // (registerPwa starts startChatUpdateGuard). Wait for that native lease, then send once.
   await expect

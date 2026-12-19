@@ -341,6 +341,28 @@ it('native HTTP drain keeps SSE and input open, creates a child, fires its timer
   await eventually(async () => (await a.run(parent.id)).currentNodeId === 'script');
   const queued = await a.start(parentLoop);
   expect((await a.run(queued.id)).status).toBe('queued');
+  const state = await a.call('GET', '/system/health');
+  expect(await state.json()).toMatchObject({
+    store: 'ok',
+    worker: 'busy',
+    work: { running: 2, queued: 1, waiting: 1 },
+    safeToDrain: false,
+  });
+  const observed = (await (await a.call('GET', '/system/shutdown')).json()) as {
+    controlToken: string;
+  };
+  const refused = await fetch(a.origin + '/system/shutdown', {
+    method: 'POST',
+    headers: {
+      ...a.headers,
+      'content-type': 'application/json',
+      'x-graphgoblin-shutdown-token': observed.controlToken,
+    },
+    body: JSON.stringify({ action: 'drain', idleOnly: true }),
+  });
+  expect(refused.status).toBe(409);
+  const stopRecord = join(a.f.dataDir, 'graphgoblin-stop.json');
+  await expect(access(stopRecord)).rejects.toMatchObject({ code: 'ENOENT' });
   const activeSse = await fetch(`${a.origin}/runs/${parent.id}/events`, {
     headers: { ...a.headers, accept: 'text/event-stream' },
   });
@@ -371,6 +393,11 @@ it('native HTTP drain keeps SSE and input open, creates a child, fires its timer
   await eventually(async () => (await a.run(parent.id)).status === 'succeeded');
   await writeFile(keeperRelease, 'finish');
   expect(await a.child.waitForExit()).toEqual({ code: 0, signal: null });
+  expect(JSON.parse(await readFile(stopRecord, 'utf8'))).toMatchObject({
+    version: 1,
+    launch: state.headers.get('x-graphgoblin-launch-identity'),
+    pid: Number(state.headers.get('x-graphgoblin-pid')),
+  });
   expect(await activeText).toContain('event: run.finished');
   expect(await queuedText).not.toContain('event: run.started');
   await expect(access(a.f.lockPath)).rejects.toMatchObject({ code: 'ENOENT' });

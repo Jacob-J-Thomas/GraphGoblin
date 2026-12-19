@@ -1,11 +1,19 @@
+import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import type {
   ClassifierBinding,
+  ContextThread,
+  RunEvent,
   LoopDefinition,
   LoopVersionRecord,
   RunPin,
   RunRecord,
 } from '@graphgoblin/contracts';
-import { nodesOfKind } from '@graphgoblin/domain';
+import {
+  nodesOfKind,
+  retiredEventDestinations,
+  stableHash,
+  stableStringify,
+} from '@graphgoblin/domain';
 import type { ClassifierRegistryPort } from './ports.js';
 
 /**
@@ -92,6 +100,78 @@ export function freezeDraft(draft: LoopVersionRecord, id: string, at: string): L
     definition: structuredClone(draft.definition),
     createdAt: at,
   };
+}
+
+/** Recovery never retargets a run to another version, even when the replacement graph is valid. */
+export function versionMatches(
+  run: RunRecord,
+  version: LoopVersionRecord,
+  initial: ContextThread | undefined,
+): boolean {
+  return (
+    version.id === run.versionId &&
+    version.loopId === run.loopId &&
+    (version.status === 'published' || version.status === 'snapshot') &&
+    initial?.run.id === run.id &&
+    initial.run.loopId === run.loopId &&
+    initial.run.versionId === run.versionId &&
+    initial.invocation.id === run.invocationId &&
+    !!version.definition?.settings &&
+    Array.isArray(version.definition.nodes) &&
+    stableStringify(pinOf(version, run.pinned)) === stableStringify(run.pinned)
+  );
+}
+
+/**
+ * Only at restart and execution boundaries, where the log is already loaded.
+ * Older log formats have no comparable node digest; they retain their immutable
+ * version and admission checks. A config digest is evidence of drift, not a MAC.
+ */
+export function pinMatches(
+  run: RunRecord,
+  version: LoopVersionRecord,
+  initial: ContextThread | undefined,
+  events: readonly RunEvent[],
+): boolean {
+  const queued = events[0];
+  if (
+    !versionMatches(run, version, initial) ||
+    queued?.type !== 'run.queued' ||
+    queued.versionId !== run.versionId ||
+    stableStringify(queued.pinned) !== stableStringify(run.pinned)
+  )
+    return false;
+  // SQLite can return a syntactically valid JSON value with invalid fields.
+  // Leave only the retired-destination diagnostic to the legacy refusal path.
+  if (
+    !LoopDefinitionSchema.safeParse(version.definition).success &&
+    !retiredEventDestinations(version.definition).length
+  )
+    return false;
+  const digests = new Map<string, string>();
+  for (const event of events) {
+    if (event.type !== 'node.started' || !/^[0-9a-f]{16}$/.test(event.configHash)) continue;
+    let hash = digests.get(event.nodeId);
+    if (hash === undefined) {
+      const node = version.definition.nodes.find((item) => item?.id === event.nodeId);
+      if (node?.kind !== event.kind || !node.config) return false;
+      // ADR-0044 still finalizes an already completed legacy exit with only
+      // retired Event targets. The finalizer skips every such target. Never
+      // exempt an executable node, active run or deliverable destination.
+      if (
+        run.status === 'succeeded' &&
+        node.kind === 'exit' &&
+        Array.isArray(node.config.destinations) &&
+        node.config.destinations.length > 0 &&
+        retiredEventDestinations({ nodes: [node] }).length === node.config.destinations.length
+      )
+        continue;
+      hash = stableHash(node.config);
+      digests.set(event.nodeId, hash);
+    }
+    if (event.configHash !== hash) return false;
+  }
+  return true;
 }
 
 /** The run fields a definition pin sets: what the run executes and how it is described. */

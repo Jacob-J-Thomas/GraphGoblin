@@ -78,6 +78,9 @@ export class PollTriggers {
   private readonly armed = new Map<string, Armed>();
   private interval: NodeJS.Timeout | undefined;
   private busy = false;
+  get checking(): boolean {
+    return this.busy;
+  }
 
   constructor(private readonly deps: PollTriggersDeps) {}
 

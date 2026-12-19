@@ -28,6 +28,7 @@ export interface ServeOptions {
     beforeExit(): Promise<unknown>;
     /** Require the local key rule under both store leases for the Mac launcher. */
     localKeySource?: 'macos';
+    windowsLauncherRoot?: string;
   };
 }
 
@@ -64,8 +65,17 @@ export async function serve(options: ServeOptions = {}): Promise<ServeResult> {
       container?.prepareShutdown();
       // Startup retains ownership until recovery settles, including deliberate later signals.
       void startup
-        .catch(() => undefined)
         .then(async () => {
+          if (container?.shutdown.state().phase === 'running') {
+            try {
+              container.recordIntentionalStop();
+            } catch {
+              logger.warn(
+                {},
+                'Could not record stop intent. Disable automatic startup before closing.',
+              );
+            }
+          }
           await container?.requestShutdown(forceRequested ? 'force' : 'drain');
         })
         .catch((error) => logger.error({ error }, 'shutdown control rejected'));
@@ -94,6 +104,7 @@ export async function serve(options: ServeOptions = {}): Promise<ServeResult> {
     const server = await buildApp(owner, {
       logger,
       ...(managed ? { clientErrorHandler: managedClientErrorHandler } : {}),
+      ...(managed?.windowsLauncherRoot ? { windowsLauncherRoot: managed.windowsLauncherRoot } : {}),
     });
     app = server;
     let closing = false;

@@ -108,6 +108,7 @@ export interface ManagedApplication {
       onStage(stage: StartupStage): void;
       beforeExit(): Promise<unknown>;
       localKeySource?: 'macos';
+      windowsLauncherRoot?: string;
     };
   }): Promise<unknown>;
   startupFailureCause(stage: StartupStage, error: unknown): StartupCause;
@@ -199,6 +200,9 @@ export async function runManagedGateway(
     await application.serve({
       managed: {
         destination: writer,
+        ...(process.platform === 'win32' && localKeySource === undefined
+          ? { windowsLauncherRoot: admission.root }
+          : {}),
         ...(localKeySource === undefined ? {} : { localKeySource }),
         onStage: (reached) => {
           stage = reached;

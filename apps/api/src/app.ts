@@ -28,6 +28,8 @@ import { registerChatRoutes } from './routes/chat.js';
 import { registerOllamaRoutes } from './routes/ollama.js';
 
 export interface BuildAppOptions {
+  /** Private physical root from successful Windows log admission. */
+  windowsLauncherRoot?: string;
   /** Fastify logger option; a pino instance for production, `false` in tests. */
   logger?: FastifyServerOptions['logger'] | FastifyBaseLogger;
   /** Handler for errors on a connection before a request exists; Fastify's default if omitted. */
@@ -93,7 +95,7 @@ export async function buildApp(
   registerChatRoutes(app, container);
   registerVoiceRoutes(app, container);
   registerOllamaRoutes(app, container);
-  registerSystemRoutes(app, container);
+  registerSystemRoutes(app, container, options.windowsLauncherRoot);
   registerLoopRoutes(app, container);
   registerRunRoutes(app, container);
   registerDeletionEligibilityRoutes(app, container);

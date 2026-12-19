@@ -11,7 +11,12 @@ param(
     [string]$DesktopShortcut,
     [string]$StartMenuShortcut,
     [string]$PinnedShortcut,
-    [switch]$NoShortcuts
+    [switch]$NoShortcuts,
+    [ValidateRange(1, 300)][int]$StartupTimeoutSeconds = 60,
+    [ValidateRange(1, 120)][int]$WindowTimeoutSeconds = 30,
+    # The coordinated updater uses these checks inside the standard staged transaction.
+    [scriptblock]$VerifyUpgrade,
+    [switch]$LoadSupportOnly
 )
 $ErrorActionPreference = 'Stop'
 
@@ -21,7 +26,7 @@ function Refuse-LauncherInstall([string]$Message) {
     throw $failure
 }
 
-function Invoke-InstallerProcess([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds) {
+function Invoke-InstallerProcess([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds, $LauncherSettings) {
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $Executable
     # Windows PowerShell 5.1 has no ArgumentList on ProcessStartInfo.
@@ -34,6 +39,22 @@ function Invoke-InstallerProcess([string]$Executable, [string[]]$Arguments, [int
     $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
     $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+    if ($LauncherSettings) {
+        # Match Configuration.ChildEnvironment for the read-only helper. Do not
+        # inherit unrelated gateway overrides or the managed-log writer marker.
+        foreach ($name in @($info.EnvironmentVariables.Keys)) {
+            if ($name -like 'GG_*') { $info.EnvironmentVariables.Remove($name) }
+        }
+        foreach ($item in $LauncherSettings.Environment.psobject.Properties) {
+            $info.EnvironmentVariables[$item.Name] = $item.Value
+        }
+        $info.WorkingDirectory = $LauncherSettings.Repo
+        $info.EnvironmentVariables['GG_DATA_DIR'] = $LauncherSettings.DataDir
+        $info.EnvironmentVariables['GG_PORT'] = [string]$LauncherSettings.Port
+        $info.EnvironmentVariables['GG_HOST'] = '127.0.0.1'
+        $info.EnvironmentVariables['GG_WEB_DIST'] = [IO.Path]::Combine($LauncherSettings.Repo, 'apps/web/dist')
+        $info.EnvironmentVariables['PATH'] = [IO.Path]::GetDirectoryName($LauncherSettings.Node) + ';' + $env:PATH
+    }
     $process = [Diagnostics.Process]::Start($info)
     try {
         $stdout = $process.StandardOutput.ReadToEndAsync()
@@ -229,6 +250,7 @@ function Test-InstallerFile($Identity, [string]$ExpectedId, [string]$ExpectedDig
 function Publish-LauncherArtifacts {
     param(
         [Parameter(Mandatory)][object[]]$Artifacts,
+        [scriptblock]$VerifyPair,
         [scriptblock]$PublishOne = {
             param($Entry)
             if ($Entry.Original.Id) { [IO.File]::Replace($Entry.Staged, $Entry.Original.Path, $Entry.Backup) }
@@ -251,6 +273,7 @@ function Publish-LauncherArtifacts {
                 throw [IO.IOException]::new()
             }
         }
+        if ($VerifyPair) { & $VerifyPair 'published' $Artifacts | Out-Null }
         return 'published'
     } catch {
         $verified = $true
@@ -329,6 +352,7 @@ function New-InstallerStage([string]$Anchor) {
     $owned.Path
 }
 
+if ($LoadSupportOnly) { return }
 $stages = [Collections.Generic.List[object]]::new()
 $retainStages = $false
 try {
@@ -503,7 +527,7 @@ try {
         ChromeProxy = $pwa.TargetPath; ChromeProfile = $profile; ChromeAppId = $appId
         IconLocation = $pwa.IconLocation
         PwaAppUserModelId = $pwaId; LauncherAppUserModelId = "GraphGoblin.$identity"
-        Environment = $Environment; StartupTimeoutSeconds = 60; WindowTimeoutSeconds = 30
+        Environment = $Environment; StartupTimeoutSeconds = $StartupTimeoutSeconds; WindowTimeoutSeconds = $WindowTimeoutSeconds
     }
     [IO.File]::WriteAllText($stagedConfig, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
     if ((Get-InstallerPath $stagedConfig).Id -cne $stagedConfigIdentity.Id) { Refuse-LauncherInstall $logRootRefusal }
@@ -580,8 +604,9 @@ try {
         $entry.Original = $privateOutput
     }
 
+    if ($VerifyUpgrade) { & $VerifyUpgrade 'staged' $artifacts | Out-Null }
     $retainStages = $true
-    $result = Publish-LauncherArtifacts -Artifacts $artifacts
+    $result = Publish-LauncherArtifacts -Artifacts $artifacts -VerifyPair $VerifyUpgrade
     $retainStages = $result -eq 'recovery-required'
     switch ($result) {
         'published' { }

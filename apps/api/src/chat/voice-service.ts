@@ -169,6 +169,15 @@ export class VoiceService {
   private activeInstall: string | undefined;
   private readonly jobs = new Set<Promise<void>>();
   private readonly setupAbort = new AbortController();
+  get busy(): boolean {
+    return (
+      this.jobs.size > 0 ||
+      this.activeOperations.size > 0 ||
+      this.activeTranscriptions.size > 0 ||
+      this.activeInstall !== undefined
+    );
+  }
+
   stop(): void {
     this.setupAbort.abort();
   }

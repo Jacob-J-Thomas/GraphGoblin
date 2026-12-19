@@ -1,3 +1,4 @@
+import { pinOf } from './definition-pin.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { LoopDefinitionInput, RunEvent, WorkingDirectorySpec } from '@graphgoblin/contracts';
 import { LoopDefinitionSchema } from '@graphgoblin/contracts';
@@ -754,7 +755,7 @@ describe('failure and recovery', () => {
         harnessOptions: { sandbox: 'read-only', approval: 'never', webSearch: true },
       },
     });
-    ports.loops.publish(versionId, loopId, 1, LoopDefinitionSchema.parse(def));
+    const version = ports.loops.publish(versionId, loopId, 1, LoopDefinitionSchema.parse(def));
     const thread = createInitialThread({
       runId,
       loopId,
@@ -771,7 +772,7 @@ describe('failure and recovery', () => {
         ownerId: 'local',
         loopId,
         versionId,
-        pinned: samplePin(),
+        pinned: pinOf(version, samplePin()),
         invocationId,
         status: 'running',
         currentNodeId: 'infer',
@@ -783,7 +784,7 @@ describe('failure and recovery', () => {
       thread,
     );
     await ports.events.append(runId, [
-      { type: 'run.queued', versionId, pinned: samplePin() },
+      { type: 'run.queued', versionId, pinned: pinOf(version, samplePin()) },
       { type: 'run.started', attempt: 1 },
       { type: 'node.started', nodeId: 'start', kind: 'trigger', attempt: 1, configHash: 'h' },
       { type: 'node.finished', nodeId: 'start', patch: [], route: 'out', durationMs: 1 },
@@ -863,7 +864,7 @@ describe('failure and recovery', () => {
       ownerId: 'local',
       loopId: version.loopId,
       versionId: version.id,
-      pinned: samplePin(),
+      pinned: pinOf(version, samplePin()),
       invocationId,
       iteration: 1,
       createdAt: FIXTURE_TS,
@@ -898,6 +899,10 @@ describe('failure and recovery', () => {
         invocation,
       }),
     );
+    for (const id of [queuedId, cancelledId])
+      await ports.events.append(id, [
+        { type: 'run.queued', versionId: version.id, pinned: base.pinned },
+      ]);
     const manager = new RunManager(ports, DEFAULT_TEST_SETTINGS);
     await manager.start();
     await manager.waitForIdle();

@@ -1,4 +1,5 @@
 import * as domain from '@graphgoblin/domain';
+import { pinOf } from '../definition-pin.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { PromptProvenance } from '@graphgoblin/contracts';
 import { fakeUlid, FIXTURE_TS, samplePin, sampleThread } from '@graphgoblin/contracts/testing';
@@ -105,7 +106,7 @@ async function storedTask(
       loopId: version.loopId,
       versionId: version.id,
       invocationId,
-      pinned: samplePin(),
+      pinned: pinOf(version, samplePin()),
       status: 'running',
       currentNodeId: 'infer',
       iteration: 1,
@@ -130,7 +131,7 @@ async function storedTask(
     }),
   );
   await engine.ports.events.append(runId, [
-    { type: 'run.queued', versionId: version.id, pinned: samplePin() },
+    { type: 'run.queued', versionId: version.id, pinned: pinOf(version, samplePin()) },
     { type: 'run.started', attempt: 1 },
     { type: 'node.started', nodeId: 'infer', kind: 'inference', attempt: 1, configHash: 'fixture' },
     {

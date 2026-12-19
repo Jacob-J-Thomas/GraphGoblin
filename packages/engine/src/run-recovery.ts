@@ -3,6 +3,7 @@ import { stableStringify } from '@graphgoblin/domain';
 import type { RunRecord, RunRecovery, RecoveryAction } from '@graphgoblin/contracts';
 import type { EnginePorts, RecoveryFacts } from './ports.js';
 import { childSessionRecovered } from './session-recovery.js';
+import { versionMatches } from './definition-pin.js';
 import { definitionUpgradeRequired } from './stored-definition.js';
 
 const allowed: RecoveryAction = { allowed: true };
@@ -36,6 +37,12 @@ export async function runRecovery(
     common = refused(
       'STATE_UNAVAILABLE',
       'The recorded starting state or current node is unavailable.',
+    );
+
+  if (!common && version && !versionMatches(run, version, initial))
+    common = refused(
+      'STATE_UNAVAILABLE',
+      'Recovery is held because the admission and pinned version disagree.',
     );
 
   // Appending a lifecycle event and projecting its status are separate durable operations.

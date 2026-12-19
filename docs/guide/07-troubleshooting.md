@@ -40,6 +40,8 @@ owner. These steps do not claim a verified Mac permission path.
 
 ## Windows launcher
 
+For a version mismatch, automatic startup, an intentional stop or a watcher incident, see [Windows gateway operations](windows-gateway.md). Check for an older launcher dialog before a managed upgrade.
+
 "Windows could not start an isolated launcher check" means the configured runtime could not be
 started inside the helper's private job. Use Windows 10 or Windows Server 2016 or later and check
 the enclosing shell or management tool's job policy. Only enrollment and cold starts run that

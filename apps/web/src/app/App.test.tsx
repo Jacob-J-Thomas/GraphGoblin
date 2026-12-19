@@ -46,10 +46,12 @@ describe('App shell', () => {
       screen
         .getAllByRole('link')
         .filter((link) =>
-          ['Chat', 'Loops', 'Runs', 'Events', 'Settings'].includes(link.textContent ?? ''),
+          ['Chat', 'Loops', 'Runs', 'Events', 'System Health', 'Settings'].includes(
+            link.textContent ?? '',
+          ),
         )
         .map((link) => link.textContent),
-    ).toEqual(['Chat', 'Loops', 'Runs', 'Events', 'Settings']);
+    ).toEqual(['Chat', 'Loops', 'Runs', 'Events', 'System Health', 'Settings']);
     await user.click(screen.getByRole('link', { name: 'Events' }));
     expect(await screen.findByText('build.done')).toBeInTheDocument();
     expect(screen.getByText('b1')).toBeInTheDocument();

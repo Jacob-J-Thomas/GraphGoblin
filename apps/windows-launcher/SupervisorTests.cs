@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace GraphGoblin.Desktop {
+    // Pure time, crash and transport fixtures. No task registration or notification API.
+    public class SupervisorTests {
+        static int checks;
+        static void Expect(bool condition,string name) {
+            if(!condition)throw new Exception(name);
+            checks++;
+        }
+        static Health Restart(Health original) {
+            return Guard.Parse<Health>(Guard.Json.Serialize(original));
+        }
+        static void Recovery(long now) {
+            var cfg=new Settings();
+            cfg.Validate();
+            var h=new Health();
+            Expect(cfg.interval==15&&cfg.misses==3&&cfg.startup==120&&cfg.limit==5&&cfg.window==900,"initial policy");
+            for(int n=0;n<2;n++)
+                Expect(h.Advance(cfg,new Sample("absent"),now+=15000)=="observe","consecutive misses");
+            Expect(h.Advance(cfg,new Sample("absent"),now+=600000)=="observe"&&h.misses==1,"sleep");
+            h.Advance(cfg,new Sample("absent"),now+=15000);
+            string id=null;
+            foreach(var delay in new[]{5,15,30,60,120}) {
+                Expect(h.Advance(cfg,new Sample("absent"),now)=="start","bounded start");
+                if(id==null)id=h.current.id;
+                Expect(h.next==now+delay*1000&&id==h.current.id,"durable backoff");
+                h=Restart(h);
+                if(delay==120)h.Advance(cfg,new Sample("absent"),now+60000);
+                Expect(h.Advance(cfg,new Sample("absent"),h.next-1)=="observe","early call");
+                now=h.next;
+            }
+            Expect(h.Advance(cfg,new Sample("absent"),now)=="observe"&&h.current.actionable&&h.code=="retry-limit","rate limit");
+            for(int n=0;n<44;n++)h.Advance(cfg,new Sample("absent"),now+=15000);
+            Expect(h.attempts.Count==5&&h.current.id==id,"no incident storm");
+            Expect(h.Advance(cfg,new Sample("absent"),now+=15000)=="start","reassess after 15m");
+            h.Advance(cfg,new Sample("dependency"),now+=15000);
+            Expect(h.state=="Degraded"&&h.current==null&&h.history.Single().id==id,"dependency without restart");
+            foreach(var code in new[]{"control-invalid","foreign-listener","owner-uncertain","store-held","store-error","worker-error","drain-failed","hung","upgrade-required","web-unavailable"}) {
+                h=new Health();
+                for(int i=0;i<15;i++)Expect(h.Advance(cfg,new Sample(code),now+=15000)=="observe","unsafe action "+code);
+                Expect(h.current.actionable&&h.attempts.Count==0,"no attempts "+code);
+            }
+            h=new Health();
+            for(int i=0;i<8;i++)h.Advance(cfg,new Sample("store-held"),now+=15000);
+            Expect(h.state=="Waiting"&&!h.current.actionable,"cold startup allowance");
+            h.Advance(cfg,new Sample("ready"),now+=15000);
+            foreach(var code in new[]{"draining","starting","dependency","busy","disabled","maintenance","stopped","auth-required"}) {
+                for(int i=0;i<10;i++)Expect(h.Advance(cfg,new Sample(code),now+=15000)=="observe"&&h.current==null,"deliberate or unrelated "+code);
+            }
+            for(int i=0;i<2;i++)h.Advance(cfg,new Sample("worker-error"),now+=15000);
+            var stale=new Sample("web-stale"){worker="idle",safe=true,build="candidate"};
+            Expect(h.Advance(cfg,new Sample("web-stale"){worker="busy",build="candidate"},now+=15000)=="observe","busy worker");
+            Expect(h.Advance(cfg,new Sample("web-stale"){worker="idle",safe=true},now+=15000)=="observe","missing disk build");
+            Expect(h.Advance(cfg,stale,now+=15000)=="drain","verified stale web route and idle worker");
+            h=Restart(h);
+            Expect(h.Advance(cfg,stale,now+=15000)=="observe","cannot repeat same repair after restart");
+            var limited=new Health{misses=3};
+            limited.attempts.AddRange(Enumerable.Repeat(now,4));
+            Expect(limited.Advance(cfg,stale,now+1000)=="observe"&&limited.code=="retry-limit","spare launch budget");
+            var held=new Health{misses=3};
+            var unsafeApp=new Sample("web-stale"){worker="idle",safe=false,build="valid",uncertain=1};
+            Expect(held.Advance(cfg,unsafeApp,now+1000)=="observe"&&held.state=="Waiting"&&!held.current.actionable,"hold uncertain work without an alert");
+            var stamp=DateTime.UtcNow;
+            Expect(LifecycleGate.StoppedAfter(stamp,stamp.AddDays(-1),stamp.AddMinutes(-1)),"same session");
+            Expect(!LifecycleGate.StoppedAfter(stamp,stamp.AddMinutes(1),stamp.AddMinutes(-1)),"fresh logon");
+            Expect(!LifecycleGate.StoppedAfter(stamp,stamp.AddDays(-1),stamp.AddMinutes(1)),"manual start");
+        }
+        static void Messages(long now) {
+            var h=new Health();
+            int alerts=0,requests=0,writes=0;
+            var service=new Dictionary<string,string>();
+            string persisted=null;
+            bool down=true,lost=false;
+            Action save=()=>{persisted=Guard.Json.Serialize(h);};
+            Action<Incident> local=record=>{alerts++;};
+            Func<Incident,bool,bool> publish=(record,close)=>{
+                requests++;
+                if(down)return false;
+                var result=close?"Done":"Blocked "+record.code;
+                if(!service.ContainsKey(record.id)||service[record.id]!=result) {
+                    writes++; service[record.id]=result;
+                }
+                return !lost;
+            };
+            Action<string> poll=reason=>{
+                h.Reconcile(reason==null?"Waiting":reason==""?"Degraded":"Blocked",reason,!String.IsNullOrEmpty(reason),now,save,publish,local);
+                save();
+            };
+            poll("aidlc-ledger");
+            h.Advance(new Settings(),new Sample("ready"),now+15000);
+            Expect(h.state=="Blocked","retain prior integration signal");
+            Expect(alerts==1&&requests==1&&writes==0,"offline fallback");
+            h=Guard.Parse<Health>(persisted);
+            poll("aidlc-ledger");
+            Expect(alerts==1&&requests==1,"no fallback storm");
+            down=false;lost=true;now+=60000;poll("aidlc-ledger");
+            Expect(service.Count==1&&h.external.delivery=="pending","lost receipt");
+            h=Guard.Parse<Health>(persisted);lost=false;now+=120000;poll("aidlc-ledger");
+            Expect(service.Count==1&&h.external.delivery=="primary"&&writes==1&&alerts==1,"idempotent readback");
+            poll("aidlc-controller");
+            Expect(service.Values.Single()=="Blocked aidlc-controller"&&writes==2,"change diagnosis in place");
+            poll("");
+            h.Advance(new Settings(),new Sample("ready"),now+15000);
+            Expect(h.state=="Degraded","unconfirmed signal remains degraded");
+            Expect(h.external!=null&&h.closures.Count==0,"outage cannot close");
+            down=true;now+=60000;poll(null);
+            Expect(h.closures.Count==1&&h.external==null,"retain pending resolution");
+            for(int i=0;i<40;i++)h.Track(h.Track(null,"hung",true,now,false),null,false,now+1,false);
+            h=Guard.Parse<Health>(Guard.Json.Serialize(h));
+            Expect(h.history.Count==32&&h.closures.Count==1,"history rotation");
+            down=false;now+=60000;poll(null);poll(null);
+            Expect(service.Values.Single()=="Done"&&h.closures.Count==0&&alerts==1&&writes==3,"confirmed resolution once");
+            lost=true;now+=60000;poll("aidlc-storage");
+            h=Guard.Parse<Health>(persisted);
+            lost=false;now+=60000;poll(null);
+            Expect(alerts==2&&service.Count==2&&service.Values.All(s=>s=="Done"),"resolve lost create on restart");
+        }
+        public static int Main() {
+            Recovery(Health.Time());Messages(Health.Time());
+            Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
+            return 0;
+        }
+    }
+}

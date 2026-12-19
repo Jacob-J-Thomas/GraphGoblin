@@ -1,3 +1,5 @@
+import { supervisorHealth } from '../supervisor-health.js';
+import { RuntimeHealthSchema, runtimeHealth, idleNow } from '../runtime-health.js';
 import { randomUUID } from 'node:crypto';
 import { ShutdownActionSchema, ShutdownStateSchema, ShutdownTransitionError } from '../shutdown.js';
 import { readinessOperation } from '../readiness-operation.js';
@@ -17,12 +19,43 @@ const ShutdownSnapshotSchema = ShutdownStateSchema.extend({ controlToken: z.stri
 
 const PreflightSchema = HarnessPreflightSchema.extend({ harness: HarnessIdSchema });
 
-export function registerSystemRoutes(app: ApiInstance, container: Container): void {
+export function registerSystemRoutes(
+  app: ApiInstance,
+  container: Container,
+  windowsLauncherRoot?: string,
+): void {
   // Both digests are captured once from the loaded effective configuration and one observation of
   // its store and serving paths, so an alias changed between two resolutions cannot split them.
   const paths = launchPaths(container.config);
   const identity = instanceIdentity(container.config, paths);
   const launch = launchIdentity(container.config, paths);
+  app.get(
+    '/system/health',
+    {
+      schema: {
+        tags: ['system'],
+        summary:
+          'Read redacted worker, store and integration signals without starting external probes',
+        description:
+          'Counts are unavailable when store is error. A safeToDrain observation never grants authority to stop. Submit an idleOnly drain with a fresh shutdown token for a conditional maintenance stop.',
+        response: { 200: RuntimeHealthSchema },
+      },
+    },
+    async (_request, reply) => {
+      const address = app.server.address();
+      const port = address && typeof address !== 'string' ? address.port : container.config.port;
+      const supervisor =
+        process.platform === 'win32' && windowsLauncherRoot
+          ? await supervisorHealth(windowsLauncherRoot, paths, port, launch)
+          : undefined;
+      const health = await runtimeHealth(container);
+      reply.header('Cache-Control', 'no-store');
+      reply.header('X-GraphGoblin-Launch-Identity', launch);
+      reply.header('X-GraphGoblin-Pid', process.pid);
+      reply.header('X-GraphGoblin-Phase', health.phase);
+      return supervisor ? { ...health, supervisor } : health;
+    },
+  );
   app.get(
     '/system/storage',
     {
@@ -69,22 +102,38 @@ export function registerSystemRoutes(app: ApiInstance, container: Container): vo
       schema: {
         tags: ['system'],
         summary: 'Drain, keep waiting, or explicitly force-stop the gateway',
-        body: z.strictObject({ action: ShutdownActionSchema }),
+        body: z.strictObject({
+          action: ShutdownActionSchema,
+          idleOnly: z.literal(true).optional(),
+        }),
         headers: z.looseObject({ 'x-graphgoblin-shutdown-token': z.string().min(1).optional() }),
         response: { 202: ShutdownSnapshotSchema, 409: ShutdownSnapshotSchema },
       },
     },
     async (request, reply) => {
       const observed = request.headers['x-graphgoblin-shutdown-token'];
+      const { idleOnly, action } = request.body;
+      const epoch = idleOnly ? container.manager.runtimeActivity().epoch : undefined;
+      const safe =
+        !idleOnly ||
+        (action === 'drain' &&
+          observed !== undefined &&
+          observed === snapshot(container.shutdown.state()).controlToken &&
+          (await runtimeHealth(container)).safeToDrain &&
+          idleNow(container, epoch));
       const current = snapshot(container.shutdown.state());
       // No await between comparison and dispatch: a delayed force must not acknowledge
       // cleanup failure from another tab, or act on another gateway incarnation.
-      if (observed !== undefined && observed !== current.controlToken) {
+      if (!safe || (observed !== undefined && observed !== current.controlToken)) {
         reply.status(409);
         return current;
       }
       try {
-        const state = await container.requestShutdown(request.body.action);
+        // A fresh manual drain/force commits operator intent. Never write it on
+        // stale, refused or maintenance requests, or while simply acknowledging a wait.
+        if (!idleOnly && current.phase === 'running' && action !== 'wait')
+          container.recordIntentionalStop();
+        const state = await container.requestShutdown(action);
         reply.status(202);
         return snapshot(state);
       } catch (error) {

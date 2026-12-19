@@ -93,6 +93,10 @@ export class WebhookReturns {
     this.tasks.set(initial.id, task);
   }
 
+  get pending(): number {
+    return this.tasks.size;
+  }
+
   async waitForIdle(): Promise<void> {
     while (this.tasks.size) await Promise.all(this.tasks.values());
   }

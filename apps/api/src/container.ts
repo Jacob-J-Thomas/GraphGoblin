@@ -1,3 +1,5 @@
+import { createStopRecorder } from './stop-intent.js';
+import { launchIdentity, launchPaths } from './instance-identity.js';
 import { VoiceService, VoiceScripts } from './chat/voice-service.js';
 import { ShutdownController, type ShutdownAction } from './shutdown.js';
 import { existsSync } from 'node:fs';
@@ -166,6 +168,7 @@ export interface Container {
   /** Close independent admission before awaiting startup completion. */
   prepareShutdown(): void;
   shutdown: ShutdownController;
+  recordIntentionalStop(): void;
   requestShutdown(action: ShutdownAction): ReturnType<ShutdownController['request']>;
   waitForShutdown(): Promise<void>;
   /** Resource finalizer for the composition root, after drain and HTTP close. Also owns failed-start teardown. */
@@ -471,6 +474,8 @@ export async function createContainer(
       polls.stop();
       triggers.stop();
     };
+    const paths = launchPaths(config);
+    const recordIntentionalStop = createStopRecorder(paths.dataDir, launchIdentity(config, paths));
     const shutdown = new ShutdownController(
       manager,
       config.shutdownGraceMs,
@@ -627,6 +632,7 @@ export async function createContainer(
       dispose: finalizeResources,
       prepareShutdown,
       shutdown,
+      recordIntentionalStop,
       requestShutdown: (action) => shutdown.request(action),
       waitForShutdown: () => shutdown.ready,
       stop,
