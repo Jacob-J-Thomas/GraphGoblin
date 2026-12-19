@@ -289,6 +289,30 @@ namespace GraphGoblin.Desktop
         readonly Health health;
         readonly Configuration config;
         readonly ConfigurationFile snapshot;
+        readonly int pid=Process.GetCurrentProcess().Id;
+        bool saveFailing;
+        string lastFailure;
+        // A small rotating record, so a watcher that stops can be explained afterwards. Event
+        // names, codes, exception types and HRESULTs only: never messages, paths, settings or tokens.
+        internal static void Note(string folder,int process,string text) {
+            try {
+                string file=Path.Combine(folder,"watcher.log");
+                var info=new FileInfo(file);
+                if(info.Exists) {
+                    if((info.Attributes&FileAttributes.ReparsePoint)!=0)return;
+                    if(info.Length>=262144) {
+                        string old=file+".1";
+                        if(File.Exists(old))File.Delete(old);
+                        File.Move(file,old);
+                    }
+                }
+                using(var output=new FileStream(file,FileMode.Append,FileAccess.Write,FileShare.Read|FileShare.Delete))
+                using(var writer=new StreamWriter(output,new UTF8Encoding(false)))
+                    writer.WriteLine(DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)+" "+process.ToString(CultureInfo.InvariantCulture)+" "+text);
+            } catch {}
+        }
+        void Log(string text){Note(root,pid,text);}
+        internal static string Fault(Exception ex){return ex.GetType().Name+" 0x"+ex.HResult.ToString("X8",CultureInfo.InvariantCulture);}
         internal static T Parse<T>(string json){return Json.Deserialize<T>(json);}
         internal static Dictionary<string,object> Decode(string json){return Parse<Dictionary<string,object>>(json);}
         internal static void Check(bool ok){if(!ok)throw new InvalidDataException();}
@@ -484,12 +508,31 @@ namespace GraphGoblin.Desktop
                 return conn.status==202;
             }
         }
-        void Save(){LifecycleGate.Atomic(Path.Combine(root,"health.json"),Json.Serialize(health));}
+        // The next save rewrites the complete record, so a failed write is retried at every check.
+        bool Save() {
+            try {
+                LifecycleGate.Atomic(Path.Combine(root,"health.json"),Json.Serialize(health));
+                if(saveFailing){saveFailing=false;Log("save-recovered");}
+                return true;
+            } catch(Exception ex) {
+                if(!saveFailing){saveFailing=true;Log("save-failed "+Fault(ex));}
+                return false;
+            }
+        }
         void Launch() {
             var start=new ProcessStartInfo(settings.launcher,"--supervised-start"){
                 CreateNoWindow=true,UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(settings.launcher)
             };
-            using(var p=Process.Start(start)) {
+            Process started;
+            try {started=Process.Start(start);}
+            catch(Exception ex) {
+                health.code="launch-failed";
+                health.next=Math.Max(health.next,Health.Time()+settings.delays[Math.Min(settings.delays.Length-1,Math.Max(0,health.attempts.Count-1))]*1000L);
+                Log("launch-failed "+Fault(ex));
+                Save();
+                return;
+            }
+            using(var p=started) {
                 // Startup includes independent enrollment and lease deadlines. No
                 // timeout ever kills an unconfirmed process or launches a second one.
                 var wait=Stopwatch.StartNew();
@@ -503,6 +546,7 @@ namespace GraphGoblin.Desktop
                     }
                     if (File.Exists(Path.Combine(root,"retire")))return;
                 }
+                Log("launch-exit "+p.ExitCode.ToString(CultureInfo.InvariantCulture));
                 if(p.ExitCode!=0) {
                     health.code="launch-failed";
                     health.next=Math.Max(health.next,Health.Time()+settings.delays[Math.Min(settings.delays.Length-1,health.attempts.Count-1)]*1000L);
@@ -532,12 +576,15 @@ namespace GraphGoblin.Desktop
         void Native(Incident record) {
             if(!settings.notify||record.delivery!="pending")return;
             record.fallback=true;Save();
-            using(var tip=new NotifyIcon()){
-                tip.Icon=System.Drawing.SystemIcons.Warning;
-                tip.Visible=true;
-                tip.ShowBalloonTip(5000,"GraphGoblin needs attention",record.guidance,ToolTipIcon.Warning);
-                Thread.Sleep(5000);
-            }
+            Log("notice "+record.code);
+            try {
+                using(var tip=new NotifyIcon()){
+                    tip.Icon=System.Drawing.SystemIcons.Warning;
+                    tip.Visible=true;
+                    tip.ShowBalloonTip(5000,"GraphGoblin needs attention",record.guidance,ToolTipIcon.Warning);
+                    Thread.Sleep(5000);
+                }
+            } catch(Exception ex) {Log("notice-failed "+Fault(ex));}
         }
         bool Deliver(Incident record,bool resolved) {
             var result=Adapter(record,resolved);
@@ -557,7 +604,9 @@ namespace GraphGoblin.Desktop
                         status=EnumText(result["state"],"Healthy","Waiting","Degraded");
                 }
             }
-            health.Reconcile(status,code,action,now,Save,Deliver,Native);
+            string before=health.adapter;
+            health.Reconcile(status,code,action,now,()=>Save(),Deliver,Native);
+            if(health.adapter!=before)Log("integration "+health.adapter+" "+code);
         }
         public void Tick() {
             string hold;
@@ -566,12 +615,16 @@ namespace GraphGoblin.Desktop
             Sample seen=hold==null?Probe():new Sample(hold);
             if(seen.code=="absent"&&Build()==null)seen.code="web-unavailable";
             long now=Health.Time();
+            string before=health.state+" "+health.code;
             string action=health.Advance(settings,seen,now);
-            Save(); // A crash after this point consumes the reservation.
-            if(action=="start") Launch();
+            // A crash after this point consumes the reservation. An action needs a durable reservation.
+            if(!Save()&&action!="observe"){Log("deferred "+action);action="observe";}
+            if(action=="start"){Log("start");Launch();}
             else if(action=="drain") {
-                try {if(Drain(true,seen))health.code="draining";}catch{health.code="owner-uncertain";}
+                Log("drain");
+                try {if(Drain(true,seen))health.code="draining";}catch(Exception ex){health.code="owner-uncertain";Log("drain-refused "+Fault(ex));}
             }
+            if(health.state+" "+health.code!=before)Log("state "+health.state+" "+health.code);
             if (health.current!=null&&health.current.actionable&&!health.current.fallback) Native(health.current);
             if(hold==null && (seen.code=="ready"||seen.code=="busy"||seen.code=="dependency")&&
                 (adapterChecked==0||now-adapterChecked>=60000)){
@@ -585,16 +638,25 @@ namespace GraphGoblin.Desktop
                 bool held;
                 try{held=mutex.WaitOne(0);}catch(AbandonedMutexException){held=true;}
                 if(!held)return;
+                string retire=Path.Combine(root,"retire");
                 try {
-                    while(!File.Exists(Path.Combine(root,"retire"))) {
-                        Tick();
+                    // The task relaunches a retired watcher every minute. It exits here without a record.
+                    if(File.Exists(retire))return;
+                    Log("watch-start");
+                    while(!File.Exists(retire)) {
+                        // No single failed check ends supervision. Record it and check again next interval.
+                        try {
+                            Tick();
+                            if(lastFailure!=null){Log("check-recovered");lastFailure=null;}
+                        } catch(Exception ex) {
+                            string fault=Fault(ex);
+                            if(fault!=lastFailure){Log("check-failed "+fault);lastFailure=fault;}
+                        }
                         long delay=settings.interval;
                         if(health.state=="Recovering")delay=Math.Min(delay,Math.Max(1,(health.next-Health.Time()+999)/1000));
-                        for(int i=0;i<delay;i++) {
-                            if(File.Exists(Path.Combine(root,"retire")))return;
-                            Thread.Sleep(1000);
-                        }
+                        for(int i=0;i<delay&&!File.Exists(retire);i++)Thread.Sleep(1000);
                     }
+                    Log("watch-retired");
                 } finally {mutex.ReleaseMutex();}
             }
         }
@@ -633,6 +695,8 @@ namespace GraphGoblin.Desktop
                 return 0;
             }
             catch(Exception ex) {
+                if(args.Length==1&&args[0]=="watch")
+                    Note(Path.GetDirectoryName(Application.ExecutablePath),Process.GetCurrentProcess().Id,"watch-refused "+Fault(ex));
                 Console.WriteLine(Json.Serialize(new {state="Blocked",code=ex is ConfigurationRefusal?"upgrade-required":"control-refused",
                     guidance="Verify launcher enrollment, supervisor settings, the store owner and active work. No forced action was taken."}));
                 return 1;

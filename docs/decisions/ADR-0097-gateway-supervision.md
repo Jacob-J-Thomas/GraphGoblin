@@ -32,6 +32,8 @@ The gateway publishes closed, aggregate health. A recommended restart requires a
 
 The engine owns definition integrity, session provenance and explicit consent for retrying unknown execution. Quarantined waits stay intact. Adapters own the domain-specific reconciliation of leases, remote effects and human decisions. A dependency outage cannot authorize a restart or an external retry. A bounded display history and a separate pending-resolution queue keep unconfirmed notifications recoverable.
 
+No single failed check ends the watcher. A failed check or status write is recorded in a small rotating local log, with closed event names, exception types and HRESULTs only, and retried at the next check. A start or drain proceeds only after its attempt reservation is written, so a crash cannot exceed the launch budget.
+
 ## Consequences
 
 An interactive user must sign in. Closing a browser or terminal need not keep a console process alive. Unknown ownership and exhausted retries can leave the service unavailable until the underlying issue clears. App credentials stay behind gateway boundaries. OS notification delivery depends on desktop settings. Other platforms can implement the same observation and control protocol with their own user service integration.
