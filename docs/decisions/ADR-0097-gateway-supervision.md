@@ -32,7 +32,7 @@ The gateway publishes closed, aggregate health. A recommended restart requires a
 
 The engine owns definition integrity, session provenance and explicit consent for retrying unknown execution. Quarantined waits stay intact. Adapters own the domain-specific reconciliation of leases, remote effects and human decisions. A dependency outage cannot authorize a restart or an external retry. A bounded display history and a separate pending-resolution queue keep unconfirmed notifications recoverable.
 
-No single failed check ends the watcher. A failed check or status write is recorded in a small rotating local log, with closed event names, exception types and HRESULTs only, and retried at the next check. A start or drain proceeds only after its attempt reservation is written, so a crash cannot exceed the launch budget.
+No single failed check ends the watcher. A failed check or status write is recorded in a small rotating local log, with closed event names, exception types and HRESULTs only, and retried at the next check. A start or drain proceeds only after its attempt reservation is written, so a crash cannot exceed the launch budget. The status record is not authority: an unreadable or invalid record is set aside and replaced rather than preventing the watcher from starting, at the cost of its launch budget and pending incident receipts.
 
 ## Consequences
 

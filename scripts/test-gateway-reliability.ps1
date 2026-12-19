@@ -180,8 +180,15 @@ sys.exit(1 if mode=='offline' else 0)
     $report.coldSeconds=[math]::Round($clock.Elapsed.TotalSeconds,2)
     $report.concurrent=4
     $report.firstObservation=$first.code
+    # A corrupt status record must not keep the watcher from starting.
+    $healthFile=Join-Path $mockHome 'service\health.json'
+    [IO.File]::WriteAllText($healthFile,'{"version":')
     $watcher=New-GuardProcess
     Start-Sleep -Seconds 4
+    Assert-Result (!$watcher.HasExited -and [IO.File]::Exists("$healthFile.invalid") -and ([IO.File]::ReadAllText($healthFile)|ConvertFrom-Json).version -eq 1) 'A corrupt status record stopped the watcher'
+    $watchLog=[IO.File]::ReadAllText((Join-Path $mockHome 'service\watcher.log'))
+    Assert-Result ($watchLog -match 'health-replaced' -and $watchLog -match 'watch-start') 'The replaced record was not logged'
+    $report.corruptRecordReplaced=$true
     $other=New-GuardProcess
     Assert-Result ($other.WaitForExit(7000) -and !$watcher.HasExited) 'A second watcher remained active'
     $report.singleWatcher=$true

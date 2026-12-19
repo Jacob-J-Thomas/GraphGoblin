@@ -329,15 +329,41 @@ namespace GraphGoblin.Desktop
         static string EnumText(object value,params string[] allowed) {
             string raw=value as string;return allowed.Contains(raw)?raw:"unknown";
         }
-        public Guard(string folder) {
+        public Guard(string folder,bool watching=false) {
             root=Path.GetFullPath(folder);
             settings=Parse<Settings>(LifecycleGate.Read(Path.Combine(root,"settings.json")));settings.Validate();
             path=settings.launcher+".json";
             Check(string.Equals(LifecycleGate.DirectoryFor(path),root,StringComparison.OrdinalIgnoreCase));
             snapshot=ConfigurationFile.Read(path);config=snapshot.Parse();config.Validate(true);config.ValidateEnrollment();
-            string stored=LifecycleGate.Read(Path.Combine(root,"health.json"));
-            health=stored==null?new Health():Parse<Health>(stored);
-            Check(health.version==1&&health.history.Count<=32&&health.attempts.Count<=10&&health.closures.Count<=24);
+            health=Restore(Path.Combine(root,"health.json"),watching);
+        }
+        // health.json is a status record, not authority. A redirected file is still refused, but
+        // unreadable or invalid content never prevents supervision: the watcher keeps it aside as
+        // health.json.invalid and starts a fresh record. Durable budgets and receipts restart empty.
+        Health Restore(string file,bool watching) {
+            if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+            try {
+                string stored=LifecycleGate.Read(file);
+                if(stored==null)return new Health();
+                var restored=Parse<Health>(stored);
+                Check(restored!=null&&restored.version==1&&restored.history!=null&&restored.attempts!=null&&restored.closures!=null&&
+                    restored.history.Count<=32&&restored.attempts.Count<=10&&restored.closures.Count<=24&&!restored.history.Contains(null)&&
+                    !restored.closures.Contains(null));
+                foreach(var record in restored.closures.Concat(new[]{restored.current,restored.external}).Where(r=>r!=null)) {
+                    DateTime.Parse(record.startedAt,null,DateTimeStyles.RoundtripKind);
+                    DateTime.Parse(record.updatedAt,null,DateTimeStyles.RoundtripKind);
+                }
+                return restored;
+            } catch(Exception ex) {
+                if(!watching)return new Health();
+                Log("health-replaced "+Fault(ex));
+                try {
+                    string aside=file+".invalid";
+                    if(File.Exists(aside))File.Delete(aside);
+                    File.Move(file,aside);
+                } catch(Exception moved) {Log("health-aside-failed "+Fault(moved));}
+                return new Health();
+            }
         }
         string[] Leases() {
             var e=config.Enrollment;
@@ -708,7 +734,7 @@ namespace GraphGoblin.Desktop
             Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true});
             try {
                 Check(args.Length==1);
-                var instance=new Guard(Path.GetDirectoryName(Application.ExecutablePath));
+                var instance=new Guard(Path.GetDirectoryName(Application.ExecutablePath),args[0]=="watch");
                 instance.Command(args[0]);
                 return 0;
             }
