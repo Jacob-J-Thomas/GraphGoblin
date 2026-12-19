@@ -1154,8 +1154,9 @@ async function observeNavigationScroll(page: Page) {
         markActivity();
       }
     };
+    // Most Tabs only change focus within the visible list; a key alone is not motion.
+    // Scroll activity and geometry changes still restart the full quiet interval.
     document.addEventListener('scroll', onScroll, true);
-    document.addEventListener('keydown', markActivity, true);
     document.addEventListener('wheel', markActivity, { capture: true, passive: true });
     window.addEventListener('resize', markActivity);
 
@@ -1198,6 +1199,7 @@ async function observeNavigationScroll(page: Page) {
       async settle() {
         await document.fonts.ready;
         const deadline = performance.now() + 5000;
+        let unchangedFrames = 0;
         while (performance.now() < deadline) {
           await new Promise<void>((done) => requestAnimationFrame(() => done()));
           if (required && required.element !== scroller(required.target)) {
@@ -1207,11 +1209,16 @@ async function observeNavigationScroll(page: Page) {
           if (current !== previous) {
             previous = current;
             markActivity();
-          }
-          // Events alone cannot prove progress or completion. Observe the requested offset
-          // and all relevant boxes for a full quiet interval after the last input or change.
+            unchangedFrames = 0;
+          } else unchangedFrames++;
+          // Revalidate quiet geometry across two fresh frames even when a key did not move it.
+          // Actual motion still needs target progress and the full quiet interval.
           const progressed = !required || required.element.scrollTop !== required.start;
-          if (progressed && performance.now() - quietSince >= quietInterval) {
+          if (
+            progressed &&
+            unchangedFrames >= 2 &&
+            performance.now() - quietSince >= quietInterval
+          ) {
             required = undefined;
             return;
           }
@@ -1225,7 +1232,6 @@ async function observeNavigationScroll(page: Page) {
       },
       dispose() {
         document.removeEventListener('scroll', onScroll, true);
-        document.removeEventListener('keydown', markActivity, true);
         document.removeEventListener('wheel', markActivity, true);
         window.removeEventListener('resize', markActivity);
       },
