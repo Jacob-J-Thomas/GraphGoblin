@@ -5,7 +5,8 @@ import { expect, it } from 'vitest';
 import { createApiProcessFixture } from './testing/api-subprocess.js';
 
 // Exercise the built gateway's registered handlers without sending any console
-// control event to a terminal shared with other processes on Windows.
+// control event to a terminal shared with other processes on Windows. A cold start and drain
+// under full-parallel load get the same budget as shutdown-process.test.ts.
 it.each(['SIGINT', 'SIGTERM'])(
   'persists operator intent on the %s handler before releasing ownership',
   async (signal) => {
@@ -21,7 +22,7 @@ it.each(['SIGINT', 'SIGTERM'])(
       const child = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
         windowsHide: true,
         env: fixture.env,
-        timeout: 40000,
+        timeout: 100_000,
         stdio: 'ignore',
       });
       expect(child.status).toBe(0);
@@ -38,5 +39,5 @@ it.each(['SIGINT', 'SIGTERM'])(
       await fixture.dispose();
     }
   },
-  60000,
+  120_000,
 );

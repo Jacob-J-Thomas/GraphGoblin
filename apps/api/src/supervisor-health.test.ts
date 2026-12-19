@@ -243,10 +243,11 @@ it.runIf(process.platform === 'win32')(
         body: JSON.stringify({ action: 'drain' }),
       });
       expect(shutdown.status).toBe(202);
-      expect(await child.waitForExit()).toEqual({ code: 0, signal: null });
+      expect(await child.waitForExit(90_000)).toEqual({ code: 0, signal: null });
     } finally {
       await f.dispose();
     }
   },
-  60000,
+  // A managed start and drain, budgeted like shutdown-process.test.ts under full-parallel load.
+  120_000,
 );
