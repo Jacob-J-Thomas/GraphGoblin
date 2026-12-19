@@ -22,7 +22,7 @@ $configuration=Join-Path $folder 'settings.json'
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $taskName='GraphGoblin Gateway '+$identity.User.Value
 if ($env:OS -ne 'Windows_NT') { throw 'The Windows launcher is required.' }
-if ($Action -in 'Register','ValidateTask','Inspect' -and $homeDir -ne (Join-Path $env:LOCALAPPDATA 'GraphGoblin\Launcher')) {
+if ($Action -in 'Register','Inspect' -and $homeDir -ne (Join-Path $env:LOCALAPPDATA 'GraphGoblin\Launcher')) {
     throw 'Only the enrolled user installation may register a task.'
 }
 function Assert-ControlPath([string]$Path) {
@@ -45,9 +45,56 @@ function Read-Task {
     $def=$found[0].Definition
     if ($def.Actions.Count -ne 1 -or $def.Actions.Item(1).Path -ne $binary -or $def.Actions.Item(1).Arguments -ne 'watch' -or
         $def.Actions.Item(1).WorkingDirectory -ne $folder -or !(Test-LocalPrincipal $def.Principal.UserId) -or
-        $def.Principal.LogonType -ne 3 -or $def.Principal.RunLevel -ne 0 -or $def.Triggers.Count -ne 1 -or
-        $def.Triggers.Item(1).Type -ne 9 -or !(Test-LocalPrincipal $def.Triggers.Item(1).UserId)) {throw 'A different task owns this name.'}
+        $def.Principal.LogonType -ne 3 -or $def.Principal.RunLevel -ne 0) {throw 'A different task owns this name.'}
     return $found[0]
+}
+# Triggers and settings that keep the watcher alive, one line each. Register converges an
+# existing task to this policy. Start boundaries are omitted because they record when it was set.
+function Get-Policy($Definition) {
+    $s=$Definition.Settings
+    $lines=@(foreach ($t in $Definition.Triggers) {
+        $owner=if ($t.Type -eq 9) {Test-LocalPrincipal $t.UserId} else {$true}
+        '{0}|{1}|{2}|{3}|{4}' -f $t.Type,$t.Repetition.Interval,$t.Repetition.Duration,$t.Enabled,$owner
+    })
+    @($lines|Sort-Object)+('settings|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}' -f $s.ExecutionTimeLimit,$s.MultipleInstances,
+        $s.RestartInterval,$s.RestartCount,$s.StartWhenAvailable,$s.AllowHardTerminate,$s.Hidden,$s.DisallowStartIfOnBatteries)
+}
+function New-Definition($Service) {
+    $task=$Service.NewTask(0)
+    $task.RegistrationInfo.Description='Keep this user enrolled GraphGoblin gateway available and observe System Health.'
+    $task.Principal.UserId=$identity.User.Value
+    $task.Principal.LogonType=3
+    $task.Principal.RunLevel=0
+    $settings=$task.Settings
+    $settings.Enabled=$true
+    $settings.Hidden=$true
+    $settings.ExecutionTimeLimit='PT0S'
+    $settings.MultipleInstances=2
+    # Restart on failure covers only a watcher that Windows could not launch, never a non-zero exit.
+    $settings.RestartInterval='PT1M'
+    $settings.RestartCount=999
+    $settings.DisallowStartIfOnBatteries=$false
+    $settings.StopIfGoingOnBatteries=$false
+    $settings.StartWhenAvailable=$true
+    $settings.WakeToRun=$false
+    $settings.AllowHardTerminate=$false
+    $logon=$task.Triggers.Create(9)
+    $logon.UserId=$identity.User.Value
+    # A logon trigger repeats only after a sign-in it observed. This clock relaunches the
+    # watcher within a minute of any exit while the user is signed in. IgnoreNew skips
+    # the launch while a watcher runs.
+    $clock=$task.Triggers.Create(1)
+    $clock.StartBoundary=[datetime]::Now.ToString('yyyy-MM-ddTHH:mm:ss',[Globalization.CultureInfo]::InvariantCulture)
+    $clock.Repetition.Interval='PT1M'
+    $clock.Repetition.StopAtDurationEnd=$false
+    $exec=$task.Actions.Create(0)
+    $exec.Path=$binary
+    $exec.Arguments='watch'
+    $exec.WorkingDirectory=$folder
+    return $task
+}
+function Test-Policy($Definition,$Service) {
+    return (@(Get-Policy $Definition) -join "`n") -ceq (@(Get-Policy (New-Definition $Service)) -join "`n")
 }
 function Invoke-Control([string]$Command) {
     foreach ($p in $folder,$binary,$configuration) {Assert-ControlPath $p}
@@ -139,48 +186,26 @@ function Install-Guard {
     }
 }
 function Register-Guard([bool]$ValidateOnly=$false) {
+    $service=New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $task=New-Definition $service
+    if ($ValidateOnly) {
+        # TASK_VALIDATE_ONLY checks the definition under a separate name. Nothing is read or registered.
+        $null=$service.GetFolder('\').RegisterTaskDefinition($taskName+' validation',$task,1,$identity.User.Value,$null,3,$null)
+        return [pscustomobject]@{validated=$true;policy=@(Get-Policy $task)}
+    }
     $existing=Read-Task
-    if ($existing -and !$ValidateOnly) {
+    if ($existing) {
         if (!$existing.Enabled) {throw 'Task disabled by the operator. No automatic change was made.'}
+        # TASK_UPDATE keeps the registration and a running watcher. Only the policy changes.
+        if (!(Test-Policy $existing.Definition $service)) {
+            $existing=$service.GetFolder('\').RegisterTaskDefinition($taskName,$task,4,$identity.User.Value,$null,3,$null)
+        }
         if ($existing.State -eq 3) {$null=$existing.Run($null)}
         return
     }
-    if (!$ValidateOnly) {
-        $report=Invoke-Control 'status'
-        if ($report.live.code -notin 'ready','busy','dependency' -or $report.hold) {throw 'Verify the installed gateway and resume the launcher before registering.'}
-    }
-    $service=New-Object -ComObject Schedule.Service
-    $service.Connect()
-    $task=$service.NewTask(0)
-    $task.RegistrationInfo.Description='Keep this user enrolled GraphGoblin gateway available and observe System Health.'
-    $task.Principal.UserId=$identity.User.Value
-    $task.Principal.LogonType=3
-    $task.Principal.RunLevel=0
-    $settings=$task.Settings
-    $settings.Enabled=$true
-    $settings.Hidden=$true
-    $settings.ExecutionTimeLimit='PT0S'
-    $settings.MultipleInstances=2
-    $settings.RestartInterval='PT1M'
-    $settings.RestartCount=999
-    $settings.DisallowStartIfOnBatteries=$false
-    $settings.StopIfGoingOnBatteries=$false
-    $settings.StartWhenAvailable=$true
-    $settings.WakeToRun=$false
-    $settings.AllowHardTerminate=$false
-    $trigger=$task.Triggers.Create(9)
-    $trigger.UserId=$identity.User.Value
-    $trigger.Repetition.Interval='PT1M'
-    $trigger.Repetition.StopAtDurationEnd=$false
-    $exec=$task.Actions.Create(0)
-    $exec.Path=$binary
-    $exec.Arguments='watch'
-    $exec.WorkingDirectory=$folder
-    if ($ValidateOnly) {
-        # TASK_VALIDATE_ONLY validates the exact definition without registration.
-        $null=$service.GetFolder('\').RegisterTaskDefinition($taskName,$task,1,$identity.User.Value,$null,3,$null)
-        return [pscustomobject]@{validated=$true;registered=[bool]$existing}
-    }
+    $report=Invoke-Control 'status'
+    if ($report.live.code -notin 'ready','busy','dependency' -or $report.hold) {throw 'Verify the installed gateway and resume the launcher before registering.'}
     $registered=$service.GetFolder('\').RegisterTaskDefinition($taskName,$task,2,$identity.User.Value,$null,3,$null)
     $null=$registered.Run($null)
 }
@@ -193,9 +218,13 @@ switch ($Action) {
         if (!$entry) {throw 'Missing registered supervisor.'}
         $t=$entry.Definition
         $policy=$t.Settings
+        $service=New-Object -ComObject Schedule.Service
+        $service.Connect()
         [pscustomobject]@{userBound=(Test-LocalPrincipal $t.Principal.UserId);interactive=$t.Principal.LogonType -eq 3;
-            limited=$t.Principal.RunLevel -eq 0; atLogon=$t.Triggers.Item(1).Type -eq 9; retry=$policy.RestartInterval; retries=$policy.RestartCount;
-            repeat=$t.Triggers.Item(1).Repetition.Interval; hidden=$policy.Hidden; timeLimit=$policy.ExecutionTimeLimit;ignoreNew=$policy.MultipleInstances -eq 2;
+            limited=$t.Principal.RunLevel -eq 0; atLogon=@($t.Triggers|Where-Object {$_.Type -eq 9}).Count -eq 1;
+            everyMinute=@($t.Triggers|Where-Object {$_.Type -eq 1 -and $_.Repetition.Interval -eq 'PT1M' -and !$_.Repetition.Duration}).Count -eq 1;
+            current=(Test-Policy $t $service); retry=$policy.RestartInterval; retries=$policy.RestartCount;
+            hidden=$policy.Hidden; timeLimit=$policy.ExecutionTimeLimit;ignoreNew=$policy.MultipleInstances -eq 2;
             stopOnBattery=$policy.StopIfGoingOnBatteries;wake=$policy.WakeToRun;hardStop=$policy.AllowHardTerminate;running=$entry.State -eq 4;
             launchers=$t.Actions.Count;tasks=1}
     }

@@ -34,7 +34,7 @@ Without a watcher use the running gateway's own managed shutdown control after v
 ./scripts/gateway.ps1 -Action Status | ConvertTo-Json -Depth 8
 ```
 
-Record the returned snapshot name. Online Verify checks the app HTML, script and stylesheet bytes against the checkout in addition to matching enrollment. Finish building the web app before starting a cutover. Preserve intentional stops and disabled startup during updates. Omit Start if the operator wants a stopped gateway. Register once after first verifying a running gateway. Reinstall the watcher after a launcher change so it reloads the new enrollment. Supply an optional trusted integration using `-Adapter` and `-Python` with absolute paths during Install. Update both when the integration moves. Previously selected options survive installation. There is no credential in the task definition. A task that an administrator disabled separately stays disabled.
+Record the returned snapshot name. Online Verify checks the app HTML, script and stylesheet bytes against the checkout in addition to matching enrollment. Finish building the web app before starting a cutover. Preserve intentional stops and disabled startup during updates. Omit Start if the operator wants a stopped gateway. Register once after first verifying a running gateway. Registering again updates an existing task to the current triggers and settings, keeps a running watcher, and starts the watcher if none is running. Reinstall the watcher after a launcher change so it reloads the new enrollment. Supply an optional trusted integration using `-Adapter` and `-Python` with absolute paths during Install. Update both when the integration moves. Previously selected options survive installation. There is no credential in the task definition. A task that an administrator disabled separately stays disabled.
 
 Use `./scripts/gateway.ps1 -Action Start` for a terminal or agent launch. The desktop shortcut adds the app window. Both use the same launcher. Closing the window leaves the service running. The process that owns a cold startup waits on the store and port mutexes and validates startup through the contained helper. A matching warm launch reuses the existing service.
 
@@ -46,9 +46,10 @@ Use `./scripts/gateway.ps1 -Action Start` for a terminal or agent launch. The de
 | Maintenance and Resume | Fence and release startup for an upgrade. Neither grants permission to restart work. |
 | Probe | Samples the current gateway even when the watcher is stopped. |
 | Status | Combines the live probe, watcher heartbeat, holds, pending resolutions and the last 32 incidents. |
-| Inspect | Checks the registered task and interactive principal. |
+| Inspect | Checks the registered task and interactive principal. `current` is false when the task predates the current triggers; Register updates it. |
+| Retire | Asks the watcher to exit. While the `retire` file exists in the `service` folder, every relaunch exits at once. Delete it to resume supervision. |
 
-The task ignores duplicate starts, has no runtime deadline or forced termination, and retries the watcher at one-minute intervals. Install accepts `-CheckSeconds`, `-Misses`, `-BackoffSeconds`, `-Limit` and `-WindowSeconds`. Defaults are 15 seconds, three misses, delays of 5, 15, 30, 60 and 120 seconds, and five attempts in 900 seconds. The launcher supplies the startup allowance. A long gap resets consecutive misses. The rolling attempt budget survives watcher restart.
+The task starts the watcher at sign-in and has a clock trigger that repeats every minute without end, so Windows relaunches the watcher within a minute of any exit while the user is signed in. It ignores a launch while a watcher runs, has no runtime deadline or forced termination, and its restart-on-failure setting covers only a watcher that Windows could not launch. Install accepts `-CheckSeconds`, `-Misses`, `-BackoffSeconds`, `-Limit` and `-WindowSeconds`. Defaults are 15 seconds, three misses, delays of 5, 15, 30, 60 and 120 seconds, and five attempts in 900 seconds. The launcher supplies the startup allowance. A long gap resets consecutive misses. The rolling attempt budget survives watcher restart.
 
 ## Diagnose and recover
 
