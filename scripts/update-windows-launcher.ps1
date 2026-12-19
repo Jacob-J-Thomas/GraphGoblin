@@ -35,7 +35,7 @@ function Read-UpdateSettings([string]$Path) {
     if ((Get-Item -LiteralPath $Path).Length -gt 1048576) { throw 'Launcher settings exceed the allowed size.' }
     try { $settings = [IO.File]::ReadAllText($Path) | ConvertFrom-Json }
     catch { throw 'Could not read the launcher settings. Recover the original pair before upgrading.' }
-    if ($settings.Enrollment.Version -notin 1,2 -or !$settings.Repo -or !$settings.DataDir -or
+    if ($settings.Enrollment.Version -ne 2 -or !$settings.Repo -or !$settings.DataDir -or
         !$settings.Node -or $settings.Port -notin (1..65535) -or $null -eq $settings.Environment) {
         throw 'Unsupported launcher settings. Re-enroll deliberately with the documented installer.'
     }
@@ -188,7 +188,7 @@ function Restore-LauncherPair {
     $manifestPath = Join-Path $backup 'receipt.json'
     $null = Get-UpdateFile $manifestPath
     $record = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
-    if ($record.version -ne 2) { throw 'An incompatible pre-cutover launcher is archived only. Use a verified v2 release.' }
+    if ($record.version -ne 2) { throw 'A snapshot from another enrollment version cannot be restored. Use a verified v2 release.' }
     if ($record.root -cne $rootId -or $record.id -cne $Snapshot -or ($record.after -join '/') -cne ((Get-PairHashes) -join '/')) {
         throw 'The update snapshot does not apply to the installed files. Review the intervening changes.'
     }

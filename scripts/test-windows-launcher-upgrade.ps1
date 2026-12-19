@@ -47,14 +47,18 @@ try {
     $sandbox = @{InstallDir=$mockHome;PwaShortcut=$source}
     $base = @{NoShortcuts=$true;RepoPath=$repository;NodePath=$NodePath;Port=$unusedPort;DataDir=$mockData;WindowTimeoutSeconds=19;Environment=@{GG_LOG_LEVEL='warn'}}
     & $install @sandbox @base | Out-Null
-    $legacy = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
+    $enrolled = [IO.File]::ReadAllText($settingsFile)
+    $legacy = $enrolled | ConvertFrom-Json
     $legacy.Enrollment.Version = 1
     $legacy.Enrollment.Launch = 'v1:' + ('a'*64)
     [IO.File]::WriteAllText($settingsFile,($legacy|ConvertTo-Json -Depth 6))
     $refused = Invoke-InstallerProcess $exePath @('--ensure-gateway') 15
     Assert-Result ($refused.Code -ne 0 -and $refused.Stderr.Contains('upgrade required')) 'v1 was not refused with upgrade guidance.'
+    # An older enrollment is refused, never converted. The installer re-enrolls it deliberately.
+    Assert-Refusal { & $upgrade @sandbox -Action Inspect } 'Unsupported launcher settings'
+    [IO.File]::WriteAllText($settingsFile,$enrolled)
     $inspect = & $upgrade @sandbox -Action Inspect
-    Assert-Result ($inspect.UpgradeRequired -and !$inspect.Running -and $inspect.Version -eq 1) 'Incorrect incompatible enrollment report.'
+    Assert-Result (!$inspect.UpgradeRequired -and !$inspect.Running -and $inspect.Version -eq 2) 'Incorrect current enrollment report.'
     Assert-Refusal { & $upgrade @sandbox -Action Apply } 'managed drain'
     # Simulate a previous launcher that has already refused and stays open in
     # this directory. The only process we start is this headless fixture.
@@ -88,8 +92,7 @@ class Waiting {
         [IO.File]::WriteAllText((Join-Path $mockHome 'fixture-end'),'ok')
         Assert-Result ($resident.WaitForExit(8000)) 'Fixture did not exit'
     }
-    Assert-Result ($first.EnrollmentMatches -and $first.PreviousVersion -eq 1 -and $first.Version -eq 2) 'Deliberate cutover failed.'
-    Assert-Refusal { & $upgrade @sandbox -Action Rollback -Offline -Snapshot $first.Snapshot } 'archived only'
+    Assert-Result ($first.EnrollmentMatches -and $first.PreviousVersion -eq 2 -and $first.Version -eq 2) 'Deliberate update failed.'
     $second = & $upgrade @sandbox -Action Apply -Offline
     Assert-Result ($second.StartupTimeoutSeconds -eq 120) 'Update changed the custom startup allowance.'
     $rollback = & $upgrade @sandbox -Action Rollback -Offline -Snapshot $second.Snapshot
@@ -104,7 +107,7 @@ class Waiting {
     $pair = & $upgrade @sandbox -Action Verify -Offline
     Assert-Result (($pair.PairSHA256 -join '/') -ceq ($first.PairSHA256 -join '/')) 'Interrupted update did not restore the pair.'
     Assert-Result (@(Get-ChildItem -LiteralPath $mockData -Force).Count -eq 0) 'A gateway or helper wrote to the disposable store.'
-    [pscustomobject]@{residentRefusalArchived=$true;v1Refused=$true;deliberateV2=$true;settingsPreserved=$true;shortcutsPreserved=$true
+    [pscustomobject]@{residentRefusalArchived=$true;v1Refused=$true;v1UpdateRefused=$true;deliberateV2=$true;settingsPreserved=$true;shortcutsPreserved=$true
         startupTimeoutSeconds=$verified.StartupTimeoutSeconds;rollbackExact=$true;failedUpgradeRestored=$true;storeWrites=0}
 } finally {
     $check = Get-InstallerPath $fixture.Path
