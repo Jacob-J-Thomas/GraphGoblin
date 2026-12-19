@@ -8,6 +8,8 @@ Goblin clients are full consumer and power-user apps that use all of GraphGoblin
 
 `docs/diagrams/README.md` indexes one-page draw.io diagrams of the system and what it talks to, the layers and how they communicate, run execution, the harness integrations, installation and launch, and the delivery flow.
 
+Keep the [shared engine general](docs/01-vision-and-scope.md#shared-engine). When a feature starts in AI-DLC or home automation, identify the reusable operation before changing engine contracts. Keep the workflow's vocabulary, policy and presentation in its loop, integrations and clients.
+
 ## Layout
 
 - `packages/contracts` - Zod schemas and types. Depends on zod only.
