@@ -11,15 +11,23 @@ const REPLIES = ['First layout reply', 'Second layout reply'] as const;
 /** Wider than the selector at 320 px, and with 200% text at desktop widths too. */
 const LONG_TITLE = 'A long conversation title about the goblin market field trip plan';
 /**
- * Representative cases for #677; QA covers the wider matrix. 320 CSS px is also the layout
- * width of a 640 px window at 200% browser zoom. The 200% root font is text scaling instead: the
- * viewport keeps its CSS width while every rem-sized control doubles.
+ * Full reply-footer matrix, retaining the first four #677 cells and their indexed meanings.
+ * 320 CSS px is also the layout width of a 640 px window at 200% browser zoom. The 200% root
+ * font is text scaling instead: the viewport keeps its CSS width while rem-sized controls double.
  */
 const LAYOUTS = [
   { width: 320, theme: 'dark', rootFont: '100%' },
   { width: 320, theme: 'light', rootFont: '200%' },
   { width: 1280, theme: 'light', rootFont: '100%' },
   { width: 1280, theme: 'dark', rootFont: '200%' },
+  { width: 320, theme: 'light', rootFont: '100%' },
+  { width: 320, theme: 'dark', rootFont: '200%' },
+  { width: 360, theme: 'light', rootFont: '100%' },
+  { width: 360, theme: 'dark', rootFont: '100%' },
+  { width: 360, theme: 'light', rootFont: '200%' },
+  { width: 360, theme: 'dark', rootFont: '200%' },
+  { width: 1280, theme: 'dark', rootFont: '100%' },
+  { width: 1280, theme: 'light', rootFont: '200%' },
 ] as const;
 type Layout = (typeof LAYOUTS)[number];
 type Placement = 'header' | 'row';
@@ -37,6 +45,286 @@ const overlaps = (a: Box, b: Box) =>
 const near = (actual: number, expected: number, message: string) => {
   expect(Math.abs(actual - expected), message).toBeLessThanOrEqual(1);
 };
+
+interface ServedReply {
+  createdAt: string;
+  runId: string;
+  reply: string;
+}
+
+interface ReplyCopyCapture {
+  readonly writes: string[];
+  readonly writeText: (text: string) => Promise<void>;
+  readonly clipboard: { readonly writeText: (text: string) => Promise<void> };
+}
+
+declare global {
+  interface Window {
+    readonly __alignmentReplyCopy?: ReplyCopyCapture;
+  }
+}
+
+/** Observe served turn metadata without changing any response. */
+function observeReplyTurns(page: Page): Map<string, ServedReply> {
+  const turns = new Map<string, ServedReply>();
+  const collect = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) collect(item);
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    const item = value as Record<string, unknown>;
+    const response = item['response'];
+    if (
+      response &&
+      typeof response === 'object' &&
+      'reply' in response &&
+      typeof response.reply === 'string' &&
+      REPLIES.some((reply) => reply === response.reply) &&
+      typeof item['createdAt'] === 'string' &&
+      typeof item['runId'] === 'string'
+    ) {
+      turns.set(response.reply, {
+        reply: response.reply,
+        createdAt: item['createdAt'],
+        runId: item['runId'],
+      });
+    }
+    for (const child of Object.values(item)) collect(child);
+  };
+  page.on('response', async (response) => {
+    if (!new URL(response.url()).pathname.startsWith('/chat/')) return;
+    if (!response.headers()['content-type']?.includes('application/json')) return;
+    try {
+      collect(await response.json());
+    } catch {
+      // A missing served turn still fails the lookup below; never synthesize its metadata.
+    }
+  });
+  return turns;
+}
+
+async function prepareReplyChecks(
+  page: Page,
+  permissions: readonly string[] | undefined,
+  serviceWorkers: string | undefined,
+): Promise<Map<string, ServedReply>> {
+  expect(serviceWorkers, 'reply checks require blocked service workers').toBe('block');
+  expect(
+    (permissions ?? []).filter((permission) => /^clipboard-(read|write)$/.test(permission)),
+    'reply checks must not have clipboard permissions',
+  ).toEqual([]);
+  await page.addInitScript(() => {
+    const writes: string[] = [];
+    const writeText = async (text: string): Promise<void> => {
+      writes.push(text);
+    };
+    const clipboard = Object.freeze({ writeText });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: clipboard,
+      configurable: false,
+      writable: false,
+    });
+    Object.defineProperty(window, '__alignmentReplyCopy', {
+      value: Object.freeze({ writes, writeText, clipboard }),
+      configurable: false,
+      writable: false,
+    });
+  });
+  return observeReplyTurns(page);
+}
+
+/** Verify the fixture object and writer identity before exposing captured strings. */
+async function capturedReplies(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const capture = window.__alignmentReplyCopy;
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    if (
+      !capture ||
+      !descriptor ||
+      descriptor.value !== capture.clipboard ||
+      navigator.clipboard.writeText !== capture.writeText
+    ) {
+      throw new Error('Fixture-only reply capture is missing or changed; Copy reply is unsafe');
+    }
+    return [...capture.writes];
+  });
+}
+
+async function servedReply(turns: Map<string, ServedReply>, reply: string): Promise<ServedReply> {
+  await expect.poll(() => turns.has(reply), `served metadata for "${reply}"`).toBe(true);
+  const turn = turns.get(reply);
+  if (!turn) throw new Error(`No served metadata for "${reply}"`);
+  return turn;
+}
+
+/** Remove prior reply focus and hover before sampling or independently focusing a control. */
+async function leaveReplyUnfocused(page: Page): Promise<void> {
+  await page.mouse.move(0, 0);
+  await page.evaluate(async () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await document.fonts.ready;
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+  });
+}
+
+/** The reply contract is separate from the retained header and sidebar checks. */
+async function expectReplyFooter(
+  page: Page,
+  chat: Locator,
+  layout: Layout,
+  owner: boolean,
+  turn: ServedReply,
+): Promise<void> {
+  const label = `${owner ? 'owner' : 'Goblin'} ${layoutName(layout)} reply`;
+  await leaveReplyUnfocused(page);
+  const geometry = await chat.evaluate((section) => {
+    const article = section.querySelector('[data-chat-reply]')?.closest('article');
+    const time = article?.querySelector('time');
+    const footer = time?.parentElement;
+    const copy = article?.querySelector('button');
+    const composer = section.querySelector('textarea');
+    if (!article || !time || !footer || !copy || !composer) return null;
+    const run = [...article.querySelectorAll('a')].find(
+      (element) => element.textContent?.trim() === 'Open run',
+    );
+    // The shared ancestor of turns and composer excludes Goblin's sidebar.
+    let column: Element | null = article.parentElement;
+    while (column && !column.contains(composer)) column = column.parentElement;
+    if (!column || !section.contains(column)) return null;
+    const children = [...footer.children].filter((element) => {
+      const style = getComputedStyle(element);
+      return style.display !== 'none' && !['absolute', 'fixed'].includes(style.position);
+    });
+    const elements = [...new Set([article, footer, ...children, copy, ...(run ? [run] : [])])];
+    const boxes = new Map(
+      [...new Set([column, time, ...elements])].map((element) => {
+        const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+        return [
+          element,
+          {
+            left,
+            right,
+            top,
+            bottom,
+            width,
+            height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          },
+        ] as const;
+      }),
+    );
+    const childName = (element: Element) => {
+      if (element === time) return 'time';
+      if (element === copy) return 'Copy reply';
+      if (element === run) return 'Open run';
+      return `${element.tagName.toLowerCase()}[${children.indexOf(element)}]`;
+    };
+    const sample = (element: Element) => {
+      let name = childName(element);
+      if (element === article) name = 'reply article';
+      else if (element === footer) name = 'reply footer';
+      else if (children.includes(element)) name = `reply footer child ${name}`;
+      return { name, ...boxes.get(element)! };
+    };
+    const outer = boxes.get(column)!;
+    const style = getComputedStyle(column);
+    const timeStyle = getComputedStyle(time);
+    return {
+      column: {
+        ...outer,
+        contentLeft: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+        contentRight:
+          outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+        contentTop: outer.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+        contentBottom:
+          outer.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+      },
+      article: sample(article),
+      footer: sample(footer),
+      children: children.map(sample),
+      elements: elements.map(sample),
+      copy: sample(copy),
+      run: run ? sample(run) : null,
+      time: {
+        ...sample(time),
+        inFlow: children.includes(time),
+        position: timeStyle.position,
+        display: timeStyle.display,
+        opacity: timeStyle.opacity,
+        dateTime: time.getAttribute('datetime'),
+      },
+    };
+  });
+  if (!geometry) throw new Error(`${label}: reply, footer, controls or content column missing`);
+  // Containment must report before any new clipping, overlap or control interaction.
+  let contained = true;
+  for (const element of geometry.elements) {
+    const excess = Math.max(
+      geometry.column.contentLeft - element.left,
+      element.right - geometry.column.contentRight,
+      0,
+    );
+    expect
+      .soft(
+        excess,
+        `${label}: ${element.name} outside the column content box by ${excess.toFixed(2)} CSS px`,
+      )
+      .toBeLessThanOrEqual(1);
+    if (excess > 1) contained = false;
+  }
+  if (!contained) return;
+  for (const element of geometry.elements) {
+    expect(element.scrollWidth, `${label}: ${element.name} is not clipped`).toBeLessThanOrEqual(
+      element.clientWidth + 1,
+    );
+  }
+  const copy = chat.getByRole('button', { name: 'Copy reply', exact: true });
+  const run = chat.getByRole('link', { name: 'Open run', exact: true });
+  const time = chat.locator('article time');
+  await expect(copy).toHaveAccessibleName('Copy reply');
+  await expect(run).toHaveCount(owner ? 1 : 0);
+  if (owner) {
+    await expect(run).toHaveText('Open run');
+    await expect(run).toHaveAttribute('href', `/app/runs/${turn.runId}`);
+  }
+  if (owner && layout.width === 320 && layout.rootFont === '200%') {
+    expect(
+      geometry.time.inFlow,
+      `${label}: hidden time stays in flow (${geometry.time.position}, ${geometry.time.display})`,
+    ).toBe(true);
+    expect(geometry.time.opacity, `${label}: time is hidden before focus`).toBe('0');
+    expect(geometry.time.right, `${label}: hidden time right edge`).toBeLessThanOrEqual(
+      geometry.column.contentRight + 1,
+    );
+  }
+  const controls = [{ target: copy, box: geometry.copy }];
+  if (owner) {
+    if (!geometry.run) throw new Error(`${label}: Open run has no sampled box`);
+    controls.push({ target: run, box: geometry.run });
+  }
+  for (const { target, box } of controls) {
+    expect(overlaps(box, geometry.time), `${label}: ${box.name} overlaps time`).toBe(false);
+    await target.click({ trial: true, position: { x: box.width / 2, y: box.height / 2 } });
+  }
+  if (geometry.run) {
+    expect(overlaps(geometry.copy, geometry.run), `${label}: reply controls overlap`).toBe(false);
+  }
+  for (const { target } of controls) {
+    await leaveReplyUnfocused(page);
+    await expect(time).toHaveCSS('opacity', '0');
+    await target.focus();
+    await expect(target).toBeFocused();
+    await expect(time).toHaveCSS('opacity', '1');
+    await expect(time).toHaveAttribute('datetime', turn.createdAt);
+  }
+  const before = await capturedReplies(page);
+  await copy.click();
+  await expect.poll(() => capturedReplies(page)).toEqual([...before, turn.reply]);
+}
 
 /** Give each listed or created conversation a long title; everything else stays the server's. */
 async function useLongTitles(page: Page): Promise<void> {
@@ -220,15 +508,22 @@ async function expectAligned(
 }
 
 /** One surface without a selector, then beside a long one, then New chat in the tightest case. */
-async function checkSurface(page: Page, chat: Locator, placement: Placement): Promise<void> {
+async function checkSurface(
+  page: Page,
+  chat: Locator,
+  placement: Placement,
+  turns: Map<string, ServedReply>,
+): Promise<void> {
   const newChat = chat.getByRole('button', { name: 'New chat', exact: true });
   const selector = chat.getByRole('combobox', { name: 'Conversation', exact: true });
   const empty = chat.getByRole('heading', { name: 'What’s the move?', exact: true });
   await waitForChatReadiness(page, '/app/');
   await send(chat, 'First layout message', REPLIES[0]);
+  const turn = await servedReply(turns, REPLIES[0]);
   for (const layout of LAYOUTS) {
     await applyLayout(page, layout);
     await expectAligned(chat, placement, false, `${placement} ${layoutName(layout)}`);
+    await expectReplyFooter(page, chat, layout, true, turn);
   }
   await newChat.click();
   await expect(empty).toBeVisible();
@@ -416,11 +711,19 @@ async function expectGoblinAligned(
   ).toBe(true);
 }
 
-async function checkGoblinSurface(page: Page, chat: Locator): Promise<void> {
+async function checkGoblinSurface(
+  page: Page,
+  chat: Locator,
+  turns: Map<string, ServedReply>,
+): Promise<void> {
   await expect(chat.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(0);
   await waitForChatReadiness(page, '/goblin/');
   await send(chat, 'First layout message', REPLIES[0]);
-  for (const layout of LAYOUTS) await expectGoblinAligned(page, chat, layout, 1);
+  const turn = await servedReply(turns, REPLIES[0]);
+  for (const layout of LAYOUTS) {
+    await expectGoblinAligned(page, chat, layout, 1);
+    await expectReplyFooter(page, chat, layout, false, turn);
+  }
   let nav = await openGoblinChats(chat);
   await nav.getByRole('button', { name: 'New chat', exact: true }).click();
   await expect(chat.getByRole('heading', { name: 'What’s the move?', exact: true })).toBeVisible();
@@ -449,7 +752,10 @@ async function checkGoblinSurface(page: Page, chat: Locator): Promise<void> {
 test('owner Chat keeps New chat at the header right edge above a full-width selector', async ({
   page,
   request,
+  permissions,
+  serviceWorkers,
 }) => {
+  const turns = await prepareReplyChecks(page, permissions, serviceWorkers);
   const instance = await control(request, '/apps', { requireApiKey: true });
   const token = String(instance['token']);
   await control(request, '/harness/script', {
@@ -459,13 +765,22 @@ test('owner Chat keeps New chat at the header right edge above a full-width sele
   await page.addInitScript((key) => localStorage.setItem('graphgoblin-api-key', key), token);
   await useLongTitles(page);
   await page.goto(`${String(instance['url'])}/app/chat`);
-  await checkSurface(page, page.getByRole('region', { name: 'Chat', exact: true }), 'header');
+  await capturedReplies(page);
+  await checkSurface(
+    page,
+    page.getByRole('region', { name: 'Chat', exact: true }),
+    'header',
+    turns,
+  );
 });
 
 test('Goblin keeps New chat above real conversations in its responsive sidebar and drawer', async ({
   page,
   request,
+  permissions,
+  serviceWorkers,
 }) => {
+  const turns = await prepareReplyChecks(page, permissions, serviceWorkers);
   const instance = await control(request, '/apps', {
     requireApiKey: true,
     env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
@@ -483,6 +798,7 @@ test('Goblin keeps New chat above real conversations in its responsive sidebar a
   const pairing = (await created.json()) as ChatPairingCreated;
   await useLongTitles(page);
   await page.goto(`${url}/goblin/`);
+  await capturedReplies(page);
   await page.getByLabel('Pairing code', { exact: true }).fill(pairing.code);
   await page.getByLabel('Device name', { exact: true }).fill('Layout check device');
   await page.getByRole('button', { name: 'Pair this browser', exact: true }).click();
@@ -490,5 +806,9 @@ test('Goblin keeps New chat above real conversations in its responsive sidebar a
     .getByRole('dialog', { name: 'Set up your microphone', exact: true })
     .getByRole('button', { name: 'Not now', exact: true })
     .click();
-  await checkGoblinSurface(page, page.getByRole('region', { name: 'Goblin chat', exact: true }));
+  await checkGoblinSurface(
+    page,
+    page.getByRole('region', { name: 'Goblin chat', exact: true }),
+    turns,
+  );
 });
