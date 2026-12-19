@@ -66,6 +66,7 @@ Settings and catalog
   DELETE /classifier-models/{id}        remove custom metadata, 204; preserve secrets/references (settings:write)
   GET    /harness/preflight             Configured harness capabilities and local login?
   GET    /system/preflight              first-run checks: Node, data dir, master key, database, harnesses, Jev, default model (11)
+  GET    /system/health                 redacted gateway, worker, store, work and integration observations; drain readiness (system:read)
   GET    /openapi.json   GET /healthz   GET /version   (all public; Swagger UI at /docs when enabled)
 ```
 
@@ -870,6 +871,44 @@ During lifecycle/status projection, `GET /runs/{id}` remains readable and all re
 `POST /runs/deletion-eligibility/preview` accepts `{ runIds }` (1 to 500 unique IDs) and returns `{ token, items: [{ runId, approval?, reasons }] }` without changing history. It requires `runs:read`. `POST /runs/deletion-eligibility` requires `runs:write` and accepts the same IDs, token, `action: "mark" | "withdraw"` and `confirmed: true`. Confirmation is atomic: missing/foreign records, protection or a stale token return 409 `DELETION_SELECTION_MISSING`, `DELETION_SELECTION_PROTECTED` or `DELETION_SELECTION_STALE`, with per-run reasons in problem `errors`; nothing is silently omitted. Malformed selections return 400. The server records the authenticated actor and its own time. Neither route deletes history.
 
 Run list items, individual snapshots and MCP run summaries expose optional `deletionApproval`. MCP listings grant no consent. `DELETE /loops/{id}` has separate explicit consent covering its history and keeps [ADR-0033](decisions/ADR-0033-loop-deletion-removes-runs.md) semantics unchanged: active statuses and existing admission/pin guards refuse deletion; terminal runs need no eligibility mark or finalization guard. It removes only that loop's history even with cross-loop references, retains other loops' history, and clears surviving children's parent association. See [ADR-0060](decisions/ADR-0060-explicit-history-deletion-eligibility.md).
+
+## Gateway health (ADR-0097)
+
+`GET /system/health` requires `system:read` and starts no probe: it reads the shutdown phase,
+the worker's own activity, run and receipt counts from the store, and the cached Ollama
+discovery state. It returns `state` (`Healthy`, `Recovering`, `Waiting`, `Degraded`, `Blocked`
+or `Stopped`), `phase`, `store` (`ok` or `error`), `worker` (`idle`, `busy`, `draining` or
+`unknown`), `work` counts (running, queued, waiting, paused and uncertain), `integrations`
+(the cached Ollama state and pending webhook and event receipts) and `safeToDrain`. It selects no
+history, bodies, error details, owner IDs or thread contents. When `store` is `error` the
+counts are zero placeholders, `state` is `Blocked` and `safeToDrain` is false. The response is
+`Cache-Control: no-store` and carries the `X-GraphGoblin-Launch-Identity`, `X-GraphGoblin-Pid`
+and `X-GraphGoblin-Phase` headers.
+
+On Windows, a gateway started by an enrolled launcher also returns `supervisor`, the watcher's
+last bounded and redacted report from `service\health.json` in the launcher folder: its state
+and reason code, last check and last ready time, the workflow adapter state, `watcherRecent`,
+the current and external incidents and up to 32 resolved ones. Each incident has only a reason
+code, times, a fixed impact sentence and fixed guidance. The field is omitted when the launcher
+folder, its settings, enrollment, port, launch identity or store targets do not match this
+gateway, or when the record is missing, unreadable or inconsistent. Reading it never blocks the
+gateway.
+
+`safeToDrain` is an observation, never authority. `POST /system/shutdown` accepts
+`"idleOnly": true` with `action: "drain"` for a conditional maintenance stop: the request must
+carry the current `x-graphgoblin-shutdown-token`, and the gateway re-reads health and its
+synchronous idle facts (phase running, worker idle in the same activity epoch, nothing held,
+unconfirmed or reconciling, no poll check and no voice turn in progress) before dispatch. Any
+other case returns 409 with the current snapshot. An `idleOnly` request with another action is
+refused.
+
+A fresh manual drain or force from the running phase records the operator's intent in
+`graphgoblin-stop.json` in the data directory, so the Windows launcher and watcher do not start
+the gateway again on their own. Recording is best effort: if the marker cannot be written
+safely, the gateway logs a warning and still performs the requested stop. A watcher that
+observes the drain holds the gateway stopped as well; to keep it stopped without the marker,
+disable automatic startup. Maintenance (`idleOnly`) drains, waits and refused requests never
+write the marker.
 
 ## Storage pressure observation
 

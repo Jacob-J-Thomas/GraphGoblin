@@ -80,6 +80,23 @@ The owner approved these conventions as the presumed design for GraphGoblin's we
 | Run inspector | Timeline of events, thread view at any point, per-node diff of the patch, waiting-for-input form, cancel, pause, resume, replay-at-node        |
 | Settings      | Model catalog, classifier models, defaults for model and effort, secrets, API keys, harness preflight status, scheduler status                 |
 | Events        | Inbound events and webhook deliveries, with what they triggered                                                                                |
+| System Health | Gateway phase, store, worker, work counts and integrations; on Windows, the watcher's last report and its incidents                            |
+
+### System Health (ADR-0097)
+
+**System Health** is a main navigation item between Events and Settings, at `/app/system/health`.
+Its top-level placement is an open product question for the owner. The page reads
+`GET /system/health` (docs/07) every 15 seconds and on **Refresh**, with a 10 second request
+timeout, no retries and no cache: a failed, paused or stale read shows "Current health is unknown"
+instead of the last answer, with the PowerShell status command for Windows, and a 401 or 403
+asks for an API key with `system:read`. Otherwise it shows Gateway, Supervisor and Integrations
+cards and the work counts; counts read "Unknown" while the store is unavailable. When the
+response includes the Windows watcher's report, an Incidents card lists the current and external
+incidents and a **Resolved incidents** disclosure. An incident shows only its reason, fixed
+impact and guidance, times, duration and recovery attempts. Guidance and "Action needed" appear
+only while the watcher's report is recent; an older report marks open incidents "Last reported".
+The page has no controls that change the gateway. `SystemHealthPage.test.tsx` covers these
+states.
 
 ### Run inspector header status (#386)
 
