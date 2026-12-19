@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest';
+import type { LoopVersionRecord, RunEvent, RunRecord } from '@graphgoblin/contracts';
+import { LoopDefinitionSchema } from '@graphgoblin/contracts';
+import { FIXTURE_TS, fakeUlid, samplePin } from '@graphgoblin/contracts/testing';
+import { stableHash } from '@graphgoblin/domain';
+import { pinMatches, pinOf, versionMatches } from './definition-pin.js';
+import { singleNodeLoop } from './testing/scenario.js';
+import { createInitialThread } from './thread.js';
+
+/** Restart and execution admission compare a run with exactly the definition it pinned. */
+
+const loopId = fakeUlid('integrity-loop');
+const versionId = fakeUlid('integrity-version');
+const runId = fakeUlid('integrity-run');
+const invocationId = fakeUlid('integrity-invocation');
+
+const inference = {
+  id: 'infer',
+  kind: 'inference' as const,
+  label: 'Infer',
+  config: {
+    prompt: { template: 'go' },
+    model: 'gpt-6-luna',
+    effort: 'high',
+    harnessOptions: { sandbox: 'read-only', approval: 'never', webSearch: true },
+  },
+};
+
+function fixture(status: LoopVersionRecord['status'] = 'published') {
+  const definition = LoopDefinitionSchema.parse(singleNodeLoop('Pinned', inference));
+  const version: LoopVersionRecord = {
+    id: versionId,
+    loopId,
+    version: 1,
+    status,
+    definition,
+    createdAt: FIXTURE_TS,
+  };
+  const pinned = pinOf(version, samplePin());
+  const run: RunRecord = {
+    id: runId,
+    ownerId: 'local',
+    loopId,
+    versionId,
+    pinned,
+    invocationId,
+    status: 'running',
+    currentNodeId: 'infer',
+    iteration: 1,
+    createdAt: FIXTURE_TS,
+    startedAt: FIXTURE_TS,
+    lastEventSeq: 0,
+  };
+  const thread = createInitialThread({
+    runId,
+    loopId,
+    versionId,
+    invocation: {
+      id: invocationId,
+      source: 'manual.api',
+      trigger: { nodeId: 'start', kind: 'manual', payload: null, receivedAt: FIXTURE_TS },
+    },
+  });
+  const node = definition.nodes.find((item) => item.id === 'infer');
+  const events: RunEvent[] = [
+    { type: 'run.queued', versionId, pinned },
+    { type: 'run.started', attempt: 1 },
+    {
+      type: 'node.started',
+      nodeId: 'infer',
+      kind: 'inference',
+      attempt: 1,
+      configHash: stableHash(node?.config),
+    },
+  ];
+  return { version, run, thread, events };
+}
+
+describe('versionMatches', () => {
+  it('accepts the published version or draft snapshot the run pinned', () => {
+    for (const status of ['published', 'snapshot'] as const) {
+      const { version, run, thread } = fixture(status);
+      expect(versionMatches(run, version, thread)).toBe(true);
+    }
+  });
+
+  it('refuses a draft, another version or loop, and a changed pin', () => {
+    const { version, run, thread } = fixture();
+    expect(versionMatches(run, { ...version, status: 'draft' }, thread)).toBe(false);
+    expect(versionMatches(run, { ...version, id: fakeUlid('other-version') }, thread)).toBe(false);
+    expect(versionMatches(run, { ...version, loopId: fakeUlid('other-loop') }, thread)).toBe(false);
+    expect(
+      versionMatches({ ...run, pinned: { ...run.pinned, label: 'Edited v1' } }, version, thread),
+    ).toBe(false);
+    expect(
+      versionMatches(
+        run,
+        { ...version, definition: { ...version.definition, name: 'Renamed' } },
+        thread,
+      ),
+    ).toBe(false);
+  });
+
+  it('refuses a missing or foreign initial thread', () => {
+    const { version, run, thread } = fixture();
+    expect(versionMatches(run, version, undefined)).toBe(false);
+    expect(
+      versionMatches(run, version, {
+        ...thread,
+        run: { ...thread.run, id: fakeUlid('other-run') },
+      }),
+    ).toBe(false);
+    expect(
+      versionMatches(run, version, {
+        ...thread,
+        run: { ...thread.run, loopId: fakeUlid('loop-2') },
+      }),
+    ).toBe(false);
+    expect(
+      versionMatches(run, version, {
+        ...thread,
+        run: { ...thread.run, versionId: fakeUlid('version-2') },
+      }),
+    ).toBe(false);
+    expect(
+      versionMatches(run, version, {
+        ...thread,
+        invocation: { ...thread.invocation, id: fakeUlid('invocation-2') },
+      }),
+    ).toBe(false);
+  });
+
+  it('refuses a stored definition without settings or a node list', () => {
+    const { version, run, thread } = fixture();
+    const withoutSettings = { ...version.definition, settings: undefined };
+    const withoutNodes = { ...version.definition, nodes: null };
+    expect(
+      versionMatches(
+        run,
+        { ...version, definition: withoutSettings as unknown as LoopVersionRecord['definition'] },
+        thread,
+      ),
+    ).toBe(false);
+    expect(
+      versionMatches(
+        run,
+        { ...version, definition: withoutNodes as unknown as LoopVersionRecord['definition'] },
+        thread,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('pinMatches', () => {
+  it('accepts a log whose queued pin and node digests match the pinned definition', () => {
+    const { version, run, thread, events } = fixture();
+    expect(pinMatches(run, version, thread, events)).toBe(true);
+  });
+
+  it('accepts an older log entry without a comparable digest', () => {
+    const { version, run, thread, events } = fixture();
+    const legacy = events.map((event) =>
+      event.type === 'node.started' ? { ...event, configHash: 'h' } : event,
+    );
+    expect(pinMatches(run, version, thread, legacy)).toBe(true);
+  });
+
+  it('refuses when the version check fails', () => {
+    const { version, run, thread, events } = fixture();
+    expect(pinMatches(run, { ...version, status: 'draft' }, thread, events)).toBe(false);
+  });
+
+  it('refuses a log that does not start with the same queued pin', () => {
+    const { version, run, thread, events } = fixture();
+    expect(pinMatches(run, version, thread, events.slice(1))).toBe(false);
+    expect(pinMatches(run, version, thread, [])).toBe(false);
+    const [queued, ...rest] = events;
+    if (queued?.type !== 'run.queued') throw new Error('fixture');
+    expect(
+      pinMatches(run, version, thread, [
+        { ...queued, versionId: fakeUlid('queued-version') },
+        ...rest,
+      ]),
+    ).toBe(false);
+    expect(
+      pinMatches(run, version, thread, [
+        { ...queued, pinned: { ...queued.pinned, label: 'Other v1' } },
+        ...rest,
+      ]),
+    ).toBe(false);
+  });
+
+  it('refuses a node whose stored config, kind or presence drifted', () => {
+    const { version, run, thread, events } = fixture();
+    const started = (change: Partial<Extract<RunEvent, { type: 'node.started' }>>) =>
+      events.map((event) => (event.type === 'node.started' ? { ...event, ...change } : event));
+    expect(pinMatches(run, version, thread, started({ configHash: '0123456789abcdef' }))).toBe(
+      false,
+    );
+    expect(pinMatches(run, version, thread, started({ kind: 'script' }))).toBe(false);
+    expect(pinMatches(run, version, thread, started({ nodeId: 'missing' }))).toBe(false);
+  });
+
+  it('checks each node digest once and compares every later start with it', () => {
+    const { version, run, thread, events } = fixture();
+    const repeat = events.find((event) => event.type === 'node.started');
+    if (!repeat || repeat.type !== 'node.started') throw new Error('fixture');
+    expect(pinMatches(run, version, thread, [...events, { ...repeat, attempt: 2 }])).toBe(true);
+    expect(
+      pinMatches(run, version, thread, [
+        ...events,
+        { ...repeat, attempt: 2, configHash: 'fedcba9876543210' },
+      ]),
+    ).toBe(false);
+  });
+
+  it('refuses a stored definition that no longer parses', () => {
+    const { version, run, thread, events } = fixture();
+    const invalid = {
+      ...version.definition,
+      nodes: version.definition.nodes.map((node) =>
+        node.id === 'infer' ? { ...node, config: { prompt: 7 } } : node,
+      ),
+    } as unknown as LoopVersionRecord['definition'];
+    expect(pinMatches(run, { ...version, definition: invalid }, thread, events)).toBe(false);
+  });
+
+  it('skips a completed exit whose only destinations are retired events', () => {
+    const { version, run, thread, events } = fixture();
+    const retired = {
+      ...version.definition,
+      nodes: version.definition.nodes.map((node) =>
+        node.id === 'done' ? { ...node, config: { destinations: [{ kind: 'event' }] } } : node,
+      ),
+    } as unknown as LoopVersionRecord['definition'];
+    const exit: RunEvent = {
+      type: 'node.started',
+      nodeId: 'done',
+      kind: 'exit',
+      attempt: 1,
+      configHash: '0000000000000000',
+    };
+    const finished = { ...run, status: 'succeeded' as const };
+    expect(
+      pinMatches(finished, { ...version, definition: retired }, thread, [...events, exit]),
+    ).toBe(true);
+    expect(pinMatches(run, { ...version, definition: retired }, thread, [...events, exit])).toBe(
+      false,
+    );
+  });
+});
