@@ -163,6 +163,7 @@ test('Claude inference selection stays family-specific through publish and run',
 });
 
 for (const [model, displayName, effort] of [
+  ['claude-fable-5-2', 'Claude Fable 5.2', 'high'],
   ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'max'],
   ['claude-haiku-5-5', 'Claude Haiku 5.5', 'low'],
 ] as const) {
@@ -438,19 +439,21 @@ test('Settings separates Claude adapter support from CLI readiness and supports 
 
   const support = claudeStatus.getByRole('list', { name: 'Claude model support' });
   const catalog = page.getByRole('region', { name: 'Model catalog' });
-  for (const [model, displayName] of [
+  const models = [
     ['claude-opus-5-5', 'Claude Opus 5.5'],
     ['claude-fable-5-1', 'Claude Fable 5.1'],
+    ['claude-fable-5-2', 'Claude Fable 5.2'],
     ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
     ['claude-haiku-5-5', 'Claude Haiku 5.5'],
-  ] as const) {
+  ] as const;
+  for (const [model, displayName] of models) {
     const row = support.getByRole('listitem').filter({ hasText: model });
     await expect(row.getByText('listed by adapter', { exact: true })).toBeVisible();
     await expect(catalog.getByRole('switch', { name: 'Enable ' + displayName })).toBeChecked();
   }
   await expect(
     catalog.getByText('Enabled in catalog. Claude readiness: Sign-in needed.', { exact: true }),
-  ).toHaveCount(4);
+  ).toHaveCount(models.length);
 
   const model = page.getByLabel('Default model (claude)', { exact: true });
   await expect(model).toBeVisible();

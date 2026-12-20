@@ -4,6 +4,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Add GPT-6.3 Astra (`gpt-6.3-astra`) to Codex and Claude Fable 5.2 (`claude-fable-5-2`) to Claude.
+  Both appear enabled on startup alongside earlier versions. Saved defaults and existing switches
+  are preserved. If Codex refuses Astra with the bundled CLI, see the
+  [CLI configuration guidance](docs/guide/06-settings-and-secrets.md#choose-a-model-and-effort).
+
 - The Windows installer makes its new or reused launcher folder private before publishing
   (#687). It removes inherited and extra ACL principals from the verified current-user-owned
   local NTFS directory, launcher executable/configuration and four existing bounded logs, granting

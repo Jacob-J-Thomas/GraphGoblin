@@ -391,9 +391,12 @@ test('Codex effort choices follow shipped models and an explicitly seeded legacy
     effort
       .locator('option')
       .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
-  // GPT-6 and GPT-5.6 models offer none (no reasoning) as their lowest level (#205).
+  // GPT-6 Luna offers none (no reasoning) as its lowest level (#205).
   expect(await offered()).toEqual(['', 'none', 'low', 'medium', 'high', 'xhigh', 'max']);
   await expect(effort.locator('option[value="none"]')).toHaveText('none (no reasoning)');
+  await model.selectOption('gpt-6.3-astra');
+  await expect(model.locator('option:checked')).toHaveText('GPT-6.3 Astra (gpt-6.3-astra)');
+  expect(await offered()).toEqual(['', 'low', 'medium', 'high', 'xhigh', 'max']);
   await effort.selectOption('max');
   // GPT-5.5 offers low to xhigh, as the Codex CLI's own model catalog lists for it.
   await model.selectOption('gpt-5.5');

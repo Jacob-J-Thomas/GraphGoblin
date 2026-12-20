@@ -350,11 +350,11 @@ export class SqliteApiKeys {
 export type { ModelCatalogEntry } from '@graphgoblin/contracts';
 
 /**
- * Seeded Codex efforts follow each model's supported catalog. GPT-6 and GPT-5.6 models offer
+ * Seeded Codex efforts follow each model's supported catalog. GPT-5.6, GPT-6 and GPT-6.1 offer
  * `none` (no reasoning) to `max`; the provider accepted `none` for GPT-6 Luna in a real turn
  * (#205), and the adapter sends `none` under the family's own name (`effort-names.ts` in
- * adapter-codex). GPT-6.2 models offer `low` to `max`. Provider levels outside the canonical
- * scale (`ultra`) are not offered.
+ * adapter-codex). GPT-6.2 and GPT-6.3 Astra offer `low` to `max`. Provider options outside the
+ * canonical scale (`ultra`, `persistent`) are not offered.
  */
 const CODEX_EFFORTS: Effort[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 const CODEX_EFFORTS_LOW_TO_MAX: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -368,6 +368,15 @@ export const DEFAULT_MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: 'GPT-6 Luna',
     efforts: CODEX_EFFORTS,
     defaultEffort: 'low',
+    enabled: true,
+  },
+  {
+    harness: 'codex',
+    source: 'harness',
+    model: 'gpt-6.3-astra',
+    displayName: 'GPT-6.3 Astra',
+    efforts: CODEX_EFFORTS_LOW_TO_MAX,
+    defaultEffort: 'medium',
     enabled: true,
   },
   {
