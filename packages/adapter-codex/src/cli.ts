@@ -288,7 +288,7 @@ async function inspectCli(
   const version = /(?:^|\s)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?=\s|$)/.exec(
     versionRun.output,
   )?.[1];
-  // 0.160.0 is the SDK baseline; newer binaries must also advertise the SDK's flags.
+  // Keep 0.160.0 as the user-supplied CLI compatibility floor; newer binaries also need these flags.
   const parts = version?.split(/[.+-]/).slice(0, 3).map(Number);
   // Each detail is one sentence naming the version and the failed flag or check.
   const incompatible = (detail: string): HarnessPreflight => ({

@@ -1,0 +1,23 @@
+diff --git a/dist/index.js b/dist/index.js
+index 5adaa2a2624c9770e694936f49572f7f698fda75..89eca482b45e4d3858b4a9529eade19c63aa7c09 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
+ async function createOutputSchemaFile(schema) {
+ 	if (schema === void 0) return { cleanup: async () => {} };
+ 	if (!isJsonObject(schema)) throw new Error("outputSchema must be a plain JSON object");
+-	const schemaDir = await promises.mkdtemp(path.join(os.tmpdir(), "codex-output-schema-"));
++	const schemaDir = await promises.mkdtemp(path.join(os.tmpdir(), "gg-schema-"));
+ 	const schemaPath = path.join(schemaDir, "schema.json");
+ 	const cleanup = async () => {
+ 		try {
+@@ -205,7 +205,8 @@ var CodexExec = class {
+ 		if (this.pathDirs.length > 0) prependPathDirs(env, this.pathDirs);
+ 		const child = spawn(this.executablePath, commandArgs, {
+ 			env,
+-			signal: args.signal
++			signal: args.signal,
++			windowsHide: true
+ 		});
+ 		let spawnError = null;
+ 		child.once("error", (err) => spawnError = err);
