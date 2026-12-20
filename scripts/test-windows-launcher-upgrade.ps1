@@ -83,7 +83,13 @@ class Waiting {
         Assert-Result (Test-Path (Join-Path $mockHome 'fixture-ready')) 'Resident fixture did not start'
         Assert-Refusal { & $upgrade @sandbox -Action Apply -Offline } 'Finish the current launcher'
         $evt=@{outcome='refused';pid=$resident.Id;stage='gateway';time=[datetime]::UtcNow.ToString('o');code='helper-invalid';config=$settingsFile}
-        [IO.File]::WriteAllText((Join-Path $mockHome 'launcher.log'),($evt|ConvertTo-Json -Compress))
+        # An elevated runner's launcher leaves launcher.log owned by the Administrators group, which
+        # the installer never adopts (#687). Model the owner's unelevated launcher: a private log
+        # owned by the current user, truncated in place for the resident's refusal record.
+        $launcherLog=Join-Path $mockHome 'launcher.log'
+        if ([IO.File]::Exists($launcherLog)) { [IO.File]::Delete($launcherLog) }
+        $null=[GraphGoblin.Installation.Paths]::CreatePrivateFile($launcherLog)
+        [IO.File]::WriteAllText($launcherLog,($evt|ConvertTo-Json -Compress))
         Start-Sleep -Seconds 11
         $first = & $upgrade @sandbox -Action Apply -Offline -StartupTimeoutSeconds 120
         $archive=Join-Path $mockHome "upgrade-$($first.Snapshot)\resident-image.previous"
