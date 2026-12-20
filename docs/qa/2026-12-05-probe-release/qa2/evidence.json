@@ -1,0 +1,99 @@
+{
+  "candidate": "6c602d43a3d43c35b1c95053f85f34f4f320ccf4",
+  "base": "2d10331bc8723ff1a585171df0f2fd2f7d288fd0",
+  "status": "STATIC_CORRECTION_VERIFIED_HOSTED_LINUX_PENDING",
+  "observed_clean": true,
+  "production_diff": "Removal of exactly 17 unsafe POSIX current-call lines; no added production code",
+  "ready_auth_availability_preserved_by_archive_false_path": true,
+  "genuine_no_start_path_unchanged": true,
+  "no_local_execution": true,
+  "heavy_slot_consumed": false,
+  "formal_review_scans_consumed": 0,
+  "hosted_linux_executed": false,
+  "linux_control_required": [
+    "ready actual runCli with live closed-output descendant",
+    "auth facts retained with live descendant",
+    "managed archive preserved on later housekeeping",
+    "genuine no-start removes only its own new folder"
+  ],
+  "new_control_also_runs_on_windows_as_opaque": true,
+  "unsupported_storage_retention_unbounded_and_documented": true,
+  "correction_binding_sha256": "0443c1145b3a5958ac866255f096d6139e4c596aa63f50f555fcb2c5fc02afb4",
+  "original_qa_zip_sha256": "ae74f8d6aa86e664f9c961efa801c79b7870e6273cc5e4ef5d3384a50738bfdf",
+  "changed_files": [
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "c5c34bd6689f54766cb1787c5a722135e5b89a2ffbbe66d720db5096d75f164d"
+    },
+    {
+      "path": "docs/06-harness-integration.md",
+      "sha256": "358abf828d3ed2d774067736f6955a93744d5b0b2b252d4ebe4fa22d625af674"
+    },
+    {
+      "path": "docs/10-testing-and-quality.md",
+      "sha256": "8b518c04295aa147b9b5b320f0a9607dc855344b6dcbc78e76ebb1b6e951a60f"
+    },
+    {
+      "path": "docs/decisions/ADR-0086-windows-helper-job-lifetime.md",
+      "sha256": "0e12e003b713f05a44b66b8e0c38cff0f834aa4a48703eb65f214175ee4c3bfa"
+    },
+    {
+      "path": "packages/adapter-codex/src/fixtures/readiness-descendant.mjs",
+      "sha256": "6272b437ca178e8568326bb1d84faf45013897327e8d034d99d22fa16a4a4e7e"
+    },
+    {
+      "path": "packages/adapter-codex/src/probe-directory.test.ts",
+      "sha256": "c0ad145a472e7293673b3bc956d17fe235a4dd963a3962943ccfa4a61e095ba1"
+    },
+    {
+      "path": "packages/adapter-codex/src/probe-directory.ts",
+      "sha256": "7fb91d37f8316281aaa5c6e63b16877d51b7a876f5bffdc10449ad13aebf80c6"
+    }
+  ],
+  "unchanged_windows_paths": [
+    {
+      "path": "packages/adapter-codex/src/cli-types.ts",
+      "sha256": "b61b639ab6024f05288be549b3023dd90a85cb29c5f3f1664afa6d8568941d16",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "packages/adapter-codex/src/cli.ts",
+      "sha256": "0fef908fb36b990bcd9153ad8460f31f40463e3ef8c7fa909500b2551211af54",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "packages/adapter-codex/src/harness.ts",
+      "sha256": "74406c326473b5915e9d2d1c231ae51f9676b8a7951e8f72a5924d1dc52970dc",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "packages/adapter-codex/src/probe-empty.res",
+      "sha256": "5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "packages/adapter-codex/src/windows-probe-cleanup.ts",
+      "sha256": "50b0e3575a828e7dad5fa8f81549ea7611df5faf24e265395108a30c4a60e332",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "packages/adapter-codex/src/windows-probe-runner.ts",
+      "sha256": "590e8dc2ea5a974dbaa20d1608451218ffefed6f6310255ec814e903cf311565",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "docs/diagrams/02-layers.drawio.svg",
+      "sha256": "5f93179a81b17685040f1c7675c00933a086c64f2f1c78a600e482bc82a3e7f1",
+      "git_bytes_equal_to_original": true
+    },
+    {
+      "path": "docs/diagrams/04-harness-integrations.drawio.svg",
+      "sha256": "b9040240f119e71be075f394fe6a2d3553199dd52bb234a423e59f1a6a0ef01c",
+      "git_bytes_equal_to_original": true
+    }
+  ],
+  "author_receipts_not_independent_linux_qualification": [
+    "verification/posix-correction-probe-controls-final/result.json",
+    "verification/posix-correction-selected-coverage/result.json"
+  ]
+}

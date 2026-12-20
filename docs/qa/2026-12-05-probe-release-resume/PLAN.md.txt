@@ -1,0 +1,144 @@
+#614 independent behavior QA preparation — 2026-12-05
+
+Status: PREPARED ONLY. No test, build, install, service, provider or CLI inference was
+executed by this QA lane. This is behavior QA, not a formal review; scans remain 0/3.
+Parent retains candidate admission, the heavy slot and explicit execution authorization.
+
+Artifact and history
+--------------------
+Current preparation binds HEAD 15e96aeed3889c40b65a5b597e00c33cdefd312d,
+tree 2837090e7e587d9162f0da8e959396f1e31ac6ac. Its parents are retained #614
+c85216e06943ebaf6342e9083aacbc9750234e53 and signed main
+99385462bb313882f4eda5d326e3c907705bc2a7. Read-only Git comparison found exact
+identity for the whole adapter-codex tree, ADR-0086, the two #614 diagrams and sealed
+QA packet relative to c85216e. The candidate has no built dist at preparation time.
+
+Historical QA1 at 2d10331bc has verdict BLOCKED_POSIX_RETENTION. Its 16 Windows/
+controlled observations passed after the preserved bounded-slot harness correction:
+64 fixed names require 128 before/after identity reads. Neither the original failure
+nor the adverse verdict is superseded by claiming those observations ran at this head.
+QA2 at 6c602d43a established STATIC CORRECTION VERIFIED; HOSTED LINUX EXECUTION
+PENDING. Removing the unsafe POSIX current-call rmdir addressed that source defect.
+It did not establish Linux runtime behavior or complete automatic POSIX reclamation.
+
+Historical Windows applicability is supported by exact code/resource identity and by
+the old-to-corrected change being unreachable on Windows. Integrated main still changes
+the surrounding dependency/runtime context; fresh bound execution below supplies that
+evidence. Old full-slot, malformed record, late controlled publication, interruption
+and same-user forgery observations remain historical and explicitly scoped. No replay
+of those six unchanged controls is justified merely to inflate a fresh case count.
+The parent's prepared four-file source tests cover the affected seams separately.
+
+Fresh native Windows selection
+------------------------------
+1. long-normal: built public preflight using the qualified synthetic no-turn fixture,
+   actual Windows Jobs, TEMP length 226/probe cwd 250; ready facts and both probe/record
+   removal. This exercises the emitted helper and its copied probe-empty.res resource.
+2. opaque-foreign: unconfirmed custom lifetime retains its cwd; unmarked empty and
+   foreign payload identities/bytes remain; error order and private canaries stay safe.
+3–5. seed-ready, restart-held, restart-free: actual current removal refusal preserves
+   released metadata; a distinct process cannot remove while the synthetic payload
+   remains; removing only that exact fixture file permits a third process to recover.
+   Missing CLI remains cli-missing during housekeeping.
+6. seed-auth: authentication facts survive a genuine current cleanup refusal in the
+   established problem order.
+7. job-descendant: a real detached closed-output descendant keeps the non-breakaway
+   Job alive after root/pipe close; the original timeout remains and Job zero-member
+   accounting, not root exit, provides release.
+8. cwd-holder: actual native removal is refused while a closed-pipe Node child holds
+   the cwd; that exact child releases itself, closes, and the same identity is removed.
+9. replacements: native retained-handle cleanup refuses an empty replacement,
+   replaced metadata and a junction; outside synthetic sentinel bytes remain intact.
+10. public-race: a controlled swap after public recovery validation reaches the real
+    native guard; both directory generations and marker remain. This is a controlled
+    race placement plus real native refusal, not a probabilistic race benchmark.
+
+The fixture accepts only version/help/login-status requests. No model turn, installed
+CLI, provider, API, gateway, browser, port, service, WSL or Docker is used. There are
+ten sequential worker starts, zero retries, 45-second worker and 300-second suite
+watchdogs, and a 4 MiB worker output cap. Stop on first failure. Existing fixture
+descendants have 12-second leases. A watchdog may signal only its owned ChildProcess;
+it never walks owner processes or infers cleanup safety from a PID. All fixture trees
+remain retained. On failure, do not claim every descendant is gone without proof.
+
+Harness and isolation
+----------------------
+source-binding.json binds selected current tracked inputs and provisioning receipt.
+scripts/worker-current.mjs is a separate copy of historical worker-03.mjs with ONLY
+the candidate literal changed. scripts/native-fixture-02.mjs is byte-identical.
+The original files, packet and stores remain untouched. The new runner invokes only
+the ten listed modes, even though the preserved worker has other unused modes.
+preflight.mjs verifies the clean exact head/tree, input hashes, pinned Windows Node,
+the prior full dependency isolation receipt and current paths of dependencies used
+here. Optional --built additionally compares the six emitted JS modules to in-memory
+TypeScript emission and the built resource to source. It starts no product process.
+
+run-independent.mjs requires the exact --parent-authorized-<head> argument. It checks
+the harness manifest before spawning workers. Each worker gets unique private HOME,
+USERPROFILE, CODEX_HOME, CLAUDE_CONFIG_DIR, appdata, XDG, data and TEMP roots. Provider
+credential/GG overrides and Node preload options are excluded from the child only;
+native Git/security settings stay intact. The implementation controls native helpers
+with actual handle/lifetime checks. No recursive cleanup occurs in this harness.
+run-*/private contains raw logs, absolute-path fixtures and failures: DO NOT PUBLISH.
+run-*/summary.json and source-attestation.json contain relative names/hashes only;
+inspect them before copying to any repository packet. A missing or failed summary is
+not a pass. All original negative evidence must be retained if a harness fix is needed.
+
+Build/resource prerequisite and exact execution order
+----------------------------------------------------
+See COMMANDS-private.txt for exact local invocations. These commands are prepared,
+not executed. Parent first finishes #620 checks and admits the exact #614 artifact.
+Any change of HEAD/tree requires a fresh comparison, binding and explicit admission.
+
+1. Read-only preflight under pinned Windows Node v22.23.4.
+2. Parent's already prepared four-file Windows source suite, excluding only the
+   explicitly named installed-SDK CLI case; retain all skips and failures.
+3. Parent-owned isolated adapter/dependency build through pnpm with Node v22.23.4
+   first on PATH, dependency verification disabled to prevent implicit install,
+   the explicit chat store/local copied node_modules settings preserved. No install,
+   network fallback or shared dependency link is authorized. Required full repository
+   gates and CI remain separate from this narrow build.
+4. Built preflight, then the ten-case independent runner. The resource must be exactly
+   32 bytes and SHA-256 5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121
+   in src and dist. package.json includes dist and its normal build copies the asset.
+   Runtime long-path readiness establishes actual consumption. This does not claim a
+   published npm tarball was inspected or any installed deployment was changed.
+
+Linux acceptance — existing hosted Ubuntu Coverage only
+-------------------------------------------------------
+The existing Coverage workflow builds and runs ordinary package coverage on Ubuntu
+with Node 22 and a frozen dependency install. tooling/vitest.shared.mjs includes
+src/**/*.test.ts and the adapter config adds no platform skip for these two cases:
+  real closed-output descendant retention (#614) > ready preserves a live
+    closed-output descendant reference and genuine no-start cleanup
+  real closed-output descendant retention (#614) > auth preserves a live
+    closed-output descendant reference and genuine no-start cleanup
+
+Both must actually pass on the admitted current artifact, with no skip/filter or
+aggregate-only Windows substitution. The bound assertions establish four direct CLI
+roots exited, a detached closed-output child remains alive, the empty probe is retained,
+and that child successfully writes via the retained absolute reference after root
+exit. Ready/auth facts and problem count remain correct; missing-CLI housekeeping
+preserves identity; a true no-start removes only its own new folder; the single archive
+is managed on POSIX, and no fixed-slot record remains. The child changes its cwd to a
+separate control folder: this proves retained absolute-reference use, not cwd holding.
+The known child stop protocol and 30-second lease must lead to read-only ESRCH within
+35 seconds before fixture teardown. EPERM/PID reuse/uncertain exit retain the root.
+
+Record workflow run/attempt and actual checked-out SHA/tree, event head/base,
+runner OS/Node, selected tests and all skips, raw log/result and failure output. The
+ordinary reporter might display a file aggregate; then combine its successful file
+execution and exact test source/config (unconditional two-case discovery) with available
+named output. If actual execution cannot be established from that evidence, keep this
+requirement pending; do not add a workflow or silently run a new local Linux venue.
+Full current CI, actual Opus review, Astra final audit and signed merge remain parent
+gates. A green Windows launcher job does not run adapter-codex's native controls.
+
+Unresolved limits
+------------------
+Started POSIX probes, opaque or broker lifetimes, proof loss and legacy/unmarked
+folders may remain indefinitely; bounded fixed-slot work is not a total disk bound.
+Same-user whole-record/tree forgery is a demonstrated trust limit, not authenticated
+ownership. Delayed kernel release was not forced by historical controlled publication.
+Passing retention safety is not completed automatic POSIX cleanup. Keep #614 open,
+use Part of, and retain owner acceptance/deployment as separate uncompleted states.

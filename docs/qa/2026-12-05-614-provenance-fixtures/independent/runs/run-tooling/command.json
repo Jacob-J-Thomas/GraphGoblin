@@ -1,0 +1,172 @@
+{
+  "executable": "<pnpm-executable>",
+  "args": [
+    "--config.verify-deps-before-run=false",
+    "--config.enable-global-virtual-store=false",
+    "--config.virtual-store-dir=node_modules/.pnpm",
+    "--config.offline=true",
+    "--store-dir",
+    "<task-workspace>\\work\\pnpm-store",
+    "exec",
+    "vitest",
+    "run",
+    "--config",
+    "<private-qa>\\tooling.config.mjs",
+    "perf/runtime.test.mjs",
+    "--testNamePattern=^(?:maintained\\ measurement\\ CLI\\ validates\\ a\\ bounded\\ readiness\\ workload\\ with\\ disposable\\ stores)$",
+    "--maxWorkers=1",
+    "--no-file-parallelism",
+    "--bail=1",
+    "--reporter=default",
+    "--reporter=json",
+    "--outputFile.json=<private-qa>\\runs\\run-tooling\\tests.json"
+  ],
+  "cwd": "<checkout>\\tooling",
+  "node": "v22.23.4",
+  "providerEnvironmentScrubbed": true,
+  "LIVE": "0",
+  "automaticRetries": 0,
+  "bindingBefore": {
+    "head": "3df81dbfcf3e8c56b5b17dc7ea577eba08809df8",
+    "tree": "37dd2479d09583dbc58a53d59d395ded30776489",
+    "parent": "bebf0af1fe80485ba0e3b1022f5f3352a21f2599",
+    "sourceFiles": [
+      {
+        "path": "apps/api/src/readiness-evidence.test.ts",
+        "sha256": "7a1de1fa1b1b6616ab0e0307f7f3dbdee862f0b2676158177ea8221e07925fd1",
+        "baselineSha256": "7a958c17fa14c90267a0172f852c286dc2f30326058b1c909ff23d839bf1ab10"
+      },
+      {
+        "path": "apps/api/src/nested-readiness.test.ts",
+        "sha256": "5d577a9560078ebbeb147a56f0bc70480d9d3e624cf4b3c596c793f4a2b720b2",
+        "baselineSha256": "c6ba5ae3d6d3f1d38465583cb7060d86844ddbede5839ff5fd1bbe3d4c67d37f"
+      },
+      {
+        "path": "apps/api/src/testing/api-subprocess.ts",
+        "sha256": "a9b342b67447fccfad678984a1c7593a1d4bf2a7393c7120e43b6fc8a94604e2",
+        "baselineSha256": "927bbaa7b4108ecd4319dff4c02a9b02494c4eb277796c04028efba72874f2ba"
+      },
+      {
+        "path": "apps/api/src/main.test.ts",
+        "sha256": "3d4371bd1cae4183e16a256dcbf9d08c5aadab73881be155f02b8bfc796551aa",
+        "baselineSha256": "231afddc2ab1c53403c9028ef5aad0bad1b93632bd24fb90608c1f54faa64c93"
+      },
+      {
+        "path": "tooling/perf/measure.mjs",
+        "sha256": "01dedb6f14c1a58d5d0627247f2489443e092edb69633950d87c4514b80aa99a",
+        "baselineSha256": "385684bf2b1d2435ca795a708a7020d71c5d123a7e9a9b24b799f97a43be4236"
+      },
+      {
+        "path": "tooling/perf/runtime.test.mjs",
+        "sha256": "62af14317b5228ca4b41434094bb88bbd32f7f121a93c1dd6b41fe6ef92a97c0",
+        "baselineSha256": "e1cc5aff653d898572d89379fe31c367a2e7960ed6827710edd282cda7214cd7"
+      },
+      {
+        "path": "CHANGELOG.md",
+        "sha256": "8c9bfbbf34f75043275b69b297a1efb0cac6099563a378fefb5986b3ec57700a",
+        "baselineSha256": "115b7b5f0683dd18156842bf6c2a65359a61480527726f95da4f790b6d33fa9f"
+      },
+      {
+        "path": "docs/06-harness-integration.md",
+        "sha256": "b8b4f26ae6c12e268ab0587d80a7fa65f75176e81d87d4cdd357776ffecada7e",
+        "baselineSha256": "9f64b515afc85749a66fc106963feffd73e03d2e15d5cc9dc8a536af2e8edb56"
+      },
+      {
+        "path": "docs/decisions/ADR-0086-windows-helper-job-lifetime.md",
+        "sha256": "cca120c07246d5296bcc4ef4a5b659cdf136028d5ee2985c328da85335ae812d",
+        "baselineSha256": "485740779df5b7a8a294cb9e395b5c8bfe7bc2437320914c0ba0695553b24a7a"
+      },
+      {
+        "path": "packages/adapter-codex/src/probe-directory.test.ts",
+        "sha256": "87ea1fe4d759975a2476e9527c4c94b697d1f194685ec04528db1c5145ee7d68",
+        "baselineSha256": "0e448810f5961b43c2cf44bb24a4942043d712d8562bda91cfc701918c622e8e"
+      },
+      {
+        "path": "packages/adapter-codex/src/probe-directory.ts",
+        "sha256": "424554ac1e12e15e733adf897ea25834d6d230c87bbcae377882d1fb07e7dbe8",
+        "baselineSha256": "bae488486e9d1b6311c6aff8f2a87d57269d242cfdb07345745c54350b3eaba9"
+      }
+    ],
+    "unchangedNativeSource": [
+      {
+        "path": "packages/adapter-codex/src/windows-probe-runner.ts",
+        "sha256": "a43d8f674e543494db6d07c319eb56a8c31bda33eb6a3c27e56e22c9aa78e47b",
+        "unchanged": true
+      },
+      {
+        "path": "packages/adapter-codex/src/windows-probe-cleanup.ts",
+        "sha256": "c17916db0d060ac30569cc569adafab2754653c6fee2baabf716b36b699d1af4",
+        "unchanged": true
+      },
+      {
+        "path": "packages/adapter-codex/src/probe-recovery.test.ts",
+        "sha256": "446db5abff85870ad4fe02780befc688d84f2e55da393eecd1ecbdc298bb494f",
+        "unchanged": true
+      },
+      {
+        "path": "packages/adapter-codex/src/probe-empty.res",
+        "sha256": "5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121",
+        "unchanged": true
+      }
+    ],
+    "builtInputs": [
+      {
+        "path": "apps/api/dist/main.js",
+        "sha256": "77340d74ad07bebe5875984fee0c92cbeac57afff13585a9bbe7fb3ab62c219c"
+      },
+      {
+        "path": "apps/api/dist/testing/api-subprocess.js",
+        "sha256": "23cbd0e4e2c2b7f2f25e9d18f1178e2c45aa8b28717f3142c475d9c922efe0ca"
+      },
+      {
+        "path": "packages/adapter-codex/dist/probe-directory.js",
+        "sha256": "43d8e231e7b42f2a1c10f1edc0cfdfed4fe2a57fe12aa4a79635b2b69e8c31cb"
+      },
+      {
+        "path": "packages/adapter-codex/dist/windows-probe-runner.js",
+        "sha256": "9b6b507e93c7261b77c613f9962714aca65e68da3b93c78799a5d80f0e8308af"
+      },
+      {
+        "path": "packages/adapter-codex/dist/windows-probe-cleanup.js",
+        "sha256": "50d78c45ed45e8a8ebfa512f7143e893ca6edd6f456ef4298963a7abb4a33b6d"
+      },
+      {
+        "path": "packages/adapter-codex/dist/probe-empty.res",
+        "sha256": "5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121"
+      }
+    ],
+    "effectiveChildPatchSha256": "7824422d2254e392a1af3cc6ecdf25500c610a1b72c00ff62a2ae297dc02f369",
+    "privateHelpers": [
+      {
+        "path": "api.config.mjs",
+        "sha256": "4127923ebf1de637d25a0819145d9b61a8f3e3c4949ff47cbec952d8acd5ab29"
+      },
+      {
+        "path": "lifecycle-independent.test.mjs",
+        "sha256": "ef3be3fe3f21dec2cb7bb93ce0c82aa404556a608f85b82cb1152b4f9cb93463"
+      },
+      {
+        "path": "private-ports.setup.mjs",
+        "sha256": "c9940499c8440c89d3f5ebf448a646382a3797e975d20515dc7b3d9946f38b0e"
+      },
+      {
+        "path": "private.config.mjs",
+        "sha256": "64f160fcd71ea204f9eaaf15015f57ad1ebea87a48396bae67a810f20fb24049"
+      },
+      {
+        "path": "provenance-independent.test.mjs",
+        "sha256": "57a97caca2e20ec36eb7d08f3c428949c61f9adb07860fd3fe35a703aa9c5a7f"
+      },
+      {
+        "path": "run-qa.py",
+        "sha256": "6363030e162f138757744f1fbe4ba2d604823e5740123accc430df2baee3583d"
+      },
+      {
+        "path": "tooling.config.mjs",
+        "sha256": "f2581ae1e9d2ba13c37522e6396d63c0a0a0b4afffcf178e15179119ccf26cc1"
+      }
+    ],
+    "utc": "2026-12-06T00:25:48.264895+00:00"
+  },
+  "start": "2026-12-06T00:25:48.290895+00:00"
+}

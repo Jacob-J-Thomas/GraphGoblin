@@ -1,0 +1,22 @@
+Independent QA launcher diagnostic, not a product or test assertion failure.
+
+On the first and only run-private execution, Vitest exited 0 and reported four passes,
+zero failures and zero skips. run-qa.py saved output.log, tests.json and result.json
+including its before/after source binding before trying to print the tail of that log.
+Python then failed to encode Vitest's U+2713 checkmark through its default cp1252 stdout:
+
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2713' in position 125:
+character maps to <undefined>
+
+The enclosing shell therefore reported exit 1. Read-only inspection immediately confirmed
+the underlying Vitest exit 0, tests.json success=true, 4/4 passed, no failures, no pending
+cases, and the already saved result.json. No test body was replayed. Subsequent groups use
+`python -X utf8` with the unchanged launcher/helper bytes and the same sealed selection
+proof. The diagnostic text above is a concise transcription of the shell failure, not an
+assertion that this file contains the raw shell stream. Raw Vitest evidence remains in
+runs/run-private/ and its hashes are preserved by the QA manifest.
+
+During read-only preparation, an unquoted PowerShell `HEAD^{tree}` expression was parsed
+incorrectly. The quoted read returned the required exact tree. Several optional exploratory
+reads addressed absent/globbed paths; they were corrected with concrete file reads and ran
+no builds/tests or mutation. No product source correction was indicated by these reads.

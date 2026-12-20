@@ -1,0 +1,91 @@
+#614 / PR812 — routed Sol correction after Opus scan 1
+
+LOCAL IMPLEMENTATION COMPLETE. Not independent QA, acceptance, publication, or a formal scan.
+
+Head: d516489e1e330f577e3248e997b38ea636371fad
+Tree: 2b0a0f8effa9c4141d1f1988f5db45720a794660
+Parent: 17c52e9b21d0052c42ce44ffcb0fe7ad22f28170
+Admitted base: 0d7a7dd90aedf2106afacbd0f047a06d5a1d9ccc
+Delta: 14 paths, 808 insertions / 233 deletions. No source changes after the local commit.
+Executed/staged/committed binary patch SHA256:
+5afda9adae11743b19f3df84f05d5a85d08efd3af765cd23ebb11d41c15e50da
+The large cli.test.ts line count is primarily an outer disposable-fixture suite and indentation;
+all existing test behavior assertions remain. No assistant attribution.
+
+Admitted resolutions
+- F1: realpath(resolve(tmpdir())) precedes route capture. Subsequent physical route, reparse,
+  replacement and identity refusals remain. A portable public regression uses a linked ancestor,
+  proves ready + canonical retention and genuine no-start removal, and preserves foreign state.
+  Executed on Windows with a junction. Linux symlink execution awaits current hosted CI; this is
+  not physical Mac qualification.
+- F2: actual preflight callers in cli.test.ts and harness.test.ts use disposable per-case
+  TEMP/TMP/TMPDIR; enabled live.test.ts uses its own suite fixture (LIVE=0 during these checks).
+  Actual spawned cli.test.ts children are tracked and joined before fixture removal. Existing
+  probe-directory/recovery fixtures already own their temp roots and child lifecycles. Inspection
+  found isolation.test.ts reaches MCP listing, not real readiness; live-collection mocks preflight.
+- F4: CHANGELOG, docs06 and the existing dated ADR0086 amendment explicitly state ordinary
+  per-started-check retention: one cwd plus one archive on POSIX and configured Windows binaries;
+  opaque runners retain too. No storage bound or reuse strategy is implied.
+- F5: helper spawn rejection, setup before native entry and native pre-creation failures carry
+  started=false/released=true. Unknown helper outcomes remain started=undefined and unconfirmed.
+  Post-start ambiguity retains its owned folder. No opaque fallback. A missing cleanup helper can
+  still truthfully report removal failure. Native missing-helper/target and guard-admission cases,
+  public modeled no-start/ambiguous controls, malformed receipt controls and deadline controls pass.
+- F7: runner and cleanup guards now request FILE_TRAVERSE|FILE_READ_ATTRIBUTES (0xa0), with
+  SHARE_READ|SHARE_WRITE and no delete sharing. Every native guard/leaf/marker compares recorded
+  volume serial plus file index; all previous kind/reparse/link/content checks remain. Private
+  native controls prove rename refusal with the CLI cwd elsewhere, refusal while a pre-existing
+  DELETE handle conflicts, same-index/different-volume preservation for ancestor/leaf/marker,
+  and no CLI admission on wrong-volume route. Correct removal still passes after release.
+- F8: intended cli.env is supplied to helper spawn, then inherited through CreateProcess with
+  NULL environment. No environment object/value enters cmdlet-bound JSON. Portable wire control
+  and native harmless Unicode/newline/presence/omission sentinels pass. No real credential was
+  used; no logging policy was queried or changed.
+
+Deferred under existing #614; no new issue or policy/design selected
+- F3: 64 fixed slots can be consumed by interrupted empty reservations, archive-slot retirement
+  failure, foreign/malformed slots or lost proof. Current generic unknown-readiness guidance can
+  misidentify the cause; there is no supported automatic recovery or total storage-bound design.
+  No uncertain object is adopted/deleted. Existing #614 remains open for this obligation.
+- F6: hosted adapter coverage is Linux-only and existing Windows CI does not execute the native
+  readiness C#. Fresh independent native QA is required for this correction. These implementation
+  native passes are useful evidence, not the separate QA gate. No CI expansion in this batch.
+- Ordinary POSIX/configured-Windows/opaque retention growth, the documented same-user provenance
+  boundary, pathname publication/retirement race, broker-created processes outside the Job and
+  loss-of-proof preservation remain material limits.
+
+Checks (Node22.23.4, pnpm12.8.1; private home/appdata/temp; LIVE=0; no installation/network fallback)
+- focused-idRVT8: six files, 182 pass / 1 explicit real-SDK-case skip. All 12 native Windows controls
+  passed, including the three previous long-cwd/cwd-holder/closed-pipe Job-descendant controls.
+- coverage-z1WGef: full adapter, 806 pass / 5 skip / 0 fail. Four LIVE=0 cases and the explicit real
+  installed SDK case are the skips. S95.86% (973/1015), B93.48% (761/814), L97.22% (877/902),
+  F97.67% (210/215). No threshold/exclusion/config changes. These are Windows results; Linux pending.
+- typecheck-QHO2XA, lint-E2GcFm, build-q8JcBX, format-check-zQPY0I: pass. Packaged resource SHA matches
+  source (5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121).
+- guards-4zcQ2T: layers, decision index (91 ADRs), check:qa --base 0d7... pass. Old QA bytes unchanged.
+- deps-VkGM1K: pass (0 errors; four existing no-orphans warnings outside this delta).
+- original diagram-cli-2cqXcH: retained exit2 sparse ENOENT for docs/design/visual-direction/README.md.
+  Exact staged-tree object-backed equivalent passed 10 diagrams / 1999 Markdown files. It is not
+  relabeled as a successful filesystem CLI; standard hosted full-checkout guard remains required.
+- dependency-isolation.json: all installed links resolve inside own checkout, all inspected regular
+  files nlink1; shared store is current-chat content cache only. No installs this correction.
+- staged and committed diff --check pass; clean status; workflow/config/tooling/diagram/QA bytes
+  unchanged. No owner/default temp cleanup, external provider call, runtime replacement or device work.
+
+Retained negatives
+- lint-V8XHDP: first lint failed on two new fixture typing rules (import type annotation and
+  unnecessary assertion). Corrected the test generic/assertion only; subsequent lint/typecheck pass.
+- diagram sparse ENOENT above is retained. No blind retries, gate weakening or source repair for it.
+- Every earlier sealed QA/review/CI failure remains untouched and tied to its original source.
+
+Evidence
+final-proof.json contains full SHA/tree/parent and file/blob identities, exact commands via each
+run's command JSON, before/after raw file hashes, preserved failures and skip names. candidate-proof
+binds executed source to staged/committed patch; object-diagrams-result binds the pure guard to the
+same tree. MANIFEST.json seals this private work evidence. Machine command/config receipts are
+private executed artifacts, not a publication-ready evidence packet. Independent QA authors its
+own small public derivative/applicability packet separately.
+
+Delivery gates remain: fresh main admission/current hosted CI, independent native/portable QA,
+one native Opus targeted delta review plus Astra MAX final audit within the remaining two scans,
+and signed merge. Formal budget remains 1/3 used. No push, PR metadata update, merge or issue closure.

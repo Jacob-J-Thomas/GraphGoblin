@@ -1,0 +1,101 @@
+#614 N1 author implementation report
+
+Part of #614. Author implementation and local checks only; no final acceptance or closure.
+Admission: root outputs/GraphGoblin-scope-exceptions.json record614-REVIEW-N1 preceded work.
+Review input: work/review614-opus-scan2/REVIEW.md.txt SHA256
+3315ac76c594db8114ef3c9e6db0300bf5cf96e1af2c25efc80d223b802329a7.
+Baseline: 44e1dc0360056d0de4cd6d4f75fbd882f7c3fd60; all five changes remain unstaged.
+
+Change
+
+- packages/adapter-codex/src/probe-directory.ts:94-104 central snapshot checks the opened
+  record's fstat uid against a nonnegative safe-integer effective process uid on non-Windows,
+  and refuses group/other write bits. Missing, throwing and invalid effective identity fail
+  closed. Reading/adopting/deleting/archiving share this validation, including revalidation.
+- Windows branch and embedded C# bytes are unchanged. No leaf/ancestor mode redesign,
+  realpath fallback, new cleanup architecture or dependency was introduced.
+- probe-directory.test.ts adds 25 public preflight recovery cases: 12 modeled rejections
+  across released/managed states (foreign effective uid, group-write, other-write, absent,
+  throwing and invalid effective uid), two safe same-account modeled controls, two modeled
+  permission changes before destructive revalidation, and six real POSIX chmod/current-euid
+  cases (0600/0620/0602 x released/managed), plus three focused missing/malformed/replaced-record
+  boundary cases. Rejections assert unchanged slot bytes/identity,
+  leaf identity/emptiness and no rmdir, unlink, archive open or slot rewrite. The replacement
+  case swaps real slot objects between pathname inspection and open, preserving both original
+  and replacement bytes/identities and the unproved leaf. Existing suites remain unchanged.
+- Foreign identity tests model effective uid versus real record fstat uid. Mode tests on this
+  Windows host model opened mode bits. Creator ESRCH is explicitly modeled only for the fixture
+  creator; no cross-account filesystem attack/process was created or executed. Six real POSIX
+  bodies skip on Windows; they must execute in current hosted Linux CI.
+- docs06, ADR0086 and CHANGELOG retain same-user forgery/path-race/POSIX-descendant/broker and
+  64-slot limits; disclose ownership provenance, physical-route/length/traversal/sharing/identity
+  prerequisites, released slots held when native cleanup is unavailable/held, PowerShell's
+  effective environment adjustments and per-started-check retention. F3 and F6 remain open.
+
+Local checks, exact commands and outcomes
+
+All commands used pinned Node22.23.4, existing isolated dependencies and pnpm.cmd with
+verify-deps-before-run=false, offline mode and no installation. Each private fixture is under
+ignored .turbo/author614-n1-<mode>, with private profile/TEMP/data, LIVE=0, CI=true and scrubbed
+provider/credential environment. Exact executable/arguments, source hashes, timestamps and exit
+codes are retained in each mode's command.json/result.json and output.log. No provider, owner
+store or device was accessed.
+
+- format (Prettier write on five allowed paths): exit0.
+- adapter typecheck (tsc build + tests): exit0.
+- adapter lint (eslint .): exit0.
+- format-check (five changed paths): exit0.
+- focused Vitest: probe-directory.test.ts and probe-recovery.test.ts, maxWorkers1,
+  no-file-parallelism, bail1, JSON/default reporters: exit0; 79 passed,6 skipped/85 bodies.
+  16 new modeled passes,6 new native-POSIX skips;51 existing non-native passes.
+- A final coverage inspection found no explicit POSIX opened-record replacement boundary in
+  those existing suites. Three new boundary bodies were then added in the allowed test file;
+  boundaries-focused used only probe-directory.test.ts with exact unique describe substring
+  'unchanged missing malformed and replaced boundaries': exit0,3 passes and46 excluded bodies.
+  case-accounting.json proves zero overlap with earlier passes and zero further native control
+  execution. All88 unique registered bodies account for82 unique passes and6 real-POSIX skips.
+  Product guard bytes are unchanged between invocations; initial tested test-file bytes and final
+  test-file bytes are both retained in command receipts and pre-boundary patch artifacts.
+- Static typecheck, lint and format-check were refreshed after the three new test bodies:
+  all exit0, with exact boundary-prefixed command/log/result artifacts. No previous passed test
+  body was rerun by that targeted invocation.
+- git diff --check: exit0. No automatic framework retries or test re-execution occurred.
+  Source bytes match the check receipts after formatting. FINAL.json and candidate.patch bind
+  exact hashes, and case-accounting.json lists every actual body/status.
+
+Unplanned execution deviation - do not hide or reinterpret as authorization
+
+The focused selector used the whole probe-recovery.test.ts file to cover existing boundaries.
+That also reran all12 unchanged native Windows C# controls, expressly excluded by the task.
+They passed once and are included in the79 passes above, not separate new evidence. This was an
+author selection error. Root was notified immediately on reading the results. The initial
+statement that no further tests were planned was corrected before the needed three new boundary
+cases were implemented/executed; that work and zero-overlap selector were disclosed to root.
+Preserve focused/command.json, output.log and tests.json; root
+must record the deviation. Native sources/test/resource bytes still match HEAD; this does not
+erase the scope violation or qualify hosted native CI.
+
+Read-only reporting failure preserved
+
+finalize.first.py initially expected reporter skip status 'pending' and failed an assertion;
+actual reporter values inspected read-only were79 'passed',6 'skipped'. Original script/error
+note remain; only the private parser was corrected to 'skipped'. No source or test was changed
+or rerun. A subsequent private manifest inventory corrected the resource's filename to actual
+probe-empty.res. Routine exploratory rg/file lookup misses caused no mutation/execution.
+
+R1
+
+See R1.md.txt and hash-bound numbered R1-source.json. Confirmed API/tooling callers can reach
+real CodexHarness.preflight with inherited developer TEMP. Exact caller/fixture lifecycle and
+Linux-container/Mac-launcher/Windows inherited environment evidence is reported; no caller
+edit or runtime/physical-platform claim was made. Necessary caller repairs require coordinator
+admission based on these exact original-ticket facts.
+
+Remaining gates and limits
+
+Independent QA and current full hosted CI must qualify the six actual POSIX chmod/current-euid
+cases and complete full-tree checks. No local Windows test qualifies Linux/macOS. Root retains
+the remaining Astra MAX formal scan3; formal count stays2/3 and this author report is not a scan.
+Original #614 remains open, F3/F6 and disclosed lifetime/storage/provenance limits remain, and
+parent acceptance/merge/deployment are separate. No staging, commit, push, publication or other
+worktree mutation was performed.

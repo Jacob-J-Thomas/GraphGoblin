@@ -1,0 +1,131 @@
+// PREPARED ONLY. Parent must first authorize the exact candidate and free heavy slot.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { lstat, mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { binding, checkSource, hash, inside, preflight, qa } from './preflight.mjs';
+
+const [repoArg, authorization] = process.argv.slice(2);
+assert(repoArg && authorization === '--parent-authorized-' + binding.head,
+  'explicit parent authorization for this immutable candidate is required');
+const repo = resolve(repoArg);
+const checked = await preflight(repo, true);
+const harness = JSON.parse(await readFile(join(qa, 'harness-manifest.json'), 'utf8'));
+for (const entry of harness.files) assert.equal(hash(await readFile(join(qa, entry.path))), entry.sha256);
+const run = await mkdtemp(join(qa, 'run-'));
+const privateRoot = join(run, 'private');
+await mkdir(privateRoot);
+await writeFile(join(run, 'source-attestation.json'), JSON.stringify(checked, null, 2) + '\n', { flag: 'wx' });
+const started = new Date().toISOString();
+const worker = join(qa, 'scripts', 'worker-current.mjs');
+const cases = [], workers = [];
+let failure, current, outerExpired = false;
+const outer = setTimeout(() => { outerExpired = true; current?.kill(); }, 300_000);
+
+function childEnvironment(root) {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^(QA614_|GG_|JEV_|OPENAI|ANTHROPIC|GEMINI|GOOGLE_API|CODEX_API|CLAUDE_CODE_OAUTH)/i.test(key)) delete env[key];
+  }
+  // Inherited provider CLI and startup-hook overrides cannot escape to an owner profile.
+  for (const key of ['NODE_OPTIONS', 'NODE_PATH', 'CLAUDE_CONFIG_DIR', 'CODEX_CONFIG', 'CODEX_HOME']) delete env[key];
+  const pathKey = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH';
+  env[pathKey] = dirname(process.execPath) + ';' + (env[pathKey] ?? '');
+  const home = join(root, 'home');
+  Object.assign(env, {
+    QA614_CASE_ROOT: root, QA614_SCRATCH: privateRoot, QA614_REPOSITORY: repo, QA614_CANDIDATE: binding.head,
+    HOME: home, USERPROFILE: home, HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2),
+    TEMP: join(root, 'temp'), TMP: join(root, 'temp'), TMPDIR: join(root, 'temp'),
+    APPDATA: join(root, 'appdata'), LOCALAPPDATA: join(root, 'localappdata'),
+    XDG_CONFIG_HOME: join(root, 'appdata'), XDG_CACHE_HOME: join(root, 'localappdata'),
+    XDG_DATA_HOME: join(root, 'data'), XDG_STATE_HOME: join(root, 'data'), CODEX_HOME: join(home, 'codex'),
+    CLAUDE_CONFIG_DIR: join(home, 'claude'), GG_DATA_DIR: join(root, 'data'),
+    LIVE: '0', CI: 'true', NO_COLOR: '1', COREPACK_ENABLE_NETWORK: '0', DO_NOT_TRACK: '1',
+  });
+  return env;
+}
+
+async function runCase(mode, label = mode) {
+  assert(!outerExpired, 'suite watchdog expired');
+  assert(workers.length < 10, 'fixed native QA selection exceeded');
+  const root = join(privateRoot, label);
+  for (const part of ['', 'temp', 'home', 'home/codex', 'home/claude', 'appdata', 'localappdata', 'data']) await mkdir(join(root, part), { recursive: true });
+  const output = [];
+  let bytes = 0, timedOut = false, outputCapped = false;
+  const child = spawn(process.execPath, ['--experimental-test-module-mocks', worker, mode], {
+    cwd: root, env: childEnvironment(root), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  current = child;
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
+    bytes += chunk.length;
+    if (bytes <= 4 * 1024 * 1024) output.push(chunk);
+    else { outputCapped = true; child.kill(); }
+  });
+  const timer = setTimeout(() => { timedOut = true; child.kill(); }, 45_000);
+  const closed = await new Promise(resolveClose => {
+    child.once('error', error => resolveClose({ code: null, signal: null, spawnErrorCode: error.code ?? 'ERROR' }));
+    child.once('close', (code, signal) => resolveClose({ code, signal, closeObserved: true }));
+  });
+  clearTimeout(timer); current = undefined;
+  const observed = { case: mode, ...closed, pid: child.pid ?? null, timedOut, outputCapped };
+  workers.push(observed);
+  await writeFile(join(root, mode + '.output.log'), Buffer.concat(output), { flag: 'wx' });
+  await writeFile(join(root, mode + '.worker.json'), JSON.stringify(observed, null, 2) + '\n', { flag: 'wx' });
+  assert(!timedOut && !outputCapped && !outerExpired, 'bounded worker did not complete');
+  assert.equal(closed.closeObserved, true, 'child close was not observed');
+  assert.equal(closed.signal, null, 'worker ended by signal');
+  assert.equal(closed.code, 0, 'worker case failed: ' + mode);
+  const facts = JSON.parse(await readFile(join(root, mode + '.facts.json'), 'utf8'));
+  assert.equal(facts.pass, true);
+  cases.push(facts);
+  console.log(JSON.stringify({ case: mode, pass: true }));
+  return root;
+}
+
+try {
+  await runCase('long-normal');
+  await runCase('opaque-foreign');
+  const restart = await runCase('seed-ready', 'restart');
+  await runCase('restart-held', 'restart');
+  const seed = JSON.parse(await readFile(join(restart, 'seed.json'), 'utf8'));
+  const directory = resolve(seed.directory);
+  assert(inside(join(restart, 'temp'), directory));
+  assert.equal(await realpath(directory), directory);
+  assert(!(await lstat(directory)).isSymbolicLink());
+  const payload = join(directory, 'synthetic-payload');
+  assert.equal(await readFile(payload, 'utf8'), 'independent owned payload');
+  await unlink(payload); // Exact disposable fixture only, after both prior worker closes.
+  await runCase('restart-free', 'restart');
+  await runCase('seed-auth');
+  await runCase('job-descendant');
+  await runCase('cwd-holder');
+  await runCase('replacements');
+  await runCase('public-race');
+} catch (error) {
+  failure = error;
+  await writeFile(join(privateRoot, 'first-failure.txt'), error?.stack ?? String(error), { flag: 'wx' });
+} finally {
+  clearTimeout(outer);
+}
+let unchanged = false;
+try { await checkSource(repo); unchanged = true; }
+catch (error) {
+  failure ??= error;
+  await writeFile(join(privateRoot, 'source-failure.txt'), error?.stack ?? String(error), { flag: 'wx' });
+}
+const summary = {
+  head: binding.head, tree: binding.tree, platform: process.platform, node: process.version,
+  startedUtc: started, finishedUtc: new Date().toISOString(),
+  status: !failure && cases.length === 10 ? 'PASS_SELECTED_WINDOWS_CONTROLS' : 'FAILED_OR_INCOMPLETE',
+  cases, workerStarts: workers.length, allWorkerClosesObserved: workers.every(w => w.closeObserved),
+  sourceUnchanged: unchanged, rawLogsPrivate: true, fixtureTreesRetained: true, retries: 0,
+  formalReviewScansConsumed: 0, posixNativeExecuted: false,
+  originalVerdictPreserved: 'BLOCKED_POSIX_RETENTION', correction: 'STATIC_CORRECTION_VERIFIED_LINUX_PENDING',
+  unresolved: ['Started POSIX and unproved lifetimes can accumulate without total storage bound',
+    'Same-user complete record/tree forgery is not authenticated', 'Hosted Linux current-candidate evidence pending'],
+};
+// All facts are a fixed, path-free schema emitted by the inspected fixture worker.
+assert(!/([a-z]:[\\/]|PRIVATE_QA614|\\\\)/i.test(JSON.stringify(summary)), 'private text would enter public summary');
+await writeFile(join(run, 'summary.json'), JSON.stringify(summary, null, 2) + '\n', { flag: 'wx' });
+console.log(JSON.stringify({ status: summary.status, cases: cases.length, evidence: 'work/qa614/' + run.slice(qa.length + 1) }));
+process.exitCode = summary.status === 'PASS_SELECTED_WINDOWS_CONTROLS' ? 0 : 1;

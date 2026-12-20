@@ -1,5 +1,8 @@
 import type { HarnessEvent, HarnessSession, HarnessStartRequest } from '@graphgoblin/engine';
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReplayCodex, loadFixture } from './__fixtures__/replay.js';
 import { createCodexAdapters } from './adapters.js';
 import type { CliRunner } from './cli.js';
@@ -579,6 +582,16 @@ describe('cancellation', () => {
 });
 
 describe('preflight', () => {
+  let temporary: string;
+  beforeEach(async () => {
+    temporary = await realpath(await mkdtemp(join(tmpdir(), 'gg-harness-preflight-case-')));
+    for (const name of ['TEMP', 'TMP', 'TMPDIR']) vi.stubEnv(name, temporary);
+  });
+  afterEach(async () => {
+    // These runners are in-process responses; preflight has joined its filesystem work.
+    vi.unstubAllEnvs();
+    await rm(temporary, { recursive: true, force: true });
+  });
   const runner =
     (responses: Record<string, Omit<Awaited<ReturnType<CliRunner>>, 'stdout'>>): CliRunner =>
     (_cli, args) => {

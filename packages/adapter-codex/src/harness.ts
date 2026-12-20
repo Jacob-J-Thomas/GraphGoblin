@@ -15,6 +15,7 @@ import type { ThreadEvent } from '@openai/codex-sdk';
 import {
   bundledCli,
   cliFor,
+  cliWithEnvironment,
   preflightCli,
   runCli,
   type CliCommand,
@@ -122,13 +123,16 @@ export class CodexHarness implements HarnessPort {
   /** The CLI sessions use, with the sessions' environment: preflight and the MCP listing run it. */
   private cli(): CliCommand | undefined {
     const cli = this.options.codexBinary ? cliFor(this.options.codexBinary) : bundledCli();
-    return cli && this.options.env ? { ...cli, env: this.options.env } : cli;
+    return cli && this.options.env ? cliWithEnvironment(cli, this.options.env) : cli;
   }
 
   preflight(): Promise<HarnessPreflight> {
-    return preflightCli(this.cli(), this.cliRunner, this.cliTimeoutMs).catch(() =>
-      readinessFailure('codex', 'unknown'),
-    );
+    return preflightCli(this.cli(), this.cliRunner, this.cliTimeoutMs, () =>
+      this.options.logger?.warn(
+        { code: 'CODEX_PROBE_CLEANUP_DEFERRED' },
+        'Codex readiness cleanup will retry a released temporary folder.',
+      ),
+    ).catch(() => readinessFailure('codex', 'unknown'));
   }
 
   start(request: HarnessStartRequest, signal: AbortSignal): HarnessSession {

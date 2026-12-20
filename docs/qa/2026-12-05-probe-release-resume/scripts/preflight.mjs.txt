@@ -1,0 +1,91 @@
+// PREPARED ONLY: no test/build/install/service is started by this module.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { lstat, readFile, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const qa = dirname(fileURLToPath(import.meta.url));
+export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+export const inside = (base, path) => {
+  const rel = relative(base, path);
+  return !!rel && rel !== '..' && !rel.startsWith('..\\') && !rel.startsWith('../') && !isAbsolute(rel);
+};
+export const binding = JSON.parse(await readFile(join(qa, 'source-binding.json'), 'utf8'));
+export const git = (repo, ...args) => execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], {
+  encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+}).trim();
+
+export async function checkSource(repo) {
+  assert.equal(process.platform, 'win32', 'native Windows is required');
+  assert.equal(process.version, 'v22.23.4', 'use the pinned project Node');
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), binding.head, 'candidate changed; refresh admission first');
+  assert.equal(git(repo, 'rev-parse', 'HEAD^{tree}'), binding.tree);
+  assert.equal(git(repo, 'status', '--porcelain=v1'), '', 'candidate is not clean');
+  for (const entry of binding.source) {
+    assert.equal(hash(await readFile(join(repo, entry.path))), entry.sha256, 'source binding changed: ' + entry.path);
+  }
+}
+
+export async function preflight(repoArg, requireBuilt = false) {
+  const repo = resolve(repoArg);
+  await checkSource(repo);
+  const receiptPath = join(qa, '..', '614-checks', 'dependency-identity-verification.json');
+  const receiptBytes = await readFile(receiptPath);
+  assert.equal(hash(receiptBytes), binding.dependencyReceiptSha256);
+  const receipt = JSON.parse(receiptBytes);
+  for (const key of ['externalLinks', 'brokenLinks', 'filesWithNlinkOtherThanOne']) assert.deepEqual(receipt[key], []);
+  // The full installation proof remains historical. Recheck the actual compiler/tool/runtime links used here.
+  for (const entry of [
+    'node_modules/typescript/lib/typescript.js',
+    'packages/adapter-codex/node_modules/vitest/vitest.mjs',
+    'packages/adapter-codex/node_modules/@graphgoblin/domain/package.json',
+    'packages/domain/node_modules/@graphgoblin/contracts/package.json',
+  ]) {
+    const target = await realpath(join(repo, entry));
+    assert(inside(repo, target), 'dependency escaped the isolated checkout');
+    assert.equal((await lstat(target)).nlink, 1, 'dependency is not a private copied file');
+  }
+  const resource = 'packages/adapter-codex/src/probe-empty.res';
+  const expectedResource = '5e743f477333066c29c3742cc8f9f64a8cb9c54b71dbc8c69af5025d31f8c121';
+  const sourceResource = await readFile(join(repo, resource));
+  assert.equal(sourceResource.length, 32);
+  assert.equal(hash(sourceResource), expectedResource);
+  const pkg = JSON.parse(await readFile(join(repo, 'packages/adapter-codex/package.json'), 'utf8'));
+  assert.deepEqual(pkg.files, ['dist']);
+  assert.equal(pkg.scripts.build, 'tsc -b tsconfig.build.json && node scripts/copy-probe-resource.mjs');
+  const facts = {
+    head: binding.head, tree: binding.tree, node: process.version, platform: process.platform,
+    sourceBindingValid: true, priorFullDependencyReceiptValid: true, usedDependencyLinksInternal: true,
+    resourceBytes: 32, resourceSha256: expectedResource, packageIncludesDist: true,
+    builtChecked: false, testExecuted: false, buildExecuted: false,
+  };
+  if (requireBuilt) {
+    const ts = await import(pathToFileURL(join(repo, 'node_modules/typescript/lib/typescript.js')).href).then(m => m.default ?? m);
+    const normalize = text => text.replace(/\r\n/g, '\n').replace(/\/\/# sourceMappingURL=.*(?:\n|$)/g, '').trim();
+    facts.built = [];
+    for (const name of ['cli-types', 'cli', 'harness', 'probe-directory', 'windows-probe-cleanup', 'windows-probe-runner']) {
+      const source = await readFile(join(repo, 'packages/adapter-codex/src', name + '.ts'), 'utf8');
+      const emitted = ts.transpileModule(source, { fileName: name + '.ts', compilerOptions: {
+        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true, sourceMap: true,
+      } }).outputText;
+      const installed = await readFile(join(repo, 'packages/adapter-codex/dist', name + '.js'), 'utf8');
+      assert.equal(normalize(installed), normalize(emitted), 'built source mismatch: ' + name);
+      facts.built.push({ path: 'packages/adapter-codex/dist/' + name + '.js', sha256: hash(installed), sourceEmissionEqual: true });
+    }
+    const builtResource = await readFile(join(repo, 'packages/adapter-codex/dist/probe-empty.res'));
+    assert.equal(builtResource.length, 32);
+    assert.equal(hash(builtResource), expectedResource);
+    facts.builtChecked = true;
+    facts.builtResourceEqual = true;
+  }
+  return facts;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [repoArg, mode] = process.argv.slice(2);
+  assert(repoArg && (!mode || mode === '--built'), 'usage: preflight.mjs <isolated-checkout> [--built]');
+  // stdout is publishable: no machine paths or environment values are included.
+  process.stdout.write(JSON.stringify(await preflight(repoArg, mode === '--built'), null, 2) + '\n');
+}
