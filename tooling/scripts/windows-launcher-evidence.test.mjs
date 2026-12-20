@@ -2111,6 +2111,14 @@ test('the Windows job runs the exact native command after a successful build wha
     steps.filter((step) => step.id).map((step) => [step.id, step.run]),
   );
   const apiEntry = 'pnpm --filter @graphgoblin/api test src/main.test.ts';
+  const gateway = [
+    'gateway-policy',
+    'chrome-proxy',
+    'gateway-upgrade',
+    'gateway-rehearsal',
+    'gateway-late-build',
+    'gateway-defaults',
+  ];
   const ownerPublication = 'pnpm test:owner-publication';
   const ownerSteps = steps.filter((step) => step.id === 'owner_publication');
   assert.equal(ownerSteps.length, 1, 'the owner check has exactly one stable step ID');
@@ -2137,6 +2145,23 @@ test('the Windows job runs the exact native command after a successful build wha
   );
   // The #565 API built-entry step is last and needs only a successful build in an uncancelled run.
   assert.equal(steps.at(-1).id, 'api-entry');
+  // Gateway supervision (ADR-0097) runs just before it under the same build gate. Its rehearsals
+  // also need the located Chrome app proxy, which models the installed app shortcut.
+  assert.deepEqual(
+    steps.slice(-gateway.length - 1, -1).map((step) => step.id),
+    gateway,
+  );
+  assert.deepEqual(
+    steps.slice(-gateway.length - 1, -1).map((step) => step.if),
+    [
+      "${{ !cancelled() && steps.build.outcome == 'success' }}",
+      "${{ !cancelled() && steps.build.outcome == 'success' }}",
+      ...gateway
+        .slice(2)
+        .map(() => "${{ !cancelled() && steps.chrome-proxy.outcome == 'success' }}"),
+    ],
+  );
+  assert.equal(commands['gateway-policy'], './scripts/test-gateway-policy.ps1');
   assert.equal(steps.at(-1).if, "${{ !cancelled() && steps.build.outcome == 'success' }}");
   assert.ok(
     steps.every((step) => !('continue-on-error' in step)),
@@ -2170,6 +2195,7 @@ test('the Windows job runs the exact native command after a successful build wha
     'upload',
     'windows-reset',
     'reset-upload',
+    ...gateway,
     'api-entry',
   ]);
   assert.equal(passing.ran.native.env[DIRECTORY_VARIABLE], nominal.setup.directory);
@@ -2191,6 +2217,7 @@ test('the Windows job runs the exact native command after a successful build wha
       'native',
       'windows-reset',
       'reset-upload',
+      ...gateway,
       'api-entry',
     ]);
     assert.equal(result.ran.native.run, 'pnpm test:windows-launcher');
@@ -2219,6 +2246,7 @@ test('the Windows job runs the exact native command after a successful build wha
         'upload',
         'windows-reset',
         'reset-upload',
+        ...gateway,
         'api-entry',
       ].some((id) => id in result.ran),
     );
@@ -2258,6 +2286,7 @@ test('the Windows job runs the exact native command after a successful build wha
         false,
       ],
     );
+    assert.ok(gateway.every((id) => result.outcomes[id] === 'skipped'));
     const outcome = finalizeFrom(result, setup);
     assert.equal(outcome.status, 'not-run');
     assert.equal(outcome.result.steps[failing], 'failure');
@@ -2293,6 +2322,7 @@ test('the Windows job runs the exact native command after a successful build wha
       'upload',
       'windows-reset',
       'reset-upload',
+      ...gateway,
       'api-entry',
     ]);
     assert.deepEqual(
@@ -2330,6 +2360,7 @@ test('the Windows job runs the exact native command after a successful build wha
       ].map((id) => cancelled.outcomes[id]),
       ['skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped'],
     );
+    assert.ok(gateway.every((id) => cancelled.outcomes[id] === 'skipped'));
     assert.equal(cancelled.conclusion, 'cancelled');
   }
 
@@ -2351,7 +2382,7 @@ test('the Windows job runs the exact native command after a successful build wha
       'native',
       'finalize',
       'upload',
-      ...(native === 'failure' ? ['windows-reset', 'reset-upload', 'api-entry'] : []),
+      ...(native === 'failure' ? ['windows-reset', 'reset-upload', ...gateway, 'api-entry'] : []),
     ]);
     assert.equal(result.outcomes['windows-reset'], native === 'failure' ? 'success' : 'skipped');
     assert.equal(result.outcomes['reset-upload'], native === 'failure' ? 'success' : 'skipped');

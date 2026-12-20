@@ -493,17 +493,11 @@ jobs:
           if-no-files-found: error
           include-hidden-files: false
           retention-days: 7
-      # Windows venue for the built-entry startup and log refusal cases (#565). Last, after a
-      # successful build whatever the native and evidence steps did, so it cannot change their
-      # outcomes; its own failure still fails the job.
-      - name: API built-entry startup on Windows
-        id: api-entry
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm --filter @graphgoblin/api test src/main.test.ts
       # Gateway supervision (ADR-0097) in Windows PowerShell, as the owner runs it. The policy step
       # compiles Launcher.cs and Supervisor.cs with SupervisorTests and validates the task definition
       # under a separate name without registering it. The rehearsals use disposable processes, a
       # private port and a temporary directory; none registers the user task or sends a real alert.
+      # They run before the API entry, which stays last (#565).
       - name: Gateway supervision policy
         id: gateway-policy
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -519,25 +513,36 @@ jobs:
           if (!$proxy) { throw 'The runner has no chrome_proxy.exe to model the installed app shortcut.' }
           "path=$proxy" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Launcher update and rollback rehearsal
+        id: gateway-upgrade
         if: ${{ !cancelled() && steps.chrome-proxy.outcome == 'success' }}
         timeout-minutes: 5
         shell: powershell
         run: ./scripts/test-windows-launcher-upgrade.ps1 -ChromeProxy '${{ steps.chrome-proxy.outputs.path }}'
       - name: Gateway supervision rehearsal
+        id: gateway-rehearsal
         if: ${{ !cancelled() && steps.chrome-proxy.outcome == 'success' }}
         timeout-minutes: 6
         shell: powershell
         run: ./scripts/test-gateway-reliability.ps1 -ChromeProxy '${{ steps.chrome-proxy.outputs.path }}'
       - name: Gateway supervision rehearsal with a late web build
+        id: gateway-late-build
         if: ${{ !cancelled() && steps.chrome-proxy.outcome == 'success' }}
         timeout-minutes: 5
         shell: powershell
         run: ./scripts/test-gateway-reliability.ps1 -ChromeProxy '${{ steps.chrome-proxy.outputs.path }}' -LateBuild
       - name: Gateway supervision rehearsal at default intervals
+        id: gateway-defaults
         if: ${{ !cancelled() && steps.chrome-proxy.outcome == 'success' }}
         timeout-minutes: 15
         shell: powershell
         run: ./scripts/test-gateway-reliability.ps1 -ChromeProxy '${{ steps.chrome-proxy.outputs.path }}' -Defaults
+      # Windows venue for the built-entry startup and log refusal cases (#565). Last, after a
+      # successful build whatever the native and evidence steps did, so it cannot change their
+      # outcomes; its own failure still fails the job.
+      - name: API built-entry startup on Windows
+        id: api-entry
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm --filter @graphgoblin/api test src/main.test.ts
   repository-checks:
     name: Repository checks
     runs-on: ubuntu-latest
