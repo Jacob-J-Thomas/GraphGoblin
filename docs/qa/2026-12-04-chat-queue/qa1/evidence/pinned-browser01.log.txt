@@ -1,0 +1,74 @@
+
+Running 2 tests using 1 worker
+
+(node:19676) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 ..\public-v2\independent-queue.spec.mjs:51:44 › owner: remote Continue and another failure produce a fresh status event (9.1s)
+(node:12576) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  2 ..\public-v2\independent-queue.spec.mjs:51:44 › goblin: remote Continue and another failure produce a fresh status event (8.2s)
+
+
+  1) ..\public-v2\independent-queue.spec.mjs:51:44 › owner: remote Continue and another failure produce a fresh status event 
+
+    Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });
+      102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);
+    > 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);
+          |                                                                                                                                                                            ^
+      104 |   } finally { await context.close(); }
+      105 | });
+      106 |
+        at <qa-root>\public-v2\independent-queue.spec.mjs:103:172
+
+    Error Context: ..\runtime\chromium01\runner-results\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\error-context.md
+
+    Error Context: ..\runtime\chromium01\runner-results\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\runtime\chromium01\runner-results\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\runtime\chromium01\runner-results\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) ..\public-v2\independent-queue.spec.mjs:51:44 › goblin: remote Continue and another failure produce a fresh status event 
+
+    Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });
+      102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);
+    > 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);
+          |                                                                                                                                                                            ^
+      104 |   } finally { await context.close(); }
+      105 | });
+      106 |
+        at <qa-root>\public-v2\independent-queue.spec.mjs:103:172
+
+    Error Context: ..\runtime\chromium01\runner-results\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\error-context.md
+
+    Error Context: ..\runtime\chromium01\runner-results\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\runtime\chromium01\runner-results\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\runtime\chromium01\runner-results\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    ..\public-v2\independent-queue.spec.mjs:51:44 › owner: remote Continue and another failure produce a fresh status event 
+    ..\public-v2\independent-queue.spec.mjs:51:44 › goblin: remote Continue and another failure produce a fresh status event 

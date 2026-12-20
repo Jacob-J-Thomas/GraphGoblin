@@ -1,0 +1,43 @@
+
+ RUN  v5.0.3 <QA_WORK_ROOT>/source/packages/infrastructure
+
+ ✓ src/sqlite/chat.test.ts (49 tests | 37 skipped) 1407ms
+ ❯ src/sqlite/qa-held-diagnostic.test.ts (5 tests | 1 failed) 543ms
+   ❯ QA held-diagnostic (5)
+     ✓ same hold keeps the first refusal and exact stored input 202ms
+     × obsolete pre-Continue refusal cannot re-hold or reject the fresh in-flight admission 104ms
+     ✓ obsolete pre-Continue refusal cannot corrupt an already admitted active turn 81ms
+     ✓ a genuinely fresh refusal after Continue creates a new hold 79ms
+     ✓ an obsolete refusal cannot overwrite the fresh failure already holding the next attempt 75ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/sqlite/qa-held-diagnostic.test.ts > QA held-diagnostic > obsolete pre-Continue refusal cannot re-hold or reject the fresh in-flight admission
+AssertionError: expected { …(2) } to be undefined
+
+- Expected:
+undefined
+
++ Received:
+{
+  "reason": "unavailable",
+  "token": "84a96cb0-b208-4040-9fd1-884e76a284a8",
+}
+
+ ❯ src/sqlite/qa-held-diagnostic.test.ts:222:28
+    220|     await observation('cross-Continue-pre-admission', observed);
+    221|     expect(continued.hold).toBeUndefined();
+    222|     expect(afterLate.hold).toBeUndefined();
+       |                            ^
+    223|     expect(admissionResult.status).toBe('admitted');
+    224|     expect(afterAdmission.items).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 16 passed | 37 skipped (54)
+   Start at  01:28:29
+   Duration  6.52s (import 51%, tests 32%, transform 17%)
+
+JSON report written to <QA_WORK_ROOT>/runtime/corrected/results.json

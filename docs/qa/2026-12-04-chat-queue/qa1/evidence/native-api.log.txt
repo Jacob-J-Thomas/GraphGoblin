@@ -1,0 +1,65 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: node:internal/modules/run_main:123
+
+    triggerUncaughtException(
+
+    ^
+
+
+
+AssertionError [ERR_ASSERTION]: {"type":"https://graphgoblin.dev/problems/chat-pairing-unavailable","title":"chat pairing unavailable","status":409,"code":"CHAT_PAIRING_UNAVAILABLE","detail":"For home Wi-Fi, configure GG_PUBLIC_URL with a reachable HTTPS address and a certificate trusted by the device. This computer can pair without a public address when the gateway listens only on loopback."}
+
+
+
+409 !== 201
+
+
+
+    at inject (file:///<qa-root>/public/gateway.fixture.mjs:62:10)
+
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+
+    at runNextTicks (node:internal/process/task_queues:68:3)
+
+    at process.processImmediate (node:internal/timers:452:9)
+
+    at async file:///<qa-root>/public/gateway.fixture.mjs:88:19 {
+
+  generatedMessage: false,
+
+  code: 'ERR_ASSERTION',
+
+  actual: 409,
+
+  expected: 201,
+
+  operator: 'strictEqual',
+
+  diff: 'simple'
+
+}
+
+
+
+Node.js v22.23.4
+
+
+
+1 !== null
+
+    at file:///<qa-root>/public/api-qualification.mjs:49:60
+    at eventually (file:///<qa-root>/public/api-qualification.mjs:30:25)
+    at async boot (file:///<qa-root>/public/api-qualification.mjs:54:17)
+    at async file:///<qa-root>/public/api-qualification.mjs:74:12 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: null,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.4

@@ -1,0 +1,71 @@
+{
+  "candidate": "086ccd3d793f73937ca6376d0c6d2d686d91d047",
+  "variant": "parent",
+  "evidence": "Controlled public API injection + real SQLite/RunManager/VoiceService; fake provider/harness; actual parent or corrected service module",
+  "rows": [
+    {
+      "variant": "parent",
+      "audience": "gateway",
+      "change": "credential",
+      "mutationBoundary": "After successful original-actor native preflight returned, before admission commit",
+      "hold": "failure",
+      "receiptState": "admitted",
+      "runStatus": "failed",
+      "errorCode": "VOICE_NOT_READY",
+      "uploadState": "consumed",
+      "nativeRuns": 2,
+      "normalizations": 2,
+      "providerCalls": 1,
+      "readinessAfterMutation": [],
+      "disposition": "adverse parent behavior reproduced"
+    },
+    {
+      "variant": "parent",
+      "audience": "gateway",
+      "change": "configuration",
+      "mutationBoundary": "After successful original-actor native preflight returned, before admission commit",
+      "hold": "failure",
+      "receiptState": "admitted",
+      "runStatus": "failed",
+      "errorCode": "VOICE_CONFIG_CHANGED",
+      "uploadState": "consumed",
+      "nativeRuns": 2,
+      "normalizations": 2,
+      "providerCalls": 1,
+      "readinessAfterMutation": [],
+      "disposition": "adverse parent behavior reproduced"
+    },
+    {
+      "variant": "parent",
+      "audience": "device",
+      "change": "credential",
+      "mutationBoundary": "After successful original-actor native preflight returned, before admission commit",
+      "hold": "failure",
+      "receiptState": "admitted",
+      "runStatus": "failed",
+      "errorCode": "VOICE_NOT_READY",
+      "uploadState": "consumed",
+      "nativeRuns": 2,
+      "normalizations": 2,
+      "providerCalls": 1,
+      "readinessAfterMutation": [],
+      "disposition": "adverse parent behavior reproduced"
+    },
+    {
+      "variant": "parent",
+      "audience": "device",
+      "change": "configuration",
+      "mutationBoundary": "After successful original-actor native preflight returned, before admission commit",
+      "hold": "failure",
+      "receiptState": "admitted",
+      "runStatus": "failed",
+      "errorCode": "VOICE_CONFIG_CHANGED",
+      "uploadState": "consumed",
+      "nativeRuns": 2,
+      "normalizations": 2,
+      "providerCalls": 1,
+      "readinessAfterMutation": [],
+      "disposition": "adverse parent behavior reproduced"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+
+ RUN  v5.0.3 <LOCAL_PATH>
+
+ ❯ src/chat/voice-boundaries.test.ts (23 tests | 4 failed | 19 skipped) 4257ms
+   ❯ cloud voice admission and pinned execution (7)
+     × retains queued gateway audio when its credential changes before admission, then Continues once 2188ms
+     × retains queued gateway audio when its configuration changes before admission, then Continues once 715ms
+     × retains queued device audio when its credential changes before admission, then Continues once 719ms
+     × retains queued device audio when its configuration changes before admission, then Continues once 633ms
+     ↓ binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection
+     ↓ requires explicit permission for automatic cloud routing and fresh qualification after each policy change
+     ↓ does not cache a cloud qualification if the credential changes during the sample
+   ↓ guided setup failures and acknowledgement recovery (7)
+     ↓ rejects relative local paths and admits only one concurrent configuration revision
+     ↓ keeps missing connections unavailable and never dispatches their sample to another route
+     ↓ offers model download for a qualified runtime but refuses an unverified selected model
+     ↓ does not qualify an installed model with an unreviewed or changed runtime
+     ↓ retains a sanitized failed operation without replaying a provider or an unexpected exception
+     ↓ returns a bounded admission error when setup identity capacity is exhausted
+     ↓ does not install after configuration changes during setup, and preserves failed installation identity
+   ↓ refreshes an existing preset precisely and refuses stale or foreign editor previews
+   ↓ protected normalizer input (1)
+     ↓ accepts admitted text while rejecting forged run, helper, input and caller authority before any provider work
+   ↓ off-turn dictation boundary (7)
+     ↓ returns a paired device only text from its pinned cloud route and stores no conversation, turn, run, upload or route
+     ↓ pins auto routing to the qualified local runtime with the admitted bytes and never replays its failure to cloud
+     ↓ never sends a dictation to cloud without fallback permission, even after the pinned local runtime fails
+     ↓ refuses non-canonical, oversized, overlong and unusable dictation once each and stores nothing
+     ↓ propagates caller cancellation into the pinned cloud request and before dispatch, then admits new work
+     ↓ refuses a cloud dictation whose credential is deleted after route selection without contacting the provider
+     ↓ aborts an in-flight cloud dictation on close, waits for it and refuses later work before dispatch
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its credential changes before admission, then Continues once
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued gateway audio when its configuration changes before admission, then Continues once
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued device audio when its credential changes before admission, then Continues once
+ FAIL  src/chat/voice-boundaries.test.ts > cloud voice admission and pinned execution > retains queued device audio when its configuration changes before admission, then Continues once
+AssertionError: expected 'failure' to be 'unavailable' // Object.is equality
+
+Expected: "unavailable"
+Received: "failure"
+
+ ❯ src/chat/voice-boundaries.test.ts:171:33
+    169|       await advance();
+    170|       const held = await queue();
+    171|       expect(held.hold?.reason).toBe('unavailable');
+       |                                 ^
+    172|       expect(held.items).toHaveLength(1);
+    173|       expect(held.items[0]).toMatchObject({
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 19 skipped (23)
+   Start at  22:48:59
+   Duration  13.37s (import 43%, tests 33%, transform 24%)
+
+JSON report written to <LOCAL_PATH>

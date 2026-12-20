@@ -1,0 +1,9 @@
+# Idle injected activity: baseline and requirement
+
+The v2 adverse observation is retained: after an owner journey had no active turn or waiting input, a fixture submitted a new failure and survivor directly through HTTP. The already-idle browser did not discover that activity before the assertion timeout. This was not adjudicated as a new #707 defect.
+
+Read-only Git comparison shows the earlier baseline `4c37c4cb5fc7d73a89830bdaa06bfc8c4f44e93a` already scheduled conversation polling only while it had a known pending identity or nonterminal turn. It refreshed through window focus, visibility, reconnect and explicit full refresh. The #707 controller adds polling for a shown queue; `watchesQueue()` requires a known queue item or active turn. It does not introduce always-on discovery of a fresh turn in an otherwise idle conversation.
+
+The approved intake requires truthful queue state, durable holds across clients/restart/reconnect, and no duplicate dispatch. It does not explicitly add a continuous idle-conversation discovery transport. Therefore the source evidence identifies this as pre-existing behavior, not a demonstrated #707 regression. This comparison is source evidence, not a separately executed old-build browser experiment, and does not assert that every broader product requirement accepts stale idle views.
+
+The corrected v3 fixture will use explicit navigation/full refresh after injecting this setup, then verify the authoritative held queue and retained content. The actual two-client Continue/failure checks retain an observed queue throughout and test live hold changes directly. No product polling policy is changed by QA.

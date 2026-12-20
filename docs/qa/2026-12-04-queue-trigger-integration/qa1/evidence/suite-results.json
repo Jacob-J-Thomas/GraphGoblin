@@ -1,0 +1,461 @@
+{
+  "candidate": "c2976a4d8bbabce554e9ed4b4d331236db4a9359",
+  "components": [
+    {
+      "mode": "api",
+      "success": true,
+      "passed": 11,
+      "failed": 0,
+      "unselected": 0,
+      "cases": [
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "holds a bound invalid reply before completion while independent native runs keep their own outcome",
+          "status": "passed",
+          "durationMs": 1704.1453999999994
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "conversation FIFO through public Chat API (#707) queues two messages, recovers receipts read-only, and hands off once in FIFO order",
+          "status": "passed",
+          "durationMs": 782.7577000000001
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "conversation FIFO through public Chat API (#707) holds failure and Stop, retains unsent messages, and never retries the failed request on Continue",
+          "status": "passed",
+          "durationMs": 2994.8004
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "conversation FIFO through public Chat API (#707) removes exactly one unsent row; repeated removal or send cannot resurrect it; an admitted removal never cancels",
+          "status": "passed",
+          "durationMs": 2220.1298000000006
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "conversation FIFO through public Chat API (#707) refuses new quota-exhausted input and holds an already accepted head when allowance changes before admission",
+          "status": "passed",
+          "durationMs": 487.0025999999998
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "conversation FIFO through public Chat API (#707) rechecks persisted API-key revocation before dispatch and preserves its input",
+          "status": "passed",
+          "durationMs": 125.26389999999992
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "conversation FIFO through public Chat API (#707) publishes a durable removed tombstone after concurrent removal/admission and never replays a lost acknowledgement",
+          "status": "passed",
+          "durationMs": 114.29659999999967
+        },
+        {
+          "subject": "apps/api/src/chat-queue.test.ts",
+          "title": "keeps scheduled work and an independent run of the same loop outside a held conversation",
+          "status": "passed",
+          "durationMs": 779.2573999999986
+        },
+        {
+          "subject": "apps/api/src/inactive-triggers.test.ts",
+          "title": "inactive entries and central registration publishes an immediately usable five-kind seed, arms only configured entries, pauses and rearms idempotently",
+          "status": "passed",
+          "durationMs": 1514.8178
+        },
+        {
+          "subject": "apps/api/src/inactive-triggers.test.ts",
+          "title": "inactive entries and central registration allows an unfinished inactive cron but rejects its invalid activation and missing required fields",
+          "status": "passed",
+          "durationMs": 173.36529999999993
+        },
+        {
+          "subject": "apps/api/src/inactive-triggers.test.ts",
+          "title": "scheduled task context boundary through the native API uses persisted task meaning without earlier/later origin-chat messages or provider-session reuse",
+          "status": "passed",
+          "durationMs": 746.4198000000001
+        }
+      ]
+    },
+    {
+      "mode": "engine",
+      "success": true,
+      "passed": 16,
+      "failed": 0,
+      "unselected": 0,
+      "cases": [
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary accepts customized workflow nodes through chat-input",
+          "status": "passed",
+          "durationMs": 80.74570000000017
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary accepts customized workflow nodes through chat-cron",
+          "status": "passed",
+          "durationMs": 26.66220000000021
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary rejects missing reply from chat-input bypass to chat-envelope before successful completion",
+          "status": "passed",
+          "durationMs": 45.247499999999945
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary rejects missing reply from chat-input bypass to chat-return before successful completion",
+          "status": "passed",
+          "durationMs": 28.506800000000112
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary rejects missing reply from chat-input bypass to respond-only before successful completion",
+          "status": "passed",
+          "durationMs": 46.228000000000065
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary rejects missing reply from chat-cron bypass to chat-envelope before successful completion",
+          "status": "passed",
+          "durationMs": 46.30459999999994
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary rejects missing reply from chat-cron bypass to chat-return before successful completion",
+          "status": "passed",
+          "durationMs": 30.1554000000001
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary rejects missing reply from chat-cron bypass to respond-only before successful completion",
+          "status": "passed",
+          "durationMs": 47.61020000000008
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary keeps the static exit boundary independent of custom node names",
+          "status": "passed",
+          "durationMs": 3.8984999999997854
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary checks the pinned response again after restart and replay, despite a newer valid version",
+          "status": "passed",
+          "durationMs": 58.50649999999996
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary does not expose a malformed returned value in the failure",
+          "status": "passed",
+          "durationMs": 46.55000000000018
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary allows a quiet failure without a reply",
+          "status": "passed",
+          "durationMs": 30.95109999999977
+        },
+        {
+          "subject": "packages/engine/src/chat-response.test.ts",
+          "title": "bound system chat result boundary preserves arbitrary successful results in an unbound loop with the same seed/name/schema",
+          "status": "passed",
+          "durationMs": 47.310399999999845
+        },
+        {
+          "subject": "packages/engine/src/scheduled-task.test.ts",
+          "title": "scheduled task native admission refuses an activated stored entry whose runnable fields are missing",
+          "status": "passed",
+          "durationMs": 26.8266000000001
+        },
+        {
+          "subject": "packages/engine/src/scheduled-task.test.ts",
+          "title": "scheduled task native admission refuses every inactive entry through the public manager before any run or effect",
+          "status": "passed",
+          "durationMs": 3.122700000000009
+        },
+        {
+          "subject": "packages/engine/src/scheduled-task.test.ts",
+          "title": "scheduled task native admission freezes saved meaning, deliberately retrieves current data, and keeps explicit named history usable",
+          "status": "passed",
+          "durationMs": 134.40190000000007
+        }
+      ]
+    },
+    {
+      "mode": "sqlite",
+      "success": true,
+      "passed": 1,
+      "failed": 0,
+      "unselected": 37,
+      "cases": [
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities seeds once, joins classification through every loop read, protects save/publication/deletion and reports corruption",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities does not publish a system draft changed after its validated read",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities clones the current publication atomically, retries one claim, rejects competing/expired/revoked identities and keeps loops",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities does not create orphan devices or loops when seed is absent, unpublished, invalid, or token is already owned",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities atomically admits one run/event/turn/counter for concurrent retry and rejects body changes, stale context and busy turns",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities refuses inconsistent canonical attachments and invalid pinned boundaries before mutation",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities permits canonical generic text and verifies native replay source input before retaining its authority",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities checks automatic entry activation and exact pinned task meaning inside native admission, including replay",
+          "status": "passed",
+          "durationMs": 234.01110000000017
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities recovers exact complete native admission after commit acknowledgement loss, without replay or queued re-notification",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities refuses acknowledgement recovery when complete committed native proof is missing",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities rolls back admission on a failing chat write and leaves neither native run nor turn",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities checks ownership and live revocation at commit, including auth-to-admission races",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities retains durable request tombstones after deletion and never re-executes the old key",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable chat identities returns an acknowledged admission after closing/reopening the store and does not repeat seeds or pair claims",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle reserves quota before bytes, permits three ready uploads, expires abandoned work and retries exact-ID cleanup until acknowledged",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle reports the same audio quota refusal when the gateway has eight in-flight uploads",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle reserves worst-case bytes across retained consumed uploads and enforces audience and gateway byte quotas",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle redacts credential-bearing driver errors and throttles the durable device last-seen timestamp",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle rejects invalid metadata, stale reservation and foreign/unknown access without exposing paths",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle refuses stale, foreign or changed audio metadata at native commit without consuming it",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle readback of lost commit acknowledgement requires and preserves the consumed audio link",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle retains a Windows audio path encoded in a surviving initialThread until its final history is deleted",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle retains a Windows audio path encoded in a surviving threadSnapshot until its final history is deleted",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "audio metadata lifecycle claims bytes exactly once, validates immutable metadata, retains consumed files for native replays, then queues final deletion",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable audio upload identities scopes identity, conflicts changed digests and preserves retired tombstones",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable audio upload identities marks interrupted uploads failed on restart without resuming them",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) persists FIFO and deduplicates without pretending a run exists",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) admits the exact head once and rejects reordered, removed and overlapping input",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) serializes competing removal and admission without implicit cancellation",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) atomically holds terminal failed, preserves removal and only releases the observed generation",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) atomically holds terminal exhausted, preserves removal and only releases the observed generation",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) atomically holds terminal cancelled, preserves removal and only releases the observed generation",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) Stop claim holds before terminal status, Continue waits, and stale Stop cannot hold the next turn",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) keeps other conversations and independent native runs outside a held queue",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) pins accepted audio beyond upload expiry and refuses discard/reuse until removal",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "durable conversation FIFO (#707) retains blocked input, holds once, and isolates reads and withdrawals by audience",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "queued input qualification boundaries (#707) admits accepted audio after its upload expiry with its immutable caption and no reroute",
+          "status": "skipped"
+        },
+        {
+          "subject": "packages/infrastructure/src/sqlite/chat.test.ts",
+          "title": "queued input qualification boundaries (#707) rechecks device revocation at handoff and does not change another audience",
+          "status": "skipped"
+        }
+      ]
+    }
+  ],
+  "selectedPasses": 28,
+  "nativeGroups": 3,
+  "schemaSdkGroups": 3,
+  "diagramGroups": 1,
+  "browser": {
+    "stats": {
+      "startTime": "2026-12-05T03:28:40.655Z",
+      "duration": 62340.159999999996,
+      "expected": 10,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "cases": [
+      {
+        "title": "diagram.spec.ts / diagram03 renders combined FIFO and bound reply validation",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 1772
+      },
+      {
+        "title": "independent-queue.spec.mjs / owner: remote Continue and another failure produce a fresh status event",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 18635
+      },
+      {
+        "title": "independent-queue.spec.mjs / goblin: remote Continue and another failure produce a fresh status event",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 17414
+      },
+      {
+        "title": "magenta-focus.spec.ts / dark, 360px / gateway Chat shares magenta focus, selection and the shell hairline",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 1072
+      },
+      {
+        "title": "magenta-focus.spec.ts / dark, 360px / paired Goblin reuses the hairline and keeps its native composer",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 1079
+      },
+      {
+        "title": "magenta-focus.spec.ts / light, 360px / gateway Chat shares magenta focus, selection and the shell hairline",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 983
+      },
+      {
+        "title": "magenta-focus.spec.ts / light, 360px / paired Goblin reuses the hairline and keeps its native composer",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 1025
+      },
+      {
+        "title": "trigger-types.spec.ts / trigger types and optional preset keyboard review in light",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 2401
+      },
+      {
+        "title": "trigger-types.spec.ts / trigger types and optional preset keyboard review in dark",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 2374
+      },
+      {
+        "title": "trigger-types.spec.ts / an incomplete inactive Event persists and only a valid published activation accepts input",
+        "status": "expected",
+        "attempts": 1,
+        "durationMs": 4924
+      }
+    ]
+  }
+}

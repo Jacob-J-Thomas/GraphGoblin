@@ -1,0 +1,43 @@
+{
+  "candidate": "c2976a4d8bbabce554e9ed4b4d331236db4a9359",
+  "evidence": "Real HTTP + file SQLite + native ProcessScripts + controlled FakeHarness",
+  "observations": [
+    {
+      "id": "bound-invalid-reply",
+      "status": "pass",
+      "failureCode": "OUTPUT_SCHEMA_MISMATCH",
+      "resumable": false,
+      "runFailed": true,
+      "runFinished": false,
+      "returnDelivered": false,
+      "pendingHasNoNativeRun": true,
+      "seedInactiveEntries": 4
+    },
+    {
+      "id": "independent-native-failure",
+      "status": "pass",
+      "failureCode": "SCRIPT_EXIT_CODE",
+      "physicalProcessScript": true,
+      "sameLoop": true,
+      "conversationPayloadDoesNotAttachTurn": true,
+      "holdUnchanged": true,
+      "conversationTurnCount": 1
+    },
+    {
+      "id": "restart-republish-explicit-continue",
+      "status": "pass",
+      "fileSqliteReopened": true,
+      "holdSurvivesRestart": true,
+      "republishDoesNotClearHold": true,
+      "duplicateContinueSingleAdmission": true,
+      "failedNativeEffectCount": 1,
+      "independentNativeEffectCount": 1,
+      "survivorNativeEffectCount": 1,
+      "turn": 2
+    }
+  ],
+  "ownedPids": [
+    30280,
+    13700
+  ]
+}

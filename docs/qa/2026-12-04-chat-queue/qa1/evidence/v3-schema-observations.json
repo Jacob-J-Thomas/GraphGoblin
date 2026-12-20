@@ -1,0 +1,27 @@
+{
+  "runtime": "v22.23.4",
+  "observations": [
+    {
+      "check": "generated-types-positive-negative",
+      "status": "pass",
+      "expectedNegativeAssertions": 6
+    },
+    {
+      "check": "live-openapi-vs-committed-sdk",
+      "status": "pass",
+      "paths": 5,
+      "referencedSchemas": 6,
+      "selectedSha256": "b55844daecadeeadf88d9cd16bcf592d543ebccf49148136fd653cb716806e89"
+    },
+    {
+      "check": "real-generated-sdk-http-roundtrip",
+      "status": "pass",
+      "pendingAdmittedRemovedUnions": true,
+      "strictRuntimeSchemas": true,
+      "invalidBodiesAndIdsRefused": true,
+      "conflictAndAudienceRefused": true,
+      "admissionRemovalDoesNotCancel": true,
+      "targetedStopAndContinue": true
+    }
+  ]
+}

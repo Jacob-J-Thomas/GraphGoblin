@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import {
   ChatConversationSchema,
+  ChatQueueSchema,
   ChatTurnSchema,
   type ChatPairingCreated,
   type ChatTurn,
@@ -131,7 +132,9 @@ async function fakeTranscriptReads(page: Page, state: { arrived: boolean }): Pro
             ? { items: [conversation] }
             : path === `${base}/turns`
               ? { items: turns }
-              : turns.find((item) => path === `${base}/requests/${item.requestId}`);
+              : path === `${base}/queue`
+                ? ChatQueueSchema.parse({ items: [] })
+                : turns.find((item) => path === `${base}/requests/${item.requestId}`);
       if (body === undefined) {
         await route.continue();
         return;

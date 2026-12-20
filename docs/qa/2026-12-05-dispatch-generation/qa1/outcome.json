@@ -1,0 +1,60 @@
+{
+  "candidate": "1c1f01407cdc649f2931841201a891a1098e0045",
+  "tree": "1c3658e4155429f433676b937ae9ed159d19a5e7",
+  "parent": "3b31a667912398fd459ad9a0cc68ec8fdfd40f2e",
+  "disposition": "NONPASSING: same-hold correction passes; obsolete pre-Continue refusal still re-holds before fresh admission.",
+  "corrected": {
+    "selected": 17,
+    "passed": 16,
+    "failed": 1,
+    "unselected": 37,
+    "authorFifoPassed": 12,
+    "independentPassed": 4,
+    "independentFailed": 1
+  },
+  "parentNegative": {
+    "selected": 1,
+    "passed": 0,
+    "failed": 1,
+    "unselected": 4
+  },
+  "sourceOnly": true,
+  "changedSqlSourceSha256": "17b7dd0eff708fdda7a2f3d45211a1dc7e6c5369c456d1af143527b29ee0e901",
+  "sourceOverlay": "Exact candidate extracted; parent negative changes only chat-queue.ts back to parent. Corrected execution restores exact candidate SQL. Private independent spec added. Development aliases resolve workspace packages to extracted TypeScript, not dist.",
+  "harnessCorrectionBeforeCorrectedExecution": "Unused-in-parent positive-control repository call changed getRun to the actual get method before its first execution; no behavioral assertion changed.",
+  "runtime": {
+    "node": "22.23.4",
+    "vitest": "5.0.3",
+    "pool": "forks",
+    "maxWorkers": 1,
+    "freshInMemorySqlite": true,
+    "externalOrLoopbackNetworkEvents": 0,
+    "browserOrMedia": false,
+    "installs": 0,
+    "compilation": "Vitest transforms exact TypeScript; no standalone compile/build and no dist execution."
+  },
+  "cleanup": {
+    "observedAt": "2026-12-05T07:29:00.4303936Z",
+    "ownedProcesses": 0,
+    "knownRunnerListeners": 0,
+    "knownChildPids": [
+      33664,
+      30188
+    ],
+    "browserLaunched": false,
+    "runtimePortAllocated": false,
+    "sourceOnlyVitest": true
+  },
+  "locks": {
+    "pnpm-lock.yaml": "e8d348b2e5796cca23a69d8a851d27ae2a085d16c79d9a811cdc7ae900d9008f",
+    "node_modules/.pnpm/lock.yaml": "366d80a28ab3d2ca0d36e091aac4f36dd2b56d9203e5a12f569b4e7dcf2771d9"
+  },
+  "sourceObjects": {
+    "packages/contracts/src": "039f28f13a5c3d430a4c54befb2b6f4d1942b209",
+    "packages/domain/src": "2143c14c114c94fa66d6731e70e47ff57ff14c00",
+    "packages/engine/src": "93046d99f506852d6171a35ab874ebce57490c86",
+    "packages/infrastructure/src/sqlite": "e644cc1f3f828724097c1a32d0d919bc805bc3ce",
+    "packages/infrastructure/src/sqlite/chat-queue.ts": "33a91996185370203652727dc2d1695a623eaf87"
+  },
+  "authorGitStatus": ""
+}

@@ -1,0 +1,26 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+browserType.launchPersistentContext: Timeout 20000ms exceeded.
+Call log:
+  - <launching> <LOCAL_PATH><qa-root>\runtime\browser04\edge-profile --remote-debugging-pipe about:blank
+  - <launched> pid=2356
+  - [pid=2356][err] [2356:23484:1204/131258.935:ERROR:chrome\installer\util\helper.cc:44] Failed to get path from PathService for key: 112: An attempt was made to reference a token that does not exist. (0x3F0)
+  - [pid=2356][err]
+  - [pid=2356][err] DevTools remote debugging requires a non-default data directory. Specify this using --user-data-dir.
+  - [pid=2356][err] [2356:1888:1204/131300.235:ERROR:chrome\common\importer\edge_chrome_importer_utils_win.cc:36] Unable to get local app data path.
+
+    at async file:///<qa-root>/public/served-browser.mjs:53:22 {
+  log: [
+    '  - <launching> <LOCAL_PATH><qa-root><LOCAL_PATH>',
+    '  - <launched> pid=2356',
+    '  - [pid=2356][err] [2356:23484:1204/131258.935:ERROR:chrome<LOCAL_PATH>',
+    '  - [pid=2356][err]',
+    '  - [pid=2356][err] DevTools remote debugging requires a non-default data directory. Specify this using --user-data-dir.',
+    '  - [pid=2356][err] [2356:1888:1204/131300.235:ERROR:chrome<LOCAL_PATH>'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.4

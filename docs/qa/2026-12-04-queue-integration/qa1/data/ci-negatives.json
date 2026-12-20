@@ -1,0 +1,104 @@
+{
+  "originalHead": "bf36151e9b1ba4a258b97b42abd5942ad513c784",
+  "localReproductionHead": "1b076862b8684306491c74d9efe276407904744d",
+  "originalHosted": {
+    "coverageApiFailed": 9,
+    "browserPassed": 558,
+    "browserFailed": 2,
+    "liveProviderSkipped": 1
+  },
+  "localReproduction": {
+    "passed": 2,
+    "failed": 9,
+    "unselected": 98,
+    "failures": [
+      {
+        "subject": "apps/api/src/adversarial.test.ts",
+        "title": "adversarial API invariants ADV-008: every advertised route against every scope",
+        "failureMessages": [
+          "AssertionError: expected [ 'DELETE /api-keys/{id}', …(91) ] to deeply equal [ 'DELETE /api-keys/{id}', …(88) ]\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/preflight-catalog.test.ts",
+        "title": "a current store with pending migrations (#546) admits a stored-only Codex model as startup does, without changing the store",
+        "failureMessages": [
+          "AssertionError: expected 4 to be 3 // Object.is equality\n    at migrationPrefix (<LOCAL_PATH>\n    at pendingFixture (<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/preflight-catalog.test.ts",
+        "title": "a current store with pending migrations (#546) admits a stored disabled Codex row as startup does, without changing the store",
+        "failureMessages": [
+          "AssertionError: expected 4 to be 3 // Object.is equality\n    at migrationPrefix (<LOCAL_PATH>\n    at pendingFixture (<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/preflight-catalog.test.ts",
+        "title": "a current store with pending migrations (#546) admits stored Codex efforts without the config… as startup does, without changing the store",
+        "failureMessages": [
+          "AssertionError: expected 4 to be 3 // Object.is equality\n    at migrationPrefix (<LOCAL_PATH>\n    at pendingFixture (<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/preflight-catalog.test.ts",
+        "title": "a current store with pending migrations (#546) admits a stored disabled Claude row as startup does, without changing the store",
+        "failureMessages": [
+          "AssertionError: expected 4 to be 3 // Object.is equality\n    at migrationPrefix (<LOCAL_PATH>\n    at pendingFixture (<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/preflight-catalog.test.ts",
+        "title": "a current store with pending migrations (#546) admits a shipped seed the store lacks as startup does, without changing the store",
+        "failureMessages": [
+          "AssertionError: expected 4 to be 3 // Object.is equality\n    at migrationPrefix (<LOCAL_PATH>\n    at pendingFixture (<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/preflight-catalog.test.ts",
+        "title": "a current store with pending migrations (#546) reads committed WAL frames without changing the database or the existing WAL",
+        "failureMessages": [
+          "AssertionError: expected 4 to be 3 // Object.is equality\n    at migrationPrefix (<LOCAL_PATH>\n    at pendingFixture (<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/chat/voice-boundaries.test.ts",
+        "title": "cloud voice admission and pinned execution binds paired-device cloud execution to admitted audio and refuses a credential revoked after route selection",
+        "failureMessages": [
+          "AssertionError: expected { …(9) } to match object { runStatus: 'failed', …(2) }\n(10 matching properties omitted from actual)\n    at Proxy.<anonymous> (file:///<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      },
+      {
+        "subject": "apps/api/src/chat/voice-service.test.ts",
+        "title": "pinned local transcription combines caption and transcript, records local route, and recovers the same upload without writing again",
+        "failureMessages": [
+          "AssertionError: expected { …(5) } to match object { runStatus: 'failed', …(1) }\n(5 matching properties omitted from actual)\n    at Proxy.<anonymous> (file:///<LOCAL_PATH>\n    at <LOCAL_PATH>"
+        ]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "sourceSubject": "original-ci807-negative",
+      "sourcePath": "log807-coverage-original.txt",
+      "sha256": "27d242bf12bf7003267895c8c956a92abd94bd65c572fd84a566f9b2338b743e",
+      "bytes": 309937,
+      "retainedUnchanged": true
+    },
+    {
+      "sourceSubject": "original-ci807-negative",
+      "sourcePath": "browser-job-live.log.txt",
+      "sha256": "24aba16495633ce441cc9fd2dd28d799b27d48186973ad95515a65d828bbfea0",
+      "bytes": 222676,
+      "retainedUnchanged": true
+    },
+    {
+      "sourceSubject": "original-ci807-negative",
+      "sourcePath": "local-negative.json",
+      "sha256": "c25a59b418ae79bb5974fb14e210bdf6b335c00cb531811c529e3c056e440181",
+      "bytes": 45157,
+      "retainedUnchanged": true
+    }
+  ],
+  "disposition": "Original raw CI logs and nine-failure JSON remain unchanged in the sealed author release. This supplement records hashes and failures; it does not convert historical CI into a current-head hosted pass."
+}

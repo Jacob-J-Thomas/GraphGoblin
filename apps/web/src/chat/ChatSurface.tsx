@@ -1,5 +1,6 @@
-import type { ChatSendInput, ChatTurn } from '@graphgoblin/contracts';
+import type { ChatPendingInput, ChatSendInput, ChatTurn } from '@graphgoblin/contracts';
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -272,6 +273,79 @@ function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retire
     </li>
   );
 }
+const usesAudio = (input: ChatSendInput, audioId: string | undefined) =>
+  input.kind === 'audio' && input.audioId === audioId;
+/**
+ * A message the gateway holds for this conversation but the chat loop has not received (#707).
+ * It has no run: nothing here offers run actions or claims it started. Remove acts on it alone.
+ */
+function QueuedInput({
+  item,
+  status,
+  busy,
+  reason,
+  buttonRef,
+  onRemove,
+}: {
+  item: ChatPendingInput;
+  status: string;
+  busy: boolean;
+  reason: string | undefined;
+  buttonRef: (element: HTMLButtonElement | null) => void;
+  onRemove: () => void;
+}) {
+  const typed = caption(item.input);
+  const preview = typed?.replace(/\s+/g, ' ').trim();
+  const statusId = `chat-waiting-${item.requestId}`;
+  return (
+    <li className="grid gap-2">
+      <article className="ml-auto max-w-[min(85%,35rem)] rounded-xl rounded-br-sm border border-dashed border-default bg-surface-raised px-3.5 py-2.5">
+        {typed === undefined ? null : (
+          <p className={BUBBLE_TEXT}>
+            <span className="sr-only">You: </span>
+            {typed}
+          </p>
+        )}
+        {item.input.kind === 'audio' ? (
+          <p className={typed === undefined ? VOICE_STATUS : `mt-1 ${VOICE_STATUS}`}>
+            <span className="sr-only">Your recording: </span>
+            Kept on the gateway. Not transcribed yet.
+          </p>
+        ) : null}
+        <p id={statusId} className="mt-1 text-right text-xs text-muted">
+          {status}{' '}
+          <time dateTime={item.createdAt} className="font-mono text-subtle">
+            {time(item.createdAt)}
+          </time>
+        </p>
+      </article>
+      {item.error ? (
+        <p className="ml-auto max-w-[min(85%,35rem)] text-sm">
+          <span className="sr-only">Problem: </span>
+          {item.error.message}
+        </p>
+      ) : null}
+      <Button
+        ref={buttonRef}
+        size="sm"
+        variant="ghost"
+        className="ml-auto"
+        aria-label={
+          preview === undefined
+            ? 'Remove waiting voice message'
+            : `Remove waiting message: ${preview.length > 60 ? `${preview.slice(0, 60)}…` : preview}`
+        }
+        aria-describedby={reason ? `${statusId} ${reason}` : statusId}
+        aria-disabled={busy || Boolean(reason)}
+        onClick={() => {
+          if (!busy && !reason) onRemove();
+        }}
+      >
+        Remove
+      </Button>
+    </li>
+  );
+}
 function Segment({
   segment,
   index,
@@ -365,6 +439,19 @@ export function ChatSurface({
     [controller],
   );
   const chatErrorOccurrence = useSyncExternalStore(chatErrors.subscribe, chatErrors.getSnapshot);
+  // Remove and Continue own their results; the waiting rows and Continue stay outside the notice.
+  const queueErrors = useMemo(
+    () =>
+      createChatNoticeEpisode(
+        controller.getSnapshot,
+        controller.subscribe,
+        (current) => Boolean(current.queueError),
+        (current) =>
+          !current.queueError && !current.continuing && Object.keys(current.removals).length === 0,
+      ),
+    [controller],
+  );
+  const queueErrorOccurrence = useSyncExternalStore(queueErrors.subscribe, queueErrors.getSnapshot);
   const refreshChat = () => {
     const current = controller.getSnapshot();
     return current.online && !current.authenticationFailed
@@ -438,7 +525,10 @@ export function ChatSurface({
   const [uploading, setUploading] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [newReply, setNewReply] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcementText, setAnnouncementText] = useState('');
+  // Bumped only for a newly shown queue hold (below): its words then get a new text node in the
+  // one stable live region, so identical words still change the region and are announced.
+  const [announcementOccurrence, setAnnouncementOccurrence] = useState(0);
   const [clock, setClock] = useState(() => Date.now());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -453,6 +543,41 @@ export function ChatSurface({
   const sendRef = useCallback((element: HTMLButtonElement | null) => {
     sendHadFocusRef.current = !element && sendElementRef.current === document.activeElement;
     sendElementRef.current = element;
+  }, []);
+  // Continue and each Remove leave with what they act on. Focus that leaves with them goes to the
+  // next waiting message's Remove, or the message box, never the page; focus elsewhere stays.
+  const continueElementRef = useRef<HTMLButtonElement | null>(null);
+  const continueHadFocusRef = useRef(false);
+  const continueRef = useCallback((element: HTMLButtonElement | null) => {
+    continueHadFocusRef.current = !element && continueElementRef.current === document.activeElement;
+    continueElementRef.current = element;
+  }, []);
+  const [removeButtons] = useState(() => new Map<string, HTMLButtonElement>());
+  const [removeRefs] = useState(
+    () => new Map<string, (element: HTMLButtonElement | null) => void>(),
+  );
+  const lostRemoveFocusRef = useRef<string | undefined>(undefined);
+  const removeRef = (requestId: string) => {
+    let callback = removeRefs.get(requestId);
+    if (!callback) {
+      callback = (element) => {
+        if (element) {
+          removeButtons.set(requestId, element);
+          return;
+        }
+        if (removeButtons.get(requestId) === document.activeElement)
+          lostRemoveFocusRef.current = requestId;
+        removeButtons.delete(requestId);
+        removeRefs.delete(requestId);
+      };
+      removeRefs.set(requestId, callback);
+    }
+    return callback;
+  };
+  const focusComposer = useCallback(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    (textareaRef.current ?? doneRef.current)?.focus();
   }, []);
   const capturingRef = useRef(false);
   const restoredRef = useRef(false);
@@ -484,7 +609,7 @@ export function ChatSurface({
         return `The dictated text would make your message longer than ${limit} characters. Nothing was added to it.`;
       // Editable text only. Nothing is sent: only the user's own Send admits it as a text turn.
       controller.setDraft(next);
-      setAnnouncement(
+      setAnnouncementText(
         `Dictated text added to your message. ${
           transcription.route === 'local'
             ? 'Transcribed on this gateway.'
@@ -495,7 +620,8 @@ export function ChatSurface({
     },
     // The controller's own session read decides whether access was lost; dictation never does.
     onAccessRefused: () => void controller.refresh(),
-    onInterrupted: () => setAnnouncement('Dictation stopped. Nothing was added to your message.'),
+    onInterrupted: () =>
+      setAnnouncementText('Dictation stopped. Nothing was added to your message.'),
   });
   const dictationActive = dictation.phase !== 'idle';
   const revealTail = useCallback(
@@ -505,7 +631,7 @@ export function ChatSurface({
   const revealConversationTail = useCallback(() => {
     // Observer/viewport callbacks outlive the render that installed them.
     const current = controller.getSnapshot();
-    if (current.turns.length > 0 || current.pending) revealTail();
+    if (current.turns.length > 0 || current.queue.length > 0 || current.pending) revealTail();
   }, [controller, revealTail]);
   useEffect(() => {
     controller.start();
@@ -563,11 +689,11 @@ export function ChatSurface({
       setNewReply(false);
     } else if (latest && latest.id !== lastReplyRef.current) setNewReply(true);
     if (restoredRef.current && latest && latest.id !== lastReplyRef.current)
-      setAnnouncement(`Reply: ${latest.response!.reply.slice(0, 300)}`);
+      setAnnouncementText(`Reply: ${latest.response!.reply.slice(0, 300)}`);
     lastReplyRef.current = latest?.id;
     restoredRef.current = true;
     forceFollowRef.current = false;
-  }, [state.turns, state.loading, state.pending, revealConversationTail]);
+  }, [state.turns, state.queue, state.loading, state.pending, revealConversationTail]);
   useEffect(() => {
     const element = textareaRef.current;
     if (element) {
@@ -586,27 +712,47 @@ export function ChatSurface({
   useEffect(() => {
     const frozen = submittedRef.current;
     const audioId = uploadController.getSnapshot().saved?.audio?.id;
+    // Admission or a waiting receipt makes the gateway the owner: retire only the local copy.
+    // Server-held audio is never discarded here; admission or Remove consumes it.
     if (
       audioId &&
-      state.turns.some((turn) => turn.input.kind === 'audio' && turn.input.audioId === audioId)
+      (state.turns.some((turn) => usesAudio(turn.input, audioId)) ||
+        state.queue.some((item) => usesAudio(item.input, audioId)))
     ) {
       recorder.discard();
       uploadController.clear();
     }
     if (!frozen) return;
-    const admitted = state.turns.find((turn) => turn.requestId === frozen.requestId);
-    if (admitted) {
+    const owned =
+      state.turns.some((turn) => turn.requestId === frozen.requestId) ||
+      state.queue.some((item) => item.requestId === frozen.requestId);
+    if (owned) {
       frozen.recorder.discard();
       uploadController.clear();
       submittedRef.current = undefined;
-      textareaRef.current?.focus();
+      const active = document.activeElement;
+      if (!active || active === document.body || composerRef.current?.contains(active))
+        textareaRef.current?.focus();
+    } else if (frozen.requestId && state.removedRequestIds.includes(frozen.requestId)) {
+      // Removed before it was sent: keep the local recording for a new message and upload.
+      frozen.recorder.thaw();
+      uploadController.clear();
+      submittedRef.current = undefined;
     } else if (frozen.requestId && !state.pending && !state.sending) {
       frozen.recorder.thaw();
       submittedRef.current = undefined;
     }
-  }, [state.turns, state.pending, state.sending, uploadController, recorder]);
+  }, [
+    state.turns,
+    state.queue,
+    state.removedRequestIds,
+    state.pending,
+    state.sending,
+    uploadController,
+    recorder,
+  ]);
   const resetConversationAnnouncement = () => {
-    setAnnouncement('');
+    setAnnouncementText('');
     setNewReply(false);
     restoredRef.current = false;
     lastReplyRef.current = undefined;
@@ -643,14 +789,12 @@ export function ChatSurface({
       ? 'You’re offline. Reconnect to send.'
       : submissionStatus
         ? submissionStatus
-        : activeTurn
-          ? 'Waiting for the current reply. Cancel it to send something else.'
-          : !(hasVoice ? state.session?.readiness.audio.ready : state.session?.readiness.text.ready)
-            ? ((hasVoice
-                ? state.session?.readiness.audio.message
-                : state.session?.readiness.text.message) ??
-              (state.loading ? 'Checking Gateway chat…' : 'Chat isn’t ready yet.'))
-            : undefined;
+        : !(hasVoice ? state.session?.readiness.audio.ready : state.session?.readiness.text.ready)
+          ? ((hasVoice
+              ? state.session?.readiness.audio.message
+              : state.session?.readiness.text.message) ??
+            (state.loading ? 'Checking Gateway chat…' : 'Chat isn’t ready yet.'))
+          : undefined;
   const unavailableVoice = !state.session?.readiness.audio.ready;
   const voiceOff =
     state.session?.readiness.audio.code === 'CHAT_AUDIO_UNAVAILABLE' ||
@@ -744,15 +888,20 @@ export function ChatSurface({
         );
         const snapshot = controller.getSnapshot();
         const pendingId = snapshot.pending?.request.requestId;
-        const admitted = snapshot.turns.find(
-          (turn) => turn.input.kind === 'audio' && turn.input.audioId === upload.id,
-        );
-        if (admitted) {
+        const preparedId = uploadController.getSnapshot().saved?.pending?.request.requestId;
+        // A waiting receipt hands the recording to the gateway exactly as admission does.
+        const owned =
+          snapshot.turns.some((turn) => usesAudio(turn.input, uploadedAudioId)) ||
+          snapshot.queue.some((item) => usesAudio(item.input, uploadedAudioId));
+        if (owned) {
           recorder.discard();
           uploadController.clear();
           submittedRef.current = undefined;
         } else if (pendingId) submittedRef.current = { recorder, requestId: pendingId };
         else {
+          // Removed before it was sent: its upload is spent, so the next Send uploads again.
+          if (preparedId && snapshot.removedRequestIds.includes(preparedId))
+            uploadController.clear();
           recorder.thaw();
           submittedRef.current = undefined;
         }
@@ -804,14 +953,14 @@ export function ChatSurface({
       showAudioError('The app is updating. Try recording again in a moment.');
       return;
     }
-    if (activeTurn || unresolved || dictationActive) return;
+    if (unresolved || dictationActive) return;
     if (uploadController.getSnapshot().saved?.audio && !recorder.getSnapshot().segments.length) {
-      setAnnouncement(serverOnlyReason);
+      setAnnouncementText(serverOnlyReason);
       return;
     }
     if (unavailableVoice) {
       if (owner && voiceOff && onSetupVoice) onSetupVoice();
-      else setAnnouncement(audioReason ?? 'Voice is unavailable.');
+      else setAnnouncementText(audioReason ?? 'Voice is unavailable.');
       return;
     }
     setAudioError(undefined);
@@ -827,14 +976,14 @@ export function ChatSurface({
     );
   /** Dictation's microphone: recording's guards, plus its own guided-voice and readiness reason. */
   const startDictation = async () => {
-    if (captureBusy || dictationActive || activeTurn || unresolved) return;
+    if (captureBusy || dictationActive || unresolved) return;
     if (unavailableVoice) {
       if (owner && voiceOff && onSetupVoice) onSetupVoice();
-      else setAnnouncement(audioReason ?? 'Voice is unavailable.');
+      else setAnnouncementText(audioReason ?? 'Voice is unavailable.');
       return;
     }
     if (dictationBlocked) {
-      setAnnouncement(dictationBlocked);
+      setAnnouncementText(dictationBlocked);
       return;
     }
     setAudioError(undefined);
@@ -988,6 +1137,88 @@ export function ChatSurface({
             : uploadState.saved
               ? 'chat-voice-upload-state'
               : undefined;
+  // Server-owned unsent messages (#707). This client's own unconfirmed request is shown apart.
+  const queued = state.queue.filter((item) => item.requestId !== state.pending?.request.requestId);
+  // Offline or locked out, a waiting row reflects the last check and its actions can do nothing.
+  const queueActionReason =
+    !state.online || state.authenticationFailed ? 'chat-send-reason' : undefined;
+  const queuedStatus = (item: ChatPendingInput) => {
+    const removal = state.removals[item.requestId];
+    return removal === 'removing'
+      ? 'Removing…'
+      : removal === 'unconfirmed'
+        ? 'Removal not confirmed yet.'
+        : queueActionReason
+          ? 'Not sent to the chat loop when last checked.'
+          : item.error
+            ? 'Not sent to the chat loop.'
+            : state.hold
+              ? 'Held. Not sent to the chat loop.'
+              : 'Waiting. Not sent to the chat loop yet.';
+  };
+  const removeQueued = (requestId: string) =>
+    void queueErrors.run(async () => {
+      const outcome = await controller.removeRequest(requestId);
+      if (outcome === 'removed') setAnnouncementText('Removed. That message was not sent.');
+      else if (outcome === 'admitted')
+        setAnnouncementText(
+          'That message had already gone to the chat loop, so it was not removed.',
+        );
+    });
+  const showContinue = Boolean(state.hold) && queued.length > 0;
+  const holdReason =
+    state.hold?.reason === 'stopped'
+      ? 'Stopped. Waiting messages stay unsent until you continue. The stopped request won’t restart.'
+      : state.hold?.reason === 'failure'
+        ? 'The last request failed. Waiting messages stay unsent until you continue. It won’t be retried.'
+        : 'A waiting message couldn’t be sent. Fix the problem, then continue.';
+  const continueQueue = (holdToken: string) =>
+    void queueErrors.run(async () => {
+      if (await controller.continueQueue(holdToken)) setAnnouncementText('Queue continued.');
+    });
+  const queuedIds = queued.map((item) => item.requestId).join(' ');
+  const renderedQueueRef = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const previous = renderedQueueRef.current;
+    const now = queuedIds ? queuedIds.split(' ') : [];
+    renderedQueueRef.current = now;
+    const lost = lostRemoveFocusRef.current;
+    lostRemoveFocusRef.current = undefined;
+    if (!lost || now.includes(lost)) return;
+    const index = previous.indexOf(lost);
+    const next =
+      previous.slice(index + 1).find((requestId) => now.includes(requestId)) ??
+      previous
+        .slice(0, Math.max(index, 0))
+        .reverse()
+        .find((requestId) => now.includes(requestId));
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const element = next ? removeButtons.get(next) : undefined;
+    if (element) element.focus();
+    else focusComposer();
+  }, [queuedIds, removeButtons, focusComposer]);
+  useLayoutEffect(() => {
+    if (showContinue || !continueHadFocusRef.current) return;
+    continueHadFocusRef.current = false;
+    focusComposer();
+  }, [showContinue, focusComposer]);
+  const heldToken = showContinue ? state.hold?.token : undefined;
+  // Each newly shown hold is one status event, even when its words match the current status: a
+  // Continue on another client can end in another hold. The token is only compared, never shown
+  // or announced. This adjusts state while rendering instead of in an effect; later polls and
+  // renders of the same shown hold leave the live region untouched.
+  const [shownHold, setShownHold] = useState<string>();
+  if (heldToken !== shownHold) {
+    setShownHold(heldToken);
+    if (heldToken) {
+      setAnnouncementText(
+        'Waiting messages are held. Nothing more goes to the chat loop until you continue the queue.',
+      );
+      setAnnouncementOccurrence((occurrence) => occurrence + 1);
+    }
+  }
+  const announcement = <Fragment key={announcementOccurrence}>{announcementText}</Fragment>;
   const pendingText = state.pending ? caption(state.pending.request.input) : undefined;
   return (
     <ChatSurfaceFrame
@@ -1081,7 +1312,7 @@ export function ChatSurface({
         <p className="my-auto py-16 text-center text-sm text-muted">
           Your conversation loads when {owner ? 'GraphGoblin' : 'Goblin'} can reach the gateway.
         </p>
-      ) : state.turns.length ? (
+      ) : state.turns.length || queued.length ? (
         <ol aria-label="Conversation" className="my-6 grid flex-1 content-start gap-5">
           {state.turns.map((turn) => (
             <Turn
@@ -1089,6 +1320,17 @@ export function ChatSurface({
               turn={turn}
               owner={owner}
               retired={state.retiredRequestIds.includes(turn.requestId)}
+            />
+          ))}
+          {queued.map((item) => (
+            <QueuedInput
+              key={`waiting-${item.requestId}`}
+              item={item}
+              status={queuedStatus(item)}
+              busy={state.removals[item.requestId] === 'removing'}
+              reason={queueActionReason}
+              buttonRef={removeRef(item.requestId)}
+              onRemove={() => removeQueued(item.requestId)}
             />
           ))}
         </ol>
@@ -1144,6 +1386,42 @@ export function ChatSurface({
               </Button>
             ) : null}
           </div>
+        </div>
+      ) : null}
+      {state.queueError || showContinue ? (
+        <div className="mb-5 grid gap-2">
+          {state.queueError && queueErrorOccurrence ? (
+            <Notice
+              kind="error"
+              title="Waiting messages need attention"
+              occurrence={queueErrorOccurrence}
+            >
+              {state.queueError}
+            </Notice>
+          ) : null}
+          {/* The hold and its one action stay in the conversation, outside any closable notice. */}
+          {showContinue ? (
+            <div className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted">
+              <p id="chat-queue-hold" className="min-w-0">
+                {holdReason}
+              </p>
+              <Button
+                ref={continueRef}
+                size="sm"
+                variant="outline"
+                aria-describedby={
+                  queueActionReason ? `chat-queue-hold ${queueActionReason}` : 'chat-queue-hold'
+                }
+                aria-disabled={state.continuing || Boolean(queueActionReason)}
+                onClick={() => {
+                  const token = state.hold?.token;
+                  if (token && !state.continuing && !queueActionReason) continueQueue(token);
+                }}
+              >
+                Continue queue
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {uploadState.phase !== 'idle' && !state.pending ? (
@@ -1241,7 +1519,7 @@ export function ChatSurface({
                   : activeTurn.runStatus === 'waiting'
                     ? 'Waiting on the gateway.'
                     : activeTurn.runStatus === 'queued'
-                      ? 'Queued'
+                      ? 'Starting…'
                       : 'Working…'}{' '}
               <span className="font-mono">
                 {duration(Math.max(0, clock - Date.parse(activeTurn.createdAt)))}
@@ -1250,13 +1528,20 @@ export function ChatSurface({
             {owner ? (
               <a href={`/app/runs/${encodeURIComponent(activeTurn.runId)}`}>Open run</a>
             ) : null}
+            {/* Keyed by turn: a confirmation opened for one request never stops the next one. */}
             <ConfirmAction
+              key={activeTurn.id}
               action="cancel-request"
               name="this request"
               accessibleName="Cancel request"
               disabled={state.cancellingTurnId === activeTurn.id}
               consequences={
-                <p>Stops this request if it’s still running. Anything it already did stays done.</p>
+                <p>
+                  Stops this request if it’s still running. Anything it already did stays done.
+                  {queued.length
+                    ? ' Waiting messages stay unsent until you continue the queue.'
+                    : null}
+                </p>
               }
               onConfirm={async () => {
                 // ConfirmAction owns this failure, including after its optional prose closes.
@@ -1462,7 +1747,6 @@ export function ChatSurface({
                   type="button"
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-strong bg-transparent text-default hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-45"
                   aria-disabled={
-                    Boolean(activeTurn) ||
                     unresolved ||
                     (dictating ? Boolean(dictationBlocked) : serverOnlyVoice) ||
                     (unavailableVoice && !(owner && voiceOff))
@@ -1475,7 +1759,7 @@ export function ChatSurface({
                         : 'Record voice message'
                   }
                   aria-describedby={
-                    activeTurn
+                    unresolved && blocked
                       ? 'chat-send-reason'
                       : !dictating && serverOnlyVoice
                         ? 'chat-voice-draft-reason'

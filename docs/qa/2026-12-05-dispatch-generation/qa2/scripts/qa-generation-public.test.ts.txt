@@ -1,0 +1,27 @@
+import { afterEach, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { appendFile } from 'node:fs/promises';
+import { createTestApp, type TestApp } from './testing/test-app.js';
+let t: TestApp | undefined;
+afterEach(async () => { await t?.close(); });
+it('QA generation stays private in actual pending queue and request responses', async () => {
+  t = await createTestApp();
+  const scope = { ownerId: 'local', audienceKey: 'gateway' };
+  const created = await t.app.inject({ method: 'POST', url: '/chat/conversations', payload: {} });
+  expect(created.statusCode).toBe(201);
+  const cid = created.json<{ id: string }>().id;
+  const row = await t.container.repos.chat.queue.submit(scope, cid, { requestId: randomUUID(), input: { kind: 'text', text: 'Private generation, public message' } }, { kind: 'user', id: 'local' });
+  await t.container.repos.chat.queue.blocked(scope, row, { code: 'CHAT_NOT_READY', message: 'Controlled refusal.' });
+  const first = await t.container.repos.chat.queue.state(scope, cid);
+  await t.container.repos.chat.queue.continue(scope, cid, first.hold!.token);
+  const privateRow = (await t.container.repos.chat.queue.head(scope, cid))!;
+  const queue = await t.app.inject(`/chat/conversations/${cid}/queue`);
+  const request = await t.app.inject(`/chat/conversations/${cid}/requests/${row.requestId}`);
+  expect(queue.statusCode).toBe(200); expect(request.statusCode).toBe(200);
+  const response = { queue: queue.json(), request: request.json() };
+  await appendFile(process.env.QA_OBSERVATIONS!, JSON.stringify({ label: 'public-response-isolation', value: { privateGeneration: privateRow.dispatchGeneration, response } }) + '\n');
+  expect(privateRow.dispatchGeneration).toBe(1);
+  expect(JSON.stringify(response)).not.toMatch(/dispatchGeneration|dispatch_generation|pendingGeneration/);
+  expect(response.queue).toMatchObject({ items: [{ id: row.id, state: 'pending', input: row.input }] });
+  expect(response.request).toMatchObject({ id: row.id, state: 'pending', input: row.input });
+});

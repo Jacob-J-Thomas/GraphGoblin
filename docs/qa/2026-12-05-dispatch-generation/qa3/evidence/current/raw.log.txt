@@ -1,0 +1,20 @@
+
+ RUN  v5.0.3 <QA_WORK_ROOT>/source/apps/api
+
+ ✓ src/chat/voice-boundaries.test.ts (27 tests | 25 skipped) 16067ms
+   ✓ cloud voice admission and pinned execution (11)
+     ✓ retains queued gateway audio when its publication changes before admission, then Continues once 14432ms
+     ✓ retains queued device audio when its publication changes before admission, then Continues once 1632ms
+ ✓ src/chat-queue.test.ts (9 tests | 8 skipped) 1638ms
+   ✓ discards obsolete prepared success across Continue while fresh overlapping dispatches admit once 1637ms
+
+ Test Files  2 passed (2)
+      Tests  3 passed | 33 skipped (36)
+   Start at  10:32:12
+   Duration  74.14s (import 63%, tests 25%, transform 12%)
+
+     Import  274 modules were evaluated 527 times · 45.00s total, 63% of tracked time
+             ~21.60s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: http<LOCAL_PATH>
+
+JSON report written to <QA_WORK_ROOT>/runtime/api/results.json

@@ -1,0 +1,242 @@
+import { appendFile } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
+import {
+  CHAT_PROTOCOL,
+  NodeSchema,
+  VOICE_CONFIG_KEY,
+  VOICE_NORMALIZER_COMMAND,
+  type ChatSendInput,
+} from '@graphgoblin/contracts';
+import { fakeUlid, samplePin } from '@graphgoblin/contracts/testing';
+import { createSystemChatDefinition, enableChatAudio, stableStringify } from '@graphgoblin/domain';
+import { createInitialThread, type RunAdmission } from '@graphgoblin/engine';
+import { FakeClock, FakeIds } from '@graphgoblin/engine/testing';
+import { openMemoryDatabase, openDatabase, type DatabaseHandle } from './db.js';
+import { SqliteChatRepository, type ChatScope } from './chat.js';
+import { SqliteLoopRepository } from './loops.js';
+import { SqliteTriggerAdmission } from './admission.js';
+import { SqliteEventStore } from './events.js';
+import {
+  chatAudio,
+  settings,
+  chatPairings,
+  chatTurns,
+  loopVersions,
+  loops,
+  runEvents,
+  runs,
+} from './schema.js';
+import { deleteRuns } from './delete-runs.js';
+import { SqliteRunRepository } from './runs.js';
+import { chatConversations, chatPendingInputs } from './schema.js';
+let handle: DatabaseHandle,
+  repo: SqliteChatRepository,
+  loopRepo: SqliteLoopRepository,
+  admission: SqliteTriggerAdmission;
+const clock = new FakeClock(Date.parse('2030-01-01T00:00:00.000Z'));
+let ids: FakeIds;
+const scope: ChatScope = { ownerId: 'local', audienceKey: 'gateway' };
+const def = () => createSystemChatDefinition({ name: 'Gateway Chat', harness: 'codex' });
+const hash = (value: unknown) => createHash('sha256').update(stableStringify(value)).digest('hex');
+beforeEach(async () => {
+  clock.set('2030-01-01T00:00:00.000Z');
+  handle = await openMemoryDatabase();
+  ids = new FakeIds();
+  repo = new SqliteChatRepository(handle.db, clock, ids);
+  loopRepo = new SqliteLoopRepository(handle.db, clock, ids);
+  admission = new SqliteTriggerAdmission(handle.db, new SqliteEventStore(handle.db, clock), clock);
+});
+afterEach(() => handle.close());
+async function prepare(
+  input: ChatSendInput = { kind: 'text', text: 'Hello' },
+  requestId: string = randomUUID(),
+  conversationId?: string,
+  expectedLastTurn = 0,
+  audience = scope,
+): Promise<RunAdmission> {
+  const binding =
+    (await repo.getBinding(audience)) ?? (await repo.ensureGateway(audience.ownerId, def()));
+  const loop = await loopRepo.getLoop(binding.loopId);
+  const versionId = loop!.currentVersionId!;
+  const conversation = conversationId ?? (await repo.createConversation(audience)).id;
+  const now = clock.now().toISOString(),
+    runId = ids.next(),
+    invocationId = ids.next();
+  const audio = input.kind === 'audio' ? await repo.getAudio(audience, input.audioId) : undefined;
+  const payload = {
+    protocol: CHAT_PROTOCOL,
+    conversationId: conversation,
+    requestId,
+    turn: expectedLastTurn + 1,
+    input:
+      input.kind === 'text'
+        ? input
+        : {
+            kind: 'audio',
+            audio: {
+              id: audio!.id,
+              mimeType: audio!.mimeType,
+              bytes: audio!.bytes,
+              path: audio!.path,
+            },
+            ...(input.caption ? { caption: input.caption } : {}),
+          },
+    history: [],
+  };
+  const initialThread = createInitialThread({
+    runId,
+    loopId: binding.loopId,
+    versionId,
+    invocation: {
+      id: invocationId,
+      source: 'manual.api',
+      trigger: { nodeId: 'chat-input', kind: 'manual', payload, receivedAt: now },
+    },
+  });
+  const run = {
+    id: runId,
+    ownerId: audience.ownerId,
+    loopId: binding.loopId,
+    versionId,
+    pinned: samplePin(),
+    invocationId,
+    status: 'queued' as const,
+    iteration: 1,
+    createdAt: now,
+    lastEventSeq: 0,
+  };
+  return {
+    run,
+    initialThread,
+    queued: { type: 'run.queued', versionId, pinned: run.pinned, initialThread },
+    pinnedLoopIds: [run.loopId],
+    conversationTurn: {
+      id: ids.next(),
+      conversationId: conversation,
+      requestId,
+      requestHash: hash(input),
+      expectedLastTurn,
+      audienceKey: audience.audienceKey,
+      input,
+      ...(input.kind === 'audio' ? { audioId: input.audioId } : {}),
+    },
+  };
+}
+async function upload(audience = scope) {
+  const id = await repo.reserveAudio(audience);
+  await repo.completeAudio(audience, id, {
+    mimeType: 'audio/webm',
+    bytes: 3,
+    sha256: 'a'.repeat(64),
+    path: '/tmp/chat-audio/' + id + '.audio',
+  });
+  return id;
+}
+function audioDefinition() {
+  const normalizer = NodeSchema.parse({
+    id: 'chat-normalize',
+    kind: 'script',
+    label: 'Normalize',
+    config: { command: 'normalize', stdin: 'thread', stdout: 'last-output' },
+  });
+  if (normalizer.kind !== 'script') throw new Error('fixture');
+  return enableChatAudio(def(), normalizer);
+}
+function replay(source: RunAdmission): RunAdmission {
+  const result = structuredClone(source);
+  delete result.conversationTurn;
+  result.run.id = ids.next();
+  result.run.invocationId = ids.next();
+  result.initialThread.run.id = result.run.id;
+  result.initialThread.invocation.id = result.run.invocationId;
+  const replayOf = { runId: source.run.id, nodeId: 'chat-input' };
+  result.initialThread.invocation.replayOf = replayOf;
+  result.queued = { ...result.queued, initialThread: result.initialThread, replayOf };
+  result.replayIntent = { sourceRunId: source.run.id, nodeId: 'chat-input', observedSeq: 1 };
+  return result;
+}
+async function finish(runId: string) {
+  await handle.db.update(runs).set({ status: 'succeeded' }).where(eq(runs.id, runId));
+}
+
+
+const record = async (label: string, value: unknown) => appendFile(process.env.QA_OBSERVATIONS!, JSON.stringify({ label, value }) + '\n');
+describe('QA dispatch-generation', () => {
+  const actor = { kind: 'user' as const, id: 'local' };
+  const refusal = { code: 'CHAT_NOT_READY', message: 'Controlled readiness refusal.' };
+  async function fixture() {
+    const first = await prepare(), cid = first.conversationTurn!.conversationId;
+    const row = await repo.queue.submit(scope, cid, { requestId: randomUUID(), input: { kind: 'text', text: 'keep actor and payload' } }, actor);
+    return { cid, row };
+  }
+  async function pendingIntent(row: Awaited<ReturnType<typeof fixture>>['row']) {
+    const value = await prepare(row.input!, row.requestId, row.conversationId);
+    value.conversationTurn!.id = row.id;
+    value.conversationTurn!.pendingInputId = row.id;
+    value.conversationTurn!.pendingGeneration = row.dispatchGeneration;
+    return value;
+  }
+  it('rejects the obsolete successful intent and admits the fresh identity once', async () => {
+    const { cid, row } = await fixture();
+    const oldIntent = await pendingIntent(row);
+    await repo.queue.blocked(scope, row, refusal);
+    const held = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, held.hold!.token);
+    const current = (await repo.queue.head(scope, cid))!;
+    let oldCode = '';
+    try { await admission.create(oldIntent); } catch (error) { oldCode = error instanceof Error && 'code' in error ? String(error.code) : 'unknown'; }
+    const before = await repo.queue.state(scope, cid), oldRuns = (await handle.db.select().from(runs)).length;
+    const freshIntent = await pendingIntent(current);
+    const fresh = await Promise.all([admission.create(freshIntent), admission.create(freshIntent), admission.create(freshIntent)]);
+    const recovered = await admission.create(oldIntent);
+    const stored = await repo.queue.find(scope, cid, row.requestId);
+    await record('obsolete-success', { oldCode, oldRuns, before, oldGeneration: row.dispatchGeneration, newGeneration: current.dispatchGeneration, freshRunIds: fresh.map(v => v.id), recoveredRunId: recovered.id, storedState: stored?.state, actorRetained: JSON.stringify(stored?.actor) === JSON.stringify(row.actor), runs: (await handle.db.select().from(runs)).length });
+    expect(oldCode).toBe('CHAT_DISPATCH_STALE'); expect(oldRuns).toBe(0); expect(before.hold).toBeUndefined();
+    expect(new Set(fresh.map(v => v.id)).size).toBe(1); expect(recovered.id).toBe(fresh[0]!.id); expect(stored?.state).toBe('admitted'); expect(stored?.actor).toEqual(row.actor);
+  });
+  it('increments only exact holds across repeated Continue and invalidates every older attempt', async () => {
+    const { cid, row } = await fixture();
+    await repo.queue.blocked(scope, row, refusal); const first = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, first.hold!.token);
+    await repo.queue.continue(scope, cid, first.hold!.token);
+    const one = (await repo.queue.head(scope, cid))!;
+    await repo.queue.blocked(scope, one, refusal); const second = await repo.queue.state(scope, cid);
+    await repo.queue.continue(scope, cid, first.hold!.token);
+    expect(await repo.queue.state(scope, cid)).toEqual(second);
+    await repo.queue.continue(scope, cid, second.hold!.token);
+    await repo.queue.continue(scope, cid, second.hold!.token);
+    const two = (await repo.queue.head(scope, cid))!;
+    await repo.queue.blocked(scope, row, refusal); await repo.queue.blocked(scope, one, refusal);
+    const final = await repo.queue.state(scope, cid);
+    await record('repeated-Continue', { generations: [row.dispatchGeneration, one.dispatchGeneration, two.dispatchGeneration], final, actorRetained: JSON.stringify(two.actor) === JSON.stringify(row.actor), requestHashRetained: two.requestHash === row.requestHash, positionRetained: two.position === row.position });
+    expect([row.dispatchGeneration, one.dispatchGeneration, two.dispatchGeneration]).toEqual([0, 1, 2]); expect(final.hold).toBeUndefined(); expect(two.actor).toEqual(row.actor); expect(two.input).toEqual(row.input); expect(two.requestHash).toBe(row.requestHash);
+  });
+  it('persists generation through real file close/reopen and keeps schema authority private', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'qa-generation-'));
+    handle.close();
+    try {
+      handle = await openDatabase({ url: 'file:' + join(directory, 'fixture.db') }); await handle.migrate();
+      repo = new SqliteChatRepository(handle.db, clock, ids); loopRepo = new SqliteLoopRepository(handle.db, clock, ids); admission = new SqliteTriggerAdmission(handle.db, new SqliteEventStore(handle.db, clock), clock);
+      const { cid, row } = await fixture(), oldIntent = await pendingIntent(row);
+      await repo.queue.blocked(scope, row, refusal); const held = await repo.queue.state(scope, cid); await repo.queue.continue(scope, cid, held.hold!.token);
+      const column = (await handle.client.execute('PRAGMA table_info(chat_pending_inputs)')).rows.find(v => v.name === 'dispatch_generation');
+      handle.close();
+      handle = await openDatabase({ url: 'file:' + join(directory, 'fixture.db') }); await handle.migrate();
+      repo = new SqliteChatRepository(handle.db, clock, ids); loopRepo = new SqliteLoopRepository(handle.db, clock, ids); admission = new SqliteTriggerAdmission(handle.db, new SqliteEventStore(handle.db, clock), clock);
+      const reopened = (await repo.queue.head(scope, cid))!;
+      await repo.queue.blocked(scope, row, refusal);
+      await expect(admission.create(oldIntent)).rejects.toMatchObject({ code: 'CHAT_DISPATCH_STALE' });
+      const receipt = await repo.queue.state(scope, cid);
+      const pendingBefore = await handle.pendingMigrations();
+      const run = await admission.create(await pendingIntent(reopened));
+      await record('reopen-schema-public', { column, reopenedGeneration: reopened.dispatchGeneration, pendingMigrations: pendingBefore, publicReceipt: receipt, admittedRun: run.id, runs: (await handle.db.select().from(runs)).length, actorRetained: JSON.stringify(reopened.actor) === JSON.stringify(row.actor), inputRetained: JSON.stringify(reopened.input) === JSON.stringify(row.input) });
+      expect(reopened.dispatchGeneration).toBe(1); expect(column?.type).toBe('INTEGER'); expect(Number(column?.notnull)).toBe(1); expect(String(column?.dflt_value)).toBe('0'); expect(pendingBefore).toBe(0);
+      expect(JSON.stringify(receipt)).not.toMatch(/dispatchGeneration|dispatch_generation|pendingGeneration/); expect(receipt.hold).toBeUndefined(); expect(reopened.actor).toEqual(row.actor); expect(reopened.input).toEqual(row.input);
+    } finally { handle.close(); handle = await openMemoryDatabase(); await rm(directory, { recursive: true, force: true }); }
+  });
+});

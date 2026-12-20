@@ -1,0 +1,97 @@
+// Independent generated-contract, compile-time and real SDK round-trip qualification.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve } from 'node:path';
+import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+assert.match(process.version, /^v22\./);
+if (!process.env.QA_SOURCE_ROOT || !process.env.QA_WORK_ROOT) throw new Error('Explicit isolated source and work roots required');
+const source = resolve(process.env.QA_SOURCE_ROOT); const work = resolve(process.env.QA_WORK_ROOT);
+await mkdir(work, { recursive: true });
+for (const name of ['home', 'appdata', 'localappdata', 'temp', 'data']) await mkdir(join(work, name), { recursive: true });
+const home = join(work, 'home');
+const env = { SystemRoot: '<LOCAL_PATH>', WINDIR: '<LOCAL_PATH>', SystemDrive: '<LOCAL_DRIVE>', ComSpec: '<LOCAL_PATH>', PATHEXT: '.COM;.EXE;.BAT;.CMD', PATH: dirname(process.execPath) + ';<LOCAL_PATH>',
+  HOME: home, USERPROFILE: home, HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2), USERNAME: 'isolated-qa', APPDATA: join(work, 'appdata'), LOCALAPPDATA: join(work, 'localappdata'), TEMP: join(work, 'temp'), TMP: join(work, 'temp'), ProgramData: join(work, 'localappdata'),
+  QA_SOURCE_ROOT: source, QA_DATA_DIR: join(work, 'data'), QA_BOOTSTRAP: '1', QA_CRASH_HOLD: '0',
+};
+const hash = (value) => createHash('sha256').update(value).digest('hex');
+const canonical = (value) => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
+const observations = [];
+let child; let closed;
+async function until(read, predicate, label) { const end = Date.now() + 20000; for (;;) { const value = await read(); if (predicate(value)) return value; assert.ok(Date.now() < end, label); await delay(50); } }
+try {
+  // Compile against the generated SDK declarations. Expected errors must remain real errors.
+  const probe = join(work, 'schema-probe.mts');
+  let modulePath = relative(work, join(source, 'packages/api-client/dist/index.js')).replaceAll('\\', '/'); if (!modulePath.startsWith('.')) modulePath = './' + modulePath;
+  const template = await readFile(fileURLToPath(new URL('./schema-probe.template.ts', import.meta.url)), 'utf8');
+  await writeFile(probe, template.replaceAll('__API_CLIENT_MODULE__', modulePath));
+  const config = { compilerOptions: { strict: true, noEmit: true, module: 'NodeNext', moduleResolution: 'NodeNext', target: 'ES2022', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], skipLibCheck: false }, files: ['schema-probe.mts'] };
+  await writeFile(join(work, 'tsconfig.schema-probe.json'), JSON.stringify(config, null, 2));
+  const compiler = spawn(process.execPath, [join(source, 'node_modules/typescript/bin/tsc'), '-p', join(work, 'tsconfig.schema-probe.json')], { cwd: work, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let compileOutput = ''; compiler.stdout.on('data', (bytes) => { compileOutput += bytes; }); compiler.stderr.on('data', (bytes) => { compileOutput += bytes; });
+  const compilerCode = await new Promise((done, reject) => { compiler.once('error', reject); compiler.once('close', done); });
+  await writeFile(join(work, 'schema-probe.raw.log'), compileOutput);
+  assert.equal(compilerCode, 0, compileOutput);
+  observations.push({ check: 'generated-types-positive-negative', status: 'pass', expectedNegativeAssertions: 6 });
+
+  const messages = []; let diagnostic = '';
+  child = spawn(process.execPath, [fileURLToPath(new URL('./gateway.fixture.mjs', import.meta.url))], { cwd: source, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  child.stdout.on('data', (bytes) => { diagnostic += bytes; }); child.stderr.on('data', (bytes) => { diagnostic += bytes; }); child.on('message', (message) => messages.push(message));
+  closed = new Promise((done, reject) => { child.once('error', reject); child.once('close', done); }); void closed.catch(() => undefined);
+  const server = await until(() => { assert.equal(child.exitCode, null, diagnostic); return messages.find((message) => message.type === 'ready'); }, Boolean, 'native schema gateway');
+  child.send({ type: 'schema' }); const live = (await until(() => messages.find((message) => message.type === 'schema'), Boolean, 'live OpenAPI')).document;
+  const generated = JSON.parse(await readFile(join(source, 'packages/api-client/openapi.json')));
+  const queuePaths = ['/chat/conversations/{id}/turns', '/chat/conversations/{id}/requests/{requestId}', '/chat/conversations/{id}/queue', '/chat/conversations/{id}/queue/continue', '/chat/turns/{id}/cancel'];
+  const refs = new Set();
+  function collect(value) { if (!value || typeof value !== 'object') return; if (typeof value.$ref === 'string' && value.$ref.startsWith('#/components/schemas/')) refs.add(value.$ref.split('/').at(-1)); for (const item of Object.values(value)) collect(item); }
+  for (const path of queuePaths) { assert.deepEqual(live.paths[path], generated.paths[path], path); collect(live.paths[path]); }
+  const seen = new Set(); while (seen.size < refs.size) for (const name of refs) if (!seen.has(name)) { assert.deepEqual(live.components.schemas[name], generated.components.schemas[name], name); seen.add(name); collect(live.components.schemas[name]); }
+  const selected = { paths: Object.fromEntries(queuePaths.map((path) => [path, live.paths[path]])), schemas: Object.fromEntries([...seen].sort().map((name) => [name, live.components.schemas[name]])) };
+  await writeFile(join(work, 'selected-live-and-generated-schema.json'), JSON.stringify(selected, null, 2) + '\n');
+  observations.push({ check: 'live-openapi-vs-committed-sdk', status: 'pass', paths: queuePaths.length, referencedSchemas: seen.size, selectedSha256: hash(canonical(selected)) });
+
+  const { createGraphGoblinClient } = await import(pathToFileURL(join(source, 'packages/api-client/dist/index.js')).href);
+  const { ChatConversationSchema, ChatRequestSchema, ChatPendingInputSchema, ChatRemovedInputSchema, ChatTurnSchema, ChatQueueSchema } = await import(pathToFileURL(join(source, 'packages/contracts/dist/index.js')).href);
+  const owner = createGraphGoblinClient({ baseUrl: server.origin, apiKey: server.ownerToken });
+  const device = createGraphGoblinClient({ baseUrl: server.origin, apiKey: server.deviceToken });
+  async function sdk(method, path, params = {}, body, expected = 200, client = owner) {
+    const result = await client[method](path, { params: { path: params }, ...(body === undefined ? {} : { body }) });
+    assert.equal(result.response.status, expected, `${method} ${path}`); return expected < 400 ? result.data : result.error;
+  }
+  const cid = ChatConversationSchema.parse(await sdk('POST', '/chat/conversations', {}, {}, 201)).id;
+  const send = (text, requestId = randomUUID()) => sdk('POST', '/chat/conversations/{id}/turns', { id: cid }, { requestId, input: { kind: 'text', text } }, 202);
+  const first = ChatTurnSchema.parse(await send('SDK predecessor [slow]'));
+  const pending = ChatPendingInputSchema.parse(await send('SDK pending'));
+  const tail = ChatPendingInputSchema.parse(await send('SDK tail'));
+  assert.equal(ChatRequestSchema.parse(pending).state, 'pending');
+  assert.equal(ChatPendingInputSchema.safeParse({ ...pending, runId: first.runId }).success, false);
+  assert.equal(ChatTurnSchema.safeParse({ ...pending, runId: first.runId, turn: 2 }).success, false);
+  ChatQueueSchema.parse(await sdk('GET', '/chat/conversations/{id}/queue', { id: cid }));
+  assert.equal(ChatRequestSchema.parse(await sdk('GET', '/chat/conversations/{id}/requests/{requestId}', { id: cid, requestId: pending.requestId })).id, pending.id);
+  await sdk('POST', '/chat/conversations/{id}/turns', { id: cid }, { requestId: randomUUID(), input: { kind: 'text', text: 'Invalid extra property' }, runId: first.runId }, 400);
+  await sdk('POST', '/chat/conversations/{id}/queue/continue', { id: cid }, { holdToken: 'not-a-uuid' }, 400);
+  await sdk('GET', '/chat/conversations/{id}/requests/{requestId}', { id: cid, requestId: 'not-a-uuid' }, undefined, 400);
+  await sdk('POST', '/chat/conversations/{id}/turns', { id: cid }, { requestId: pending.requestId, input: { kind: 'text', text: 'Conflicting body' } }, 409);
+  await sdk('GET', '/chat/conversations/{id}/queue', { id: cid }, undefined, 404, device);
+  const removed = ChatRemovedInputSchema.parse(await sdk('DELETE', '/chat/conversations/{id}/requests/{requestId}', { id: cid, requestId: pending.requestId }));
+  assert.equal(ChatRemovedInputSchema.safeParse({ ...removed, input: pending.input }).success, false);
+  assert.deepEqual(await send('SDK pending', pending.requestId), removed);
+  const admittedRemoval = ChatTurnSchema.parse(await sdk('DELETE', '/chat/conversations/{id}/requests/{requestId}', { id: cid, requestId: first.requestId })); assert.equal(admittedRemoval.runId, first.runId);
+  await sdk('POST', '/chat/turns/{id}/cancel', { id: first.id }, {});
+  await until(() => sdk('GET', '/chat/conversations/{id}/requests/{requestId}', { id: cid, requestId: first.requestId }), (value) => value.runStatus === 'cancelled', 'SDK targeted cancellation');
+  const held = ChatQueueSchema.parse(await sdk('GET', '/chat/conversations/{id}/queue', { id: cid })); assert.equal(held.hold.reason, 'stopped');
+  ChatQueueSchema.parse(await sdk('POST', '/chat/conversations/{id}/queue/continue', { id: cid }, { holdToken: held.hold.token }));
+  const final = ChatTurnSchema.parse(await until(() => sdk('GET', '/chat/conversations/{id}/requests/{requestId}', { id: cid, requestId: tail.requestId }), (value) => value.runStatus === 'succeeded', 'SDK queued admission'));
+  assert.equal(final.turn, 2);
+  observations.push({ check: 'real-generated-sdk-http-roundtrip', status: 'pass', pendingAdmittedRemovedUnions: true, strictRuntimeSchemas: true, invalidBodiesAndIdsRefused: true, conflictAndAudienceRefused: true, admissionRemovalDoesNotCancel: true, targetedStopAndContinue: true });
+  child.send({ type: 'stop' }); await closed;
+  await writeFile(join(work, 'schema-observations.json'), JSON.stringify({ runtime: process.version, observations }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ status: 'pass', groups: observations.length }) + '\n');
+} catch (error) {
+  await writeFile(join(work, 'schema-observations.json'), JSON.stringify({ runtime: process.version, observations, failure: { name: error.name, message: error.message } }, null, 2) + '\n'); throw error;
+} finally {
+  if (child && child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await closed; }
+}

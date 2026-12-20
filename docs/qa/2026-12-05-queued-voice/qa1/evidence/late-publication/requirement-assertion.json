@@ -1,0 +1,39 @@
+{
+  "rows": [
+    {
+      "variant": "publication-race",
+      "audience": "gateway",
+      "change": "configuration",
+      "mutationBoundary": "After successful original-actor native preflight returned, before admission commit",
+      "hold": "failure",
+      "receiptState": "admitted",
+      "runStatus": "failed",
+      "errorCode": "VOICE_CONFIG_CHANGED",
+      "uploadState": "consumed",
+      "nativeRuns": 2,
+      "normalizations": 2,
+      "providerCalls": 2,
+      "readinessAfterMutation": [
+        {
+          "actorMatches": true,
+          "deviceMatches": true,
+          "audioReady": true
+        }
+      ],
+      "disposition": "candidate publication boundary observation",
+      "pinnedVersionIsCurrent": false,
+      "pinnedConfigRevision": 1,
+      "liveConfigRevision": 2
+    },
+    {
+      "variant": "publication-race",
+      "audience": "gateway",
+      "change": "configuration",
+      "disposition": "requirement assertion failed",
+      "error": {
+        "name": "AssertionError",
+        "message": "A config qualification/publication during pre-admission must not consume queued audio into the stale pinned normalizer\n+ actual - expected\n\n+ 'consumed'\n- 'ready'\n"
+      }
+    }
+  ]
+}

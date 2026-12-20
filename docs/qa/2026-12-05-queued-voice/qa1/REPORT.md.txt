@@ -1,0 +1,35 @@
+# Independent #707 queued-voice P2 regression
+
+**NONPASSING** at candidate `086ccd3d793f73937ca6376d0c6d2d686d91d047`, tree `b5ac0918b4d0103523b5ec9f39aa339673d7ca41`, parent `52556bf82b582886e76a841f20aa7fa480594079`. The ordinary credential/configuration controls pass, but one further local publication race still consumes the queued recording before refusal. Root and the author were notified immediately; the heavy slot was released for correction.
+
+## Remaining publication race
+
+One bounded gateway control completed these steps during the asynchronous harness preflight, after the queued input and native plan already existed: change voice configuration from revision 1 to revision 2, successfully qualify revision 2 with the fake transport, then publish its guided preset. The added audio-readiness check ran afterwards with the original actor and reported ready from the latest published loop. Admission nevertheless committed the earlier pinned version.
+
+Observed: **audio consumed; two native runs; two normalizer calls; failed `VOICE_CONFIG_CHANGED`; failure hold**. The pinned normalizer has revision 1, live settings revision 2, and the pinned version is no longer current. The two fake transport calls are explicit qualification probes; transcription never dispatched. The requirement assertion that audio remain ready/pending failed, exit 1. [Raw observation](evidence/late-publication/publication-race-observations.json), [assertion/log](evidence/late-publication/late-publication.raw.log.txt) and `scripts/publication-race.mjs` retain the result.
+
+The local change completes before the new readiness check. That check must qualify the pinned workflow or refuse a changed publication before consuming the original input. Current-version readiness alone does not establish readiness of the already pinned normalizer. The single publication-race reproduction covers the gateway audience; no device-specific repetition was needed to establish this finding. No fix was implemented by QA.
+
+## Preserved positive and adverse controls
+
+- **104/104 focused cases pass** across native Chat, queues, service, voice configuration/normalization and boundaries. This includes the author's four new retained-audio cases, private-device scope, custom Script audio and #623 dictation.
+- **Four independent parent controls reproduce the original adverse mechanism.** Against the actual parent service module, changing credentials/configuration after harness preflight consumes the upload and creates a failing second run. These are adverse product results, even though the observational harness correctly recognizes them.
+- **Four identical controls pass on the corrected module**, covering gateway/device and credential/configuration changes. They retain exact audio metadata/bytes, caption, input identity, hash and original actor; expose no private path, secret, token or actor in the public pending receipt; create no audio run/normalization/provider dispatch while unavailable; preserve the hold after repair; and admit once after three concurrent Continue calls. A different gateway key can Continue, while the admitted thread still records the original sender.
+- **Three independent timing/hold groups pass**, including safe refusal before admission, post-selection `VOICE_SECRET_MISSING` without provider dispatch, and explicit Continue of a distinct survivor without retrying the failed input.
+- **Two independent custom/#623 groups pass.** Queued custom audio still runs once with guided voice disabled and no guided-route read. Its caption and original bytes survive. Off-turn dictation for that custom normalizer returns 409 `CHAT_DICTATION_UNAVAILABLE`, with no new run, turn, transcription file or dispatch.
+
+The custom check uses the real native engine with a controlled ScriptPort, not a microphone/runtime installation. All cloud calls are fake transport invocations. The post-selection behavior remains a separate native-failure boundary; no automatic retry or route substitution is inferred.
+
+## Provenance, guards and cleanup
+
+The immutable capsule ZIP and all 1,229 manifest files verified. All 1,205 supplied build files matched before and after execution. Only API service executable code changed from the previous integration; changed metadata/map files are recorded. The parent's supplied service module SHA-256 is `26a47901e73b1bd43006f7a7211db7a1024124f216f41b7594c4254528dc2fb1`; corrected module SHA-256 is `dd4ad46db55e0febde5b4db6610bbec248f324ca75e5c665929d2807e4a2a7db`. Parent source identity matches c2976; the baseline is a separate owned API module tree, with no author-checkout overlays. Both lock hashes and tracked independent source remained unchanged.
+
+The author's original four adverse rows, initial hold assertion, and first post-fix caption-expectation failure remain in `evidence/author-adverse/`, with original and derivative hashes. Earlier packets remain untouched. No failed candidate control was retried or downgraded.
+
+Execution used pinned Node 22.23.4, direct existing runners, fresh owned homes/stores/temp, synthetic WAV and loopback-only fixtures. Outbound/default-port guards remained enabled. No browser or media API was opened. No install, owner store/config/profile, actual provider/account, native device, clipboard, OS change, publication or formal review/scan occurred. Cleanup found zero owned Node/native processes and zero listeners across six observed ports. A finished runner PID briefly appeared as a different conhost process and then disappeared; it was not touched. Both heavy-slot releases were explicit.
+
+This targeted result cannot close the P2 correction at this candidate. It does not qualify full coverage, current-head CI, required independent reviews, actual transcription, installed PWA/platform behavior or owner acceptance/deployment. The report adds no requirement downgrade or runtime choice.
+
+## Publication derivative
+
+No archives or ignored `data/` folders are included. Recursive artifact checks cover text diagnostics and embedded JSON, credential patterns and stored fixture values. Original local seals remain unchanged. `derivative-map.json` distinguishes original evidence hashes from sanitized upload bytes; derivative script paths are placeholders requiring a newly configured isolated environment.

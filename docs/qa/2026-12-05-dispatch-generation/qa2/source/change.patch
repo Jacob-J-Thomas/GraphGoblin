@@ -1,0 +1,549 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6e887dc3c..97ee15b0d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,7 +7,9 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
+ - Chat and Goblin accept additional messages into a durable conversation FIFO (#707), with
+   truthful pending receipts, inline removal and explicit Continue after failure or Stop. Native
+   admission, removal and targeted cancellation preserve one active turn and durable holds while
+-  other conversations and scheduled runs proceed independently. **Upgrade:** apply the additive
++  other conversations and scheduled runs proceed independently. Private dispatch generations
++  prevent obsolete asynchronous attempts from admitting or re-holding input after Continue.
++  **Upgrade:** apply the additive
+   schema migration on gateway startup and update clients for pending/removed request receipts
+   and the queue endpoints. No store reset or stored-content correction is required.
+ 
+diff --git a/apps/api/src/chat-queue.test.ts b/apps/api/src/chat-queue.test.ts
+index c66f524bc..b357f7842 100644
+--- a/apps/api/src/chat-queue.test.ts
++++ b/apps/api/src/chat-queue.test.ts
+@@ -1,5 +1,5 @@
+ import { randomUUID } from 'node:crypto';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterEach, describe, expect, it, vi } from 'vitest';
+ import {
+   CHAT_PROTOCOL,
+   CURRENT_DEFINITION_FORMAT,
+@@ -49,6 +49,92 @@ const admitted = (receipt: ChatRequest): ChatTurn => {
+   return receipt;
+ };
+ 
++it('discards obsolete prepared success across Continue while fresh overlapping dispatches admit once', async () => {
++  t = await createTestApp();
++  const cid = await conversation();
++  const pending = await t.container.repos.chat.queue.submit(
++    scope,
++    cid,
++    {
++      requestId: randomUUID(),
++      input: { kind: 'text', text: 'retain original sender and input' },
++    },
++    auth.actor,
++  );
++  let releaseOld!: () => void;
++  let releaseFresh!: () => void;
++  const oldGate = new Promise<void>((resolve) => {
++    releaseOld = resolve;
++  });
++  const freshGate = new Promise<void>((resolve) => {
++    releaseFresh = resolve;
++  });
++  const generations: number[] = [];
++  const create = t.container.ports.admission.create.bind(t.container.ports.admission);
++  const spy = vi
++    .spyOn(t.container.ports.admission, 'create')
++    .mockImplementation(async (input, receiptId) => {
++      const generation = input.conversationTurn?.pendingGeneration;
++      if (generation !== undefined) {
++        generations.push(generation);
++        await (generation === 0 ? oldGate : freshGate);
++      }
++      return create(input, receiptId);
++    });
++  let obsolete: Promise<string> | undefined;
++  let continued: Promise<{ statusCode: number }> | undefined;
++  try {
++    obsolete = new ChatService(t.container).advanceQueues();
++    await vi.waitFor(() => expect(generations).toContain(0));
++    await t.container.repos.chat.queue.blocked(scope, pending, {
++      code: 'CHAT_NOT_READY',
++      message: 'First refusal.',
++    });
++    const held = await queue(cid);
++    const continuing = t.app.inject({
++      method: 'POST',
++      url: `/chat/conversations/${cid}/queue/continue`,
++      payload: { holdToken: held.hold!.token },
++    });
++    continued = continuing;
++    // Continue commits independently of the manager pin lock held by the obsolete admission.
++    await vi.waitFor(async () =>
++      expect((await t.container.repos.chat.queue.head(scope, cid))?.dispatchGeneration).toBe(1),
++    );
++    releaseOld();
++    await obsolete;
++    await vi.waitFor(() => expect(generations).toContain(1));
++    expect(await t.container.repos.runs.list({})).toHaveLength(0);
++    expect((await queue(cid)).hold).toBeUndefined();
++    expect(await recover(cid, pending.requestId)).toMatchObject({
++      state: 'pending',
++      input: pending.input,
++    });
++    t.harness.script([{ finalText: 'fresh admitted result' }]);
++    releaseFresh();
++    expect((await continuing).statusCode).toBe(200);
++    await t.idle();
++    const turn = admitted(await recover(cid, pending.requestId));
++    expect(turn).toMatchObject({
++      id: pending.id,
++      turn: 1,
++      runStatus: 'succeeded',
++      response: { reply: 'fresh admitted result' },
++    });
++    expect(turn).not.toHaveProperty('pendingGeneration');
++    expect((await t.container.repos.runs.getInitialThread(turn.runId))?.invocation.caller).toEqual(
++      auth.actor,
++    );
++    expect(t.harness.started).toHaveLength(1);
++  } finally {
++    releaseOld();
++    releaseFresh();
++    await obsolete;
++    if (continued) await continued;
++    spy.mockRestore();
++  }
++});
++
+ it('holds a bound invalid reply before completion while independent native runs keep their own outcome', async () => {
+   t = await createTestApp();
+   const cid = await conversation();
+diff --git a/apps/api/src/chat/service.ts b/apps/api/src/chat/service.ts
+index 36441ec85..a61588fd9 100644
+--- a/apps/api/src/chat/service.ts
++++ b/apps/api/src/chat/service.ts
+@@ -659,7 +659,8 @@ export class ChatService {
+     } catch (error) {
+       if (await chat.findRequest(scope, conversationId, pending.requestId)) return;
+       const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+-      if (['CHAT_BUSY', 'CHAT_QUEUE_HELD', 'SHUTTING_DOWN'].includes(code)) return;
++      if (['CHAT_BUSY', 'CHAT_QUEUE_HELD', 'CHAT_DISPATCH_STALE', 'SHUTTING_DOWN'].includes(code))
++        return;
+       const refusal =
+         error instanceof ChatError ||
+         error instanceof ChatAdmissionError ||
+@@ -763,6 +764,7 @@ export class ChatService {
+               conversationTurn: {
+                 id: pending.id,
+                 pendingInputId: pending.id,
++                pendingGeneration: pending.dispatchGeneration,
+                 conversationId,
+                 requestId: request.requestId,
+                 requestHash,
+diff --git a/docs/decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md b/docs/decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md
+index 5b68b6d25..637896fdc 100644
+--- a/docs/decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md
++++ b/docs/decisions/ADR-0065-native-chat-system-loops-and-device-pairing.md
+@@ -231,4 +231,6 @@ Native cancellation claims and failed/cancelled/exhausted terminal transitions p
+ 
+ The API lifecycle scans bounded fair pages of eligible conversations, independently of connected clients, and recovers pending identities after startup. Native admission still serializes overlapping sends/pollers and retains exactly-once request receipts; a poller has no second execution engine. A changed workflow, access failure or readiness refusal retains unsent content with a safe inline error and a durable unavailable hold until Continue. New submissions are checked for confirmed allowance exhaustion before persistence, and normal admission rechecks before dispatch. Quota-waiting native runs stay active and block only their own conversation; original-session quota recovery is not a queued-message retry.
+ 
++Each pending input carries a private durable dispatch generation. A dispatch snapshot and its prepared native admission must name that exact generation. Continue advances all surviving pending generations in the same transaction that clears its observed hold and errors. An older asynchronous success cannot admit a run, and an older refusal cannot recreate a hold or overwrite a diagnostic after Continue. Stale attempts are discarded without retrying as the new generation. The original input, actor, request hash, position and upload reservation remain unchanged; request recovery and client receipts expose no dispatch generation. Already admitted identity recovery remains idempotent.
++
+ The migration adds only schema. Existing definitions, histories, admitted identities and device bindings are unchanged. This delivery does not implement the intended Create Goblin/Add device model, select a PWA runtime or change owner data.
+diff --git a/packages/engine/src/admission.ts b/packages/engine/src/admission.ts
+index f05c1507d..400834aa4 100644
+--- a/packages/engine/src/admission.ts
++++ b/packages/engine/src/admission.ts
+@@ -23,6 +23,8 @@ import { stableStringify } from '@graphgoblin/domain';
+ export interface ConversationTurnAdmission {
+   id: string;
+   pendingInputId?: string;
++  /** Private authority captured from the pending row; invalidated by explicit Continue. */
++  pendingGeneration?: number;
+   conversationId: string;
+   requestId: string;
+   requestHash: string;
+@@ -39,6 +41,7 @@ export class ChatAdmissionError extends Error {
+       | 'CHAT_BUSY'
+       | 'CHAT_QUEUE_HELD'
+       | 'CHAT_STALE_CONTEXT'
++      | 'CHAT_DISPATCH_STALE'
+       | 'CHAT_AUDIO_EXPIRED'
+       | 'CHAT_AUDIO_CONSUMED'
+       | 'CHAT_NOT_FOUND'
+@@ -375,6 +378,9 @@ export function parseConversationTurn(value: unknown): ConversationTurnAdmission
+   if (
+     !UlidSchema.safeParse(row.id).success ||
+     (row.pendingInputId !== undefined && !UlidSchema.safeParse(row.pendingInputId).success) ||
++    (row.pendingInputId !== undefined
++      ? !Number.isSafeInteger(row.pendingGeneration) || Number(row.pendingGeneration) < 0
++      : row.pendingGeneration !== undefined) ||
+     !UlidSchema.safeParse(row.conversationId).success ||
+     typeof row.requestId !== 'string' ||
+     !ChatSendRequestSchema.shape.requestId.safeParse(row.requestId).success ||
+@@ -390,7 +396,9 @@ export function parseConversationTurn(value: unknown): ConversationTurnAdmission
+     throw new AdmissionConflictError();
+   return {
+     id: row.id as string,
+-    ...(typeof row.pendingInputId === 'string' ? { pendingInputId: row.pendingInputId } : {}),
++    ...(typeof row.pendingInputId === 'string'
++      ? { pendingInputId: row.pendingInputId, pendingGeneration: Number(row.pendingGeneration) }
++      : {}),
+     conversationId: row.conversationId as string,
+     requestId: row.requestId,
+     requestHash: row.requestHash,
+diff --git a/packages/engine/src/chat-admission.test.ts b/packages/engine/src/chat-admission.test.ts
+index ed42fad59..694a0947b 100644
+--- a/packages/engine/src/chat-admission.test.ts
++++ b/packages/engine/src/chat-admission.test.ts
+@@ -70,6 +70,8 @@ describe('frozen native conversation attachments', () => {
+     const audioId = fakeUlid('audio');
+     const audio = { ...attachment(), input: { kind: 'audio' as const, audioId }, audioId };
+     expect(parseConversationTurn(audio)).toEqual(audio);
++    const pending = { ...attachment(), pendingInputId: fakeUlid('pending'), pendingGeneration: 0 };
++    expect(parseConversationTurn(pending)).toEqual(pending);
+     for (const value of [
+       null,
+       [],
+@@ -83,6 +85,11 @@ describe('frozen native conversation attachments', () => {
+       { ...audio, audioId: fakeUlid('different') },
+       { ...audio, audioId: undefined },
+       { ...attachment(), input: { kind: 'text', text: '' } },
++      { ...pending, pendingGeneration: undefined },
++      { ...pending, pendingGeneration: -1 },
++      { ...pending, pendingGeneration: 0.5 },
++      { ...pending, pendingGeneration: Number.MAX_SAFE_INTEGER + 1 },
++      { ...attachment(), pendingGeneration: 0 },
+     ])
+       expect(() => parseConversationTurn(value)).toThrow();
+     const child = intent();
+diff --git a/packages/infrastructure/drizzle/0030_chat_pending_inputs.sql b/packages/infrastructure/drizzle/0030_chat_pending_inputs.sql
+index 1188e7d78..12c0bf667 100644
+--- a/packages/infrastructure/drizzle/0030_chat_pending_inputs.sql
++++ b/packages/infrastructure/drizzle/0030_chat_pending_inputs.sql
+@@ -6,6 +6,7 @@ CREATE TABLE `chat_pending_inputs` (
+ 	`request_id` text NOT NULL,
+ 	`request_hash` text NOT NULL,
+ 	`position` integer NOT NULL,
++	`dispatch_generation` integer DEFAULT 0 NOT NULL,
+ 	`input` text,
+ 	`actor` text NOT NULL,
+ 	`state` text NOT NULL,
+@@ -22,4 +23,4 @@ ALTER TABLE `chat_conversations` ADD `last_input` integer DEFAULT 0 NOT NULL;-->
+ ALTER TABLE `chat_conversations` ADD `queue_continued_through` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ ALTER TABLE `chat_conversations` ADD `queue_hold_token` text;--> statement-breakpoint
+ ALTER TABLE `chat_conversations` ADD `queue_hold_reason` text;--> statement-breakpoint
+-ALTER TABLE `chat_conversations` ADD `queue_held_turn_id` text;
+\ No newline at end of file
++ALTER TABLE `chat_conversations` ADD `queue_held_turn_id` text;
+diff --git a/packages/infrastructure/drizzle/meta/0030_snapshot.json b/packages/infrastructure/drizzle/meta/0030_snapshot.json
+index 014411f8e..bcfbef44e 100644
+--- a/packages/infrastructure/drizzle/meta/0030_snapshot.json
++++ b/packages/infrastructure/drizzle/meta/0030_snapshot.json
+@@ -571,6 +571,14 @@
+           "notNull": true,
+           "autoincrement": false
+         },
++        "dispatch_generation": {
++          "name": "dispatch_generation",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
+         "input": {
+           "name": "input",
+           "type": "text",
+diff --git a/packages/infrastructure/src/sqlite/chat-queue.ts b/packages/infrastructure/src/sqlite/chat-queue.ts
+index 33a919961..a5f65ae05 100644
+--- a/packages/infrastructure/src/sqlite/chat-queue.ts
++++ b/packages/infrastructure/src/sqlite/chat-queue.ts
+@@ -9,7 +9,7 @@ import {
+ import { stableStringify } from '@graphgoblin/domain';
+ import type { Actor, ClockPort, IdPort } from '@graphgoblin/engine';
+ import { ChatAdmissionError } from '@graphgoblin/engine';
+-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
++import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+ import type { Database, SqliteTransaction } from './db.js';
+ import type { ChatScope } from './chat-scope.js';
+ import {
+@@ -192,6 +192,7 @@ export class SqliteChatQueue {
+         requestId: request.requestId,
+         requestHash,
+         position: conversation.lastInput + 1,
++        dispatchGeneration: 0,
+         input: request.input,
+         actor,
+         state: 'pending',
+@@ -336,10 +337,30 @@ export class SqliteChatQueue {
+           ),
+         )
+         .returning({ id: chatConversations.id });
+-      if (changed.length)
++      if (changed.length) {
++        const [exhausted] = await tx
++          .select({ id: chatPendingInputs.id })
++          .from(chatPendingInputs)
++          .where(
++            and(
++              scoped(scope),
++              eq(chatPendingInputs.conversationId, conversationId),
++              eq(chatPendingInputs.state, 'pending'),
++              gte(chatPendingInputs.dispatchGeneration, Number.MAX_SAFE_INTEGER),
++            ),
++          )
++          .limit(1);
++        if (exhausted)
++          throw new ChatAdmissionError(
++            'CHAT_NOT_READY',
++            'Pending dispatch generation is exhausted',
++          );
+         await tx
+           .update(chatPendingInputs)
+-          .set({ error: null })
++          .set({
++            error: null,
++            dispatchGeneration: sql`${chatPendingInputs.dispatchGeneration} + 1`,
++          })
+           .where(
+             and(
+               scoped(scope),
+@@ -347,6 +368,7 @@ export class SqliteChatQueue {
+               eq(chatPendingInputs.state, 'pending'),
+             ),
+           );
++      }
+     });
+   }
+ 
+@@ -357,7 +379,11 @@ export class SqliteChatQueue {
+   ): Promise<void> {
+     await this.db.transaction(async (tx) => {
+       const [head] = await tx
+-        .select({ id: chatPendingInputs.id, requestHash: chatPendingInputs.requestHash })
++        .select({
++          id: chatPendingInputs.id,
++          requestHash: chatPendingInputs.requestHash,
++          generation: chatPendingInputs.dispatchGeneration,
++        })
+         .from(chatPendingInputs)
+         .where(
+           and(
+@@ -368,7 +394,12 @@ export class SqliteChatQueue {
+         )
+         .orderBy(asc(chatPendingInputs.position))
+         .limit(1);
+-      if (head?.id !== row.id || head.requestHash !== row.requestHash) return;
++      if (
++        head?.id !== row.id ||
++        head.requestHash !== row.requestHash ||
++        head.generation !== row.dispatchGeneration
++      )
++        return;
+       const [active] = await tx
+         .select({ id: chatTurns.id })
+         .from(chatTurns)
+diff --git a/packages/infrastructure/src/sqlite/chat.test.ts b/packages/infrastructure/src/sqlite/chat.test.ts
+index d3658ee89..7af0f0335 100644
+--- a/packages/infrastructure/src/sqlite/chat.test.ts
++++ b/packages/infrastructure/src/sqlite/chat.test.ts
+@@ -638,6 +638,21 @@ describe('durable chat identities', () => {
+       ).toBe(frozen.run.id);
+       expect(await durable.db.select().from(runs)).toHaveLength(1);
+       expect(await events.read(frozen.run.id)).toHaveLength(1);
++      await new SqliteRunRepository(durable.db).transition(frozen.run.id, ['queued'], {
++        status: 'cancelled',
++      });
++      await storage.queue.continue(scope, conversation.id, queueBeforeRestart.hold!.token);
++      expect((await storage.queue.head(scope, conversation.id))?.dispatchGeneration).toBe(1);
++      durable.close();
++      durable = openDatabase({ url: 'file:' + join(dir, 'db.sqlite') });
++      await durable.migrate();
++      storage = new SqliteChatRepository(durable.db, clock, new FakeIds());
++      await storage.queue.blocked(scope, pending, {
++        code: 'CHAT_NOT_READY',
++        message: 'Obsolete before restart.',
++      });
++      expect((await storage.queue.state(scope, conversation.id)).hold).toBeUndefined();
++      expect((await storage.queue.head(scope, conversation.id))?.dispatchGeneration).toBe(1);
+     } finally {
+       durable.close();
+       // Release closed native statements before unlinking the disposable Windows database.
+@@ -1043,6 +1058,7 @@ describe('durable conversation FIFO (#707)', () => {
+     const intent = await prepare(row.input!, row.requestId, row.conversationId, lastTurn);
+     intent.conversationTurn!.id = row.id;
+     intent.conversationTurn!.pendingInputId = row.id;
++    intent.conversationTurn!.pendingGeneration = row.dispatchGeneration;
+     return intent;
+   }
+   it('persists FIFO and deduplicates without pretending a run exists', async () => {
+@@ -1131,7 +1147,7 @@ describe('durable conversation FIFO (#707)', () => {
+         repo.queue.continue(scope, cid, held.hold!.token),
+         repo.queue.continue(scope, cid, held.hold!.token),
+       ]);
+-      const next = await preparedPending(a, 1);
++      const next = await preparedPending((await repo.queue.head(scope, cid))!, 1);
+       await admission.create(next);
+       await native.transition(next.run.id, ['queued'], { status: 'failed' });
+       const later = (await repo.queue.state(scope, cid)).hold;
+@@ -1145,7 +1161,7 @@ describe('durable conversation FIFO (#707)', () => {
+     const first = await prepare();
+     const cid = first.conversationTurn!.conversationId;
+     await admission.create(first);
+-    const next = await queued(cid);
++    await queued(cid);
+     const native = new SqliteRunRepository(handle.db);
+     expect(
+       await native.claimCancel(first.run.id, ['queued'], clock.now().toISOString()),
+@@ -1157,7 +1173,7 @@ describe('durable conversation FIFO (#707)', () => {
+     await native.transition(first.run.id, ['queued'], { status: 'cancelled' });
+     expect((await repo.queue.state(scope, cid)).hold).toEqual(hold);
+     await repo.queue.continue(scope, cid, hold.token);
+-    const admitted = await preparedPending(next, 1);
++    const admitted = await preparedPending((await repo.queue.head(scope, cid))!, 1);
+     await admission.create(admitted);
+     expect(
+       await native.claimCancel(first.run.id, ['queued'], clock.now().toISOString()),
+@@ -1281,17 +1297,95 @@ describe('durable conversation FIFO (#707)', () => {
+     await repo.queue.blocked(scope, row, error);
+     expect(await repo.queue.state(scope, cid)).toEqual(failed);
+     await repo.queue.continue(scope, cid, failed.hold!.token);
+-    await repo.queue.blocked(scope, row, error);
++    await repo.queue.blocked(scope, (await repo.queue.head(scope, cid))!, error);
+     const renewed = await repo.queue.state(scope, cid);
+     expect(renewed.hold?.reason).toBe('unavailable');
+     expect(renewed.hold?.token).not.toBe(failed.hold!.token);
+     expect(renewed.items[0]?.error).toEqual(error);
+     await repo.queue.continue(scope, cid, renewed.hold!.token);
+-    await admission.create(await preparedPending(row, 1));
++    await admission.create(await preparedPending((await repo.queue.head(scope, cid))!, 1));
+     await repo.queue.blocked(scope, row, error);
+     expect(await repo.queue.state(scope, cid)).toEqual({ items: [] });
+     expect((await repo.queue.find(scope, cid, row.requestId))?.state).toBe('admitted');
+   });
++  it('rejects an obsolete blocked snapshot after Continue without holding a fresh prepared admission', async () => {
++    const first = await prepare();
++    const cid = first.conversationTurn!.conversationId;
++    const obsolete = await queued(cid, 'original input');
++    const error = { code: 'CHAT_NOT_READY', message: 'First refusal.' };
++    await repo.queue.blocked(scope, obsolete, error);
++    const held = await repo.queue.state(scope, cid);
++    await repo.queue.continue(scope, cid, held.hold!.token);
++    const fresh = (await repo.queue.head(scope, cid))!;
++    const intent = await preparedPending(fresh);
++    const continued = await repo.queue.state(scope, cid);
++    await repo.queue.blocked(scope, obsolete, {
++      code: 'CHAT_AUDIO_UNAVAILABLE',
++      message: 'Obsolete refusal.',
++    });
++    expect(await repo.queue.state(scope, cid)).toEqual(continued);
++    expect((await repo.queue.find(scope, cid, fresh.requestId))?.actor).toEqual(obsolete.actor);
++    expect((await admission.create(intent)).id).toBe(intent.run.id);
++    expect(await repo.queue.state(scope, cid)).toEqual({ items: [] });
++  });
++  it('rejects an obsolete successful admission after Continue while a fresh intent admits once', async () => {
++    const first = await prepare();
++    const cid = first.conversationTurn!.conversationId;
++    const obsolete = await queued(cid, 'same identity and original input');
++    const staleIntent = await preparedPending(obsolete);
++    await repo.queue.blocked(scope, obsolete, {
++      code: 'CHAT_NOT_READY',
++      message: 'First refusal.',
++    });
++    const held = await repo.queue.state(scope, cid);
++    await repo.queue.continue(scope, cid, held.hold!.token);
++    const fresh = (await repo.queue.head(scope, cid))!;
++    const currentIntent = await preparedPending(fresh);
++    await expect(admission.create(staleIntent)).rejects.toMatchObject({
++      code: 'CHAT_DISPATCH_STALE',
++    });
++    expect(await handle.db.select().from(runs)).toEqual([]);
++    expect((await repo.queue.find(scope, cid, fresh.requestId))?.input).toEqual(obsolete.input);
++    expect((await repo.queue.state(scope, cid)).hold).toBeUndefined();
++    // A duplicate/stale Continue must not invalidate the freshly prepared authority.
++    await repo.queue.continue(scope, cid, held.hold!.token);
++    const admitted = await admission.create(currentIntent);
++    expect(admitted.id).toBe(currentIntent.run.id);
++    expect((await admission.create(staleIntent)).id).toBe(admitted.id);
++    expect(await handle.db.select().from(runs)).toHaveLength(1);
++  });
++  it('invalidates every surviving generation across repeated Continue and keeps exhaustion atomic', async () => {
++    const first = await prepare();
++    const cid = first.conversationTurn!.conversationId;
++    const old = await queued(cid);
++    const later = await queued(cid, 'later');
++    const error = { code: 'CHAT_NOT_READY', message: 'Fresh refusal.' };
++    const snapshots = [old];
++    for (let generation = 0; generation < 2; generation++) {
++      const fresh = (await repo.queue.head(scope, cid))!;
++      await repo.queue.blocked(scope, fresh, error);
++      const held = await repo.queue.state(scope, cid);
++      await repo.queue.continue(scope, cid, held.hold!.token);
++      snapshots.push((await repo.queue.head(scope, cid))!);
++    }
++    const before = await repo.queue.state(scope, cid);
++    expect((await repo.queue.find(scope, cid, later.requestId))?.dispatchGeneration).toBe(2);
++    expect(before.items[0]).not.toHaveProperty('dispatchGeneration');
++    for (const stale of snapshots.slice(0, -1)) await repo.queue.blocked(scope, stale, error);
++    expect(await repo.queue.state(scope, cid)).toEqual(before);
++    const fresh = snapshots.at(-1)!;
++    await repo.queue.blocked(scope, fresh, error);
++    const held = await repo.queue.state(scope, cid);
++    await handle.db
++      .update(chatPendingInputs)
++      .set({ dispatchGeneration: Number.MAX_SAFE_INTEGER })
++      .where(eq(chatPendingInputs.id, later.id));
++    await expect(repo.queue.continue(scope, cid, held.hold!.token)).rejects.toMatchObject({
++      code: 'CHAT_NOT_READY',
++    });
++    expect(await repo.queue.state(scope, cid)).toEqual(held);
++    expect((await repo.queue.head(scope, cid))?.dispatchGeneration).toBe(2);
++  });
+ });
+ 
+ describe('queued input qualification boundaries (#707)', () => {
+@@ -1311,6 +1405,7 @@ describe('queued input qualification boundaries (#707)', () => {
+     const intent = await prepare(input, pending.requestId, pending.conversationId);
+     intent.conversationTurn!.id = pending.id;
+     intent.conversationTurn!.pendingInputId = pending.id;
++    intent.conversationTurn!.pendingGeneration = pending.dispatchGeneration;
+     await admission.create(intent);
+     expect(
+       (await repo.findRequest(scope, pending.conversationId, pending.requestId))?.input,
+@@ -1337,6 +1432,7 @@ describe('queued input qualification boundaries (#707)', () => {
+     const intent = await prepare(row.input!, row.requestId, conversation.id, 0, deviceScope);
+     intent.conversationTurn!.id = row.id;
+     intent.conversationTurn!.pendingInputId = row.id;
++    intent.conversationTurn!.pendingGeneration = row.dispatchGeneration;
+     await repo.revokeDevice('local', device.id);
+     await expect(admission.create(intent)).rejects.toMatchObject({ code: 'CHAT_DEVICE_REVOKED' });
+     expect((await repo.queue.state(deviceScope, conversation.id)).items[0]?.input).toEqual(
+diff --git a/packages/infrastructure/src/sqlite/chat.ts b/packages/infrastructure/src/sqlite/chat.ts
+index af249441d..a4b9da549 100644
+--- a/packages/infrastructure/src/sqlite/chat.ts
++++ b/packages/infrastructure/src/sqlite/chat.ts
+@@ -1025,6 +1025,11 @@ export async function checkChatAdmission(tx: SqliteTransaction, input: RunAdmiss
+         'CHAT_STALE_CONTEXT',
+         'Pending input changed; refresh its receipt',
+       );
++    if (head.dispatchGeneration !== turn.pendingGeneration)
++      throw new ChatAdmissionError(
++        'CHAT_DISPATCH_STALE',
++        'This pending dispatch was superseded by Continue',
++      );
+     await assertQueuedActor(tx, scope, head.actor);
+   } else if (head)
+     throw new ChatAdmissionError('CHAT_BUSY', 'Earlier pending input must be admitted first');
+diff --git a/packages/infrastructure/src/sqlite/schema.ts b/packages/infrastructure/src/sqlite/schema.ts
+index c509bae2c..904312882 100644
+--- a/packages/infrastructure/src/sqlite/schema.ts
++++ b/packages/infrastructure/src/sqlite/schema.ts
+@@ -553,6 +553,7 @@ export const chatPendingInputs = sqliteTable(
+     requestId: text('request_id').notNull(),
+     requestHash: text('request_hash').notNull(),
+     position: integer('position').notNull(),
++    dispatchGeneration: integer('dispatch_generation').notNull().default(0),
+     input: text('input', { mode: 'json' }).$type<ChatSendInput>(),
+     actor: text('actor', { mode: 'json' }).$type<Actor>().notNull(),
+     state: text('state', { enum: ['pending', 'admitted', 'removed'] }).notNull(),

@@ -395,7 +395,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Admit one idempotent native workflow turn */
+        /** Persist ordered input and admit it when its conversation is eligible */
         post: {
             parameters: {
                 query?: never;
@@ -417,7 +417,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatTurn"];
+                        "application/json": components["schemas"]["ChatRequest"];
                     };
                 };
             };
@@ -454,14 +454,37 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatTurn"];
+                        "application/json": components["schemas"]["ChatRequest"];
                     };
                 };
             };
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove one unsent message without cancelling an admitted turn */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatRequest"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -537,6 +560,89 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ChatTurn"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read unsent messages and the durable conversation hold */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatQueue"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/queue/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release only the observed hold and send the next eligible message */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        holdToken: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatQueue"];
                     };
                 };
             };
@@ -4570,6 +4676,52 @@ export interface components {
                 message: string;
             } | undefined;
         };
+        ChatPendingInputInput: {
+            id: string;
+            conversationId: string;
+            /** Format: uuid */
+            requestId: string;
+            position: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @constant */
+            state: "pending";
+            input: {
+                /** @constant */
+                kind: "text";
+                text: string;
+            } | {
+                /** @constant */
+                kind: "audio";
+                audioId: string;
+                caption?: string | undefined;
+            };
+            error?: {
+                code: string;
+                message: string;
+            } | undefined;
+        };
+        ChatRemovedInputInput: {
+            id: string;
+            conversationId: string;
+            /** Format: uuid */
+            requestId: string;
+            position: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @constant */
+            state: "removed";
+        };
+        ChatRequestInput: components["schemas"]["ChatTurnInput"] | components["schemas"]["ChatPendingInputInput"] | components["schemas"]["ChatRemovedInputInput"];
+        ChatQueueInput: {
+            items: components["schemas"]["ChatPendingInputInput"][];
+            hold?: {
+                /** Format: uuid */
+                token: string;
+                /** @enum {string} */
+                reason: "failure" | "stopped" | "unavailable";
+            } | undefined;
+        };
         ChatSendRequestInput: {
             /** Format: uuid */
             requestId: string;
@@ -7334,6 +7486,52 @@ export interface components {
             error?: {
                 code: string;
                 message: string;
+            } | undefined;
+        };
+        ChatPendingInput: {
+            id: string;
+            conversationId: string;
+            /** Format: uuid */
+            requestId: string;
+            position: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @constant */
+            state: "pending";
+            input: {
+                /** @constant */
+                kind: "text";
+                text: string;
+            } | {
+                /** @constant */
+                kind: "audio";
+                audioId: string;
+                caption?: string | undefined;
+            };
+            error?: {
+                code: string;
+                message: string;
+            } | undefined;
+        };
+        ChatRemovedInput: {
+            id: string;
+            conversationId: string;
+            /** Format: uuid */
+            requestId: string;
+            position: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @constant */
+            state: "removed";
+        };
+        ChatRequest: components["schemas"]["ChatTurn"] | components["schemas"]["ChatPendingInput"] | components["schemas"]["ChatRemovedInput"];
+        ChatQueue: {
+            items: components["schemas"]["ChatPendingInput"][];
+            hold?: {
+                /** Format: uuid */
+                token: string;
+                /** @enum {string} */
+                reason: "failure" | "stopped" | "unavailable";
             } | undefined;
         };
         ChatSendRequest: {

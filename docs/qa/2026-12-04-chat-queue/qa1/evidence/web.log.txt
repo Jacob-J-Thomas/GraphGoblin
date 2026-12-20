@@ -1,0 +1,40 @@
+
+ RUN  v5.0.3 <qa-root>/source/apps/web
+
+ ✓ src/chat/ChatSurface.test.tsx (128 tests) 18516ms
+   ✓ configured dictation (9)
+     ✓ keeps Voice message as the default when no choice is stored 343ms
+     ✓ switching modes keeps the voice draft and text; × discards only the dictation 327ms
+   ✓ shared composer (8)
+     ✓ retains Done, appends another segment, and sends a caption typed afterwards plus all finalized recording once 391ms
+     ✓ removal and whole draft discard require explicit confirmation and preserve typed caption 339ms
+     ✓ keeps a rejected caption and voice draft, but clears an admitted failed workflow 350ms
+   ✓ thread recovery and reading intent (13)
+     ✓ pauses capture on Escape and backgrounding, and surfaces finalization failures without upload 302ms
+   ✓ Fable review regressions (5)
+     ✓ F3 removes a retained frozen segment after an out-of-band retry is definitively refused 425ms
+   ✓ H6 replaces a known retired upload only after confirmation and a later explicit Send 360ms
+   ✓ #623 default voice-message composer (14)
+     ✓ shows Send after the message box only for real text, keeping the box and its focus while typing and erasing 319ms
+     ✓ hands focus to the message box when a keyboard-activated successful Send leaves with its text 372ms
+     ✓ keeps an explained Send while a voice message is in flight, then removes it and returns focus to the message box 348ms
+     ✓ names 1 earlier clips in the × confirmation, and Keep loses none of them 358ms
+     ✓ names 3 earlier clips in the × confirmation, and Keep loses none of them 697ms
+     ✓ closes the × confirmation on Escape without finishing capture, and discards the whole draft only once confirmed 617ms
+     ✓ drops a clip still finalizing when × is confirmed and never sends the discarded capture 384ms
+     ✓ locks × while Send finalizes the active clip, then sends every clip once 357ms
+     ✓ keeps earlier clips and focus in the composer when Done cannot finalize, then records again 547ms
+   ✓ shared notice ownership in Chat (10)
+     ✓ closes the one upload warning without replacing, discarding or thawing its kept command 339ms
+   ✓ #707 waiting messages in the shared surface (13)
+     ✓ queues an Enter from owner Chat behind the running request and shows it unsent until admitted 382ms
+     ✓ queues an Enter from Goblin Chat behind the running request and shows it unsent until admitted 461ms
+     ✓ hands a finalized voice message to the gateway as waiting and keeps its server audio 327ms
+ ✓ src/chat/controller.test.ts (84 tests) 467ms
+ ✓ src/chat/client.test.ts (13 tests) 55ms
+
+ Test Files  3 passed (3)
+      Tests  225 passed (225)
+   Start at  13:04:42
+   Duration  27.56s (tests 70%, environment 16%, setup 7%, transform 5%, import 1%)
+

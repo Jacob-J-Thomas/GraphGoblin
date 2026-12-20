@@ -1,6 +1,11 @@
 import type { ReplayState } from '@graphgoblin/domain';
 import { sql, type AnyColumn } from 'drizzle-orm';
-import type { RunAdmission, WebhookFailureCode, EventFailureCode } from '@graphgoblin/engine';
+import type {
+  Actor,
+  RunAdmission,
+  WebhookFailureCode,
+  EventFailureCode,
+} from '@graphgoblin/engine';
 import type {
   OllamaDiscoveryStatus,
   ModelCatalogAvailability,
@@ -530,8 +535,38 @@ export const chatConversations = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     lastTurn: integer('last_turn').notNull().default(0),
+    lastInput: integer('last_input').notNull().default(0),
+    queueContinuedThrough: integer('queue_continued_through').notNull().default(0),
+    queueHoldToken: text('queue_hold_token'),
+    queueHoldReason: text('queue_hold_reason', { enum: ['failure', 'stopped', 'unavailable'] }),
+    queueHeldTurnId: text('queue_held_turn_id'),
   },
   (t) => [index('chat_conversations_owner_idx').on(t.ownerId, t.audienceKey, t.createdAt, t.id)],
+);
+export const chatPendingInputs = sqliteTable(
+  'chat_pending_inputs',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    audienceKey: text('audience_key').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    requestId: text('request_id').notNull(),
+    requestHash: text('request_hash').notNull(),
+    position: integer('position').notNull(),
+    dispatchGeneration: integer('dispatch_generation').notNull().default(0),
+    input: text('input', { mode: 'json' }).$type<ChatSendInput>(),
+    actor: text('actor', { mode: 'json' }).$type<Actor>().notNull(),
+    state: text('state', { enum: ['pending', 'admitted', 'removed'] }).notNull(),
+    audioId: text('audio_id'),
+    error: text('error', { mode: 'json' }).$type<{ code: string; message: string }>(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('chat_pending_request_idx').on(t.conversationId, t.requestId),
+    uniqueIndex('chat_pending_order_idx').on(t.conversationId, t.position),
+    index('chat_pending_dispatch_idx').on(t.state, t.conversationId, t.position),
+    uniqueIndex('chat_pending_audio_idx').on(t.audioId),
+  ],
 );
 export const chatTurns = sqliteTable(
   'chat_turns',
@@ -623,6 +658,7 @@ export const schema = {
   chatPairings,
   chatConversations,
   chatTurns,
+  chatPendingInputs,
   chatAudio,
   workspaceReferences,
   workspaceReferenceState,

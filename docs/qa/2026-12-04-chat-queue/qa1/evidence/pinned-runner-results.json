@@ -1,0 +1,245 @@
+{
+  "config": {
+    "argv": [
+      "<user-home>\\.claude\\codex-runs\\GraphGoblin\\runtime\\node-v22.23.4-win-x64\\node.exe",
+      "<qa-root>\\source\\node_modules\\.pnpm\\@playwright+test@1.63.0\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config",
+      "<qa-root>\\public-v2\\playwright.queue.config.mjs"
+    ],
+    "configFile": "<qa-root>\\public-v2\\playwright.queue.config.mjs",
+    "rootDir": "<qa-root>/public-v2",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<qa-root>/runtime/chromium01/runner-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "<qa-root>/public-v2",
+        "testIgnore": [],
+        "testMatch": [
+          "independent-queue.spec.mjs"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "<qa-root>\\runtime\\chromium01\\runner-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "independent-queue.spec.mjs",
+      "file": "independent-queue.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "owner: remote Continue and another failure produce a fresh status event",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 9050,
+                  "error": {
+                    "message": "Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0",
+                    "stack": "Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0\n    at <qa-root>\\public-v2\\independent-queue.spec.mjs:103:172",
+                    "location": {
+                      "file": "<qa-root>\\public-v2\\independent-queue.spec.mjs",
+                      "column": 172,
+                      "line": 103
+                    },
+                    "snippet": "  101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });\n  102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);\n> 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);\n      |                                                                                                                                                                            ^\n  104 |   } finally { await context.close(); }\n  105 | });\n  106 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<qa-root>\\public-v2\\independent-queue.spec.mjs",
+                        "column": 172,
+                        "line": 103
+                      },
+                      "message": "Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0\n\n  101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });\n  102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);\n> 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);\n      |                                                                                                                                                                            ^\n  104 |   } finally { await context.close(); }\n  105 | });\n  106 |\n    at <qa-root>\\public-v2\\independent-queue.spec.mjs:103:172"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T19:30:11.453Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFtdLAogICJtZWRpYSI6IFsKICAgIHsKICAgICAgImVudW1lcmF0aW9uIjogMCwKICAgICAgImNhcHR1cmUiOiAwLAogICAgICAiZGlzcGxheSI6IDAKICAgIH0sCiAgICB7CiAgICAgICJlbnVtZXJhdGlvbiI6IDAsCiAgICAgICJjYXB0dXJlIjogMCwKICAgICAgImRpc3BsYXkiOiAwCiAgICB9CiAgXSwKICAiYWN0dWFsQXNzaXN0aXZlVGVjaG5vbG9neU9ic2VydmVkIjogZmFsc2UKfQ=="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<qa-root>\\runtime\\chromium01\\runner-results\\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\\error-context.md"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<qa-root>\\runtime\\chromium01\\runner-results\\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<qa-root>\\runtime\\chromium01\\runner-results\\independent-queue-owner-re-0a84d-roduce-a-fresh-status-event\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<qa-root>\\public-v2\\independent-queue.spec.mjs",
+                    "column": 172,
+                    "line": 103
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "4d2c7aa5490d24b21e12-6e261c35578a9dd7fdda",
+          "file": "independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        },
+        {
+          "title": "goblin: remote Continue and another failure produce a fresh status event",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 8181,
+                  "error": {
+                    "message": "Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0",
+                    "stack": "Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0\n    at <qa-root>\\public-v2\\independent-queue.spec.mjs:103:172",
+                    "location": {
+                      "file": "<qa-root>\\public-v2\\independent-queue.spec.mjs",
+                      "column": 172,
+                      "line": 103
+                    },
+                    "snippet": "  101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });\n  102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);\n> 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);\n      |                                                                                                                                                                            ^\n  104 |   } finally { await context.close(); }\n  105 | });\n  106 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<qa-root>\\public-v2\\independent-queue.spec.mjs",
+                        "column": 172,
+                        "line": 103
+                      },
+                      "message": "Error: Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0\n\n  101 |     await watching.screenshot({ path: info.outputPath(`${surface}-remote-failure.png`), fullPage: true });\n  102 |     expect(media.every((counts) => counts.capture === 0 && counts.display === 0)).toBe(true);\n> 103 |     expect(mutations.length, 'Each new hold generation must produce an observable live-status update; this makes no claim about a real assistive-technology announcement').toBeGreaterThan(0);\n      |                                                                                                                                                                            ^\n  104 |   } finally { await context.close(); }\n  105 | });\n  106 |\n    at <qa-root>\\public-v2\\independent-queue.spec.mjs:103:172"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T19:30:25.496Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "remote-hold-dom-observations",
+                      "contentType": "application/json",
+                      "body": "ewogICJiZWZvcmVUZXh0IjogIldhaXRpbmcgbWVzc2FnZXMgYXJlIGhlbGQuIE5vdGhpbmcgbW9yZSBnb2VzIHRvIHRoZSBjaGF0IGxvb3AgdW50aWwgeW91IGNvbnRpbnVlIHRoZSBxdWV1ZS4iLAogICJhZnRlclRleHQiOiAiV2FpdGluZyBtZXNzYWdlcyBhcmUgaGVsZC4gTm90aGluZyBtb3JlIGdvZXMgdG8gdGhlIGNoYXQgbG9vcCB1bnRpbCB5b3UgY29udGludWUgdGhlIHF1ZXVlLiIsCiAgImhvbGRHZW5lcmF0aW9uQ2hhbmdlZCI6IHRydWUsCiAgIm11dGF0aW9ucyI6IFtdLAogICJtZWRpYSI6IFsKICAgIHsKICAgICAgImVudW1lcmF0aW9uIjogMCwKICAgICAgImNhcHR1cmUiOiAwLAogICAgICAiZGlzcGxheSI6IDAKICAgIH0sCiAgICB7CiAgICAgICJlbnVtZXJhdGlvbiI6IDAsCiAgICAgICJjYXB0dXJlIjogMCwKICAgICAgImRpc3BsYXkiOiAwCiAgICB9CiAgXSwKICAiYWN0dWFsQXNzaXN0aXZlVGVjaG5vbG9neU9ic2VydmVkIjogZmFsc2UKfQ=="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<qa-root>\\runtime\\chromium01\\runner-results\\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\\error-context.md"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<qa-root>\\runtime\\chromium01\\runner-results\\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<qa-root>\\runtime\\chromium01\\runner-results\\independent-queue-goblin-r-9fcd4-roduce-a-fresh-status-event\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<qa-root>\\public-v2\\independent-queue.spec.mjs",
+                    "column": 172,
+                    "line": 103
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "4d2c7aa5490d24b21e12-6bc34c664e268337a184",
+          "file": "independent-queue.spec.mjs",
+          "line": 51,
+          "column": 44
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-04T19:30:10.834Z",
+    "duration": 27205.949,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 2,
+    "flaky": 0
+  }
+}

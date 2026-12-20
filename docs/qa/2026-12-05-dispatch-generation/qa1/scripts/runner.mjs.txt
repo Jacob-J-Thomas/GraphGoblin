@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join, dirname, resolve } from 'node:path';
+const root = import.meta.dirname, source = join(root, 'source'), mode = process.argv[2];
+assert.match(process.version, /^v22\./);
+assert.ok(['parent', 'corrected'].includes(mode));
+const work = join(root, 'runtime', mode);
+for (const name of ['home', 'appdata', 'localappdata', 'temp']) await mkdir(join(work, name), { recursive: true });
+const home = join(work, 'home');
+const env = {
+  XDG_CONFIG_HOME: join(work, 'appdata'), XDG_CACHE_HOME: join(work, 'localappdata'), TURBO_CONFIG_DIR_PATH: join(work, 'appdata'),
+  HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2), SystemDrive: 'C:', USERNAME: 'isolated-qa', SystemRoot: '<LOCAL_PATH>', WINDIR: '<LOCAL_PATH>',
+  ComSpec: '<LOCAL_PATH>', PATHEXT: '.COM;.EXE;.BAT;.CMD', PATH: dirname(process.execPath) + ';<LOCAL_PATH>',
+  HOME: home, USERPROFILE: home, APPDATA: join(work, 'appdata'), LOCALAPPDATA: join(work, 'localappdata'), TEMP: join(work, 'temp'), TMP: join(work, 'temp'),
+  ProgramFiles: '<LOCAL_PATH> Files', 'ProgramFiles(x86)': '<LOCAL_PATH> Files (x86)', ProgramData: join(work, 'localappdata'), CI: 'true', NO_COLOR: '1', DO_NOT_TRACK: '1', LIVE: '0', GG_OLLAMA_ENABLED: 'false',
+  QA_OBSERVATIONS: join(work, 'observations.jsonl'), QA_VARIANT: mode, GG_QA_NETWORK_LOG: join(work, 'network.jsonl'), NODE_OPTIONS: '--require=' + join(root, 'network.cjs'),
+};
+const args = [join(source, 'node_modules/vitest/vitest.mjs'), 'run', '--config', join(root, 'vitest.config.mjs'), 'src/sqlite/qa-held-diagnostic.test.ts'];
+if (mode === 'parent') args.push('-t', 'same hold keeps the first refusal');
+else args.push('src/sqlite/chat.test.ts', '-t', 'QA held-diagnostic|durable conversation FIFO');
+args.push('--reporter=default', '--reporter=json', '--outputFile=' + join(work, 'results.json'));
+const input = join(source, 'packages/infrastructure/src/sqlite/chat-queue.ts');
+const sourceSha256 = createHash('sha256').update(await readFile(input)).digest('hex');
+const started = new Date().toISOString(); let output = '';
+const child = spawn(process.execPath, args, { cwd: resolve(source, 'packages/infrastructure'), env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+for (const stream of [child.stdout, child.stderr]) stream.on('data', bytes => { output += bytes; process.stdout.write(bytes); });
+const code = await new Promise((done, reject) => { child.once('error', reject); child.once('close', done); });
+await writeFile(join(work, 'raw.log'), output);
+await writeFile(join(work, 'receipt.private.json'), JSON.stringify({ mode, started, ended: new Date().toISOString(), code, sourceSha256, node: process.version, childPid: child.pid, args, environmentKeys: Object.keys(env).sort() }, null, 2));
+process.exitCode = code;
