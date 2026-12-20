@@ -507,7 +507,7 @@ The probe requires a successful zero-turn result with zero
 API duration, cost and token usage and empty model usage; incomplete or incompatible metadata
 cannot report ready. Settings and `/harness/preflight` consume this same result. See the
 [source qualification](research/claude-no-query-2.1.326.md). Help must advertise every launch flag, including `--model` and `--effort`.
-Codex probes the SDK-bundled CLI or `GG_CODEX_BINARY`: version (minimum SDK baseline 0.160.0),
+Codex probes the SDK-bundled CLI or `GG_CODEX_BINARY`: version (bundled 0.179.0, compatibility floor 0.160.0),
 `exec --help`, `exec resume --help`, then `login status`, also in a fresh empty directory.
 The exec help must advertise `--json`, `--model`, `--sandbox`, `--cd`, `--skip-git-repo-check`,
 `--output-schema`, and `--config` (the SDK uses the latter for reasoning effort and policy).
@@ -593,9 +593,9 @@ turn or descendant lifetime. See the [WP-F1 evidence](qa/2026-10-19-wp-f1-readin
 
 ### Facts the design relies on
 
-Verified on 2026-10-02 against the `openai/codex` repository and docs. Full notes in `research/codex-sdk.md`.
+The [original SDK investigation](research/codex-sdk.md) dates from 2026-10-02. The [0.179.0 upgrade checks](qa/2026-12-20-846-bundled-cli/README.md) cover the adapter paths used here.
 
-- `@openai/codex-sdk` is Apache-2.0 and requires Node 18 or newer. It is pinned exactly at 0.160.0. It depends on `@openai/codex` at the same version, which ships the native CLI, and by default runs that bundled binary (the adapter's `codexBinary` option overrides it). It exchanges JSONL events with the CLI over stdio.
+- `@openai/codex-sdk` is Apache-2.0 and requires Node 18 or newer. It is pinned exactly at 0.179.0. It depends on `@openai/codex` at the same version, which ships the native CLI, and by default runs that bundled binary (the adapter's `codexBinary` option overrides it). It exchanges JSONL events with the CLI over stdio.
 - Threads persist under `~/.codex/sessions` and can be resumed with `resumeThread(id, options)`.
 - `run` and `runStreamed` accept an `outputSchema` for structured output and an AbortSignal.
 - `runStreamed` yields `thread.started`, `turn.started`, `item.started|updated|completed`, `turn.completed` (usage), `turn.failed`, and `error` events.
@@ -603,7 +603,7 @@ Verified on 2026-10-02 against the `openai/codex` repository and docs. Full note
 - Reasoning effort values used are `low`, `medium`, `high`, `xhigh` and `max` (`model_reasoning_effort`), as the CLI's own model catalog lists them per model (see "Model catalog").
 - Codex has a native Windows sandbox since March 2026, and plugins bundling skills, MCP servers, and connectors since CLI 0.117.0.
 
-All of this was verified against the pinned version in M4; `research/codex-sdk.md` lists every option with the CLI argument it becomes.
+The SDK sends the selected model and effort on both fresh and resumed turns. For resume it appends `resume -- <thread-id>` after the thread options.
 
 ### Authentication (Decided)
 
@@ -640,7 +640,7 @@ LLM decisions and `coerce`/output-transform repairs use separate structured call
 
 Other extension isolation remains ([ADR-0063](decisions/ADR-0063-loop-turns-without-personal-extensions.md)). Before each turn the adapter runs `codex mcp list --json` in the turn's working directory **with plugins switched off only for discovery**, so plugin-owned servers are not listed and then suppressed. It starts the turn with every listed standalone MCP server disabled (`mcp_servers.<name>.enabled=false`), with `features.apps`, `features.memories`, `features.hooks`, `features.multi_agent` (sub-agent spawning) and `features.goals` false, and with `notify=[]`. If the listing fails, the turn does not start. Plain `--config` overrides cannot clear a table such as `mcp_servers={}`, because the CLI merges them into the loaded configuration; standalone servers are therefore disabled by name and remain available through explicit node overrides.
 
-Configuration errors reported by the CLI retain their pre-submission refusal. Plugin inheritance follows normal CLI resolution, rather than checking package health: pinned CLI 0.160.0 silently skips unknown plugin IDs and missing plugin MCP files. A successful turn does not prove every configured plugin loaded. System preflight adds an informational `plugins.codex` warning after Codex CLI/login readiness succeeds, and Settings shows the same scope notice in the Codex card (#442): loaded plugin tools are not verified by this check. Readiness, authentication, normal inheritance and node overrides remain unchanged. The notice starts no inventory, app-server or provider probe. Supported CLI inventory can help investigate, but configuration and tool lists do not establish complete loaded-plugin health; see [missing Codex tools](guide/07-troubleshooting.md#codex-plugin-tools-are-missing).
+Configuration errors reported by the CLI retain their pre-submission refusal. Plugin inheritance follows normal CLI resolution, rather than checking package health: CLI 0.160.0 was observed to silently skip unknown plugin IDs and missing plugin MCP files. A successful turn does not prove every configured plugin loaded. System preflight adds an informational `plugins.codex` warning after Codex CLI/login readiness succeeds, and Settings shows the same scope notice in the Codex card (#442): loaded plugin tools are not verified by this check. Readiness, authentication, normal inheritance and node overrides remain unchanged. The notice starts no inventory, app-server or provider probe. Supported CLI inventory can help investigate, but configuration and tool lists do not establish complete loaded-plugin health; see [missing Codex tools](guide/07-troubleshooting.md#codex-plugin-tools-are-missing).
 
 Every listed server name and every segment of a node's override key must be one plain TOML key (letters, digits, `_`, `-`), and not `__proto__`, `constructor` or `prototype`. The shared contract checks raw authored keys before record parsing, including dotted keys, nested tables and tables inside arrays. The editor and API reject an invalid key with its field path instead of discarding it; publication also checks retained drafts and reports `CODEX_CONFIG_KEY_INVALID` on the inference node. Ordinary scalar values, valid tables and dotted keys keep their existing behavior. A previously stored invalid-key draft remains unchanged when publication is refused. Such stored definitions must be corrected before restarting with this contract, because the existing store guard refuses invalid definitions (see the CHANGELOG upgrade note).
 
@@ -685,7 +685,7 @@ A loop turn still inherits from the machine:
 - the CLI's other built-in features at their defaults. This includes the code-mode host (`codex-code-mode-host.exe`), which is the CLI's own tool host, not an extension: without it a turn runs no command;
 - the rest of `config.toml` that no node setting covers, such as project trust, model providers, `service_tier`, `personality`, `shell_environment_policy`, the skills under `CODEX_HOME` and the personal `AGENTS.md`. These familiar defaults are accepted by the owner's D2 decision, rather than left unresolved.
 
-| Inference config                               | SDK mechanism (`@openai/codex-sdk` 0.160.0)                                                                                                                                                                                                                          |
+| Inference config                               | SDK mechanism (`@openai/codex-sdk` 0.179.0)                                                                                                                                                                                                                          |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `model`                                        | thread option `model` (`--model`); default from the engine's model resolution, else the adapter's `model` option (`gpt-6-luna`)                                                                                                                                      |
 | `effort`                                       | thread option `modelReasoningEffort` (`model_reasoning_effort`); every level is sent under its own name except `none`, which is sent under the model family's name for it (below); the catalog limits which a model offers                                           |
@@ -854,14 +854,16 @@ The `model_catalog` table carries `source: 'harness' | 'litellm'` and `enabled`.
 
 GPT-6.3 Astra starts enabled with a suggested effort of `medium` and the five
 [fixed efforts](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
-On 2026-12-20 a read-only API loop requesting `medium` received HTTP 400 with the bundled
-Codex CLI 0.160.0. Using the same ChatGPT login and setting `GG_CODEX_BINARY` to the installed
-Windows CLI 0.179.0-alpha.5.1, the loop returned `OK` and recorded usage. This check covers one
-login and effort. It establishes no minimum CLI version for Astra.
+The [#846 comparison](qa/2026-12-20-846-bundled-cli/providers.md) used the same Windows
+ChatGPT login for both stable CLIs. Both passed preflight. A read-only API loop requesting
+`medium` received HTTP 400 with CLI 0.160.0 and succeeded with bundled 0.179.0 and
+`GG_CODEX_BINARY` unset. This establishes one working configuration. The preflight version
+floor alone cannot establish Astra access. A refusal keeps the requested identity and follows
+the normal diagnostic path without retrying under a different model.
 
 GPT-6.2 Sol and Astra are seeded with `low` as their default effort. GPT-5.5 was removed from the shipped seeds in #615. New stores therefore do not include it; an older stored GPT-5.5 catalog row remains on startup, and saved loop/default values are not rewritten. The [changelog upgrade note](../CHANGELOG.md) gives the manual SQL to remove that legacy catalog row when wanted.
 
-GPT-6.1 Terra seeds enabled after GPT-6.1 Sol, with `medium` as its catalog default-effort metadata. An unset node effort continues to inherit loop, owner and process defaults. Its six levels and default are documented on the [official Terra model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra). The unchanged SDK-bundled CLI 0.160.0 completed one short real turn each at `none` and `medium` on 2026-11-07 ([#440 evidence](qa/2026-11-07-issue-440/README.md)). A literal scan of the Windows binary found no entry with the exact marker `"slug": "gpt-6.1-terra"`; it can miss differently formatted entries and does not establish exhaustive absence from embedded or runtime catalogs. Tests establish forwarding of all six levels through the real SDK to a controlled CLI; the other four levels were not exercised with a provider. The live record names the adapter-resolved model and effort sent to the CLI; the normalized SDK stream does not report provider-effective model or effort.
+GPT-6.1 Terra seeds enabled after GPT-6.1 Sol, with `medium` as its catalog default-effort metadata. An unset node effort continues to inherit loop, owner and process defaults. Its six levels and default are documented on the [official Terra model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra). The then-bundled CLI 0.160.0 completed one short real turn each at `none` and `medium` on 2026-11-07 ([#440 evidence](qa/2026-11-07-issue-440/README.md)). A literal scan of the Windows binary found no entry with the exact marker `"slug": "gpt-6.1-terra"`; it can miss differently formatted entries and does not establish exhaustive absence from embedded or runtime catalogs. Tests establish forwarding of all six levels through the real SDK to a controlled CLI; the other four levels were not exercised with a provider. The live record names the adapter-resolved model and effort sent to the CLI; the normalized SDK stream does not report provider-effective model or effort.
 
 **`none` is the one lowest level (owner decision, 2026-10-27).** It means no reasoning. Model families name that level differently, `none` or `minimal`; the user sees only `none`, and GraphGoblin's scale has no `minimal`. The Codex adapter keeps one table from model family to the provider's name for `none` (`packages/adapter-codex/src/effort-names.ts`) and applies it where the thread options set `modelReasoningEffort`:
 
@@ -885,7 +887,7 @@ The model catalog is authoritative for selected and effective models. Shared adm
 
 ### Windows notes
 
-The product owner develops on Windows 11. Codex's native Windows sandbox applies. POSIX signals are not available, so process trees are killed with `taskkill /T /F` where GraphGoblin owns the process (scripts); for Codex sessions the CLI's own job object ends the tree on abort (see "Cancellation"). Every provider and tool process starts with `windowsHide: true` and piped stdio, which gives it its own hidden console: Codex preflight, Claude turns and probes, scripts, and Codex sessions. The SDK 0.160.0 spawns sessions without the option, so a pnpm patch adds it (ADR-0049 acceptance amendment); without it the CLI shared the gateway's console and a terminal Ctrl+C killed a running turn. Paths are normalised with `node:path` and never built by string concatenation.
+The product owner develops on Windows 11. Codex's native Windows sandbox applies. POSIX signals are not available, so process trees are killed with `taskkill /T /F` where GraphGoblin owns the process (scripts); for Codex sessions the CLI's own job object ends the tree on abort (see "Cancellation"). Every provider and tool process starts with `windowsHide: true` and piped stdio, which gives it its own hidden console: Codex preflight, Claude turns and probes, scripts, and Codex sessions. The SDK 0.179.0 spawns sessions without the option, so a pnpm patch adds it (ADR-0049 acceptance amendment); without it the CLI shared the gateway's console and a terminal Ctrl+C killed a running turn. Paths are normalised with `node:path` and never built by string concatenation.
 
 Windows starts no process whose working directory is missing or longer than 258 characters (error 267). Node reports that refusal as spawn `ENOENT`, the code of a missing executable; the Claude adapter's [start refusals](#claude-code-adapter-26) say which operand it could establish (#364). Codex 0.160.0 reports that for a worker command as `CreateProcessWithLogonW failed: 267` (elevated sandbox) or `CreateProcessAsUserW failed: 267` (unelevated). The #102 occurrences came from per-command directories the worker model mistyped, not from GraphGoblin's `--cd`. The Claude and Codex adapters create their `gg-claude-probe-*` and `gg-codex-probe-*` check directories with `mkdir`, because Windows `fs.mkdtemp` fails from 248 characters (247 still works); a name that already exists is never reused or removed, and up to four fresh names are tried. Evidence and the launch comparison matrix: [WP-F5 launch diagnosis](qa/2026-10-19-wp-f5-launch-diagnosis.md).
 

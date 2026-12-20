@@ -58,12 +58,13 @@ on the next gateway start. Their suggested efforts are `medium` and `high`, resp
 Both offer `low`, `medium`, `high`, `xhigh` and `max`. Existing defaults and the switches for
 GPT-6.2 Astra and Fable 5.1 stay as you set them.
 
-If the bundled Codex CLI refuses GPT-6.3 Astra for your ChatGPT login, try setting
-`GG_CODEX_BINARY` to the absolute path of a newer native Codex executable and restart the gateway.
-On Windows, `(Get-Command codex.exe).Source` shows the native executable on your path.
-For the [Windows launcher](01-install-and-first-run.md#optional-windows-desktop-and-taskbar-launcher),
-include `GG_CODEX_BINARY` in the installer's `-Environment` overrides alongside existing settings.
-This applies to all Codex models. See the [tested CLI versions](../06-harness-integration.md#model-catalog-decided).
+GPT-6.3 Astra uses the bundled Codex CLI 0.179.0 with your existing Codex login.
+Leave `GG_CODEX_BINARY` unset to use it. An explicit override applies to every Codex model.
+If Settings → Preflight still shows 0.160.0 after updating, check the gateway environment
+and any [Windows launcher overrides](01-install-and-first-run.md#optional-windows-desktop-and-taskbar-launcher).
+Remove the old override and restart the gateway to return to the bundle.
+Preflight checks the CLI and login. Your account must also have access to
+[the selected model](../06-harness-integration.md#model-catalog-decided).
 
 **GPT-6.1 Terra** (`gpt-6.1-terra`) appears enabled when GraphGoblin next starts, with `medium` as its listed catalog default effort and choices from **none (no reasoning)** to `max`. Leaving a node's Effort unset keeps the existing loop, owner and process defaults; choose `medium` explicitly to request that level. Existing model switches and your saved default model stay as you chose them. Short real Terra turns at `none` and `medium` passed on the bundled Codex CLI 0.160.0; account access is still checked when a run executes. The [delivery evidence](../qa/2026-11-07-issue-440/README.md) records the verified scope.
 

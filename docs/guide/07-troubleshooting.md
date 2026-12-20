@@ -625,7 +625,7 @@ codex plugin list --json
 codex mcp list --json
 ```
 
-These are inventory commands, not proof that every enabled plugin loaded. Pinned CLI 0.160.0
+These are inventory commands, not proof that every enabled plugin loaded. For example, CLI 0.160.0
 can silently ignore an unknown enabled plugin ID or omit a plugin's tools when its MCP file is
 missing, while the turn still succeeds. Compare the inventory with the tools you expect that
 plugin to provide, review its intended enabled state and installation in Codex, then verify an

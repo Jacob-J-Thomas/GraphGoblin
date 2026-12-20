@@ -14,7 +14,7 @@ import { isolationDefaults, layerConfig, overrideRefusal, table } from './isolat
  * permission level. Configured plugins are inherited while other extensions have isolation
  * defaults (ADR-0067).
  *
- * Verified against `@openai/codex-sdk` 0.160.0 (`dist/index.js`, `CodexExec.run`): the per-thread
+ * Verified against `@openai/codex-sdk` 0.179.0 (`dist/index.js`, `CodexExec.run`): the per-thread
  * options are turned into these CLI arguments, which come after any `config` overrides and so win
  * over both them and `config.toml`:
  *
@@ -47,7 +47,7 @@ export function threadOptions(settings: ResolvedSettings): ThreadOptions {
   const { options } = settings;
   return {
     model: settings.model,
-    // SDK 0.160.0 types this field without `none`; it writes the value into the CLI argument as
+    // SDK 0.179.0 types this field without `none`; it writes the value into the CLI argument as
     // is, and the CLI forwards it unchanged (verified live for `gpt-6-luna`, #205).
     modelReasoningEffort: codexEffortName(settings.model, settings.effort) as ModelReasoningEffort,
     sandboxMode: options.sandbox,

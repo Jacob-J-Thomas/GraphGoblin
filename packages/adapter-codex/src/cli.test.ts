@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bundledCli,
@@ -32,6 +33,32 @@ describe('bundledCli', () => {
     expect(cli?.prefix[0]).toMatch(/codex[\\/]bin[\\/]codex\.js$/);
     expect(existsSync(cli?.prefix[0] ?? '')).toBe(true);
   });
+
+  it('runs the installed stable CLI paired with the SDK without authentication or a model turn', async () => {
+    const sdkEntry = import.meta.resolve('@openai/codex-sdk');
+    const sdk = JSON.parse(readFileSync(new URL('../package.json', sdkEntry), 'utf8')) as {
+      version: string;
+      dependencies: { '@openai/codex': string };
+    };
+    const sdkRequire = createRequire(sdkEntry);
+    const cliPackage = JSON.parse(
+      readFileSync(sdkRequire.resolve('@openai/codex/package.json'), 'utf8'),
+    ) as { version: string };
+    expect(sdk.version).toBe('0.179.0');
+    expect(sdk.dependencies['@openai/codex']).toBe(sdk.version);
+    expect(cliPackage.version).toBe(sdk.version);
+
+    const cli = bundledCli();
+    expect(cli).toEqual({
+      command: process.execPath,
+      prefix: [sdkRequire.resolve('@openai/codex/bin/codex.js')],
+    });
+    // Missing optional platform binaries must fail this installation check, including in CI.
+    const result = await runCli(cli!, ['--version'], 15_000);
+    expect(result.spawnError).toBeUndefined();
+    expect(result.code, result.output).toBe(0);
+    expect(result.stdout.trim().split(/\s+/).at(-1)).toBe(sdk.version);
+  }, 20_000);
 
   it('returns undefined when the SDK cannot be resolved', () => {
     expect(

@@ -8,11 +8,17 @@ import { createCodexAdapters } from './adapters.js';
 
 /**
  * Live smoke test against the real Codex CLI and the owner's subscription. Skipped unless LIVE=1.
- * Uses the development model `gpt-6-luna` at `low` effort and a read-only sandbox.
+ * Uses the development model `gpt-6-luna` at `low` effort. Message turns use a read-only
+ * sandbox; the Windows cancellation case permits its sleeping command with workspace-write.
+ * Set GG_LIVE_CODEX_ASTRA=1 to run the same cases with `gpt-6.3-astra` at `medium` effort.
  *
  *   LIVE=1 pnpm --filter @graphgoblin/adapter-codex test -- src/live.test.ts
  */
 const live = process.env.LIVE === '1';
+const settings =
+  process.env['GG_LIVE_CODEX_ASTRA'] === '1'
+    ? ({ model: 'gpt-6.3-astra', effort: 'medium' } as const)
+    : ({ model: 'gpt-6-luna', effort: 'low' } as const);
 
 async function drain(session: HarnessSession): Promise<HarnessEvent[]> {
   const out: HarnessEvent[] = [];
@@ -43,7 +49,7 @@ describe.skipIf(!live)('Codex live smoke', () => {
     dir = mkdtempSync(join(tmpdir(), 'graphgoblin-live-'));
     return () => rmSync(dir, { recursive: true, force: true });
   });
-  const { harness, decider } = createCodexAdapters({ model: 'gpt-6-luna', effort: 'low' });
+  const { harness, decider } = createCodexAdapters(settings);
 
   it('passes preflight', async () => {
     const result = await harness.preflight();
@@ -137,8 +143,7 @@ describe.skipIf(!live)('Codex live smoke', () => {
   it('makes a canonical structured Choice with stable ids', async () => {
     const result = await decider.route(
       {
-        model: 'gpt-6-luna',
-        effort: 'low',
+        ...settings,
         instructions: 'Choose ready for READY status; otherwise choose revise.',
         routes: [
           { id: 'ready', label: 'Ready' },
@@ -154,9 +159,6 @@ describe.skipIf(!live)('Codex live smoke', () => {
     expect(Number.isFinite(result.confidence)).toBe(true);
     expect(result.confidence).toBeGreaterThanOrEqual(0);
     expect(result.confidence).toBeLessThanOrEqual(1);
-    console.warn(
-      '[live] canonical Choice',
-      JSON.stringify({ model: 'gpt-6-luna', effort: 'low', answer: result }),
-    );
+    console.warn('[live] canonical Choice', JSON.stringify({ ...settings, answer: result }));
   }, 300_000);
 });

@@ -282,7 +282,7 @@ describe('Codex plugin inheritance with standalone extension isolation', () => {
     const { files, session } = await fakeTurn(['node_repl'], undefined, {}, 'argv-thread');
     await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
     const argv = JSON.parse(await readFile(files.argv, 'utf8')) as string[];
-    expect(argv.slice(-2)).toEqual(['resume', 'argv-thread']);
+    expect(argv.slice(-3)).toEqual(['resume', '--', 'argv-thread']);
     expect(await configArgs(files.argv)).toEqual([
       'mcp_servers.node_repl.enabled=false',
       ...DEFAULTS,

@@ -216,7 +216,7 @@ function unwrap(raw: string): Unwrapped {
 }
 
 /**
- * The error `@openai/codex-sdk` 0.160.0 throws when the CLI exits non-zero or on a signal, after
+ * The error `@openai/codex-sdk` 0.179.0 throws when the CLI exits non-zero or on a signal, after
  * the event stream has ended (`CodexExec.run`): a plain `Error`, without typed metadata, whose
  * message is `Codex Exec exited with code <n>: <stderr>` or `… with signal <name>: <stderr>`.
  */
