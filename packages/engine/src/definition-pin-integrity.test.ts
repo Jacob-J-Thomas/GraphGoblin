@@ -4,6 +4,7 @@ import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import { FIXTURE_TS, fakeUlid, samplePin } from '@graphgoblin/contracts/testing';
 import { stableHash } from '@graphgoblin/domain';
 import { pinMatches, pinOf, versionMatches } from './definition-pin.js';
+import type { EventDraft } from './ports.js';
 import { singleNodeLoop } from './testing/scenario.js';
 import { createInitialThread } from './thread.js';
 
@@ -13,6 +14,10 @@ const loopId = fakeUlid('integrity-loop');
 const versionId = fakeUlid('integrity-version');
 const runId = fakeUlid('integrity-run');
 const invocationId = fakeUlid('integrity-invocation');
+
+/** The log as storage returns it: each draft with its run, sequence and time. */
+const stored = (drafts: readonly EventDraft[]): RunEvent[] =>
+  drafts.map((draft, index) => ({ ...draft, runId, seq: index + 1, ts: FIXTURE_TS }));
 
 const inference = {
   id: 'infer',
@@ -62,7 +67,7 @@ function fixture(status: LoopVersionRecord['status'] = 'published') {
     },
   });
   const node = definition.nodes.find((item) => item.id === 'infer');
-  const events: RunEvent[] = [
+  const events = stored([
     { type: 'run.queued', versionId, pinned },
     { type: 'run.started', attempt: 1 },
     {
@@ -72,7 +77,7 @@ function fixture(status: LoopVersionRecord['status'] = 'published') {
       attempt: 1,
       configHash: stableHash(node?.config),
     },
-  ];
+  ]);
   return { version, run, thread, events };
 }
 
@@ -233,13 +238,15 @@ describe('pinMatches', () => {
         node.id === 'done' ? { ...node, config: { destinations: [{ kind: 'event' }] } } : node,
       ),
     } as unknown as LoopVersionRecord['definition'];
-    const exit: RunEvent = {
-      type: 'node.started',
-      nodeId: 'done',
-      kind: 'exit',
-      attempt: 1,
-      configHash: '0000000000000000',
-    };
+    const exit = stored([
+      {
+        type: 'node.started',
+        nodeId: 'done',
+        kind: 'exit',
+        attempt: 1,
+        configHash: '0000000000000000',
+      },
+    ])[0]!;
     const finished = { ...run, status: 'succeeded' as const };
     expect(
       pinMatches(finished, { ...version, definition: retired }, thread, [...events, exit]),
