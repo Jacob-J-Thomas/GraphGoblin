@@ -849,7 +849,15 @@ The `model_catalog` table carries `source: 'harness' | 'litellm'` and `enabled`.
 | `gpt-6-luna`, `gpt-5.6-luna`                                              | `none`, `low`, `medium`, `high`, `xhigh`, `max` | `low` to `max`                                                                                     |
 | `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-terra` | `none`, `low`, `medium`, `high`, `xhigh`, `max` | `low` to `max`, and `ultra`, which is not a GraphGoblin effort                                     |
 | `gpt-6.2-sol`, `gpt-6.2-astra`                                            | `low`, `medium`, `high`, `xhigh`, `max`         | `low` to `max`, and `ultra`, which is not a GraphGoblin effort                                     |
+| `gpt-6.3-astra`                                                           | `low`, `medium`, `high`, `xhigh`, `max`         | The Codex desktop catalog also lists `ultra` and `persistent`, outside GraphGoblin's effort scale  |
 | `gpt-6.1-terra`                                                           | `none`, `low`, `medium`, `high`, `xhigh`, `max` | No entry found by the literal scan of Windows CLI 0.160.0; real turns accepted `none` and `medium` |
+
+GPT-6.3 Astra starts enabled with a suggested effort of `medium` and the five
+[fixed efforts](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+On 2026-12-20 a read-only API loop requesting `medium` received HTTP 400 with the bundled
+Codex CLI 0.160.0. Using the same ChatGPT login and setting `GG_CODEX_BINARY` to the installed
+Windows CLI 0.179.0-alpha.5.1, the loop returned `OK` and recorded usage. This check covers one
+login and effort. It establishes no minimum CLI version for Astra.
 
 GPT-6.2 Sol and Astra are seeded with `low` as their default effort. GPT-5.5 was removed from the shipped seeds in #615. New stores therefore do not include it; an older stored GPT-5.5 catalog row remains on startup, and saved loop/default values are not rewritten. The [changelog upgrade note](../CHANGELOG.md) gives the manual SQL to remove that legacy catalog row when wanted.
 
@@ -966,16 +974,21 @@ response exposes that category, never raw login output, account identity, or cre
 GraphGoblin secret stores Claude credentials. Preflight reports the detected CLI version and
 missing capabilities, and checks authentication independently even if those checks fail.
 
-The supported models are exact ids; CLI aliases such as `sonnet` or `haiku` are refused. All four
-use the same technical readiness, model identity, effort and owner catalog enablement checks
-(ADR-0029), and all four seed enabled in the catalog:
+The adapter requires exact model ids and refuses CLI aliases such as `sonnet` or `haiku`.
+Each model starts enabled and uses the same technical readiness, model identity, effort and
+owner catalog enablement checks (ADR-0029).
 
 | Model id            | Catalog name      | Requested efforts                       | Verification                                                                                           |
 | ------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `claude-opus-5-5`   | Claude Opus 5.5   | `low`, `medium`, `high`, `xhigh`, `max` | Bounded native fresh/resume turns on CLI 2.1.285 ([#26 QA report](qa/2026-10-07-issue-26.md))          |
 | `claude-fable-5-1`  | Claude Fable 5.1  | `low`, `medium`, `high`, `xhigh`, `max` | Same technical checks as Opus (ADR-0029)                                                               |
+| `claude-fable-5-2`  | Claude Fable 5.2  | `low`, `medium`, `high`, `xhigh`, `max` | CLI 2.1.352 preflight and simulated turns only                                                         |
 | `claude-sonnet-5-5` | Claude Sonnet 5.5 | `low`, `medium`, `high`, `xhigh`, `max` | 2026-10-18 on CLI 2.1.292 (#206): direct turns at `low` and `max`; one product turn at `high`          |
 | `claude-haiku-5-5`  | Claude Haiku 5.5  | `low`, `medium`, `high`, `xhigh`, `max` | 2026-10-18 on CLI 2.1.292 (#206): direct turns at `low`, `xhigh` and `max`; one product turn at `high` |
+
+Claude Fable 5.2 uses Anthropic's [exact model id](https://platform.claude.com/docs/en/models/fable-5-2/overview)
+and [five effort levels](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2).
+Its catalog default effort is `high`. Fable 5.1 and 5.2 have separate enable switches.
 
 `none` is not offered for any Claude model: Claude Code 2.1.308 documents `--effort` as `low`,
 `medium`, `high`, `xhigh` or `max` and has no zero-reasoning level, so a saved Claude `none` is

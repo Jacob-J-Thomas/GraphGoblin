@@ -1,6 +1,7 @@
 import type { ClaudeModelCapability } from '@graphgoblin/contracts';
 export const CLAUDE_MODEL = 'claude-opus-5-5';
 export const CLAUDE_FABLE_MODEL = 'claude-fable-5-1';
+export const CLAUDE_FABLE_5_2_MODEL = 'claude-fable-5-2';
 export const CLAUDE_SONNET_MODEL = 'claude-sonnet-5-5';
 export const CLAUDE_HAIKU_MODEL = 'claude-haiku-5-5';
 /** One harness-owned catalog row per supported Claude identity. */
@@ -23,6 +24,7 @@ const ALL_EFFORTS: ClaudeModelCapability['efforts'] = ['low', 'medium', 'high', 
 const CLAUDE_MODELS: readonly ClaudeCatalogModel[] = [
   { model: CLAUDE_MODEL, displayName: 'Claude Opus 5.5', efforts: ALL_EFFORTS },
   { model: CLAUDE_FABLE_MODEL, displayName: 'Claude Fable 5.1', efforts: ALL_EFFORTS },
+  { model: CLAUDE_FABLE_5_2_MODEL, displayName: 'Claude Fable 5.2', efforts: ALL_EFFORTS },
   { model: CLAUDE_SONNET_MODEL, displayName: 'Claude Sonnet 5.5', efforts: ALL_EFFORTS },
   { model: CLAUDE_HAIKU_MODEL, displayName: 'Claude Haiku 5.5', efforts: ALL_EFFORTS },
 ];

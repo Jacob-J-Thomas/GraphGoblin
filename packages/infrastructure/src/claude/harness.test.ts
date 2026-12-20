@@ -347,7 +347,7 @@ describe('Claude existing harness contract', () => {
       '--json',
     ]);
   });
-  it.each(['claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5'])(
+  it.each(['claude-fable-5-1', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'])(
     'executes %s through strict native model verification with its requested effort',
     async (model) => {
       for (const effort of ['low', 'max'] as const) {

@@ -3,6 +3,7 @@ import { ClaudeModelCapabilitySchema } from '@graphgoblin/contracts';
 import {
   claudeCatalogModels,
   claudeModelCapabilities,
+  CLAUDE_FABLE_5_2_MODEL,
   CLAUDE_FABLE_MODEL,
   CLAUDE_HAIKU_MODEL,
   CLAUDE_MODEL,
@@ -20,6 +21,7 @@ describe('exact Claude model capabilities', () => {
     expect(entries.map((entry) => entry.model)).toEqual([
       CLAUDE_MODEL,
       CLAUDE_FABLE_MODEL,
+      CLAUDE_FABLE_5_2_MODEL,
       CLAUDE_SONNET_MODEL,
       CLAUDE_HAIKU_MODEL,
     ]);
@@ -42,10 +44,17 @@ describe('exact Claude model capabilities', () => {
     expect(claudeModelCapabilities()[0]!.efforts).toHaveLength(5);
   });
 
-  it('declares the current Sonnet and Haiku ids with their supported efforts', () => {
+  it('declares distinct Fable versions and the current Sonnet and Haiku ids with their supported efforts', () => {
+    expect(CLAUDE_FABLE_MODEL).toBe('claude-fable-5-1');
+    expect(CLAUDE_FABLE_5_2_MODEL).toBe('claude-fable-5-2');
     expect(CLAUDE_SONNET_MODEL).toBe('claude-sonnet-5-5');
     expect(CLAUDE_HAIKU_MODEL).toBe('claude-haiku-5-5');
     const byModel = new Map(claudeCatalogModels().map((entry) => [entry.model, entry]));
+    expect(byModel.get(CLAUDE_FABLE_5_2_MODEL)).toEqual({
+      model: CLAUDE_FABLE_5_2_MODEL,
+      displayName: 'Claude Fable 5.2',
+      efforts: SUPPORTED_EFFORTS,
+    });
     expect(byModel.get(CLAUDE_SONNET_MODEL)).toEqual({
       model: CLAUDE_SONNET_MODEL,
       displayName: 'Claude Sonnet 5.5',

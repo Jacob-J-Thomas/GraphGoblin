@@ -853,8 +853,7 @@ describe('settings, api keys, model catalog', () => {
     expect(await catalog.seed()).toBe(0);
     const entries = await catalog.list();
     expect(entries.map((m) => m.model)).toContain('gpt-6-luna');
-    // GPT-6 and GPT-5.6 models offer none (no reasoning) to max; GPT-6.2 models offer low to max;
-    // Claude Code has no level below low (#205).
+    // GPT-6.2, GPT-6.3 Astra and Claude Code have no level below low in the catalog.
     const noneToMax = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
     const lowToMax = ['low', 'medium', 'high', 'xhigh', 'max'];
     expect(
@@ -868,6 +867,7 @@ describe('settings, api keys, model catalog', () => {
       'gpt-6-astra': noneToMax,
       'gpt-6-luna': noneToMax,
       'gpt-6-sol': noneToMax,
+      'gpt-6.3-astra': lowToMax,
       'gpt-6.2-astra': lowToMax,
       'gpt-6.2-sol': lowToMax,
       'gpt-6.1-sol': noneToMax,
@@ -891,6 +891,8 @@ describe('settings, api keys, model catalog', () => {
     expect(await catalog.isAllowed('codex', 'gpt-6.2-sol', 'low')).toBe(true);
     expect(await catalog.isAllowed('codex', 'gpt-6.2-sol', 'none')).toBe(false);
     expect(await catalog.isAllowed('codex', 'gpt-6.2-astra', 'max')).toBe(true);
+    expect(await catalog.isAllowed('codex', 'gpt-6.3-astra', 'medium')).toBe(true);
+    expect(await catalog.isAllowed('codex', 'gpt-6.3-astra', 'none')).toBe(false);
     expect(await catalog.isAllowed('codex', 'gpt-5.5')).toBe(false);
     expect(await catalog.isAllowed('codex', 'gpt-6-luna')).toBe(true);
     expect(await catalog.isAllowed('codex', 'nope')).toBe(false);
