@@ -122,6 +122,13 @@ export function versionMatches(
   );
 }
 
+/** A path below `nodes[i].config`, never the config object itself. */
+function insideNodeConfig(path: readonly PropertyKey[]): boolean {
+  return (
+    path.length > 3 && path[0] === 'nodes' && typeof path[1] === 'number' && path[2] === 'config'
+  );
+}
+
 /**
  * Only at restart and execution boundaries, where the log is already loaded.
  * Older log formats have no comparable node digest; they retain their immutable
@@ -141,12 +148,13 @@ export function pinMatches(
     stableStringify(queued.pinned) !== stableStringify(run.pinned)
   )
     return false;
-  // SQLite can return a syntactically valid JSON value with invalid fields.
-  // Leave only the retired-destination diagnostic to the legacy refusal path.
-  if (
-    !LoopDefinitionSchema.safeParse(version.definition).success &&
-    !retiredEventDestinations(version.definition).length
-  )
+  // SQLite can return a syntactically valid JSON value with invalid fields. Hold a graph the
+  // engine cannot read: a damaged node envelope, edge, setting or definition field. A value inside
+  // one node's config that the current contract refuses is not damage. A version saved before the
+  // contract changed runs as pinned, and that node's handler or adapter refuses the value with a
+  // typed run failure, including the retired-destination diagnostic of a legacy exit.
+  const parsed = LoopDefinitionSchema.safeParse(version.definition);
+  if (!parsed.success && parsed.error.issues.some((issue) => !insideNodeConfig(issue.path)))
     return false;
   const digests = new Map<string, string>();
   for (const event of events) {

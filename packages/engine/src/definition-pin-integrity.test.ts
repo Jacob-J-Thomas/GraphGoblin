@@ -219,15 +219,37 @@ describe('pinMatches', () => {
     ).toBe(false);
   });
 
-  it('refuses a stored definition that no longer parses', () => {
+  it('refuses a stored graph the engine cannot read', () => {
     const { version, run, thread, events } = fixture();
-    const invalid = {
+    const damaged = (change: (nodes: unknown[]) => unknown[]) =>
+      ({
+        ...version.definition,
+        nodes: change([...version.definition.nodes]),
+      }) as unknown as LoopVersionRecord['definition'];
+    const corrupt = [
+      damaged((nodes) => nodes.map((node, index) => (index === 1 ? null : node))),
+      damaged((nodes) =>
+        nodes.map((node, index) => (index === 1 ? { ...(node as object), kind: 'mystery' } : node)),
+      ),
+      damaged((nodes) =>
+        nodes.map((node, index) => (index === 2 ? { ...(node as object), config: null } : node)),
+      ),
+      { ...version.definition, edges: [null] } as unknown as LoopVersionRecord['definition'],
+    ];
+    for (const definition of corrupt)
+      expect(pinMatches(run, { ...version, definition }, thread, events)).toBe(false);
+  });
+
+  it('runs a node config the current contract refuses, so its handler can refuse it', () => {
+    // A version saved before a contract change keeps its pin; the node fails with a typed error.
+    const { version, run, thread, events } = fixture();
+    const older = {
       ...version.definition,
       nodes: version.definition.nodes.map((node) =>
-        node.id === 'infer' ? { ...node, config: { prompt: 7 } } : node,
+        node.id === 'done' ? { ...node, config: { destinations: [{ kind: 'mystery' }] } } : node,
       ),
     } as unknown as LoopVersionRecord['definition'];
-    expect(pinMatches(run, { ...version, definition: invalid }, thread, events)).toBe(false);
+    expect(pinMatches(run, { ...version, definition: older }, thread, events)).toBe(true);
   });
 
   it('skips a completed exit whose only destinations are retired events', () => {
