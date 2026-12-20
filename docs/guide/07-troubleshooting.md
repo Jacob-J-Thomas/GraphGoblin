@@ -393,6 +393,19 @@ configuration and argument refusals remain non-resumable.
 | The provider refused the request (`HARNESS_TURN_FAILED` with `details.adapterCode: HARNESS_ARGUMENTS_REJECTED`; the message starts `The provider refused the request (HTTP 400, …)` and quotes the provider) | The provider refused a value the run's pinned definition sends, such as an effort or model it does not accept for this model or account. The failure keeps this cause even when the provenance says `delivery-uncertain` (Codex had already taken the prompt into its conversation). Resume is never offered, because the same request would be refused again. Correct the node, decision or default the message names, publish, and start a new run. |
 | Session missing (`HARNESS_SESSION_MISSING`)                                                                                                                                                                  | Preserve and inspect the failed run. Resume is refused. Use **Replay from the node** for a deliberate attempt; named-session lookup can still select the same missing conversation. To change that policy, correct the definition and start a new run. For eligible failures use the explicit Start fresh session control described below (#265).                                                                                                     |
 
+## Codex cannot start a shell command on Windows
+
+If Codex reports “app runtime provisioning service is unavailable” when a turn tries to
+start a command, check how you started the gateway. In the
+[#846 checks](../qa/2026-12-20-846-bundled-cli/providers.md), the adapter test inherited
+the environment of a Codex desktop agent session. Text replies
+worked, but the sleeping command used to test cancellation never started.
+
+Start the gateway from a normal terminal outside the agent session or use the
+[Windows launcher](01-install-and-first-run.md#optional-windows-desktop-and-taskbar-launcher)
+under the same signed-in user. Keep the configured sandbox and approvals. Try a harmless
+command in a fresh run to check that the CLI can start a process.
+
 ## Codex model unavailable for this account or endpoint
 
 For a Codex inference turn, check the failed run's message, not just its top-level code. A structured provider refusal
