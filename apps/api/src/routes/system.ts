@@ -13,7 +13,7 @@ import {
 import type { Container } from '../container.js';
 import { PreflightReportSchema, containerPreflightSources, runPreflight } from '../preflight.js';
 import { API_VERSION, type ApiInstance } from '../types.js';
-import { instanceIdentity, launchIdentity, launchPaths } from '../instance-identity.js';
+import { instanceIdentity, launchIdentity } from '../instance-identity.js';
 
 const ShutdownSnapshotSchema = ShutdownStateSchema.extend({ controlToken: z.string() });
 
@@ -26,7 +26,7 @@ export function registerSystemRoutes(
 ): void {
   // Both digests are captured once from the loaded effective configuration and one observation of
   // its store and serving paths, so an alias changed between two resolutions cannot split them.
-  const paths = launchPaths(container.config);
+  const paths = container.launchPaths;
   const identity = instanceIdentity(container.config, paths);
   const launch = launchIdentity(container.config, paths);
   app.get(
