@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute, normalize, resolve as resolvePath } from 'node:path';
 import { killTree } from '../process/index.js';
 import { ClaudeHarnessError } from './errors.js';
-import { cliFailureState } from '@graphgoblin/domain';
+import { cliFailureState, withoutDiagnosticLogRecords } from '@graphgoblin/domain';
 import type { HarnessReadinessState } from '@graphgoblin/contracts';
 export interface ClaudeProcessRequest {
   binary: string;
@@ -152,7 +152,9 @@ export const runClaudeProcess = (
         ...(request.classifyDiagnostics && exitCode !== 0 && diagnostic
           ? { failureState: cliFailureState(diagnostic) }
           : {}),
-        ...(request.classifyDiagnostics && /\bnot logged in\b/i.test(diagnostic)
+        // An MCP server's sign-in failure in a diagnostic log record is not Claude's own sign-out.
+        ...(request.classifyDiagnostics &&
+        /\bnot logged in\b/i.test(withoutDiagnosticLogRecords(diagnostic))
           ? { notLoggedIn: true }
           : {}),
       });

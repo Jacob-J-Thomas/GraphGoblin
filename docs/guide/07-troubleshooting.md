@@ -618,6 +618,10 @@ The unknown result omits `authenticated`; it does not ask you to log in based on
 The [no-turn evidence precedence](../06-harness-integration.md#no-turn-readiness-179)
 keeps explicit status evidence ahead of incidental network wording and explains Claude's
 stderr/stdout conflict rule. No model turn is used to resolve an uncertain login.
+An MCP server that needs its own sign-in can make the CLI log a line such as
+`… ERROR rmcp::transport::worker: … AuthRequired …`. That line is not evidence: it never shows
+"Sign-in needed" in preflight or fails a run as `HARNESS_NOT_AUTHENTICATED`. Sign that server in
+only if a loop needs its tools; the harness login is unaffected.
 
 No readiness check starts a model turn. Native no-turn process evidence and disposable QA steps
 are recorded in the [WP-F1 report](../qa/2026-10-19-wp-f1-readiness/README.md).

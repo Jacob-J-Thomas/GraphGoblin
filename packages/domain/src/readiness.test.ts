@@ -66,6 +66,19 @@ describe('no-turn readiness diagnostics', () => {
   });
 });
 
+it('never reads an MCP server sign-in log record as the harness being signed out', () => {
+  const mcpAuth =
+    '2027-01-01T15:52:11.467174Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\\"https://mcp.example.com/.well-known/oauth-protected-resource\\"" })';
+  const unauthorized =
+    '2027-01-01T15:52:11Z  WARN session{id=7}: codex_rmcp_client::rmcp_client: HTTP 401 Unauthorized';
+  expect(cliFailureState(mcpAuth)).toBe('unknown');
+  expect(cliFailureState(`${mcpAuth}\n${unauthorized}\n`)).toBe('unknown');
+  // A real sign-out beside the noise is still a sign-out, and other evidence still counts.
+  expect(cliFailureState(`${mcpAuth}\nError: Not logged in`)).toBe('auth');
+  expect(cliFailureState(`${unauthorized}\r\nAPI Error: 401 Authentication failed`)).toBe('auth');
+  expect(cliFailureState(`${mcpAuth}\nHTTP 429 Too Many Requests`)).toBe('quota');
+});
+
 it('does not treat CLI version numbers as HTTP failure codes', () => {
   for (const patch of [401, 403, 429, 503])
     expect(cliFailureState(`CLI 2.1.${patch}: unrecognized diagnostic`)).toBe('unknown');

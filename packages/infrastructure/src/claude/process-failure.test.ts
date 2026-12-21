@@ -460,6 +460,24 @@ it('does not infer turn causes from stderr', async () => {
   expect(JSON.stringify(await result)).not.toContain('PRIVATE_BODY');
 });
 
+it.each([
+  ['alone', '', { failureState: 'unknown' }],
+  ['beside a real sign-out', 'Not logged in · Please run /login\n', { failureState: 'auth' }],
+] as const)(
+  'reads no sign-out from an MCP server sign-in log record on stderr %s',
+  async (_, own, expected) => {
+    const record =
+      'ERROR rmcp::transport::worker: AuthRequired: not logged in to https://mcp.example.com\n';
+    const result = runClaudeProcess({ ...request(), classifyDiagnostics: true });
+    child.stderr?.emit('data', Buffer.from(record + own));
+    child.emit('close', 1);
+    const settled = await result;
+    expect(settled).toMatchObject(expected);
+    if (own) expect(settled).toMatchObject({ notLoggedIn: true });
+    else expect(settled).not.toHaveProperty('notLoggedIn');
+  },
+);
+
 it('reports nonzero tree acknowledgement even if the root independently closes', async () => {
   vi.mocked(killTree).mockResolvedValue(false);
   const controller = new AbortController();

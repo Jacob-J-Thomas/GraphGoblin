@@ -17,6 +17,7 @@ import {
   harnessFailureRank,
   mergeHarnessFailure,
 } from '@graphgoblin/engine';
+import { isDiagnosticLogRecord } from '@graphgoblin/domain';
 import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk';
 
 /**
@@ -236,26 +237,16 @@ function exitWrapperPayload(error: Error): string {
   return error.message.replace(PROCESS_EXIT_MESSAGE, '');
 }
 
-const LOG_LEVEL = '(?:TRACE|DEBUG|INFO|WARN|ERROR)';
 /**
- * A record of the CLI's diagnostic log, which Rust's `tracing` writes to stderr as a timestamp, a
- * level, any span context and the target that logged it, for example
- * `2026-12-21T15:52:11.467174Z ERROR rmcp::transport::worker: worker quit with fatal: …`. Without a
- * timestamp the level must be followed by a module path. Such a record comes from a subsystem,
- * often an MCP server's transport, and is not the turn's outcome: an MCP server's own sign-in
- * failure is not the harness being signed out. The CLI's own fatal errors are printed without
- * this format (`Error: …`, `ERROR: …`), and the turn's failure reaches the event stream.
+ * The stderr lines that can be evidence: every non-empty line except the CLI's diagnostic log
+ * records (`isDiagnosticLogRecord`), such as an MCP server transport's `rmcp::…` sign-in failure.
+ * Those come from a subsystem, not the turn, whose own failure reaches the event stream.
  */
-const LOG_RECORD = new RegExp(
-  `^(?:\\d{4}-\\d{2}-\\d{2}T\\S+\\s+${LOG_LEVEL}\\s|${LOG_LEVEL}\\s+(?:\\S+:\\s+)*\\w+(?:::\\w+)+:\\s)`,
-);
-
-/** The stderr lines that can be evidence: every non-empty line except diagnostic log records. */
 function stderrLines(payload: string): string[] {
   return payload
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line !== '' && !LOG_RECORD.test(line));
+    .filter((line) => line !== '' && !isDiagnosticLogRecord(line));
 }
 
 /**

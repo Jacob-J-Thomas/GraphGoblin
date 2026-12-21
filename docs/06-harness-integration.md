@@ -566,7 +566,11 @@ No-turn diagnostic precedence is CLI-syntax errors first, explicit HTTP/API 401/
 429 (`quota`) or 5xx (`transport`) next, then connection errors/wording, then quota/auth keywords.
 Thus incidental "network" advice cannot override 401 or 429, while connection errors such as
 `ECONNREFUSED` still outrank incidental auth words in server/refresh diagnostics. Version numbers
-are not HTTP status evidence. For Claude's unstructured diagnostics, recognised stderr wins
+are not HTTP status evidence. Diagnostic log records (a timestamp, a level and the target that
+logged it, such as an MCP server transport's `rmcp::…` OAuth failure) are not evidence for any
+state, and the `Not logged in` sign-out text above does not count inside one: an MCP server's
+own sign-in problem never marks Codex or Claude `auth`, while the CLI's own sign-out still does.
+For Claude's unstructured diagnostics, recognised stderr wins
 over conflicting stdout because stderr is the CLI's primary error channel; stdout is consulted
 when stderr is absent or classified `unknown`, so an unrelated warning cannot hide stdout quota.
 Positive Claude auth-status sign-out evidence (structured or explicit text) is handled separately;
