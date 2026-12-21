@@ -236,6 +236,28 @@ function exitWrapperPayload(error: Error): string {
   return error.message.replace(PROCESS_EXIT_MESSAGE, '');
 }
 
+const LOG_LEVEL = '(?:TRACE|DEBUG|INFO|WARN|ERROR)';
+/**
+ * A record of the CLI's diagnostic log, which Rust's `tracing` writes to stderr as a timestamp, a
+ * level, any span context and the target that logged it, for example
+ * `2026-12-21T15:52:11.467174Z ERROR rmcp::transport::worker: worker quit with fatal: …`. Without a
+ * timestamp the level must be followed by a module path. Such a record comes from a subsystem,
+ * often an MCP server's transport, and is not the turn's outcome: an MCP server's own sign-in
+ * failure is not the harness being signed out. The CLI's own fatal errors are printed without
+ * this format (`Error: …`, `ERROR: …`), and the turn's failure reaches the event stream.
+ */
+const LOG_RECORD = new RegExp(
+  `^(?:\\d{4}-\\d{2}-\\d{2}T\\S+\\s+${LOG_LEVEL}\\s|${LOG_LEVEL}\\s+(?:\\S+:\\s+)*\\w+(?:::\\w+)+:\\s)`,
+);
+
+/** The stderr lines that can be evidence: every non-empty line except diagnostic log records. */
+function stderrLines(payload: string): string[] {
+  return payload
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !LOG_RECORD.test(line));
+}
+
 /**
  * A structured provider error the CLI repeated on stderr, which the SDK's exit error carries after
  * its prefix (PR #426 audit scan 2). The whole payload is tried first, then each line from the last,
@@ -263,20 +285,27 @@ function lineProviderError(line: string): string | undefined {
   return inner && unwrap(inner).structured ? inner : undefined;
 }
 
+/** One piece of stderr evidence, and whether it was read from a structured provider error. */
+interface StderrPiece {
+  evidence: ClassifiedError;
+  structured: boolean;
+}
+
 /**
  * Each piece of evidence in the stderr the SDK's exit error carries, classified on its own (PR #426
- * audit scan 3): a stderr that is one structured provider error as a whole, or else every line,
- * read from the structured provider error it holds when it holds one and as text otherwise. A
- * repeat of the stream's failure and a distinct cause beside it can then be told apart.
+ * audit scan 3): a stderr that is one structured provider error as a whole, or else every line
+ * other than a diagnostic log record, read from the structured provider error it holds when it
+ * holds one and as text otherwise. A repeat of the stream's failure and a distinct cause beside it
+ * can then be told apart.
  */
-function stderrEvidence(error: Error): ClassifiedError[] {
+function stderrEvidence(error: Error): StderrPiece[] {
   const payload = exitWrapperPayload(error).trim();
-  if (payload && unwrap(payload).structured) return [classifyCodexError(payload)];
-  return payload
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-    .map((line) => classifyCodexError(lineProviderError(line) ?? line));
+  if (payload && unwrap(payload).structured)
+    return [{ evidence: classifyCodexError(payload), structured: true }];
+  return stderrLines(payload).map((line) => {
+    const provider = lineProviderError(line);
+    return { evidence: classifyCodexError(provider ?? line), structured: provider !== undefined };
+  });
 }
 
 /** Preserve recognized typed SDK failures; classify untyped failures from native messages. */
@@ -305,7 +334,8 @@ function classifyNativeError(error: unknown): ClassifiedError {
     };
   }
   const raw = describeError(error);
-  const { status, type, param, refused, message } = wrappedProviderError(error) ?? unwrap(raw);
+  const provider = wrappedProviderError(error);
+  const { status, type, param, refused, message } = provider ?? unwrap(raw);
   // The provider refused the turn's request as invalid, for example an effort the model does not
   // accept (final integrated check F2, LP-5). Model, effort, options, schema and prompt all come
   // from the run's pinned definition, so the same request is refused again: a pinned argument
@@ -317,7 +347,13 @@ function classifyNativeError(error: unknown): ClassifiedError {
       message: `The provider refused the request (HTTP 400${param ? `, ${param}` : ''}): ${message}`,
       retriable: false,
     };
-  const text = `${type ?? ''} ${message}`.toLowerCase();
+  // The SDK's exit error keeps the CLI's whole stderr in its message, but the heuristics read only
+  // the lines that can be evidence, never a subsystem's diagnostic log record.
+  const evidence =
+    !provider && isProcessExitWrapper(error)
+      ? stderrLines(exitWrapperPayload(error)).join('\n')
+      : message;
+  const text = `${type ?? ''} ${evidence}`.toLowerCase();
   if (/error: (?:unexpected argument|unknown option|invalid value)/.test(text))
     return {
       code: 'HARNESS_ARGUMENTS_REJECTED',
@@ -395,6 +431,11 @@ export interface TurnOutcome {
  *   submission) adds nothing, while every other typed piece joins the fold in order, so a
  *   distinct cause beside a repeat still counts (PR #426 audit scans 2 and 3). This holds while
  *   the stream's evidence is fatal, even after `turn.completed`.
+ * - The turn's own error decides; stderr is a fallback. A diagnostic log record on stderr (for
+ *   example an MCP server transport's `rmcp::…` sign-in failure) is never evidence, and a stderr
+ *   line read as text joins the fold only when it outranks everything the stream reported. So a
+ *   usage limit the stream reported keeps its class and the provider's message, reset time
+ *   included, whatever an MCP server logged beside it.
  */
 export class TurnAccumulator {
   private submitted = false;
@@ -482,10 +523,20 @@ export class TurnAccumulator {
     }
     // The SDK's exit error carries the CLI's stderr. Each typed cause there that the stream did
     // not already report joins the fold in order, so ranking and the later-observation rule
-    // apply to it; an exact repeat of the stream's evidence adds nothing (#243).
-    const fresh = stderrEvidence(error).filter(
-      (piece) => harnessFailureRank(piece) > 1 && !this.repeatsStream(piece),
+    // apply to it; an exact repeat of the stream's evidence adds nothing (#243). Stderr text is
+    // a fallback: it joins only when it outranks everything the stream reported, so the turn's
+    // own error keeps its class and message (a usage limit stays a usage limit). A structured
+    // provider error on stderr is the provider's own answer to the turn and joins as before.
+    const reported = this.streamReports.reduce(
+      (top, piece) => Math.max(top, harnessFailureRank(piece)),
+      0,
     );
+    const fresh = stderrEvidence(error)
+      .filter(({ evidence, structured }) => {
+        const rank = harnessFailureRank(evidence);
+        return rank > 1 && !this.repeatsStream(evidence) && (structured || rank > reported);
+      })
+      .map(({ evidence }) => evidence);
     for (const piece of fresh) this.add(piece, false);
     if (fresh.length) return;
     if (this.streamFailed()) {

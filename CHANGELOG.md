@@ -4,6 +4,16 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- A Codex turn refused for the ChatGPT plan's usage limit now fails `HARNESS_QUOTA_EXHAUSTED`
+  with the provider's message, including when the limit resets ("You've hit your usage limit …
+  try again at <time>"). It was reported as `HARNESS_NOT_AUTHENTICATED` with an unrelated line
+  from the CLI's stderr: an MCP server that needs its own sign-in logged an OAuth failure, and
+  that later stderr line replaced the turn's own error. The turn's own error now decides and
+  stderr is a fallback: the CLI's diagnostic log records (timestamp, level, target, such as
+  `rmcp::…`) are never evidence, and other stderr text replaces the stream's failure only when it
+  outranks it. A real Codex sign-out is still `HARNESS_NOT_AUTHENTICATED`. No store, format or
+  configuration change.
+
 - Add GPT-6.3 Astra (`gpt-6.3-astra`) to Codex and Claude Fable 5.2 (`claude-fable-5-2`) to Claude.
   Both appear enabled on startup alongside earlier versions. Saved defaults and existing switches
   are preserved.

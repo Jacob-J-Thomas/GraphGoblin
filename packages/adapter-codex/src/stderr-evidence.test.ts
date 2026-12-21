@@ -40,7 +40,10 @@ const usage = {
   reasoning_output_tokens: 0,
 };
 
-/** `S` turn.started, `C` turn.completed, `F` turn.failed with the stream's failure. */
+/**
+ * `S` turn.started, `C` turn.completed, `E` a top-level error and `F` turn.failed, both with the
+ * stream's failure.
+ */
 function spec(order: string, failure: string, stderr: string) {
   return {
     events: [
@@ -50,7 +53,9 @@ function spec(order: string, failure: string, stderr: string) {
           ? { type: 'turn.started' }
           : step === 'C'
             ? { type: 'turn.completed', usage }
-            : { type: 'turn.failed', error: { message: failure } },
+            : step === 'E'
+              ? { type: 'error', message: failure }
+              : { type: 'turn.failed', error: { message: failure } },
       ),
     ],
     stderr,
@@ -222,4 +227,91 @@ describe('stderr evidence beside the stream failure (PR #426 audit scan 3)', () 
     },
     60_000,
   );
+});
+
+// A usage-limit refusal was reported as a sign-out: the CLI's stderr carried an unrelated MCP
+// server's OAuth failure as a `tracing` log record. The turn's own error decides; stderr is a
+// fallback, and a subsystem's log record is never evidence.
+describe('MCP server log records on stderr beside the turn failure', () => {
+  const usageLimit =
+    'You\u2019ve hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Jan 2nd, 2027 9:30 AM.';
+  const mcpAuthNoise =
+    '2027-01-01T15:52:11.467174Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\\"https://mcp.example.com/.well-known/oauth-protected-resource\\"" })\n';
+
+  it('reports the usage limit with the provider message and its reset time', async () => {
+    expect(await outcome(spec('SEF', usageLimit, mcpAuthNoise))).toEqual({
+      type: 'error',
+      code: 'HARNESS_QUOTA_EXHAUSTED',
+      message: usageLimit,
+      retriable: false,
+      submission: 'delivery-uncertain',
+    });
+  }, 30_000);
+
+  it('keeps a generic turn failure generic', async () => {
+    expect(await outcome(spec('SF', 'something odd', mcpAuthNoise))).toEqual({
+      type: 'error',
+      code: 'HARNESS_TURN_FAILED',
+      message: 'something odd',
+      retriable: false,
+      submission: 'delivery-uncertain',
+    });
+    // With nothing from the stream the exit error is the cause, still not a sign-out.
+    expect(await outcome(spec('S', '', mcpAuthNoise))).toMatchObject({
+      type: 'error',
+      code: 'HARNESS_TURN_FAILED',
+    });
+  }, 30_000);
+
+  it.each([
+    [
+      "the stream's 401",
+      spec('EF', 'unexpected status 401 Unauthorized: Your session has ended', mcpAuthNoise),
+      'unexpected status 401 Unauthorized: Your session has ended',
+    ],
+    [
+      "the CLI's own not-logged-in error",
+      spec('', '', `${mcpAuthNoise}Error: Not logged in\n`),
+      'Error: Not logged in',
+    ],
+  ])(
+    'still reports a real sign-out from %s as an authentication failure',
+    async (_, cli, message) => {
+      expect(await outcome(cli)).toEqual({
+        type: 'error',
+        code: 'HARNESS_NOT_AUTHENTICATED',
+        message,
+        retriable: false,
+        submission: 'definitely-not-submitted',
+      });
+    },
+    30_000,
+  );
+
+  it('fails the run with the usage limit, its message intact', async () => {
+    const e = await createTestEngine();
+    e.ports.harnesses.codex = harness(spec('SEF', usageLimit, mcpAuthNoise));
+    try {
+      const loop = singleNodeLoop('Usage limit', {
+        id: 'infer',
+        kind: 'inference',
+        label: 'Infer',
+        config: { model: 'gpt-6-luna', effort: 'low', prompt: { template: 'The task' } },
+      });
+      const path = await mkdtemp(join(tmpdir(), 'gg-codex-stderr-'));
+      directories.push(path);
+      const version = e.publish({
+        ...loop,
+        settings: { workingDirectory: { kind: 'fixed', path } },
+      });
+      const run = await e.runToIdle(version.loopId);
+      expect(run.failure).toMatchObject({
+        code: 'HARNESS_QUOTA_EXHAUSTED',
+        message: usageLimit,
+        nodeId: 'infer',
+      });
+    } finally {
+      e.manager.stop();
+    }
+  }, 60_000);
 });
