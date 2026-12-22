@@ -5,6 +5,7 @@ import {
   ClaudeHarness,
   claudeModelCapabilities,
   claudePolicy,
+  CLAUDE_FABLE_5_2_MODEL,
   CLAUDE_FABLE_MODEL,
   CLAUDE_HAIKU_MODEL,
   CLAUDE_SONNET_MODEL,
@@ -65,6 +66,10 @@ describe('Claude public integration', () => {
       models: expect.arrayContaining([
         expect.objectContaining({
           model: CLAUDE_FABLE_MODEL,
+        }),
+        expect.objectContaining({
+          model: CLAUDE_FABLE_5_2_MODEL,
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
         }),
       ]),
     });
@@ -199,7 +204,7 @@ describe('Claude public integration', () => {
     expect(corrected.statusCode, corrected.body).toBe(200);
     expect(corrected.json()).toMatchObject({ publishable: true });
   });
-  it.each([CLAUDE_SONNET_MODEL, CLAUDE_HAIKU_MODEL])(
+  it.each([CLAUDE_FABLE_5_2_MODEL, CLAUDE_SONNET_MODEL, CLAUDE_HAIKU_MODEL])(
     'keeps the saved %s model and each supported effort identical through reopen and the harness request',
     async (model) => {
       const catalogEntry = await t.container.repos.catalog.findOne('claude', model);
@@ -230,7 +235,7 @@ describe('Claude public integration', () => {
       }
     },
   );
-  it.each(['claude-opus-5-5', CLAUDE_FABLE_MODEL, CLAUDE_SONNET_MODEL, CLAUDE_HAIKU_MODEL])(
+  it.each(claudeModelCapabilities().map((entry) => entry.model))(
     'refuses effort none, which Claude Code does not offer, for %s at authoring and never sends it',
     async (model) => {
       const created = await t.app.inject({

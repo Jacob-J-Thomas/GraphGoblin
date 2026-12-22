@@ -129,6 +129,10 @@ const readyClaudePreflight = HarnessPreflightSchema.parse({
       efforts: claudeEfforts,
     },
     {
+      model: 'claude-fable-5-2',
+      efforts: claudeEfforts,
+    },
+    {
       model: 'claude-sonnet-5-5',
       efforts: claudeEfforts,
     },

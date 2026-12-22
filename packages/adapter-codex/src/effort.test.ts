@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 /** Run one fake-CLI turn through the public harness; return the CLI's arguments. */
-async function argvFor(model: string, effort: Effort): Promise<string[]> {
+async function argvFor(model: string, effort: Effort, resumeId?: string): Promise<string[]> {
   const directory = await mkdtemp(join(tmpdir(), 'gg-codex-argv-'));
   directories.push(directory);
   const argvFile = join(directory, 'argv.json');
@@ -31,16 +31,17 @@ async function argvFor(model: string, effort: Effort): Promise<string[]> {
     codexBinary: process.execPath,
     env: { ...inherited, NODE_OPTIONS: `--import=${preload}`, GG_FAKE_CODEX_ARGV: argvFile },
   });
-  const session = harness.start(
-    {
-      workingDirectory: directory,
-      model,
-      effort,
-      options: { sandbox: 'read-only', approval: 'never' },
-      turn: { prompt: 'Controlled fixture; no provider call' },
-    },
-    new AbortController().signal,
-  );
+  const request = {
+    workingDirectory: directory,
+    model,
+    effort,
+    options: { sandbox: 'read-only', approval: 'never' } as const,
+    turn: { prompt: 'Controlled fixture; no provider call' },
+  };
+  const signal = new AbortController().signal;
+  const session = resumeId
+    ? harness.resume(resumeId, request, signal)
+    : harness.start(request, signal);
   await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
   return JSON.parse(await readFile(argvFile, 'utf8')) as string[];
 }
@@ -49,6 +50,22 @@ const effortArguments = (argv: string[]) =>
   argv
     .filter((_arg, index) => argv[index - 1] === '--config')
     .filter((value) => value.startsWith('model_reasoning_effort='));
+
+it.each(['fresh', 'resumed'] as const)(
+  'sends exact GPT-6.3 Astra medium settings through the pinned SDK for a %s turn',
+  async (mode) => {
+    const argv = await argvFor(
+      'gpt-6.3-astra',
+      'medium',
+      mode === 'resumed' ? 'argv-thread' : undefined,
+    );
+    expect(argv.filter((_arg, index) => argv[index - 1] === '--model')).toEqual(['gpt-6.3-astra']);
+    expect(effortArguments(argv)).toEqual(['model_reasoning_effort="medium"']);
+    if (mode === 'resumed') expect(argv.slice(-3)).toEqual(['resume', '--', 'argv-thread']);
+    else expect(argv).not.toContain('resume');
+  },
+  30_000,
+);
 
 it.each(EffortSchema.options)(
   'sends GPT-6.1 Terra and its requested effort %s through the pinned SDK unchanged',

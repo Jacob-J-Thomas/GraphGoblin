@@ -29,6 +29,16 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   any exit, so run both only when supervision should run. Register refuses a task that is
   disabled in Task Scheduler and changes nothing.
 
+- Add GPT-6.3 Astra (`gpt-6.3-astra`) to Codex and Claude Fable 5.2 (`claude-fable-5-2`) to Claude.
+  Both appear enabled on startup alongside earlier versions. Saved defaults and existing switches
+  are preserved.
+
+- Bundle Codex SDK and CLI 0.179.0 for GPT-6.3 Astra (#846). The previous CLI could pass
+  preflight and then refuse Astra on a ChatGPT login. Source installs should run
+  `pnpm install --frozen-lockfile`, rebuild and restart the gateway.
+  [Existing binary overrides](docs/guide/06-settings-and-secrets.md#choose-a-model-and-effort)
+  still take precedence.
+
 - The Windows installer makes its new or reused launcher folder private before publishing
   (#687). It removes inherited and extra ACL principals from the verified current-user-owned
   local NTFS directory, launcher executable/configuration and four existing bounded logs, granting

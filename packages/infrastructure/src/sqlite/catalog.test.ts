@@ -229,38 +229,51 @@ describe('model catalog source migration and repository', () => {
       expect(rows.every((row) => row.availability === undefined)).toBe(true);
     } finally {
       old.close();
+      // Release native libsql statements before removing the SQLite sidecars on Windows.
+      globalThis.gc?.();
       await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
-  it('adds Sonnet 5.5 and Haiku 5.5 enabled to an existing store and keeps every owner switch', async () => {
+  it('adds missing harness models enabled to an existing store and keeps every owner switch', async () => {
     const handle = await openMemoryDatabase();
     try {
       const catalog = new SqliteModelCatalog(handle.db);
-      const added = ['claude-sonnet-5-5', 'claude-haiku-5-5'];
-      // A store seeded before #206 holds only the earlier Claude rows, with owner choices.
-      const earlier = DEFAULT_MODEL_CATALOG.filter((entry) => !added.includes(entry.model));
+      const added = [
+        ['claude', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', 'high'],
+        ['claude', 'claude-haiku-5-5', 'Claude Haiku 5.5', 'high'],
+        ['claude', 'claude-fable-5-2', 'Claude Fable 5.2', 'high'],
+        ['codex', 'gpt-6.3-astra', 'GPT-6.3 Astra', 'medium'],
+      ] as const;
+      const addedIds = new Set<string>(added.map(([, model]) => model));
+      const earlier = DEFAULT_MODEL_CATALOG.filter((entry) => !addedIds.has(entry.model));
       expect(await catalog.seed(earlier)).toBe(earlier.length);
       await catalog.setEnabled('claude', 'claude-opus-5-5', false);
       await catalog.setEnabled('codex', 'gpt-6-luna', false);
+      await catalog.setEnabled('claude', 'claude-fable-5-1', false);
+      await catalog.setEnabled('codex', 'gpt-6.2-astra', false);
       const before = await catalog.list();
 
       expect(await catalog.seed()).toBe(added.length);
       const after = await catalog.list();
-      for (const model of added)
+      for (const [harness, model, displayName, defaultEffort] of added)
         expect(after.find((entry) => entry.model === model)).toEqual({
-          harness: 'claude',
+          harness,
           model,
           source: 'harness',
-          displayName: model === 'claude-sonnet-5-5' ? 'Claude Sonnet 5.5' : 'Claude Haiku 5.5',
+          displayName,
           efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-          defaultEffort: 'high',
+          defaultEffort,
           enabled: true,
         });
-      expect(after.filter((entry) => !added.includes(entry.model))).toEqual(before);
+      expect(after.filter((entry) => !addedIds.has(entry.model))).toEqual(before);
 
       // Later owner disablement of a new model survives the next startup seed.
       await catalog.setEnabled('claude', 'claude-haiku-5-5', false);
+      await catalog.setEnabled('claude', 'claude-fable-5-2', false);
+      await catalog.setEnabled('codex', 'gpt-6.3-astra', false);
+      const disabled = await catalog.list();
       expect(await catalog.seed()).toBe(0);
+      expect(await catalog.list()).toEqual(disabled);
       expect(await catalog.findOne('claude', 'claude-haiku-5-5')).toMatchObject({
         enabled: false,
       });

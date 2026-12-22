@@ -4,7 +4,7 @@ For an overview of every install and launch path, and where each keeps its data,
 
 ## Check prerequisites
 
-Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.8.1 and the Codex SDK to 0.160.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows only; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
+Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.8.1 and the Codex SDK to 0.179.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows only; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
 
 ```powershell
 git --version
@@ -22,12 +22,12 @@ Select Node 22.22.2 or later on PATH for the whole shell before installing, buil
 Run the API as the same operating-system user who logged into Codex. GraphGoblin uses that login and stores no Codex credentials.
 
 To use Claude Code, install and sign in to the native Windows CLI as the same operating-system
-user who runs the API. The adapter accepts version `2.1.285` or newer with the required capabilities and fails closed on
+user who runs the API. The adapter accepts version `2.1.326` or newer with the required capabilities and fails closed on
 older versions, missing capabilities or unsupported platforms. It looks for `%USERPROFILE%\.local\bin\claude.exe`; set `GG_CLAUDE_BINARY`
 to the owner-installed executable when it is elsewhere. Run `claude auth login`, then confirm
 **Harness preflight** in Settings. GraphGoblin reports the safe authentication category only; do
 not share raw CLI authentication output. CLI capability and login checks are reported independently.
-Opus 5.5 and Fable 5.1 follow the same technical readiness checks. See [Claude Code in harness integration](../06-harness-integration.md#claude-code-adapter-26).
+All supported Claude models, including Fable 5.1 and 5.2, follow the same readiness checks. See [Claude Code in harness integration](../06-harness-integration.md#claude-code-adapter-26).
 
 There are three ways to install: the install script (recommended), the container image, or the manual steps the script performs. All of them start from a clone. Replace the repository URL placeholder with the clone URL from your repository host:
 

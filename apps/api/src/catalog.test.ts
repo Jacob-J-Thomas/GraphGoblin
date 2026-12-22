@@ -428,12 +428,38 @@ describe('Codex efforts are offered per model, with none as the lowest level (#2
       'gpt-6-astra': noneToMax,
       'gpt-6-luna': noneToMax,
       'gpt-6-sol': noneToMax,
+      'gpt-6.3-astra': lowToMax,
       'gpt-6.2-astra': lowToMax,
       'gpt-6.2-sol': lowToMax,
       'gpt-6.1-sol': noneToMax,
       'gpt-6.1-terra': noneToMax,
     });
   });
+
+  it.each(['inference', 'decision'] as const)(
+    'rejects none and forwards the exact GPT-6.3 Astra selection for %s',
+    async (place) => {
+      const model = 'gpt-6.3-astra';
+      const refused = await t.app.inject({
+        method: 'POST',
+        url: '/loops',
+        payload: { definition: withEffort(place, model, 'none') },
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toContain('EFFORT_UNSUPPORTED');
+
+      const loopId = await t.publishLoop(withEffort(place, model, 'medium'));
+      const started = await t.app.inject({
+        method: 'POST',
+        url: `/loops/${loopId}/runs`,
+        payload: { input: null },
+      });
+      expect(started.statusCode, started.body).toBe(202);
+      await t.idle();
+      const requested = place === 'inference' ? t.harness.started : t.codex.routes;
+      expect(requested).toMatchObject([{ model, effort: 'medium' }]);
+    },
+  );
 
   it.each(['inference', 'decision'] as const)(
     'accepts none for every shipped Codex model that offers it (%s) and requests it under its canonical name',
