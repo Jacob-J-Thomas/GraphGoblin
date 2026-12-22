@@ -12,9 +12,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   again, and leaves a gateway stopped on purpose stopped until a deliberate start or the next
   sign-in. It keeps a redacted `service\health.json` and a rotating `service\watcher.log`. A
   failed check or status write never ends supervision, a corrupt `health.json` is set aside as
-  `health.json.invalid`, and the first check after a watcher start only observes: a native notice
-  or a workflow integration incident needs the configured misses, all observed by the running
-  watcher. The API adds `GET /system/health` and conditional `idleOnly` drains, and records a
+  `health.json.invalid`, and after a watcher starts, a restart, a native notice or a workflow
+  integration incident needs the configured misses, all observed by the running watcher. The API adds `GET /system/health` and conditional `idleOnly` drains, and records a
   manual stop in `graphgoblin-stop.json` in the data directory when it can; if it cannot, the stop
   still happens. The web shell returns 503 while its build is incomplete. Recovery holds a run whose
   pin or retry evidence is inconsistent instead of continuing it. The web app adds **System
