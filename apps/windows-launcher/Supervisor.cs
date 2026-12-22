@@ -171,6 +171,15 @@ namespace GraphGoblin.Desktop
         // when the gateway could not write its stop record: once it is gone, hold it stopped.
         bool stopSeen,repairing;
         public void Repairing(){repairing=true;}
+        public void EndRepair(){repairing=false;}
+        // A repair is the watcher's own from before its request, so a drain whose reply is lost is
+        // not read as an operator stop. One that was refused, or never sent, is not a repair.
+        public static bool Repair(Health health,Func<Action,bool> drain) {
+            bool posted=false,returned=false,accepted=false;
+            health.Repairing();
+            try {accepted=drain(()=>posted=true);returned=true;return accepted;}
+            finally {if(!accepted&&(returned||!posted))health.EndRepair();}
+        }
         public bool OperatorStop(Sample observation) {
             string c=observation.code;
             if(c=="ready"||c=="busy"||c=="dependency"||c=="auth-required"){stopSeen=repairing=false;return false;}
@@ -548,7 +557,7 @@ namespace GraphGoblin.Desktop
             Check(conn.status==200&&(string)view["phase"]=="running"&&((System.Collections.IList)view["activeRunIds"]).Count==0&&((System.Collections.IList)view["unconfirmedRunIds"]).Count==0);
             return (string)view["controlToken"];
         }
-        public bool Drain(bool maintenance, Sample authorized=null) {
+        public bool Drain(bool maintenance, Sample authorized=null, Action posting=null) {
             var sample=Probe();
             if(!sample.safe||sample.pid<=0)return false;
             if(authorized!=null) {
@@ -573,7 +582,10 @@ namespace GraphGoblin.Desktop
                 identity();snapshot.Recheck(path);
                 Check(before.SequenceEqual(Proof(conn,pid,true))&&ShutdownToken(conn)==token);
                 if(authorized!=null)Check(App(conn)=="web-stale"&&Build()==authorized.build&&LifecycleGate.Hold(config,path,true)==null);
-                Func<int> post=()=>{conn.Request("/system/shutdown",token,true);return conn.status;};
+                Func<int> post=()=>{
+                    if(posting!=null)posting();
+                    conn.Request("/system/shutdown",token,true);return conn.status;
+                };
                 return maintenance?post()==202:Stopping(root,post);
             }
         }
@@ -710,7 +722,8 @@ namespace GraphGoblin.Desktop
             if(action=="start"){Log("start");Launch();}
             else if(action=="drain") {
                 Log("drain");
-                try {if(Drain(true,seen)){health.code="draining";health.Repairing();}}catch(Exception ex){health.code="owner-uncertain";Log("drain-refused "+Fault(ex));}
+                try {if(Health.Repair(health,posting=>Drain(true,seen,posting)))health.code="draining";}
+                catch(Exception ex){health.code="owner-uncertain";Log("drain-refused "+Fault(ex));}
             }
             if(health.state+" "+health.code!=before)Log("state "+health.state+" "+health.code);
             if(health.current!=null&&health.current.actionable&&!health.current.fallback&&health.Confirmed(settings))Native(health.current);

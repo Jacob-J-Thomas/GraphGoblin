@@ -135,6 +135,16 @@ namespace GraphGoblin.Desktop {
             Expect(!h.OperatorStop(new Sample("draining"))&&h.OperatorStop(new Sample("absent")),"repair flag ends with recovery");
             h=Restart(h);
             Expect(!h.OperatorStop(new Sample("absent")),"in-memory only");
+            Func<Func<Action,bool>,bool> repair=drain=>{
+                var r=new Health();r.OperatorStop(new Sample("ready"));
+                try {Health.Repair(r,drain);} catch(TimeoutException) {}
+                return !r.OperatorStop(new Sample("draining"))&&r.OperatorStop(new Sample("absent"));
+            };
+            Expect(!repair(posting=>{posting();return true;}),"an accepted repair restarts");
+            Expect(!repair(posting=>{posting();throw new TimeoutException();}),"a repair whose reply is lost restarts");
+            Expect(repair(posting=>{posting();return false;}),"a refused repair is not the watcher's drain");
+            Expect(repair(posting=>{throw new TimeoutException();}),"an unsent repair is not the watcher's drain");
+            Expect(repair(posting=>false),"a repair that fails its checks is not the watcher's drain");
         }
         static void StartupObservation(long now) {
             var cfg=new Settings();
