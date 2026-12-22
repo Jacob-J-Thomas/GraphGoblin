@@ -27,6 +27,23 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   the new triggers and priority. Register starts the watcher, and Windows then relaunches it within a minute of
   any exit, so run both only when supervision should run. Register refuses a task that is
   disabled in Task Scheduler and changes nothing.
+- A Codex turn refused for the ChatGPT plan's usage limit now fails `HARNESS_QUOTA_EXHAUSTED`
+  with the provider's message, including when the limit resets ("You've hit your usage limit …
+  try again at <time>"). It was reported as `HARNESS_NOT_AUTHENTICATED` with an unrelated line
+  from the CLI's stderr: an MCP server that needs its own sign-in logged an OAuth failure, and
+  that later stderr line replaced the turn's own error. The turn's own error now decides and
+  stderr is a fallback: the CLI's diagnostic log records (timestamp, level, any spans, target,
+  such as `rmcp::…`) and the lines that continue them (indented, blank or `Caused by:`) are never
+  evidence, and other stderr text replaces the stream's failure only when it outranks
+  `turn.failed` or a terminal or pinned error; a tolerated reconnect notice does not count. A
+  structured provider error on stderr that restates the stream's quota, authentication or
+  transport failure (same code and retry flag) keeps the stream's message, so the reset time
+  survives. A real Codex sign-out is still `HARNESS_NOT_AUTHENTICATED`. Codex and Claude
+  preflight apply the same rule: a diagnostic log record, such as an MCP server's OAuth failure,
+  no longer marks the harness "Sign-in needed" (`auth`), on stderr or in Claude's auth-status
+  stdout, while the CLI's own sign-out still does. Claude's 8 KiB stderr window no longer reads
+  the partial line left at its start once older output is dropped. No store, format or
+  configuration change.
 
 - Add GPT-6.3 Astra (`gpt-6.3-astra`) to Codex and Claude Fable 5.2 (`claude-fable-5-2`) to Claude.
   Both appear enabled on startup alongside earlier versions. Saved defaults and existing switches

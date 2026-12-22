@@ -3,7 +3,12 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cliFailureState, readinessFailure, readinessMessage } from '@graphgoblin/domain';
+import {
+  cliFailureState,
+  readinessFailure,
+  readinessMessage,
+  withoutDiagnosticLogRecords,
+} from '@graphgoblin/domain';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { HarnessPreflight } from '@graphgoblin/engine';
@@ -336,7 +341,8 @@ async function inspectCli(
       ...(login.failure.state === 'auth' ? { authenticated: false } : {}),
       version,
     };
-  if (/not logged in/i.test(login.output))
+  // An MCP server's sign-in failure logged beside the status is not Codex's own sign-out.
+  if (/not logged in/i.test(withoutDiagnosticLogRecords(login.output)))
     return {
       ...readinessFailure('codex', 'auth', 'Codex is not signed in.'),
       authenticated: false,
