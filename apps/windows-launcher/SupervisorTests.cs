@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace GraphGoblin.Desktop {
-    // Pure time, crash and transport fixtures. No task registration or notification API.
+    // Pure time, crash and transport fixtures, and one temporary stop-record folder. No task
+    // registration or notification API.
     public class SupervisorTests {
         static int checks;
         static void Expect(bool condition,string name) {
@@ -204,8 +206,35 @@ namespace GraphGoblin.Desktop {
             w.Advance(cfg,new Sample("hung"),now-86400000L);
             Expect(DateTime.Parse(w.current.startedAt,null,System.Globalization.DateTimeStyles.RoundtripKind)<=DateTime.UtcNow.AddDays(-0.9),"an outage starts no later than the earlier clock");
         }
+        // The only file fixture: an empty folder under the temporary path, removed afterwards.
+        static void StopRecords() {
+            string dir=Path.Combine(Path.GetTempPath(),"gg-stop-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            string file=Path.Combine(dir,"stopped");
+            DateTime recent=DateTime.UtcNow.AddMinutes(-1);
+            try {
+                Expect(!Guard.Stopping(dir,()=>409)&&!File.Exists(file),"a refused stop leaves no record");
+                LifecycleGate.Mark(dir,"stopped",new DateTime(2026,1,2,0,0,0,DateTimeKind.Utc));
+                string prior=LifecycleGate.Read(file);
+                Expect(!Guard.Stopping(dir,()=>503)&&LifecycleGate.Read(file)==prior,"a refused stop restores the earlier record");
+                bool first=false;
+                Expect(Guard.Stopping(dir,()=>{first=LifecycleGate.Stamp(dir,"stopped")>recent;return 202;})&&first,"the record precedes the request");
+                Expect(LifecycleGate.Stamp(dir,"stopped")>recent,"an accepted stop keeps its record");
+                File.Delete(file);
+                try {
+                    Guard.Stopping(dir,()=>{throw new TimeoutException();});
+                    Expect(false,"a lost reply reaches the caller");
+                } catch(TimeoutException) {
+                    Expect(LifecycleGate.Stamp(dir,"stopped")>recent,"a lost reply keeps the record");
+                }
+            } finally {
+                if(File.Exists(file))File.Delete(file);
+                Directory.Delete(dir);
+            }
+        }
         public static int Main() {
             Recovery(Health.Time());Messages(Health.Time());OperatorStops();StartupObservation(Health.Time());
+            StopRecords();
             Deferral(Health.Time());ClockBack(Health.Time());
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;

@@ -573,11 +573,19 @@ namespace GraphGoblin.Desktop
                 identity();snapshot.Recheck(path);
                 Check(before.SequenceEqual(Proof(conn,pid,true))&&ShutdownToken(conn)==token);
                 if(authorized!=null)Check(App(conn)=="web-stale"&&Build()==authorized.build&&LifecycleGate.Hold(config,path,true)==null);
-                // Preserve an explicit stop even if the accepted POST loses its reply.
-                if(!maintenance)LifecycleGate.Mark(root,"stopped",DateTime.UtcNow);
-                conn.Request("/system/shutdown",token,true);
-                return conn.status==202;
+                Func<int> post=()=>{conn.Request("/system/shutdown",token,true);return conn.status;};
+                return maintenance?post()==202:Stopping(root,post);
             }
+        }
+        // Preserve an explicit stop even if the accepted request loses its reply. A definite refusal
+        // leaves the stop record as it was, so a gateway that keeps running is not held stopped.
+        public static bool Stopping(string root,Func<int> post) {
+            string file=Path.Combine(root,"stopped");
+            string prior=LifecycleGate.Read(file);
+            LifecycleGate.Mark(root,"stopped",DateTime.UtcNow);
+            if(post()==202)return true;
+            if(prior==null)File.Delete(file);else LifecycleGate.Atomic(file,prior);
+            return false;
         }
         // The next save rewrites the complete record, so a failed write is retried at every check.
         bool Save() {
