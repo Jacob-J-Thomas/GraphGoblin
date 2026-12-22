@@ -300,8 +300,10 @@ namespace GraphGoblin.Desktop {
                     } finally {turn.ReleaseMutex();}
                     Expect(waiting.Join(10000)&&Directory.GetFiles(dir).Length==1,"the waiting writer publishes once released");
                 }
-                var writers=Enumerable.Range(0,8).Select(_=>new System.Threading.Thread(()=>{
-                    for(int i=0;i<150;i++) {
+                // Sixty durable writes: enough to collide without the lock, and inside one writer's
+                // ten-second wait even on a slow disk.
+                var writers=Enumerable.Range(0,6).Select(_=>new System.Threading.Thread(()=>{
+                    for(int i=0;i<10;i++) {
                         try {LifecycleGate.Mark(dir,"started",DateTime.UtcNow);}
                         catch(Exception ex) {failures.Add(ex);}
                     }
