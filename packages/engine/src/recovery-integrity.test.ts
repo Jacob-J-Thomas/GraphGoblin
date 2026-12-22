@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { UnreadableRunHistoryError } from './errors.js';
 import { RunManager } from './run-manager.js';
 import { createTestEngine, singleNodeLoop } from './testing/scenario.js';
 
@@ -98,14 +99,72 @@ describe('restart admission and recovery isolation', () => {
           await recovered.waitForIdle();
           const allowed = mode === 'consented';
           expect((await e.ports.runs.get(run.id))?.status).toBe(allowed ? 'succeeded' : 'failed');
-          expect(recovered.runtimeActivity().held).toBe(allowed ? 0 : 1);
+          // A terminal run with inconsistent evidence is kept from resuming and finalizing, but it
+          // reads as the failure it recorded and is not counted as uncertain work.
+          expect(recovered.runtimeActivity().held).toBe(0);
           expect(calls).toBe(allowed ? 2 : 1);
+          if (!allowed)
+            expect((await recovered.getRecovery(run.id)).resume).toMatchObject({
+              allowed: false,
+              code: 'STATE_UNAVAILABLE',
+            });
         } finally {
           recovered.stop();
         }
       }
     },
   );
+  it('releases a held active run from the uncertain count when it is cancelled', async () => {
+    const e = await createTestEngine();
+    e.manager.stop();
+    const version = e.publish(script('held'));
+    const run = await e.start(version.loopId);
+    e.ports.loops.versions.set(version.id, { ...version, version: version.version + 1 });
+    const recovered = new RunManager(e.ports, e.settings);
+    try {
+      await recovered.start();
+      await recovered.waitForIdle();
+      expect(recovered.runtimeActivity().held).toBe(1);
+      expect((await recovered.cancel(run.id)).status).toBe('cancelled');
+      expect(recovered.runtimeActivity().held).toBe(0);
+      expect(e.ports.scripts.calls).toHaveLength(0);
+    } finally {
+      recovered.stop();
+    }
+    const restarted = new RunManager(e.ports, e.settings);
+    try {
+      await restarted.start();
+      await restarted.waitForIdle();
+      expect(restarted.runtimeActivity().held).toBe(0);
+    } finally {
+      restarted.stop();
+    }
+  });
+  it('isolates a run whose history cannot be decoded without counting it as uncertain', async () => {
+    const e = await createTestEngine();
+    e.manager.stop();
+    const version = e.publish(script('damaged'));
+    const run = await e.start(version.loopId);
+    const read = e.ports.runs.getThreadCheckpoint.bind(e.ports.runs);
+    vi.spyOn(e.ports.runs, 'getThreadCheckpoint').mockImplementation(async (id) => {
+      if (id === run.id) throw new UnreadableRunHistoryError(id, 'damaged checkpoint');
+      return read(id);
+    });
+    const recovered = new RunManager(e.ports, e.settings);
+    try {
+      await recovered.start();
+      await recovered.waitForIdle();
+      expect(recovered.runtimeActivity()).toMatchObject({ held: 0, state: 'idle' });
+      expect(e.ports.scripts.calls).toHaveLength(0);
+      expect((await e.ports.runs.get(run.id))?.status).toBe('queued');
+      expect((await recovered.getRecovery(run.id)).resume).toMatchObject({
+        allowed: false,
+        code: 'STATE_UNAVAILABLE',
+      });
+    } finally {
+      recovered.stop();
+    }
+  });
   it('releases the startup queue after a storage failure and reconstructs it exactly once', async () => {
     const e = await createTestEngine();
     e.manager.stop();

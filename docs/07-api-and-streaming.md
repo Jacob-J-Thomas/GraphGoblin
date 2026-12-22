@@ -880,8 +880,10 @@ discovery state. It returns `state` (`Healthy`, `Recovering`, `Waiting`, `Degrad
 or `Stopped`), `phase`, `store` (`ok` or `error`), `worker` (`idle`, `busy`, `draining` or
 `unknown`), `work` counts (running, queued, waiting, paused and uncertain), `integrations`
 (the cached Ollama state and pending webhook and event receipts) and `safeToDrain`. It selects no
-history, bodies, error details, owner IDs or thread contents. When `store` is `error` the
-counts are zero placeholders, `state` is `Blocked` and `safeToDrain` is false. The response is
+history, bodies, error details, owner IDs or thread contents. `uncertain` counts active runs
+held for inconsistent pin or retry evidence until they are cancelled (docs/05) and runs whose
+process cleanup is unconfirmed. When `store` is `error` the counts are zero placeholders,
+`state` is `Blocked` and `safeToDrain` is false. The response is
 `Cache-Control: no-store` and carries the `X-GraphGoblin-Launch-Identity`, `X-GraphGoblin-Pid`
 and `X-GraphGoblin-Phase` headers.
 

@@ -373,7 +373,14 @@ export class RunManager {
   private readonly active = new Map<string, AbortController>();
   private readonly deadlineStops = new Map<string, () => void>();
   private readonly recovering = new Set<string>();
+  /** Runs this process will not continue: damaged history or inconsistent pin or retry evidence. */
   private readonly isolated = new Set<string>();
+  /**
+   * The isolated runs that count as uncertain work: active runs whose readable evidence disagrees
+   * with their pin or retries. Cancelling one releases it. A run whose history cannot be decoded,
+   * or a terminal run kept from finalizing, is isolated without counting.
+   */
+  private readonly heldActive = new Set<string>();
   private reconciling = false;
 
   /** Non-identifying process counters, read synchronously at the drain boundary. */
@@ -394,7 +401,7 @@ export class RunManager {
             : ('idle' as const),
       epoch: this.workEpoch,
       reconciling: this.reconciling,
-      held: this.isolated.size,
+      held: this.heldActive.size,
       unconfirmed: this.cleanupFailures.size,
       deliveries: this.returnDeliveries.pending,
     };
@@ -454,6 +461,7 @@ export class RunManager {
     // durable wait or cancellation has been reconciled against the same store.
     this.reconciling = true;
     this.isolated.clear();
+    this.heldActive.clear();
     try {
       await this.recover();
     } catch (error) {
@@ -2129,11 +2137,15 @@ export class RunManager {
         await this.ports.runs.getThreadCheckpoint(run.id);
         const events = await this.ports.events.read(run.id);
         const version = await this.ports.loops.getVersion(run.versionId);
-        if ((version && !pinMatches(run, version, initial, events)) || !trustedResumes(events))
+        if ((version && !pinMatches(run, version, initial, events)) || !trustedResumes(events)) {
+          // Active work is uncertain until the operator cancels it. A terminal run is only kept
+          // from finalizing: nothing of it runs, and it reads as the outcome it recorded.
+          if (!isTerminal(run.status)) this.heldActive.add(run.id);
           throw new UnreadableRunHistoryError(
             run.id,
             'Recovery pin or retry evidence is inconsistent',
           );
+        }
         if (candidate.terminal) {
           // A failed run whose `run.resumed` is durable but whose status write was lost: resume it.
           if (run.status === 'failed' && pendingResume(events)) {
@@ -2454,6 +2466,7 @@ export class RunManager {
     const initial = await this.ports.runs.getInitialThread(runId);
     if (!pinMatches(run, version, initial, events) || !trustedResumes(events)) {
       this.isolated.add(runId);
+      this.heldActive.add(runId);
       this.ports.logger.error(
         { runId, code: 'RECOVERY_PIN_MISMATCH' },
         'Execution held for inconsistent admission',
@@ -3215,7 +3228,10 @@ export class RunManager {
 
   private async finalizeCancel(runId: string): Promise<RunRecord> {
     const run = await this.mustGet(runId);
-    if (isTerminal(run.status)) return run;
+    if (isTerminal(run.status)) {
+      this.heldActive.delete(runId);
+      return run;
+    }
     // Event first, status second, as for every terminal transition; recovery completes a
     // `run.cancelled` whose status write was lost, and does not append it again.
     if (terminalEvent(await this.ports.events.read(runId))?.type !== 'run.cancelled') {
@@ -3227,6 +3243,8 @@ export class RunManager {
       waiting: undefined,
     });
     if (!updated) return this.mustGet(runId);
+    // A cancelled run is no longer uncertain work. It stays isolated: nothing continues it.
+    this.heldActive.delete(runId);
     await this.finalizeTerminal(runId);
     return updated;
   }

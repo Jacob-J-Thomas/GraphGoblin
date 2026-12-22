@@ -313,9 +313,12 @@ version and that node fails with its handler's or adapter's typed error. A run
 that fails these checks at startup is logged as `HISTORY_UNREADABLE`; one that fails them when
 execution reaches it is logged as `RECOVERY_PIN_MISMATCH`. Either way the run is held for the
 life of the process: no timer, wait or delivery continues it, commands that would continue it
-return `INVALID_STATE`, recovery eligibility reports `STATE_UNAVAILABLE`, and
-`GET /system/health` counts it as uncertain work, so the gateway reports Blocked and is not safe
-to drain until the operator disposes of it as below. No executor dispatches until every candidate has been
+return `INVALID_STATE`, and recovery eligibility reports `STATE_UNAVAILABLE`. While such a run
+is active (queued, running, waiting or paused), `GET /system/health` counts it as uncertain
+work, so the gateway reports Blocked and is not safe to drain. Cancelling the run releases it
+from that count; it stays held, so nothing continues it. A terminal run with inconsistent
+evidence is only kept from resuming and finalizing and is not counted, and neither is a run
+whose history cannot be decoded: find those through `GET /runs/diagnostics` below. No executor dispatches until every candidate has been
 reconciled; if recovery itself fails, startup stops with the queue empty and the persistent
 records untouched, and the next start derives the work again.
 
