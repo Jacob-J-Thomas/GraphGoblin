@@ -283,10 +283,32 @@ namespace GraphGoblin.Desktop {
                 Expect(next.outcome=="exited"&&lingering==null,"calls resume once it exits");
             }
         }
+        // Concurrent clicks each record a manual start: every writer must publish, none may fail.
+        static void ConcurrentMarks() {
+            string dir=Path.Combine(Path.GetTempPath(),"gg-mark-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var failures=new System.Collections.Concurrent.ConcurrentBag<Exception>();
+            try {
+                var writers=Enumerable.Range(0,8).Select(_=>new System.Threading.Thread(()=>{
+                    for(int i=0;i<150;i++) {
+                        try {LifecycleGate.Mark(dir,"started",DateTime.UtcNow);}
+                        catch(Exception ex) {failures.Add(ex);}
+                    }
+                })).ToList();
+                writers.ForEach(t=>t.Start());
+                writers.ForEach(t=>t.Join());
+                Expect(failures.IsEmpty,"concurrent marks publish ("+failures.Count+" failed, first "+(failures.IsEmpty?"none":failures.First().GetType().Name)+")");
+                Expect(LifecycleGate.Stamp(dir,"started")>DateTime.UtcNow.AddMinutes(-1),"the marker holds a recent time");
+                Expect(Directory.GetFiles(dir).Length==1,"no staged copy is left behind: "+string.Join(",",Directory.GetFiles(dir).Select(Path.GetFileName)));
+            } finally {
+                foreach(var file in Directory.GetFiles(dir))File.Delete(file);
+                Directory.Delete(dir);
+            }
+        }
         public static int Main(string[] args) {
             if(args.Length==1)return Child(args[0]);
             Recovery(Health.Time());Messages(Health.Time());OperatorStops();StartupObservation(Health.Time());
-            StopRecords();AdapterRuns();
+            StopRecords();ConcurrentMarks();AdapterRuns();
             Deferral(Health.Time());ClockBack(Health.Time());
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;
