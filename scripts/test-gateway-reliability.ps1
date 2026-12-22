@@ -48,6 +48,10 @@ try {
     $base = @{NoShortcuts=$true;RepoPath=$repository;NodePath=$NodePath;Port=$unusedPort;DataDir=$mockData;WindowTimeoutSeconds=19;Environment=@{GG_LOG_LEVEL='warn'}}
     $base.StartupTimeoutSeconds=120
     if($LateBuild){
+        # The built API resolves its workspace packages from this checkout, so the fixture links
+        # apps\api with a junction, removed in finally. After a killed run, remove that junction on
+        # its own before deleting the fixture: a recursive delete that follows it would delete the
+        # checkout's apps\api.
         $checkout=Join-Path $fixture.Path 'checkout'
         $web=Join-Path $checkout 'apps\web\dist'
         $null=[IO.Directory]::CreateDirectory($web)
@@ -208,8 +212,9 @@ sys.exit(1 if mode=='offline' else 0)
     Assert-Result ((Invoke-Guard Probe).pid -eq $next.pid) 'Watcher restart replaced the gateway'
     $report.watcherCrashSurvived=$true
     Stop-FixtureGuard $watcher
-    # The adapter runs every fourth check, at most once a minute. A Blocked result opens or changes
-    # an incident only after the configured misses, all observed by the running watcher.
+    # The adapter runs once four checks or one minute have passed, whichever is shorter. A Blocked
+    # result opens or changes an incident only after the configured misses, all observed by the
+    # running watcher.
     $period=if ($Defaults) {60} else {8}
     foreach($status in 'offline','changed','ready') {
         [IO.File]::WriteAllText($stateFile,$status)
