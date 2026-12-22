@@ -288,6 +288,7 @@ namespace GraphGoblin.Desktop {
             string dir=Path.Combine(Path.GetTempPath(),"gg-mark-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             var failures=new System.Collections.Concurrent.ConcurrentBag<Exception>();
+            var refused=new System.Collections.Concurrent.ConcurrentBag<Exception>();
             try {
                 // A writer waiting for its turn has staged nothing yet.
                 using(var turn=new System.Threading.Mutex(false,LifecycleGate.RecordLock(Path.Combine(dir,"started")))) {
@@ -300,6 +301,10 @@ namespace GraphGoblin.Desktop {
                     } finally {turn.ReleaseMutex();}
                     Expect(waiting.Join(10000)&&Directory.GetFiles(dir).Length==1,"the waiting writer publishes once released");
                 }
+                // The watcher reads records while clicks write them, and a read never fails a write.
+                // A read can still meet Windows' replace itself, as a sharing violation or a record
+                // missing for that instant; it never sees part of a record.
+                int done=0,whole=0,missed=0;
                 // Sixty durable writes: enough to collide without the lock, and inside one writer's
                 // ten-second wait even on a slow disk.
                 var writers=Enumerable.Range(0,6).Select(_=>new System.Threading.Thread(()=>{
@@ -308,9 +313,26 @@ namespace GraphGoblin.Desktop {
                         catch(Exception ex) {failures.Add(ex);}
                     }
                 })).ToList();
+                var readers=Enumerable.Range(0,2).Select(_=>new System.Threading.Thread(()=>{
+                    while(System.Threading.Volatile.Read(ref done)==0) {
+                        try {
+                            DateTime read=LifecycleGate.Stamp(dir,"started");
+                            if(read==DateTime.MinValue)System.Threading.Interlocked.Increment(ref missed);
+                            else if(read<DateTime.UtcNow.AddMinutes(-1))refused.Add(new InvalidDataException("stale record"));
+                            else System.Threading.Interlocked.Increment(ref whole);
+                        }
+                        catch(IOException ex) {if((ex.HResult&0xFFFF)==32)System.Threading.Interlocked.Increment(ref missed);else refused.Add(ex);}
+                        catch(Exception ex) {refused.Add(ex);}
+                        System.Threading.Thread.Yield();
+                    }
+                })).ToList();
+                readers.ForEach(t=>t.Start());
                 writers.ForEach(t=>t.Start());
                 writers.ForEach(t=>t.Join());
-                Expect(failures.IsEmpty,"concurrent marks publish ("+failures.Count+" failed, first "+(failures.IsEmpty?"none":failures.First().GetType().Name)+")");
+                System.Threading.Volatile.Write(ref done,1);
+                readers.ForEach(t=>t.Join());
+                Expect(failures.IsEmpty,"concurrent marks publish while read ("+failures.Count+" failed, first "+(failures.IsEmpty?"none":failures.First().GetType().Name+": "+failures.First().Message)+")");
+                Expect(refused.IsEmpty&&whole>0,"concurrent reads see a whole record or meet the replace ("+refused.Count+" failed, first "+(refused.IsEmpty?"none":refused.First().GetType().Name+": "+refused.First().Message)+"; "+whole+" whole, "+missed+" met the replace)");
                 Expect(LifecycleGate.Stamp(dir,"started")>DateTime.UtcNow.AddMinutes(-1),"the marker holds a recent time");
                 Expect(Directory.GetFiles(dir).Length==1,"no staged copy is left behind: "+string.Join(",",Directory.GetFiles(dir).Select(Path.GetFileName)));
             } finally {

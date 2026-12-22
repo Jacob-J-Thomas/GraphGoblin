@@ -506,7 +506,7 @@ namespace GraphGoblin.Desktop
         {
             try {
                 if ((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException();
-                using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)) {
+                using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
                     if (stream.Length>65536) throw new IOException();
                     using(var input=new StreamReader(stream,new UTF8Encoding(false,true))) return input.ReadToEnd();
                 }
