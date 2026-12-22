@@ -7,6 +7,7 @@ import {
   readinessDetail,
   readinessFailure,
   readinessMessage,
+  withoutDiagnosticLogRecords,
 } from '@graphgoblin/domain';
 import type { HarnessReadinessState, PromptSubmission } from '@graphgoblin/contracts';
 import type {
@@ -308,9 +309,12 @@ export class ClaudeHarness implements HarnessPort {
             ? 'Claude is not signed in.'
             : 'Claude is not signed in with a Claude.ai account.';
       }
+      // Sign-out text inside a diagnostic log record, such as an MCP server's, is not Claude's.
       if (
         authStatus &&
-        (signOutDetail || /\bnot logged in\b/i.test(result.stdout) || result.notLoggedIn)
+        (signOutDetail ||
+          /\bnot logged in\b/i.test(withoutDiagnosticLogRecords(result.stdout)) ||
+          result.notLoggedIn)
       ) {
         checkOutcome({ ...result, exitCode: 0 }, signal, cwd, true);
         facts.authenticated = false;

@@ -248,6 +248,24 @@ describe('MCP server log records on stderr beside the turn failure', () => {
     });
   }, 30_000);
 
+  it('keeps the reset time beside an MCP cause chain and a restated provider error', async () => {
+    const chain = [
+      '2027-01-01T15:52:11.467174Z ERROR codex_core::mcp_connection_manager: MCP client for docs failed to start',
+      '',
+      'Caused by:',
+      '    1: HTTP status client error (401 Unauthorized) for url (https://mcp.example.com/mcp)',
+      'ERROR: {"status":429,"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}',
+      '',
+    ].join('\n');
+    expect(await outcome(spec('SEF', usageLimit, chain))).toEqual({
+      type: 'error',
+      code: 'HARNESS_QUOTA_EXHAUSTED',
+      message: usageLimit,
+      retriable: false,
+      submission: 'delivery-uncertain',
+    });
+  }, 30_000);
+
   it('keeps a generic turn failure generic', async () => {
     expect(await outcome(spec('SF', 'something odd', mcpAuthNoise))).toEqual({
       type: 'error',

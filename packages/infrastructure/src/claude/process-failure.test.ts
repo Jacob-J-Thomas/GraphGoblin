@@ -478,6 +478,49 @@ it.each([
   },
 );
 
+describe('the 8 KiB stderr diagnostic window', () => {
+  const run = async (chunks: readonly string[]) => {
+    const result = runClaudeProcess({
+      ...request(),
+      maxOutputBytes: 64 * 1024,
+      classifyDiagnostics: true,
+    });
+    for (const chunk of chunks) child.stderr?.emit('data', Buffer.from(chunk));
+    child.emit('close', 1);
+    return result;
+  };
+  // An MCP server's log record longer than the window: once the window drops its head, its back
+  // half begins with sign-out text, which is not Claude's own.
+  const head = `2027-01-01T15:52:11Z ERROR rmcp::transport::worker: ${'x'.repeat(9000)} reason: `;
+  const tail = 'Not logged in to https://mcp.example.com\n';
+  // A neutral line that fills the window with the record's back half exactly.
+  const rest = `${'-'.repeat(8192 - tail.length - 1)}\n`;
+
+  it.each([
+    ['in one piece', [head + tail + rest]],
+    ['across pieces', [head, tail, rest]],
+  ] as const)('drops the partial first line once the window is cut, %s', async (_, chunks) => {
+    const settled = await run(chunks);
+    expect(settled).toMatchObject({ failureState: 'unknown' });
+    expect(settled).not.toHaveProperty('notLoggedIn');
+    expect(settled).not.toHaveProperty('turnRejection');
+  });
+
+  it('keeps the first line when the window is cut at a line end', async () => {
+    const own = 'Not logged in · Please run /login\n';
+    const settled = await run([
+      `${'x'.repeat(100)}\n`,
+      own,
+      `${'-'.repeat(8192 - own.length - 1)}\n`,
+    ]);
+    expect(settled).toMatchObject({
+      failureState: 'auth',
+      notLoggedIn: true,
+      turnRejection: 'auth',
+    });
+  });
+});
+
 it('reports nonzero tree acknowledgement even if the root independently closes', async () => {
   vi.mocked(killTree).mockResolvedValue(false);
   const controller = new AbortController();

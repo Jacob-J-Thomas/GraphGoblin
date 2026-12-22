@@ -761,6 +761,33 @@ describe('Claude preflight and transport failure matrix', () => {
       ],
     });
   });
+  it('reads no sign-out from a log record in auth-status stdout, but still reads the CLI text', async () => {
+    const record =
+      'ERROR rmcp::transport::worker: AuthRequired: not logged in to https://mcp.example.com';
+    const preflight = (status: string) =>
+      new ClaudeHarness({
+        platform: 'win32',
+        runner: async (command) => {
+          await Promise.resolve();
+          if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
+          return outcome(
+            command.args.includes('--version')
+              ? '2.1.327'
+              : command.args.includes('--help')
+                ? help
+                : status,
+          );
+        },
+      }).preflight();
+    const noisy = await preflight(`${record}\n`);
+    expect(noisy).toMatchObject({ state: 'unknown', ok: false });
+    expect(noisy).not.toHaveProperty('authenticated');
+    expect(await preflight(`${record}\nNot logged in\n`)).toMatchObject({
+      state: 'auth',
+      ok: false,
+      authenticated: false,
+    });
+  });
   it('reports the detected version when the hidden max-turns capability probe fails and still checks login', async () => {
     const harness = new ClaudeHarness({
       platform: 'win32',

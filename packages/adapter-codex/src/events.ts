@@ -17,7 +17,7 @@ import {
   harnessFailureRank,
   mergeHarnessFailure,
 } from '@graphgoblin/engine';
-import { isDiagnosticLogRecord } from '@graphgoblin/domain';
+import { withoutDiagnosticLogRecords } from '@graphgoblin/domain';
 import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk';
 
 /**
@@ -239,26 +239,28 @@ function exitWrapperPayload(error: Error): string {
 
 /**
  * The stderr lines that can be evidence: every non-empty line except the CLI's diagnostic log
- * records (`isDiagnosticLogRecord`), such as an MCP server transport's `rmcp::…` sign-in failure.
- * Those come from a subsystem, not the turn, whose own failure reaches the event stream.
+ * records and the lines that continue them (`withoutDiagnosticLogRecords`), such as an MCP server
+ * transport's `rmcp::…` sign-in failure and its `Caused by:` chain. Those come from a subsystem,
+ * not the turn, whose own failure reaches the event stream.
  */
 function stderrLines(payload: string): string[] {
-  return payload
-    .split(/\r?\n/)
+  return withoutDiagnosticLogRecords(payload)
+    .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line !== '' && !isDiagnosticLogRecord(line));
+    .filter((line) => line !== '');
 }
 
 /**
  * A structured provider error the CLI repeated on stderr, which the SDK's exit error carries after
- * its prefix (PR #426 audit scan 2). The whole payload is tried first, then each line from the last,
- * so a startup banner before the JSON does not hide it. Classifying from this structure, not from
- * the prefixed text, keeps a provider refusal from reaching the message heuristics.
+ * its prefix (PR #426 audit scan 2). The whole payload is tried first, then each line that can be
+ * evidence from the last, so a startup banner before the JSON does not hide it. Classifying from
+ * this structure, not from the prefixed text, keeps a provider refusal from reaching the message
+ * heuristics.
  */
 function wrappedProviderError(error: unknown): Unwrapped | undefined {
   if (!isProcessExitWrapper(error)) return undefined;
   const payload = exitWrapperPayload(error);
-  for (const candidate of [payload, ...payload.split(/\r?\n/).reverse()]) {
+  for (const candidate of [payload, ...stderrLines(payload).reverse()]) {
     const text = candidate.trim();
     if (!text) continue;
     const unwrapped = unwrap(text);
@@ -285,7 +287,7 @@ interface StderrPiece {
 /**
  * Each piece of evidence in the stderr the SDK's exit error carries, classified on its own (PR #426
  * audit scan 3): a stderr that is one structured provider error as a whole, or else every line
- * other than a diagnostic log record, read from the structured provider error it holds when it
+ * that can be evidence (`stderrLines`), read from the structured provider error it holds when it
  * holds one and as text otherwise. A repeat of the stream's failure and a distinct cause beside it
  * can then be told apart.
  */
@@ -423,10 +425,13 @@ export interface TurnOutcome {
  *   distinct cause beside a repeat still counts (PR #426 audit scans 2 and 3). This holds while
  *   the stream's evidence is fatal, even after `turn.completed`.
  * - The turn's own error decides; stderr is a fallback. A diagnostic log record on stderr (for
- *   example an MCP server transport's `rmcp::…` sign-in failure) is never evidence, and a stderr
- *   line read as text joins the fold only when it outranks everything the stream reported. So a
- *   usage limit the stream reported keeps its class and the provider's message, reset time
- *   included, whatever an MCP server logged beside it.
+ *   example an MCP server transport's `rmcp::…` sign-in failure), with the lines that continue it,
+ *   is never evidence. A stderr line read as text joins the fold only when it outranks the turn's
+ *   failure: `turn.failed` and any terminal or pinned error, not a tolerated diagnostic such as a
+ *   reconnect notice. A structured provider error on stderr with the class and retry flag of an
+ *   ordinary failure the stream reported restates it and adds nothing. So a usage limit the stream
+ *   reported keeps its class and the provider's message, reset time included, whatever stderr
+ *   says beside it.
  */
 export class TurnAccumulator {
   private submitted = false;
@@ -440,6 +445,8 @@ export class TurnAccumulator {
   private readonly streamReports: ClassifiedError[] = [];
   /** The stream reported `turn.failed` or a terminal/pinned error, so the turn failed. */
   private streamFatal = false;
+  /** The highest rank of those fatal reports; a tolerated diagnostic does not count. */
+  private fatalRank = 0;
   sessionId: string | undefined;
 
   constructor(private readonly mode: 'fresh' | 'resumed') {}
@@ -481,18 +488,29 @@ export class TurnAccumulator {
   private report(error: unknown, failed: boolean): ClassifiedError {
     const classified = classifyCodexError(error);
     this.streamReports.push(classified);
-    this.streamFatal ||= failed || harnessFailureRank(classified) >= 4;
+    const rank = harnessFailureRank(classified);
+    if (failed || rank >= 4) {
+      this.streamFatal = true;
+      this.fatalRank = Math.max(this.fatalRank, rank);
+    }
     return classified;
   }
 
-  /** Exactly the evidence the stream already reported: code, message, retry and submission. */
-  private repeatsStream(piece: ClassifiedError): boolean {
+  /**
+   * Evidence the stream already reported: the same code, retry flag and submission, and the same
+   * message. A structured provider error of an ordinary class (authentication, quota, transport)
+   * restates the stream's failure in other words, so its message need not match and the stream's,
+   * such as a usage limit's reset time, is kept. A pinned refusal's message names the refused
+   * parameter, so a different one is a different refusal (PR #426 audit scan 3).
+   */
+  private repeatsStream({ evidence, structured }: StderrPiece): boolean {
+    const restated = structured && harnessFailureRank(evidence) < 4;
     return this.streamReports.some(
       (reported) =>
-        reported.code === piece.code &&
-        reported.message === piece.message &&
-        reported.retriable === piece.retriable &&
-        reported.submission === piece.submission,
+        reported.code === evidence.code &&
+        reported.retriable === evidence.retriable &&
+        reported.submission === evidence.submission &&
+        (restated || reported.message === evidence.message),
     );
   }
 
@@ -514,18 +532,17 @@ export class TurnAccumulator {
     }
     // The SDK's exit error carries the CLI's stderr. Each typed cause there that the stream did
     // not already report joins the fold in order, so ranking and the later-observation rule
-    // apply to it; an exact repeat of the stream's evidence adds nothing (#243). Stderr text is
-    // a fallback: it joins only when it outranks everything the stream reported, so the turn's
-    // own error keeps its class and message (a usage limit stays a usage limit). A structured
-    // provider error on stderr is the provider's own answer to the turn and joins as before.
-    const reported = this.streamReports.reduce(
-      (top, piece) => Math.max(top, harnessFailureRank(piece)),
-      0,
-    );
+    // apply to it; a repeat of the stream's evidence adds nothing (#243). Stderr text is a
+    // fallback: it joins only when it outranks the turn's failure (`turn.failed` and terminal or
+    // pinned errors, never a tolerated diagnostic such as a reconnect notice), so the turn's own
+    // error keeps its class and message (a usage limit stays a usage limit). A structured provider
+    // error on stderr is the provider's own answer to the turn and joins unless it repeats.
     const fresh = stderrEvidence(error)
-      .filter(({ evidence, structured }) => {
-        const rank = harnessFailureRank(evidence);
-        return rank > 1 && !this.repeatsStream(evidence) && (structured || rank > reported);
+      .filter((piece) => {
+        const rank = harnessFailureRank(piece.evidence);
+        return (
+          rank > 1 && !this.repeatsStream(piece) && (piece.structured || rank > this.fatalRank)
+        );
       })
       .map(({ evidence }) => evidence);
     for (const piece of fresh) this.add(piece, false);

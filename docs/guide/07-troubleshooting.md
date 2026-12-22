@@ -619,8 +619,10 @@ The [no-turn evidence precedence](../06-harness-integration.md#no-turn-readiness
 keeps explicit status evidence ahead of incidental network wording and explains Claude's
 stderr/stdout conflict rule. No model turn is used to resolve an uncertain login.
 An MCP server that needs its own sign-in can make the CLI log a line such as
-`… ERROR rmcp::transport::worker: … AuthRequired …`. That line is not evidence: it never shows
-"Sign-in needed" in preflight or fails a run as `HARNESS_NOT_AUTHENTICATED`. Sign that server in
+`… ERROR rmcp::transport::worker: … AuthRequired …`, sometimes followed by indented or
+`Caused by:` lines such as `1: HTTP status client error (401 Unauthorized)`. Those lines are not
+evidence: they never show "Sign-in needed" in preflight or fail a run as
+`HARNESS_NOT_AUTHENTICATED`. Sign that server in
 only if a loop needs its tools; the harness login is unaffected.
 
 No readiness check starts a model turn. Native no-turn process evidence and disposable QA steps
