@@ -1,5 +1,6 @@
-// Per-user watchdog for an explicitly enrolled Windows launcher. This executable
-// has no authority to kill a process, open a browser or delete a store lock.
+// Per-user watchdog for an explicitly enrolled Windows launcher. This executable ends only an
+// integration adapter it started that outlives its deadline. It has no authority to kill any
+// other process, open a browser or delete a store lock.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -36,6 +37,52 @@ namespace GraphGoblin.Desktop
         public string build;
         public Sample() {}
         public Sample(string result){code=result;}
+    }
+    // Runs the owner's adapter with a deadline. Its output is read while it runs and kept only up to
+    // the cap, its error output is discarded, and at the deadline the watcher ends the process it
+    // started. One that has not exited stays recorded, and no new call starts until it has.
+    public static class AdapterProcess {
+        public const int Cap=2048;
+        public sealed class Result {public string outcome,output;public int exit=-1;}
+        public static Result Run(ProcessStartInfo info,string input,int timeout,ref Process lingering) {
+            if(lingering!=null) {
+                if(!lingering.HasExited)return new Result{outcome="busy"};
+                lingering.Dispose();lingering=null;
+            }
+            info.UseShellExecute=false;info.CreateNoWindow=true;
+            info.RedirectStandardInput=info.RedirectStandardOutput=info.RedirectStandardError=true;
+            var proc=Process.Start(info);
+            var text=new StringBuilder();
+            bool overflow=false;
+            var reader=new Thread(()=>{
+                var buffer=new char[1024];
+                try {
+                    for(int n;(n=proc.StandardOutput.Read(buffer,0,buffer.Length))>0;)
+                        lock(text){if(text.Length+n>Cap)overflow=true;else if(!overflow)text.Append(buffer,0,n);}
+                } catch(Exception) {}
+            }){IsBackground=true};
+            reader.Start();
+            proc.ErrorDataReceived+=(s,e)=>{};proc.BeginErrorReadLine();
+            var clock=Stopwatch.StartNew();
+            try {
+                if(input!=null)proc.StandardInput.WriteLine(input);
+                proc.StandardInput.Close();
+            } catch(IOException) {}
+            if(!proc.WaitForExit(Math.Max(0,timeout-(int)clock.ElapsedMilliseconds))) {
+                try {proc.Kill();} catch(Exception) {}
+                if(proc.WaitForExit(2000))proc.Dispose();else lingering=proc;
+                return new Result{outcome="timeout"};
+            }
+            // A descendant that keeps the output open cannot hold the watcher past the deadline.
+            bool read=reader.Join(Math.Max(1000,timeout-(int)clock.ElapsedMilliseconds));
+            var result=new Result{exit=proc.ExitCode};
+            proc.Dispose();
+            lock(text) {
+                result.outcome=!read?"timeout":overflow?"overflow":"exited";
+                if(result.outcome=="exited")result.output=text.ToString();
+            }
+            return result;
+        }
     }
     public sealed class Incident {
         public string id,code,startedAt,updatedAt,resolvedAt,impact,guidance,delivery;
@@ -650,20 +697,29 @@ namespace GraphGoblin.Desktop
         Dictionary<string,object> Adapter(Incident incident,bool resolved) {
             if(string.IsNullOrEmpty(settings.adapter)||string.IsNullOrEmpty(settings.python))return null;
             var info=new ProcessStartInfo(settings.python,"-I -B "+Program.Quote(settings.adapter)+(incident==null?" --status":"")) {
-                UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
                 WorkingDirectory=Path.GetDirectoryName(settings.adapter)
             };
-            try {
-                using(var proc=Process.Start(info)) {
-                    proc.ErrorDataReceived+=(s,e)=>{};proc.BeginErrorReadLine();
-                    if(incident!=null)proc.StandardInput.WriteLine(Json.Serialize(new {id=incident.id,code=incident.code,startedAt=incident.startedAt,
-                        updatedAt=incident.updatedAt,attempts=incident.observedAttempts,state=resolved?"Healthy":"Blocked",actionable=!resolved}));
-                    proc.StandardInput.Close();
-                    if(!proc.WaitForExit(incident==null?10000:55000)||(incident!=null&&proc.ExitCode!=0))return null;
-                    string raw=proc.StandardOutput.ReadToEnd();if(raw.Length>2048)return null;
-                    return Decode(raw);
-                }
-            }catch{return null;}
+            string input=incident==null?null:Json.Serialize(new {id=incident.id,code=incident.code,startedAt=incident.startedAt,
+                updatedAt=incident.updatedAt,attempts=incident.observedAttempts,state=resolved?"Healthy":"Blocked",actionable=!resolved});
+            AdapterProcess.Result run;
+            try {run=AdapterProcess.Run(info,input,incident==null?10000:55000,ref adapterRun);}
+            catch(Exception ex) {AdapterNote("adapter-failed "+Fault(ex));return null;}
+            if(run.outcome!="exited") {
+                AdapterNote("adapter-"+run.outcome+(adapterRun!=null&&run.outcome=="timeout"?" lingering":""));
+                return null;
+            }
+            AdapterNote(null);
+            if(incident!=null&&run.exit!=0)return null;
+            try {return Decode(run.output);} catch(Exception) {return null;}
+        }
+        // An adapter that outlived its deadline and could not be ended. No new call starts until it exits.
+        Process adapterRun;
+        // Logs a failed adapter call once until a call completes or fails differently.
+        string adapterNote;
+        void AdapterNote(string note) {
+            if(note==adapterNote)return;
+            adapterNote=note;
+            Log(note??"adapter-recovered");
         }
         void Native(Incident record) {
             if(!settings.notify||record.delivery!="pending")return;

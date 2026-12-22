@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 
 namespace GraphGoblin.Desktop {
-    // Pure time, crash and transport fixtures, and one temporary stop-record folder. No task
-    // registration or notification API.
+    // Pure time, crash and transport fixtures, one temporary stop-record folder, and this executable
+    // started again as the adapter child. No task registration or notification API.
     public class SupervisorTests {
         static int checks;
         static void Expect(bool condition,string name) {
@@ -247,9 +247,46 @@ namespace GraphGoblin.Desktop {
                 Directory.Delete(dir);
             }
         }
-        public static int Main() {
+        // The test executable is also the adapter fixture: started with a mode, it acts as the child.
+        static int Child(string mode) {
+            switch(mode) {
+                case "echo":Console.Out.Write(Console.In.ReadLine());return 0;
+                case "fail":Console.Out.Write("{}");return 3;
+                case "flood":for(int i=0;i<1024;i++)Console.Out.Write(new string('x',1024));return 0;
+                case "noise":for(int i=0;i<1024;i++)Console.Error.Write(new string('x',1024));Console.Out.Write("{}");return 0;
+                case "sleep":System.Threading.Thread.Sleep(120000);return 0;
+                default:return 64;
+            }
+        }
+        static System.Diagnostics.ProcessStartInfo Fixture(string mode) {
+            return new System.Diagnostics.ProcessStartInfo(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName,mode);
+        }
+        static void AdapterRuns() {
+            System.Diagnostics.Process lingering=null;
+            var echo=AdapterProcess.Run(Fixture("echo"),"{\"id\":\"a\"}",10000,ref lingering);
+            Expect(echo.outcome=="exited"&&echo.exit==0&&echo.output=="{\"id\":\"a\"}"&&lingering==null,"adapter reads its input and replies");
+            var failed=AdapterProcess.Run(Fixture("fail"),null,10000,ref lingering);
+            Expect(failed.outcome=="exited"&&failed.exit==3&&failed.output=="{}","adapter exit code is reported");
+            var flood=AdapterProcess.Run(Fixture("flood"),null,10000,ref lingering);
+            Expect(flood.outcome=="overflow"&&flood.output==null,"an oversized reply is refused without a deadlock");
+            var noise=AdapterProcess.Run(Fixture("noise"),null,10000,ref lingering);
+            Expect(noise.outcome=="exited"&&noise.output=="{}","error output is drained");
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            var slow=AdapterProcess.Run(Fixture("sleep"),null,1000,ref lingering);
+            Expect(slow.outcome=="timeout"&&lingering==null&&clock.ElapsedMilliseconds<5000,"a late adapter is ended at its deadline");
+            using(var live=System.Diagnostics.Process.Start(Fixture("sleep"))) {
+                lingering=live;
+                try {
+                    Expect(AdapterProcess.Run(Fixture("echo"),"{}",10000,ref lingering).outcome=="busy"&&lingering==live,"no call while an adapter lives");
+                } finally {live.Kill();live.WaitForExit();}
+                var next=AdapterProcess.Run(Fixture("echo"),"{}",10000,ref lingering);
+                Expect(next.outcome=="exited"&&lingering==null,"calls resume once it exits");
+            }
+        }
+        public static int Main(string[] args) {
+            if(args.Length==1)return Child(args[0]);
             Recovery(Health.Time());Messages(Health.Time());OperatorStops();StartupObservation(Health.Time());
-            StopRecords();
+            StopRecords();AdapterRuns();
             Deferral(Health.Time());ClockBack(Health.Time());
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;

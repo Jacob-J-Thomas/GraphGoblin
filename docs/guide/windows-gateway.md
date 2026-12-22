@@ -58,6 +58,8 @@ An optional adapter connects watcher incidents to another system, such as an iss
 - **State.** `<python> -I -B <script> --status`, with no input and a 10 second limit. Print one JSON object with `ok`, `actionable`, `state` and `code`, where `code` is 1 to 56 lowercase letters or hyphens. `actionable: true` with `state: "Blocked"` reports a problem. `actionable: false` with `ok: true` reports `Healthy`, `Waiting` or `Degraded`. Anything else, a timeout or more than 2,048 characters reads as Degraded. The exit code is ignored.
 - **Delivery.** `<python> -I -B <script>` with one JSON line on standard input: `id`, `code`, `startedAt`, `updatedAt`, `attempts`, `state` (`Blocked` or `Healthy`) and `actionable`, with a 55 second limit. Exit with code 0 and print a JSON object with `ok: true` to confirm it. An unconfirmed delivery is retried with the same `id` and `updatedAt` after 1, 2, 4 and 8 minutes, then every 15 minutes, so treat a repeat as the same event.
 
+The watcher reads the adapter's output while it runs and drops its error output. At either limit it ends the adapter process it started, though not processes the adapter started itself, and logs `adapter-timeout` in `watcher.log`. If that process does not exit, no new call starts until it has: a skipped state call reads as Degraded and a skipped delivery is retried.
+
 A reported problem opens or changes the incident only after it is reported for the configured misses in a row, all seen by the running watcher. A resolution is delivered at once. If delivering an opened or changed incident fails and notices are on, the watcher also shows one native notice with fixed guidance.
 
 ## Diagnose and recover
