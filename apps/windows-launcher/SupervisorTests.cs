@@ -20,6 +20,11 @@ namespace GraphGoblin.Desktop {
             cfg.Validate();
             var h=new Health();
             Expect(cfg.interval==15&&cfg.misses==3&&cfg.startup==120&&cfg.limit==5&&cfg.window==900,"initial policy");
+            foreach(int allowance in new[]{1,300}) {new Settings{startup=allowance}.Validate();checks++;}
+            foreach(int allowance in new[]{0,301}) {
+                try {new Settings{startup=allowance}.Validate();Expect(false,"startup outside the enrollment range");}
+                catch(System.IO.InvalidDataException) {checks++;}
+            }
             for(int n=0;n<2;n++)
                 Expect(h.Advance(cfg,new Sample("absent"),now+=15000)=="observe","consecutive misses");
             Expect(h.Advance(cfg,new Sample("absent"),now+=600000)=="observe"&&h.misses==1,"sleep");

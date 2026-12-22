@@ -22,8 +22,9 @@ namespace GraphGoblin.Desktop
         public int[] delays={5,15,30,60,120};
         public string launcher, python, adapter;
         public bool notify;
+        // The startup allowance is the enrolled launcher's StartupTimeoutSeconds, so it shares that range.
         public void Validate() {
-            if (interval<1||interval>300||misses<1||misses>20||startup<5||startup>900||limit<1||limit>10||
+            if (interval<1||interval>300||misses<1||misses>20||startup<1||startup>300||limit<1||limit>10||
                 window<30||window>86400||timeout<1||timeout>15||delays==null||delays.Length<1||delays.Any(x=>x<1||x>900))
                 throw new InvalidDataException();
         }
