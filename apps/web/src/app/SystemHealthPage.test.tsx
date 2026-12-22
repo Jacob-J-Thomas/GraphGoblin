@@ -1,7 +1,7 @@
 import type { ResponseBody } from '@graphgoblin/api-client';
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeApi } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
 import { formatDateTime } from '../lib/utils.js';
@@ -155,7 +155,7 @@ describe('System Health', () => {
       Response.json({ status, code: 'ERROR', detail: 'secret value' }, { status });
     setResponse(error(503));
     await refresh();
-    expect(await screen.findByText(/gateway.ps1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Check the gateway connection/)).toBeInTheDocument();
     expect(screen.queryByText('Healthy')).not.toBeInTheDocument();
     expect(screen.queryByText(/secret value/)).not.toBeInTheDocument();
     setResponse(error(403));
@@ -178,5 +178,60 @@ describe('System Health', () => {
     expect(await screen.findByText('No open incidents reported.')).toBeInTheDocument();
     expect(api.callsTo('GET', '/system/health')).toHaveLength(4);
     expect(api.calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+  it('offers the PowerShell check only for a Windows gateway', async () => {
+    const unavailable = Response.json({ status: 503, code: 'ERROR' }, { status: 503 });
+    const other = fixture(base);
+    await screen.findByText('Healthy');
+    other.setResponse(unavailable.clone());
+    await other.refresh();
+    expect(await screen.findByText(/Check the gateway connection/)).toBeInTheDocument();
+    expect(screen.queryByText(/gateway.ps1/)).not.toBeInTheDocument();
+    cleanup();
+
+    const supervised = fixture({ ...base, supervisor });
+    await screen.findByRole('region', { name: 'Supervisor' });
+    supervised.setResponse(unavailable.clone());
+    await supervised.refresh();
+    expect(await screen.findByText(/gateway.ps1/)).toBeInTheDocument();
+    cleanup();
+
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    try {
+      const local = fixture(base);
+      await screen.findByText('Healthy');
+      local.setResponse(unavailable.clone());
+      await local.refresh();
+      expect(await screen.findByText(/gateway.ps1/)).toBeInTheDocument();
+    } finally {
+      platform.mockRestore();
+    }
+  });
+  it('keeps Refresh available during a read and joins it', async () => {
+    const { api, refresh } = fixture(base);
+    await screen.findByText('Healthy');
+    const pending: (() => void)[] = [];
+    api.override(
+      'GET /system/health',
+      () => new Promise<Response>((resolve) => pending.push(() => resolve(Response.json(base)))),
+    );
+    await refresh();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    await refresh();
+    for (const release of pending) release();
+    await waitFor(() => expect(screen.getByText('Healthy')).toBeInTheDocument());
+    expect(pending).toHaveLength(1);
+    expect(api.callsTo('GET', '/system/health')).toHaveLength(2);
+  });
+  it('names uncertain work among the reasons for a degraded gateway', async () => {
+    fixture({
+      ...base,
+      state: 'Blocked',
+      work: { ...base.work, uncertain: 1 },
+      supervisor: { ...supervisor, state: 'Degraded', code: 'dependency', current: null },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Supervisor' }));
+    expect(card.getByText('Waiting on a dependency or uncertain work')).toBeInTheDocument();
   });
 });

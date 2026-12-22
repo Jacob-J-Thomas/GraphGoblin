@@ -52,12 +52,19 @@ const reasons = new Map([
   ['starting', 'Starting gateway'],
   ['stopped', 'Gateway stopped'],
   ['disabled', 'Automatic startup disabled'],
-  ['dependency', 'Waiting for a dependency'],
+  ['dependency', 'Waiting on a dependency or uncertain work'],
   ['busy', 'Gateway busy'],
   ['ready', 'Gateway ready'],
   ['auth-required', 'Authentication required'],
   ['draining', 'Gateway draining'],
 ]);
+
+/** Whether the browser runs on Windows. `userAgentData` is not in every browser or the DOM types. */
+function onWindows(
+  info: { platform: string; userAgentData?: { platform?: string } } = navigator,
+): boolean {
+  return /^win/i.test(info.userAgentData?.platform || info.platform);
+}
 
 function observed(iso?: string | null) {
   return iso && Number.isFinite(Date.parse(iso)) ? (
@@ -247,16 +254,15 @@ export function SystemHealthPage() {
   const denied =
     query.error instanceof GraphGoblinApiError && [401, 403].includes(query.error.status);
   const unavailable = query.isError || query.isPaused || (query.data && query.isStale);
+  // The supervisor command runs on a Windows gateway: one that reported supervision, or this one.
+  const windows = !!query.data?.supervisor || onWindows();
   return (
     <Page>
       <PageHeader
         title="System Health"
         actions={
-          <Button
-            variant="outline"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
+          // A click during a read joins it rather than starting another.
+          <Button variant="outline" onClick={() => void query.refetch({ cancelRefetch: false })}>
             Refresh
           </Button>
         }
@@ -275,10 +281,17 @@ export function SystemHealthPage() {
           ) : (
             <div className="grid gap-2 text-sm">
               <p>Check the gateway connection. This page will retry automatically.</p>
-              <p>On Windows, check the supervisor from the GraphGoblin folder in PowerShell.</p>
-              <code className="wrap-anywhere">
-                ./scripts/gateway.ps1 -Action Status | ConvertTo-Json -Depth 8
-              </code>
+              {windows && (
+                <>
+                  <p>
+                    On the gateway's Windows computer, check the supervisor from the GraphGoblin
+                    folder in PowerShell.
+                  </p>
+                  <code className="wrap-anywhere">
+                    ./scripts/gateway.ps1 -Action Status | ConvertTo-Json -Depth 8
+                  </code>
+                </>
+              )}
             </div>
           )}
         </Card>

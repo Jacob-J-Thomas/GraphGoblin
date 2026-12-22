@@ -87,9 +87,10 @@ The owner approved these conventions as the presumed design for GraphGoblin's we
 **System Health** is a main navigation item between Events and Settings, at `/app/system/health`.
 Its top-level placement is an open product question for the owner. The page reads
 `GET /system/health` (docs/07) every 15 seconds and on **Refresh**, with a 10 second request
-timeout, no retries and no cache: a failed, paused or stale read shows "Current health is unknown"
-instead of the last answer, with the PowerShell status command for Windows, and a 401 or 403
-asks for an API key with `system:read`. Otherwise it shows Gateway, Supervisor and Integrations
+timeout, no retries and no cache. **Refresh** stays available during a read and joins it. A
+failed, paused or stale read shows "Current health is unknown" instead of the last answer, with
+the PowerShell status command when the gateway reported a Windows watcher or the browser runs on
+Windows, and a 401 or 403 asks for an API key with `system:read`. Otherwise it shows Gateway, Supervisor and Integrations
 cards and the work counts; counts read "Unknown" while the store is unavailable. When the
 response includes the Windows watcher's report, an Incidents card lists the current and external
 incidents and a **Resolved incidents** disclosure. An incident shows only its reason, fixed
