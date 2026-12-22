@@ -364,6 +364,32 @@ describe('LoopsPage', () => {
     ).toHaveTextContent('no version');
   });
 
+  it('names the download from the loop name with accented letters folded (#853)', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.addLoop({ ...minimalLoop(), name: 'Café orders' });
+    api.addLoop({ ...minimalLoop(), name: 'My Loop!' });
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() });
+    // The name the page hands to the browser, read from the anchor that downloadJson clicks.
+    const downloads: string[] = [];
+    function capture(this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    }
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(capture);
+    try {
+      renderLoops(api);
+      await user.click(await screen.findByRole('button', { name: 'Export Café orders' }));
+      await waitFor(() => expect(downloads).toHaveLength(1));
+      expect(downloads).toEqual(['cafe-orders.graphgoblin.json']);
+      await user.click(screen.getByRole('button', { name: 'Export My Loop!' }));
+      await waitFor(() => expect(downloads).toHaveLength(2));
+      expect(downloads).toEqual(['cafe-orders.graphgoblin.json', 'my-loop.graphgoblin.json']);
+      expect(api.callsTo('GET', /\/export$/)).toHaveLength(2);
+    } finally {
+      click.mockRestore();
+    }
+  });
+
   it('deletes a loop after confirmation and shows refusals', async () => {
     const user = userEvent.setup();
     const api = new FakeApi();

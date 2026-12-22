@@ -23,6 +23,22 @@ describe('utils', () => {
     expect(fileSlug('!!!')).toBe('loop');
   });
 
+  it('folds accented letters to their base letter in download names (#853)', () => {
+    expect(fileSlug('Café orders')).toBe('cafe-orders');
+    expect(fileSlug('Résumé review')).toBe('resume-review');
+    expect(fileSlug('Überprüfung')).toBe('uberprufung');
+    // ASCII names and loop IDs, which device-copy downloads use, keep their slugs.
+    expect(fileSlug('  --Nightly  triage--  ')).toBe('nightly-triage');
+    expect(fileSlug('01ARZ3NDEKTSV4RRFFQ69G5FAZ')).toBe('01arz3ndektsv4rrffq69g5faz');
+    expect(fileSlug('v2.1 release')).toBe('v2-1-release');
+    expect(fileSlug('')).toBe('loop');
+    // Characters that do not decompose still become a separator, or `loop` when only they remain.
+    expect(fileSlug('Straße')).toBe('stra-e');
+    expect(fileSlug('Smørrebrød')).toBe('sm-rrebr-d');
+    expect(fileSlug('a 日本 b')).toBe('a-b');
+    expect(fileSlug('日本語')).toBe('loop');
+  });
+
   it('describes errors', () => {
     const network = GraphGoblinApiError.network(new Error('down'));
     expect(isOfflineError(network)).toBe(true);

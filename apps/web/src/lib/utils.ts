@@ -229,9 +229,14 @@ export function downloadJson(filename: string, data: unknown): void {
   URL.revokeObjectURL(url);
 }
 
-/** A filesystem-friendly slug for download names. */
+/**
+ * A filesystem-friendly slug for download names. Accented letters fold to their base letter
+ * (#853): NFKD splits each into its letter and combining marks, and the marks are dropped.
+ */
 export function fileSlug(name: string): string {
   const slug = name
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
