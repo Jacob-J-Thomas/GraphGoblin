@@ -90,6 +90,12 @@ const guides = new Map<string, string>([
   ['control-invalid', 'Check supervision settings and the recorded stop intent.'],
   ['adapter', 'Check the configured integration and its pending work.'],
   ['web-unavailable', 'Check the installed web application and gateway configuration.'],
+  ['web-stale', 'Complete a coordinated build of the web application before restarting.'],
+  ['launch-failed', 'Check the local launcher log. Automatic recovery retries within its limit.'],
+  [
+    'control-missing',
+    'Check the service folder beside the launcher, or install supervision again.',
+  ],
   ['absent', 'Check automatic startup and the local launcher log.'],
 ]);
 const watcherCodes = new Set([

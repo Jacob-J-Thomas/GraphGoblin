@@ -124,6 +124,45 @@ it('projects closed, newest-first history, current and integration impact withou
     current: { code: 'unknown' },
   });
 });
+it('names every reason the watcher records', async () => {
+  // Every code apps/windows-launcher/Supervisor.cs and its lifecycle gate write to health.json.
+  const codes = [
+    'absent',
+    'auth-required',
+    'busy',
+    'control-invalid',
+    'control-missing',
+    'dependency',
+    'disabled',
+    'drain-failed',
+    'draining',
+    'foreign-listener',
+    'hung',
+    'launch-failed',
+    'maintenance',
+    'owner-uncertain',
+    'ready',
+    'retry-limit',
+    'starting',
+    'stopped',
+    'store-error',
+    'store-held',
+    'upgrade-required',
+    'web-stale',
+    'web-unavailable',
+    'worker-error',
+  ];
+  for (const code of codes) {
+    await save({ ...observation, code, current: { ...entry, code } });
+    expect(await read()).toMatchObject({ code, current: { code } });
+  }
+  for (const code of ['web-stale', 'launch-failed', 'control-missing']) {
+    await save({ ...observation, code, current: { ...entry, code } });
+    expect((await read())?.current?.guidance).not.toBe(
+      'Check System Health, the installed configuration and local logs.',
+    );
+  }
+});
 it('requires the enrolled launcher, physical store, v2 identity and actual port', async () => {
   expect(await supervisorHealth(root, paths, 7474, launch)).toBeUndefined();
   expect(await supervisorHealth(root, paths, 4747, 'v2:' + 'b'.repeat(64))).toBeUndefined();

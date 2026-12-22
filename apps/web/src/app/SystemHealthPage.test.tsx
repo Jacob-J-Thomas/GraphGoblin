@@ -113,6 +113,23 @@ describe('System Health', () => {
     expect(area.getAllByRole('heading', { name: 'Unknown incident' })).toHaveLength(32);
     expect(screen.queryByText(/secret value/)).not.toBeInTheDocument();
   });
+  it.each([
+    ['web-stale', 'Web app out of date'],
+    ['launch-failed', 'Gateway launch failed'],
+    ['control-missing', 'Supervision folder missing'],
+  ])('names the %s reason', async (code, label) => {
+    fixture({
+      ...base,
+      supervisor: { ...supervisor, code, current: { ...incident, code }, external: null },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Supervisor' }));
+    expect(card.getByText(label)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Incidents' })).getByRole('heading', {
+        name: label,
+      }),
+    ).toBeInTheDocument();
+  });
   it('never presents a stale watcher or old guidance as current', async () => {
     fixture({ ...base, supervisor: { ...supervisor, watcherRecent: false } });
     expect(await screen.findByText('The last supervisor check is stale.')).toBeInTheDocument();
