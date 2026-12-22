@@ -166,8 +166,32 @@ namespace GraphGoblin.Desktop {
             g.Integration(cfg,"Waiting",null,false,now+=60000,save,deliver,local);
             Expect(g.external==null&&requests==2,"a resolution observed after start is delivered");
         }
+        static void Deferral(long now) {
+            var cfg=new Settings();
+            var h=new Health{misses=3};
+            Expect(h.Advance(cfg,new Sample("absent"),now)=="start"&&h.attempts.Count==1,"reserve a start");
+            h.Defer();
+            Expect(h.attempts.Count==0&&h.next==0&&h.current.attempts==0&&h.state=="Waiting","an unwritten start keeps the budget");
+            for(int i=0;i<20;i++){
+                Expect(h.Advance(cfg,new Sample("absent"),now+=15000)=="start","retry the deferred start");
+                h.Defer();
+            }
+            Expect(h.attempts.Count==0&&h.code!="retry-limit","a full disk does not exhaust the budget");
+            h.Defer();
+            Expect(h.attempts.Count==0,"nothing to give back twice");
+            var stale=new Sample("web-stale"){worker="idle",safe=true,build="candidate"};
+            var r=new Health{misses=3};
+            Expect(r.Advance(cfg,stale,now)=="drain"&&r.repairedBuild=="candidate","reserve a repair");
+            r.Defer();
+            Expect(r.repairedBuild==null&&r.attempts.Count==0,"an unwritten repair can run again");
+            Expect(r.Advance(cfg,stale,now+=15000)=="drain","repair after deferral");
+            Expect(r.Advance(cfg,stale,now+=15000)=="observe","a written repair is not repeated");
+            r.Defer();
+            Expect(r.attempts.Count==1&&r.repairedBuild=="candidate","only the last check's reservation is given back");
+        }
         public static int Main() {
             Recovery(Health.Time());Messages(Health.Time());OperatorStops();StartupObservation(Health.Time());
+            Deferral(Health.Time());
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;
         }

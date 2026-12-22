@@ -185,6 +185,7 @@ namespace GraphGoblin.Desktop
             return action;
         }
         string Observe(Settings p,Sample observation,long now) {
+            reservation=null;
             bool gap=last>0 && (now<last || now-last>Math.Max(90,p.interval*4)*1000L);
             last=now;checkedAt=Iso(now);gateway=observation;code=observation.code;
             if (started==0){started=now;startedAt=checkedAt;}
@@ -219,10 +220,23 @@ namespace GraphGoblin.Desktop
             current=Track(current,code,alert,now,false);
             state=alert?"Blocked":"Recovering";
             if(alert||now<next)return "observe";
+            reservation=new Reservation{next=next,repairedBuild=repairedBuild,incident=current};
             attempts.Add(now);current.attempts++;
             next=now+1000L*p.delays[Math.Min(attempts.Count-1,p.delays.Length-1)];
             if(repair)repairedBuild=observation.build;
             return repair?"drain":"start";
+        }
+        // In memory only: what the last start or drain reservation replaced, so a check that cannot
+        // persist it gives the attempt back instead of spending the launch budget on a full disk.
+        sealed class Reservation {public long next;public string repairedBuild;public Incident incident;}
+        Reservation reservation;
+        public void Defer() {
+            var held=reservation;reservation=null;
+            if(held==null||attempts.Count==0)return;
+            attempts.RemoveAt(attempts.Count-1);
+            next=held.next;repairedBuild=held.repairedBuild;
+            if(held.incident!=null)held.incident.attempts=Math.Max(0,held.incident.attempts-1);
+            state="Waiting";
         }
     }
 
@@ -674,8 +688,9 @@ namespace GraphGoblin.Desktop
             long now=Health.Time();
             string before=health.state+" "+health.code;
             string action=health.Advance(settings,seen,now);
-            // A crash after this point consumes the reservation. An action needs a durable reservation.
-            if(!Save()&&action!="observe"){Log("deferred "+action);action="observe";}
+            // A crash after this point consumes the reservation. An action needs a durable reservation;
+            // one that cannot be written is given back and the action waits for the next check.
+            if(!Save()&&action!="observe"){Log("deferred "+action);health.Defer();action="observe";}
             if(action=="start"){Log("start");Launch();}
             else if(action=="drain") {
                 Log("drain");
