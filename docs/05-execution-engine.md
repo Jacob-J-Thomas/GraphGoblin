@@ -317,7 +317,9 @@ life of the process: no timer, wait or delivery continues it, commands that woul
 return `INVALID_STATE`, and recovery eligibility reports `STATE_UNAVAILABLE`. While such a run
 is active (queued, running, waiting or paused), `GET /system/health` counts it as uncertain
 work, so the gateway reports Blocked and is not safe to drain. Cancelling the run releases it
-from that count; it stays held, so nothing continues it. A terminal run with inconsistent
+from that count; it stays held, so nothing continues it. This includes a run whose cancel was
+recorded before a crash: recovery holds it before it would finish that cancel, so the next cancel
+finishes it. A terminal run with inconsistent
 evidence is only kept from resuming and finalizing and is not counted, and neither is a run
 whose history cannot be decoded: find those through `GET /runs/diagnostics` below. No executor dispatches until every candidate has been
 reconciled; if recovery itself fails, startup stops with the queue empty and the persistent

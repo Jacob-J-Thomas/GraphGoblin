@@ -140,6 +140,48 @@ describe('restart admission and recovery isolation', () => {
       restarted.stop();
     }
   });
+  it('releases a held run whose cancel was requested before a crash when it is cancelled again', async () => {
+    const e = await createTestEngine();
+    e.manager.stop();
+    const version = e.publish(script('requested'));
+    const run = await e.start(version.loopId);
+    // The process died after recording the request and before finalizing it.
+    expect(
+      await e.ports.runs.claimCancel(
+        run.id,
+        ['queued', 'running', 'waiting', 'paused'],
+        new Date().toISOString(),
+      ),
+    ).toBeDefined();
+    await e.ports.events.append(run.id, [
+      { type: 'run.cancel_requested', actor: { kind: 'user', id: 'test' } },
+    ]);
+    e.ports.loops.versions.set(version.id, { ...version, version: version.version + 1 });
+    const recovered = new RunManager(e.ports, e.settings);
+    try {
+      await recovered.start();
+      await recovered.waitForIdle();
+      expect(recovered.runtimeActivity().held).toBe(1);
+      expect((await e.ports.runs.get(run.id))?.status).toBe('queued');
+      expect((await recovered.cancel(run.id)).status).toBe('cancelled');
+      expect(recovered.runtimeActivity().held).toBe(0);
+      expect(
+        e.events(run.id).filter((event) => event.type === 'run.cancel_requested'),
+      ).toHaveLength(1);
+      expect(e.ports.scripts.calls).toHaveLength(0);
+    } finally {
+      recovered.stop();
+    }
+    const restarted = new RunManager(e.ports, e.settings);
+    try {
+      await restarted.start();
+      await restarted.waitForIdle();
+      expect(restarted.runtimeActivity().held).toBe(0);
+      expect((await e.ports.runs.get(run.id))?.status).toBe('cancelled');
+    } finally {
+      restarted.stop();
+    }
+  });
   it('isolates a run whose history cannot be decoded without counting it as uncertain', async () => {
     const e = await createTestEngine();
     e.manager.stop();

@@ -1260,6 +1260,12 @@ export class RunManager {
       if (!current.cancelRequestedAt) {
         throw new EngineRequestError('INVALID_STATE', `run ${runId} is already ${current.status}`);
       }
+      // A held run whose request was recorded before a crash: recovery holds it before it would
+      // complete the request, and no controller will, so this cancel finishes it.
+      if (this.heldActive.has(runId) && !this.active.has(runId)) {
+        this.dequeue(runId);
+        return this.finalizeCancel(runId);
+      }
       return current;
     }
     await this.ports.events.append(runId, [{ type: 'run.cancel_requested', actor }]);
