@@ -308,7 +308,8 @@ Recovery also isolates a readable run whose evidence disagrees with its pin or i
 version and pin, every recorded node digest must match that version's node config, its graph
 must still be readable (node envelopes, edges and settings), and every Resume after an uncertain
 script failure must have recorded its explicit retry consent. A value inside one node's config
-that the current contract refuses is not inconsistent evidence: the run executes its pinned
+that the current contract refuses, including a key it no longer knows, is not inconsistent
+evidence, though a config that is not an object is: the run executes its pinned
 version and that node fails with its handler's or adapter's typed error. A run
 that fails these checks at startup is logged as `HISTORY_UNREADABLE`; one that fails them when
 execution reaches it is logged as `RECOVERY_PIN_MISMATCH`. Either way the run is held for the

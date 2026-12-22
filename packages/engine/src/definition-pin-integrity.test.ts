@@ -281,6 +281,30 @@ describe('pinMatches', () => {
     expect(pinMatches(run, { ...version, definition: older }, thread, events)).toBe(true);
   });
 
+  it('runs a node config with a key the current contract does not know', () => {
+    const { version, run, thread, events } = fixture();
+    const withKey = (config: unknown) =>
+      ({
+        ...version.definition,
+        nodes: version.definition.nodes.map((node) =>
+          node.id === 'infer' ? { ...node, config } : node,
+        ),
+      }) as unknown as LoopVersionRecord['definition'];
+    const node = version.definition.nodes.find((item) => item.id === 'infer');
+    const extended = { ...node?.config, retiredOption: true };
+    const started = events.map((event) =>
+      event.type === 'node.started' ? { ...event, configHash: stableHash(extended) } : event,
+    );
+    expect(pinMatches(run, { ...version, definition: withKey(extended) }, thread, started)).toBe(
+      true,
+    );
+    // A config that is not an object is damage, not a refused value.
+    for (const config of [[], 'prompt'])
+      expect(pinMatches(run, { ...version, definition: withKey(config) }, thread, events)).toBe(
+        false,
+      );
+  });
+
   it('skips a completed exit whose only destinations are retired events', () => {
     const { version, run, thread, events } = fixture();
     const retired = {

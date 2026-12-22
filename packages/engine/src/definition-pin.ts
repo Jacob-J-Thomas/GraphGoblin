@@ -132,11 +132,19 @@ export function versionMatches(
   );
 }
 
-/** A path below `nodes[i].config`, never the config object itself. */
-function insideNodeConfig(path: readonly PropertyKey[]): boolean {
-  return (
-    path.length > 3 && path[0] === 'nodes' && typeof path[1] === 'number' && path[2] === 'config'
-  );
+/**
+ * An issue within `nodes[i].config`: a value below it, or the config object itself when it is an
+ * object, such as a key the current contract no longer knows. A config that is not an object is
+ * damage to the node envelope.
+ */
+function insideNodeConfig(path: readonly PropertyKey[], definition: unknown): boolean {
+  const [nodes, index, config] = path;
+  if (nodes !== 'nodes' || typeof index !== 'number' || config !== 'config') return false;
+  if (path.length > 3) return true;
+  const node: unknown = (definition as { nodes?: unknown[] }).nodes?.[index];
+  const value: unknown =
+    typeof node === 'object' && node !== null ? (node as { config?: unknown }).config : undefined;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -164,7 +172,10 @@ export function pinMatches(
   // contract changed runs as pinned, and that node's handler or adapter refuses the value with a
   // typed run failure, including the retired-destination diagnostic of a legacy exit.
   const parsed = LoopDefinitionSchema.safeParse(version.definition);
-  if (!parsed.success && parsed.error.issues.some((issue) => !insideNodeConfig(issue.path)))
+  if (
+    !parsed.success &&
+    parsed.error.issues.some((issue) => !insideNodeConfig(issue.path, version.definition))
+  )
     return false;
   const digests = new Map<string, string>();
   for (const event of events) {
