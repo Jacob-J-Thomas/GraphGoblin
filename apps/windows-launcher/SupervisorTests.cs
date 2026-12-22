@@ -289,6 +289,17 @@ namespace GraphGoblin.Desktop {
             Directory.CreateDirectory(dir);
             var failures=new System.Collections.Concurrent.ConcurrentBag<Exception>();
             try {
+                // A writer waiting for its turn has staged nothing yet.
+                using(var turn=new System.Threading.Mutex(false,LifecycleGate.RecordLock(Path.Combine(dir,"started")))) {
+                    Expect(turn.WaitOne(5000),"the test takes the record lock");
+                    var waiting=new System.Threading.Thread(()=>LifecycleGate.Mark(dir,"started",DateTime.UtcNow));
+                    try {
+                        waiting.Start();
+                        System.Threading.Thread.Sleep(300);
+                        Expect(waiting.IsAlive&&Directory.GetFiles(dir).Length==0,"a waiting writer stages nothing");
+                    } finally {turn.ReleaseMutex();}
+                    Expect(waiting.Join(10000)&&Directory.GetFiles(dir).Length==1,"the waiting writer publishes once released");
+                }
                 var writers=Enumerable.Range(0,8).Select(_=>new System.Threading.Thread(()=>{
                     for(int i=0;i<150;i++) {
                         try {LifecycleGate.Mark(dir,"started",DateTime.UtcNow);}

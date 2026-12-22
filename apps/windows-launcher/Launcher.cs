@@ -474,33 +474,33 @@ namespace GraphGoblin.Desktop
             } finally { WTSFreeMemory(data); }
         }
         public static string DirectoryFor(string path) { return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "service"); }
+        /// <summary>The session mutex that orders the writers of one record.</summary>
+        public static string RecordLock(string path) { return "Local\\GraphGoblin.Record."+Program.Hash(Path.GetFullPath(path).ToUpperInvariant()).Substring(0,32); }
         /// <summary>
         /// Concurrent clicks each record a manual start in the same file, and Windows' replace is not
         /// safe against another replace of the same file: one fails, or leaves its temporary copy.
-        /// Writers of one record therefore publish in turn, under a session mutex named for its path.
+        /// Writers of one record therefore stage and publish in turn, under a session mutex named for
+        /// its path, so a writer that waits for its turn has left nothing on disk.
         /// </summary>
         public static void Atomic(string path,string text)
         {
-            string tmp=path+"."+Guid.NewGuid().ToString("N");
-            try {
-                using (var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
-                    byte[] data=Encoding.UTF8.GetBytes(text); output.Write(data,0,data.Length); output.Flush(true);
+            using (var turn=new Mutex(false,RecordLock(path))) {
+                bool held;
+                try { held=turn.WaitOne(10000); } catch (AbandonedMutexException) { held=true; }
+                if (!held) throw new IOException("Another writer still holds this record.");
+                string tmp=path+"."+Guid.NewGuid().ToString("N");
+                try {
+                    using (var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                        byte[] data=Encoding.UTF8.GetBytes(text); output.Write(data,0,data.Length); output.Flush(true);
+                    }
+                    if (File.Exists(path)) {
+                        if ((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException();
+                        File.Replace(tmp,path,null);
+                    } else File.Move(tmp,path);
+                } finally {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } finally { turn.ReleaseMutex(); }
                 }
-                string key;
-                using (var sha=SHA256.Create())
-                    key=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))).Replace("-","").Substring(0,32);
-                using (var turn=new Mutex(false,@"Local\GraphGoblin.Record."+key)) {
-                    bool held;
-                    try { held=turn.WaitOne(10000); } catch (AbandonedMutexException) { held=true; }
-                    if (!held) throw new IOException("Another writer still holds this record.");
-                    try {
-                        if (File.Exists(path)) {
-                            if ((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException();
-                            File.Replace(tmp,path,null);
-                        } else File.Move(tmp,path);
-                    } finally { turn.ReleaseMutex(); }
-                }
-            } finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            }
         }
         public static string Read(string path)
         {
