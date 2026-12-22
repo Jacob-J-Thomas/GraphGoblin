@@ -6,8 +6,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 - Windows gateway supervision (ADR-0097). `scripts/gateway.ps1 -Action Register` compiles an
   optional watcher, `GraphGoblinGuard.exe`, into the launcher folder's `service\` and registers a
-  per-user task that starts it at sign-in and again every minute, so Windows relaunches the watcher
-  within a minute of any exit. The watcher restarts a gateway that stops without an operator stop,
+  per-user task that starts it at sign-in and again every minute, at normal priority, so Windows
+  relaunches the watcher within a minute of any exit. The watcher restarts a gateway that stops without an operator stop,
   within a bounded attempt budget, drains an idle gateway whose web build is stale and starts it
   again, and leaves a gateway stopped on purpose stopped until a deliberate start or the next
   sign-in. It keeps a redacted `service\health.json` and a rotating `service\watcher.log`. A
@@ -25,7 +25,7 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   watcher from an earlier build of this work keeps the old watcher binary and a sign-in-only task
   trigger. Run `scripts/gateway.ps1 -Action Install` to rebuild the watcher (it retires a running
   watcher first and keeps the chosen options), then `-Action Register` once to move the task to
-  the new triggers. Register starts the watcher, and Windows then relaunches it within a minute of
+  the new triggers and priority. Register starts the watcher, and Windows then relaunches it within a minute of
   any exit, so run both only when supervision should run. Register refuses a task that is
   disabled in Task Scheduler and changes nothing.
 

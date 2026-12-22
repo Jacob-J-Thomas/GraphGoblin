@@ -56,8 +56,8 @@ function Get-Policy($Definition) {
         $owner=if ($t.Type -eq 9) {Test-LocalPrincipal $t.UserId} else {$true}
         '{0}|{1}|{2}|{3}|{4}' -f $t.Type,$t.Repetition.Interval,$t.Repetition.Duration,$t.Enabled,$owner
     })
-    @($lines|Sort-Object)+('settings|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}' -f $s.ExecutionTimeLimit,$s.MultipleInstances,
-        $s.RestartInterval,$s.RestartCount,$s.StartWhenAvailable,$s.AllowHardTerminate,$s.Hidden,$s.DisallowStartIfOnBatteries)
+    @($lines|Sort-Object)+('settings|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}' -f $s.ExecutionTimeLimit,$s.MultipleInstances,
+        $s.RestartInterval,$s.RestartCount,$s.StartWhenAvailable,$s.AllowHardTerminate,$s.Hidden,$s.DisallowStartIfOnBatteries,$s.Priority)
 }
 function New-Definition($Service) {
     $task=$Service.NewTask(0)
@@ -78,6 +78,8 @@ function New-Definition($Service) {
     $settings.StartWhenAvailable=$true
     $settings.WakeToRun=$false
     $settings.AllowHardTerminate=$false
+    # Task Scheduler's default, 7, is below normal, and the gateway the watcher starts inherits it.
+    $settings.Priority=5
     $logon=$task.Triggers.Create(9)
     $logon.UserId=$identity.User.Value
     # A logon trigger repeats only after a sign-in it observed. This clock relaunches the
@@ -238,7 +240,7 @@ switch ($Action) {
             everyMinute=@($t.Triggers|Where-Object {$_.Type -eq 1 -and $_.Repetition.Interval -eq 'PT1M' -and !$_.Repetition.Duration}).Count -eq 1;
             current=(Test-Policy $t $service); retry=$policy.RestartInterval; retries=$policy.RestartCount;
             hidden=$policy.Hidden; timeLimit=$policy.ExecutionTimeLimit;ignoreNew=$policy.MultipleInstances -eq 2;
-            stopOnBattery=$policy.StopIfGoingOnBatteries;wake=$policy.WakeToRun;hardStop=$policy.AllowHardTerminate;running=$entry.State -eq 4;
+            stopOnBattery=$policy.StopIfGoingOnBatteries;wake=$policy.WakeToRun;hardStop=$policy.AllowHardTerminate;priority=$policy.Priority;running=$entry.State -eq 4;
             launchers=$t.Actions.Count;tasks=1}
     }
     'Rollback' {

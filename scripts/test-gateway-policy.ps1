@@ -14,7 +14,7 @@ try {
     $validation=& (Join-Path $PSScriptRoot 'gateway.ps1') -Action ValidateTask -InstallDir (Join-Path $env:TEMP 'gg-policy-task')
     $lines=@($validation.policy)
     if(!$validation.validated -or $lines.Count -ne 3 -or $lines -notcontains '1|PT1M||True|True' -or $lines -notcontains '9|||True|True' -or
-        $lines -notcontains 'settings|PT0S|2|PT1M|999|True|False|True|False'){throw "The task does not relaunch the watcher every minute: $($lines -join '; ')"}
+        $lines -notcontains 'settings|PT0S|2|PT1M|999|True|False|True|False|5'){throw "The task does not relaunch the watcher every minute at normal priority: $($lines -join '; ')"}
     [pscustomobject]@{taskValidated=$true;triggers=2}|ConvertTo-Json -Compress
 } finally {
     if([IO.File]::Exists($exe)){[IO.File]::Delete($exe)}
