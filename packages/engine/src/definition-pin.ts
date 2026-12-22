@@ -1,4 +1,4 @@
-import { LoopDefinitionSchema } from '@graphgoblin/contracts';
+import { LoopDefinitionSchema, RunPinSchema } from '@graphgoblin/contracts';
 import type {
   ClassifierBinding,
   ContextThread,
@@ -102,6 +102,16 @@ export function freezeDraft(draft: LoopVersionRecord, id: string, at: string): L
   };
 }
 
+/**
+ * Two pins compared as storage decodes them. A stored definition may omit a defaulted execution
+ * limit, which a decoded run pin always carries, so both sides get the contract's defaults first.
+ */
+function samePin(left: unknown, right: unknown): boolean {
+  const a = RunPinSchema.safeParse(left);
+  const b = RunPinSchema.safeParse(right);
+  return a.success && b.success && stableStringify(a.data) === stableStringify(b.data);
+}
+
 /** Recovery never retargets a run to another version, even when the replacement graph is valid. */
 export function versionMatches(
   run: RunRecord,
@@ -118,7 +128,7 @@ export function versionMatches(
     initial.invocation.id === run.invocationId &&
     !!version.definition?.settings &&
     Array.isArray(version.definition.nodes) &&
-    stableStringify(pinOf(version, run.pinned)) === stableStringify(run.pinned)
+    samePin(pinOf(version, run.pinned), run.pinned)
   );
 }
 
@@ -145,7 +155,7 @@ export function pinMatches(
     !versionMatches(run, version, initial) ||
     queued?.type !== 'run.queued' ||
     queued.versionId !== run.versionId ||
-    stableStringify(queued.pinned) !== stableStringify(run.pinned)
+    !samePin(queued.pinned, run.pinned)
   )
     return false;
   // SQLite can return a syntactically valid JSON value with invalid fields. Hold a graph the

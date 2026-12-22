@@ -135,6 +135,35 @@ describe('versionMatches', () => {
     ).toBe(false);
   });
 
+  it('accepts a stored definition that omits defaulted execution limits', () => {
+    // Storage returns the definition as saved; the decoded run pin carries the limits' defaults.
+    const { version, run, thread, events } = fixture();
+    const defaulted = new Set(['maxNodeVisits', 'runDeadlineSeconds', 'structuredTimeoutMs']);
+    const settings = Object.fromEntries(
+      Object.entries(version.definition.settings).filter(([key]) => !defaulted.has(key)),
+    );
+    const saved = {
+      ...version,
+      definition: { ...version.definition, settings } as LoopVersionRecord['definition'],
+    };
+    expect(run.pinned.limits).toEqual({
+      maxNodeVisits: 10,
+      runDeadlineSeconds: null,
+      structuredTimeoutMs: null,
+    });
+    expect(versionMatches(run, saved, thread)).toBe(true);
+    expect(pinMatches(run, saved, thread, events)).toBe(true);
+    // A saved limit that differs from the pin is still a mismatch.
+    const changed = {
+      ...version,
+      definition: {
+        ...version.definition,
+        settings: { ...settings, maxNodeVisits: 3 },
+      } as LoopVersionRecord['definition'],
+    };
+    expect(versionMatches(run, changed, thread)).toBe(false);
+  });
+
   it('refuses a stored definition without settings or a node list', () => {
     const { version, run, thread } = fixture();
     const withoutSettings = { ...version.definition, settings: undefined };
