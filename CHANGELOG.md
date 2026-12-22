@@ -4,6 +4,29 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Windows gateway supervision (ADR-0097). `scripts/gateway.ps1 -Action Register` compiles an
+  optional watcher, `GraphGoblinGuard.exe`, into the launcher folder's `service\` and registers a
+  per-user task that starts it at sign-in and again every minute, at normal priority, so Windows
+  relaunches the watcher within a minute of any exit. The watcher restarts a gateway that stops without an operator stop,
+  within a bounded attempt budget, drains an idle gateway whose web build is stale and starts it
+  again, and leaves a gateway stopped on purpose stopped until a deliberate start or the next
+  sign-in. It keeps a redacted `service\health.json` and a rotating `service\watcher.log`. A
+  failed check or status write never ends supervision, a corrupt `health.json` is set aside as
+  `health.json.invalid`, and after a watcher starts, a restart, a native notice or a workflow
+  integration incident needs the configured misses, all observed by the running watcher. The API adds `GET /system/health` and conditional `idleOnly` drains, and records a
+  manual stop in `graphgoblin-stop.json` in the data directory when it can; if it cannot, the stop
+  still happens. The web shell returns 503 while its build is incomplete. Recovery holds a run whose
+  pin or retry evidence is inconsistent instead of continuing it. The web app adds **System
+  Health** to the main navigation. The Windows CI job compiles the watcher with its tests and runs
+  the supervision and update rehearsals. **Upgrade:** no store reset or data migration. The update
+  script now refuses a launcher settings file with enrollment version 1, as the launcher already
+  did; re-enroll it with `scripts/install-windows-launcher.ps1`. An installation that set up the
+  watcher from an earlier build of this work keeps the old watcher binary and a sign-in-only task
+  trigger. Run `scripts/gateway.ps1 -Action Install` to rebuild the watcher (it retires a running
+  watcher first and keeps the chosen options), then `-Action Register` once to move the task to
+  the new triggers and priority. Register starts the watcher, and Windows then relaunches it within a minute of
+  any exit, so run both only when supervision should run. Register refuses a task that is
+  disabled in Task Scheduler and changes nothing.
 - A Codex turn refused for the ChatGPT plan's usage limit now fails `HARNESS_QUOTA_EXHAUSTED`
   with the provider's message, including when the limit resets ("You've hit your usage limit …
   try again at <time>"). It was reported as `HARNESS_NOT_AUTHENTICATED` with an unrelated line

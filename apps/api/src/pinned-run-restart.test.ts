@@ -66,7 +66,7 @@ describe('current-format runs through the API', () => {
       const config = loadConfig({
         GG_DATA_DIR: process.env.GG_RECOVERY_TEST_DIR,
         GG_DB_URL: 'file:' + join(process.env.GG_RECOVERY_TEST_DIR, 'restart.db').replaceAll(String.fromCharCode(92), '/'),
-        GG_SWAGGER_UI: 'false', GG_MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),
+        GG_SWAGGER_UI: 'false', GG_OLLAMA_ENABLED: 'false', GG_MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),
       });
       const harness = new FakeHarness();
       const overrides = { harnesses: { codex: harness }, startTimers: false };

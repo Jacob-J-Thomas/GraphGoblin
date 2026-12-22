@@ -1,3 +1,5 @@
+import { createStopRecorder } from './stop-intent.js';
+import { launchIdentity, launchPaths, type LaunchPaths } from './instance-identity.js';
 import { VoiceService, VoiceScripts } from './chat/voice-service.js';
 import { ShutdownController, type ShutdownAction } from './shutdown.js';
 import { existsSync } from 'node:fs';
@@ -166,6 +168,12 @@ export interface Container {
   /** Close independent admission before awaiting startup completion. */
   prepareShutdown(): void;
   shutdown: ShutdownController;
+  /**
+   * The one observation of the store and serving paths that the gateway's identity headers and its
+   * stop record share, taken once from the loaded configuration.
+   */
+  readonly launchPaths: LaunchPaths;
+  recordIntentionalStop(): void;
   requestShutdown(action: ShutdownAction): ReturnType<ShutdownController['request']>;
   waitForShutdown(): Promise<void>;
   /** Resource finalizer for the composition root, after drain and HTTP close. Also owns failed-start teardown. */
@@ -471,6 +479,9 @@ export async function createContainer(
       polls.stop();
       triggers.stop();
     };
+    const paths = launchPaths(config);
+    // The marker lives in the configured data directory, which this container already holds.
+    const recordIntentionalStop = createStopRecorder(config.dataDir, launchIdentity(config, paths));
     const shutdown = new ShutdownController(
       manager,
       config.shutdownGraceMs,
@@ -627,6 +638,8 @@ export async function createContainer(
       dispose: finalizeResources,
       prepareShutdown,
       shutdown,
+      launchPaths: paths,
+      recordIntentionalStop,
       requestShutdown: (action) => shutdown.request(action),
       waitForShutdown: () => shutdown.ready,
       stop,

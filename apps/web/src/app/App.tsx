@@ -21,12 +21,14 @@ import { ShutdownNotice } from './ShutdownNotice.js';
 import { ChatPage } from './ChatPage.js';
 import { ChatDevicesPage } from './ChatDevicesPage.js';
 import { StorageNotice } from './StorageNotice.js';
+import { SystemHealthPage } from './SystemHealthPage.js';
 
 const NAV: readonly NavItem[] = [
   { to: '/chat', label: 'Chat' },
   { to: '/loops', label: 'Loops' },
   { to: '/runs', label: 'Runs' },
   { to: '/events', label: 'Events' },
+  { to: '/system/health', label: 'System Health' },
   { to: '/settings', label: 'Settings' },
 ];
 
@@ -85,6 +87,7 @@ export function App() {
           <Route path="runs/new" element={<NewRunPage />} />
           <Route path="runs/:runId" element={<RunInspectorPage />} />
           <Route path="events" element={<EventsPage />} />
+          <Route path="system/health" element={<SystemHealthPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>

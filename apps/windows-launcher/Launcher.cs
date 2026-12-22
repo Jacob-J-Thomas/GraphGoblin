@@ -365,6 +365,8 @@ namespace GraphGoblin.Desktop
         public void ValidateEnrollment()
         {
             var enrolled = Enrollment;
+            if (enrolled != null && enrolled.Version != Enrollment.CurrentVersion)
+                throw new ConfigurationRefusal("Launcher upgrade required. Enrollment version does not match this build. Re-enroll deliberately with scripts/install-windows-launcher.ps1 for the intended checkout. No gateway was started.");
             bool file = enrolled != null && enrolled.Database == "file";
             if (enrolled == null || enrolled.Version != Enrollment.CurrentVersion ||
                 !EnrollmentText.IsLaunchDigest(enrolled.Launch) || !EnrollmentText.IsRootedPath(enrolled.DataDir) ||
@@ -444,6 +446,109 @@ namespace GraphGoblin.Desktop
         }
     }
 
+    // Shared marker protocol. The launcher never infers a start from an unavailable
+    // controller. An explicit start supersedes only a stop observed before readiness.
+    public static class LifecycleGate
+    {
+        [DllImport("wtsapi32.dll", EntryPoint="WTSQuerySessionInformationW", SetLastError=true)]
+        static extern bool Query(IntPtr server, int session, int info, out IntPtr data, out int size);
+        [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr data);
+        [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+        struct Info {
+            public int State, Session, In, Out, FramesIn, FramesOut, CompressedIn, CompressedOut;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Station;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst=17)] public string Domain;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst=21)] public string UserName;
+            public long Connect, Disconnect, LastInput, Logon, Now;
+        }
+        public static DateTime SignedIn()
+        {
+            IntPtr data; int size;
+            if (!Query(IntPtr.Zero, -1, 24, out data, out size)) throw new InvalidOperationException("Sign-in time unavailable.");
+            try {
+                if (size < Marshal.SizeOf(typeof(Info))) throw new InvalidOperationException();
+                var record=(Info)Marshal.PtrToStructure(data,typeof(Info));
+                DateTime value=DateTime.FromFileTimeUtc(record.Logon);
+                if (value.Year<2000 || value>DateTime.UtcNow || record.Session!=Process.GetCurrentProcess().SessionId) throw new InvalidOperationException();
+                return value;
+            } finally { WTSFreeMemory(data); }
+        }
+        public static string DirectoryFor(string path) { return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "service"); }
+        /// <summary>The session mutex that orders the writers of one record.</summary>
+        public static string RecordLock(string path) { return "Local\\GraphGoblin.Record."+Program.Hash(Path.GetFullPath(path).ToUpperInvariant()).Substring(0,32); }
+        /// <summary>
+        /// Concurrent clicks each record a manual start in the same file, and Windows' replace is not
+        /// safe against another replace of the same file: one fails, or leaves its temporary copy.
+        /// Writers of one record therefore stage and publish in turn, under a session mutex named for
+        /// its path, so a writer that waits for its turn has left nothing on disk.
+        /// </summary>
+        public static void Atomic(string path,string text)
+        {
+            using (var turn=new Mutex(false,RecordLock(path))) {
+                bool held;
+                try { held=turn.WaitOne(10000); } catch (AbandonedMutexException) { held=true; }
+                if (!held) throw new IOException("Another writer still holds this record.");
+                string tmp=path+"."+Guid.NewGuid().ToString("N");
+                try {
+                    using (var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                        byte[] data=Encoding.UTF8.GetBytes(text); output.Write(data,0,data.Length); output.Flush(true);
+                    }
+                    if (File.Exists(path)) {
+                        if ((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException();
+                        File.Replace(tmp,path,null);
+                    } else File.Move(tmp,path);
+                } finally {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } finally { turn.ReleaseMutex(); }
+                }
+            }
+        }
+        public static string Read(string path)
+        {
+            try {
+                if ((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException();
+                using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
+                    if (stream.Length>65536) throw new IOException();
+                    using(var input=new StreamReader(stream,new UTF8Encoding(false,true))) return input.ReadToEnd();
+                }
+            } catch(FileNotFoundException) {return null;}
+        }
+        public static DateTime Stamp(string root,string name)
+        {
+            string text=Read(Path.Combine(root,name)); return text==null?DateTime.MinValue:DateTime.FromFileTimeUtc(long.Parse(text,CultureInfo.InvariantCulture));
+        }
+        public static void Mark(string root,string name,DateTime date)
+        {
+            Atomic(Path.Combine(root,name),date.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture));
+        }
+        public static bool StoppedAfter(DateTime stop, DateTime login, DateTime manual)
+        {
+            return stop!=DateTime.MinValue && stop>=login && stop>=manual;
+        }
+        public static string Hold(Configuration config,string path,bool automatic)
+        {
+            string root=DirectoryFor(path);
+            if (!Directory.Exists(root)) return automatic?"control-missing":null;
+            if ((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0) return "control-invalid";
+            if (Read(Path.Combine(root,"maintenance"))!=null) return "maintenance";
+            if (!automatic) return null;
+            if (Read(Path.Combine(root,"disabled"))!=null) return "disabled";
+            DateTime stop=Stamp(root,"stopped");
+            string record=Read(Path.Combine(config.DataDir,"graphgoblin-stop.json"));
+            if (record!=null) {
+                var marker=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(record);
+                if (Convert.ToInt32(marker["version"])!=1 || Convert.ToInt32(marker["pid"])<=0 || !EnrollmentText.IsLaunchDigest((string)marker["launch"])) return "control-invalid";
+                DateTime requested=DateTime.Parse((string)marker["requestedAt"],CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal);
+                if (requested>stop) stop=requested;
+            }
+            return StoppedAfter(stop,SignedIn(),Stamp(root,"started"))?"stopped":null;
+        }
+        public static void RequireStart(Configuration config,string path,bool automatic)
+        {
+            string reason=Hold(config,path,automatic);
+            if(reason!=null) throw new LauncherFailure("start-suspended","Gateway startup suspended ("+reason+"). Check System Health before starting.");
+        }
+    }
+
     public static class Program
     {
         /// <summary>Longest rendered location; longer paths keep their final characters.</summary>
@@ -459,7 +564,9 @@ namespace GraphGoblin.Desktop
             if (args.Contains("--validate-install") || args.Contains("--stage-shortcut") || args.Contains("--enroll-install") || args.Contains("--prepare-install-log-root") || args.Contains("--validate-install-log-root"))
                 return PrepareInstallation(args);
             string configFile = Application.ExecutablePath + ".json";
-            bool gatewayOnly = args.Contains("--ensure-gateway");
+            bool automatic=args.Contains("--supervised-start");
+            bool gatewayOnly = automatic || args.Contains("--ensure-gateway");
+            DateTime requested=DateTime.UtcNow;
             bool quiet = gatewayOnly || args.Any(arg => new[] { "--read-shortcut-id", "--inspect-shortcut", "--expected-app-id", "--create-shortcut", "--stamp-shortcut" }.Contains(arg));
             string shortcut = null;
             string createShortcut = null;
@@ -473,7 +580,7 @@ namespace GraphGoblin.Desktop
                     if (args[i] == "--config" && i + 1 < args.Length) configFile = args[++i];
                     else if (args[i] == "--stamp-shortcut" && i + 1 < args.Length) shortcut = args[++i];
                     else if (args[i] == "--create-shortcut" && i + 1 < args.Length) createShortcut = args[++i];
-                    else if (args[i] != "--ensure-gateway") throw new LauncherFailure("invalid-argument", "Unknown launcher argument. Use --config <file>, optionally with --ensure-gateway.");
+                    else if (args[i] != "--ensure-gateway" && args[i] != "--supervised-start") throw new LauncherFailure("invalid-argument", "Unknown launcher argument. Use --config <file>, optionally with --ensure-gateway.");
                 stage = "configuration";
                 // One handle supplies the bytes, their digest and the file identity (#566).
                 var file = ConfigurationFile.Read(configFile);
@@ -486,6 +593,7 @@ namespace GraphGoblin.Desktop
                     return 0;
                 }
                 config.ValidateEnrollment();
+                LifecycleGate.RequireStart(config,configFile,automatic);
                 stage = "gateway";
                 var gateway = new Gateway(config, Path.GetDirectoryName(Path.GetFullPath(configFile)), configFile, file, next => stage = next);
                 // Lock-free warm probe: before startup files, logs, jobs or either startup mutex.
@@ -505,11 +613,13 @@ namespace GraphGoblin.Desktop
                             stage = "configuration";
                             file.Recheck(configFile);
                             stage = "gateway";
-                            gateway.EnsureLocked();
+                            gateway.EnsureLocked(() => LifecycleGate.RequireStart(config,configFile,automatic));
                         }
                         finally { if (portOwned) portMutex.ReleaseMutex(); if (owned) mutex.ReleaseMutex(); }
                     }
                 }
+                string control=LifecycleGate.DirectoryFor(configFile);
+                if (!automatic && Directory.Exists(control)) LifecycleGate.Mark(control,"started",requested);
                 // Store and port mutexes are released before Chrome opens; the window has its own.
                 stage = "window";
                 if (!gatewayOnly) ShellIdentity.OpenPwa(config, configFile);
@@ -1130,6 +1240,19 @@ namespace GraphGoblin.Desktop
                 throw new IOException("installer target is not an owned physical entry");
         }
 
+        // An already protected root can be a launcher's current directory. Do
+        // not request ACL mutation or DELETE access just to verify it. The handle
+        // still pins this exact directory against rename, as do all ancestors.
+        static void VerifySealed(SafeFileHandle root)
+        {
+            var acl=Security(root,true);
+            if (!acl.AreAccessRulesProtected || !ExactPrivate(acl) ||
+                acl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(rule =>
+                    rule.IsInherited || rule.PropagationFlags != PropagationFlags.None ||
+                    rule.InheritanceFlags != (InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit)))
+                throw new IOException("installer root must already be private");
+        }
+
         static void MakePrivate(SafeFileHandle handle, bool directory)
         {
             FileSystemSecurity security = PrivateSecurity(directory);
@@ -1183,8 +1306,15 @@ namespace GraphGoblin.Desktop
                 // MAXIMUM_ALLOWED suppresses child ACL propagation. Directory write sharing is
                 // needed for our own handle-bound renames; no delete sharing pins the root.
                 var root = NativeFiles.Open(path, MaximumAllowed, NativeFiles.ShareRead | NativeFiles.ShareWrite, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint);
+                bool verifyOnly=root.IsInvalid && expectedIdentity!="absent";
+                if(verifyOnly) {
+                    root.Dispose();
+                    root=NativeFiles.Open(path, NativeFiles.ReadAttributes | NativeFiles.ReadControl,
+                        NativeFiles.ShareRead | NativeFiles.ShareWrite, NativeFiles.OpenExisting, NativeFiles.BackupSemantics | NativeFiles.OpenReparsePoint);
+                }
                 handles.Add(root);
                 if (root.IsInvalid) throw new IOException("installer root unavailable");
+                if (verifyOnly) VerifySealed(root);
                 CheckOwned(root, path, true);
                 var rootIdentity = NativeFiles.Describe(root);
                 string actual = Identity(rootIdentity);
@@ -1214,6 +1344,13 @@ namespace GraphGoblin.Desktop
                 }
                 // Preflight the complete bounded set before the first ACL mutation.
                 if (checkpoint != null) checkpoint("preflight");
+                if (verifyOnly) {
+                    if(repairs.Count!=0)throw new IOException("exclusive access required for installer repair");
+                    VerifySealed(root);
+                    Validate(path,actual);
+                    VerifySealed(root);
+                    return actual;
+                }
                 MakePrivate(root, true);
                 foreach (var entry in repairs)
                 {
@@ -2050,7 +2187,10 @@ namespace GraphGoblin.Desktop
                 {
                     // An HTTP error from the health route keeps its earlier, ambiguous meaning.
                     if ((int)response.StatusCode >= 400) { unknown = NotReady(WebExceptionStatus.ProtocolError); return Seen.Unknown; }
-                    if (response.StatusCode != HttpStatusCode.OK || response.Headers[LaunchHeader] != enrollment.Launch ||
+                    string advertised=response.Headers[LaunchHeader];
+                    if (advertised!=null && advertised.StartsWith("v",StringComparison.Ordinal) && !advertised.StartsWith("v2:",StringComparison.Ordinal))
+                        throw new LauncherFailure("upgrade-required", "Gateway and launcher enrollment protocols differ. Use the coordinated Windows installer. No process was stopped.");
+                    if (response.StatusCode != HttpStatusCode.OK || advertised != enrollment.Launch ||
                         (freshInstance != null && response.Headers["X-GraphGoblin-Instance"] != freshInstance))
                         throw new LauncherFailure("foreign-listener", "Port " + config.Port + " belongs to an unrelated or differently configured service (or an older GraphGoblin build). Stop the intended gateway deliberately or correct the launcher configuration. No process was stopped.");
                     int pid;
@@ -2220,7 +2360,7 @@ namespace GraphGoblin.Desktop
         /// helper; closing gateways get the existing release bounds; only a confirmed free port
         /// reaches cold prerequisites, the fresh contained enrollment and ownership checks.
         /// </summary>
-        public void EnsureLocked()
+        public void EnsureLocked(Action authorize = null)
         {
             var seen = ObserveLocked();
             if (seen == Seen.Ready) return;
@@ -2266,6 +2406,7 @@ namespace GraphGoblin.Desktop
             enter("configuration");
             file.Recheck(configFile);
             enter("gateway");
+            if (authorize != null) authorize();
             ChildProcess child;
             try { child = NativeProcess.Start(config.Node, Program.Quote(Path.Combine(config.Repo, "apps/api/dist/main.js")), config.Repo, config.GatewayEnvironment(root.Path)); }
             catch (System.ComponentModel.Win32Exception) { throw new LauncherFailure("spawn-failed", "Windows could not start the configured Node runtime for the gateway. Check the Node path and the built checkout. No gateway was started."); }

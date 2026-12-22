@@ -25689,6 +25689,437 @@
         }
       }
     },
+    "/system/health": {
+      "get": {
+        "summary": "Read redacted worker, store and integration signals without starting external probes",
+        "tags": [
+          "system"
+        ],
+        "description": "Counts are unavailable when store is error. A safeToDrain observation never grants authority to stop. Submit an idleOnly drain with a fresh shutdown token for a conditional maintenance stop.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "Healthy",
+                        "Recovering",
+                        "Waiting",
+                        "Degraded",
+                        "Blocked",
+                        "Stopped"
+                      ]
+                    },
+                    "phase": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "draining",
+                        "awaiting-choice",
+                        "forcing",
+                        "drain-failed",
+                        "force-failed",
+                        "exiting",
+                        "ready",
+                        "stopped"
+                      ]
+                    },
+                    "store": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "error"
+                      ]
+                    },
+                    "worker": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "busy",
+                        "draining",
+                        "unknown"
+                      ]
+                    },
+                    "work": {
+                      "type": "object",
+                      "properties": {
+                        "running": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "queued": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "waiting": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "paused": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "uncertain": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "running",
+                        "queued",
+                        "waiting",
+                        "paused",
+                        "uncertain"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "integrations": {
+                      "type": "object",
+                      "properties": {
+                        "ollama": {
+                          "type": "string",
+                          "enum": [
+                            "off",
+                            "idle",
+                            "refreshing",
+                            "ready",
+                            "error",
+                            "unknown"
+                          ]
+                        },
+                        "pendingWebhooks": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "pendingEvents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "ollama",
+                        "pendingWebhooks",
+                        "pendingEvents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "safeToDrain": {
+                      "type": "boolean"
+                    },
+                    "supervisor": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Healthy",
+                            "Recovering",
+                            "Waiting",
+                            "Degraded",
+                            "Blocked",
+                            "Stopped"
+                          ]
+                        },
+                        "code": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "checkedAt": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "lastReadyAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 32,
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "adapter": {
+                          "type": "string",
+                          "enum": [
+                            "Healthy",
+                            "Waiting",
+                            "Degraded",
+                            "Blocked",
+                            "not-configured",
+                            "unknown"
+                          ]
+                        },
+                        "watcherRecent": {
+                          "type": "boolean"
+                        },
+                        "current": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "attempts": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 1000000
+                                },
+                                "durationSeconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 3155760000
+                                },
+                                "actionable": {
+                                  "type": "boolean"
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "maxLength": 48
+                                },
+                                "startedAt": {
+                                  "type": "string",
+                                  "maxLength": 32,
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "updatedAt": {
+                                  "type": "string",
+                                  "maxLength": 32,
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "resolvedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 32,
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "impact": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "guidance": {
+                                  "type": "string",
+                                  "maxLength": 192
+                                }
+                              },
+                              "required": [
+                                "attempts",
+                                "durationSeconds",
+                                "actionable",
+                                "code",
+                                "startedAt",
+                                "updatedAt",
+                                "resolvedAt",
+                                "impact",
+                                "guidance"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "external": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "attempts": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 1000000
+                                },
+                                "durationSeconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 3155760000
+                                },
+                                "actionable": {
+                                  "type": "boolean"
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "maxLength": 48
+                                },
+                                "startedAt": {
+                                  "type": "string",
+                                  "maxLength": 32,
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "updatedAt": {
+                                  "type": "string",
+                                  "maxLength": 32,
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "resolvedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 32,
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "impact": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "guidance": {
+                                  "type": "string",
+                                  "maxLength": 192
+                                }
+                              },
+                              "required": [
+                                "attempts",
+                                "durationSeconds",
+                                "actionable",
+                                "code",
+                                "startedAt",
+                                "updatedAt",
+                                "resolvedAt",
+                                "impact",
+                                "guidance"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "history": {
+                          "maxItems": 32,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "attempts": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000
+                              },
+                              "durationSeconds": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3155760000
+                              },
+                              "actionable": {
+                                "type": "boolean"
+                              },
+                              "code": {
+                                "type": "string",
+                                "maxLength": 48
+                              },
+                              "startedAt": {
+                                "type": "string",
+                                "maxLength": 32,
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "maxLength": 32,
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "resolvedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 32,
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "impact": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "guidance": {
+                                "type": "string",
+                                "maxLength": 192
+                              }
+                            },
+                            "required": [
+                              "attempts",
+                              "durationSeconds",
+                              "actionable",
+                              "code",
+                              "startedAt",
+                              "updatedAt",
+                              "resolvedAt",
+                              "impact",
+                              "guidance"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "code",
+                        "checkedAt",
+                        "lastReadyAt",
+                        "adapter",
+                        "watcherRecent",
+                        "current",
+                        "external",
+                        "history"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "phase",
+                    "store",
+                    "worker",
+                    "work",
+                    "integrations",
+                    "safeToDrain"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/system/storage": {
       "get": {
         "summary": "Cached capacity, bounded cleanup and reusable SQLite storage",
@@ -25963,6 +26394,12 @@
                       "drain",
                       "wait",
                       "force"
+                    ]
+                  },
+                  "idleOnly": {
+                    "type": "boolean",
+                    "enum": [
+                      true
                     ]
                   }
                 },

@@ -74,13 +74,14 @@ Read it from left to right. Everything that calls GraphGoblin is on the left, th
 
 ![Layers: the app layer (plugins, apps/mcp, apps/web, apps/api) above the api-client, infrastructure and adapter layers, then the engine with its ports, then domain and contracts; run-time arrows between the apps carry REST and SSE](02-layers.drawio.svg)
 
-Each dashed band is a layer from `tooling/layers.json`, with the imports it allows. Unlabelled arrows point down from a package to a package it declares as a production dependency; labelled arrows between the apps are run-time requests, and the dashed arrow is the SSE event stream. The infrastructure and adapter boxes list the engine ports each one implements; the engine reaches storage, harnesses and the operating system only through those ports.
+Each dashed band is a layer from `tooling/layers.json`, with the imports it allows. Unlabelled arrows point down from a package to a package it declares as a production dependency; labelled arrows between the apps are run-time requests, and the dashed arrow is the SSE event stream. The infrastructure and adapter boxes list the engine ports each one implements; the engine reaches storage, harnesses and the operating system only through those ports. On Windows, the optional watcher task is a separate process beside the launchers: it reads `/healthz` and `/system/health`, drains an idle gateway through `/system/shutdown` for a requested stop or a stale web build, and starts the gateway again through the launcher ([ADR-0097](../decisions/ADR-0097-gateway-supervision.md)).
 
 **Sources**
 
 - [02 Architecture](../02-architecture.md) (layering, package layout, ports)
 - `tooling/layers.json`, `tooling/scripts/layers.mjs`, `.dependency-cruiser.cjs`, every `package.json` under `apps/` and `packages/`
 - `packages/engine/src/ports.ts`, `packages/engine/src/admission.ts`, `apps/api/src/container.ts`
+- `apps/windows-launcher/Supervisor.cs` (the Windows watcher) and `apps/api/src/routes/system.ts`
 
 **Update it when** a package or app is added or removed, a layer rule or declared dependency changes, a port is added, removed or moved to another implementation, or the apps start talking to each other differently.
 
@@ -157,6 +158,7 @@ Read each column top to bottom: how the platform is installed, what starts the g
   defaults and instance-protocol changes preserve it; cold readiness checks the fresh build fingerprint
   and child PID. The #710 cutover requires one deliberate installer enrollment, never a runtime rewrite.
 
+- On Windows, `scripts/gateway.ps1 -Action Register` compiles the watcher, `GraphGoblinGuard.exe`, into the launcher folder's `service\` and registers a per-user task that runs it at logon and every minute. The watcher restarts a gateway that stops without an operator stop, keeps `health.json` and `watcher.log` in `service\`, and leaves a gateway stopped on purpose stopped until a deliberate start or the next sign-in. See [Run the Windows gateway](../guide/windows-gateway.md).
 - `--preflight` and `GET /system/preflight` check Node, the data directory, the master key, the database, Codex, Claude, Ollama, the Codex plugins, the Jev key and the default models, and change nothing.
 - A second gateway started from a shell prints the refusal and exits with code 1. A launcher-managed gateway reports startup failures through its gateway log and the launcher's own exit codes, 70 to 75.
 
@@ -164,7 +166,7 @@ Read each column top to bottom: how the platform is installed, what starts the g
 
 - [README](../../README.md), [11 - Security and distribution](../11-security-and-distribution.md) and [Install and make a first run](../guide/01-install-and-first-run.md)
 - `scripts/install.ps1`, `scripts/install.sh`, `scripts/install-windows-launcher.ps1` and `scripts/install-macos-launcher.sh`
-- `apps/windows-launcher/Launcher.cs` and `apps/macos-launcher/`
+- `apps/windows-launcher/Launcher.cs`, `apps/windows-launcher/Supervisor.cs`, `scripts/gateway.ps1` and `apps/macos-launcher/`
 - `apps/api/src/main.ts`, `config.ts`, `container.ts`, `data-dir-lock.ts`, `master-key.ts`, `preflight.ts` and `reset/reset.ts`
 - `Dockerfile` and `docker-compose.yml`
 

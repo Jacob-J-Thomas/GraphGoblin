@@ -96,7 +96,7 @@ import { defaultHandlers } from './handlers/index.js';
 import { classifyScriptFailure } from './handlers/script-dispatch.js';
 import type { EngineSettings, EnginePorts, EventDraft, RunRecordChanges } from './ports.js';
 import { createInitialThread, type InitialThreadInput } from './thread.js';
-import { bindClassifiers, freezeDraft, pinnedFields } from './definition-pin.js';
+import { bindClassifiers, freezeDraft, pinnedFields, pinMatches } from './definition-pin.js';
 import { boundedFailure } from './event-validation.js';
 import { assertCurrentDefinition, definitionUpgradeRequired } from './stored-definition.js';
 import { finalizationHistory } from './finalization-history.js';
@@ -271,6 +271,30 @@ function exitResult(
   };
 }
 
+/**
+ * Recovery can finish a committed retry, never invent one from a bare Resume.
+ * Each uncertain failure requires its own recorded disposition. Later pauses of
+ * a previously authorized recovery do not consume a second consent.
+ */
+function trustedResumes(events: readonly RunEvent[]): boolean {
+  let uncertain = false;
+  for (const event of events) {
+    if (event.type === 'run.failed')
+      uncertain =
+        event.failure.code === 'SCRIPT_OUTCOME_UNCERTAIN' ||
+        event.failure.script?.state === 'outcome-uncertain';
+    if (event.type === 'run.resumed' && uncertain) {
+      if (
+        !event.retryUncertainScript ||
+        (event.childRecovery && !event.childRecovery.retryUncertainScript)
+      )
+        return false;
+      uncertain = false;
+    }
+  }
+  return true;
+}
+
 /** A durable Resume not superseded by a later pause or terminal outcome. */
 function pendingResume(events: readonly RunEvent[]): boolean {
   for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -349,6 +373,39 @@ export class RunManager {
   private readonly active = new Map<string, AbortController>();
   private readonly deadlineStops = new Map<string, () => void>();
   private readonly recovering = new Set<string>();
+  /** Runs this process will not continue: damaged history or inconsistent pin or retry evidence. */
+  private readonly isolated = new Set<string>();
+  /**
+   * The isolated runs that count as uncertain work: active runs whose readable evidence disagrees
+   * with their pin or retries. Cancelling one releases it. A run whose history cannot be decoded,
+   * or a terminal run kept from finalizing, is isolated without counting.
+   */
+  private readonly heldActive = new Set<string>();
+  private reconciling = false;
+
+  /** Non-identifying process counters, read synchronously at the drain boundary. */
+  runtimeActivity() {
+    const busy =
+      this.active.size +
+      this.queue.length +
+      this.workLeases +
+      this.webhookDispatches.size +
+      this.returnDeliveries.pending +
+      Number(this.webhookRecovery !== undefined);
+    return {
+      state:
+        this.draining || this.stopped
+          ? ('draining' as const)
+          : busy
+            ? ('busy' as const)
+            : ('idle' as const),
+      epoch: this.workEpoch,
+      reconciling: this.reconciling,
+      held: this.heldActive.size,
+      unconfirmed: this.cleanupFailures.size,
+      deliveries: this.returnDeliveries.pending,
+    };
+  }
   /** Runs enqueued while their executor was still active: queued again once it returns. */
   private readonly requeue = new Set<string>();
   /** Serializes subloop pinning in `startRun` with loop deletion. */
@@ -400,7 +457,25 @@ export class RunManager {
         throw error;
       }),
     );
-    await this.recover();
+    // An executor must not dispatch before another candidate's interrupted admission,
+    // durable wait or cancellation has been reconciled against the same store.
+    this.reconciling = true;
+    this.isolated.clear();
+    this.heldActive.clear();
+    try {
+      await this.recover();
+    } catch (error) {
+      // No candidate has been dispatched. Only dispose of volatile queue entries:
+      // the next startup re-derives them from the untouched persistent records.
+      this.stop();
+      this.queue.length = 0;
+      this.requeue.clear();
+      this.recovering.clear();
+      this.notifyIdle();
+      throw error;
+    } finally {
+      this.reconciling = false;
+    }
     if (!this.draining) await this.retryPendingWebhooks();
     if (!this.draining)
       this.webhookSweep ??= setInterval(() => {
@@ -426,6 +501,7 @@ export class RunManager {
     this.drainReady = this.withPinLock(async () => {
       const records: RunRecord[] = [];
       for (const candidate of await this.ports.runs.listRecoveryCandidates()) {
+        if (this.isolated.has(candidate.id)) continue;
         try {
           const run = await this.ports.runs.get(candidate.id);
           if (run && !isTerminal(run.status)) {
@@ -1184,6 +1260,12 @@ export class RunManager {
       if (!current.cancelRequestedAt) {
         throw new EngineRequestError('INVALID_STATE', `run ${runId} is already ${current.status}`);
       }
+      // A held run whose request was recorded before a crash: recovery holds it before it would
+      // complete the request, and no controller will, so this cancel finishes it.
+      if (this.heldActive.has(runId) && !this.active.has(runId)) {
+        this.dequeue(runId);
+        return this.finalizeCancel(runId);
+      }
       return current;
     }
     await this.ports.events.append(runId, [{ type: 'run.cancel_requested', actor }]);
@@ -1222,6 +1304,8 @@ export class RunManager {
     try {
       // Never attach a future history sequence to an older failure/consent target.
       const before = await this.mustGet(runId);
+      if (this.isolated.has(runId))
+        throw new UnreadableRunHistoryError(runId, 'Recovery evidence is inconsistent');
       const version = await this.ports.loops.getVersion(before.versionId);
       const parsed = version ? LoopDefinitionSchema.safeParse(version.definition) : undefined;
       const facts = await this.ports.events.recoveryFacts(
@@ -1540,6 +1624,7 @@ export class RunManager {
   ): Promise<RunRecord> {
     return this.withWork(async () => {
       this.assertAdmissionOpen();
+      this.assertRecoveryAvailable(runId);
       return this.withRunLock(runId, async () => {
         const run = await this.mustGet(runId);
         const events = await this.ports.events.read(runId);
@@ -1667,6 +1752,7 @@ export class RunManager {
     waitId: string,
     payload: JsonValue = null,
   ): Promise<{ run: RunRecord; woke: boolean }> {
+    this.assertRecoveryAvailable(runId);
     // Match wake's bounded ten conflict retries; a saturated caller must refresh its snapshot.
     for (let attempt = 0; attempt < 10; attempt += 1) {
       if (this.forcing) this.assertAdmissionOpen();
@@ -1798,6 +1884,11 @@ export class RunManager {
     if (!initial) {
       throw new EngineRequestError('INVALID_STATE', `run ${source.id} has no initial thread`);
     }
+    if (!pinMatches(source, version, initial, events) || !trustedResumes(events))
+      throw new RecoveryRefusedError(
+        'STATE_UNAVAILABLE',
+        'The source admission or recovery evidence is inconsistent.',
+      );
     const before = replayThread(initial, events, firstStart.seq - 1);
     const runId = this.ports.ids.next();
     const invocationId = this.ports.ids.next();
@@ -1956,6 +2047,7 @@ export class RunManager {
   // ---------------------------------------------------------------------------
 
   private enqueue(runId: string): void {
+    if (this.isolated.has(runId)) return;
     if (this.active.has(runId)) {
       // A wake or resume that lands while the executor is still returning (a child finishing as
       // its parent parks): run again once it has, or the run would sit in `running` unexecuted.
@@ -1975,7 +2067,7 @@ export class RunManager {
   }
 
   private tick(): void {
-    if (this.stopped || this.forcing) return;
+    if (this.stopped || this.forcing || this.reconciling) return;
     while (this.active.size < this.settings.maxConcurrentRuns && this.queue.length > 0) {
       const index = this.draining ? this.queue.findIndex((id) => this.drainRuns.has(id)) : 0;
       if (index < 0) break;
@@ -2047,9 +2139,19 @@ export class RunManager {
       try {
         const run = await this.ports.runs.get(candidate.id);
         if (!run) continue;
-        await this.ports.runs.getInitialThread(run.id);
+        const initial = await this.ports.runs.getInitialThread(run.id);
         await this.ports.runs.getThreadCheckpoint(run.id);
         const events = await this.ports.events.read(run.id);
+        const version = await this.ports.loops.getVersion(run.versionId);
+        if ((version && !pinMatches(run, version, initial, events)) || !trustedResumes(events)) {
+          // Active work is uncertain until the operator cancels it. A terminal run is only kept
+          // from finalizing: nothing of it runs, and it reads as the outcome it recorded.
+          if (!isTerminal(run.status)) this.heldActive.add(run.id);
+          throw new UnreadableRunHistoryError(
+            run.id,
+            'Recovery pin or retry evidence is inconsistent',
+          );
+        }
         if (candidate.terminal) {
           // A failed run whose `run.resumed` is durable but whose status write was lost: resume it.
           if (run.status === 'failed' && pendingResume(events)) {
@@ -2120,6 +2222,7 @@ export class RunManager {
         // retain startup refusal; no history is rewritten, removed, or reconstructed here.
         if (!(error instanceof UnreadableRunHistoryError)) throw error;
         this.dequeue(candidate.id);
+        this.isolated.add(candidate.id);
         this.recovering.delete(candidate.id);
         this.ports.logger.error(
           { runId: error.runId, code: error.code, reason: error.message },
@@ -2180,6 +2283,9 @@ export class RunManager {
   /** False retains an early delivery. Paused runs re-arm their original deadline on resume. */
   private async onTimer(runId: string, key: string): Promise<boolean> {
     if (this.forcing || this.drainSealed) return false;
+    // As for a decode failure during delivery: do not spin on a damaged run.
+    // Recovery re-arms original deadlines once its history can be trusted.
+    if (this.isolated.has(runId)) return true;
     return this.withWork(() => this.deliverTimer(runId, key));
   }
 
@@ -2252,6 +2358,7 @@ export class RunManager {
     preceding: EventDraft[] = [],
     childRunId?: string,
   ): Promise<RunRecord> {
+    this.assertRecoveryAvailable(runId);
     const mismatch = () =>
       new EngineRequestError(
         waitId ? 'WAIT_MISMATCH' : 'INVALID_STATE',
@@ -2359,6 +2466,16 @@ export class RunManager {
         new InternalRunFailureError(`loop version ${run.versionId} not found`, {
           resumable: false,
         }),
+      );
+      return;
+    }
+    const initial = await this.ports.runs.getInitialThread(runId);
+    if (!pinMatches(run, version, initial, events) || !trustedResumes(events)) {
+      this.isolated.add(runId);
+      this.heldActive.add(runId);
+      this.ports.logger.error(
+        { runId, code: 'RECOVERY_PIN_MISMATCH' },
+        'Execution held for inconsistent admission',
       );
       return;
     }
@@ -3117,7 +3234,10 @@ export class RunManager {
 
   private async finalizeCancel(runId: string): Promise<RunRecord> {
     const run = await this.mustGet(runId);
-    if (isTerminal(run.status)) return run;
+    if (isTerminal(run.status)) {
+      this.heldActive.delete(runId);
+      return run;
+    }
     // Event first, status second, as for every terminal transition; recovery completes a
     // `run.cancelled` whose status write was lost, and does not append it again.
     if (terminalEvent(await this.ports.events.read(runId))?.type !== 'run.cancelled') {
@@ -3129,6 +3249,8 @@ export class RunManager {
       waiting: undefined,
     });
     if (!updated) return this.mustGet(runId);
+    // A cancelled run is no longer uncertain work. It stays isolated: nothing continues it.
+    this.heldActive.delete(runId);
     await this.finalizeTerminal(runId);
     return updated;
   }
@@ -3452,6 +3574,14 @@ export class RunManager {
         'The trigger configuration is incomplete or invalid',
       );
     return { ...found, config: config.data };
+  }
+
+  private assertRecoveryAvailable(runId: string): void {
+    if (this.isolated.has(runId))
+      throw new EngineRequestError(
+        'INVALID_STATE',
+        'Recovery is held for inconsistent run history. Inspect the recorded state before continuing.',
+      );
   }
 
   private async mustGet(runId: string): Promise<RunRecord> {

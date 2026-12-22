@@ -140,10 +140,14 @@ The API binds to localhost by default. Codex authentication is whatever `codex l
 
 The optional [Windows launcher](decisions/ADR-0064-windows-desktop-launcher.md) is transient native
 desktop/taskbar glue: it starts or reuses this built gateway, waits for identity and readiness,
-opens/focuses its installed Chrome PWA and exits. It adds no resident supervisor or MCP daemon.
+opens/focuses its installed Chrome PWA and exits. It adds no MCP daemon.
 MCP stdio remains client-owned and HTTP remains an explicitly selected transport. A gateway it
 starts owns a bounded private log in the launcher folder through an in-process writer and a
 named-pipe reservation of that folder ([ADR-0081](decisions/ADR-0081-bounded-windows-launcher-logs.md)).
+The one resident process is the optional watcher, `GraphGoblinGuard.exe`, which a per-user task
+runs at sign-in and every minute ([ADR-0097](decisions/ADR-0097-gateway-supervision.md)). It reads
+`/healthz` and `/system/health`, drains an idle gateway through `/system/shutdown` for a requested
+stop or a stale web build, and starts the gateway again only through the launcher.
 
 The optional [macOS launcher](decisions/ADR-0082-macos-finder-dock-launcher.md) is a per-user
 Finder/Dock application with separate Swift engine, AppKit presentation and build-only installer

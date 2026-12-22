@@ -45,6 +45,40 @@ describe('static web app hosting', () => {
     expect(res.body).toContain('GraphGoblin');
   });
 
+  it('refuses incomplete Vite updates and serves changed entries without a restart', async () => {
+    const script = 'assets/index-second.js';
+    const style = 'assets/index-next.css';
+    const shell =
+      '<script src="/app/' +
+      script +
+      '"></script><link rel="stylesheet" href="/app/' +
+      style +
+      '">';
+    try {
+      await writeFile(join(dist, 'index.html'), shell);
+      expect((await t.app.inject('/app/')).statusCode).toBe(503);
+      await writeFile(join(dist, script), 'console.log(2)');
+      await writeFile(join(dist, style), '');
+      expect((await t.app.inject('/app/system/health')).statusCode).toBe(503);
+      await writeFile(join(dist, style), 'body{}');
+      expect((await t.app.inject('/app/')).body).toBe(shell);
+      for (const [asset, content, mime] of [
+        [script, 'console.log(2)', 'javascript'],
+        [style, 'body{}', 'text/css'],
+      ] as const) {
+        const res = await t.app.inject('/app/' + asset);
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toBe(content);
+        expect(res.headers['content-type']).toContain(mime);
+        expect(res.headers['cache-control']).toContain('immutable');
+      }
+      await writeFile(join(dist, 'assets', 'private.txt'), 'private');
+      expect((await t.app.inject('/app/assets/private.txt')).statusCode).toBe(404);
+    } finally {
+      await writeFile(join(dist, 'index.html'), '<!doctype html><title>GraphGoblin</title>');
+    }
+  });
+
   it('falls back to the shell for client-side routes', async () => {
     const res = await t.app.inject({ method: 'GET', url: '/app/loops/01ABC/edit?tab=node' });
     expect(res.statusCode).toBe(200);

@@ -303,6 +303,28 @@ skips its work, and continues healthy recovery. Recovery leaves its rows and eve
 unchanged. Store-level schema, format, and I/O failures still fail startup; they are not
 reclassified as damaged runs.
 
+Recovery also isolates a readable run whose evidence disagrees with its pin or its retries
+(ADR-0097): its stored version, initial thread and first `run.queued` event must name the same
+version and pin, every recorded node digest must match that version's node config, its graph
+must still be readable (node envelopes, edges and settings), and every Resume after an uncertain
+script failure must have recorded its explicit retry consent. A value inside one node's config
+that the current contract refuses, including a key it no longer knows, is not inconsistent
+evidence, though a config that is not an object is: the run executes its pinned
+version and that node fails with its handler's or adapter's typed error. A run
+that fails these checks at startup is logged as `HISTORY_UNREADABLE`; one that fails them when
+execution reaches it is logged as `RECOVERY_PIN_MISMATCH`. Either way the run is held for the
+life of the process: no timer, wait or delivery continues it, commands that would continue it
+return `INVALID_STATE`, and recovery eligibility reports `STATE_UNAVAILABLE`. While such a run
+is active (queued, running, waiting or paused), `GET /system/health` counts it as uncertain
+work, so the gateway reports Blocked and is not safe to drain. Cancelling the run releases it
+from that count; it stays held, so nothing continues it. This includes a run whose cancel was
+recorded before a crash: recovery holds it before it would finish that cancel, so the next cancel
+finishes it. A terminal run with inconsistent
+evidence is only kept from resuming and finalizing and is not counted, and neither is a run
+whose history cannot be decoded: find those through `GET /runs/diagnostics` below. No executor dispatches until every candidate has been
+reconciled; if recovery itself fails, startup stops with the queue empty and the persistent
+records untouched, and the next start derives the work again.
+
 `GET /runs/{id}` and MCP `get_run` preserve a readable run row even when history is damaged. Recovery eligibility reads its definition, initial state and events; unreadable recovery state disables both actions with `STATE_UNAVAILABLE`, while the stored run snapshot remains visible. A damaged thread checkpoint does not prevent this eligibility read; an unreadable row
 returns `500 STORED_RUN_INVALID`, including on `/events` and `/thread`, which check the owned run row first. Event reads (`GET /runs/{id}/events`, MCP
 `read_run_events`) decode the requested event page and return `500 STORED_EVENT_INVALID`

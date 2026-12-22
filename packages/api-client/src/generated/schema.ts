@@ -1440,6 +1440,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read redacted worker, store and integration signals without starting external probes
+         * @description Counts are unavailable when store is error. A safeToDrain observation never grants authority to stop. Submit an idleOnly drain with a fresh shutdown token for a conditional maintenance stop.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            state: "Healthy" | "Recovering" | "Waiting" | "Degraded" | "Blocked" | "Stopped";
+                            /** @enum {string} */
+                            phase: "running" | "draining" | "awaiting-choice" | "forcing" | "drain-failed" | "force-failed" | "exiting" | "ready" | "stopped";
+                            /** @enum {string} */
+                            store: "ok" | "error";
+                            /** @enum {string} */
+                            worker: "idle" | "busy" | "draining" | "unknown";
+                            work: {
+                                running: number;
+                                queued: number;
+                                waiting: number;
+                                paused: number;
+                                uncertain: number;
+                            };
+                            integrations: {
+                                /** @enum {string} */
+                                ollama: "off" | "idle" | "refreshing" | "ready" | "error" | "unknown";
+                                pendingWebhooks: number;
+                                pendingEvents: number;
+                            };
+                            safeToDrain: boolean;
+                            supervisor?: {
+                                /** @enum {string} */
+                                state: "Healthy" | "Recovering" | "Waiting" | "Degraded" | "Blocked" | "Stopped";
+                                code: string;
+                                /** Format: date-time */
+                                checkedAt: string;
+                                lastReadyAt: string | null;
+                                /** @enum {string} */
+                                adapter: "Healthy" | "Waiting" | "Degraded" | "Blocked" | "not-configured" | "unknown";
+                                watcherRecent: boolean;
+                                current: {
+                                    attempts: number;
+                                    durationSeconds: number;
+                                    actionable: boolean;
+                                    code: string;
+                                    /** Format: date-time */
+                                    startedAt: string;
+                                    /** Format: date-time */
+                                    updatedAt: string;
+                                    resolvedAt: string | null;
+                                    impact: string;
+                                    guidance: string;
+                                } | null;
+                                external: {
+                                    attempts: number;
+                                    durationSeconds: number;
+                                    actionable: boolean;
+                                    code: string;
+                                    /** Format: date-time */
+                                    startedAt: string;
+                                    /** Format: date-time */
+                                    updatedAt: string;
+                                    resolvedAt: string | null;
+                                    impact: string;
+                                    guidance: string;
+                                } | null;
+                                history: {
+                                    attempts: number;
+                                    durationSeconds: number;
+                                    actionable: boolean;
+                                    code: string;
+                                    /** Format: date-time */
+                                    startedAt: string;
+                                    /** Format: date-time */
+                                    updatedAt: string;
+                                    resolvedAt: string | null;
+                                    impact: string;
+                                    guidance: string;
+                                }[];
+                            } | undefined;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/storage": {
         parameters: {
             query?: never;
@@ -1595,6 +1707,8 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         action: "drain" | "wait" | "force";
+                        /** @enum {boolean} */
+                        idleOnly?: true | undefined;
                     };
                 };
             };
