@@ -2183,7 +2183,7 @@ namespace GraphGoblin.Desktop
                         throw new LauncherFailure("foreign-gateway", "The listening gateway does not belong to this startup attempt. No process was stopped.");
                     phase = response.Headers["X-GraphGoblin-Phase"];
                 }
-                bool closing = ClosingPhases.Contains(phase) || (phase == "draining" && Directory.Exists(LifecycleGate.DirectoryFor(configFile)));
+                bool closing = ClosingPhases.Contains(phase);
                 if (!closing && !ObservablePhases.Contains(phase))
                     throw new LauncherFailure("unknown-phase", "The gateway returned an unrecognized shutdown phase. Inspect it before starting another gateway.");
                 VerifyStore();
