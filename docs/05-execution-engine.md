@@ -408,11 +408,22 @@ event stream already reported. Its stderr is read piece by piece: a stderr that 
 structured provider error as a whole, or else each line, read from the structured provider
 error it holds (also after a prefix such as `ERROR: `) and as text otherwise. A piece that
 exactly repeats evidence the stream reported (code, message, retry flag and submission
-metadata) adds nothing, whatever rank its text would get; every other typed piece joins the fold
-in order, so a distinct cause beside a repeat is ranked like any other evidence. When nothing
+metadata) adds nothing, whatever rank its text would get; so does a structured provider error
+of an ordinary class (authentication, quota, transport) with the code, retry flag and submission
+metadata of a reported failure, whose message only restates it. Every other typed piece joins
+the fold in order, so a distinct cause beside a repeat, such as a different pinned refusal, is
+ranked like any other evidence. The turn's own error decides and stderr is a fallback: a
+diagnostic log record (a timestamp, a level, any spans and the target that logged it, such as an
+MCP server transport's `rmcp::…` sign-in failure), with the lines that continue it (indented,
+blank or `Caused by:`), is never evidence, and a line read as text joins only when it outranks
+the turn's failure: `turn.failed` and any terminal or pinned error, not a tolerated diagnostic
+such as a reconnect notice. A structured provider error on stderr is the provider's answer to the
+turn and joins as above. So a usage limit the stream reported stays `HARNESS_QUOTA_EXHAUSTED`
+with the provider's message and reset time, whatever an MCP server logged beside it. When nothing
 new and typed remains, the wrapper adds nothing if the stream reported the turn's failure:
 fatal evidence (`turn.failed`, or a terminal or pinned error) even after `turn.completed`, or any
-reported error of an unfinished turn. Otherwise the wrapper is the cause. Every other thrown
+reported error of an unfinished turn. Otherwise the wrapper is the cause, classified from its
+stderr without the log records. Every other thrown
 error, such as the SDK's protocol parse failure, joins the fold as usual (#243).
 Acceptance cannot be downgraded to safe non-submission by later metadata.
 

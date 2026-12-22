@@ -516,6 +516,49 @@ it('keeps a timed-out lookup unknown even when partial output mentions quota', a
   expect(JSON.stringify(result)).not.toContain('PRIVATE_PARTIAL_BODY');
 });
 
+describe('MCP server sign-in log records in the Codex login check', () => {
+  const mcpAuth =
+    '2027-01-01T15:52:11.467174Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\\"https://mcp.example.com/.well-known/oauth-protected-resource\\"" })';
+  const notLoggedInRecord =
+    'ERROR rmcp::transport::worker: AuthRequired: not logged in to https://mcp.example.com';
+  const flags = '--json --model --sandbox --cd --skip-git-repo-check --output-schema --config';
+  /** Version and help pass; `login status` answers with `login`. */
+  const preflight = (login: { code: number; output: string }) =>
+    preflightCli(
+      { command: process.execPath, prefix: [] },
+      (_cli, args) =>
+        Promise.resolve(
+          args.includes('--version')
+            ? { code: 0, output: 'codex-cli 0.179.0', stdout: 'codex-cli 0.179.0' }
+            : args.includes('--help')
+              ? { code: 0, output: flags, stdout: flags }
+              : { ...login, stdout: '' },
+        ),
+      1000,
+    );
+
+  it('does not report sign-out for an MCP server sign-in failure alone', async () => {
+    const result = await preflight({ code: 1, output: `${mcpAuth}\n` });
+    expect(result).toMatchObject({ state: 'unknown', ok: false });
+    expect(result).not.toHaveProperty('authenticated');
+    // A signed-in status beside an MCP record saying "not logged in" is ready.
+    expect(
+      await preflight({ code: 0, output: `${notLoggedInRecord}\nLogged in using ChatGPT\n` }),
+    ).toMatchObject({ state: 'ready', ok: true, authenticated: true });
+  });
+
+  it.each([
+    ['a failed status', 1],
+    ['a successful status', 0],
+  ])('still reports a real sign-out beside the MCP record, from %s', async (_, code) => {
+    expect(await preflight({ code, output: `${mcpAuth}\nNot logged in\n` })).toMatchObject({
+      state: 'auth',
+      ok: false,
+      authenticated: false,
+    });
+  });
+});
+
 it('leaves login unknown if a pre-login command reports an auth diagnostic', async () => {
   const result = await preflightCli(
     { command: process.execPath, prefix: [] },

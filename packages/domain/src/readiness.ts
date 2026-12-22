@@ -1,11 +1,16 @@
 import type { HarnessPreflight, HarnessReadinessState } from '@graphgoblin/contracts';
+import { withoutDiagnosticLogRecords } from './diagnostic-log.js';
 
 /** The no-turn readiness check does not establish loaded plugin/tool health. */
 export const CODEX_PLUGIN_OBSERVABILITY_NOTICE =
   'Loaded plugin tools are not verified by this check. Inspect codex plugin list --json and codex mcp list --json in the worker directory; neither proves every enabled plugin loaded. Verify the expected tool in the worker before relying on it.';
 
-/** Classify bounded CLI diagnostics ephemerally; never return executable output to a client. */
-export function cliFailureState(text: string): HarnessReadinessState {
+/**
+ * Classify bounded CLI diagnostics ephemerally; never return executable output to a client. A
+ * diagnostic log record, such as an MCP server transport's sign-in failure, is not evidence.
+ */
+export function cliFailureState(output: string): HarnessReadinessState {
+  const text = withoutDiagnosticLogRecords(output);
   // Version components and arbitrary numbers are not HTTP status evidence.
   const match =
     /\bHTTP(?:\/[\d.]+)?\s+([45]\d\d)\b|\bstatus(?:_code)?["']?\s*[:=]\s*([45]\d\d)\b|\bAPI Error:\s*([45]\d\d)\b/i.exec(

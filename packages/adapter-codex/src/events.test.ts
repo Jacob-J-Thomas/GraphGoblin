@@ -518,6 +518,185 @@ describe('TurnAccumulator', () => {
     });
   });
 
+  // A usage-limit refusal was reported as a sign-out: the CLI's stderr carried an unrelated MCP
+  // server's OAuth failure as a `tracing` log record, which outranked nothing but came later.
+  const usageLimit =
+    'You\u2019ve hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Jan 2nd, 2027 9:30 AM.';
+  const mcpAuthNoise =
+    '2027-01-01T15:52:11.467174Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\\"https://mcp.example.com/.well-known/oauth-protected-resource\\"" })';
+  const exitWith = (stderr: string) =>
+    new Error(`Codex Exec exited with code 1: Reading prompt from stdin...\n${stderr}\n`);
+
+  it('keeps the usage limit the stream reported, with its reset time, beside MCP sign-in noise', () => {
+    const acc = new TurnAccumulator('fresh');
+    acc.push({ type: 'turn.started' });
+    acc.push({ type: 'error', message: usageLimit });
+    acc.push({ type: 'turn.failed', error: { message: usageLimit } });
+    acc.fail(exitWith(mcpAuthNoise));
+    expect(acc.finish().failure).toEqual({
+      code: 'HARNESS_QUOTA_EXHAUSTED',
+      message: usageLimit,
+      retriable: false,
+    });
+  });
+
+  it('never reads an MCP sign-in log record as the harness being signed out', () => {
+    // Beside a generic stream failure, the stream's failure stands.
+    const generic = new TurnAccumulator('fresh');
+    generic.push({ type: 'turn.started' });
+    generic.push({ type: 'turn.failed', error: { message: 'something odd' } });
+    generic.fail(exitWith(mcpAuthNoise));
+    expect(generic.finish().failure).toEqual({
+      code: 'HARNESS_TURN_FAILED',
+      message: 'something odd',
+      retriable: false,
+    });
+    // With nothing from the stream, the exit error is the cause, but the log record decides
+    // nothing: the failure is generic and keeps the whole stderr for diagnosis.
+    const silent = new TurnAccumulator('fresh');
+    silent.push({ type: 'turn.started' });
+    const exit = exitWith(mcpAuthNoise);
+    silent.fail(exit);
+    expect(silent.finish().failure).toEqual({
+      code: 'HARNESS_TURN_FAILED',
+      message: exit.message,
+      retriable: false,
+    });
+    // Other record shapes: span context and padded levels, and no timestamp before a module path,
+    // also after a span whose fields are separated by spaces.
+    for (const record of [
+      '2027-01-01T15:52:11Z  WARN session{id=7}: codex_rmcp_client::rmcp_client: 401 Unauthorized',
+      'ERROR rmcp::transport::worker: AuthRequired: not logged in to https://mcp.example.com',
+      '2027-01-01T15:52:11.1+00:00 ERROR codex_core: login required for mcp.example.com',
+      'ERROR turn{id=1 model=x}: codex_core::mcp: not logged in to https://mcp.example.com',
+    ])
+      expect(classifyCodexError(exitWith(record))).toMatchObject({ code: 'HARNESS_TURN_FAILED' });
+  });
+
+  // A Rust `anyhow` error logged as a record continues over its cause chain.
+  const mcpChain = [
+    '2027-01-01T15:52:11.467174Z ERROR codex_core::mcp_connection_manager: MCP client for docs failed to start',
+    'Caused by:',
+    '    1: HTTP status client error (401 Unauthorized) for url (https://mcp.example.com/mcp)',
+  ].join('\n');
+
+  it('reads no evidence from the lines that continue an MCP log record', () => {
+    const generic = new TurnAccumulator('fresh');
+    generic.push({ type: 'turn.started' });
+    generic.push({ type: 'turn.failed', error: { message: 'something odd' } });
+    generic.fail(exitWith(mcpChain));
+    expect(generic.finish().failure).toEqual({
+      code: 'HARNESS_TURN_FAILED',
+      message: 'something odd',
+      retriable: false,
+    });
+    // Nor from a provider error indented inside the record.
+    const indented = `${mcpChain}\n    {"status":401,"error":{"type":"authentication_error","message":"MCP token expired"}}`;
+    expect(classifyCodexError(exitWith(indented))).toMatchObject({ code: 'HARNESS_TURN_FAILED' });
+    // The first line that does not continue the record is evidence again.
+    const own = new TurnAccumulator('fresh');
+    own.push({ type: 'turn.failed', error: { message: 'something odd' } });
+    own.fail(exitWith(`${mcpChain}\nError: Not logged in`));
+    expect(own.finish().failure).toEqual({
+      code: 'HARNESS_NOT_AUTHENTICATED',
+      message: 'Error: Not logged in',
+      retriable: false,
+    });
+  });
+
+  it('ranks stderr text against the turn failure, not a tolerated reconnect notice', () => {
+    // A reconnect notice is a tolerated diagnostic: it classifies as a retriable transport failure,
+    // which must not stop the CLI's own sign-out on stderr from replacing a generic turn failure.
+    const reconnect =
+      'Reconnecting... 1/5 (stream disconnected before completion: error sending request for url (https://api.example.com/responses))';
+    expect(classifyCodexError(reconnect)).toMatchObject({ code: 'HARNESS_TRANSPORT_FAILED' });
+    const acc = new TurnAccumulator('fresh');
+    acc.push({ type: 'turn.started' });
+    acc.push({ type: 'error', message: reconnect });
+    acc.push({ type: 'turn.failed', error: { message: 'something odd' } });
+    acc.fail(exitWith('Error: Not logged in'));
+    expect(acc.finish().failure).toEqual({
+      code: 'HARNESS_NOT_AUTHENTICATED',
+      message: 'Error: Not logged in',
+      retriable: false,
+    });
+    // A pinned refusal reported as a top-level error is fatal and still holds against stderr text.
+    const pinned = new TurnAccumulator('fresh');
+    pinned.push({ type: 'error', message: providerError('Effort A refused') });
+    pinned.fail(exitWith('Error: Not logged in'));
+    expect(pinned.finish().failure?.code).toBe('HARNESS_ARGUMENTS_REJECTED');
+  });
+
+  it('keeps the usage limit message when stderr restates it as a structured provider error', () => {
+    const restated =
+      'ERROR: {"status":429,"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}';
+    const acc = new TurnAccumulator('fresh');
+    acc.push({ type: 'turn.started' });
+    acc.push({ type: 'error', message: usageLimit });
+    acc.push({ type: 'turn.failed', error: { message: usageLimit } });
+    acc.fail(exitWith(`${mcpAuthNoise}\n${restated}`));
+    expect(acc.finish().failure).toEqual({
+      code: 'HARNESS_QUOTA_EXHAUSTED',
+      message: usageLimit,
+      retriable: false,
+    });
+    // A provider error with another retry flag is a different cause: a plain rate limit.
+    const rate = new TurnAccumulator('fresh');
+    rate.push({ type: 'turn.failed', error: { message: usageLimit } });
+    rate.fail(
+      exitWith(
+        'ERROR: {"status":429,"error":{"type":"rate_limit_exceeded","message":"Slow down"}}',
+      ),
+    );
+    expect(rate.finish().failure).toEqual({
+      code: 'HARNESS_QUOTA_EXHAUSTED',
+      message: 'Slow down',
+      retriable: true,
+    });
+  });
+
+  it('still reports a real Codex sign-out as an authentication failure beside MCP noise', () => {
+    // The turn's own 401 on the stream.
+    const streamed = new TurnAccumulator('fresh');
+    const unauthorized = 'unexpected status 401 Unauthorized: Your session has ended';
+    streamed.push({ type: 'turn.started' });
+    streamed.push({ type: 'error', message: unauthorized });
+    streamed.push({ type: 'turn.failed', error: { message: unauthorized } });
+    streamed.fail(exitWith(mcpAuthNoise));
+    expect(streamed.finish().failure).toEqual({
+      code: 'HARNESS_NOT_AUTHENTICATED',
+      message: unauthorized,
+      retriable: false,
+    });
+    // The CLI's own not-logged-in error on stderr, with no stream failure.
+    const refused = new TurnAccumulator('fresh');
+    refused.fail(exitWith(`${mcpAuthNoise}\nError: Not logged in`));
+    expect(refused.finish().failure).toEqual({
+      code: 'HARNESS_NOT_AUTHENTICATED',
+      message: 'Error: Not logged in',
+      retriable: false,
+    });
+    expect(classifyCodexError(exitWith(`${mcpAuthNoise}\nError: Not logged in`))).toMatchObject({
+      code: 'HARNESS_NOT_AUTHENTICATED',
+    });
+  });
+
+  it('lets stderr text replace the stream failure only when it outranks it', () => {
+    // Equal rank: the turn's own usage limit stands against an unstructured stderr line.
+    const equal = new TurnAccumulator('fresh');
+    equal.push({ type: 'turn.failed', error: { message: usageLimit } });
+    equal.fail(exitWith('Error: Not logged in'));
+    expect(equal.finish().failure).toMatchObject({
+      code: 'HARNESS_QUOTA_EXHAUSTED',
+      message: usageLimit,
+    });
+    // Higher rank: a missing session on stderr is safety evidence and still wins.
+    const higher = new TurnAccumulator('resumed');
+    higher.push({ type: 'turn.failed', error: { message: usageLimit } });
+    higher.fail(exitWith('No rollout found for thread abc'));
+    expect(higher.finish().failure?.code).toBe('HARNESS_SESSION_MISSING');
+  });
+
   it('fails a stream that ends without completing, using the last stream error if any', () => {
     const silent = new TurnAccumulator('fresh');
     silent.push({ type: 'turn.started' });

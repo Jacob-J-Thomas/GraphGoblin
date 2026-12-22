@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute, normalize, resolve as resolvePath } from 'node:path';
 import { killTree } from '../process/index.js';
 import { ClaudeHarnessError } from './errors.js';
-import { cliFailureState } from '@graphgoblin/domain';
+import { cliFailureState, withoutDiagnosticLogRecords } from '@graphgoblin/domain';
 import type { HarnessReadinessState } from '@graphgoblin/contracts';
 export interface ClaudeProcessRequest {
   binary: string;
@@ -51,6 +51,8 @@ export type ClaudeStartRefusal =
   'executable-missing' | 'working-directory-missing' | 'working-directory-not-directory';
 type PathState = 'missing' | 'directory' | 'other' | 'unknown';
 const START_REFUSAL_DIAGNOSIS_MS = 1000;
+/** The stderr window kept for diagnosis: the last 8 KiB. */
+const DIAGNOSTIC_WINDOW = 8192;
 async function pathState(path: string): Promise<PathState> {
   try {
     return (await stat(path)).isDirectory() ? 'directory' : 'other';
@@ -127,6 +129,9 @@ export const runClaudeProcess = (
     let closeCode: number | null = null;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     let diagnosticTimer: ReturnType<typeof setTimeout> | undefined;
+    // `stderrTail` is the window itself; `diagnostic` is what of it can be evidence: whole lines.
+    let stderrTail = '';
+    let tailAtLineStart = true;
     let diagnostic = '';
     let rejection: ClaudeProcessResult['turnRejection'];
     const finish = (exitCode: number | null, terminationUnconfirmed = false): void => {
@@ -152,7 +157,9 @@ export const runClaudeProcess = (
         ...(request.classifyDiagnostics && exitCode !== 0 && diagnostic
           ? { failureState: cliFailureState(diagnostic) }
           : {}),
-        ...(request.classifyDiagnostics && /\bnot logged in\b/i.test(diagnostic)
+        // An MCP server's sign-in failure in a diagnostic log record is not Claude's own sign-out.
+        ...(request.classifyDiagnostics &&
+        /\bnot logged in\b/i.test(withoutDiagnosticLogRecords(diagnostic))
           ? { notLoggedIn: true }
           : {}),
       });
@@ -198,7 +205,19 @@ export const runClaudeProcess = (
         // The same bounded buffer supports turn refusals and probe-only sign-out inference;
         // only fixed classifications leave it. Probe stdout is inspected separately by the harness.
         if (!output) {
-          diagnostic = (diagnostic + chunk.toString('utf8')).slice(-8192);
+          const combined = stderrTail + chunk.toString('utf8');
+          const cut = Math.max(0, combined.length - DIAGNOSTIC_WINDOW);
+          if (cut > 0) tailAtLineStart = combined[cut - 1] === '\n';
+          stderrTail = combined.slice(cut);
+          // Once older output is dropped the window can begin inside a line. That line's back half,
+          // such as the end of an MCP server's log record saying "not logged in", would read as a
+          // line of its own, so evidence starts at the first whole line.
+          const newline = stderrTail.indexOf('\n');
+          diagnostic = tailAtLineStart
+            ? stderrTail
+            : newline === -1
+              ? ''
+              : stderrTail.slice(newline + 1);
           if (/^(?:Error: )?No conversation found with session ID:/im.test(diagnostic))
             rejection = 'session-missing';
           else if (/^error: (?:unknown option|unexpected argument)/im.test(diagnostic))
