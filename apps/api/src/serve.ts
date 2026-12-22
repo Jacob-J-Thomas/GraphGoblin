@@ -64,20 +64,25 @@ export async function serve(options: ServeOptions = {}): Promise<ServeResult> {
       logger.info({ action }, 'shutting down');
       container?.prepareShutdown();
       // Startup retains ownership until recovery settles, including deliberate later signals.
+      // A failed startup releases what it can and rethrows to serve's caller, so the signal has
+      // nothing to stop: it records no stop intent and does not log that failure a second time.
       void startup
-        .then(async () => {
-          if (container?.shutdown.state().phase === 'running') {
-            try {
-              container.recordIntentionalStop();
-            } catch {
-              logger.warn(
-                {},
-                'Could not record stop intent. Disable automatic startup before closing.',
-              );
+        .then(
+          async () => {
+            if (container?.shutdown.state().phase === 'running') {
+              try {
+                container.recordIntentionalStop();
+              } catch {
+                logger.warn(
+                  {},
+                  'Could not record stop intent. Disable automatic startup before closing.',
+                );
+              }
             }
-          }
-          await container?.requestShutdown(forceRequested ? 'force' : 'drain');
-        })
+            await container?.requestShutdown(forceRequested ? 'force' : 'drain');
+          },
+          () => undefined,
+        )
         .catch((error) => logger.error({ error }, 'shutdown control rejected'));
     },
     () =>
