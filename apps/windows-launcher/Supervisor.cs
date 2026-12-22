@@ -186,7 +186,15 @@ namespace GraphGoblin.Desktop
         }
         string Observe(Settings p,Sample observation,long now) {
             reservation=null;
-            bool gap=last>0 && (now<last || now-last>Math.Max(90,p.interval*4)*1000L);
+            bool back=last>0 && now<last;
+            bool gap=back || last>0 && now-last>Math.Max(90,p.interval*4)*1000L;
+            if(back) {
+                // A clock that moved back must not leave restarts waiting for it to catch up: times
+                // recorded on the later clock count from now.
+                for(int i=0;i<attempts.Count;i++)attempts[i]=Math.Min(attempts[i],now);
+                next=Math.Min(next,now);
+                if(current!=null&&Timestamp(current.startedAt)>now)current.startedAt=Iso(now);
+            }
             last=now;checkedAt=Iso(now);gateway=observation;code=observation.code;
             if (started==0){started=now;startedAt=checkedAt;}
             attempts.RemoveAll(t=>now-t>=p.window*1000L);

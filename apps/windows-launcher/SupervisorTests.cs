@@ -189,9 +189,24 @@ namespace GraphGoblin.Desktop {
             r.Defer();
             Expect(r.attempts.Count==1&&r.repairedBuild=="candidate","only the last check's reservation is given back");
         }
+        static void ClockBack(long now) {
+            var cfg=new Settings();
+            var h=new Health{misses=3};
+            Expect(h.Advance(cfg,new Sample("absent"),now)=="start","start on the later clock");
+            long earlier=now-86400000L;
+            Expect(h.Advance(cfg,new Sample("absent"),earlier)=="observe"&&h.misses==1,"a clock change is a gap");
+            Expect(h.attempts.All(t=>t<=earlier)&&h.next<=earlier+cfg.interval*1000L,"no future reservations");
+            string action="observe";
+            for(int i=0;i<3&&action=="observe";i++)action=h.Advance(cfg,new Sample("absent"),earlier+=cfg.interval*1000L);
+            Expect(action=="start"&&h.attempts.Count==2,"restart after the configured misses on the earlier clock");
+            var w=new Health{misses=3};
+            for(int i=0;i<2;i++)w.Advance(cfg,new Sample("hung"),now+=15000);
+            w.Advance(cfg,new Sample("hung"),now-86400000L);
+            Expect(DateTime.Parse(w.current.startedAt,null,System.Globalization.DateTimeStyles.RoundtripKind)<=DateTime.UtcNow.AddDays(-0.9),"an outage starts no later than the earlier clock");
+        }
         public static int Main() {
             Recovery(Health.Time());Messages(Health.Time());OperatorStops();StartupObservation(Health.Time());
-            Deferral(Health.Time());
+            Deferral(Health.Time());ClockBack(Health.Time());
             Console.WriteLine(Guard.Json.Serialize(new {checks=checks,notifications=false,disposable=true,passed=true}));
             return 0;
         }
