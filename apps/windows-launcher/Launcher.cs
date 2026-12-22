@@ -366,7 +366,7 @@ namespace GraphGoblin.Desktop
         {
             var enrolled = Enrollment;
             if (enrolled != null && enrolled.Version != Enrollment.CurrentVersion)
-                throw new ConfigurationRefusal("Launcher upgrade required. Enrollment version does not match this build. Run scripts/update-windows-launcher.ps1 with the intended checkout. No gateway was started.");
+                throw new ConfigurationRefusal("Launcher upgrade required. Enrollment version does not match this build. Re-enroll deliberately with scripts/install-windows-launcher.ps1 for the intended checkout. No gateway was started.");
             bool file = enrolled != null && enrolled.Database == "file";
             if (enrolled == null || enrolled.Version != Enrollment.CurrentVersion ||
                 !EnrollmentText.IsLaunchDigest(enrolled.Launch) || !EnrollmentText.IsRootedPath(enrolled.DataDir) ||
