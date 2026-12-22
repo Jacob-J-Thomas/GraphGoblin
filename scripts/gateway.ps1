@@ -119,15 +119,28 @@ function Publish-File([string]$Source,[string]$Target) {
         [IO.File]::Replace($Source,$Target,($Target+'.previous'))
     } else {[IO.File]::Move($Source,$Target)}
 }
+# Retires the installed watcher for a swap by writing its marker directly, so no command of the old
+# build, which may refuse a newer enrollment, is needed. Returns whether this call wrote the marker:
+# a Retire the operator requested stays in place.
 function Wait-Retired {
-    if ([IO.File]::Exists($binary)) {
-        $null=Invoke-Control 'retire'
-        $until=[datetime]::UtcNow.AddSeconds(130)
-        while (Get-Process -Name GraphGoblinGuard -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $binary}) {
-            if ([datetime]::UtcNow -ge $until) {throw 'Supervisor has not retired. No process was terminated.'}
-            Start-Sleep -Milliseconds 500
+    if (![IO.File]::Exists($binary)) {return $false}
+    Assert-ControlPath $folder
+    $marker=Join-Path $folder 'retire'
+    $created=![IO.File]::Exists($marker)
+    if ($created) {
+        $stamp=[datetime]::UtcNow.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)
+        [IO.File]::WriteAllText($marker,$stamp,[Text.UTF8Encoding]::new($false))
+    } else {Assert-ControlPath $marker}
+    $until=[datetime]::UtcNow.AddSeconds(130)
+    while (Get-Process -Name GraphGoblinGuard -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $binary}) {
+        if ([datetime]::UtcNow -ge $until) {
+            # Nothing was swapped, so the running watcher keeps supervising.
+            if ($created) {[IO.File]::Delete($marker)}
+            throw 'Supervisor has not retired. No process was terminated.'
         }
+        Start-Sleep -Milliseconds 500
     }
+    return $created
 }
 function Install-Guard {
     $cfg=Get-Content -LiteralPath "$launcher.json" -Raw | ConvertFrom-Json
@@ -164,7 +177,7 @@ function Install-Guard {
     }
     [IO.File]::WriteAllText($candidateConfig,($opts|ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
     $old=[IO.File]::Exists($binary)
-    Wait-Retired
+    $retired=Wait-Retired
     $installed=@()
     try {
         Publish-File $file $binary
@@ -181,7 +194,7 @@ function Install-Guard {
         }
         throw
     } finally {
-        if ($old) {[IO.File]::Delete((Join-Path $folder 'retire'))}
+        if ($retired) {[IO.File]::Delete((Join-Path $folder 'retire'))}
         if ([IO.Directory]::GetFileSystemEntries($candidate).Count -eq 0) {[IO.Directory]::Delete($candidate)}
     }
 }
@@ -230,9 +243,10 @@ switch ($Action) {
     }
     'Rollback' {
         foreach($name in $binary,$configuration) {Assert-ControlPath ($name+'.previous')}
-        Wait-Retired
+        $retired=Wait-Retired
+        # A failed swap leaves the watcher retired, so a partial pair never runs.
         foreach($name in $binary,$configuration) {[IO.File]::Replace(($name+'.previous'),$name,($name+'.replaced'))}
-        [IO.File]::Delete((Join-Path $folder 'retire'))
+        if ($retired) {[IO.File]::Delete((Join-Path $folder 'retire'))}
         Invoke-Control 'probe'
     }
     default {Invoke-Control $Action.ToLowerInvariant()}

@@ -261,7 +261,15 @@ sys.exit(1 if mode=='offline' else 0)
     Invoke-Guard Drain
     Confirm-Stopped
     Stop-FixtureGuard $watcher
+    # An update retires the watcher for its swap and removes only the marker it wrote.
+    $retireFile=Join-Path $mockHome 'service\retire'
+    Invoke-Guard Retire
     $null=Invoke-Guard Install
+    Assert-Result ([IO.File]::Exists($retireFile)) 'An update removed the operator''s retire marker'
+    [IO.File]::Delete($retireFile)
+    $null=Invoke-Guard Install
+    Assert-Result (![IO.File]::Exists($retireFile)) 'An update left its own retire marker'
+    $report.retireAcrossUpdate=$true
     $watcher=New-GuardProcess
     Start-Sleep -Seconds 5
     $disabled=Invoke-Guard Status
