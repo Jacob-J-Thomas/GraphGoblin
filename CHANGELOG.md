@@ -20,6 +20,17 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   run `scripts/gateway.ps1 -Action Register` if the watcher task predates the current priority:
   a gateway it starts otherwise runs below normal priority, where other programs that keep every
   processor busy can still delay any request for minutes.
+
+- Dependencies: pnpm 12.10.0 (`packageManager`, its lockfile entry and the container build)
+  resolves the critical advisory GHSA-jg5c-8mvg-5wph (a dependency version with path traversal
+  could write files outside the global virtual store, pnpm 12.0.0 to 12.9.x) that the CI
+  dependency audit reported from 2026-12-22. No other dependency moves and no behaviour changes.
+  **Upgrade:** install pnpm 12.10.0, or let an older pnpm 12 download it the first time it runs in
+  this checkout, which needs the npm registry once. pnpm 12.10 also starts a new metadata cache, so
+  an offline install (`pnpm install --offline`) fails with `ERR_PNPM_NO_OFFLINE_META` until
+  `pnpm fetch` has run online once on that machine for this lockfile. A running instance or
+  container needs no change.
+
 - Windows gateway supervision (ADR-0097). `scripts/gateway.ps1 -Action Register` compiles an
   optional watcher, `GraphGoblinGuard.exe`, into the launcher folder's `service\` and registers a
   per-user task that starts it at sign-in and again every minute, at normal priority, so Windows

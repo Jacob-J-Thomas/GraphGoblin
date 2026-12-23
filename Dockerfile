@@ -12,7 +12,7 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 # --- build -------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS build
 # The pnpm major pinned by package.json "packageManager".
-RUN npm install --global pnpm@12.8.1 && pnpm --version
+RUN npm install --global pnpm@12.10.0 && pnpm --version
 # Goblin's /src URL alias must not match absolute build entry paths.
 WORKDIR /workspace
 # Only what the build reads; .dockerignore also drops build output, local data, and secrets
