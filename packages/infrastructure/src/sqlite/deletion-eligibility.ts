@@ -43,8 +43,9 @@ async function inspect(
     sql`, `,
   );
   // Traverse only relationship identities. Do not load event logs, threads or artifact bytes.
+  // Unary plus keeps the roots a seek by ID, not a walk through every run the owner has.
   const rows = await db.all<HistoryRow>(sql`WITH RECURSIVE related(id) AS (
-    SELECT id FROM runs WHERE owner_id = ${ownerId} AND id IN (${ids})
+    SELECT id FROM runs WHERE +owner_id = ${ownerId} AND id IN (${ids})
     ${relatedSteps}
   ) SELECT id, owner_id AS ownerId, status, parent_run_id AS parent,
     replay_source_run_id AS replay,

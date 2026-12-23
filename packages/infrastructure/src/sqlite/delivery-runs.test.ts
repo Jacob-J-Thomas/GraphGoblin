@@ -48,6 +48,7 @@ afterEach(() => handle.close());
 
 async function migrateHistoricalReturns() {
   // Restore a pre-0015 ledger prefix and remove the later index before replaying it.
+  await handle.client.execute('DROP INDEX runs_owner_history_idx');
   await handle.client.execute('DROP INDEX runs_replay_intent_idx');
   await handle.client.execute('ALTER TABLE runs DROP COLUMN replay_intent_observed_seq');
   await handle.client.execute('ALTER TABLE runs DROP COLUMN replay_intent_node_id');

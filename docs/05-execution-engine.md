@@ -325,7 +325,7 @@ whose history cannot be decoded: find those through `GET /runs/diagnostics` belo
 reconciled; if recovery itself fails, startup stops with the queue empty and the persistent
 records untouched, and the next start derives the work again.
 
-`GET /runs/{id}` and MCP `get_run` preserve a readable run row even when history is damaged. Recovery eligibility reads its definition, initial state and events; unreadable recovery state disables both actions with `STATE_UNAVAILABLE`, while the stored run snapshot remains visible. A damaged thread checkpoint does not prevent this eligibility read; an unreadable row
+`GET /runs/{id}` and MCP `get_run` preserve a readable run row even when history is damaged. Recovery eligibility reads its definition, initial state and events; unreadable recovery state disables both actions with `STATE_UNAVAILABLE`, while the stored run snapshot remains visible. A damaged thread checkpoint does not prevent this eligibility read, which never loads the checkpoint; an unreadable row
 returns `500 STORED_RUN_INVALID`, including on `/events` and `/thread`, which check the owned run row first. Event reads (`GET /runs/{id}/events`, MCP
 `read_run_events`) decode the requested event page and return `500 STORED_EVENT_INVALID`
 when it is unreadable. Thread reads (`GET /runs/{id}/thread`, MCP `get_run_thread`)
