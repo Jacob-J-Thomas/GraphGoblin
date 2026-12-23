@@ -47,21 +47,22 @@ HTTP accepts POST only and is stateless, with a fresh transport per request; GET
 
 ## Choose a tool
 
-| Tool              | Use it to                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------- |
-| `list_loops`      | Find candidate loops by an optional name/description substring and see their publish state.     |
-| `describe_loop`   | Inspect triggers, input schemas, input waits, and exit mappings before a start.                 |
-| `start_run`       | Start a manual trigger and return its run ID immediately.                                       |
-| `wait_for_run`    | Wait for completion, or return early for input or a pause.                                      |
-| `get_run`         | Read status, current node, waiting spec, result, and failure.                                   |
-| `get_run_thread`  | Read current messages, variables, outputs, artifacts, and usage.                                |
-| `list_runs`       | Find recent runs by loop, status, or parent; page with `nextCursor`.                            |
-| `read_run_events` | Read an event page after a sequence cursor and continue with `nextAfter`.                       |
-| `cancel_run`      | Request cancellation and then check that the run stops.                                         |
-| `pause_run`       | Hold execution at a node boundary.                                                              |
-| `resume_run`      | Continue a paused run (back to `waiting` if it was paused in a wait) or retry a failed run.     |
-| `provide_input`   | Supply the observed `waiting.waitId` and schema-valid input to an input wait.                   |
-| `send_signal`     | Send the observed `waiting.waitId` and a named signal with an optional payload; inspect `woke`. |
+| Tool              | Use it to                                                                                                                                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_loops`      | Find candidate loops by an optional name/description substring and see their publish state.                                                                                                                                |
+| `describe_loop`   | Inspect triggers, input schemas, input waits, and exit mappings before a start.                                                                                                                                            |
+| `start_run`       | Start a manual trigger and return its run ID immediately.                                                                                                                                                                  |
+| `wait_for_run`    | Wait for completion, or return early for input or a pause.                                                                                                                                                                 |
+| `get_run`         | Read status, current node, waiting spec, result, and failure.                                                                                                                                                              |
+| `get_run_thread`  | Read current messages, variables, outputs, artifacts, and usage.                                                                                                                                                           |
+| `list_runs`       | Find recent runs by loop, status, or parent; page with `nextCursor`.                                                                                                                                                       |
+| `read_run_events` | Read an event page after a sequence cursor and continue with `nextAfter`.                                                                                                                                                  |
+| `cancel_run`      | Request cancellation and then check that the run stops.                                                                                                                                                                    |
+| `pause_run`       | Hold execution at a node boundary.                                                                                                                                                                                         |
+| `resume_run`      | Continue a paused run (back to `waiting` if it was paused in a wait) or retry a failed run.                                                                                                                                |
+| `replay_run`      | Start a new run, a fork, from a node the original run reached. Pass `observedSeq` from a reviewed `get_run.recovery` read; `retryUncertainScript: true` needs explicit permission. Follow the new run with `wait_for_run`. |
+| `provide_input`   | Supply the observed `waiting.waitId` and schema-valid input to an input wait.                                                                                                                                              |
+| `send_signal`     | Send the observed `waiting.waitId` and a named signal with an optional payload; inspect `woke`.                                                                                                                            |
 
 `describe_loop` and `start_run` take `loopId` as a loop ID or a loop's full name. The tool first looks it up as an exact ID of one of your loops. A successful ID lookup wins. If no loop has that ID, the tool falls back to the name. Any other ID lookup error, such as a missing scope, is returned as it is. The fallback compares the whole name with each of your loops' names after both are trimmed, each whitespace run is collapsed to one space, and both are lowercased. The comparison applies no Unicode normalization or locale-dependent case folding: `straße` finds `Straße` but not `STRASSE`, and a precomposed `é` does not match an `e` followed by a combining accent. Part of a name does not match and returns `LOOP_NOT_FOUND`. Results show each loop's name with its stored spelling. If more than one loop matches, which the API's name rule normally prevents, the tool returns `AMBIGUOUS_LOOP_NAME` with their IDs; pass an ID instead.
 
@@ -81,6 +82,26 @@ graphgoblin://runs/{id}/thread
 ```
 
 The event resource stops at 10,000 events and supplies `truncated` and `nextAfter`; use event pages for longer logs. Tool errors include an API code and HTTP status, or `NETWORK_ERROR` when the gateway cannot be reached.
+
+### Enable the draft tools
+
+The four draft tools are off by default. Start the server with `--draft-tools` to add them to the default tools. The flag works on stdio only: the server refuses to start when `--draft-tools` is combined with `--http`.
+
+```powershell
+$env:GG_API_URL = 'http://127.0.0.1:4747'
+node apps/mcp/dist/main.js --draft-tools
+```
+
+Each tool needs the scope shown when the gateway requires API keys:
+
+- `create_loop_draft` (`loops:write`) creates a new loop with an unpublished draft from `definition` and returns its ID and validation issues.
+- `get_loop_draft` (`loops:read`) reads the draft or published base and its `draftToken`.
+- `validate_loop_definition` (`loops:read`) checks a proposed `definition` for an existing loop without saving and returns `issues` and `publishable`.
+- `save_loop_draft` (`loops:write`) saves `definition` with `draftToken`.
+
+`get_loop_draft`, `validate_loop_definition` and `save_loop_draft` take the exact loop ID returned by `list_loops` or `create_loop_draft` as `loopId`; they do not accept a loop name. None of the four tools publishes a loop.
+
+`get_loop_draft` returns the `draftToken`. Give `save_loop_draft` the token of the base you edited; a successful save returns the token for the next save. Every MCP save needs a token. `DRAFT_CONFLICT` means the base changed: read the latest copy with `get_loop_draft`, reconcile the changes, then save again with the new token.
 
 ## Install the built Codex plugin
 
@@ -146,7 +167,7 @@ Describe the loop first, start it, and keep calling wait_for_run until it finish
 If it asks for input, show me the prompt. Report the returned summary and run ID.
 ```
 
-The run and inspection skills use MCP. The design skill uses REST for editing because the tool list covers run operations rather than graph editing. See [API, streaming, and MCP](../07-api-and-streaming.md) for design context.
+The run and inspection skills use MCP. The plugin in `apps/plugin-claude` enables the [draft tools](#enable-the-draft-tools). The plugin in `apps/plugin-codex` does not, so its design skill edits through REST. See [API, streaming, and MCP](../07-api-and-streaming.md) for design context.
 
 ## Load the Claude Code plugin
 
