@@ -297,13 +297,21 @@ export class SqliteRunRepository implements RunRepository {
     limit: number,
     cursor?: RunPageFilter['cursor'],
   ): Promise<Parameters<typeof decodeRunRecord>[0][]> {
-    // A status or parent selects few of an owner's runs: seek and sort those. Unary plus keeps
-    // SQLite from walking the whole history in list order to look for them instead.
-    const seek = !filter.loopId && (filter.status?.length || filter.parentRunId);
-    const createdAt = seek ? sql`+${runs.createdAt}` : sql`${runs.createdAt}`;
+    // SQLite has no statistics here, so it prefers more matching columns, or list order, to fewer
+    // rows. Unary plus hides a column from that choice. A run's children are few: find them by
+    // parent alone. So are active runs: find them by status and sort. A finished status can be most
+    // of the history: read it in list order, where the index itself skips the other statuses.
+    const children = Boolean(filter.parentRunId);
+    const active =
+      !filter.loopId &&
+      Boolean(filter.status?.length) &&
+      !filter.status?.some((status) => TERMINAL_RUN_STATUSES.some((s) => s === status));
+    const ownerId = children ? sql`+${runs.ownerId}` : sql`${runs.ownerId}`;
+    const loopId = children ? sql`+${runs.loopId}` : sql`${runs.loopId}`;
+    const createdAt = active ? sql`+${runs.createdAt}` : sql`${runs.createdAt}`;
     const conditions: SQL[] = [];
-    if (filter.ownerId !== undefined) conditions.push(eq(runs.ownerId, filter.ownerId));
-    if (filter.loopId) conditions.push(eq(runs.loopId, filter.loopId));
+    if (filter.ownerId !== undefined) conditions.push(eq(ownerId, filter.ownerId));
+    if (filter.loopId) conditions.push(eq(loopId, filter.loopId));
     if (filter.status?.length) conditions.push(inArray(runs.status, filter.status));
     if (filter.parentRunId === null) conditions.push(sql`${runs.parentRunId} IS NULL`);
     else if (filter.parentRunId) conditions.push(eq(runs.parentRunId, filter.parentRunId));

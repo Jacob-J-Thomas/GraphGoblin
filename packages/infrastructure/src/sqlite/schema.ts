@@ -116,8 +116,9 @@ export const runs = sqliteTable(
   },
   (t) => [
     index('runs_owner_status_idx').on(t.ownerId, t.status),
-    // The run list, newest first: a page reads its own rows, not the owner's whole history.
-    index('runs_owner_history_idx').on(t.ownerId, t.createdAt, t.id),
+    // The run list, newest first: a page reads its own rows, not the owner's whole history. The
+    // status comes last so that a page of one status skips the others without reading their rows.
+    index('runs_owner_history_idx').on(t.ownerId, t.createdAt, t.id, t.status),
     index('runs_loop_idx').on(t.loopId, t.createdAt),
     index('runs_loop_owner_history_idx').on(t.loopId, t.ownerId, t.createdAt, t.id),
     // Drizzle Kit 0.31 renders SQLite expression indexes incorrectly; 0008 supplies exact SQL.

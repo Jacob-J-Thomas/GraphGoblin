@@ -8,13 +8,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   parent filter read every stored thread from disk, in one database call that held every other
   request until it finished: on a store with 3,800 runs, about 36,000 page reads per request, a
   fraction of a second while Windows had the file cached and far longer from a slow disk. It now
-  reads only the page it returns (20 page reads on the same store).
+  reads the runs it returns (about 70 page reads for 60 runs on the same store), also when it
+  filters by a finished status.
   Reading a run no longer reads its stored thread, and `GET /runs/{id}` works out its Replay choices
   without rescanning every edge for every node, which took over 100 ms for a loop with a few hundred
   nodes. **Upgrade:** migration `0030_run_metadata_reads` runs at the next start, adds an index and
   rewrites the stored threads in place; no value changes and no reset is needed. It took 3 seconds on
-  a 1.2 GB store and temporarily needs free disk space of about the size of the stored threads
-  (`SELECT sum(length(thread_snapshot)) FROM runs`; 145 MB for 138 MB of threads). On Windows, also
+  a 1.2 GB store and temporarily needs free disk space of about the size in bytes of the stored
+  threads (`SELECT sum(octet_length(thread_snapshot)) FROM runs`, in SQLite 3.43 or later; 145 MB
+  for 138 MB of threads). On Windows, also
   run `scripts/gateway.ps1 -Action Register` if the watcher task predates the current priority:
   a gateway it starts otherwise runs below normal priority, where other programs that keep every
   processor busy can still delay any request for minutes.

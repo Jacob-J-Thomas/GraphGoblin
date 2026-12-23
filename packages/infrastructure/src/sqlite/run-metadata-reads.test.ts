@@ -158,37 +158,57 @@ describe('run list plans', () => {
   const plan = (filter: Omit<RunPageFilter, 'ownerId'>) =>
     planOf((db) => new SqliteRunRepository(db).page({ ownerId: 'local', limit: 60, ...filter }));
 
-  it.each<[string, Omit<RunPageFilter, 'ownerId'>]>([
-    ['no filter', {}],
-    ['a cursor', { cursor: { createdAt: FIXTURE_TS, id: run.id } }],
-    ['a time bound', { before: FIXTURE_TS }],
-    ['root runs only', { parentRunId: null }],
-  ])('reads one page in index order with %s, however long the history', async (_name, filter) => {
-    const steps = await plan(filter);
-    expect(steps).toContain('USING INDEX runs_owner_history_idx (owner_id=?');
-    expect(steps).not.toContain('TEMP B-TREE');
+  const cursor = { createdAt: FIXTURE_TS, id: run.id };
+  const HISTORY = 'runs_owner_history_idx (owner_id=?';
+  const STATUS = 'runs_owner_status_idx (owner_id=? AND status=?)';
+  const PARENT = 'runs_parent_idx (parent_run_id=?)';
+  const LOOP = 'runs_loop_owner_history_idx (loop_id=? AND owner_id=?';
+  const parentRunId = run.id;
+  const loopId = run.loopId;
+
+  describe.each<[string, Pick<RunPageFilter, 'cursor'>]>([
+    ['on the first page', {}],
+    ['after a cursor', { cursor }],
+  ])('%s', (_page, position) => {
+    it.each<[string, Omit<RunPageFilter, 'ownerId'>, string]>([
+      ['no filter', {}, HISTORY],
+      ['a time bound', { before: FIXTURE_TS }, HISTORY],
+      ['root runs only', { parentRunId: null }, HISTORY],
+      ['one finished status', { status: ['succeeded'] }, HISTORY],
+      ['several finished statuses', { status: ['succeeded', 'failed'] }, HISTORY],
+      ['active and finished statuses', { status: ['running', 'succeeded'] }, HISTORY],
+      ['root runs of one status', { parentRunId: null, status: ['succeeded'] }, HISTORY],
+      ['a loop', { loopId }, LOOP],
+      ['a loop and one status', { loopId, status: ['succeeded'] }, LOOP],
+      ['a loop and several statuses', { loopId, status: ['running', 'waiting'] }, LOOP],
+    ])('reads %s in list order, without sorting the history', async (_name, filter, index) => {
+      const steps = await plan({ ...filter, ...position });
+      expect(steps).toContain(`USING INDEX ${index}`);
+      expect(steps).not.toContain('TEMP B-TREE');
+    });
+
+    it.each<[string, Omit<RunPageFilter, 'ownerId'>, string]>([
+      ['one active status', { status: ['waiting'] }, STATUS],
+      ['several active statuses', { status: ['running', 'waiting'] }, STATUS],
+      ['a parent', { parentRunId }, PARENT],
+      ['a parent and one status', { parentRunId, status: ['succeeded'] }, PARENT],
+      ['a parent and an active status', { parentRunId, status: ['running'] }, PARENT],
+      ['a parent and several statuses', { parentRunId, status: ['succeeded', 'failed'] }, PARENT],
+      ['a parent and a loop', { parentRunId, loopId }, PARENT],
+      ['a parent, a loop and one status', { parentRunId, loopId, status: ['failed'] }, PARENT],
+    ])('finds the few runs of %s, then sorts them', async (_name, filter, index) => {
+      expect(await plan({ ...filter, ...position })).toContain(`USING INDEX ${index}`);
+    });
   });
 
-  it.each<[string, Omit<RunPageFilter, 'ownerId'>, string]>([
-    ['a status', { status: ['running', 'waiting'] }, 'runs_owner_status_idx'],
-    [
-      'a status and a time bound',
-      { status: ['failed'], before: FIXTURE_TS },
-      'runs_owner_status_idx',
-    ],
-    ['a parent', { parentRunId: run.id }, 'runs_parent_idx'],
-    [
-      'a parent and a cursor',
-      { parentRunId: run.id, cursor: { createdAt: FIXTURE_TS, id: run.id } },
-      'runs_parent_idx',
-    ],
-    [
-      'a loop and a status',
-      { loopId: run.loopId, status: ['failed'] },
-      'runs_loop_owner_history_idx',
-    ],
-  ])('seeks the few runs of %s instead of walking the history', async (_name, filter, index) => {
-    expect(await plan(filter)).toContain(`USING INDEX ${index} (`);
+  it('keeps the status in the list index, so that other statuses are skipped inside it', async () => {
+    const columns = await handle.client.execute("PRAGMA index_info('runs_owner_history_idx')");
+    expect(columns.rows.map((row) => row['name'])).toEqual([
+      'owner_id',
+      'created_at',
+      'id',
+      'status',
+    ]);
   });
 
   it('seeks the runs of a deletion preview by ID', async () => {
