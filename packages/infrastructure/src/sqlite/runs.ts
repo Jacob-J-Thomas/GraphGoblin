@@ -297,20 +297,24 @@ export class SqliteRunRepository implements RunRepository {
     limit: number,
     cursor?: RunPageFilter['cursor'],
   ): Promise<Parameters<typeof decodeRunRecord>[0][]> {
+    // A status or parent selects few of an owner's runs: seek and sort those. Unary plus keeps
+    // SQLite from walking the whole history in list order to look for them instead.
+    const seek = !filter.loopId && (filter.status?.length || filter.parentRunId);
+    const createdAt = seek ? sql`+${runs.createdAt}` : sql`${runs.createdAt}`;
     const conditions: SQL[] = [];
     if (filter.ownerId !== undefined) conditions.push(eq(runs.ownerId, filter.ownerId));
     if (filter.loopId) conditions.push(eq(runs.loopId, filter.loopId));
     if (filter.status?.length) conditions.push(inArray(runs.status, filter.status));
     if (filter.parentRunId === null) conditions.push(sql`${runs.parentRunId} IS NULL`);
     else if (filter.parentRunId) conditions.push(eq(runs.parentRunId, filter.parentRunId));
-    if (filter.before) conditions.push(lt(runs.createdAt, filter.before));
+    if (filter.before) conditions.push(lt(createdAt, filter.before));
     if (cursor)
-      conditions.push(sql`(${runs.createdAt}, ${runs.id}) < (${cursor.createdAt}, ${cursor.id})`);
+      conditions.push(sql`(${createdAt}, ${runs.id}) < (${cursor.createdAt}, ${cursor.id})`);
     const query = this.db
       .select(rawRunColumns)
       .from(runs)
       .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(runs.createdAt), desc(runs.id))
+      .orderBy(desc(createdAt), desc(runs.id))
       .limit(limit);
     return await query;
   }

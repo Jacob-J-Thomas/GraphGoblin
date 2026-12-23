@@ -607,7 +607,18 @@ Filters are `loopId`, comma-separated `status`, `parent` (a run ID or `none`),
 including the removed `repository`, `issue`, `pullRequest`, `head`, `mergeSha`
 and `templateInstanceId`. Reads always remain scoped to the authenticated owner.
 The exclusive `(created_at, id)` boundary keeps newer insertions between requests
-out of subsequent pages. Both `runs.list(client, query)` and MCP `list_runs` expose
+out of subsequent pages.
+
+A page's cost follows the page, not the history. Without a selective filter,
+`runs_owner_history_idx (owner_id, created_at, id)` returns the rows in list order (migration
+`0030_run_metadata_reads`); `loopId` uses `runs_loop_owner_history_idx`, and `status` or a run ID in
+`parent` seeks the matching runs and sorts them. No list or status read loads a cached thread:
+`runs.thread_snapshot` can hold megabytes, SQLite follows such a value page by page to reach any
+column stored after it, and libsql runs each statement on the event loop, so the column stays the
+last one in the table. A migration that adds a column to `runs` must move `thread_snapshot` behind
+it again; `run-metadata-reads.test.ts` fails otherwise.
+
+Both `runs.list(client, query)` and MCP `list_runs` expose
 `{items, nextCursor}`. Consumers never decode or reconstruct a cursor; repeat the active
 filters and copy `nextCursor` unchanged into `cursor`. Pass it even when `items` is empty
 because damaged rows were skipped; stop when `nextCursor` is null. Invalid statuses
