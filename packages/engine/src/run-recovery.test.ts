@@ -1,3 +1,4 @@
+import { LoopDefinitionSchema } from '@graphgoblin/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { EventStorePort, ScriptRunResult } from './ports.js';
 import { RunManager } from './run-manager.js';
@@ -13,6 +14,64 @@ const result: ScriptRunResult = {
   stderrOverflow: false,
   timedOut: false,
 };
+describe('recovery projection cost', () => {
+  it('reads each edge once, however many nodes offer Replay', async () => {
+    const e = await createTestEngine();
+    e.ports.scripts.respondWith(() => result);
+    const ids = Array.from({ length: 12 }, (_, index) => `step${index}`);
+    const loop = singleNodeLoop('long chain', {
+      id: 'unused',
+      kind: 'script',
+      label: 'Unused',
+      config: { command: 'effect' },
+    });
+    loop.nodes.splice(
+      1,
+      1,
+      ...ids.map((id) => ({
+        id,
+        kind: 'script' as const,
+        label: id,
+        config: { command: 'effect' },
+      })),
+    );
+    const path = ['start', ...ids, 'done'];
+    loop.edges = path.slice(1).map((id, index) => ({
+      id: `to-${id}`,
+      from: { node: path[index]!, port: 'out' },
+      to: { node: id },
+    }));
+    const run = await e.runToIdle(e.publish(loop).loopId);
+
+    let edgeReads = 0;
+    const parse = LoopDefinitionSchema.safeParse.bind(LoopDefinitionSchema);
+    const spy = vi.spyOn(LoopDefinitionSchema, 'safeParse').mockImplementation((input) => {
+      const parsed = parse(input);
+      for (const edge of parsed.data?.edges ?? []) {
+        const { from } = edge;
+        Object.defineProperty(edge, 'from', {
+          get: () => {
+            edgeReads += 1;
+            return from;
+          },
+        });
+      }
+      return parsed;
+    });
+    try {
+      const { replay } = await e.manager.getRecovery(run.id);
+      const reached = (nodeId: string) =>
+        replay.find((node) => node.nodeId === nodeId)?.effects.map((effect) => effect.nodeId);
+      expect(reached('start')).toEqual(ids);
+      expect(reached('step10')).toEqual(['step10', 'step11']);
+      expect(reached('done')).toEqual([]);
+      expect(edgeReads).toBe(loop.edges.length);
+    } finally {
+      spy.mockRestore();
+      e.manager.stop();
+    }
+  });
+});
 describe('recovery effect boundaries (#256)', () => {
   it('does not reinterpret paused Resume as consent when the active script fails during validation', async () => {
     const e = await createTestEngine();

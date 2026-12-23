@@ -607,7 +607,23 @@ Filters are `loopId`, comma-separated `status`, `parent` (a run ID or `none`),
 including the removed `repository`, `issue`, `pullRequest`, `head`, `mergeSha`
 and `templateInstanceId`. Reads always remain scoped to the authenticated owner.
 The exclusive `(created_at, id)` boundary keeps newer insertions between requests
-out of subsequent pages. Both `runs.list(client, query)` and MCP `list_runs` expose
+out of subsequent pages.
+
+A page reads run rows for the page, not for the whole history (migration `0030_run_metadata_reads`).
+`runs_owner_history_idx (owner_id, created_at, id, status)` returns them in list order. It also
+serves any `status` filter that includes a finished status, which can be most of the history: other
+statuses are skipped inside the index, so a rare one can walk the whole index but not the rows.
+Filters that match few runs find those and sort them: a run ID in `parent` through
+`runs_parent_idx`, whatever the other filters, and only active statuses through
+`runs_owner_status_idx`. `loopId` walks that loop's runs in list order through
+`runs_loop_owner_history_idx`; with a `status` that few of them have, it reads the rows of that
+loop's other runs too. No list or status read loads a cached thread:
+`runs.thread_snapshot` can hold megabytes, SQLite follows such a value page by page to reach any
+column stored after it, and libsql runs each statement on the event loop, so the column stays the
+last one in the table. A migration that adds a column to `runs` must move `thread_snapshot` behind
+it again; `run-metadata-reads.test.ts` fails otherwise.
+
+Both `runs.list(client, query)` and MCP `list_runs` expose
 `{items, nextCursor}`. Consumers never decode or reconstruct a cursor; repeat the active
 filters and copy `nextCursor` unchanged into `cursor`. Pass it even when `items` is empty
 because damaged rows were skipped; stop when `nextCursor` is null. Invalid statuses
