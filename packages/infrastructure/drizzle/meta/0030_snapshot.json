@@ -67,9 +67,7 @@
       "indexes": {
         "api_keys_hash_idx": {
           "name": "api_keys_hash_idx",
-          "columns": [
-            "hash"
-          ],
+          "columns": ["hash"],
           "isUnique": false
         }
       },
@@ -155,19 +153,12 @@
       "indexes": {
         "chat_audio_scope_idx": {
           "name": "chat_audio_scope_idx",
-          "columns": [
-            "owner_id",
-            "audience_key",
-            "state"
-          ],
+          "columns": ["owner_id", "audience_key", "state"],
           "isUnique": false
         },
         "chat_audio_cleanup_idx": {
           "name": "chat_audio_cleanup_idx",
-          "columns": [
-            "state",
-            "expires_at"
-          ],
+          "columns": ["state", "expires_at"],
           "isUnique": false
         }
       },
@@ -232,11 +223,7 @@
       "indexes": {
         "chat_audio_upload_identity_idx": {
           "name": "chat_audio_upload_identity_idx",
-          "columns": [
-            "owner_id",
-            "audience_key",
-            "upload_id"
-          ],
+          "columns": ["owner_id", "audience_key", "upload_id"],
           "isUnique": true
         }
       },
@@ -280,19 +267,14 @@
       "indexes": {
         "chat_bindings_loop_idx": {
           "name": "chat_bindings_loop_idx",
-          "columns": [
-            "loop_id"
-          ],
+          "columns": ["loop_id"],
           "isUnique": true
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "chat_bindings_owner_id_audience_key_pk": {
-          "columns": [
-            "owner_id",
-            "audience_key"
-          ],
+          "columns": ["owner_id", "audience_key"],
           "name": "chat_bindings_owner_id_audience_key_pk"
         }
       },
@@ -349,12 +331,7 @@
       "indexes": {
         "chat_conversations_owner_idx": {
           "name": "chat_conversations_owner_idx",
-          "columns": [
-            "owner_id",
-            "audience_key",
-            "created_at",
-            "id"
-          ],
+          "columns": ["owner_id", "audience_key", "created_at", "id"],
           "isUnique": false
         }
       },
@@ -419,17 +396,12 @@
       "indexes": {
         "chat_devices_token_idx": {
           "name": "chat_devices_token_idx",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "isUnique": true
         },
         "chat_devices_owner_idx": {
           "name": "chat_devices_owner_idx",
-          "columns": [
-            "owner_id",
-            "created_at"
-          ],
+          "columns": ["owner_id", "created_at"],
           "isUnique": false
         }
       },
@@ -501,9 +473,7 @@
       "indexes": {
         "chat_pairings_code_idx": {
           "name": "chat_pairings_code_idx",
-          "columns": [
-            "code_hash"
-          ],
+          "columns": ["code_hash"],
           "isUnique": true
         }
       },
@@ -597,25 +567,17 @@
       "indexes": {
         "chat_turns_request_idx": {
           "name": "chat_turns_request_idx",
-          "columns": [
-            "conversation_id",
-            "request_id"
-          ],
+          "columns": ["conversation_id", "request_id"],
           "isUnique": true
         },
         "chat_turns_counter_idx": {
           "name": "chat_turns_counter_idx",
-          "columns": [
-            "conversation_id",
-            "turn"
-          ],
+          "columns": ["conversation_id", "turn"],
           "isUnique": true
         },
         "chat_turns_run_idx": {
           "name": "chat_turns_run_idx",
-          "columns": [
-            "run_id"
-          ],
+          "columns": ["run_id"],
           "isUnique": true
         }
       },
@@ -703,10 +665,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "classifier_models_owner_id_id_pk": {
-          "columns": [
-            "owner_id",
-            "id"
-          ],
+          "columns": ["owner_id", "id"],
           "name": "classifier_models_owner_id_id_pk"
         }
       },
@@ -819,38 +778,22 @@
       "indexes": {
         "event_receipts_inbound_idx": {
           "name": "event_receipts_inbound_idx",
-          "columns": [
-            "inbound_id"
-          ],
+          "columns": ["inbound_id"],
           "isUnique": true
         },
         "event_receipts_request_idx": {
           "name": "event_receipts_request_idx",
-          "columns": [
-            "owner_id",
-            "loop_id",
-            "trigger_node_id",
-            "event_type",
-            "request_key"
-          ],
+          "columns": ["owner_id", "loop_id", "trigger_node_id", "event_type", "request_key"],
           "isUnique": true
         },
         "event_receipts_due_idx": {
           "name": "event_receipts_due_idx",
-          "columns": [
-            "status",
-            "next_attempt_at"
-          ],
+          "columns": ["status", "next_attempt_at"],
           "isUnique": false
         },
         "event_receipts_node_key_idx": {
           "name": "event_receipts_node_key_idx",
-          "columns": [
-            "owner_id",
-            "loop_id",
-            "trigger_node_id",
-            "node_key"
-          ],
+          "columns": ["owner_id", "loop_id", "trigger_node_id", "node_key"],
           "isUnique": false
         }
       },
@@ -945,20 +888,14 @@
       "indexes": {
         "harness_sessions_scope_idx": {
           "name": "harness_sessions_scope_idx",
-          "columns": [
-            "scope_key"
-          ],
+          "columns": ["scope_key"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "harness_sessions_run_id_node_id_attempt_pk": {
-          "columns": [
-            "run_id",
-            "node_id",
-            "attempt"
-          ],
+          "columns": ["run_id", "node_id", "attempt"],
           "name": "harness_sessions_run_id_node_id_attempt_pk"
         }
       },
@@ -1028,28 +965,17 @@
       "indexes": {
         "inbound_events_owner_idx": {
           "name": "inbound_events_owner_idx",
-          "columns": [
-            "owner_id",
-            "received_at"
-          ],
+          "columns": ["owner_id", "received_at"],
           "isUnique": false
         },
         "inbound_events_type_dedupe_idx": {
           "name": "inbound_events_type_dedupe_idx",
-          "columns": [
-            "owner_id",
-            "type",
-            "dedupe_key"
-          ],
+          "columns": ["owner_id", "type", "dedupe_key"],
           "isUnique": false
         },
         "inbound_events_source_dedupe_idx": {
           "name": "inbound_events_source_dedupe_idx",
-          "columns": [
-            "owner_id",
-            "source",
-            "dedupe_key"
-          ],
+          "columns": ["owner_id", "source", "dedupe_key"],
           "isUnique": false
         }
       },
@@ -1114,10 +1040,7 @@
       "indexes": {
         "loop_versions_loop_idx": {
           "name": "loop_versions_loop_idx",
-          "columns": [
-            "loop_id",
-            "version"
-          ],
+          "columns": ["loop_id", "version"],
           "isUnique": false
         }
       },
@@ -1189,9 +1112,7 @@
       "indexes": {
         "loops_owner_idx": {
           "name": "loops_owner_idx",
-          "columns": [
-            "owner_id"
-          ],
+          "columns": ["owner_id"],
           "isUnique": false
         }
       },
@@ -1259,10 +1180,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "model_catalog_harness_model_pk": {
-          "columns": [
-            "harness",
-            "model"
-          ],
+          "columns": ["harness", "model"],
           "name": "model_catalog_harness_model_pk"
         }
       },
@@ -1326,10 +1244,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "model_discovery_harness_model_pk": {
-          "columns": [
-            "harness",
-            "model"
-          ],
+          "columns": ["harness", "model"],
           "name": "model_discovery_harness_model_pk"
         }
       },
@@ -1430,38 +1345,24 @@
       "indexes": {
         "run_events_delivery_idx": {
           "name": "run_events_delivery_idx",
-          "columns": [
-            "run_id",
-            "type",
-            "seq"
-          ],
+          "columns": ["run_id", "type", "seq"],
           "isUnique": false
         },
         "run_events_reached_idx": {
           "name": "run_events_reached_idx",
-          "columns": [
-            "run_id",
-            "node_id",
-            "seq"
-          ],
+          "columns": ["run_id", "node_id", "seq"],
           "isUnique": false,
           "where": "\"run_events\".\"type\" = 'node.started'"
         },
         "run_events_gate_idx": {
           "name": "run_events_gate_idx",
-          "columns": [
-            "run_id",
-            "seq"
-          ],
+          "columns": ["run_id", "seq"],
           "isUnique": false,
           "where": "\"run_events\".\"type\" = 'decision.made' and case when json_valid(\"run_events\".\"payload\") then json_type(\"run_events\".\"payload\", '$.gate') is not null else 1 end"
         },
         "run_events_fresh_session_idx": {
           "name": "run_events_fresh_session_idx",
-          "columns": [
-            "run_id",
-            "seq"
-          ],
+          "columns": ["run_id", "seq"],
           "isUnique": false,
           "where": "\"run_events\".\"type\" = 'run.resumed' and case when json_valid(\"run_events\".\"payload\") then json_type(\"run_events\".\"payload\", '$.freshSession') is not null else 1 end"
         }
@@ -1469,10 +1370,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "run_events_run_id_seq_pk": {
-          "columns": [
-            "run_id",
-            "seq"
-          ],
+          "columns": ["run_id", "seq"],
           "name": "run_events_run_id_seq_pk"
         }
       },
@@ -1507,19 +1405,14 @@
       "indexes": {
         "run_resource_uses_key_idx": {
           "name": "run_resource_uses_key_idx",
-          "columns": [
-            "key"
-          ],
+          "columns": ["key"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "run_resource_uses_run_id_key_pk": {
-          "columns": [
-            "run_id",
-            "key"
-          ],
+          "columns": ["run_id", "key"],
           "name": "run_resource_uses_run_id_key_pk"
         }
       },
@@ -1590,17 +1483,12 @@
       "indexes": {
         "run_resources_owner_idx": {
           "name": "run_resources_owner_idx",
-          "columns": [
-            "owner_run_id"
-          ],
+          "columns": ["owner_run_id"],
           "isUnique": false
         },
         "run_resources_pending_idx": {
           "name": "run_resources_pending_idx",
-          "columns": [
-            "pending",
-            "key"
-          ],
+          "columns": ["pending", "key"],
           "isUnique": false
         }
       },
@@ -1828,38 +1716,22 @@
       "indexes": {
         "runs_owner_status_idx": {
           "name": "runs_owner_status_idx",
-          "columns": [
-            "owner_id",
-            "status"
-          ],
+          "columns": ["owner_id", "status"],
           "isUnique": false
         },
         "runs_owner_history_idx": {
           "name": "runs_owner_history_idx",
-          "columns": [
-            "owner_id",
-            "created_at",
-            "id",
-            "status"
-          ],
+          "columns": ["owner_id", "created_at", "id", "status"],
           "isUnique": false
         },
         "runs_loop_idx": {
           "name": "runs_loop_idx",
-          "columns": [
-            "loop_id",
-            "created_at"
-          ],
+          "columns": ["loop_id", "created_at"],
           "isUnique": false
         },
         "runs_loop_owner_history_idx": {
           "name": "runs_loop_owner_history_idx",
-          "columns": [
-            "loop_id",
-            "owner_id",
-            "created_at",
-            "id"
-          ],
+          "columns": ["loop_id", "owner_id", "created_at", "id"],
           "isUnique": false
         },
         "runs_trigger_dedupe_idx": {
@@ -1873,9 +1745,7 @@
         },
         "runs_parent_idx": {
           "name": "runs_parent_idx",
-          "columns": [
-            "parent_run_id"
-          ],
+          "columns": ["parent_run_id"],
           "isUnique": false
         },
         "runs_replay_intent_idx": {
@@ -1889,23 +1759,17 @@
         },
         "runs_replay_source_idx": {
           "name": "runs_replay_source_idx",
-          "columns": [
-            "replay_source_run_id"
-          ],
+          "columns": ["replay_source_run_id"],
           "isUnique": false
         },
         "runs_deletion_approval_idx": {
           "name": "runs_deletion_approval_idx",
-          "columns": [
-            "deletion_approval"
-          ],
+          "columns": ["deletion_approval"],
           "isUnique": false
         },
         "runs_version_idx": {
           "name": "runs_version_idx",
-          "columns": [
-            "version_id"
-          ],
+          "columns": ["version_id"],
           "isUnique": false
         }
       },
@@ -2010,18 +1874,12 @@
       "indexes": {
         "schedules_due_idx": {
           "name": "schedules_due_idx",
-          "columns": [
-            "enabled",
-            "next_fire_at"
-          ],
+          "columns": ["enabled", "next_fire_at"],
           "isUnique": false
         },
         "schedules_loop_idx": {
           "name": "schedules_loop_idx",
-          "columns": [
-            "loop_id",
-            "version_id"
-          ],
+          "columns": ["loop_id", "version_id"],
           "isUnique": false
         }
       },
@@ -2073,10 +1931,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "secrets_owner_id_name_pk": {
-          "columns": [
-            "owner_id",
-            "name"
-          ],
+          "columns": ["owner_id", "name"],
           "name": "secrets_owner_id_name_pk"
         }
       },
@@ -2119,10 +1974,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "settings_owner_id_key_pk": {
-          "columns": [
-            "owner_id",
-            "key"
-          ],
+          "columns": ["owner_id", "key"],
           "name": "settings_owner_id_key_pk"
         }
       },
@@ -2157,19 +2009,14 @@
       "indexes": {
         "timers_at_idx": {
           "name": "timers_at_idx",
-          "columns": [
-            "at"
-          ],
+          "columns": ["at"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "timers_run_id_key_pk": {
-          "columns": [
-            "run_id",
-            "key"
-          ],
+          "columns": ["run_id", "key"],
           "name": "timers_run_id_key_pk"
         }
       },
@@ -2274,17 +2121,12 @@
       "indexes": {
         "webhook_endpoints_token_idx": {
           "name": "webhook_endpoints_token_idx",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": false
         },
         "webhook_endpoints_loop_idx": {
           "name": "webhook_endpoints_loop_idx",
-          "columns": [
-            "loop_id",
-            "version_id"
-          ],
+          "columns": ["loop_id", "version_id"],
           "isUnique": false
         }
       },
@@ -2383,27 +2225,17 @@
       "indexes": {
         "webhook_receipts_content_idx": {
           "name": "webhook_receipts_content_idx",
-          "columns": [
-            "owner_id",
-            "loop_id",
-            "trigger_node_id",
-            "content_hash"
-          ],
+          "columns": ["owner_id", "loop_id", "trigger_node_id", "content_hash"],
           "isUnique": false
         },
         "webhook_receipts_inbound_idx": {
           "name": "webhook_receipts_inbound_idx",
-          "columns": [
-            "inbound_id"
-          ],
+          "columns": ["inbound_id"],
           "isUnique": true
         },
         "webhook_receipts_due_idx": {
           "name": "webhook_receipts_due_idx",
-          "columns": [
-            "status",
-            "next_attempt_at"
-          ],
+          "columns": ["status", "next_attempt_at"],
           "isUnique": false
         }
       },
@@ -2504,31 +2336,22 @@
       "indexes": {
         "workspace_references_physical_idx": {
           "name": "workspace_references_physical_idx",
-          "columns": [
-            "physical_path"
-          ],
+          "columns": ["physical_path"],
           "isUnique": false
         },
         "workspace_references_run_idx": {
           "name": "workspace_references_run_idx",
-          "columns": [
-            "run_id"
-          ],
+          "columns": ["run_id"],
           "isUnique": false
         },
         "workspace_references_version_idx": {
           "name": "workspace_references_version_idx",
-          "columns": [
-            "version_id"
-          ],
+          "columns": ["version_id"],
           "isUnique": false
         },
         "workspace_references_epoch_idx": {
           "name": "workspace_references_epoch_idx",
-          "columns": [
-            "checked_epoch",
-            "id"
-          ],
+          "columns": ["checked_epoch", "id"],
           "isUnique": false
         }
       },
