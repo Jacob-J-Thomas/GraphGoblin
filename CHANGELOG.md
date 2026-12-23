@@ -4,6 +4,14 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The Runs list shows a Duration beside Started for every run (#860). A succeeded, failed,
+  cancelled or exhausted run shows the time from its Started time to its recorded finish, which
+  later refreshes and its finalization never change. A queued, running, waiting or paused run
+  shows the time up to the list's latest refresh, so it grows each time the list refreshes itself.
+  Values are short (`45s`, `3m 05s`, `2h 04m`, `1d 2h`), stay on one line and carry the column's
+  label where rows stack on a phone. A finished run without a readable finish time shows the
+  table's dash. No API, stored data or format change.
+
 - Windows gateway supervision (ADR-0097). `scripts/gateway.ps1 -Action Register` compiles an
   optional watcher, `GraphGoblinGuard.exe`, into the launcher folder's `service\` and registers a
   per-user task that starts it at sign-in and again every minute, at normal priority, so Windows
