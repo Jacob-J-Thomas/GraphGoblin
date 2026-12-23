@@ -25,6 +25,7 @@ describe('SQLite history queries', () => {
   });
   afterEach(() => handle.close());
   it('applies the history index to an existing current-format store and reruns idempotently', async () => {
+    await handle.client.execute('DROP INDEX runs_owner_history_idx');
     await handle.client.execute('DROP INDEX runs_replay_intent_idx');
     await handle.client.execute('ALTER TABLE runs DROP COLUMN replay_intent_observed_seq');
     await handle.client.execute('ALTER TABLE runs DROP COLUMN replay_intent_node_id');
