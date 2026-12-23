@@ -896,6 +896,54 @@ describe('FixedWindowRateLimiter', () => {
     clock.advance(1000);
     expect(limiter.hit('fresh').allowed).toBe(true);
   });
+
+  it('starts a new window after a backward clock step longer than the window (#854)', () => {
+    const clock = new FakeClock();
+    const limiter = new FixedWindowRateLimiter(clock, 1, 60_000);
+    expect(limiter.hit('a')).toEqual({ allowed: true, retryAfterSeconds: 60 });
+    expect(limiter.hit('a')).toEqual({ allowed: false, retryAfterSeconds: 60 });
+    clock.advance(-3_600_000);
+    expect(limiter.hit('a')).toEqual({ allowed: true, retryAfterSeconds: 60 });
+  });
+
+  it('starts a new window after a backward clock step shorter than the window (#854)', () => {
+    const clock = new FakeClock();
+    const limiter = new FixedWindowRateLimiter(clock, 1, 60_000);
+    expect(limiter.hit('a')).toEqual({ allowed: true, retryAfterSeconds: 60 });
+    expect(limiter.hit('a')).toEqual({ allowed: false, retryAfterSeconds: 60 });
+    clock.advance(-30_000);
+    expect(limiter.hit('a')).toEqual({ allowed: true, retryAfterSeconds: 60 });
+    expect(limiter.hit('a')).toEqual({ allowed: false, retryAfterSeconds: 60 });
+  });
+
+  it('never reports a retry longer than the window across clock steps (#854)', () => {
+    const retries = (windowMs: number, steps: number[]) => {
+      const clock = new FakeClock();
+      const limiter = new FixedWindowRateLimiter(clock, 1, windowMs);
+      return steps.map((ms) => {
+        clock.advance(ms);
+        return limiter.hit('k').retryAfterSeconds;
+      });
+    };
+    // Forward and backward steps, shorter and longer than each window.
+    const shortWindow = retries(1_500, [0, 0, -3_600_000, 500, -1_500]);
+    const minuteWindow = retries(60_000, [0, 0, -30_000, -3_600_000, 59_999]);
+    expect(shortWindow).toEqual([2, 2, 2, 1, 2]);
+    expect(minuteWindow).toEqual([60, 60, 60, 60, 1]);
+    for (const seconds of shortWindow) expect(seconds).toBeLessThanOrEqual(2);
+    for (const seconds of minuteWindow) expect(seconds).toBeLessThanOrEqual(60);
+  });
+
+  it('sweeps windows that start in the future after a backward clock step (#854)', () => {
+    const clock = new FakeClock();
+    const limiter = new FixedWindowRateLimiter(clock, 1, 60_000);
+    const { windows } = limiter as unknown as { windows: Map<string, unknown> };
+    for (let i = 0; i < 10_001; i += 1) limiter.hit(`key-${i}`);
+    expect(windows.size).toBe(10_001);
+    clock.advance(-3_600_000);
+    limiter.hit('probe');
+    expect(windows.size).toBe(1);
+  });
 });
 
 describe('event triggers', () => {

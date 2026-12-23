@@ -9,7 +9,8 @@ export interface RateLimitDecision {
 /**
  * Fixed-window counter per key, in memory. Good enough for one process: a burst at a window
  * boundary can reach twice the limit, and counts reset on restart. Windows of idle keys are
- * dropped lazily so the map does not grow with dead tokens.
+ * dropped lazily so the map does not grow with dead tokens. A window that starts after the
+ * current time (the clock moved back) counts as expired.
  */
 export class FixedWindowRateLimiter {
   private readonly windows = new Map<string, { start: number; count: number }>();
@@ -24,7 +25,7 @@ export class FixedWindowRateLimiter {
     const now = this.clock.now().getTime();
     if (this.windows.size > 10_000) this.sweep(now);
     let window = this.windows.get(key);
-    if (!window || now - window.start >= this.windowMs) {
+    if (!window || this.expired(window, now)) {
       window = { start: now, count: 0 };
       this.windows.set(key, window);
     }
@@ -35,7 +36,11 @@ export class FixedWindowRateLimiter {
 
   private sweep(now: number): void {
     for (const [key, window] of this.windows) {
-      if (now - window.start >= this.windowMs) this.windows.delete(key);
+      if (this.expired(window, now)) this.windows.delete(key);
     }
+  }
+
+  private expired(window: { start: number }, now: number): boolean {
+    return now < window.start || now - window.start >= this.windowMs;
   }
 }
