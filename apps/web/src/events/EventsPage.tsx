@@ -1,6 +1,6 @@
 import { HistoryState } from '../components/HistoryState.js';
 import { Link, useSearchParams } from 'react-router';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useInboundEvents } from '../api/queries.js';
 import { Page, PageHeader } from '../components/layout/index.js';
 import {
@@ -18,8 +18,8 @@ import {
   type Tone,
 } from '../components/ui/index.js';
 import { formatDateTime, prettyJson } from '../lib/utils.js';
+import { EVENT_LINK_CLASS as LINK, EventTypeCell, shouldFocusTypeClear } from './type-filter.js';
 
-const LINK = 'touch-target text-link underline-offset-[3px] hover:underline';
 type InboundEvent = NonNullable<
   ReturnType<typeof useInboundEvents>['data']
 >['pages'][number]['items'][number];
@@ -132,6 +132,9 @@ function useRefreshOccurrence(operation: object | undefined): NoticeOccurrence |
 export function EventsPage() {
   const [params, setParams] = useSearchParams();
   const refreshRef = useRef<HTMLButtonElement>(null);
+  const typeClearRef = useRef<HTMLButtonElement>(null);
+  /** The type a row's link has just applied; read and reset at the next type change. */
+  const typeFocusRequest = useRef<string | null>(null);
   const type = params.get('type');
   const before = params.get('before');
   const filters = { ...(type ? { type } : {}), ...(before ? { before } : {}) };
@@ -158,6 +161,20 @@ export function EventsPage() {
     refreshRef.current?.focus({ preventScroll: true });
     setParams(next);
   }
+  /**
+   * A row's type link applied `nextType` (#856). That link is now plain text, so keyboard focus
+   * moves to the type filter's Clear once the type shows. A direct visit, a history move or a
+   * modified click records no request and moves no focus.
+   */
+  function applyTypeFilter(nextType: string, search: string) {
+    typeFocusRequest.current = nextType;
+    setParams(new URLSearchParams(search));
+  }
+  useLayoutEffect(() => {
+    const request = typeFocusRequest.current;
+    typeFocusRequest.current = null;
+    if (shouldFocusTypeClear(request, type)) typeClearRef.current?.focus({ preventScroll: true });
+  }, [type]);
   return (
     <Page>
       <PageHeader
@@ -208,6 +225,7 @@ export function EventsPage() {
             <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1">
               <span className="min-w-0 wrap-anywhere">Type: {type}</span>
               <Button
+                ref={typeClearRef}
                 variant="ghost"
                 size="sm"
                 aria-label="Clear type filter"
@@ -260,7 +278,12 @@ export function EventsPage() {
                         {formatDateTime(event.receivedAt)}
                       </Td>
                       <Td label="Type" className="wrap-anywhere">
-                        <code>{event.type}</code>
+                        <EventTypeCell
+                          type={event.type}
+                          activeType={type}
+                          search={params}
+                          onApply={applyTypeFilter}
+                        />
                       </Td>
                       <Td label="Source" className="text-sm">
                         <Source source={event.source} />
