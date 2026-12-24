@@ -131,16 +131,16 @@ export async function runRecovery(
                     'RUN_FINISHED',
                     'This run has finished. Resume only continues paused runs or supported failures.',
                   ));
+  // Index the edges once. Rescanning them for every node each node reaches held the event loop for
+  // over 100 ms per read of a run with a few hundred nodes.
+  const next = new Map<string, string[]>();
+  for (const { from, to } of definition?.edges ?? [])
+    next.set(from.node, [...(next.get(from.node) ?? []), to.node]);
   const nodes = await Promise.all(
     (definition?.nodes ?? []).map(async (node) => {
+      // A set also visits the members added while it is iterated.
       const reachable = new Set([node.id]);
-      const pending = [node.id];
-      for (const id of pending)
-        for (const edge of definition?.edges ?? [])
-          if (edge.from.node === id && !reachable.has(edge.to.node)) {
-            reachable.add(edge.to.node);
-            pending.push(edge.to.node);
-          }
+      for (const id of reachable) for (const target of next.get(id) ?? []) reachable.add(target);
       const effects: RunRecovery['replay'][number]['effects'] = [];
       for (const target of definition?.nodes ?? []) {
         if (!reachable.has(target.id)) continue;
