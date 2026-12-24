@@ -1,7 +1,8 @@
+import { RunStatusSchema, TERMINAL_RUN_STATUSES } from '@graphgoblin/contracts';
 import { minimalLoop, samplePin } from '@graphgoblin/contracts/testing';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi, problem } from '../__fixtures__/fake-api.js';
 import { renderApp } from '../__fixtures__/render.js';
 
@@ -260,4 +261,100 @@ it('keeps the pinned loop name after rename and shows recorded failure diagnosti
   expect(
     within(row).getByText('HARNESS_TRANSPORT_FAILED: Recorded connection diagnostic'),
   ).toBeInTheDocument();
+});
+
+describe('RunsPage duration (#860)', () => {
+  const START = '2026-01-01T10:00:00.000Z';
+  const FINISH = '2026-01-01T10:01:00.000Z';
+  /** A run row's Duration cell, found by the stacked label that names its column. */
+  const durationCell = (row: HTMLElement) =>
+    row.querySelector<HTMLElement>('td[data-label="Duration"]');
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows a formatted duration after Started on a row of every status', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-01-01T10:02:00.000Z'));
+    const api = new FakeApi();
+    const created = RunStatusSchema.options.map((status) => {
+      const finished = TERMINAL_RUN_STATUSES.includes(status);
+      // A queued run, and a run cancelled before it started, count from their creation, which
+      // is the time their Started cell shows.
+      const started = status !== 'queued' && status !== 'cancelled';
+      const run = api.addRun({
+        status,
+        createdAt: START,
+        startedAt: started ? START : undefined,
+        ...(finished ? { finishedAt: FINISH } : {}),
+      });
+      return { run, expected: finished ? '1m 00s' : '2m 00s' };
+    });
+    renderApp('/runs', api);
+    for (const { run, expected } of created) {
+      const row = (await screen.findByRole('link', { name: run.id })).closest('tr')!;
+      expect(durationCell(row)?.textContent).toBe(expected);
+    }
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Select history',
+      'Run',
+      'Loop',
+      'Status',
+      'Retention',
+      'Started',
+      'Duration',
+      'Parent',
+      'Children',
+    ]);
+  });
+
+  it('labels the Duration cell for stacked rows and keeps its value on one line', async () => {
+    const api = new FakeApi();
+    const run = api.addRun({
+      status: 'succeeded',
+      createdAt: START,
+      startedAt: START,
+      finishedAt: '2026-01-01T12:04:30.000Z',
+    });
+    renderApp('/runs', api);
+    const row = (await screen.findByRole('link', { name: run.id })).closest('tr')!;
+    const cell = durationCell(row);
+    expect(cell).toHaveAttribute('data-label', 'Duration');
+    expect(cell).toHaveClass('whitespace-nowrap');
+    expect(cell).toHaveTextContent(/^2h 04m$/);
+    expect(cell?.previousElementSibling).toHaveAttribute('data-label', 'Started');
+  });
+
+  it('grows an unfinished row when the list refreshes itself with identical records', async () => {
+    // The list polls every five seconds: the faked clock fires that refetch and moves Date along.
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(Date.parse('2026-01-01T10:01:00.000Z'));
+    const api = new FakeApi();
+    const waiting = api.addRun({ status: 'waiting', createdAt: START, startedAt: START });
+    const finished = api.addRun({
+      status: 'succeeded',
+      createdAt: START,
+      startedAt: START,
+      finishedAt: '2026-01-01T10:00:30.000Z',
+    });
+    const view = renderApp('/runs', api);
+    const waitingRow = (await screen.findByRole('link', { name: waiting.id })).closest('tr')!;
+    const finishedRow = screen.getByRole('link', { name: finished.id }).closest('tr')!;
+    const waitingCell = durationCell(waitingRow);
+    expect(waitingCell?.textContent).toBe('1m 00s');
+    expect(durationCell(finishedRow)?.textContent).toBe('30s');
+    const reads = api.callsTo('GET', '/runs').length;
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    // The list's own read of the same records, with no invalidation, moves the same mounted row.
+    await waitFor(() => expect(waitingCell?.textContent).toBe('1m 05s'));
+    expect(api.callsTo('GET', '/runs').length).toBeGreaterThan(reads);
+    expect(waitingCell).toBeInTheDocument();
+    expect(durationCell(waitingRow)).toBe(waitingCell);
+    expect(durationCell(finishedRow)?.textContent).toBe('30s');
+    view.unmount();
+    view.queryClient.clear();
+  });
 });

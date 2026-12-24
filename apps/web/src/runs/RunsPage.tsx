@@ -25,6 +25,7 @@ import {
 } from '../components/ui/index.js';
 import { formatDateTime } from '../lib/utils.js';
 import { newRunPath } from './new/paths.js';
+import { runDuration } from './run-duration.js';
 
 const ID_LINK =
   'touch-target font-mono text-sm font-medium text-link underline-offset-[3px] hover:underline';
@@ -47,6 +48,9 @@ export function RunsPage() {
   };
   const loopsQuery = useLoops();
   const runsQuery = useRuns(query, 5000);
+  // Unfinished runs count to the list's latest successful refresh, so their durations grow as
+  // the list polls; finished runs end at their recorded finish.
+  const now = runsQuery.dataUpdatedAt;
   const client = useApi();
   useEffect(() => {
     if (!runsQuery.data) return;
@@ -178,6 +182,7 @@ export function RunsPage() {
                     <Th>Status</Th>
                     <Th>Retention</Th>
                     <Th>Started</Th>
+                    <Th>Duration</Th>
                     <Th>Parent</Th>
                     <Th>Children</Th>
                   </tr>
@@ -221,6 +226,12 @@ export function RunsPage() {
                       </Td>
                       <Td label="Started" className="text-sm text-muted">
                         {formatDateTime(run.startedAt ?? run.createdAt)}
+                      </Td>
+                      <Td
+                        label="Duration"
+                        className="text-sm whitespace-nowrap text-muted tabular-nums"
+                      >
+                        {runDuration(run, now)}
                       </Td>
                       <Td label="Parent">
                         {run.parentRunId ? (
