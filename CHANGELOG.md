@@ -4,13 +4,32 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
-- The Runs list shows a Duration beside Started for every run (#860). A succeeded, failed,
-  cancelled or exhausted run shows the time from its Started time to its recorded finish, which
-  later refreshes and its finalization never change. A queued, running, waiting or paused run
-  shows the time up to the list's latest refresh, so it grows each time the list refreshes itself.
-  Values are short (`45s`, `3m 05s`, `2h 04m`, `1d 2h`), stay on one line and carry the column's
-  label where rows stack on a phone. A finished run without a readable finish time shows the
-  table's dash. No API, stored data or format change.
+- Listing runs no longer reads the whole stored history. `GET /runs` without a loop, status or
+  parent filter read every stored thread from disk, in one database call that held every other
+  request until it finished: on a store with 3,800 runs, about 36,000 page reads per request, a
+  fraction of a second while Windows had the file cached and far longer from a slow disk. It now
+  reads the runs it returns (about 70 page reads for 60 runs on the same store), also when it
+  filters by a finished status.
+  Reading a run no longer reads its stored thread, and `GET /runs/{id}` works out its Replay choices
+  without rescanning every edge for every node, which took over 100 ms for a loop with a few hundred
+  nodes. **Upgrade:** migration `0030_run_metadata_reads` runs at the next start, adds an index and
+  rewrites the stored threads in place; no value changes and no reset is needed. It took 3 seconds on
+  a 1.2 GB store and temporarily needs free disk space of about the size in bytes of the stored
+  threads (`SELECT sum(octet_length(thread_snapshot)) FROM runs`, in SQLite 3.43 or later; 145 MB
+  for 138 MB of threads). On Windows, also
+  run `scripts/gateway.ps1 -Action Register` if the watcher task predates the current priority:
+  a gateway it starts otherwise runs below normal priority, where other programs that keep every
+  processor busy can still delay any request for minutes.
+
+- Dependencies: pnpm 12.10.0 (`packageManager`, its lockfile entry and the container build)
+  resolves the critical advisory GHSA-jg5c-8mvg-5wph (a dependency version with path traversal
+  could write files outside the global virtual store, pnpm 12.0.0 to 12.9.x) that the CI
+  dependency audit reported from 2026-12-22. No other dependency moves and no behaviour changes.
+  **Upgrade:** install pnpm 12.10.0, or let an older pnpm 12 download it the first time it runs in
+  this checkout, which needs the npm registry once. pnpm 12.10 also starts a new metadata cache, so
+  an offline install (`pnpm install --offline`) fails with `ERR_PNPM_NO_OFFLINE_META` until
+  `pnpm fetch` has run online once on that machine for this lockfile. A running instance or
+  container needs no change.
 
 - Windows gateway supervision (ADR-0097). `scripts/gateway.ps1 -Action Register` compiles an
   optional watcher, `GraphGoblinGuard.exe`, into the launcher folder's `service\` and registers a
