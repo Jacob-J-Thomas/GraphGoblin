@@ -19,3 +19,9 @@ Each item names the milestone it blocks. Remove items as they are decided and re
 | 13  | Codex plugin format for skills and the slash-style invocation the owner wants                                        | M7       | Follow the pinned CLI version's plugin layout                                                |
 | 14  | Working directory specification: fixed path per loop, templated from the trigger, or a fresh temp directory per run? | M1       | All three as `WorkingDirectorySpec` variants, with fixed path as the editor default          |
 | 15  | Should loop drafts be runnable for testing before publish?                                                           | M3       | Yes, as "test runs" flagged in the run list and excluded from triggers                       |
+
+## Audience interfaces
+
+**Future exploration.** Should engineers and home automation hobbyists use different views in one app or separate clients on the [same engine](01-vision-and-scope.md#shared-engine)? This question blocks no current milestone.
+
+Compare two tasks against the same run history. Can an engineer trace and repair a paused workflow? Can a household member explain and adjust a routine without opening a graph? Compare navigation, permissions, installation and release needs before deciding how to package the interfaces. Keep access checks independent of the selected view.
