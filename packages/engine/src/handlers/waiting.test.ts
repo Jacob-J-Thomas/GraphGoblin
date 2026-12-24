@@ -1,6 +1,6 @@
 import { CURRENT_DEFINITION_FORMAT } from '@graphgoblin/contracts';
 import { describe, expect, it } from 'vitest';
-import type { LoopDefinitionInput } from '@graphgoblin/contracts';
+import type { JsonValue, LoopDefinitionInput } from '@graphgoblin/contracts';
 import { FIXTURE_IDS } from '@graphgoblin/contracts/testing';
 import { createTestEngine, singleNodeLoop } from '../testing/scenario.js';
 import { replayThread } from '@graphgoblin/domain';
@@ -119,6 +119,103 @@ describe('wait node', () => {
       ),
     ).rejects.toMatchObject({
       code: 'WAIT_MISMATCH',
+    });
+  });
+
+  describe('the note a signal wake adds to the run', () => {
+    /** Park a run on a signal wait for `name`, send that signal, and read the finished run. */
+    async function wakeOnSignal(name: string, payload?: JsonValue) {
+      const engine = await createTestEngine();
+      const version = engine.publish(waitLoop('signal-note', { mode: 'signal', name }));
+      const parked = await engine.runToIdle(version.loopId);
+      const waitId = parked.waiting?.waitId ?? 'unknown';
+      const sent = await engine.manager.signal(parked.id, name, waitId, payload);
+      expect(sent.woke).toBe(true);
+      const run = await engine.settle(parked.id);
+      const thread = await engine.manager.getThread(run.id);
+      return { run, thread, notes: thread?.messages.filter((m) => m.role === 'note') ?? [] };
+    }
+
+    it.each<[string, JsonValue | undefined, string]>([
+      ['an object payload as JSON', { env: 'prod' }, 'Signal "deploy" received: {"env":"prod"}'],
+      ['an array payload as JSON', ['a', 1], 'Signal "deploy" received: ["a",1]'],
+      ['a string payload without JSON quotes', 'ship it', 'Signal "deploy" received: ship it'],
+      ['a string holding quotes as it is', 'say "hi"', 'Signal "deploy" received: say "hi"'],
+      ['a number payload as JSON', 42, 'Signal "deploy" received: 42'],
+      ['a zero payload, not as no payload', 0, 'Signal "deploy" received: 0'],
+      ['a false payload, not as no payload', false, 'Signal "deploy" received: false'],
+      ['a true payload as JSON', true, 'Signal "deploy" received: true'],
+      ['no payload by ending after the name', undefined, 'Signal "deploy" received.'],
+      ['a null payload by ending after the name', null, 'Signal "deploy" received.'],
+      ['an empty string by ending after the name', '', 'Signal "deploy" received.'],
+    ])('names the signal and shows %s', async (_case, payload, content) => {
+      const { run, thread, notes } = await wakeOnSignal('deploy', payload);
+      expect(run.status).toBe('succeeded');
+      expect(notes).toEqual([
+        {
+          id: expect.any(String),
+          role: 'note',
+          content,
+          nodeId: 'wait',
+          ts: expect.any(String),
+          tags: ['signal'],
+        },
+      ]);
+      // The node output is the payload exactly as sent, whatever the note shows.
+      expect(thread?.outputs['wait']?.value).toEqual(payload ?? null);
+      expect(thread?.lastOutput?.value).toEqual(payload ?? null);
+      expect(run.result).toEqual(payload ?? null);
+      expect(thread?.messages.some((m) => m.content.startsWith('Signal received'))).toBe(false);
+    });
+
+    it('quotes the name the run waited on', async () => {
+      const { notes } = await wakeOnSignal('Deploy-prod_2', 'go');
+      expect(notes.map((m) => m.content)).toEqual(['Signal "Deploy-prod_2" received: go']);
+    });
+
+    it('names each signal in a loop that waits on two', async () => {
+      const engine = await createTestEngine();
+      const version = engine.publish({
+        schemaVersion: CURRENT_DEFINITION_FORMAT,
+        name: 'two-signals',
+        nodes: [
+          { id: 'start', kind: 'trigger', label: 'Start', config: { type: 'manual' } },
+          { id: 'build', kind: 'wait', label: 'Build', config: { mode: 'signal', name: 'built' } },
+          {
+            id: 'ship',
+            kind: 'wait',
+            label: 'Ship',
+            config: { mode: 'signal', name: 'deployed' },
+          },
+          { id: 'done', kind: 'exit', label: 'Done', config: {} },
+        ],
+        edges: [
+          { id: 'e1', from: { node: 'start', port: 'out' }, to: { node: 'build' } },
+          { id: 'e2', from: { node: 'build', port: 'out' }, to: { node: 'ship' } },
+          { id: 'e3', from: { node: 'ship', port: 'out' }, to: { node: 'done' } },
+        ],
+      });
+      const first = await engine.runToIdle(version.loopId);
+      await engine.manager.signal(first.id, 'built', first.waiting?.waitId ?? 'unknown', 7);
+      const second = await engine.settle(first.id);
+      expect(second.waiting).toMatchObject({ nodeId: 'ship', signalName: 'deployed' });
+      await engine.manager.signal(second.id, 'deployed', second.waiting?.waitId ?? 'unknown');
+      expect((await engine.settle(first.id)).status).toBe('succeeded');
+      const thread = await engine.manager.getThread(first.id);
+      expect(
+        thread?.messages.filter((m) => m.role === 'note').map((m) => [m.nodeId, m.content]),
+      ).toEqual([
+        ['build', 'Signal "built" received: 7'],
+        ['ship', 'Signal "deployed" received.'],
+      ]);
+    });
+
+    it('refuses signal names that would need escaping, so the quoted name stays plain', async () => {
+      const engine = await createTestEngine();
+      for (const name of ['deploy now', 'say "hi"', 'back\\slash'])
+        expect(() => engine.publish(waitLoop('bad-name', { mode: 'signal', name }))).toThrow(
+          /must start with a letter and use letters, digits, _ or -/,
+        );
     });
   });
 

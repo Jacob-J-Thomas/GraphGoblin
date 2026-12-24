@@ -1,9 +1,23 @@
-import type { WaitSpec } from '@graphgoblin/contracts';
+import type { JsonValue, WaitSpec } from '@graphgoblin/contracts';
 import { threadView } from '@graphgoblin/domain';
 import { authoredFailure, renderAuthored } from '../authored-failure.js';
 import { RunFailureError } from '../errors.js';
 import type { NodeContext, NodeHandler } from '../handler.js';
 import { makeMessage, messagePatch, outputPatch, toJson } from './common.js';
+
+/**
+ * The note a signal wake adds to the run's messages. It names the signal, quoted as JSON so a
+ * name always reads unambiguously, then shows the payload:
+ * - no payload (absent or `null`), or an empty string, which would otherwise end on a bare colon:
+ *   `Signal "deploy" received.`
+ * - any other string, as it is: `Signal "deploy" received: ship it`
+ * - anything else, as JSON: `Signal "deploy" received: {"env":"prod"}`
+ */
+function signalNote(name: string, payload: JsonValue): string {
+  const received = `Signal ${JSON.stringify(name)} received`;
+  if (payload === null || payload === '') return `${received}.`;
+  return `${received}: ${typeof payload === 'string' ? payload : JSON.stringify(payload)}`;
+}
 
 function isoFromTemplate(ctx: NodeContext<'wait'>, rendered: string): string {
   const ms = Date.parse(rendered.trim());
@@ -103,12 +117,13 @@ export const waitHandler: NodeHandler<'wait'> = {
       }
       case 'signal': {
         const payload = ctx.wake.payload ?? null;
+        // The name the run waited on: the park it recorded, whose name a signal must match to wake
+        // it. A signal wake always has that park; the empty default only fills the optional field.
+        const name = ctx.previousWait?.signalName ?? '';
         return {
           kind: 'done',
           patch: [
-            messagePatch(
-              makeMessage(ctx, 'note', `Signal received: ${JSON.stringify(payload)}`, ['signal']),
-            ),
+            messagePatch(makeMessage(ctx, 'note', signalNote(name, payload), ['signal'])),
             ...outputPatch(ctx.thread, ctx.node.id, payload, at),
           ],
           route: 'out',

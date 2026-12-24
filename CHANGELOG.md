@@ -4,6 +4,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
+  with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
+  text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent
+  with no payload, or an empty one, ends after the name (`Signal "deploy" received.`).
+
 - Listing runs no longer reads the whole stored history. `GET /runs` without a loop, status or
   parent filter read every stored thread from disk, in one database call that held every other
   request until it finished: on a store with 3,800 runs, about 36,000 page reads per request, a
