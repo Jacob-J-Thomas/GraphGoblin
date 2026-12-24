@@ -43,6 +43,16 @@ async function runStatus(request: APIRequestContext, runId: string): Promise<str
   return ((await response.json()) as { status: string }).status;
 }
 
+/** The start a run's Started cell shows, as the API recorded it, in epoch milliseconds. */
+async function recordedStart(request: APIRequestContext, runId: string): Promise<number> {
+  const response = await request.get(`/runs/${runId}`);
+  expect(response.ok()).toBe(true);
+  const run = (await response.json()) as { createdAt: string; startedAt?: string };
+  const start = Date.parse(run.startedAt ?? run.createdAt);
+  expect(Number.isNaN(start), 'the run has a readable recorded start').toBe(false);
+  return start;
+}
+
 /** One run of a loop that finishes at once and one of a loop that waits for input. */
 async function startRuns(request: APIRequestContext) {
   const base = approvalLoop(uniqueLoopName('duration finished'));
@@ -70,6 +80,11 @@ test('a finished run keeps its total while an unfinished run grows on each list 
 }) => {
   test.setTimeout(90_000);
   const { finished, waiting } = await startRuns(request);
+  // The page counts an unfinished run to its own clock. Start that clock 3 s after the waiting
+  // run's recorded start; it then runs at real speed with the app's own timers, so the list's
+  // 5 s refresh still fires and moves the value in whole seconds instead of whole hours.
+  const waitingStart = await recordedStart(request, waiting);
+  await page.clock.install({ time: waitingStart + 3_000 });
   await page.goto('/app/runs');
   const finishedCell = durationCell(page, finished);
   const waitingCell = durationCell(page, waiting);
@@ -77,6 +92,10 @@ test('a finished run keeps its total while an unfinished run grows on each list 
   await expect(waitingCell).toHaveText(FORMATTED);
   const total = (await finishedCell.textContent())?.trim() ?? '';
   const before = seconds(await waitingCell.textContent());
+  // The value counts from the recorded start to the page's clock: at least the 3 s head start
+  // and well under an hour, where it moves every second.
+  expect(before).toBeGreaterThanOrEqual(3);
+  expect(before).toBeLessThan(3_600);
   // A mark on this document: a reload or another navigation would drop it.
   await page.evaluate(() => {
     Object.assign(window, { runsDurationMark: true });

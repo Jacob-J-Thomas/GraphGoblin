@@ -516,8 +516,8 @@ for (const theme of ['dark', 'light'] as const) {
             top: td.getBoundingClientRect().top,
           })),
         );
-        // Selection and retention are two additional columns; every cell still stacks coherently.
-        expect(cells.length).toBe(8);
+        // Selection, retention and duration are extra columns; every cell still stacks coherently.
+        expect(cells.length).toBe(9);
         for (const [i, cell] of cells.entries()) {
           expect(cell.display).not.toBe('table-cell');
           if (i > 0) expect(cell.top).toBeGreaterThan(cells[i - 1]!.top);
