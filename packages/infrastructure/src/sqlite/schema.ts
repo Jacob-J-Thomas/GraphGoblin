@@ -92,7 +92,6 @@ export const runs = sqliteTable(
     finishedAt: text('finished_at'),
     lastEventSeq: integer('last_event_seq').notNull().default(0),
     initialThread: text('initial_thread', { mode: 'json' }).$type<ContextThread>().notNull(),
-    threadSnapshot: text('thread_snapshot', { mode: 'json' }).$type<ContextThread>(),
     /** The last event seq the snapshot reflects, when it is a verified checkpoint. */
     threadSnapshotSeq: integer('thread_snapshot_seq'),
     /** Writer-recorded replay state at the snapshot seq; NULL checkpoints need their prefix. */
@@ -108,9 +107,18 @@ export const runs = sqliteTable(
      * without a default; every run is written with one and migration 0014 pinned the runs before it.
      */
     pinned: text('pinned', { mode: 'json' }).$type<RunPin>(),
+    /**
+     * The cached thread, up to megabytes. SQLite reads a row front to back and follows a large
+     * value one page at a time, so this column stays last (0030): every column stored after it
+     * would make a list or status read load whole threads. `run-metadata-reads.test.ts` holds that.
+     */
+    threadSnapshot: text('thread_snapshot', { mode: 'json' }).$type<ContextThread>(),
   },
   (t) => [
     index('runs_owner_status_idx').on(t.ownerId, t.status),
+    // The run list, newest first: a page reads its own rows, not the owner's whole history. The
+    // status comes last so that a page of one status skips the others without reading their rows.
+    index('runs_owner_history_idx').on(t.ownerId, t.createdAt, t.id, t.status),
     index('runs_loop_idx').on(t.loopId, t.createdAt),
     index('runs_loop_owner_history_idx').on(t.loopId, t.ownerId, t.createdAt, t.id),
     // Drizzle Kit 0.31 renders SQLite expression indexes incorrectly; 0008 supplies exact SQL.

@@ -456,6 +456,7 @@ describe('model catalog source migration and repository', () => {
       await handle.client.execute('DROP INDEX runs_trigger_dedupe_idx');
       // Roll back the later schema too before replaying its shipped structural migrations.
       for (const statement of [
+        'DROP INDEX runs_owner_history_idx',
         'DROP INDEX runs_replay_intent_idx',
         'ALTER TABLE runs DROP COLUMN replay_intent_observed_seq',
         'ALTER TABLE runs DROP COLUMN replay_intent_node_id',

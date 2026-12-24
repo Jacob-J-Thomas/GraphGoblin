@@ -12,7 +12,7 @@ Use the checkout installer on the default `main` branch for Windows, macOS or Li
 
 ### Install from a checkout
 
-Install Git, **Node.js 22.22.2 or newer in the 22.x series**, **pnpm 12.8.1**, and the Codex CLI. Run `codex login` as the user who will start GraphGoblin, then confirm `codex login status` reports that you’re signed in. If Windows PowerShell blocks the npm-installed `codex.ps1`, use `codex.cmd login` and `codex.cmd login status`. [Prerequisites](docs/guide/01-install-and-first-run.md#check-prerequisites)
+Install Git, **Node.js 22.22.2 or newer in the 22.x series**, **pnpm 12.10.0**, and the Codex CLI. Run `codex login` as the user who will start GraphGoblin, then confirm `codex login status` reports that you’re signed in. If Windows PowerShell blocks the npm-installed `codex.ps1`, use `codex.cmd login` and `codex.cmd login status`. [Prerequisites](docs/guide/01-install-and-first-run.md#check-prerequisites)
 
 Clone the repository and enter its directory in PowerShell or Bash.
 
