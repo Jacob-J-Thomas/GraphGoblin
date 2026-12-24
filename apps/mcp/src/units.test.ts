@@ -88,6 +88,61 @@ describe('loadConfig', () => {
     expect(() => loadConfig(['--api-url', 'not a url'], {})).toThrow(/invalid API URL/);
     expect(() => loadConfig(['--api-url', 'ftp://x'], {})).toThrow(/expected http or https/);
   });
+
+  it.each([
+    ['http://127.0.0.1:4747 ', 'http://127.0.0.1:4747'],
+    [' https://gg.example/ ', 'https://gg.example'],
+    ['http://127.0.0.1:4747/ ', 'http://127.0.0.1:4747'],
+    ['https://gg.example/base/', 'https://gg.example/base'],
+  ])('normalizes the API URL %j through the environment and --api-url', (raw, expected) => {
+    expect(loadConfig([], { GG_API_URL: raw }).apiUrl).toBe(expected);
+    expect(loadConfig(['--api-url', raw], {}).apiUrl).toBe(expected);
+  });
+
+  it('refuses a query or fragment without repeating it', () => {
+    for (const raw of ['http://127.0.0.1:4747/?x=1', 'http://127.0.0.1:4747#top']) {
+      for (const load of [
+        () => loadConfig(['--api-url', raw], {}),
+        () => loadConfig([], { GG_API_URL: raw }),
+      ]) {
+        let refusal: unknown;
+        try {
+          load();
+        } catch (error) {
+          refusal = error;
+        }
+        expect(refusal).toBeInstanceOf(ConfigError);
+        const message = (refusal as Error).message;
+        expect(message).toMatch(/must not include a query or fragment/);
+        expect(message).not.toContain('x=1');
+        expect(message).not.toContain('#top');
+      }
+    }
+  });
+
+  it('drops a bare trailing ? or #', () => {
+    for (const raw of ['http://127.0.0.1:4747?', 'http://127.0.0.1:4747#']) {
+      expect(loadConfig([], { GG_API_URL: raw }).apiUrl).toBe('http://127.0.0.1:4747');
+      expect(loadConfig(['--api-url', raw], {}).apiUrl).toBe('http://127.0.0.1:4747');
+    }
+  });
+
+  it('keeps the API URL text when it includes a user name or password', () => {
+    expect(loadConfig([], { GG_API_URL: 'http://user:pass@127.0.0.1:4747' }).apiUrl).toBe(
+      'http://user:pass@127.0.0.1:4747',
+    );
+    expect(loadConfig(['--api-url', 'http://user@gg.example/base/'], {}).apiUrl).toBe(
+      'http://user@gg.example/base',
+    );
+    expect(loadConfig([], { GG_API_URL: 'http://user:pass@127.0.0.1:4747 ' }).apiUrl).toBe(
+      'http://user:pass@127.0.0.1:4747 ',
+    );
+  });
+
+  it('builds gateway requests from a GG_API_URL with a trailing space', () => {
+    const { apiUrl } = loadConfig([], { GG_API_URL: 'http://127.0.0.1:4747 ' });
+    expect(new Request(`${apiUrl}/loops`).url).toBe('http://127.0.0.1:4747/loops');
+  });
 });
 
 describe('tool results', () => {

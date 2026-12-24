@@ -57,7 +57,10 @@ function parseUrl(raw: string): string {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ConfigError(`invalid API URL "${raw}"; expected http or https`);
   }
-  return raw.replace(/\/+$/, '');
+  if (url.username || url.password) return raw.replace(/\/+$/, '');
+  if (url.search || url.hash)
+    throw new ConfigError('invalid API URL; the API URL must not include a query or fragment');
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
 
 /** Read configuration from CLI flags, falling back to environment variables, then defaults. */
