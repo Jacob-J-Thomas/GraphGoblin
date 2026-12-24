@@ -676,7 +676,10 @@ maximum finalization read from 3,440.123 ms to 30.730 ms and maximum event-loop 
 History remains complete and resident; reads page 256 events with yields. Normalised event/state
 hashes match at all three sizes, and full replay matches each stored checkpoint. Rank 2's unused
 thread decoding did not reproduce: the current metadata projection already excludes thread
-columns, so it is unchanged. The separate burst/paced append controls measure commit at
+columns, so it is unchanged. (Excluding them stopped the decoding, not the disk reads: SQLite still
+followed each stored thread to reach the columns behind it, until migration
+`0030_run_metadata_reads` stored the thread last. See
+[ordinary run listing](07-api-and-streaming.md#ordinary-run-listing-and-pagination).) The separate burst/paced append controls measure commit at
 45â€“50% of inclusive append time and sequence lookup at 7â€“8%, without changing append behavior.
 Their complete live-plus-reconnect payload hashes and file-backed lost-finalization-marker
 recovery checks pass. These observations do not define an SLA or a quiet-host speed guarantee.
