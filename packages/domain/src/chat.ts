@@ -20,6 +20,7 @@ import {
 } from '@graphgoblin/contracts';
 import { DomainError } from './errors.js';
 import { stableStringify } from './json-schema.js';
+import { isPlainRecord } from './record.js';
 
 function chatPrompt(input: string): string {
   return [
@@ -553,9 +554,6 @@ export function parseChatResult(value: unknown): ChatLoopResponse {
   return parsed.data;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** Read only the pinned node kind's native recorded output, never a model's guessed transcript. */
 export function parseChatNormalizedInput(
   def: LoopDefinition,
@@ -566,13 +564,13 @@ export function parseChatNormalizedInput(
       'CHAT_AUDIO_NORMALIZATION_INVALID',
       'The chat workflow did not record valid normalized input.',
     );
-  if (!systemChatCapabilities(def).audio || !isRecord(outputs)) throw invalid();
+  if (!systemChatCapabilities(def).audio || !isPlainRecord(outputs)) throw invalid();
   const recorded = NodeOutputSchema.safeParse(outputs['chat-normalize']);
   if (!recorded.success || recorded.data.nodeId !== 'chat-normalize') throw invalid();
   const normalizer = def.nodes.find((node) => node.id === 'chat-normalize')!;
   let value: unknown = recorded.data.value;
   if (normalizer.kind === 'subloop') {
-    if (!isRecord(value) || value['status'] !== 'succeeded') throw invalid();
+    if (!isPlainRecord(value) || value['status'] !== 'succeeded') throw invalid();
     value = value['result'];
   }
   const parsed = ChatNormalizedInputSchema.safeParse(value);

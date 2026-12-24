@@ -7,6 +7,7 @@ import {
 } from '@graphgoblin/contracts';
 import { DomainError } from './errors.js';
 import { validateLoop, type ValidationIssue } from './graph.js';
+import { isPlainRecord } from './record.js';
 
 export class LoopImportError extends DomainError {
   constructor(message: string, details?: unknown) {
@@ -31,9 +32,6 @@ export class LoopFormatUnsupportedError extends DomainError {
   }
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /**
  * The declared format of an export envelope (its `formatVersion`, then its loop's
  * `schemaVersion`) or of a bare definition, when it is a number.
@@ -41,11 +39,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 function declaredFormat(
   input: unknown,
 ): { found: number; document: 'export' | 'definition' } | undefined {
-  if (!isObject(input)) return undefined;
+  if (!isPlainRecord(input)) return undefined;
   if (input.format === 'graphgoblin-loop' && typeof input.formatVersion === 'number') {
     if (input.formatVersion !== CURRENT_DEFINITION_FORMAT)
       return { found: input.formatVersion, document: 'export' };
-    return isObject(input.loop) && typeof input.loop.schemaVersion === 'number'
+    return isPlainRecord(input.loop) && typeof input.loop.schemaVersion === 'number'
       ? { found: input.loop.schemaVersion, document: 'export' }
       : undefined;
   }

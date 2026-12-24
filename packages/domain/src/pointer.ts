@@ -1,4 +1,5 @@
 import { PatchError } from './errors.js';
+import { isPlainRecord } from './record.js';
 
 /** RFC 6901 JSON Pointer helpers. Pure, no mutation of inputs. */
 
@@ -21,10 +22,6 @@ export function formatPointer(tokens: readonly string[]): string {
 export function pointerStartsWith(pointer: string, prefix: string): boolean {
   if (prefix === '') return true;
   return pointer === prefix || pointer.startsWith(`${prefix}/`);
-}
-
-function isObjectLike(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function arrayIndex(token: string, length: number, allowEnd: boolean): number {
@@ -54,7 +51,7 @@ export function getAtPointer(
       const index = Number(token);
       if (index >= current.length) return { found: false };
       current = current[index];
-    } else if (isObjectLike(current)) {
+    } else if (isPlainRecord(current)) {
       if (!Object.prototype.hasOwnProperty.call(current, token)) return { found: false };
       current = current[token];
     } else {
@@ -112,7 +109,7 @@ function updateTokens(
     return copy;
   }
 
-  if (isObjectLike(current)) {
+  if (isPlainRecord(current)) {
     const copy: Record<string, unknown> = { ...current };
     const exists = Object.prototype.hasOwnProperty.call(copy, token);
     if (isLeaf) {

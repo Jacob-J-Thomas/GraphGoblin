@@ -6,10 +6,7 @@
  */
 
 import { SlugSchema } from '@graphgoblin/contracts';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isPlainRecord } from './record.js';
 
 /**
  * The retired channel exactly as the earlier contract accepted it: `{ kind: 'event', eventType }`
@@ -17,7 +14,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 function isRetiredEventChannel(destination: unknown): boolean {
   return (
-    isRecord(destination) &&
+    isPlainRecord(destination) &&
     destination['kind'] === 'event' &&
     SlugSchema.safeParse(destination['eventType']).success &&
     Object.keys(destination).length === 2
@@ -32,11 +29,12 @@ function isRetiredEventChannel(destination: unknown): boolean {
  * definitions are not rewritten (ADR-0044).
  */
 export function withoutRetiredEventDestinations(definition: unknown): unknown {
-  if (!isRecord(definition) || !Array.isArray(definition['nodes'])) return definition;
+  if (!isPlainRecord(definition) || !Array.isArray(definition['nodes'])) return definition;
   return {
     ...definition,
     nodes: definition['nodes'].map((node: unknown) => {
-      if (!isRecord(node) || node['kind'] !== 'exit' || !isRecord(node['config'])) return node;
+      if (!isPlainRecord(node) || node['kind'] !== 'exit' || !isPlainRecord(node['config']))
+        return node;
       const destinations = node['config']['destinations'];
       if (!Array.isArray(destinations)) return node;
       return {
@@ -57,15 +55,15 @@ export function withoutRetiredEventDestinations(definition: unknown): unknown {
  * order; empty for a current definition. Accepts the stored JSON as it is, whatever its shape.
  */
 export function retiredEventDestinations(definition: unknown): string[] {
-  const nodes = isRecord(definition) ? definition['nodes'] : undefined;
+  const nodes = isPlainRecord(definition) ? definition['nodes'] : undefined;
   if (!Array.isArray(nodes)) return [];
   const paths: string[] = [];
   nodes.forEach((node: unknown, nodeIndex) => {
-    if (!isRecord(node) || node['kind'] !== 'exit' || !isRecord(node['config'])) return;
+    if (!isPlainRecord(node) || node['kind'] !== 'exit' || !isPlainRecord(node['config'])) return;
     const destinations = node['config']['destinations'];
     if (!Array.isArray(destinations)) return;
     destinations.forEach((destination: unknown, index) => {
-      if (isRecord(destination) && destination['kind'] === 'event')
+      if (isPlainRecord(destination) && destination['kind'] === 'event')
         paths.push(`/nodes/${nodeIndex}/config/destinations/${index}`);
     });
   });
