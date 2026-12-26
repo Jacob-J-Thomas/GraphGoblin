@@ -1,5 +1,5 @@
 import { CURRENT_DEFINITION_FORMAT } from '@graphgoblin/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue, LoopDefinitionInput } from '@graphgoblin/contracts';
 import { FIXTURE_IDS } from '@graphgoblin/contracts/testing';
 import { createTestEngine, singleNodeLoop } from '../testing/scenario.js';
@@ -141,6 +141,12 @@ describe('wait node', () => {
       ['an array payload as JSON', ['a', 1], 'Signal "deploy" received: ["a",1]'],
       ['a string payload without JSON quotes', 'ship it', 'Signal "deploy" received: ship it'],
       ['a string holding quotes as it is', 'say "hi"', 'Signal "deploy" received: say "hi"'],
+      ['a string of only spaces as it is', '   ', 'Signal "deploy" received: ' + '   '],
+      [
+        'a string with a line break as it is',
+        'line one\nline two',
+        'Signal "deploy" received: line one\nline two',
+      ],
       ['a number payload as JSON', 42, 'Signal "deploy" received: 42'],
       ['a zero payload, not as no payload', 0, 'Signal "deploy" received: 0'],
       ['a false payload, not as no payload', false, 'Signal "deploy" received: false'],
@@ -166,6 +172,40 @@ describe('wait node', () => {
       expect(thread?.lastOutput?.value).toEqual(payload ?? null);
       expect(run.result).toEqual(payload ?? null);
       expect(thread?.messages.some((m) => m.content.startsWith('Signal received'))).toBe(false);
+    });
+
+    it('names the signal when a failed wake is resumed and the run no longer holds its wait', async () => {
+      const engine = await createTestEngine();
+      const version = engine.publish(waitLoop('signal-resume', { mode: 'signal', name: 'deploy' }));
+      const parked = await engine.runToIdle(version.loopId);
+      // The accepted wake cannot clear the run's timers once: a transient storage fault.
+      vi.spyOn(engine.ports.timers, 'cancel').mockRejectedValueOnce(
+        new Error('timer store unavailable'),
+      );
+      const sent = await engine.manager.signal(
+        parked.id,
+        'deploy',
+        parked.waiting?.waitId ?? 'unknown',
+        'ship it',
+      );
+      expect(sent.woke).toBe(true);
+      const failed = await engine.settle(parked.id);
+      expect(failed).toMatchObject({
+        status: 'failed',
+        failure: { code: 'INTERNAL_ERROR', resumable: true, nodeId: 'wait' },
+      });
+      expect(failed.waiting).toBeUndefined();
+      const notesOf = async () =>
+        (await engine.manager.getThread(parked.id))?.messages
+          .filter((m) => m.role === 'note')
+          .map((m) => m.content);
+      // The failed attempt added no note.
+      expect(await notesOf()).toEqual([]);
+
+      await engine.manager.resume(parked.id);
+      const done = await engine.settle(parked.id);
+      expect(done).toMatchObject({ status: 'succeeded', result: 'ship it' });
+      expect(await notesOf()).toEqual(['Signal "deploy" received: ship it']);
     });
 
     it('quotes the name the run waited on', async () => {

@@ -117,9 +117,11 @@ export const waitHandler: NodeHandler<'wait'> = {
       }
       case 'signal': {
         const payload = ctx.wake.payload ?? null;
-        // The name the run waited on: the park it recorded, whose name a signal must match to wake
-        // it. A signal wake always has that park; the empty default only fills the optional field.
-        const name = ctx.previousWait?.signalName ?? '';
+        // The name this node waits for, from the loop version pinned with the run. Only a signal
+        // wait parks for a signal, recording this same name, and a signal wakes the run only when
+        // its name matches, so this is the name the run waited on, also when a resumed run no
+        // longer holds that park. The empty default only narrows the type.
+        const name = config.mode === 'signal' ? config.name : '';
         return {
           kind: 'done',
           patch: [
