@@ -268,7 +268,7 @@ Parks the run until something happens. In engine terms the run stops and is late
 
 Common fields: `timeoutSeconds?`, `onTimeout: 'continue' | 'fail-run'` (default `continue`, with `lastOutput = { timedOut: true }` so a decision node can branch).
 
-Behaviour: the node emits `run.waiting` with a required `wait.waitId`, also exposed as `waiting.waitId` in the run snapshot, and the run releases its worker. Input and signal callers must return that observed identity. Stale, unknown and already answered identities reject with 409 `WAIT_MISMATCH` without changing the run or log. On wake, the received input or signal payload is appended as a message with role `user` or `note` and set as `lastOutput`.
+Behaviour: the node emits `run.waiting` with a required `wait.waitId`, also exposed as `waiting.waitId` in the run snapshot, and the run releases its worker. Input and signal callers must return that observed identity. Stale, unknown and already answered identities reject with 409 `WAIT_MISMATCH` without changing the run or log. On wake, the received input or signal payload is appended as a message with role `user` or `note` and set as `lastOutput`. The `note` of a signal wake, tagged `signal`, names the signal the run waited on and shows a string payload as it is and any other payload as JSON: `Signal "deploy" received: ship it`, `Signal "deploy" received: {"env":"prod"}`, or `Signal "deploy" received.` when the payload is absent, `null` or an empty string. `lastOutput` keeps the payload exactly as sent.
 
 Ports: `out`.
 
