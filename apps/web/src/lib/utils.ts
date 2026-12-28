@@ -8,7 +8,7 @@ export function cn(...classes: ClassValue[]): string {
 
 /** A short local date and time, or a dash when absent. */
 export function formatDateTime(iso: string | undefined): string {
-  if (!iso) return '-';
+  if (!iso?.trim()) return '-';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString();
