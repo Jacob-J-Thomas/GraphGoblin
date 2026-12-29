@@ -1,5 +1,5 @@
 import { ExecutionContext, RecordedEvent } from './inspector/ExecutionEvidence.js';
-import type { LoopDefinition, RunEvent } from '@graphgoblin/contracts';
+import type { LoopDefinition, RunEvent, RunRecord } from '@graphgoblin/contracts';
 import { RunLimits } from './inspector/RunLimits.js';
 import { HistoryEligibilityControls, useHistoryConfirmation } from './HistoryEligibility.js';
 import { formatDateTime, isOfflineError } from '../lib/utils.js';
@@ -43,9 +43,10 @@ import {
 } from './inspector/SessionRecoveryControls.js';
 import { ThreadViewer } from './inspector/ThreadViewer.js';
 import { Timeline } from './inspector/Timeline.js';
-import { WaitPanel } from './inspector/WaitPanel.js';
+import { WaitDescription, WaitPanel } from './inspector/WaitPanel.js';
 import { DeliveryPanel } from './inspector/DeliveryPanel.js';
 import { useRunEvents } from './useRunEvents.js';
+import type { RunEventLog } from './event-store.js';
 import { useRunHeaderStatus } from './useRunHeaderStatus.js';
 import type { HeaderStatus } from './run-header-status.js';
 import { useRunHistory } from './useRunHistory.js';
@@ -262,6 +263,18 @@ function HeaderPosition({
 }
 
 /**
+ * Whether this view has seen a waiting record's wait paused or answered (#885): a `run.paused` or
+ * `run.woken` at or after the record's last event. A wake is appended before the record's status
+ * is projected, so even a record at its sequence can still say waiting. Neither event is a
+ * lifecycle marker (#386), so the badge, position and forms still follow the record until it
+ * catches up. The event log notes the latest one it accepted whatever window is followed, browsed
+ * or retained; any other event, such as a signal that wakes nothing, leaves the wait as it was.
+ */
+function waitOvertaken(log: RunEventLog, run: RunRecord): boolean {
+  return log.waitChangeSeq !== undefined && log.waitChangeSeq >= run.lastEventSeq;
+}
+
+/**
  * One run: its status and controls, failure or result, the waiting-for-input form, then the
  * timeline beside the thread at the chosen event (with that event's patch) and node progress.
  *
@@ -304,6 +317,16 @@ export function RunInspectorPage() {
   const log = useRunEvents(runId, live.notify);
   // One status for the header's badge and position; controls and recovery take the record.
   const shownStatus = runQuery.data && header.status(runQuery.data);
+  // The header explains a wait only beside the record's own waiting status (#885): beside a newer
+  // event, while updating, or once a pause or wake the record has not caught up with is seen, the
+  // record's wait may already be over. Such a confirmed wait also places a record that names no
+  // current node at the wait's node. Once the record shows a requested cancellation the wait keeps
+  // that position but is not explained: the engine no longer wakes it for anything.
+  const waitConfirmed =
+    shownStatus?.kind === 'record' &&
+    shownStatus.status === 'waiting' &&
+    runQuery.data !== undefined &&
+    !waitOvertaken(log, runQuery.data);
   const history = useRunHistory(runId, log);
   const selectedSeq = history.selectedSeq;
   const seq = selectedSeq ?? log.lastSeq;
@@ -625,12 +648,15 @@ export function RunInspectorPage() {
                 </span>
               </h1>
               {shownStatus ? <HeaderStatusBadge status={shownStatus} /> : null}
+              {waitConfirmed && run.cancelRequestedAt === undefined ? (
+                <WaitDescription waiting={run.waiting} />
+              ) : null}
             </div>
             <div className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
               {shownStatus ? (
                 <HeaderPosition
                   status={shownStatus}
-                  nodeId={run.currentNodeId}
+                  nodeId={run.currentNodeId ?? (waitConfirmed ? run.waiting?.nodeId : undefined)}
                   definition={sectionDefinition}
                 />
               ) : null}

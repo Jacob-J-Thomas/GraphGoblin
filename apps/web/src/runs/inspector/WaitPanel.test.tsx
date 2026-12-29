@@ -1,5 +1,5 @@
 import { WaitSpecSchema, type RunRecord, type WaitSpec } from '@graphgoblin/contracts';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,7 @@ import {
   requestedBeforeKey,
   type WriteGate,
 } from './RunControls.js';
-import { WaitPanel } from './WaitPanel.js';
+import { WaitDescription, WaitPanel } from './WaitPanel.js';
 
 const noteSchema = { type: 'object', properties: { note: { type: 'string' } } };
 
@@ -59,13 +59,33 @@ const durableWaits = [
   },
 ] satisfies WaitSpec[];
 
-/** The run as the inspector refetches it: the same wait again, then the next wait. */
+/**
+ * A local date and time as the inspector shows it. Testing Library compares text with its
+ * whitespace collapsed, so this is collapsed too: some ICU versions put a narrow no-break space
+ * before AM or PM.
+ */
+const local = (iso: string) => new Date(iso).toLocaleString().replace(/\s+/g, ' ');
+
+/** The run header's explanation of each durable wait above, in the required words (#885). */
+const durableWords: Record<string, string> = {
+  'timer-9': `Waiting for timer. It is set for ${local('2026-12-03T12:00:00.000Z')}. The run continues automatically when it fires.`,
+  'heartbeat-9': `Waiting for the next heartbeat at ${local('2026-12-03T12:01:00.000Z')}. The loop will check again automatically.`,
+  'child-9':
+    'Waiting for child run 01ARZ3NDEKTSV4RRFFQ69G5FAX to finish. The parent will then handle its outcome.',
+};
+
+/**
+ * The run as the inspector refetches it: the same wait again, then the next wait. While the run
+ * waits, the header's explanation is shown beside the panel, as in the inspector (#885).
+ */
 function Harness({ runs, availability }: { runs: RunRecord[]; availability?: WriteGate }) {
   const [index, setIndex] = useState(0);
+  const run = runs[index]!;
   return (
     <>
       <Button onClick={() => setIndex(index + 1)}>Refetch</Button>
-      <WaitPanel run={runs[index]!} {...(availability ? { availability } : {})} />
+      {run.status === 'waiting' ? <WaitDescription waiting={run.waiting} /> : null}
+      <WaitPanel run={run} {...(availability ? { availability } : {})} />
     </>
   );
 }
@@ -101,14 +121,17 @@ function expectUncertainOutcome(action = 'Submit input'): HTMLElement {
   return context;
 }
 
-/** The whole current wait, including a deadline when supplied and the recorded node. */
+/**
+ * The header's whole explanation of a durable wait, once, as lasting text beside a panel that adds
+ * no card or form of its own (#626, #885). The recorded node is the header's: see the inspector
+ * tests.
+ */
 function expectDurableWait(wait: WaitSpec): HTMLElement {
-  const context = screen.getByText(`Waiting for ${wait.kind}`, { exact: false });
-  const until = wait.until ? ` until ${new Date(wait.until).toLocaleString()}` : '';
-  expect(context).toHaveTextContent(`Waiting for ${wait.kind}${until} at ${wait.nodeId}.`);
+  const context = screen.getByText(durableWords[wait.waitId]!);
   expect(context).toBeVisible();
   expect(context.closest('[data-notice], [aria-live], [role="alert"], [role="status"]')).toBeNull();
   expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(document.querySelector('section')).toBeNull();
   return context;
 }
 
@@ -129,6 +152,7 @@ it.each(durableWaits)('keeps the complete $kind wait beyond report time (#626)',
   const run = runRecord({ status: 'waiting', waiting: wait, lastEventSeq: wait.startedSeq });
   renderWith(
     <>
+      <WaitDescription waiting={run.waiting} />
       <WaitPanel run={run} />
       <NoticeAnnouncer />
     </>,
@@ -608,7 +632,7 @@ describe('answers follow the accepted API key they were chosen under (#562)', ()
 
         // Running and another presentation of the same durable wait never reopen the report.
         await user.click(screen.getByRole('button', { name: 'Refetch' }));
-        expect(screen.queryByText(`Waiting for ${wait.kind}`, { exact: false })).toBeNull();
+        expect(screen.queryByText(durableWords[wait.waitId]!)).toBeNull();
         expectUncertainOutcome();
         await user.click(screen.getByRole('button', { name: 'Refetch' }));
         expectDurableWait(wait);
@@ -846,3 +870,169 @@ describe('an accepted answer hands its focus to the run heading (#269)', () => {
     expect(refetch).toHaveFocus();
   });
 });
+
+const AT = '2026-12-03T12:00:00.000Z';
+const DUE = '2026-12-03T12:30:00.000Z';
+
+/** A recorded wait without its identity, and the run header's exact words for it (#885). */
+interface Described {
+  name: string;
+  wait: Omit<WaitSpec, 'waitId' | 'nodeId' | 'startedSeq'>;
+  words: string;
+}
+
+/** Every kind of wait, with each recorded time, name and child ID present or absent. */
+const descriptions: Described[] = [
+  {
+    name: 'a timer with no recorded times',
+    wait: { kind: 'timer' },
+    words: 'Waiting for timer. The run continues automatically when it fires.',
+  },
+  {
+    name: 'a timer with its wake time',
+    wait: { kind: 'timer', until: AT },
+    words: `Waiting for timer. It is set for ${local(AT)}. The run continues automatically when it fires.`,
+  },
+  {
+    name: 'a timer with only a timeout',
+    wait: { kind: 'timer', timeoutAt: DUE },
+    words: `Waiting for timer. The run continues automatically when it fires. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a timer with a wake time and a later timeout',
+    wait: { kind: 'timer', until: AT, timeoutAt: DUE },
+    words: `Waiting for timer. It is set for ${local(AT)}. The run continues automatically when it fires. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a timer whose wake time equals its timeout',
+    wait: { kind: 'timer', until: AT, timeoutAt: AT },
+    words: `Waiting for timer. It is set for ${local(AT)}. The run continues automatically when it fires. This wait may time out at ${local(AT)}.`,
+  },
+  {
+    name: 'a heartbeat with no recorded times',
+    wait: { kind: 'heartbeat', beat: 2 },
+    words: 'Waiting for the next heartbeat. The loop will check again automatically.',
+  },
+  {
+    name: 'a heartbeat with its next beat time',
+    wait: { kind: 'heartbeat', until: AT, beat: 2 },
+    words: `Waiting for the next heartbeat at ${local(AT)}. The loop will check again automatically.`,
+  },
+  {
+    name: 'a heartbeat with only a timeout',
+    wait: { kind: 'heartbeat', timeoutAt: DUE },
+    words: `Waiting for the next heartbeat. The loop will check again automatically. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a heartbeat with a beat time and a timeout',
+    wait: { kind: 'heartbeat', until: AT, timeoutAt: DUE },
+    words: `Waiting for the next heartbeat at ${local(AT)}. The loop will check again automatically. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a child wait with no child ID',
+    wait: { kind: 'child' },
+    words: 'Waiting for a child run to finish. The parent will then handle its outcome.',
+  },
+  {
+    name: 'a child wait with its child ID',
+    wait: { kind: 'child', childRunId: '01ARZ3NDEKTSV4RRFFQ69G5FAX' },
+    words:
+      'Waiting for child run 01ARZ3NDEKTSV4RRFFQ69G5FAX to finish. The parent will then handle its outcome.',
+  },
+  {
+    name: 'a child wait with only a timeout',
+    wait: { kind: 'child', timeoutAt: DUE },
+    words: `Waiting for a child run to finish. The parent will then handle its outcome. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a child wait with its child ID and a timeout',
+    wait: { kind: 'child', childRunId: '01ARZ3NDEKTSV4RRFFQ69G5FAX', timeoutAt: DUE },
+    words: `Waiting for child run 01ARZ3NDEKTSV4RRFFQ69G5FAX to finish. The parent will then handle its outcome. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a child wait whose until adds no wake time',
+    wait: { kind: 'child', until: AT },
+    words: 'Waiting for a child run to finish. The parent will then handle its outcome.',
+  },
+  {
+    name: 'an input wait',
+    wait: { kind: 'input', prompt: 'Why?' },
+    words: 'Waiting for input. When the form below is available, submit your answer to continue.',
+  },
+  {
+    name: 'an input wait with a timeout',
+    wait: { kind: 'input', timeoutAt: DUE },
+    words: `Waiting for input. When the form below is available, submit your answer to continue. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'an input wait that repeats its timeout in until',
+    wait: { kind: 'input', until: DUE, timeoutAt: DUE },
+    words: `Waiting for input. When the form below is available, submit your answer to continue. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'a named signal wait',
+    wait: { kind: 'signal', signalName: 'deploy' },
+    words: 'Waiting for a matching "deploy" signal. The run continues when it arrives.',
+  },
+  {
+    name: 'a named signal wait that repeats its timeout in until',
+    wait: { kind: 'signal', signalName: 'deploy', until: DUE, timeoutAt: DUE },
+    words: `Waiting for a matching "deploy" signal. The run continues when it arrives. This wait may time out at ${local(DUE)}.`,
+  },
+  {
+    name: 'an unnamed signal wait',
+    wait: { kind: 'signal' },
+    words: 'Waiting for a matching signal. The run continues when it arrives.',
+  },
+  {
+    name: 'an unnamed signal wait with a timeout',
+    wait: { kind: 'signal', timeoutAt: DUE },
+    words: `Waiting for a matching signal. The run continues when it arrives. This wait may time out at ${local(DUE)}.`,
+  },
+];
+
+it.each(descriptions)('explains $name in the header’s exact words (#885)', ({ wait, words }) => {
+  const spec = WaitSpecSchema.parse({ waitId: 'w-4', nodeId: 'hold', startedSeq: 4, ...wait });
+  render(<WaitDescription waiting={spec} />);
+  expect(screen.getByText(words)).toBeVisible();
+});
+
+it('says the details are unavailable for a waiting record without its wait (#885)', () => {
+  render(<WaitDescription waiting={undefined} />);
+  expect(
+    screen.getByText('Wait details are unavailable. Check the timeline for updates.'),
+  ).toBeVisible();
+});
+
+it.each([
+  {
+    names: 'its recorded signal',
+    signalName: 'deploy',
+    title: 'Waiting for signal "deploy"',
+  },
+  {
+    names: 'no signal',
+    signalName: undefined,
+    title: 'Signal payload',
+  },
+])(
+  'titles a signal form that names $names beside its node and Send signal (#885)',
+  ({ signalName, title }) => {
+    const run = runRecord({
+      status: 'waiting',
+      lastEventSeq: 5,
+      waiting: {
+        waitId: '4',
+        nodeId: 'hold',
+        kind: 'signal',
+        ...(signalName ? { signalName } : {}),
+        startedSeq: 4,
+      },
+    });
+    renderWith(<WaitPanel run={run} />, '/', new FakeApi());
+    const form = screen.getByRole('region', { name: title });
+    expect(within(form).getByRole('heading', { name: title })).toBeVisible();
+    expect(within(form).getByText('At hold')).toBeVisible();
+    expect(within(form).getByRole('button', { name: 'Send signal' })).toBeEnabled();
+  },
+);

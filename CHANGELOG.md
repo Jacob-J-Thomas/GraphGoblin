@@ -4,6 +4,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The run inspector now says what a waiting run is waiting for and what happens next, on a line
+  under its status: for example `Waiting for a matching "deploy" signal. The run continues when it
+  arrives.` Input, timer, heartbeat and child waits have their own words, with any recorded wake
+  time and timeout in local time. Timer, heartbeat and child waits no longer repeat this in a card
+  below, and the form for a signal wait that names no signal is titled **Signal payload** instead
+  of `Waiting for signal ""`.
+
 - The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
   with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
   text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent
