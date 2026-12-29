@@ -4,6 +4,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Small badges with an icon and a short label, such as **Error** in a node's issue list and
+  **1 error** on a node editor tab, now read as one centred group (#886): at the default text
+  scale they have 7 px of padding on the icon side, a 3 px gap and 8 px of padding on the label
+  side, where they had 7, 4 and 7. A label keeps exactly the room it had, so it truncates where it
+  did. Badge height, colours, tone meanings, the forced-colours border, text-only badges and
+  medium badges are unchanged. No upgrade action is needed.
+
 - The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
   with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
   text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent
