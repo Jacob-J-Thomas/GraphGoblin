@@ -279,6 +279,135 @@ describe('Badge', () => {
   });
 });
 
+it('Omitting the tone keeps a small badge neutral even when it contains a failure glyph', () => {
+  render(
+    <>
+      <Badge size="sm" data-testid="omitted">
+        <Icon name="failed" />
+        Failed
+      </Badge>
+      <Badge size="sm" tone="neutral" data-testid="neutral">
+        <Icon name="failed" />
+        Failed
+      </Badge>
+    </>,
+  );
+  const omitted = screen.getByTestId('omitted');
+  const neutral = screen.getByTestId('neutral');
+  // The glyph is decoration beside the word; only the tone prop chooses the colours.
+  expect(omitted.className).toBe(neutral.className);
+  expect(omitted.innerHTML).toBe(neutral.innerHTML);
+  expect(omitted).toHaveClass('bg-status-neutral-bg', 'text-status-neutral-fg', 'h-5');
+  expect(omitted).not.toHaveClass('bg-status-bad-bg');
+  expect(omitted).not.toHaveClass('text-status-bad-fg');
+  expect(omitted.firstElementChild).toHaveAttribute('data-icon', 'failed');
+});
+
+it.each(['good', 'bad', 'warn', 'info'] as const)(
+  'An explicit %s tone colours a small badge that contains a failure glyph',
+  (tone) => {
+    render(
+      <>
+        <Badge size="sm" tone={tone} data-testid="toned">
+          <Icon name="failed" />
+          Failed
+        </Badge>
+        <Badge size="sm" data-testid="omitted">
+          <Icon name="failed" />
+          Failed
+        </Badge>
+      </>,
+    );
+    const toned = screen.getByTestId('toned');
+    // The tone prop alone chooses the colours; the glyph, label and size stay as they were.
+    expect(toned).toHaveClass(`bg-status-${tone}-bg`, `text-status-${tone}-fg`, 'h-5');
+    expect(toned).not.toHaveClass('bg-status-neutral-bg');
+    expect(toned).not.toHaveClass('text-status-neutral-fg');
+    expect(toned.innerHTML).toBe(screen.getByTestId('omitted').innerHTML);
+  },
+);
+
+it('Explicit size md does not change either the text-only or icon layout of a default medium badge', () => {
+  render(
+    <>
+      <Badge data-testid="text-omitted">draft only</Badge>
+      <Badge size="md" data-testid="text-explicit">
+        draft only
+      </Badge>
+      <Badge tone="good" data-testid="icon-omitted">
+        <Icon name="succeeded" />
+        succeeded
+      </Badge>
+      <Badge tone="good" size="md" data-testid="icon-explicit">
+        <Icon name="succeeded" />
+        succeeded
+      </Badge>
+    </>,
+  );
+  for (const layout of ['text', 'icon']) {
+    const omitted = screen.getByTestId(`${layout}-omitted`);
+    const explicit = screen.getByTestId(`${layout}-explicit`);
+    expect(explicit.className).toBe(omitted.className);
+    // The same rendered children: elements, classes, text and the glyph's attributes.
+    expect(explicit.innerHTML).toBe(omitted.innerHTML);
+    expect(explicit).toHaveClass('h-6', 'text-xs');
+    expect(explicit).not.toHaveClass('h-5');
+  }
+  expect(screen.getByTestId('text-explicit').children).toHaveLength(1);
+  const icon = screen.getByTestId('icon-explicit');
+  expect(icon.children).toHaveLength(2);
+  expect(icon.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+  expect(icon.firstElementChild).toHaveAttribute('data-icon', 'succeeded');
+  expect(icon.lastElementChild).toHaveTextContent('succeeded');
+});
+
+/** The tag names of an element's children, in order. */
+const childTags = (element: Element) =>
+  [...element.children].map((child) => child.tagName.toLowerCase());
+
+it('Size sm gives an icon badge the small height, type and label-side spacing that medium lacks', () => {
+  render(
+    <>
+      <Badge size="sm" data-testid="small">
+        <Icon name="failed" />
+        Error
+      </Badge>
+      <Badge data-testid="medium">
+        <Icon name="failed" />
+        Error
+      </Badge>
+    </>,
+  );
+  const small = screen.getByTestId('small');
+  const medium = screen.getByTestId('medium');
+  // Both hold a leading glyph followed by its label span, the arrangement the spacing selects.
+  expect(small.innerHTML).toBe(medium.innerHTML);
+  expect(childTags(small)).toEqual(['svg', 'span']);
+  // #886: one pixel moves from the gap to the label side, in small badges only.
+  const labelSide = [
+    'has-[>svg:first-child+span:last-child]:gap-x-[calc(var(--space-1)_-_1px)]',
+    'has-[>svg:first-child+span:last-child]:pe-[8px]',
+  ];
+  expect(small).toHaveClass('h-5', 'gap-1', 'px-[7px]', 'text-[11px]', ...labelSide);
+  expect(medium).toHaveClass('h-6', 'gap-[5px]', 'px-2.5', 'text-xs');
+  for (const name of labelSide) expect(medium).not.toHaveClass(name);
+});
+
+it('Small text-only and icon-only badges hold no glyph followed by a label for that spacing to select', () => {
+  render(
+    <>
+      <Badge size="sm" data-testid="text">
+        1 set
+      </Badge>
+      <Badge size="sm" data-testid="icon">
+        <Icon name="failed" />
+      </Badge>
+    </>,
+  );
+  expect(childTags(screen.getByTestId('text'))).toEqual(['span']);
+  expect(childTags(screen.getByTestId('icon'))).toEqual(['svg']);
+});
+
 describe('ellipsize', () => {
   it('wraps each run of text in one shrinkable span and passes elements through', () => {
     const { container } = render(

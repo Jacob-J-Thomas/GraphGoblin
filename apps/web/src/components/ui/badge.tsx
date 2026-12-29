@@ -17,6 +17,18 @@ const TONE_CLASSES: Record<Tone, string> = {
   info: 'bg-status-info-bg text-status-info-fg',
 };
 
+/**
+ * A small badge holding just a leading icon and its label (the span `ellipsize` makes) moves one
+ * pixel from the gap to the label side (#886): the glyphs leave whitespace inside their boxes, so
+ * the label side looked tighter than the icon side. At the default text scale that is 7 px, a 3 px
+ * gap and 8 px inside the border, in place of 7, 4 and 7, so the label keeps exactly the room it
+ * had; the gap stays the quarter-rem space unit less that pixel, so it still grows with enlarged
+ * text. An icon alone, text alone and other arrangements keep the symmetric spacing, and forced
+ * colours use the same spacing.
+ */
+const SMALL_ICON_LABEL =
+  'has-[>svg:first-child+span:last-child]:gap-x-[calc(var(--space-1)_-_1px)] has-[>svg:first-child+span:last-child]:pe-[8px]';
+
 const badgeClasses = variants({
   // The transparent border becomes visible in forced-colours mode, where backgrounds are dropped.
   // A badge never grows wider than its container, nor widens a grid column; overlong text ends in
@@ -25,7 +37,7 @@ const badgeClasses = variants({
   variants: {
     tone: TONE_CLASSES,
     size: {
-      sm: 'h-5 gap-1 px-[7px] text-[11px] [&_svg]:size-[11px]',
+      sm: ['h-5 gap-1 px-[7px] text-[11px] [&_svg]:size-[11px]', SMALL_ICON_LABEL],
       md: 'h-6 gap-[5px] px-2.5 text-xs has-[svg]:pl-[7px] [&_svg]:size-[13px] [&_svg]:stroke-[2.5]',
     },
   },
