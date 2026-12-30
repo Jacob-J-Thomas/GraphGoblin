@@ -11,6 +11,7 @@ import {
   InferenceConfigSchema,
   MutationListSchema,
   NodeConfigSchemas,
+  NodeSchema,
   SubloopConfigSchema,
   TemplateSchema,
   field,
@@ -182,6 +183,104 @@ describe('field metadata', () => {
     };
     expect(json.properties['command']).toMatchObject({ description: 'Program to run.' });
     expect(json.properties['env']).toMatchObject({ advanced: true, group: 'Process' });
+  });
+});
+
+describe('script timeout', () => {
+  const script = { id: 'task', kind: 'script', label: 'Task', config: { command: 'node' } };
+  const inputSchema = (schema: z.ZodType) =>
+    z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
+
+  it('script node timeoutSeconds help states seconds and that expiry fails the run', () => {
+    expect(inputSchema(NodeConfigSchemas.script).properties?.timeoutSeconds).toHaveProperty(
+      'description',
+      'Optional timeout in seconds. If it expires, the run fails.',
+    );
+  });
+
+  it('script node timeoutSeconds remains optional', () => {
+    expect(NodeSchema.parse(script).config).not.toHaveProperty('timeoutSeconds');
+    const config = NodeConfigSchemas.script.parse({ ...script.config, timeoutSeconds: undefined });
+    expect(config.timeoutSeconds).toBeUndefined();
+    const input = inputSchema(NodeConfigSchemas.script);
+    expect(input.required).not.toContain('timeoutSeconds');
+    expect(input.properties?.timeoutSeconds).toMatchObject({
+      type: 'integer',
+      advanced: true,
+      group: 'Process',
+    });
+    expect(input.properties?.timeoutSeconds).not.toHaveProperty('default');
+  });
+
+  it('script timeoutSeconds schema limits are unchanged', () => {
+    for (const timeoutSeconds of [1, 86_400]) {
+      const config = NodeConfigSchemas.script.parse({ ...script.config, timeoutSeconds });
+      expect(config.timeoutSeconds).toBe(timeoutSeconds);
+    }
+    for (const timeoutSeconds of [0, -1, 1.5, 86_401]) {
+      const result = NodeConfigSchemas.script.safeParse({ ...script.config, timeoutSeconds });
+      expect(result.success, String(timeoutSeconds)).toBe(false);
+    }
+  });
+
+  it('a script node rejects 86401 seconds at config.timeoutSeconds', () => {
+    const result = NodeSchema.safeParse({
+      ...script,
+      config: { ...script.config, timeoutSeconds: 86_401 },
+    });
+    expect(result.error?.issues).toMatchObject([{ path: ['config', 'timeoutSeconds'] }]);
+  });
+
+  it('other node kinds keep their existing help text', () => {
+    const { trigger, decision, inference, mutate, subloop, wait, heartbeat, exit } =
+      NodeConfigSchemas;
+    expect(inputSchema(inference).properties).toMatchObject({
+      timeoutSeconds: { description: 'Optional watchdog; a timeout fails the run.' },
+      harness: { description: 'Harness that runs the session.' },
+    });
+    const waits = inputSchema(wait).oneOf ?? [];
+    for (const variant of waits) {
+      expect(variant.properties?.timeoutSeconds).toMatchObject({
+        description: 'Give up after this long.',
+      });
+    }
+    const duration = waits.find((variant) => variant.properties?.seconds);
+    expect(duration?.properties).toMatchObject({
+      mode: { const: 'duration' },
+      seconds: { description: 'How long to wait.' },
+    });
+    const manual = inputSchema(trigger).anyOf?.find((variant) => variant.properties?.inputSchema);
+    expect(manual?.properties).toMatchObject({
+      type: { const: 'manual' },
+      inputSchema: { description: 'JSON Schema the manual input must satisfy.' },
+    });
+    const classifier = inputSchema(decision).oneOf?.find((variant) => variant.properties?.answer);
+    expect(classifier?.properties).toMatchObject({
+      kind: { const: 'classifier' },
+      answer: { description: 'Classifier answer and stable ports.' },
+    });
+    expect(inputSchema(mutate).properties?.operations).toMatchObject({
+      description:
+        'Operations applied in order: set, delete, append-message, inject, truncate, drop, replace, redact, coerce.',
+    });
+    expect(inputSchema(subloop).properties?.output).toMatchObject({
+      description: 'How the child result flows back into the parent thread.',
+    });
+    expect(inputSchema(heartbeat).properties?.maxBeats).toMatchObject({
+      description: 'Stop after this many beats.',
+    });
+    expect(inputSchema(exit).properties?.outcome).toMatchObject({
+      description:
+        'Terminal outcome; Exhausted produces run status exhausted and preserves the return value.',
+    });
+  });
+
+  it('no non-script node configuration exposes the new script timeout help', () => {
+    for (const [kind, schema] of Object.entries(NodeConfigSchemas)) {
+      if (kind === 'script') continue;
+      const input = inputSchema(schema);
+      expect(JSON.stringify(input), kind).not.toContain('If it expires, the run fails.');
+    }
   });
 });
 

@@ -4,6 +4,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The loop editor and node reference now explain that a script node's optional `timeoutSeconds`
+  is measured in seconds and that the run fails if the timeout expires. The limits and runtime
+  behaviour are unchanged. (#888)
+
 - The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
   with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
   text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent

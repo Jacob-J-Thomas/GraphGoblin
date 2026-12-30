@@ -522,7 +522,10 @@ export const ScriptConfigSchema = z
       .max(86_400)
       .optional()
       .meta(
-        field('Optional watchdog; a timeout fails the run.', { advanced: true, group: 'Process' }),
+        field('Optional timeout in seconds. If it expires, the run fails.', {
+          advanced: true,
+          group: 'Process',
+        }),
       ),
   })
   .superRefine((cfg, ctx) => {
