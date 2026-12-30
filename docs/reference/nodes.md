@@ -174,7 +174,7 @@ Ports: `out` plus any labels in `exitCodeRoutes`.
 | `stdin`          | `"thread"` \| `"last-output"` \| `"none"`  | no       | `"thread"`      | yes      | What the program reads on standard input.                               |
 | `stdout`         | `"patch"` \| `"last-output"` \| `"ignore"` | no       | `"last-output"` | yes      | How standard output is used: a JSON Patch, the last output, or ignored. |
 | `exitCodeRoutes` | map of string                              | no       |                 | yes      | Exit code to route label; an unmapped non-zero code fails the run.      |
-| `timeoutSeconds` | integer                                    | no       |                 | yes      | Optional watchdog; a timeout fails the run.                             |
+| `timeoutSeconds` | integer                                    | no       |                 | yes      | Optional timeout in seconds. If it expires, the run fails.              |
 
 ## Context mutation (`mutate`)
 

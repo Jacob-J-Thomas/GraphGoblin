@@ -38,9 +38,11 @@ async function draft(request: APIRequestContext, id: string) {
       definition: {
         nodes: {
           id: string;
+          kind: string;
           config: {
             args?: string[];
             env?: Record<string, string>;
+            timeoutSeconds?: number;
             until?: string;
             operations?: { jsonSchema?: unknown }[];
           };
@@ -67,6 +69,117 @@ async function screenshot(locator: Locator, name: string) {
   await mkdir(directory, { recursive: true });
   await locator.screenshot({ path: resolve(directory, `${phase}-${name}.png`) });
 }
+
+const scriptTimeoutHelp = 'Optional timeout in seconds. If it expires, the run fails.';
+
+async function openScriptTimeout(page: Page, request: APIRequestContext, timeoutSeconds?: number) {
+  const id = await createLoop(request, { command: 'node', timeoutSeconds });
+  await page.goto(`/app/loops/${id}/edit`);
+  const dialog = await openNode(page, 'approve');
+  const advanced = dialog.getByRole('button', { name: /^Advanced\b/ });
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+  await advanced.press('Enter');
+  await expect(advanced).toHaveAttribute('aria-expanded', 'true');
+  const processGroup = dialog.getByRole('group', { name: 'Process', exact: true });
+  const row = processGroup.locator('[data-field="timeoutSeconds"]');
+  const input = row.getByRole('spinbutton', { name: 'Timeout seconds', exact: true });
+  const savedConfig = async () => {
+    const { nodes } = (await draft(request, id)).draft.definition;
+    const script = nodes.find((node) => node.id === 'approve' && node.kind === 'script');
+    if (!script) throw new Error('Missing script node in the saved draft');
+    return script.config;
+  };
+  return { dialog, advanced, row, input, savedConfig };
+}
+
+test('loop editor shows the script timeoutSeconds help text', async ({ page, request }) => {
+  const { row, input } = await openScriptTimeout(page, request);
+  const help = row.getByText(scriptTimeoutHelp, { exact: true });
+  await expect(help).toBeVisible();
+  await expect(input).toHaveAccessibleDescription(scriptTimeoutHelp);
+  for (const width of [768, 360]) {
+    await page.setViewportSize({ width, height: 780 });
+    await help.scrollIntoViewIfNeeded();
+    await expect(help).toBeInViewport({ ratio: 1 });
+    const fits = await help.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+    );
+    expect(fits, `Timeout help fits at ${width} px`).toBe(true);
+  }
+});
+
+test('the script timeoutSeconds help stays hidden while Advanced is collapsed', async ({
+  page,
+  request,
+}) => {
+  const { dialog, advanced } = await openScriptTimeout(page, request);
+  const help = dialog.getByText(scriptTimeoutHelp, { exact: true });
+  await expect(help).toBeVisible();
+  await advanced.press('Space');
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+  await expect(help).toBeHidden();
+});
+
+test('loop editor keeps script timeoutSeconds optional', async ({ page, request }) => {
+  const { dialog, row, input, savedConfig } = await openScriptTimeout(page, request);
+  await expect(input).toHaveValue('');
+  await expect(row.getByText('*', { exact: true })).toHaveCount(0);
+  await expect(input).not.toHaveAttribute('required');
+  await expect(input).not.toHaveAttribute('aria-required', 'true');
+  await dialog.getByLabel('Command', { exact: true }).fill('echo');
+  await expect.poll(savedConfig).toMatchObject({ command: 'echo' });
+  expect(await savedConfig()).not.toHaveProperty('timeoutSeconds');
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('clearing a script timeout saves no timeoutSeconds value and shows no required error', async ({
+  page,
+  request,
+}) => {
+  const { row, input, savedConfig } = await openScriptTimeout(page, request);
+  await input.fill('30');
+  await expect.poll(savedConfig).toHaveProperty('timeoutSeconds', 30);
+  await input.clear();
+  await expect.poll(savedConfig).not.toHaveProperty('timeoutSeconds');
+  await expect(input).toHaveValue('');
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+});
+
+async function rejectScriptTimeout(page: Page, request: APIRequestContext, value: string) {
+  const { dialog, row, input, savedConfig } = await openScriptTimeout(page, request, 30);
+  await input.fill(value);
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  const error = row.getByRole('alert');
+  await expect(error).toBeVisible();
+  await expect(input).toHaveAccessibleDescription(
+    `${scriptTimeoutHelp} ${await error.innerText()}`,
+  );
+  // Wait for a subsequent edit to save so we don't just observe the draft before autosave.
+  await dialog.getByLabel('Command', { exact: true }).fill('echo');
+  await expect.poll(savedConfig).toMatchObject({ command: 'echo', timeoutSeconds: 30 });
+  return { input, error, savedConfig };
+}
+
+test('loop editor still refuses an out-of-range script timeoutSeconds', async ({
+  page,
+  request,
+}) => {
+  const { input, error, savedConfig } = await rejectScriptTimeout(page, request, '86401');
+  await expect(error).toContainText('86400');
+  await input.fill('86400');
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(error).toHaveCount(0);
+  await expect.poll(savedConfig).toHaveProperty('timeoutSeconds', 86_400);
+});
+
+test('loop editor refuses zero without replacing the saved script timeoutSeconds', async ({
+  page,
+  request,
+}) => {
+  const { error } = await rejectScriptTimeout(page, request, '0');
+  await expect(error).toContainText('>0');
+});
 
 test('edited script args survive add, autosave, remove, and reload', async ({ page, request }) => {
   const id = await createLoop(request, { command: 'node', args: ['--version'] });
