@@ -788,7 +788,11 @@ it.each([
       await within(timeline).findByText('#4');
       if (browse) {
         // Moving to a Timeline row stops following, as browsing its history does.
-        act(() => within(timeline).getByRole('button', { name: /run\.waiting/ }).focus());
+        act(() =>
+          within(timeline)
+            .getByRole('button', { name: /run\.waiting/ })
+            .focus(),
+        );
         await screen.findByText(/Following paused\./);
       }
 
@@ -945,7 +949,11 @@ it('the run header keeps a timer wait explained through a signal that wakes noth
     expect(await within(header()).findByText(words)).toBeVisible();
     await within(timeline).findByText('#4');
     // Moving to a Timeline row stops following, as browsing its history does.
-    act(() => within(timeline).getByRole('button', { name: /run\.waiting/ }).focus());
+    act(() =>
+      within(timeline)
+        .getByRole('button', { name: /run\.waiting/ })
+        .focus(),
+    );
     await screen.findByText(/Following paused\./);
 
     // A signal no wait matches is recorded without waking the timer. This view's reads of the
