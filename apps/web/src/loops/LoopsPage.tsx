@@ -306,7 +306,9 @@ function ImportLoop() {
     setHeld(undefined);
     let text: string;
     try {
-      text = await file.text();
+      // File.text() consumes a leading BOM. Preserve it so only parseJson removes one.
+      const bytes = await file.arrayBuffer();
+      text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
     } catch {
       if (currentRef.current === selection)
         setMessage({

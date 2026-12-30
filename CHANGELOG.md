@@ -4,6 +4,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The web app now accepts pasted JSON that starts with a single byte order mark (U+FEFF).
+  For both pasted JSON and imported loop files, it rejects a second leading mark and preserves
+  marks inside quoted strings.
+
 - The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
   with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
   text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent

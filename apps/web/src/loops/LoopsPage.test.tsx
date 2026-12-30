@@ -319,6 +319,39 @@ describe('LoopsPage', () => {
     fireEvent.change(input, { target: { files: [] } });
   });
 
+  it('imports a loop file with one leading byte order mark and preserves marks in strings', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    renderApp('/loops', api);
+    const input = await screen.findByLabelText('Import an exported loop (JSON)');
+    const loop = { ...minimalLoop(), description: 'a\uFEFFb' };
+    await user.upload(
+      input,
+      new File(['\uFEFF', JSON.stringify(loop)], 'loop.json', { type: 'application/json' }),
+    );
+
+    expect(await screen.findByRole('group', { name: 'Imported "minimal".' })).toBeVisible();
+    expect(api.callsTo('POST', '/loops/import').map((call) => call.body)).toEqual([loop]);
+  });
+
+  it('rejects a loop file with two leading byte order marks before sending it', async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    renderApp('/loops', api);
+    const input = await screen.findByLabelText('Import an exported loop (JSON)');
+    await user.upload(
+      input,
+      new File(['\uFEFF\uFEFF', JSON.stringify(minimalLoop())], 'double.json', {
+        type: 'application/json',
+      }),
+    );
+
+    expect(await screen.findByRole('group', { name: 'Could not import loop' })).toHaveTextContent(
+      'double.json is not a JSON document.',
+    );
+    expect(api.callsTo('POST', '/loops/import')).toHaveLength(0);
+  });
+
   it('refuses an older-format export and says it is not converted', async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
@@ -603,9 +636,6 @@ describe('LoopsPage notice lifetimes (#626)', () => {
         loop: { ...minimalLoop(), name: 'Timed import' },
       };
       const file = new File([JSON.stringify(exported)], 'timed.json', { type: 'application/json' });
-      Object.defineProperty(file, 'text', {
-        value: () => Promise.resolve(JSON.stringify(exported)),
-      });
       await act(async () => {
         fireEvent.change(input, { target: { files: [file] } });
         await vi.advanceTimersByTimeAsync(1);
@@ -696,9 +726,8 @@ describe('LoopsPage notice lifetimes (#626)', () => {
           exportedAt: TS,
           loop: { ...minimalLoop(), name: 'Imported with issues' },
         };
-        const file = new File(['{}'], 'issues.json', { type: 'application/json' });
-        Object.defineProperty(file, 'text', {
-          value: () => Promise.resolve(JSON.stringify(document)),
+        const file = new File([JSON.stringify(document)], 'issues.json', {
+          type: 'application/json',
         });
         const input = screen.getByLabelText('Import an exported loop (JSON)');
         await act(async () => {
