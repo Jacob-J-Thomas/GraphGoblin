@@ -25,6 +25,13 @@ export interface RunEventLog {
   uncached: UncachedEvent[];
   /** Live acknowledgement, independent of the history window being browsed. */
   lastSeq: number;
+  /**
+   * The latest acknowledged `run.paused` or `run.woken` (#885). Like `lastSeq`, it is kept from
+   * every accepted event whatever window is followed or browsed, and after the event itself has
+   * left the retained window: the run inspector's wait explanation needs it until the run record
+   * catches up. Absent until one is accepted.
+   */
+  waitChangeSeq?: number;
   bytes: number;
   mode: 'live' | 'history';
   olderCursor?: string | null | undefined;
@@ -131,12 +138,19 @@ export const useRunEventStore = create<RunEventStoreState>()(
           const log = state.runs[runId] ?? EMPTY;
           const fresh: RunEvent[] = [];
           let lastSeq = log.lastSeq;
+          let waitChangeSeq = log.waitChangeSeq;
           for (const event of incoming) {
             if (event.seq <= lastSeq) continue;
             fresh.push(event);
             lastSeq = event.seq;
+            if (event.type === 'run.paused' || event.type === 'run.woken')
+              waitChangeSeq = event.seq;
           }
           if (!fresh.length) return state;
+          const acknowledged = {
+            lastSeq,
+            ...(waitChangeSeq === undefined ? {} : { waitChangeSeq }),
+          };
           const next =
             log.mode === 'live'
               ? {
@@ -144,9 +158,9 @@ export const useRunEventStore = create<RunEventStoreState>()(
                   ...bounded([...timelineEvents(log), ...fresh], false),
                   olderCursor: undefined,
                   newerCursor: null,
-                  lastSeq,
+                  ...acknowledged,
                 }
-              : { ...log, lastSeq };
+              : { ...log, ...acknowledged };
           return { runs: keepRun(state.runs, runId, next) };
         }),
       window: (runId, page, direction) =>

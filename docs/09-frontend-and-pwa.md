@@ -170,6 +170,49 @@ A selected `node.finished` patch shows each `add` operation's recorded value as 
 with **Before** absent for an append (`/messages/-`, `/vars/list/-`); repeated appends each show
 their own value, not the final array's last element (#385).
 
+### Run inspector wait explanation (#885)
+
+While the header shows the run record's own **waiting** status, a line under the badge says what
+the run is waiting for and what is expected next. Each kind of wait has its own words:
+
+- Input: **Waiting for input. When the form below is available, submit your answer to continue.**
+- Signal: **Waiting for a matching "deploy" signal. The run continues when it arrives.**, with the
+  recorded signal name, or **Waiting for a matching signal.** and the same next step without one.
+- Timer: **Waiting for timer. It is set for {time}. The run continues automatically when it
+  fires.**, without the second sentence when no time is recorded.
+- Heartbeat: **Waiting for the next heartbeat at {time}. The loop will check again
+  automatically.**, without **at {time}** when no time is recorded.
+- Child: **Waiting for child run {id} to finish. The parent will then handle its outcome.**, or
+  **a child run** when the wait records no child ID.
+
+A recorded timeout adds **This wait may time out at {time}.** to any of them. Times are the
+browser's local date and time. Only a timer's or heartbeat's `until` is a wake time, so only theirs
+is shown; an input, signal or child wait can repeat its timeout there, and that copy is ignored.
+A wake time and a timeout are both shown, each in its own role, even when they are equal. Nothing
+absent is guessed: a waiting record without its wait reads **Wait details are unavailable. Check
+the timeline for updates.** The line is plain lasting text, not a notice or a live region. It
+stays during an outage beside **Last observed, may be out of date**. It is not shown beside an
+event's status or **Updating status…**, for any other status, or for a paused run that keeps its
+wait. Nor is it shown once this view has accepted a `run.paused` or `run.woken` at or after the
+record's `lastEventSeq`: a wake is appended before the record's status is projected, so the wait
+may already be paused or answered. The run's event cache notes the latest such sequence beside
+its resume cursor from every accepted event, whether the Timeline follows live or browses history,
+and keeps it after the event has left the retained window. Any other event, such as a signal that
+wakes nothing, leaves the line in place. Neither event is a lifecycle marker, so the badge, the
+position and the forms still follow the record until one that has caught up arrives. Nor is the
+line shown while the record carries a requested cancellation (`cancelRequestedAt`): the engine
+then wakes the wait for no answer, signal, timer or child run. The forms and controls are
+unchanged. A confirmed waiting record without a current node takes its **at …** position from the
+wait's node, whether or not a cancellation has been requested.
+
+The header alone gives this explanation: the Wait panel no longer adds a card for a timer,
+heartbeat or child wait, which have nothing to answer. The forms keep their own titles, **Input
+requested** and **Waiting for signal "deploy"** (**Signal payload** when the wait names no
+signal), so the signal a form sends stays identified while the header is updating or scrolled out
+of view. The Runs list, the shared status badge, the Timeline, Chat and MCP are unchanged.
+`RunInspectorPage.lifecycle.test.tsx` and `inspector/WaitPanel.test.tsx` cover these words and
+states.
+
 ### Run inspector during an outage (#416)
 
 When the run read or its event stream fails to reach the API, the read pauses because the
@@ -177,9 +220,10 @@ browser is offline, or the browser reports a disconnect, the inspector's run sec
 last run this view read, under a warning notice, **Run connection lost**, beside lasting text that its
 × does not remove, **Last observed, may be out of date**, saying whether the browser is offline,
 the API cannot be reached, or the run is being read again. The retained section shows the
-record's status, failure, result, wait (with its form) and delivery and finalization state as last
-read. It does not claim anything the record did not say: a terminal run that was not finalized
-still reads **Execution ended; finalization pending.** Nodes are named by their recorded IDs, and
+record's status, failure, result, wait (with the header's explanation and its form) and delivery
+and finalization state as last read. It does not claim anything the record did not say: a
+terminal run that was not finalized still reads **Execution ended; finalization pending.** Nodes
+are named by their recorded IDs, and
 the pinned version's labels and the section's gate and return summaries are omitted until the run
 is read again. The execution context stays: it shows the run record, says the pinned definition is
 unavailable rather than loading, and names the recorded node by its ID. The exit evaluation, a
@@ -956,7 +1000,7 @@ The owner's request: move the horizontal and vertical break points of a line to 
 - Thread values come from server read models (#186 round 2). The live view uses #116's current-thread read, labelled **Current thread**, whatever the latest event is. Selecting a sequence uses `GET /runs/{id}/thread?at=N`; a selected completion also reads `at=N-1` for its patch diff. Only an explicit selection reads a historical thread: following live never does, because those reads replay history from the latest checkpoint at or before the boundary and the executor rewrites that checkpoint after every completion (see "Live following" below). Historical reads carry domain replay state across 128-event pages on the server, using a verified checkpoint only when it precedes the boundary. The browser never reconstructs variables, messages, gates, visits, usage counters or iteration from a truncated window. A pending read leaves the preceding thread mounted with its own label and an explicit reading note; read failures are visible. Selected snapshot queries have zero inactive retention, rather than accumulating a cache per sequence.
 - Large values remain bounded through `BoundedValue` (#259): 4,096-character previews (1,024 in patch/progress cells), full text and exact JSON downloads on request. Fifty recent messages render initially, with Show all and download controls. Expansions reset when the resolved value changes and keyboard hand-offs remain in the viewer. The engine's context and stored history are unchanged. The old browser replay/cache and large-history reconstruction threshold are retired.
 - Node progress explicitly covers the **retained history window**. Earlier activity is available through Timeline browsing. Oversized markers load exact payloads in the Timeline selection panel rather than expanding node progress groups.
-- Wait handling: when the run is waiting on input, a form rendered from the wait node's `inputSchema` appears inline.
+- Wait handling: the header explains every wait and what is expected next (see "Run inspector wait explanation (#885)" above). When the run is waiting on input or a signal, a form appears inline: a field for each property when the input's `inputSchema` is an object schema with `properties`, and otherwise a JSON editor, checked against the schema when there is one. The JSON editor serves a signal's payload, an input without a schema, and an input whose schema is any other kind, such as a string, a number or an object without `properties`.
 - Completion evidence: **Exit evaluation** shows the exit outcome, the last gate decision, and why a run whose exit returns None has no result (see "Gate and terminal exit authoring" below).
 
 The timeline lists selectable `harness.turn` and `harness.submission` rows with the node ID.
@@ -1325,8 +1369,8 @@ closing that error with its × leaves editing paused and the blocked copy in pla
 Regression: `editor/EditorPage.restore.test.tsx`, `editor/useLoadEditor.test.tsx`,
 `drafts/local-drafts.test.ts` and Edge `e2e/device-draft-format.spec.ts`.
 
-Run events and their SSE resume cursors are the only persisted run data, in
-`sessionStorage`. Their key is `graphgoblin-run-events-v4`; earlier keys are removed
+Run events, their SSE resume cursors and each run's latest accepted `run.paused` or `run.woken`
+sequence (#885) are the only persisted run data, in `sessionStorage`. Their key is `graphgoblin-run-events-v4`; earlier keys are removed
 once at module initialisation before hydration. Repeated reads do not repeat cleanup. No old-event reader exists. React Query data is memory-only and
 the service worker caches the app shell, never API responses.
 

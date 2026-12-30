@@ -1,4 +1,4 @@
-import type { RunRecord } from '@graphgoblin/contracts';
+import type { RunRecord, WaitSpec } from '@graphgoblin/contracts';
 import type { LoopDefinition } from '@graphgoblin/contracts';
 import { nodeName } from '../projections.js';
 import { runs } from '@graphgoblin/api-client';
@@ -48,6 +48,53 @@ const answerName = (answer: Answer) =>
  * words show again. Closing only removes the words; nothing is sent, reset or invoked.
  */
 type Outcome = { answer: Answer; requested: NoticeOccurrence; failure: NoticeOccurrence };
+
+/**
+ * Why a waiting run is parked and what is expected next (#885). Only what the wait records is
+ * named: an absent time, signal name or child ID is left out, never guessed. `until` is a wake
+ * time only for timers and heartbeats; other kinds can repeat their timeout there, so theirs is
+ * ignored. A timeout is its own sentence, even when it equals the wake time.
+ */
+function describeWait(waiting: WaitSpec | undefined): string {
+  if (!waiting) return 'Wait details are unavailable. Check the timeline for updates.';
+  const reason = waitReason(waiting);
+  return waiting.timeoutAt
+    ? `${reason} This wait may time out at ${formatDateTime(waiting.timeoutAt)}.`
+    : reason;
+}
+
+/** What the run waits for and what happens once it comes, for each kind of wait. */
+function waitReason(waiting: WaitSpec): string {
+  switch (waiting.kind) {
+    case 'input':
+      return 'Waiting for input. When the form below is available, submit your answer to continue.';
+    case 'signal':
+      return waiting.signalName
+        ? `Waiting for a matching "${waiting.signalName}" signal. The run continues when it arrives.`
+        : 'Waiting for a matching signal. The run continues when it arrives.';
+    case 'timer':
+      return waiting.until
+        ? `Waiting for timer. It is set for ${formatDateTime(waiting.until)}. The run continues automatically when it fires.`
+        : 'Waiting for timer. The run continues automatically when it fires.';
+    case 'heartbeat':
+      return waiting.until
+        ? `Waiting for the next heartbeat at ${formatDateTime(waiting.until)}. The loop will check again automatically.`
+        : 'Waiting for the next heartbeat. The loop will check again automatically.';
+    case 'child':
+      return waiting.childRunId
+        ? `Waiting for child run ${waiting.childRunId} to finish. The parent will then handle its outcome.`
+        : 'Waiting for a child run to finish. The parent will then handle its outcome.';
+  }
+}
+
+/**
+ * The run header's explanation of a waiting run (#885), on a line of its own in the header's
+ * wrapping row: lasting context, never a notice timed or closed away (#626). The header alone
+ * gives it; the panel below keeps only the forms that answer a wait.
+ */
+export function WaitDescription({ waiting }: { waiting: WaitSpec | undefined }) {
+  return <p className="min-w-0 basis-full text-sm wrap-anywhere">{describeWait(waiting)}</p>;
+}
 
 /** The run waits on input or a signal: a form for it, generated from the wait node's schema. */
 export function WaitPanel({
@@ -131,31 +178,21 @@ export function WaitPanel({
             ? errorMessage(respond.error)
             : undefined
       : undefined;
-  // The answer is reported even once the run has moved on from the wait it answered.
+  // The answer is reported even once the run has moved on from the wait it answered. The run
+  // header explains every wait (#885); a timer, heartbeat or child wait has nothing to answer here.
   if (run.status !== 'waiting' || !waiting) return notice;
-  if (waiting.kind !== 'input' && waiting.kind !== 'signal') {
-    // The run's current wait: lasting context, never an outcome timed or closed away (#626).
-    return (
-      <>
-        <Card>
-          <p className="min-w-0 text-sm wrap-anywhere">
-            Waiting for {waiting.kind}
-            {waiting.until ? ` until ${formatDateTime(waiting.until)}` : ''} at{' '}
-            <code className="wrap-anywhere">{nodeName(definition, waiting.nodeId)}</code>.
-          </p>
-        </Card>
-        {notice}
-      </>
-    );
-  }
+  if (waiting.kind !== 'input' && waiting.kind !== 'signal') return notice;
   return (
     <Card
       title={
         <>
           <KindChip kind="wait" size="sm" />
+          {/* The form names its signal, even with the header updating or out of view (#885). */}
           {waiting.kind === 'input'
             ? 'Input requested'
-            : `Waiting for signal "${waiting.signalName ?? ''}"`}
+            : waiting.signalName
+              ? `Waiting for signal "${waiting.signalName}"`
+              : 'Signal payload'}
         </>
       }
     >

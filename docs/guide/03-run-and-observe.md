@@ -113,7 +113,7 @@ Pass the returned `runId` to `wait_for_run`. Repeat until `finished` is true; ha
 | ----------- | ------------------------------------------------------------------------------------------------------------------ |
 | `queued`    | Wait for a worker. The process runs four runs at once by default; set `GG_MAX_CONCURRENT_RUNS` to change it.       |
 | `running`   | Observe the active node and live progress.                                                                         |
-| `waiting`   | Read `waiting.kind`: input, timer, signal, heartbeat, or child. Parked runs release their worker.                  |
+| `waiting`   | Read `waiting.kind` (input, timer, signal, heartbeat, child) or the inspector header. Parked runs free workers.    |
 | `paused`    | Resume when you want execution to continue.                                                                        |
 | `succeeded` | Read the exit's result.                                                                                            |
 | `failed`    | Read the failure object, or the exit's failure outcome, and decide whether to resume or start a corrected version. |
@@ -134,7 +134,7 @@ Gate **Evaluation details** show previous/current passes, maximum passes, option
 
 `decision.made` identifies the evaluator kind, selected option ID, confidence where applicable, and actual resolved provider/model/effort. The option ID is also its output port. LLM confidence is self-reported information, not a calibrated probability. Converted historical events preserve known skip diagnostics; unknown old values display as unknown rather than invented settings. New decisions never try another evaluator.
 
-When **Input requested** appears, answer the prompt using the generated form and click **Submit input**. Signal waits show **Send signal**. Timers, heartbeats, and child waits show the reason and any wake time.
+While a run waits, a line under its status in the inspector header says what it is waiting for and what happens next: an answer to its input, a matching signal, a timer, the next heartbeat, or a child run finishing. It shows the recorded wake time and any timeout in your local time, and says when a waiting run's details are missing. The line is hidden while the header shows **Updating status…** or a newer event's status, once the inspector has seen the run pause or wake before its record catches up (whether the Timeline follows live or you browse its history), and once a cancellation has been requested. Other events, such as a signal that wakes nothing, leave it in place, and it stays beside **Last observed, may be out of date** during a connection loss. When **Input requested** appears, answer the prompt using the generated form and click **Submit input**. A signal wait's form is titled with its signal, such as **Waiting for signal "deploy"**, and sends with **Send signal**.
 
 Use **Pause** to request a hold; an executing node can finish before the next node is held. **Resume** continues paused runs and eligible failures with the same run ID. Its visible explanation says why an unavailable action cannot run. A run paused while it was waiting (for input, a signal, a timer, or a child run) goes back to that same wait with its deadlines intact; a timer that came due meanwhile fires right after the resume. **Cancel run** persists a cancellation request and stops work cooperatively; wait for cancelled status and remember that cancellation does not undo filesystem or external side effects.
 
