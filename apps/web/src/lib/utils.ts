@@ -243,7 +243,8 @@ export function parseJson(
   text: string,
 ): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
-    return { ok: true, value: JSON.parse(text) as unknown };
+    const json = text.startsWith('\uFEFF') ? text.slice(1) : text;
+    return { ok: true, value: JSON.parse(json) as unknown };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }

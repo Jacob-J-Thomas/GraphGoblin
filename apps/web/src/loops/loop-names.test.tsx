@@ -302,9 +302,9 @@ describe('Import: a newer file choice owns the panel (#209)', () => {
 
   /** A file whose read finishes (or fails) only when the test says so. */
   function slowFile(file: string) {
-    const read = deferred<string>();
+    const read = deferred<ArrayBuffer>();
     const slow = new File(['{}'], file, { type: 'application/json' });
-    Object.defineProperty(slow, 'text', { value: () => read.promise });
+    Object.defineProperty(slow, 'arrayBuffer', { value: () => read.promise });
     return { file: slow, read };
   }
 
@@ -463,7 +463,8 @@ describe('Import: a newer file choice owns the panel (#209)', () => {
     await user.type(field, 'B under my name');
 
     // A's name is free, so an upload of it would be admitted and could close B's panel.
-    await act(() => Promise.resolve(slow.read.resolve(JSON.stringify(exportA))));
+    const bytes = new TextEncoder().encode(JSON.stringify(exportA));
+    await act(() => Promise.resolve(slow.read.resolve(bytes.buffer)));
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(api.callsTo('POST', '/loops/import').map((call) => call.body)).toEqual([exportB]);
     expect(screen.getByRole('region', PANEL)).toBe(panel);
