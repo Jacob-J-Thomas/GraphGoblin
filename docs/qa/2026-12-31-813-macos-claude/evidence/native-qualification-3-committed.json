@@ -1,0 +1,106 @@
+{
+  "candidate": "dea5384b18d327ac7773d19829453f6ecbf271c8",
+  "dirty": false,
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "darwinKernel": "25.6.0",
+    "node": "v22.22.2"
+  },
+  "environment": {
+    "pathVariable": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "inheritedKeys": [
+      "HOME",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+      "__CF_USER_TEXT_ENCODING"
+    ]
+  },
+  "startedAt": "2026-12-31T04:48:13.265Z",
+  "submissions": 3,
+  "cases": [
+    {
+      "name": "discovery-and-identity",
+      "status": "pass",
+      "source": "documented",
+      "resolvedRealPath": "~/.local/share/claude/versions/2.1.358",
+      "pathContainsCandidate": false,
+      "versionLine": "2.1.358 (Claude Code)"
+    },
+    {
+      "name": "preflight-ready-claude-ai",
+      "status": "pass",
+      "state": "ready",
+      "version": "2.1.358",
+      "authMethod": "claude.ai",
+      "supportedPolicies": [
+        "read-only:Read,Glob,Grep",
+        "danger-full-access:Read,Glob,Grep,Edit,Write,Bash"
+      ],
+      "problems": []
+    },
+    {
+      "name": "refuses-model-haiku",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION"
+    },
+    {
+      "name": "refuses-model-claude-haiku",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION"
+    },
+    {
+      "name": "refuses-model-claude-haiku-4-5",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION"
+    },
+    {
+      "name": "haiku-turn-structured-result",
+      "status": "pass",
+      "finalText": "READY",
+      "usage": {
+        "inputTokens": 5583,
+        "outputTokens": 4,
+        "cachedInputTokens": 5186,
+        "reasoningOutputTokens": 0
+      },
+      "itemTypes": [
+        "other",
+        "message"
+      ],
+      "reportsHaikuModel": true,
+      "eventTypes": [
+        "session",
+        "item",
+        "submitted",
+        "usage",
+        "turn-complete"
+      ]
+    },
+    {
+      "name": "read-only-denies-write-edit-shell",
+      "status": "pass",
+      "refusedByAdapter": true,
+      "code": "HARNESS_UNSUPPORTED_POLICY",
+      "filesCreated": [],
+      "message": "Claude CLI 2.1.358: required capability effective launch policy verification failed: Claude attempted an unavailable tool: Write. Update GraphGoblin or report this Claude CLI version."
+    },
+    {
+      "name": "cancel-confirms-process-group-exit",
+      "status": "pass",
+      "code": 20,
+      "errorName": "AbortError",
+      "observedTurnGroups": 1,
+      "allGroupsGoneAfterReport": true,
+      "elapsedMs": 4033
+    }
+  ],
+  "unverifiedNatively": [
+    "Discovery exhaustion (no CLI anywhere) needs the CLI uninstalled; covered by injected-seam unit tests.",
+    "Signed-out refusal needs the owner logged out of Claude.ai; macOS Keychain ignores HOME, so no isolated signed-out profile exists. Covered by unit tests."
+  ],
+  "finishedAt": "2026-12-31T04:48:20.130Z"
+}
