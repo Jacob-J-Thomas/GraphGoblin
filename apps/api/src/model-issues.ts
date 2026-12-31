@@ -1,6 +1,7 @@
 import { readinessOperation, type ReadinessOperation } from './readiness-operation.js';
 import type { Effort, HarnessId, LoopDefinition, LoopIssue } from '@graphgoblin/contracts';
 import {
+  blockingReadiness,
   fallbackDuplicateIssues,
   readinessMessage,
   resolveHarnessModel,
@@ -77,6 +78,7 @@ export async function modelIssues(
         : undefined;
     return {
       ready: resolution.status === 'ready' && preflight?.state === 'ready',
+      state: preflight?.state,
       readinessIssue,
       resolutionIssue,
     };
@@ -97,9 +99,9 @@ export async function modelIssues(
     const results = await Promise.all(
       chain.map((entry) => select(entry.harness, entry.model, entry.effort, nodeId, entry.path)),
     );
-    const anyReady = results.some((result) => result.ready);
-    return results.flatMap((result) => [
-      ...(result.readinessIssue && !anyReady ? [result.readinessIssue] : []),
+    const blocking = blockingReadiness(results);
+    return results.flatMap((result, index) => [
+      ...(result.readinessIssue && blocking[index] ? [result.readinessIssue] : []),
       ...(result.resolutionIssue ? [result.resolutionIssue] : []),
     ]);
   }

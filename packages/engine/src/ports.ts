@@ -350,8 +350,8 @@ export interface LlmRouteRequest {
   context: JsonValue;
   model: string;
   effort: Effort;
-  /** The tool access the judgment runs with; the engine always sends `TOOL_FREE`. */
-  tools?: ResolvedToolAccess;
+  /** The tool access the judgment runs with; required, and the engine always sends `TOOL_FREE`. */
+  tools: ResolvedToolAccess;
 }
 export interface LlmRouteResult {
   route: string;
@@ -431,8 +431,11 @@ export interface StructuredPort {
       model?: string;
       effort?: Effort;
       workingDirectory?: string;
-      /** The tool access the completion runs with; the engine always sends `TOOL_FREE`. */
-      tools?: ResolvedToolAccess;
+      /**
+       * The tool access the completion runs with. Required, so no caller or adapter can fall back
+       * to inheriting configured extensions; the engine always sends `TOOL_FREE`.
+       */
+      tools: ResolvedToolAccess;
       /** Harness-neutral system or developer instructions, already rendered. */
       instructions?: string;
     },

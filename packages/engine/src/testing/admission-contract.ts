@@ -1,6 +1,7 @@
 import {
   CURRENT_DEFINITION_FORMAT,
   LoopDefinitionSchema,
+  publicRunPin,
   type ContextThread,
   type LoopVersionRecord,
   type RunEvent,
@@ -135,7 +136,7 @@ function inputs() {
     queued: {
       type: 'run.queued',
       versionId: run.versionId,
-      pinned: run.pinned,
+      pinned: publicRunPin(run.pinned),
       initialThread,
       subloopVersions: { [childId]: ids.next() },
     },
@@ -195,7 +196,7 @@ function draftStart(): ReturnType<typeof inputs> & { snapshot: LoopVersionRecord
   });
   repin(intent, pin.versionId);
   intent.run.pinned = pin.pinned;
-  intent.queued.pinned = pin.pinned;
+  intent.queued.pinned = publicRunPin(pin.pinned);
   intent.snapshot = snapshot;
   return { ...base, snapshot };
 }
@@ -540,7 +541,7 @@ const scenarios: Scenario[] = [
       await rejects(() => f.admission.create(changed));
       const unpinned = structuredClone(intent);
       unpinned.run.pinned.source = 'published';
-      unpinned.queued.pinned = unpinned.run.pinned;
+      unpinned.queued.pinned = publicRunPin(unpinned.run.pinned);
       await rejects(() => f.admission.create(unpinned));
       const missing = structuredClone(intent);
       delete missing.snapshot;

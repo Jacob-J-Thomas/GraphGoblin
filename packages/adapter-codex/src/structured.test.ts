@@ -3,7 +3,7 @@ import * as structuredFs from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { HarnessPort } from '@graphgoblin/engine';
+import { TOOL_FREE, type HarnessPort } from '@graphgoblin/engine';
 import { FakeHarness } from '@graphgoblin/engine/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ReplayCodex } from './__fixtures__/replay.js';
@@ -54,7 +54,7 @@ it('starts the fake harness under a real 226-character temp root and cleans its 
     });
     await expect(
       createCodexStructured(harness).complete(
-        { prompt: 'p', schema },
+        { prompt: 'p', schema, tools: TOOL_FREE },
         new AbortController().signal,
       ),
     ).resolves.toMatchObject({ value: {} });
@@ -75,7 +75,7 @@ describe('CodexStructured', () => {
     ]);
     const structured = createCodexStructured(harness, { workingDirectory: '/repo' });
     const out = await structured.complete(
-      { prompt: 'p', schema, model: 'gpt-6-luna', effort: 'low' },
+      { prompt: 'p', schema, model: 'gpt-6-luna', effort: 'low', tools: TOOL_FREE },
       new AbortController().signal,
     );
     expect(out.value).toEqual({ route: 'a' });
@@ -85,7 +85,7 @@ describe('CodexStructured', () => {
       model: 'gpt-6-luna',
       effort: 'low',
       options: { sandbox: 'read-only', approval: 'never', networkAccess: false, webSearch: false },
-      tools: { configured: 'inherit', mcpServers: [] },
+      tools: { configured: 'isolated', mcpServers: [] },
       turn: { prompt: 'p', outputSchema: schema },
     });
   });
@@ -103,33 +103,36 @@ describe('CodexStructured', () => {
     );
     expect(harness.started[0]).toMatchObject({ tools, instructions: 'Decide.' });
     await structured.complete(
-      { prompt: 'p', schema, instructions: '' },
+      { prompt: 'p', schema, instructions: '', tools: TOOL_FREE },
       new AbortController().signal,
     );
-    expect(harness.started[1]).toMatchObject({
-      tools: { configured: 'inherit', mcpServers: [] },
-      instructions: '',
-    });
+    expect(harness.started[1]).toMatchObject({ tools: TOOL_FREE, instructions: '' });
   });
 
   it('prefers the request working directory and falls back to the raw text', async () => {
     const harness = new FakeHarness([{ finalText: 'not json' }, { finalText: '[1,2]' }]);
     const structured = createCodexStructured(harness, { workingDirectory: '/default' });
     const a = await structured.complete(
-      { prompt: 'p', schema, workingDirectory: '/req' },
+      { prompt: 'p', schema, workingDirectory: '/req', tools: TOOL_FREE },
       new AbortController().signal,
     );
     expect(a.value).toBe('not json');
     expect(harness.started[0]?.workingDirectory).toBe('/req');
     expect(harness.started[0]?.model).toBeUndefined();
-    const b = await structured.complete({ prompt: 'p', schema }, new AbortController().signal);
+    const b = await structured.complete(
+      { prompt: 'p', schema, tools: TOOL_FREE },
+      new AbortController().signal,
+    );
     expect(b.value).toEqual([1, 2]);
   });
 
   it('uses a fresh temporary directory per call and removes it afterwards', async () => {
     const harness = new FakeHarness([{ finalText: '{}' }]);
     const structured = createCodexStructured(harness);
-    await structured.complete({ prompt: 'p', schema }, new AbortController().signal);
+    await structured.complete(
+      { prompt: 'p', schema, tools: TOOL_FREE },
+      new AbortController().signal,
+    );
     const dir = harness.started[0]?.workingDirectory ?? '';
     expect(basename(dir)).toMatch(/^gg-structured-[a-f0-9]{8}$/);
     expect(existsSync(dir)).toBe(false);
@@ -142,7 +145,7 @@ describe('CodexStructured', () => {
       tempDir: () => Promise.resolve({ path: '/tmp/x', cleanup }),
     });
     await expect(
-      structured.complete({ prompt: 'p', schema }, new AbortController().signal),
+      structured.complete({ prompt: 'p', schema, tools: TOOL_FREE }, new AbortController().signal),
     ).rejects.toMatchObject({ code: 'HARNESS_QUOTA_EXHAUSTED' });
     expect(cleanup).toHaveBeenCalledOnce();
   });
@@ -152,7 +155,10 @@ describe('CodexStructured', () => {
     const structured = createCodexStructured(new CodexHarness({ clientFactory: codex.factory }), {
       workingDirectory: '/w',
     });
-    const out = await structured.complete({ prompt: 'p', schema }, new AbortController().signal);
+    const out = await structured.complete(
+      { prompt: 'p', schema, tools: TOOL_FREE },
+      new AbortController().signal,
+    );
     expect(out.value).toMatchObject({ route: 'approve' });
     expect(codex.runs[0]?.threadOptions).toMatchObject({
       sandboxMode: 'read-only',
@@ -184,7 +190,7 @@ it.each([1, 4])(
       }
       const harness = new FakeHarness([{ finalText: '{}' }]);
       const result = createCodexStructured(harness).complete(
-        { prompt: 'p', schema },
+        { prompt: 'p', schema, tools: TOOL_FREE },
         new AbortController().signal,
       );
       if (collisions === 4) {
@@ -223,7 +229,7 @@ it('propagates a non-collision allocation error immediately without starting or 
     const harness = new FakeHarness();
     await expect(
       createCodexStructured(harness).complete(
-        { prompt: 'p', schema },
+        { prompt: 'p', schema, tools: TOOL_FREE },
         new AbortController().signal,
       ),
     ).rejects.toBe(failure);
@@ -243,7 +249,10 @@ it('does not allocate for an already aborted default-directory request', async (
     const controller = new AbortController();
     controller.abort(reason);
     await expect(
-      createCodexStructured(harness).complete({ prompt: 'p', schema }, controller.signal),
+      createCodexStructured(harness).complete(
+        { prompt: 'p', schema, tools: TOOL_FREE },
+        controller.signal,
+      ),
     ).rejects.toBe(reason);
     expect(create).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
@@ -270,7 +279,10 @@ it.each([false, true])(
         });
       const harness = new FakeHarness();
       await expect(
-        createCodexStructured(harness).complete({ prompt: 'p', schema }, controller.signal),
+        createCodexStructured(harness).complete(
+          { prompt: 'p', schema, tools: TOOL_FREE },
+          controller.signal,
+        ),
       ).rejects.toBe(reason);
       expect(harness.started).toHaveLength(0);
       expect(scratch).not.toBe('');
@@ -287,7 +299,7 @@ it('keeps the successful result when owned scratch cleanup fails', async () => {
     const harness = new FakeHarness([{ finalText: '{"ok":true}' }]);
     await expect(
       createCodexStructured(harness).complete(
-        { prompt: 'p', schema },
+        { prompt: 'p', schema, tools: TOOL_FREE },
         new AbortController().signal,
       ),
     ).resolves.toMatchObject({ value: { ok: true } });
@@ -312,7 +324,7 @@ it.each([false, true])(
       });
       await expect(
         createCodexStructured(harness).complete(
-          { prompt: 'p', schema },
+          { prompt: 'p', schema, tools: TOOL_FREE },
           new AbortController().signal,
         ),
       ).rejects.toBe(failure);
@@ -337,10 +349,13 @@ it('keeps request-over-option directory precedence without allocating or cleanin
     const harness = new FakeHarness([{ finalText: '{}' }, { finalText: '{}' }]);
     const structured = createCodexStructured(harness, { workingDirectory: configured, tempDir });
     await structured.complete(
-      { prompt: 'p', schema, workingDirectory: requested },
+      { prompt: 'p', schema, workingDirectory: requested, tools: TOOL_FREE },
       new AbortController().signal,
     );
-    await structured.complete({ prompt: 'p', schema }, new AbortController().signal);
+    await structured.complete(
+      { prompt: 'p', schema, tools: TOOL_FREE },
+      new AbortController().signal,
+    );
     expect(harness.started.map((request) => request.workingDirectory)).toEqual([
       requested,
       configured,
@@ -360,7 +375,7 @@ it('does not create a directory or start provider work for an already aborted re
   const controller = new AbortController();
   controller.abort();
   await expect(
-    structured.complete({ prompt: 'p', schema }, controller.signal),
+    structured.complete({ prompt: 'p', schema, tools: TOOL_FREE }, controller.signal),
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(tempDir).not.toHaveBeenCalled();
   expect(harness.started).toHaveLength(0);
@@ -377,7 +392,7 @@ it('cleans the directory if cancellation occurs while acquiring it', async () =>
     },
   });
   await expect(
-    structured.complete({ prompt: 'p', schema }, controller.signal),
+    structured.complete({ prompt: 'p', schema, tools: TOOL_FREE }, controller.signal),
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(harness.started).toHaveLength(0);
   expect(cleanup).toHaveBeenCalledOnce();
@@ -393,7 +408,7 @@ it('forwards abort through the Codex harness to the SDK call and cleans its dire
     tempDir: () => Promise.resolve({ path: '/scratch', cleanup }),
   });
   const controller = new AbortController();
-  const result = structured.complete({ prompt: 'p', schema }, controller.signal);
+  const result = structured.complete({ prompt: 'p', schema, tools: TOOL_FREE }, controller.signal);
   const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' });
   await expect.poll(() => codex.runs[0]?.turnOptions?.signal !== undefined).toBe(true);
   controller.abort();
@@ -442,7 +457,10 @@ it.each([false, true])(
     const structured = createCodexStructured(harness, {
       tempDir: () => Promise.resolve({ path: scratch, cleanup }),
     });
-    const result = structured.complete({ prompt: 'p', schema }, controller.signal);
+    const result = structured.complete(
+      { prompt: 'p', schema, tools: TOOL_FREE },
+      controller.signal,
+    );
     const rejected = expect(result).rejects.toBe(fails ? failure : cancelled);
     try {
       await expect.poll(() => cancel.mock.calls.length).toBe(1);

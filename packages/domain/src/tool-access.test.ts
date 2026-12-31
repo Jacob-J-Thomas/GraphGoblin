@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LoopDefinitionSchema, type OwnerToolSettings } from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import {
+  FALLBACK_READINESS_STATES,
   PROCESS_TOOL_CONFIGURED,
+  blockingReadiness,
   fallbackDuplicateIssues,
   resolveToolAccess,
   retiredCapabilities,
@@ -252,5 +254,28 @@ describe('resolved fallback duplicates (#906 QA-5)', () => {
     expect(
       fallbackDuplicateIssues(definition, { owner: { byHarness: {} }, process: { byHarness: {} } }),
     ).toEqual([]);
+  });
+});
+
+describe('chain readiness (#906 review P3-4)', () => {
+  it('lets only a fallback-qualifying unready entry hide behind a later ready one', () => {
+    const ready = { ready: true, state: 'ready' as const };
+    expect(FALLBACK_READINESS_STATES).toEqual(
+      new Set(['cli-missing', 'cli-incompatible', 'auth', 'quota']),
+    );
+    for (const state of ['cli-missing', 'cli-incompatible', 'auth', 'quota'] as const)
+      expect(blockingReadiness([{ ready: false, state }, ready])).toEqual([false, false]);
+    for (const state of ['transport', 'unknown'] as const)
+      expect(blockingReadiness([{ ready: false, state }, ready])).toEqual([true, false]);
+    // A backup after a ready entry runs only if it fails, so it never blocks.
+    expect(blockingReadiness([ready, { ready: false, state: 'transport' }])).toEqual([
+      false,
+      false,
+    ]);
+    // With nothing ready every unready entry blocks, an unprobed one included.
+    expect(blockingReadiness([{ ready: false, state: 'quota' }, { ready: false }])).toEqual([
+      true,
+      true,
+    ]);
   });
 });

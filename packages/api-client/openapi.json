@@ -6288,6 +6288,11 @@
                   "xhigh",
                   "max"
                 ]
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
               }
             },
             "required": [
@@ -6652,54 +6657,8 @@
                     "maxItems": 32,
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
-                        },
-                        "command": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 4096,
-                          "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
-                        },
-                        "args": {
-                          "default": [],
-                          "maxItems": 64,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "env": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                          },
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "startupTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 600
-                        },
-                        "toolTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 3600
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "command"
-                      ],
-                      "additionalProperties": false
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
                     }
                   }
                 },
@@ -7252,54 +7211,8 @@
                     "maxItems": 32,
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
-                        },
-                        "command": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 4096,
-                          "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
-                        },
-                        "args": {
-                          "default": [],
-                          "maxItems": 64,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "env": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                          },
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "startupTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 600
-                        },
-                        "toolTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 3600
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "command"
-                      ],
-                      "additionalProperties": false
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
                     }
                   }
                 },
@@ -8789,54 +8702,8 @@
                         "maxItems": 32,
                         "type": "array",
                         "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "pattern": "^[a-z][a-z0-9-]{0,62}$"
-                            },
-                            "command": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 4096,
-                              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
-                            },
-                            "args": {
-                              "default": [],
-                              "maxItems": 64,
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "maxLength": 4096
-                              }
-                            },
-                            "env": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                              },
-                              "additionalProperties": {
-                                "type": "string",
-                                "maxLength": 4096
-                              }
-                            },
-                            "startupTimeoutSeconds": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 600
-                            },
-                            "toolTimeoutSeconds": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 3600
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "command"
-                          ],
-                          "additionalProperties": false
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
                         }
                       }
                     },
@@ -9196,6 +9063,11 @@
                       "xhigh",
                       "max"
                     ]
+                  },
+                  "fallbackIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
                   },
                   "nodeId": {
                     "type": "string",
@@ -18680,6 +18552,11 @@
                   "xhigh",
                   "max"
                 ]
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
               }
             },
             "required": [
@@ -19053,55 +18930,8 @@
                     "maxItems": 32,
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
-                        },
-                        "command": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 4096,
-                          "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
-                        },
-                        "args": {
-                          "default": [],
-                          "maxItems": 64,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "env": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                          },
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "startupTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 600
-                        },
-                        "toolTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 3600
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "command",
-                        "args"
-                      ],
-                      "additionalProperties": false
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
                     }
                   }
                 },
@@ -19668,55 +19498,8 @@
                     "maxItems": 32,
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
-                        },
-                        "command": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 4096,
-                          "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
-                        },
-                        "args": {
-                          "default": [],
-                          "maxItems": 64,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "env": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                          },
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "startupTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 600
-                        },
-                        "toolTimeoutSeconds": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 3600
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "command",
-                        "args"
-                      ],
-                      "additionalProperties": false
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
                     }
                   }
                 },
@@ -21220,55 +21003,8 @@
                         "maxItems": 32,
                         "type": "array",
                         "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "pattern": "^[a-z][a-z0-9-]{0,62}$"
-                            },
-                            "command": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 4096,
-                              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
-                            },
-                            "args": {
-                              "default": [],
-                              "maxItems": 64,
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "maxLength": 4096
-                              }
-                            },
-                            "env": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                              },
-                              "additionalProperties": {
-                                "type": "string",
-                                "maxLength": 4096
-                              }
-                            },
-                            "startupTimeoutSeconds": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 600
-                            },
-                            "toolTimeoutSeconds": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 3600
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "command",
-                            "args"
-                          ],
-                          "additionalProperties": false
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
                         }
                       }
                     },
@@ -21633,6 +21369,11 @@
                       "xhigh",
                       "max"
                     ]
+                  },
+                  "fallbackIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
                   },
                   "nodeId": {
                     "type": "string",

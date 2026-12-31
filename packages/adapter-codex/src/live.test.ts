@@ -147,6 +147,7 @@ describe.skipIf(!live)('Codex live smoke', () => {
     const result = await decider.route(
       {
         ...settings,
+        tools: { configured: 'isolated', mcpServers: [] },
         instructions: 'Choose ready for READY status; otherwise choose revise.',
         routes: [
           { id: 'ready', label: 'Ready' },

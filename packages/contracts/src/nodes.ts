@@ -259,6 +259,13 @@ export const HarnessOptionsSchema = z.strictObject({
 });
 export type HarnessOptions = z.infer<typeof HarnessOptionsSchema>;
 
+/**
+ * Most UTF-16 code units of instructions, as authored and as rendered. Harnesses receive them on
+ * the command line, which Windows caps at 32,767 characters for everything together, so this
+ * leaves room for the rest of the arguments and for quoting.
+ */
+export const MAX_INSTRUCTIONS_LENGTH = 16_000;
+
 /** Harness-neutral system or developer instructions for one inference step. */
 export const StepInstructionsSchema = z.strictObject({ template: TemplateSchema });
 export type StepInstructions = z.infer<typeof StepInstructionsSchema>;
@@ -567,6 +574,13 @@ export const InferenceConfigSchema = z
         code: 'custom',
         path: ['output', 'schema'],
         message: 'Text capture cannot also require a structured output schema',
+      });
+    // The rendered text is bounded again before dispatch; a template already over it never fits.
+    if (config.instructions && config.instructions.template.length > MAX_INSTRUCTIONS_LENGTH)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['instructions', 'template'],
+        message: `Instructions are limited to ${MAX_INSTRUCTIONS_LENGTH} characters, because harnesses receive them on the command line`,
       });
     for (const issue of [
       ...harnessPolicyIssues(config.harness, config),

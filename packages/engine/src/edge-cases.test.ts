@@ -38,7 +38,7 @@ import {
   DEFAULT_TEST_SETTINGS,
 } from './testing/fakes.js';
 import { createTestEngine, singleNodeLoop } from './testing/scenario.js';
-import type { HarnessPort, HarnessSession } from './ports.js';
+import { TOOL_FREE, type HarnessPort, type HarnessSession } from './ports.js';
 
 describe('errors', () => {
   it('builds failures with and without node ids and survives unserialisable details', () => {
@@ -308,7 +308,14 @@ describe('fakes', () => {
     expect(
       (
         await emptyDecider.route(
-          { instructions: 'q', routes: [], context: null, model: 'm', effort: 'low' },
+          {
+            instructions: 'q',
+            routes: [],
+            context: null,
+            model: 'm',
+            effort: 'low',
+            tools: TOOL_FREE,
+          },
           new AbortController().signal,
         )
       ).route,
@@ -316,7 +323,7 @@ describe('fakes', () => {
 
     expect(
       await new FakeStructured().complete(
-        { prompt: 'p', schema: {} },
+        { prompt: 'p', schema: {}, tools: TOOL_FREE },
         new AbortController().signal,
       ),
     ).toEqual({ value: {} });

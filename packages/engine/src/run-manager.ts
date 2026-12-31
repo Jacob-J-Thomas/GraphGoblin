@@ -27,6 +27,7 @@ import type {
   Outcome,
   OwnerToolSettings,
   PinnedDefaults,
+  RunToolPin,
   ReturnChannel,
   RunPin,
   RunEvent,
@@ -39,7 +40,12 @@ import type {
   TriggerKind,
   WaitSpec,
 } from '@graphgoblin/contracts';
-import { resolveHarnessModel, validateHarnessDefaults } from '@graphgoblin/domain';
+import {
+  narrowToolPin,
+  pinnedToolSettings,
+  resolveHarnessModel,
+  validateHarnessDefaults,
+} from '@graphgoblin/domain';
 import {
   ChatTextInputJsonSchema,
   ChatLoopResponseSchema,
@@ -47,6 +53,8 @@ import {
   DecisionEmissionSchema,
   LoopDefinitionSchema,
   TriggerConfigSchema,
+  publicRun,
+  publicRunPin,
 } from '@graphgoblin/contracts';
 import {
   systemChatIssues,
@@ -155,8 +163,8 @@ export interface StartRunInput {
   subloopVersions?: Record<string, string>;
   /** Inherited model defaults already pinned by the parent run; a child inherits them. */
   pinnedDefaults?: PinnedDefaults;
-  /** The owner's tool settings already pinned by the parent run; a child inherits them. */
-  pinnedTools?: OwnerToolSettings;
+  /** The tool access already pinned by the parent run; a child inherits it, narrowed again. */
+  pinnedTools?: RunToolPin;
   /** Classifier bindings already pinned by the parent run; a child keeps them for shared ids. */
   pinnedClassifiers?: RunPin['classifiers'];
 }
@@ -167,7 +175,7 @@ export interface RunStartPlan {
   versions: ReadonlyMap<string, LoopVersionRecord>;
   subloopVersions: Readonly<Record<string, string>>;
   defaults: PinnedDefaults;
-  /** The owner's tool settings the run pinned; admission checks selections against these. */
+  /** The tool settings the run pinned; admission checks selections against these. */
   tools: OwnerToolSettings;
 }
 
@@ -836,9 +844,20 @@ export class RunManager {
     };
   }
 
-  /** The owner's tool settings a new top-level run resolves against, read once and pinned. */
-  private async startTools(input: StartRunInput): Promise<OwnerToolSettings> {
-    return (await this.settings.ownerTools?.(input.ownerId)) ?? { byHarness: {}, mcpServers: [] };
+  /**
+   * The owner's tool settings a new top-level run resolves against, read once. Admission narrows
+   * the pin to the servers the run's graph selects (`prepareAdmission`).
+   */
+  private async startTools(input: StartRunInput): Promise<RunToolPin> {
+    const owner = (await this.settings.ownerTools?.(input.ownerId)) ?? {
+      byHarness: {},
+      mcpServers: [],
+    };
+    return {
+      byHarness: owner.byHarness,
+      mcpServers: owner.mcpServers.map((server) => server.id),
+      servers: owner.mcpServers,
+    };
   }
 
   /** The defaults a new top-level run inherits, read once at its start and pinned (ADR-0041). */
@@ -874,8 +893,8 @@ export class RunManager {
         root: prepared.version,
         versions,
         subloopVersions: intent.queued.subloopVersions ?? {},
-        defaults: prepared.run.pinned.defaults,
-        tools: prepared.run.pinned.tools,
+        defaults: intent.run.pinned.defaults,
+        tools: pinnedToolSettings(intent.run.pinned.tools),
       });
       const admitted = await this.withPinLock(async () => {
         await this.assertVersionPresent(prepared.sourceId, input.loopId);
@@ -927,17 +946,23 @@ export class RunManager {
   }
 
   private async prepareAdmission(
-    { version, run, thread: initialThread, snapshot, conversationTurn }: PreparedStart,
+    { version, run: prepared, thread: initialThread, snapshot, conversationTurn }: PreparedStart,
     inherited: Record<string, string>,
-    versions?: Map<string, LoopVersionRecord>,
+    versions: Map<string, LoopVersionRecord> = new Map(),
   ): Promise<RunAdmission> {
-    const reached = new Set<string>([run.loopId]);
+    const reached = new Set<string>([prepared.loopId]);
     const subloopVersions = await this.pinSubloops(
       version.definition,
       inherited,
       reached,
       versions,
     );
+    // Pin only the server definitions the run's graph selects; children inherit and narrow again.
+    const definitions = [version.definition, ...[...versions.values()].map((v) => v.definition)];
+    const run: RunRecord = {
+      ...prepared,
+      pinned: { ...prepared.pinned, tools: narrowToolPin(prepared.pinned.tools, definitions) },
+    };
     return {
       run,
       initialThread,
@@ -946,7 +971,7 @@ export class RunManager {
       queued: {
         type: 'run.queued',
         versionId: run.versionId,
-        pinned: run.pinned,
+        pinned: publicRunPin(run.pinned),
         initialThread,
         ...(Object.keys(subloopVersions).length ? { subloopVersions } : {}),
       },
@@ -1367,7 +1392,7 @@ export class RunManager {
         message: 'The server is shutting down. Try recovery after it restarts.',
       };
       return {
-        ...run,
+        ...publicRun(run),
         recovery: {
           ...recovery,
           resume: action,
@@ -1377,7 +1402,7 @@ export class RunManager {
         },
       };
     }
-    return { ...run, recovery };
+    return { ...publicRun(run), recovery };
   }
 
   async getRecovery(runId: string): Promise<RunRecovery> {
@@ -1655,7 +1680,10 @@ export class RunManager {
           !missing ||
           missing.visitId !== visit.visitId ||
           node?.kind !== 'inference' ||
-          node.config.harness !== missing.harness
+          // The missing conversation's own entry: the step's harness, or the fallback it names.
+          (missing.fallbackIndex === undefined
+            ? node.config.harness
+            : node.config.fallback?.[missing.fallbackIndex]?.harness) !== missing.harness
         )
           throw new EngineRequestError(
             'INVALID_STATE',
@@ -1960,7 +1988,7 @@ export class RunManager {
           queued: {
             type: 'run.queued',
             versionId: run.versionId,
-            pinned: run.pinned,
+            pinned: publicRunPin(run.pinned),
             replayOf,
             initialThread: thread,
             ...(Object.keys(subloopVersions).length > 0 ? { subloopVersions } : {}),

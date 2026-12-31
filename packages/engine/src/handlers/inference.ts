@@ -1,5 +1,6 @@
 import {
   COMMAND_PREVIEW_MAX,
+  MAX_INSTRUCTIONS_LENGTH,
   PROGRESS_SUMMARY_MAX,
   type ContextThread,
   type Effort,
@@ -15,6 +16,7 @@ import {
 import {
   applyPatch,
   observeTemplate,
+  pinnedToolSettings,
   resolveToolAccess,
   selectedServers,
   threadView,
@@ -467,6 +469,7 @@ function missingSessionFailure(
     model: selection.model,
     effort: selection.effort,
     ...(sessionId ? { sessionId } : {}),
+    ...(entry.fallbackIndex !== undefined ? { fallbackIndex: entry.fallbackIndex } : {}),
   };
   return new RunFailureError(
     'HARNESS_SESSION_MISSING',
@@ -489,21 +492,38 @@ export const inferenceHandler: NodeHandler<'inference'> = {
     if (recovered?.submission === 'delivery-uncertain' && !canContinueTurn(recovered))
       throw recoveryFailure(recovered, ctx.node.id);
     // The step's own harness, then its fallback entries in order (#906). Each entry's model and
-    // effort inherit within its own harness through the same resolver.
+    // effort inherit within its own harness through the same resolver. Chain index 0 is the step's
+    // own harness; fallback entry i is chain index i + 1.
+    const fresh = visit.freshSession;
     const chain: Attempt[] = [
-      {
-        harness: config.harness,
-        model: visit.freshSession?.model ?? config.model,
-        effort: visit.freshSession?.effort ?? config.effort,
-      },
+      { harness: config.harness, model: config.model, effort: config.effort },
       ...(config.fallback ?? []).map((entry, fallbackIndex) => ({ ...entry, fallbackIndex })),
     ];
-    // A recovered turn belongs to one entry. Continuing it stays on that entry, with no further
-    // fallback; an uninvoked turn on a fallback entry restarts the chain from the step's harness.
+    const entryIndex = (fallbackIndex: number | undefined, what: string): number => {
+      const index = fallbackIndex === undefined ? 0 : fallbackIndex + 1;
+      // The definition is pinned, so a recorded entry the step does not have is damaged history.
+      if (index >= chain.length)
+        throw new Error(
+          `${what} names fallback entry ${String(fallbackIndex)}, which the pinned step does not have`,
+        );
+      return index;
+    };
     let first = 0;
-    if (recovered?.turn.fallbackIndex !== undefined) {
-      if (recovered.submission === 'definitely-not-submitted') recovered = undefined;
-      else first = Math.min(recovered.turn.fallbackIndex + 1, chain.length - 1);
+    if (fresh) {
+      // An explicit fresh-session choice names the entry whose conversation went missing, with
+      // the model and effort it was given; it never changes another entry's selection.
+      first = entryIndex(fresh.fallbackIndex, 'The fresh-session choice');
+      chain[first] = { ...chain[first]!, model: fresh.model, effort: fresh.effort };
+    } else if (recovered?.turn.fallbackIndex !== undefined) {
+      // A recovered turn stays on its entry: a repair or continuation is retried or continued
+      // there, exactly as on the step's own harness, never re-run as a new authored task. Only
+      // an authored task that never reached the provider restarts the chain from the beginning.
+      if (
+        recovered.turn.promptKind === 'authored' &&
+        recovered.submission === 'definitely-not-submitted'
+      )
+        recovered = undefined;
+      else first = entryIndex(recovered.turn.fallbackIndex, 'The recovered turn');
     }
     // Only an authored task that may not have reached the provider can move to another harness.
     const fallbackAllowed =
@@ -560,6 +580,22 @@ export const inferenceHandler: NodeHandler<'inference'> = {
             view,
           )
         : undefined;
+    // Harnesses receive instructions on the command line; refuse text that cannot fit before any
+    // provider work, instead of a misleading process start failure.
+    if (instructions !== undefined && instructions.length > MAX_INSTRUCTIONS_LENGTH)
+      throw new RunFailureError(
+        'TEMPLATE_ERROR',
+        `The rendered instructions are ${instructions.length} characters; at most ${MAX_INSTRUCTIONS_LENGTH} can be sent to a harness. Shorten the instructions template or what it includes.`,
+        {
+          nodeId: ctx.node.id,
+          resumable: false,
+          details: {
+            boundary: 'inference.instructions.template',
+            length: instructions.length,
+            max: MAX_INSTRUCTIONS_LENGTH,
+          },
+        },
+      );
     let authoredPrompt: string | undefined;
     const renderPrompt = async () =>
       (authoredPrompt ??=
@@ -586,7 +622,7 @@ export const inferenceHandler: NodeHandler<'inference'> = {
         harness: harnessId,
         step: config.tools,
         loop: ctx.definition.settings.tools,
-        owner: ctx.run.pinned.tools,
+        owner: pinnedToolSettings(ctx.run.pinned.tools),
       });
       const unknown = resolution.missing[0];
       if (unknown)

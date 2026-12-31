@@ -6,10 +6,10 @@ const print = (value) => process.stdout.write(JSON.stringify(value) + '\n');
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 // The fake is owned by the disposable API. Its IPC channel closes even on a hard API kill.
 process.on('disconnect', () => process.exit(0));
-if (args.includes('--version')) process.stdout.write('2.1.326\n');
+if (args.includes('--version')) process.stdout.write('2.1.358\n');
 else if (args.includes('--help'))
   process.stdout.write(
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --mcp-config --settings --append-system-prompt --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume\n',
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --mcp-config --settings --append-system-prompt --include-hook-events --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume\n',
   );
 else if (args.includes('auth')) print({ authMethod: 'claude.ai' });
 else {

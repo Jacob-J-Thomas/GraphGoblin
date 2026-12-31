@@ -96,9 +96,8 @@ export class CodexDecider implements DeciderPort {
           schema: routeSchema(labels),
           model: request.model,
           effort: request.effort,
-          // The engine sends tool-free access for every judgment; forward it so the structured
-          // turn never falls back to inheriting configured tools.
-          ...(request.tools ? { tools: request.tools } : {}),
+          // The engine sends tool-free access for every judgment; the structured turn uses exactly it.
+          tools: request.tools,
         },
         signal,
       )

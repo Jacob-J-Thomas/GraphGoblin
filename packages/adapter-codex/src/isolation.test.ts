@@ -650,7 +650,7 @@ describe('refusals before the turn starts', () => {
 describe('structured calls through the common adapter', () => {
   const structured = async (
     machine: Machine,
-    access?: ResolvedToolAccess,
+    access: ResolvedToolAccess,
     instructions?: string,
   ) => {
     const { directory, files, harness } = await fakeHarness(machine);
@@ -662,7 +662,7 @@ describe('structured calls through the common adapter', () => {
           effort: 'low',
           prompt: 'Controlled structured fixture; no provider call',
           schema: { type: 'object', properties: {}, additionalProperties: false },
-          ...(access ? { tools: access } : {}),
+          tools: access,
           ...(instructions !== undefined ? { instructions } : {}),
         },
         new AbortController().signal,
@@ -673,11 +673,13 @@ describe('structured calls through the common adapter', () => {
     return configArgs(files.argv);
   };
 
-  it('inherits, with GraphGoblin plugin off, when the caller passes no tool access', async () => {
-    expect(await structured({ standalone: ['docs'], plugins: [OWN_PLUGIN] })).toEqual([
-      'plugins.graphgoblin@graphgoblin-local.enabled=false',
-      ...THREAD,
-    ]);
+  it('inherits, with GraphGoblin plugin off, when the caller asks for inherit', async () => {
+    expect(
+      await structured(
+        { standalone: ['docs'], plugins: [OWN_PLUGIN] },
+        { configured: 'inherit', mcpServers: [] },
+      ),
+    ).toEqual(['plugins.graphgoblin@graphgoblin-local.enabled=false', ...THREAD]);
   }, 30_000);
 
   it("applies the caller's resolved access and instructions", async () => {

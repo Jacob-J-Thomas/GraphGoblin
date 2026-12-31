@@ -4,7 +4,8 @@ import {
   JsonValueSchema,
   ReturnChannelSchema,
   RunEventSchema,
-  RunRecordSchema,
+  PublicRunRecordSchema,
+  publicRun,
   RunSnapshotSchema,
   RecoveryCommandSchema,
   RunStatusSchema,
@@ -92,7 +93,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
             allowDraft: z.boolean().optional(),
           })
           .default({}),
-        response: { 202: z.object({ run: RunRecordSchema }) },
+        response: { 202: z.object({ run: PublicRunRecordSchema }) },
       },
     },
     async (request, reply) => {
@@ -128,7 +129,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
           },
         );
         reply.status(202);
-        return { run };
+        return { run: publicRun(run) };
       } catch (error) {
         if (error instanceof RunReadinessError)
           return problem(reply, 422, 'HARNESS_NOT_READY', error.message, error.issues);
@@ -166,7 +167,10 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
           limit: z.coerce.number().int().min(1).max(500).optional(),
         }),
         response: {
-          200: z.object({ items: z.array(RunRecordSchema), nextCursor: z.string().nullable() }),
+          200: z.object({
+            items: z.array(PublicRunRecordSchema),
+            nextCursor: z.string().nullable(),
+          }),
         },
       },
     },
@@ -189,7 +193,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
         limit: q.limit ?? 100,
       });
       return {
-        items: page.items,
+        items: page.items.map(publicRun),
         nextCursor: page.next ? encodeRunCursor(page.next) : null,
       };
     },
@@ -398,12 +402,12 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
           tags: ['runs'],
           summary: `${action === 'cancel' ? 'Cancel' : 'Pause'} a run`,
           params: IdParams,
-          response: { 200: RunRecordSchema },
+          response: { 200: PublicRunRecordSchema },
         },
       },
       async (request) => {
         await ownedRun(request, request.params.id);
-        return manager[action](request.params.id, request.auth.actor);
+        return publicRun(await manager[action](request.params.id, request.auth.actor));
       },
     );
   }
@@ -417,7 +421,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
         params: IdParams,
         body: RecoveryCommandSchema,
         response: {
-          200: RunRecordSchema,
+          200: PublicRunRecordSchema,
           409: RecoveryConflictSchema,
           503: RecoveryUnavailableSchema,
         },
@@ -425,7 +429,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
     },
     async (request) => {
       await ownedRun(request, request.params.id);
-      return manager.resume(request.params.id, request.auth.actor, request.body);
+      return publicRun(await manager.resume(request.params.id, request.auth.actor, request.body));
     },
   );
 
@@ -437,16 +441,18 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
         summary: 'Explicitly start a fresh session for the observed missing-session failure',
         params: IdParams,
         body: z.strictObject({ nodeId: SlugSchema, failureSeq: z.number().int().positive() }),
-        response: { 200: RunRecordSchema },
+        response: { 200: PublicRunRecordSchema },
       },
     },
     async (request) => {
       await ownedRun(request, request.params.id);
-      return manager.recoverSession(
-        request.params.id,
-        request.body.nodeId,
-        request.body.failureSeq,
-        request.auth.actor,
+      return publicRun(
+        await manager.recoverSession(
+          request.params.id,
+          request.body.nodeId,
+          request.body.failureSeq,
+          request.auth.actor,
+        ),
       );
     },
   );
@@ -458,16 +464,18 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
         summary: 'Answer a wait node in input mode',
         params: IdParams,
         body: z.strictObject({ waitId: z.string().min(1).max(64), input: JsonValueSchema }),
-        response: { 200: RunRecordSchema, 409: WaitConflictSchema },
+        response: { 200: PublicRunRecordSchema, 409: WaitConflictSchema },
       },
     },
     async (request) => {
       await ownedRun(request, request.params.id);
-      return manager.provideInput(
-        request.params.id,
-        request.body.waitId,
-        request.body.input,
-        request.auth.actor,
+      return publicRun(
+        await manager.provideInput(
+          request.params.id,
+          request.body.waitId,
+          request.body.input,
+          request.auth.actor,
+        ),
       );
     },
   );
@@ -484,19 +492,20 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
           payload: JsonValueSchema.optional(),
         }),
         response: {
-          200: z.object({ run: RunRecordSchema, woke: z.boolean() }),
+          200: z.object({ run: PublicRunRecordSchema, woke: z.boolean() }),
           409: WaitConflictSchema,
         },
       },
     },
     async (request) => {
       await ownedRun(request, request.params.id);
-      return manager.signal(
+      const signalled = await manager.signal(
         request.params.id,
         request.params.name,
         request.body.waitId,
         request.body.payload ?? null,
       );
+      return { ...signalled, run: publicRun(signalled.run) };
     },
   );
 
@@ -515,7 +524,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
           ),
         }),
         response: {
-          202: z.object({ run: RunRecordSchema }),
+          202: z.object({ run: PublicRunRecordSchema }),
           409: RecoveryConflictSchema,
           503: RecoveryUnavailableSchema,
         },
@@ -532,7 +541,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
         caller: { kind: request.auth.actor.kind, id: request.auth.actor.id },
       });
       reply.status(202);
-      return { run };
+      return { run: publicRun(run) };
     },
   );
 

@@ -1,4 +1,4 @@
-import { LoopDefinitionSchema, RunPinSchema } from '@graphgoblin/contracts';
+import { LoopDefinitionSchema, RunPinSchema, publicRunPin } from '@graphgoblin/contracts';
 import type {
   ClassifierBinding,
   ContextThread,
@@ -167,7 +167,7 @@ export function pinMatches(
     !versionMatches(run, version, initial) ||
     queued?.type !== 'run.queued' ||
     queued.versionId !== run.versionId ||
-    !samePin(queued.pinned, run.pinned)
+    !samePin(queued.pinned, publicRunPin(run.pinned))
   )
     return false;
   // SQLite can return a syntactically valid JSON value with invalid fields. Hold a graph the

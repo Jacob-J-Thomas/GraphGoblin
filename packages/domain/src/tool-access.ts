@@ -4,6 +4,7 @@ import type {
   LoopDefinition,
   LoopToolSettings,
   OwnerToolSettings,
+  RunToolPin,
   StepToolAccess,
   ToolConfigured,
   TurnToolEvidence,
@@ -135,4 +136,33 @@ export function toolAccessIssues(
         });
   }
   return issues;
+}
+
+/** Every server id a definition selects: its loop settings' list and each step's own list. */
+export function definitionServerIds(
+  definition: Pick<LoopDefinition, 'settings' | 'nodes'>,
+): string[] {
+  const ids = new Set(definition.settings.tools?.mcpServers ?? []);
+  for (const node of definition.nodes)
+    if (node.kind === 'inference')
+      for (const id of node.config.tools?.mcpServers ?? []) ids.add(id);
+  return [...ids];
+}
+
+/**
+ * A run's tool pin narrowed to the servers its definitions select, across the subloop graph it
+ * admits: only those definitions are kept. Configured availability is kept as pinned.
+ */
+export function narrowToolPin(
+  pin: RunToolPin,
+  definitions: readonly Pick<LoopDefinition, 'settings' | 'nodes'>[],
+): RunToolPin {
+  const selected = new Set(definitions.flatMap(definitionServerIds));
+  const servers = (pin.servers ?? []).filter((server) => selected.has(server.id));
+  return { byHarness: pin.byHarness, mcpServers: servers.map((server) => server.id), servers };
+}
+
+/** The owner tool settings a run pin resolves against: its pinned definitions only. */
+export function pinnedToolSettings(pin: RunToolPin): OwnerToolSettings {
+  return { byHarness: pin.byHarness, mcpServers: [...(pin.servers ?? [])] };
 }

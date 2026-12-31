@@ -156,7 +156,7 @@ describe('tool access issues', () => {
     const started = await t!.app.inject({ method: 'POST', url: `/loops/${id}/runs`, payload: {} });
     expect(started.statusCode, started.body).toBe(202);
     const run = started.json<{ run: RunRecord }>().run;
-    expect(run.pinned.tools).toEqual({ byHarness: {}, mcpServers: [ha] });
+    expect(run.pinned.tools).toEqual({ byHarness: {}, mcpServers: ['home-assistant'] });
     await t!.idle();
     expect(codex.started.at(-1)?.tools).toEqual({ configured: 'inherit', mcpServers: [ha] });
   });
@@ -364,5 +364,80 @@ describe('resolved fallback duplicates through the API (#906 QA-5)', () => {
       code: 'FALLBACK_INVALID',
       errors: [expect.objectContaining({ code: 'FALLBACK_DUPLICATE', path: 'config.fallback.0' })],
     });
+  });
+});
+
+describe('chain readiness through the API (#906 review P3-4)', () => {
+  const chain = { fallback: [{ harness: 'claude', model: 'claude-sonnet-5-5', effort: 'low' }] };
+
+  it.each(['transport', 'unknown'] as const)(
+    'keeps blocking when the primary is unready in %s state, even with a ready fallback',
+    async (state) => {
+      const { codex } = await open();
+      const id = await t!.publishLoop(loop(chain));
+      codex.preflightResult = readinessFailure('codex', state);
+      const validated = await t!.app.inject({
+        method: 'POST',
+        url: `/loops/${id}/validate`,
+        payload: { definition: loop(chain) },
+      });
+      expect(validated.json()).toMatchObject({ publishable: false });
+      expect(
+        codes(validated.json<{ issues: LoopIssue[] }>().issues).filter(([code]) =>
+          String(code).startsWith('HARNESS_READINESS_'),
+        ),
+      ).toEqual([[`HARNESS_READINESS_${state.toUpperCase()}`, 'config.harness']]);
+      const refused = await t!.app.inject({
+        method: 'POST',
+        url: `/loops/${id}/runs`,
+        payload: {},
+      });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json()).toMatchObject({
+        code: 'HARNESS_NOT_READY',
+        errors: [expect.objectContaining({ path: 'config.harness' })],
+      });
+    },
+  );
+
+  it('admits a ready primary whose fallback is unready in transport state', async () => {
+    const { claude } = await open();
+    const id = await t!.publishLoop(loop(chain));
+    claude.preflightResult = readinessFailure('claude', 'transport');
+    const started = await t!.app.inject({ method: 'POST', url: `/loops/${id}/runs`, payload: {} });
+    expect(started.statusCode, started.body).toBe(202);
+    await t!.idle();
+  });
+});
+
+describe('run APIs never return pinned server definitions (#906 review P2-1)', () => {
+  it('projects pinned tool access to configured access and server ids everywhere', async () => {
+    const { codex } = await open();
+    const secret = { ...ha, env: { HA_TOKEN_HINT: 'plain-but-private' } };
+    const other = { id: 'files', command: '/opt/private/files-mcp', args: ['--root', '/srv'] };
+    await putSettings({ tools: { mcpServers: [secret, other] } });
+    const id = await t!.publishLoop(loop({ tools: { mcpServers: ['home-assistant'] } }));
+    const started = await t!.app.inject({ method: 'POST', url: `/loops/${id}/runs`, payload: {} });
+    expect(started.statusCode, started.body).toBe(202);
+    const run = started.json<{ run: RunRecord }>().run;
+    const bodies = [started.body];
+    bodies.push((await t!.app.inject({ method: 'GET', url: `/runs/${run.id}` })).body);
+    bodies.push((await t!.app.inject({ method: 'GET', url: '/runs' })).body);
+    await t!.idle();
+    bodies.push((await t!.app.inject({ method: 'GET', url: `/runs/${run.id}/events` })).body);
+    bodies.push((await t!.app.inject({ method: 'GET', url: `/runs/${run.id}` })).body);
+    for (const body of bodies) {
+      expect(body).not.toContain('/usr/local/bin/ha-mcp');
+      expect(body).not.toContain('plain-but-private');
+      expect(body).not.toContain('/opt/private/files-mcp');
+      expect(body).not.toContain('"servers"');
+    }
+    expect(run.pinned.tools).toEqual({ byHarness: {}, mcpServers: ['home-assistant'] });
+    const snapshot = (
+      await t!.app.inject({ method: 'GET', url: `/runs/${run.id}` })
+    ).json<RunRecord>();
+    expect(snapshot.pinned.tools).toEqual({ byHarness: {}, mcpServers: ['home-assistant'] });
+    // The turn still ran with the pinned definition.
+    expect(codex.started[0]?.tools.mcpServers).toEqual([secret]);
   });
 });

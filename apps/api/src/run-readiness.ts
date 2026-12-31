@@ -1,11 +1,13 @@
 import type {
   Effort,
   HarnessId,
+  HarnessReadinessState,
   LoopIssue,
   LoopVersionRecord,
   ModelCatalogEntry,
 } from '@graphgoblin/contracts';
 import {
+  blockingReadiness,
   fallbackDuplicateIssues,
   readinessMessage,
   resolveHarnessModel,
@@ -162,12 +164,13 @@ export async function assertRunReadiness(
     version: LoopVersionRecord,
     nodeId: string,
     { harness, model, effort, path }: ChainEntry,
-  ): Promise<{ ready: boolean; issues: LoopIssue[] }> => {
+  ): Promise<{ ready: boolean; state: HarnessReadinessState; issues: LoopIssue[] }> => {
     const result = await readiness.probe(harness);
     if (result.state !== 'ready') {
       const detail = result.problems.join(' ') || readinessMessage(harness, result.state);
       return {
         ready: false,
+        state: result.state,
         issues: [
           {
             code: 'HARNESS_READINESS_' + result.state.toUpperCase().replaceAll('-', '_'),
@@ -193,6 +196,7 @@ export async function assertRunReadiness(
       if (resolution.status !== 'ready')
         return {
           ready: true,
+          state: 'ready',
           issues: [
             {
               code: resolution.code,
@@ -203,15 +207,17 @@ export async function assertRunReadiness(
             },
           ],
         };
-      return { ready: true, issues: [] };
+      return { ready: true, state: 'ready', issues: [] };
     }
-    if (harness !== 'claude' || result.models === undefined) return { ready: true, issues: [] };
+    if (harness !== 'claude' || result.models === undefined)
+      return { ready: true, state: 'ready', issues: [] };
     const resolution = resolveHarnessModel({ ...inherited, claudeCapabilities: result.models });
     // Other catalog/configuration failures keep their existing execution-time handling.
     if (resolution.status !== 'invalid' || resolution.code !== 'EFFORT_UNSUPPORTED')
-      return { ready: true, issues: [] };
+      return { ready: true, state: 'ready', issues: [] };
     return {
       ready: true,
+      state: 'ready',
       issues: [
         {
           code: resolution.code,
@@ -226,9 +232,9 @@ export async function assertRunReadiness(
   const results = await Promise.all(
     groups.map(async ({ version, nodeId, chain }) => {
       const entries = await Promise.all(chain.map((entry) => check(version, nodeId, entry)));
-      const anyReady = entries.some((entry) => entry.ready);
+      const blocking = blockingReadiness(entries);
       return entries
-        .filter((entry) => entry.ready || !anyReady)
+        .filter((entry, index) => entry.ready || blocking[index])
         .flatMap((entry) => entry.issues)
         .map((issue) => located(version, issue));
     }),

@@ -34,15 +34,12 @@ function parseLoose(text: string): unknown {
   }
 }
 
-/** Tool access for a structured call whose caller passes none: today's `inherit`, no servers. */
-const DEFAULT_TOOLS: ResolvedToolAccess = { configured: 'inherit', mcpServers: [] };
-
 /**
  * `StructuredPort` over Codex: one fresh thread per call with an output schema, a read-only
  * sandbox, approval `never`, no network, and no web search for local commands. The call runs
  * through the harness with the tool access and instructions its caller resolved, applied exactly
- * as on inference turns (`tools.ts`, ADR-0096); a caller that passes none gets `inherit` with no
- * declared servers. Without a working directory it runs in an empty temporary directory, so the
+ * as on inference turns (`tools.ts`, ADR-0096). The access is required: a structured call never
+ * defaults to inheriting configured extensions. Without a working directory it runs in an empty temporary directory, so the
  * model sees no project files. Schema validation stays with the engine.
  */
 export class CodexStructured implements StructuredPort {
@@ -58,8 +55,8 @@ export class CodexStructured implements StructuredPort {
       model?: string;
       effort?: Effort;
       workingDirectory?: string;
-      /** The caller's resolved tool access; `inherit` with no servers when absent. */
-      tools?: ResolvedToolAccess;
+      /** The caller's resolved tool access; the engine sends tool-free access for judgments. */
+      tools: ResolvedToolAccess;
       /** The caller's rendered instructions, sent as `developer_instructions`. */
       instructions?: string;
     },
@@ -81,7 +78,7 @@ export class CodexStructured implements StructuredPort {
             networkAccess: false,
             webSearch: false,
           },
-          tools: request.tools ?? DEFAULT_TOOLS,
+          tools: request.tools,
           ...(request.instructions !== undefined ? { instructions: request.instructions } : {}),
           turn: { prompt: request.prompt, outputSchema: request.schema },
         },

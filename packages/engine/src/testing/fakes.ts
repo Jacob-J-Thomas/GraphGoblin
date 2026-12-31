@@ -726,20 +726,16 @@ export class FakeDecider implements DeciderPort {
 }
 
 export class FakeStructured implements StructuredPort {
-  readonly requests: { prompt: string; schema: unknown; tools?: ResolvedToolAccess }[] = [];
+  readonly requests: { prompt: string; schema: unknown; tools: ResolvedToolAccess }[] = [];
   constructor(private responder: (prompt: string, schema: unknown) => unknown = () => ({})) {}
   respondWith(responder: (prompt: string, schema: unknown) => unknown): void {
     this.responder = responder;
   }
   complete(
-    request: { prompt: string; schema: unknown; tools?: ResolvedToolAccess },
+    request: { prompt: string; schema: unknown; tools: ResolvedToolAccess },
     _signal?: AbortSignal,
   ): Promise<{ value: unknown }> {
-    this.requests.push({
-      prompt: request.prompt,
-      schema: request.schema,
-      ...(request.tools ? { tools: request.tools } : {}),
-    });
+    this.requests.push({ prompt: request.prompt, schema: request.schema, tools: request.tools });
     return Promise.resolve({ value: this.responder(request.prompt, request.schema) });
   }
 }

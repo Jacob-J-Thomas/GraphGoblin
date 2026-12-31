@@ -74,7 +74,7 @@ export const GatewayMcpServerSchema = z.strictObject({
     .optional()
     .meta(
       field(
-        'Extra environment variables for the server. Stored as plain Settings and shown to anyone who can read them: never put secrets here.',
+        'Extra environment variables for the server. Stored as plain Settings, readable by anyone who can read Settings, and copied into the pins of runs that select the server; run APIs never return them. Not for secrets.',
         { advanced: true },
       ),
     ),

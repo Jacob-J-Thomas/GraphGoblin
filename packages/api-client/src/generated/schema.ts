@@ -6176,6 +6176,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
             } | undefined;
         };
         WaitSpecInput: {
@@ -6262,17 +6263,7 @@ export interface components {
                         } | undefined;
                     } | undefined;
                     /** @default [] */
-                    mcpServers?: {
-                        id: string;
-                        command: string;
-                        /** @default [] */
-                        args?: string[] | undefined;
-                        env?: {
-                            [key: string]: string;
-                        } | undefined;
-                        startupTimeoutSeconds?: number | undefined;
-                        toolTimeoutSeconds?: number | undefined;
-                    }[] | undefined;
+                    mcpServers?: string[] | undefined;
                 } | undefined;
             };
             parentRunId?: string | undefined;
@@ -6404,17 +6395,7 @@ export interface components {
                         } | undefined;
                     } | undefined;
                     /** @default [] */
-                    mcpServers?: {
-                        id: string;
-                        command: string;
-                        /** @default [] */
-                        args?: string[] | undefined;
-                        env?: {
-                            [key: string]: string;
-                        } | undefined;
-                        startupTimeoutSeconds?: number | undefined;
-                        toolTimeoutSeconds?: number | undefined;
-                    }[] | undefined;
+                    mcpServers?: string[] | undefined;
                 } | undefined;
             };
             parentRunId?: string | undefined;
@@ -6755,17 +6736,7 @@ export interface components {
                         } | undefined;
                     } | undefined;
                     /** @default [] */
-                    mcpServers?: {
-                        id: string;
-                        command: string;
-                        /** @default [] */
-                        args?: string[] | undefined;
-                        env?: {
-                            [key: string]: string;
-                        } | undefined;
-                        startupTimeoutSeconds?: number | undefined;
-                        toolTimeoutSeconds?: number | undefined;
-                    }[] | undefined;
+                    mcpServers?: string[] | undefined;
                 } | undefined;
             };
             replayOf?: {
@@ -6847,6 +6818,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
                 nodeId: string;
                 failureSeq: number;
                 /** @constant */
@@ -9083,6 +9055,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
             } | undefined;
         };
         WaitSpec: {
@@ -9167,17 +9140,7 @@ export interface components {
                         } | undefined;
                     };
                     /** @default [] */
-                    mcpServers: {
-                        id: string;
-                        command: string;
-                        /** @default [] */
-                        args: string[];
-                        env?: {
-                            [key: string]: string;
-                        } | undefined;
-                        startupTimeoutSeconds?: number | undefined;
-                        toolTimeoutSeconds?: number | undefined;
-                    }[];
+                    mcpServers: string[];
                 };
             };
             parentRunId?: string | undefined;
@@ -9307,17 +9270,7 @@ export interface components {
                         } | undefined;
                     };
                     /** @default [] */
-                    mcpServers: {
-                        id: string;
-                        command: string;
-                        /** @default [] */
-                        args: string[];
-                        env?: {
-                            [key: string]: string;
-                        } | undefined;
-                        startupTimeoutSeconds?: number | undefined;
-                        toolTimeoutSeconds?: number | undefined;
-                    }[];
+                    mcpServers: string[];
                 };
             };
             parentRunId?: string | undefined;
@@ -9656,17 +9609,7 @@ export interface components {
                         } | undefined;
                     };
                     /** @default [] */
-                    mcpServers: {
-                        id: string;
-                        command: string;
-                        /** @default [] */
-                        args: string[];
-                        env?: {
-                            [key: string]: string;
-                        } | undefined;
-                        startupTimeoutSeconds?: number | undefined;
-                        toolTimeoutSeconds?: number | undefined;
-                    }[];
+                    mcpServers: string[];
                 };
             };
             replayOf?: {
@@ -9748,6 +9691,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
                 nodeId: string;
                 failureSeq: number;
                 /** @constant */

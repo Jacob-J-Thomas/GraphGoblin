@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_INSTRUCTIONS_LENGTH,
+  PublicRunPinSchema,
+  PublicRunRecordSchema,
+  publicRunPin,
   FallbackEntrySchema,
   FallbackReasonSchema,
   RunEventSchema,
@@ -89,7 +93,10 @@ describe('gateway MCP servers', () => {
   });
 
   it('documents that env values are plain settings, not secrets', () => {
-    expect(fieldMeta(GatewayMcpServerSchema.shape.env).description).toMatch(/never put secrets/);
+    const description = fieldMeta(GatewayMcpServerSchema.shape.env).description;
+    expect(description).toMatch(/plain Settings/);
+    expect(description).toMatch(/run APIs never return them/);
+    expect(description).toMatch(/Not for secrets/);
   });
 });
 
@@ -406,11 +413,26 @@ describe('pinned tool settings and turn evidence events', () => {
     const pin = samplePin();
     const { tools: _tools, ...withoutTools } = pin;
     expect(RunPinSchema.parse(withoutTools).tools).toEqual({ byHarness: {}, mcpServers: [] });
-    const declared = { byHarness: { claude: { configured: 'isolated' } }, mcpServers: [server] };
-    expect(RunPinSchema.parse({ ...pin, tools: declared }).tools).toEqual({
-      ...declared,
-      mcpServers: [{ ...server, args: [] }],
+    const pinned = {
+      byHarness: { claude: { configured: 'isolated' } },
+      mcpServers: ['home-assistant'],
+      servers: [server],
+    };
+    expect(RunPinSchema.parse({ ...pin, tools: pinned }).tools).toEqual({
+      ...pinned,
+      servers: [{ ...server, args: [] }],
     });
+  });
+
+  it('projects a pin and a run record without server definitions (#906 review P2-1)', () => {
+    const pin = samplePin({
+      tools: { byHarness: {}, mcpServers: ['home-assistant'], servers: [{ ...server, args: [] }] },
+    });
+    expect(publicRunPin(pin).tools).toEqual({ byHarness: {}, mcpServers: ['home-assistant'] });
+    expect(PublicRunPinSchema.safeParse(pin).success).toBe(false);
+    expect(PublicRunPinSchema.safeParse(publicRunPin(pin)).success).toBe(true);
+    const run = PublicRunRecordSchema.shape.pinned;
+    expect(run.safeParse(publicRunPin(pin)).success).toBe(true);
   });
 
   it('records the turn binding, provider reports, switches and attributed usage', () => {
@@ -461,5 +483,15 @@ describe('pinned tool settings and turn evidence events', () => {
         model: 'claude-sonnet-5-5',
       }),
     ).toMatchObject({ harness: 'claude', model: 'claude-sonnet-5-5' });
+  });
+});
+
+describe('instruction template bound (#906 review P3-8)', () => {
+  it('refuses a template longer than the bound', () => {
+    expect(MAX_INSTRUCTIONS_LENGTH).toBe(16_000);
+    const step = (template: string) =>
+      InferenceConfigSchema.safeParse({ prompt: { template: 'Go' }, instructions: { template } });
+    expect(step('x'.repeat(16_000)).success).toBe(true);
+    expect(issuePaths(step('x'.repeat(16_001)))).toEqual(['instructions.template']);
   });
 });

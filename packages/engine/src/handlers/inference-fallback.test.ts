@@ -64,7 +64,7 @@ describe('tool access resolution and pinning', () => {
     const version = engine.publish(inference({}));
     const run = await engine.runToIdle(version.loopId, { task: 'x' });
     expect(run.status).toBe('succeeded');
-    expect(run.pinned.tools).toEqual({ byHarness: {}, mcpServers: [] });
+    expect(run.pinned.tools).toEqual({ byHarness: {}, mcpServers: [], servers: [] });
     expect(engine.ports.harness.started[0]?.tools).toEqual({
       configured: 'inherit',
       mcpServers: [],
@@ -138,7 +138,11 @@ describe('tool access resolution and pinning', () => {
       mcpServers: [ha],
     });
     const next = await engine.runToIdle(version.loopId);
-    expect(next.pinned.tools).toEqual(current);
+    expect(next.pinned.tools).toEqual({
+      byHarness: {},
+      mcpServers: ['home-assistant'],
+      servers: current.mcpServers,
+    });
     expect(next.status).toBe('waiting');
   });
 
@@ -670,7 +674,10 @@ describe('pins across runs and internal faults', () => {
     const run = await engine.settle(started.id);
     expect(run.status).toBe('succeeded');
     const [kid] = await engine.ports.runs.listChildren(run.id);
-    expect(kid?.pinned.tools).toEqual(owner);
+    // The parent pins what its graph selects (the child's server); the child inherits that.
+    const pinnedFiles = { byHarness: owner.byHarness, mcpServers: ['files'], servers: [files] };
+    expect(run.pinned.tools).toEqual(pinnedFiles);
+    expect(kid?.pinned.tools).toEqual(pinnedFiles);
     expect(engine.ports.harness.started[0]?.tools).toEqual({
       configured: 'isolated',
       mcpServers: [files],
@@ -830,5 +837,231 @@ describe('adapter evidence and the fallback guard (#906 QA-1, QA-2)', () => {
     const run = await engine.runToIdle(version.loopId, { task: 'x' });
     expect(run.failure?.code).toBe('HARNESS_QUOTA_EXHAUSTED');
     expect(claude.started).toEqual([]);
+  });
+});
+
+describe('recovery on a fallback entry (#906 review P1-1, P3-1)', () => {
+  const CONTINUE =
+    'The previous turn was interrupted before GraphGoblin recorded its result. Continue the task from where you left off and finish it.';
+  const refusal = () =>
+    Object.assign(new Error('Transport failed'), {
+      code: 'HARNESS_TRANSPORT_FAILED',
+      retriable: true,
+      submission: 'definitely-not-submitted',
+    });
+  /** A Claude fallback whose first resumed turn is refused before submission. */
+  class RefusesFirstResume extends FakeHarness {
+    refusals = 1;
+    override resume(
+      sessionId: string,
+      request: Parameters<FakeHarness['resume']>[1],
+      signal: AbortSignal,
+    ) {
+      if (this.refusals-- > 0) throw refusal();
+      return super.resume(sessionId, request, signal);
+    }
+  }
+  function claudeFallback(engine: TestEngine, turns: ScriptedTurn[]) {
+    withClaude(engine);
+    const claude = new RefusesFirstResume(turns, 'claude');
+    engine.ports.harnesses.claude = claude;
+    return claude;
+  }
+
+  it('resends a refused repair on the same fallback session, never a new authored task', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const claude = claudeFallback(engine, [{ finalText: 'not a number' }, { finalText: '42' }]);
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        output: { schema: { jsonSchema: { type: 'number' }, repair: { maxAttempts: 2 } } },
+      }),
+    );
+    const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(failed.failure).toMatchObject({
+      code: 'HARNESS_TRANSPORT_FAILED',
+      resumable: true,
+      inference: { promptKind: 'repair', submission: 'definitely-not-submitted' },
+    });
+    const repair = ofType(engine.events(failed.id), 'harness.turn').at(-1)!;
+    expect(repair).toMatchObject({ harness: 'claude', promptKind: 'repair', fallbackIndex: 0 });
+    await engine.manager.resume(failed.id);
+    expect((await engine.settle(failed.id)).status).toBe('succeeded');
+    expect(engine.ports.harness.started).toHaveLength(1);
+    expect(claude.started).toHaveLength(1);
+    expect(claude.resumed).toMatchObject([
+      { sessionId: repair.resumeSessionId, request: { turn: { prompt: repair.prompt } } },
+    ]);
+    const turns = ofType(engine.events(failed.id), 'harness.turn');
+    expect(turns.filter((turn) => turn.promptKind === 'authored')).toHaveLength(2);
+    expect(turns.at(-1)).toMatchObject({ turnId: repair.turnId, harness: 'claude' });
+  });
+
+  it('resends a refused continuation on the same fallback session', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const claude = claudeFallback(engine, [
+      // Accepted, then interrupted by a transport failure: the work may have run.
+      failing('HARNESS_TRANSPORT_FAILED', {
+        error: { code: 'HARNESS_TRANSPORT_FAILED', message: 'stream dropped', retriable: true },
+        accepted: true,
+        submission: 'delivery-uncertain',
+      }),
+      { finalText: 'finished' },
+    ]);
+    const version = engine.publish(inference(chain()));
+    const interrupted = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(interrupted.failure).toMatchObject({
+      code: 'HARNESS_TRANSPORT_FAILED',
+      resumable: true,
+    });
+    // The continuation is refused before it reaches Claude.
+    await engine.manager.resume(interrupted.id);
+    const refused = await engine.settle(interrupted.id);
+    expect(refused.failure).toMatchObject({
+      resumable: true,
+      inference: { promptKind: 'continuation', submission: 'definitely-not-submitted' },
+    });
+    await engine.manager.resume(interrupted.id);
+    expect((await engine.settle(interrupted.id)).status).toBe('succeeded');
+    expect(engine.ports.harness.started).toHaveLength(1);
+    expect(claude.started).toHaveLength(1);
+    expect(claude.resumed.map((call) => call.request.turn.prompt)).toEqual([CONTINUE]);
+    const thread = await engine.manager.getThread(interrupted.id);
+    expect(thread?.outputs['infer']?.value).toBe('finished');
+  });
+
+  it('fails loudly when a recorded turn names an entry the pinned step lacks', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    withClaude(engine, [failing('HARNESS_NOT_INSTALLED')]);
+    const version = engine.publish(inference(chain()));
+    const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+    // Damage the history: the recorded fallback turn names an entry the step does not have.
+    const turn = ofType(engine.events(failed.id), 'harness.turn').at(-1)!;
+    (turn as { fallbackIndex?: number }).fallbackIndex = 2;
+    (turn as { promptKind: string }).promptKind = 'repair';
+    await engine.manager.resume(failed.id);
+    const again = await engine.settle(failed.id);
+    expect(again.failure?.code).toBe('INTERNAL_ERROR');
+  });
+
+  it.each([
+    ['the same harness', { harness: 'codex', model: 'gpt-6-sol' }, 'codex'],
+    ['another harness', { harness: 'claude', model: 'claude-sonnet-5-5', effort: 'low' }, 'claude'],
+  ] as const)(
+    'recovers a missing conversation on a fallback to %s with that entry, not the primary',
+    async (_, entry, harnessId) => {
+      const engine = await createTestEngine();
+      const claude = withClaude(engine);
+      const fallbackHarness = harnessId === 'codex' ? engine.ports.harness : claude;
+      // The fallback answers, its repair finds the conversation gone, then the fresh visit answers.
+      const fallbackTurns: ScriptedTurn[] = [
+        { finalText: 'not a number' },
+        failing('HARNESS_SESSION_MISSING', { submission: 'session-missing' }),
+        { finalText: '7' },
+      ];
+      if (harnessId === 'codex')
+        engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED'), ...fallbackTurns]);
+      else {
+        engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+        claude.script(fallbackTurns);
+      }
+      const version = engine.publish(
+        inference({
+          model: 'gpt-6-luna',
+          harnessOptions: readOnly,
+          fallback: [entry],
+          output: { schema: { jsonSchema: { type: 'number' }, repair: { maxAttempts: 1 } } },
+        }),
+      );
+      const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+      expect(failed.failure).toMatchObject({
+        code: 'HARNESS_SESSION_MISSING',
+        missingSession: { harness: harnessId, model: entry.model, fallbackIndex: 0 },
+      });
+      const failureSeq = engine
+        .events(failed.id)
+        .findLast((event) => event.type === 'run.failed')!.seq;
+      await engine.manager.recoverSession(failed.id, 'infer', failureSeq);
+      expect((await engine.settle(failed.id)).status).toBe('succeeded');
+      // The fresh conversation starts on the fallback entry with its own model.
+      expect(fallbackHarness.started.at(-1)).toMatchObject({ model: entry.model });
+      expect(ofType(engine.events(failed.id), 'harness.turn').at(-1)).toMatchObject({
+        harness: harnessId,
+        fallbackIndex: 0,
+        promptKind: 'authored',
+      });
+    },
+  );
+});
+
+describe('instruction length bound (#906 review P3-8)', () => {
+  it('refuses rendered instructions over the bound before any provider work', async () => {
+    const engine = await createTestEngine();
+    const version = engine.publish(
+      inference({ instructions: { template: '{{ trigger.payload.task }}' } }),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'x'.repeat(16_001) });
+    expect(run.failure).toMatchObject({
+      code: 'TEMPLATE_ERROR',
+      resumable: false,
+      details: { boundary: 'inference.instructions.template', length: 16_001, max: 16_000 },
+    });
+    expect(engine.ports.harness.started).toEqual([]);
+    expect(engine.eventTypes(run.id)).not.toContain('harness.turn');
+    const fits = await engine.runToIdle(version.loopId, { task: 'x'.repeat(16_000) });
+    expect(fits.status).toBe('succeeded');
+  });
+});
+
+describe('pinned server definitions (#906 review P2-1)', () => {
+  it('pins only the servers the run graph selects and keeps them out of the log', async () => {
+    const secretish = { ...files, env: { FILES_ROOT: '/srv/private' } };
+    const engine = await createTestEngine({
+      ownerTools: () => Promise.resolve({ byHarness: {}, mcpServers: [ha, secretish] }),
+    });
+    const version = engine.publish(inference({ tools: { mcpServers: ['home-assistant'] } }));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.pinned.tools).toEqual({
+      byHarness: {},
+      mcpServers: ['home-assistant'],
+      servers: [ha],
+    });
+    const log = JSON.stringify(engine.events(run.id));
+    expect(log).not.toContain('/usr/local/bin/ha-mcp');
+    expect(log).not.toContain('/srv/private');
+    expect(engine.events(run.id)[0]).toMatchObject({
+      type: 'run.queued',
+      pinned: { tools: { byHarness: {}, mcpServers: ['home-assistant'] } },
+    });
+    const snapshot = await engine.manager.getSnapshot(run.id);
+    expect(snapshot.pinned.tools).toEqual({ byHarness: {}, mcpServers: ['home-assistant'] });
+  });
+
+  it('pins the union of the root and subloop selections for a parent', async () => {
+    const engine = await createTestEngine({
+      maxConcurrentRuns: 2,
+      ownerTools: () => Promise.resolve({ byHarness: {}, mcpServers: [ha, files] }),
+    });
+    const child = engine.publish({
+      ...inference({ tools: { mcpServers: ['files'] } }),
+      name: 'Child selects files',
+    });
+    const parent = engine.publish({
+      ...singleNodeLoop('Parent selects ha', {
+        id: 'sub',
+        kind: 'subloop',
+        label: 'Sub',
+        config: { loopRef: { loopId: child.loopId } },
+      }),
+      settings: { tools: { mcpServers: ['home-assistant'] } },
+    });
+    const run = await engine.runToIdle(parent.loopId, { task: 'x' });
+    expect(run.pinned.tools.mcpServers).toEqual(['home-assistant', 'files']);
+    const [kid] = await engine.ports.runs.listChildren(run.id);
+    // The child narrows to what its own graph selects.
+    expect(kid?.pinned.tools).toEqual({ byHarness: {}, mcpServers: ['files'], servers: [files] });
   });
 });
