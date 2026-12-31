@@ -83,16 +83,14 @@ describe('the same edits save the same config', () => {
         await user.click(radio('output.capture', 'text'));
         await user.click(radio('output.toMessages', 'none'));
         await user.type(within(fieldAt('timeoutSeconds')).getByRole('spinbutton'), '90');
-        await user.click(
-          within(fieldAt('capabilities')).getByRole('button', { name: 'Add capabilities' }),
-        );
+        await user.click(within(fieldAt('tools')).getByRole('button', { name: 'Add tools' }));
       },
       {
         prompt: { template: 'Hi' },
         model: 'gpt-x',
         effort: 'high',
         harnessOptions: { sandbox: 'read-only', approval: 'on-request', networkAccess: true },
-        capabilities: {},
+        tools: {},
         output: { capture: 'text', toMessages: 'none' },
         timeoutSeconds: 90,
       },

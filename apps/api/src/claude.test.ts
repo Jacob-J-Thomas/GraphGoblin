@@ -43,9 +43,7 @@ beforeEach(async () => {
     authenticated: true,
     problems: [],
     authMethod: 'claude.ai',
-    supportedPolicies: [
-      claudePolicy({ sandbox: 'read-only', approval: 'never' }, undefined, 'win32'),
-    ],
+    supportedPolicies: [claudePolicy({ sandbox: 'read-only', approval: 'never' }, 'win32')],
     models: claudeModelCapabilities(),
   };
   t = await createTestApp({ harnesses: { codex: new FakeHarness(), claude } });

@@ -3,7 +3,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Effort, JsonSchema, Usage } from '@graphgoblin/contracts';
-import type { HarnessPort, StructuredPort } from '@graphgoblin/engine';
+import type { HarnessPort, ResolvedToolAccess, StructuredPort } from '@graphgoblin/engine';
 
 export interface CodexStructuredOptions {
   /** Directory for calls that name none; default a fresh empty temporary directory per call. */
@@ -36,10 +36,11 @@ function parseLoose(text: string): unknown {
 
 /**
  * `StructuredPort` over Codex: one fresh thread per call with an output schema, a read-only
- * sandbox, approval `never`, no network, and no web search for local commands. Configured plugins
- * are inherited as on other Codex turns; plugin tools follow the CLI's plugin policy (ADR-0067).
- * Without a working directory it runs in an empty temporary directory, so the model sees no
- * project files. Schema validation stays with the engine.
+ * sandbox, approval `never`, no network, and no web search for local commands. The call runs
+ * through the harness with the tool access and instructions its caller resolved, applied exactly
+ * as on inference turns (`tools.ts`, ADR-0096). The access is required: a structured call never
+ * defaults to inheriting configured extensions. Without a working directory it runs in an empty temporary directory, so the
+ * model sees no project files. Schema validation stays with the engine.
  */
 export class CodexStructured implements StructuredPort {
   constructor(
@@ -54,6 +55,10 @@ export class CodexStructured implements StructuredPort {
       model?: string;
       effort?: Effort;
       workingDirectory?: string;
+      /** The caller's resolved tool access; the engine sends tool-free access for judgments. */
+      tools: ResolvedToolAccess;
+      /** The caller's rendered instructions, sent as `developer_instructions`. */
+      instructions?: string;
     },
     signal: AbortSignal,
   ): Promise<{ value: unknown; usage?: Usage }> {
@@ -73,6 +78,8 @@ export class CodexStructured implements StructuredPort {
             networkAccess: false,
             webSearch: false,
           },
+          tools: request.tools,
+          ...(request.instructions !== undefined ? { instructions: request.instructions } : {}),
           turn: { prompt: request.prompt, outputSchema: request.schema },
         },
         signal,

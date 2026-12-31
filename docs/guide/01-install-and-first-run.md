@@ -22,7 +22,7 @@ Select Node 22.22.2 or later on PATH for the whole shell before installing, buil
 Run the API as the same operating-system user who logged into Codex. GraphGoblin uses that login and stores no Codex credentials.
 
 To use Claude Code, install and sign in to the native Windows or macOS CLI as the same
-operating-system user who runs the API. The adapter accepts version `2.1.326` or newer with the
+operating-system user who runs the API. The adapter accepts version `2.1.358` or newer with the
 required capabilities and fails closed on older versions, missing capabilities or other platforms,
 including Linux and the container image. Both platforms use the same launch policy, sign-in check
 and models.

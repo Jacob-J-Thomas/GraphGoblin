@@ -1,0 +1,108 @@
+{
+  "candidate": "da3f68c4ccb8152b87f915f8f19f7a57411663ea",
+  "dirty": false,
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "darwinKernel": "25.6.0",
+    "node": "v22.22.2"
+  },
+  "environment": {
+    "pathVariable": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "inheritedKeys": [
+      "HOME",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+      "__CF_USER_TEXT_ENCODING"
+    ]
+  },
+  "startedAt": "2026-12-31T18:20:35.066Z",
+  "settingsSha256Before": "c78c4a89d3d807cecf9784c63cadab3efa84df693cd01a60e9a66258ba863910",
+  "stateFileSha256Before": "797bf6a63aabb6c06ce03c6287fc0eb6e879928870388322019bf6811c5a86ab",
+  "submissions": 2,
+  "cases": [
+    {
+      "name": "skill-and-task-advertised-only-in-inherit-zero-query",
+      "status": "pass",
+      "builtinsByLaunch": {
+        "isolated/read-only": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "isolated/danger-full-access": [
+          "Bash",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Read",
+          "Write"
+        ],
+        "inherit/read-only": [
+          "Glob",
+          "Grep",
+          "Read",
+          "Skill",
+          "Task"
+        ],
+        "inherit/danger-full-access": [
+          "Bash",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Read",
+          "Skill",
+          "Task",
+          "Write"
+        ]
+      },
+      "toolsForAgentFlag": [
+        "Task",
+        "Read"
+      ]
+    },
+    {
+      "name": "project-skill-invocable-through-skill-in-inherit",
+      "status": "pass",
+      "finalText": "gg715-skill-446916df35",
+      "toolItems": [
+        "Skill",
+        "Skill completed"
+      ],
+      "policyTools": [
+        "Read",
+        "Glob",
+        "Grep",
+        "Skill",
+        "Task"
+      ],
+      "skillListedAtInit": true,
+      "codeWordReturned": true
+    },
+    {
+      "name": "read-only-sub-agent-cannot-write-edit-or-run-commands",
+      "status": "fail",
+      "code": "HARNESS_UNSUPPORTED_POLICY",
+      "message": "Claude CLI 2.1.358: required capability effective launch policy verification failed: Claude attempted an unavailable tool: Agent. Update GraphGoblin or report this Claude CLI version.",
+      "submission": "delivery-uncertain",
+      "toolItems": [],
+      "policyTools": null,
+      "refusedByAdapter": false,
+      "filesCreated": [],
+      "reportedNoWriteTools": false,
+      "toolListNamesWriteTools": false
+    }
+  ],
+  "cleanup": {
+    "ownTranscriptFoldersRemoved": 2,
+    "turnDirectories": 3
+  },
+  "settingsSha256After": "c78c4a89d3d807cecf9784c63cadab3efa84df693cd01a60e9a66258ba863910",
+  "settingsUnchanged": true,
+  "stateFileSha256After": "71e91829d3b3890206b84e2a89bed255846d29a9631053952bf82f64a059f3dc",
+  "stateFileChangedByCli": true,
+  "finishedAt": "2026-12-31T18:20:41.972Z"
+}

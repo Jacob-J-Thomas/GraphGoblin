@@ -8,6 +8,21 @@ macOS it refines the POSIX process-group cleanup of [ADR-0049](ADR-0049-delibera
 macOS qualification, independent review, CI and merge are separate evidence; this ADR claims
 none of them complete.
 
+Update 2026-12-31: the launch arguments and option refusals under
+[Platform admission and launch policy](#platform-admission-and-launch-policy) now describe Claude's
+`isolated` launch without declared servers. [ADR-0096](ADR-0096-proposed-harness-capability-policy.md)'s
+tool access (#715) adds the default `inherit` launch, gateway-declared MCP servers, web tools and
+step instructions, identically on both platforms; `webSearch: true` is no longer refused and
+capability slugs no longer exist ([ADR-0023](ADR-0023-installed-claude-code.md)'s note lists the
+launch changes). Readiness also requires `--mcp-config`, `--settings`,
+`--append-system-prompt` and `--include-hook-events`, and the minimum version below is now 2.1.358,
+the release on which tool access was qualified. A turn that can load MCP servers adds `MCP_CONNECTION_NONBLOCKING=0`,
+and `MCP_TIMEOUT` when a declared server sets a startup timeout, to the child environment below.
+The GraphGoblin plugin exclusion reads managed settings from
+`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS and
+`C:\Program Files\ClaudeCode\managed-settings.json` on Windows. Native qualification of tool
+access ran on macOS only.
+
 ## Context
 
 ADR-0023 admitted the owner-installed Claude Code CLI on native Windows only, and the adapter

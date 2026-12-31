@@ -4834,6 +4834,19 @@ export interface components {
                         };
                     } | undefined;
                 } | undefined;
+                tools?: {
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    mcpServers?: string[] | undefined;
+                } | undefined;
                 /** @default 10 */
                 maxNodeVisits?: (number | null) | undefined;
                 /** @default null */
@@ -5452,6 +5465,9 @@ export interface components {
                         path: string;
                         template: string;
                     }[] | undefined;
+                    instructions?: {
+                        template: string;
+                    } | undefined;
                     /** @default {} */
                     harnessOptions?: {
                         /**
@@ -5470,11 +5486,18 @@ export interface components {
                             [key: string]: unknown;
                         } & unknown) | undefined;
                     } | undefined;
-                    capabilities?: {
+                    tools?: {
+                        /** @enum {string} */
+                        configured?: ("inherit" | "isolated") | undefined;
                         mcpServers?: string[] | undefined;
-                        plugins?: string[] | undefined;
-                        skills?: string[] | undefined;
                     } | undefined;
+                    fallback?: {
+                        /** @enum {string} */
+                        harness: "codex" | "claude" | "ollama";
+                        model?: string | undefined;
+                        /** @enum {string} */
+                        effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+                    }[] | undefined;
                     /** @default {} */
                     output?: {
                         /** @enum {string} */
@@ -6134,6 +6157,13 @@ export interface components {
                         omittedHistoryPairs: number;
                     } | undefined;
                     resumeSessionId?: string | undefined;
+                    fallbackIndex?: number | undefined;
+                    instructions?: string | undefined;
+                    tools?: {
+                        /** @enum {string} */
+                        configured: "inherit" | "isolated";
+                        mcpServers: string[];
+                    } | undefined;
                 } | undefined;
             } | undefined;
             missingSession?: {
@@ -6146,6 +6176,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
             } | undefined;
         };
         WaitSpecInput: {
@@ -6218,6 +6249,22 @@ export interface components {
                         secretRef?: string | undefined;
                     };
                 };
+                /** @default {} */
+                tools?: {
+                    /** @default {} */
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    /** @default [] */
+                    mcpServers?: string[] | undefined;
+                } | undefined;
             };
             parentRunId?: string | undefined;
             invocationId: string;
@@ -6334,6 +6381,22 @@ export interface components {
                         secretRef?: string | undefined;
                     };
                 };
+                /** @default {} */
+                tools?: {
+                    /** @default {} */
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    /** @default [] */
+                    mcpServers?: string[] | undefined;
+                } | undefined;
             };
             parentRunId?: string | undefined;
             invocationId: string;
@@ -6659,6 +6722,22 @@ export interface components {
                         secretRef?: string | undefined;
                     };
                 };
+                /** @default {} */
+                tools?: {
+                    /** @default {} */
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    /** @default [] */
+                    mcpServers?: string[] | undefined;
+                } | undefined;
             };
             replayOf?: {
                 runId: string;
@@ -6739,6 +6818,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
                 nodeId: string;
                 failureSeq: number;
                 /** @constant */
@@ -6951,6 +7031,53 @@ export interface components {
                 omittedHistoryPairs: number;
             } | undefined;
             resumeSessionId?: string | undefined;
+            fallbackIndex?: number | undefined;
+            instructions?: string | undefined;
+            tools?: {
+                /** @enum {string} */
+                configured: "inherit" | "isolated";
+                mcpServers: string[];
+            } | undefined;
+        } | {
+            runId: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            /** @constant */
+            type: "harness.tools";
+            nodeId: string;
+            visitId: string;
+            turnId: string;
+            reported: {
+                name: string;
+                status: string;
+            }[];
+        } | {
+            runId: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            /** @constant */
+            type: "harness.fallback";
+            nodeId: string;
+            visitId: string;
+            /** @enum {string} */
+            reason: "HARNESS_QUOTA_EXHAUSTED" | "HARNESS_NOT_AUTHENTICATED" | "HARNESS_NOT_INSTALLED" | "HARNESS_CLI_INCOMPATIBLE" | "HARNESS_MODEL_UNAVAILABLE" | "MODEL_UNAVAILABLE";
+            from: {
+                /** @enum {string} */
+                harness: "codex" | "claude" | "ollama";
+                model?: string | undefined;
+                /** @enum {string} */
+                effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+            };
+            to: {
+                /** @enum {string} */
+                harness: "codex" | "claude" | "ollama";
+                model?: string | undefined;
+                /** @enum {string} */
+                effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+            };
+            fallbackIndex: number;
         } | {
             runId: string;
             seq: number;
@@ -6999,6 +7126,9 @@ export interface components {
                 /** @default 0 */
                 reasoningOutputTokens?: number | undefined;
             };
+            /** @enum {string} */
+            harness?: ("codex" | "claude" | "ollama") | undefined;
+            model?: string | undefined;
         } | {
             provenance: {
                 /** @enum {string} */
@@ -7598,6 +7728,19 @@ export interface components {
                         };
                     };
                 };
+                tools?: {
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    mcpServers?: string[] | undefined;
+                } | undefined;
                 /** @default 10 */
                 maxNodeVisits: number | null;
                 /** @default null */
@@ -8209,6 +8352,9 @@ export interface components {
                         path: string;
                         template: string;
                     }[] | undefined;
+                    instructions?: {
+                        template: string;
+                    } | undefined;
                     harnessOptions: {
                         /**
                          * @default workspace-write
@@ -8226,11 +8372,18 @@ export interface components {
                             [key: string]: unknown;
                         } & unknown) | undefined;
                     };
-                    capabilities?: {
+                    tools?: {
+                        /** @enum {string} */
+                        configured?: ("inherit" | "isolated") | undefined;
                         mcpServers?: string[] | undefined;
-                        plugins?: string[] | undefined;
-                        skills?: string[] | undefined;
                     } | undefined;
+                    fallback?: {
+                        /** @enum {string} */
+                        harness: "codex" | "claude" | "ollama";
+                        model?: string | undefined;
+                        /** @enum {string} */
+                        effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+                    }[] | undefined;
                     output: {
                         /** @enum {string} */
                         capture?: ("auto" | "text") | undefined;
@@ -8883,6 +9036,13 @@ export interface components {
                         omittedHistoryPairs: number;
                     } | undefined;
                     resumeSessionId?: string | undefined;
+                    fallbackIndex?: number | undefined;
+                    instructions?: string | undefined;
+                    tools?: {
+                        /** @enum {string} */
+                        configured: "inherit" | "isolated";
+                        mcpServers: string[];
+                    } | undefined;
                 } | undefined;
             } | undefined;
             missingSession?: {
@@ -8895,6 +9055,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
             } | undefined;
         };
         WaitSpec: {
@@ -8966,6 +9127,20 @@ export interface components {
                         endpoint: string;
                         secretRef?: string | undefined;
                     };
+                };
+                tools: {
+                    byHarness: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    };
+                    /** @default [] */
+                    mcpServers: string[];
                 };
             };
             parentRunId?: string | undefined;
@@ -9082,6 +9257,20 @@ export interface components {
                         endpoint: string;
                         secretRef?: string | undefined;
                     };
+                };
+                tools: {
+                    byHarness: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    };
+                    /** @default [] */
+                    mcpServers: string[];
                 };
             };
             parentRunId?: string | undefined;
@@ -9408,6 +9597,20 @@ export interface components {
                         secretRef?: string | undefined;
                     };
                 };
+                tools: {
+                    byHarness: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    };
+                    /** @default [] */
+                    mcpServers: string[];
+                };
             };
             replayOf?: {
                 runId: string;
@@ -9488,6 +9691,7 @@ export interface components {
                 model: string;
                 /** @enum {string} */
                 effort: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+                fallbackIndex?: number | undefined;
                 nodeId: string;
                 failureSeq: number;
                 /** @constant */
@@ -9700,6 +9904,53 @@ export interface components {
                 omittedHistoryPairs: number;
             } | undefined;
             resumeSessionId?: string | undefined;
+            fallbackIndex?: number | undefined;
+            instructions?: string | undefined;
+            tools?: {
+                /** @enum {string} */
+                configured: "inherit" | "isolated";
+                mcpServers: string[];
+            } | undefined;
+        } | {
+            runId: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            /** @constant */
+            type: "harness.tools";
+            nodeId: string;
+            visitId: string;
+            turnId: string;
+            reported: {
+                name: string;
+                status: string;
+            }[];
+        } | {
+            runId: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            /** @constant */
+            type: "harness.fallback";
+            nodeId: string;
+            visitId: string;
+            /** @enum {string} */
+            reason: "HARNESS_QUOTA_EXHAUSTED" | "HARNESS_NOT_AUTHENTICATED" | "HARNESS_NOT_INSTALLED" | "HARNESS_CLI_INCOMPATIBLE" | "HARNESS_MODEL_UNAVAILABLE" | "MODEL_UNAVAILABLE";
+            from: {
+                /** @enum {string} */
+                harness: "codex" | "claude" | "ollama";
+                model?: string | undefined;
+                /** @enum {string} */
+                effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+            };
+            to: {
+                /** @enum {string} */
+                harness: "codex" | "claude" | "ollama";
+                model?: string | undefined;
+                /** @enum {string} */
+                effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+            };
+            fallbackIndex: number;
         } | {
             runId: string;
             seq: number;
@@ -9748,6 +9999,9 @@ export interface components {
                 /** @default 0 */
                 reasoningOutputTokens: number;
             };
+            /** @enum {string} */
+            harness?: ("codex" | "claude" | "ollama") | undefined;
+            model?: string | undefined;
         } | {
             provenance: {
                 /** @enum {string} */

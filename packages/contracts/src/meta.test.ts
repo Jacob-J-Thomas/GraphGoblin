@@ -58,7 +58,8 @@ describe('field metadata', () => {
   it('marks JSON sections and typed prose without changing parsing or allowing undeclared shapes', () => {
     expect(fieldMeta(DecisionConfigSchema.options[2].shape.answer).jsonEditor).toBe(true);
     expect(fieldMeta(InferenceConfigSchema.shape.input).jsonEditor).toBe(true);
-    expect(fieldMeta(InferenceConfigSchema.shape.capabilities).jsonEditor).toBe(true);
+    expect(fieldMeta(InferenceConfigSchema.shape.tools).jsonEditor).toBe(true);
+    expect(fieldMeta(InferenceConfigSchema.shape.fallback).jsonEditor).toBe(true);
     const option = ClassifierAnswerConfigSchema.options[0].shape.options.element;
     expect(fieldMeta(option.shape.criteria).multiline).toBe(true);
     expect(option.shape.criteria.parse('line one\nline two')).toBe('line one\nline two');

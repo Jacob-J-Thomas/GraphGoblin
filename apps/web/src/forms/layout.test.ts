@@ -50,9 +50,10 @@ describe('formLayout', () => {
           'harnessOptions.networkAccess',
           'harnessOptions.webSearch',
           'harnessOptions.configOverrides',
-          'capabilities',
         ],
       ],
+      ['Tool access', ['tools']],
+      ['Harness fallback', ['fallback']],
       [
         'Output',
         [
@@ -71,11 +72,14 @@ describe('formLayout', () => {
     const harness = layout.advanced[0]!.items.find(isOwned);
     expect(harness).toMatchObject({ owner: 'harnessOptions', showsError: false });
     // All of `output` is advanced: its first block shows its message.
-    expect(layout.advanced[1]!.items[0]).toMatchObject({ owner: 'output', showsError: true });
+    expect(layout.advanced[3]!.items[0]).toMatchObject({ owner: 'output', showsError: true });
     // Context holds prompt and session whole, outside Advanced; schema order without a display order.
     const context = contextLayout(NodeConfigSchemas.inference, {});
     expect(names(context.basic)).toEqual(['session', 'prompt', 'input']);
-    expect(sections(context)).toEqual([['Files', ['contextFiles']]]);
+    expect(sections(context)).toEqual([
+      ['Files', ['contextFiles']],
+      ['Instructions', ['instructions']],
+    ]);
     expect(context.basic.some(isOwned)).toBe(false);
   });
 
@@ -83,7 +87,10 @@ describe('formLayout', () => {
     const order = ['prompt', 'session', 'input', 'contextFiles'];
     const context = contextLayout(NodeConfigSchemas.inference, {}, '', order);
     expect(names(context.basic)).toEqual(['prompt', 'session', 'input']);
-    expect(sections(context)).toEqual([['Files', ['contextFiles']]]);
+    expect(sections(context)).toEqual([
+      ['Files', ['contextFiles']],
+      ['Instructions', ['instructions']],
+    ]);
     // Settings keeps its own fields and order; the reordered context fields stay off it.
     const settings = formLayout(
       orderedShape(shape(NodeConfigSchemas.inference), order),
@@ -94,6 +101,8 @@ describe('formLayout', () => {
     expect(names(settings.basic)).toEqual(['harness', 'model', 'effort', 'harnessOptions.sandbox']);
     expect(sections(settings).map(([heading]) => heading)).toEqual([
       'Harness options',
+      'Tool access',
+      'Harness fallback',
       'Output',
       'Limits',
     ]);

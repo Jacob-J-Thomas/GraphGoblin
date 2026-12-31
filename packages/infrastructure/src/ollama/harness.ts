@@ -208,10 +208,15 @@ export class OllamaHarness implements HarnessPort {
       try {
         if (refusal) throw refusal;
         if (combined.aborted) throw aborted();
+        // Ollama stays tool-free: `tools.configured` has no meaning here, but servers or
+        // instructions reaching the adapter are refused, never dropped.
         const issues = ollamaPolicyIssues({
           session: { policy: 'fresh' },
           harnessOptions: request.options,
-          capabilities: request.capabilities,
+          tools: { mcpServers: request.tools.mcpServers.map((server) => server.id) },
+          ...(request.instructions === undefined
+            ? {}
+            : { instructions: { template: request.instructions } }),
           output: {},
         });
         if (issues.length)

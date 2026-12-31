@@ -33,6 +33,7 @@ describe('Claude submission evidence through a fake CLI process', () => {
         workingDirectory: tmpdir(),
         model: 'claude-opus-5-5',
         effort: 'high' as const,
+        tools: { configured: 'isolated' as const, mcpServers: [] },
         options: { sandbox: 'read-only' as const, approval: 'never' as const },
         turn: { prompt: 'synthetic authored task' },
       };
@@ -92,6 +93,7 @@ describe('Claude submission evidence through a fake CLI process', () => {
         workingDirectory: tmpdir(),
         model: 'claude-opus-5-5',
         effort: 'high',
+        tools: { configured: 'isolated' as const, mcpServers: [] },
         options: { sandbox: 'read-only', approval: 'never' },
         turn: { prompt: 'synthetic authored task' },
       },

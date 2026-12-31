@@ -129,3 +129,32 @@ export function readinessFailure(
     problems: [readinessMessage(harness, state, detail)],
   };
 }
+
+/**
+ * Readiness states whose turn refusal moves a step to its next fallback entry (#906): a missing or
+ * incompatible CLI, a sign-in problem or exhausted quota. A transport or unknown state is not one.
+ */
+export const FALLBACK_READINESS_STATES: ReadonlySet<HarnessReadinessState> = new Set([
+  'cli-missing',
+  'cli-incompatible',
+  'auth',
+  'quota',
+]);
+
+/**
+ * Which unready entries of a step's harness chain still block admission. With no ready entry,
+ * every unready one does. Otherwise an entry before the first ready one is attempted first and
+ * blocks unless its state would fall back; entries after it are backups that run only if it fails.
+ */
+export function blockingReadiness(
+  entries: readonly { ready: boolean; state?: HarnessReadinessState | undefined }[],
+): boolean[] {
+  const first = entries.findIndex((entry) => entry.ready);
+  return entries.map(
+    (entry, index) =>
+      !entry.ready &&
+      (first < 0 ||
+        (index < first &&
+          !(entry.state !== undefined && FALLBACK_READINESS_STATES.has(entry.state)))),
+  );
+}

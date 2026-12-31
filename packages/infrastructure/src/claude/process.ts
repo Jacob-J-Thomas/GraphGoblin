@@ -11,6 +11,12 @@ export interface ClaudeProcessRequest {
   cwd: string;
   env: NodeJS.ProcessEnv;
   stdin?: string;
+  /**
+   * Input held back after `stdin` until the harness releases it (#715): a string is written and
+   * closes the input, `undefined` closes it without more, and a rejection stops the process as a
+   * callback failure. Without it, `stdin` is written and the input closed at once.
+   */
+  heldStdin?: Promise<string | undefined>;
   signal: AbortSignal;
   timeoutMs: number | null;
   maxOutputBytes: number;
@@ -290,5 +296,20 @@ export const runClaudeProcess = (
       stdinFailed = true;
       kill();
     });
-    child.stdin?.end(request.stdin ?? '');
+    if (request.heldStdin) {
+      child.stdin?.write(request.stdin ?? '');
+      request.heldStdin.then(
+        (text) => {
+          if (!settled && !killing) child.stdin?.end(text ?? '');
+        },
+        (error: unknown) => {
+          if (settled || killing || callbackError) return;
+          callbackError =
+            error instanceof ClaudeHarnessError
+              ? error
+              : new ClaudeHarnessError('HARNESS_PROTOCOL_ERROR', 'Claude stream parser failed');
+          kill();
+        },
+      );
+    } else child.stdin?.end(request.stdin ?? '');
   });

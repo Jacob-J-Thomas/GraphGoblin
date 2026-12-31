@@ -22,6 +22,7 @@ export * from './issues.js';
 export * from './patch.js';
 export * from './thread.js';
 export * from './mutations.js';
+export * from './tools.js';
 export * from './nodes.js';
 export * from './loop.js';
 export * from './run.js';

@@ -10,6 +10,7 @@ function structuredReturning(value: unknown) {
 const choice = {
   model: 'gpt-6-luna',
   effort: 'low' as const,
+  tools: { configured: 'isolated' as const, mcpServers: [] },
   instructions: 'Is the change ready?',
   routes: [
     { id: 'ship', label: 'Ship it', criteria: 'ready to merge' },
@@ -53,6 +54,16 @@ describe('CodexDecider.route', () => {
       reasoning: 'r'.repeat(2048),
     });
     expect(complete).toHaveBeenCalledTimes(1);
+  });
+  it('forwards exactly the tool access the engine sends', async () => {
+    const answer = { route: 'ship', confidence: 1, reasoning: 'ok' };
+    const toolFree = { configured: 'isolated' as const, mcpServers: [] };
+    const sent = structuredReturning(answer);
+    await createCodexDecider(sent.port).route(
+      { ...choice, tools: toolFree },
+      new AbortController().signal,
+    );
+    expect(sent.complete.mock.calls[0]?.[0].tools).toEqual(toolFree);
   });
   it('passes the required resolved model and effort', async () => {
     const { port, complete } = structuredReturning({

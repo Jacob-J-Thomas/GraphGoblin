@@ -48,6 +48,7 @@ function admissionFor(record: LoopVersionRecord, seed: string): RunAdmission {
     defaults: NO_DEFAULTS,
     classifiers: {},
     limits: { structuredTimeoutMs: null, maxNodeVisits: 10, runDeadlineSeconds: null },
+    tools: { byHarness: {}, mcpServers: [] },
   };
   const run: RunRecord = {
     id: fakeUlid(`run:${seed}`),

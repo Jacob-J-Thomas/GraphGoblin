@@ -8,7 +8,9 @@ import {
 } from '@graphgoblin/contracts';
 import {
   loopNameKey,
+  retiredCapabilities,
   retiredEventDestinations,
+  withoutRetiredCapabilities,
   withoutRetiredEventDestinations,
 } from '@graphgoblin/domain';
 import {
@@ -265,10 +267,14 @@ export async function guardCurrentStore(
         // ADR-0044: an exit that still publishes an Event is a per-loop condition, refused with
         // LOOP_UPGRADE_REQUIRED wherever that definition is served or run. It does not make the
         // store unsupported: a definition current apart from such destinations passes unchanged.
+        // An inference `capabilities` field retired by #713 is the same kind of condition.
         const current =
           LoopDefinitionSchema.safeParse(definition).success ||
-          (retiredEventDestinations(definition).length > 0 &&
-            LoopDefinitionSchema.safeParse(withoutRetiredEventDestinations(definition)).success);
+          (retiredEventDestinations(definition).length + retiredCapabilities(definition).length >
+            0 &&
+            LoopDefinitionSchema.safeParse(
+              withoutRetiredCapabilities(withoutRetiredEventDestinations(definition)),
+            ).success);
         if (!current)
           throw damaged('stored loop version ' + String(row.id) + ' is not a valid definition');
       }

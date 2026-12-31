@@ -22,7 +22,6 @@ import { useParseErrors } from '../parse-errors.js';
 import { stripUnset } from '../unset.js';
 import { sameJson } from '../layout.js';
 import { focusField } from '../../editor/focus-field.js';
-import { CapabilitySectionNotice } from './suggestions.js';
 import { fieldMeta, FormScopeContext, Row, useField, type FieldProps } from './shared.js';
 
 const PENDING_JSON = 'Choose Apply JSON or Cancel JSON to finish this edit.';
@@ -507,7 +506,6 @@ export function JsonSection({
           </Button>
         </div>
       ) : null}
-      <CapabilitySectionNotice schema={schema} />
       <div hidden={open} className="grid min-w-0 gap-field">
         {children}
       </div>

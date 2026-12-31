@@ -33,6 +33,7 @@ const fields = {
   'inference.input': 'Inference input transform',
   'inference.contextFiles.template': 'Inference context file template',
   'inference.prompt.template': 'Inference prompt template',
+  'inference.instructions.template': 'Inference instructions template',
   'inference.output.schema.repair.prompt': 'Inference schema repair prompt',
   'inference.output.transforms': 'Inference output transform',
   'decision.instructions': 'Decision instructions',

@@ -5,6 +5,7 @@ import { NodeSchema } from './nodes.js';
 import { HarnessDefaultsSchema } from './evaluation.js';
 import { VariableDeclarationsSchema } from './thread.js';
 import { SystemChatBindingSchema } from './chat.js';
+import { LoopToolSettingsSchema } from './tools.js';
 
 /** The one current definition/export/storage format. Older formats are refused, never converted (ADR-0042). */
 export const CURRENT_DEFINITION_FORMAT = 4 as const;
@@ -75,6 +76,13 @@ export type ExecutionLimits = z.infer<typeof ExecutionLimitsSchema>;
 export const LoopSettingsSchema = z.strictObject({
   workingDirectory: WorkingDirectorySpecSchema.default({ kind: 'temp' }),
   defaults: HarnessDefaultsSchema.prefault({}),
+  // Optional with no default: a definition that leaves it out parses and exports unchanged.
+  tools: LoopToolSettingsSchema.optional().meta(
+    field(
+      'Default tool access for this loop’s Codex and Claude steps: configured tools per harness and the gateway MCP servers from Settings. Owner Settings when blank.',
+      { advanced: true, group: 'Tool access', jsonEditor: true },
+    ),
+  ),
   ...ExecutionLimitsSchema.shape,
   subloopDepthLimit: z.number().int().positive().max(64).default(8),
 });

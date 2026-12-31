@@ -175,6 +175,8 @@ describe('separate typed evaluation operations', () => {
         context: { prepared: true },
         model: 'gpt-6-luna',
         effort: 'low',
+        // LLM routes are tool-free judgments: they never load configured extensions.
+        tools: { configured: 'isolated', mcpServers: [] },
       },
       expect.any(AbortSignal),
     );

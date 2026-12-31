@@ -2,6 +2,8 @@
 
 Date: 2026-11-07. Status: accepted (owner direction D2/D3; #439).
 
+Update 2026-12-31: [ADR-0096](ADR-0096-proposed-harness-capability-policy.md), accepted by the owner, supersedes the isolation defaults this decision kept and its structured-call behaviour (#714). Under the default `inherit`, Codex turns load configured plugins as described here and also standalone MCP servers, ChatGPT apps, memories, hooks, sub-agents, goals and `notify`; `isolated` switches plugins off with the rest. GraphGoblin's own plugin is now switched off inside every loop turn where plugins can load, with the unquoted key `plugins.<id>.enabled=false`. LLM decisions and coerce/output-transform repairs now run `isolated` with no servers, so they no longer inherit plugins, and the user/global-configuration workaround below is not needed for them. A node's `features.plugins` override still applies. The remainder records the original decision.
+
 ## Context
 
 ADR-0063 switched off personal extensions for unattended loop turns. On 2026-11-07 the owner accepted familiar Codex defaults for D2: the settings that GraphGoblin does not explicitly control, installed skills, and personal instructions remain inherited. D3 extends that direction to the user's configured plugins. Inheriting the effective configuration must respect disabled plugins and a disabled plugin feature; it does not mean enabling every installed plugin.

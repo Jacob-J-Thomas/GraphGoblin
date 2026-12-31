@@ -866,6 +866,7 @@ describe('adversarial API invariants', () => {
       });
       const request = {
         workingDirectory: t.dataDir,
+        tools: { configured: 'inherit' as const, mcpServers: [] },
         options: { sandbox: 'read-only' as const, approval: 'never' as const, configOverrides: {} },
         turn: { prompt: 'x' },
       };

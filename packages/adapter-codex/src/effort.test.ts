@@ -35,6 +35,7 @@ async function argvFor(model: string, effort: Effort, resumeId?: string): Promis
     workingDirectory: directory,
     model,
     effort,
+    tools: { configured: 'inherit' as const, mcpServers: [] },
     options: { sandbox: 'read-only', approval: 'never' } as const,
     turn: { prompt: 'Controlled fixture; no provider call' },
   };

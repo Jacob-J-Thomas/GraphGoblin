@@ -339,14 +339,26 @@ describe('TurnAccumulator', () => {
   it('replays the command and file change fixture', () => {
     const acc = new TurnAccumulator('fresh');
     const out = loadFixture('command-and-file-change').events.flatMap((e) => acc.push(e));
-    const items = out.flatMap((e) => (e.type === 'item' ? [e.item] : []));
+    const emitted = out.flatMap((e) => (e.type === 'item' ? [e.item] : []));
+    // Each item that could act is reported once while running, then once completed.
+    expect(emitted.map((i) => [i.type, i.status])).toEqual([
+      ['error', undefined],
+      ['command', 'running'],
+      ['command', 'ok'],
+      ['file-change', 'running'],
+      ['file-change', 'ok'],
+      ['message', undefined],
+    ]);
+    const outcome = acc.finish();
+    // The transcript keeps one entry per item.
+    const items = outcome.items;
     expect(items.map((i) => i.type)).toEqual(['error', 'command', 'file-change', 'message']);
     expect(items[1]).toMatchObject({ exitCode: 0, status: 'ok' });
     expect(items[1]?.summary).toContain('Get-ChildItem -Name');
     expect(items[1]?.commandPreview).toContain('Get-ChildItem -Name');
     expect(items[1]?.summary).toContain('(exit 0)');
     expect(items[2]?.summary).toBe('add <WORKDIR>\\notes.txt');
-    expect(acc.finish().finalText).toBe('DONE');
+    expect(outcome.finalText).toBe('DONE');
   });
 
   it('turns turn.failed into a classified failure and ignores the preceding stream error', () => {
@@ -719,5 +731,77 @@ describe('TurnAccumulator', () => {
     expect(acc.finish().failure?.code).toBe('HARNESS_QUOTA_EXHAUSTED');
     const unknown = new TurnAccumulator('fresh');
     expect(unknown.push({ type: 'item.started' })).toEqual([]);
+  });
+});
+
+describe('started items the fallback guard must see (#906 QA-2)', () => {
+  it.each([
+    ['command_execution', 'command', { command: 'rm -rf build', status: 'in_progress' }],
+    ['file_change', 'file-change', { changes: [], status: 'in_progress' }],
+    ['mcp_tool_call', 'tool-call', { server: 'ha', tool: 'lights', status: 'in_progress' }],
+    ['web_search', 'search', { query: 'weather' }],
+    ['future_action', 'other', {}],
+  ])(
+    'reports a started %s once, running, without adding it to the transcript',
+    (type, mapped, extra) => {
+      const acc = new TurnAccumulator('fresh');
+      const item = { id: 'item_1', type, ...extra };
+      const started = acc.push({ type: 'item.started', item } as never);
+      expect(started).toMatchObject([
+        { type: 'item', item: { id: 'item_1', type: mapped, status: 'running' } },
+      ]);
+      expect(acc.push({ type: 'item.updated', item } as never)).toEqual([]);
+      expect(acc.push({ type: 'item.started', item } as never)).toEqual([]);
+      expect(
+        acc.push({
+          type: 'turn.failed',
+          error: { message: "You've hit your usage limit. Try again later." },
+        } as never),
+      ).toEqual([]);
+      const outcome = acc.finish();
+      expect(outcome.failure?.code).toBe('HARNESS_QUOTA_EXHAUSTED');
+      expect(outcome.items).toEqual([]);
+    },
+  );
+
+  it('reports an item first seen on item.updated', () => {
+    const acc = new TurnAccumulator('fresh');
+    expect(
+      acc.push({
+        type: 'item.updated',
+        item: { id: 'c', type: 'command_execution', command: 'ls' },
+      } as never),
+    ).toMatchObject([{ type: 'item', item: { type: 'command', status: 'running' } }]);
+  });
+
+  it.each(['agent_message', 'reasoning', 'error', 'todo_list'])(
+    'keeps a started %s silent',
+    (type) => {
+      const acc = new TurnAccumulator('fresh');
+      expect(
+        acc.push({ type: 'item.started', item: { id: 'x', type, text: 'hi' } } as never),
+      ).toEqual([]);
+    },
+  );
+
+  it('marks a completed plan inert so it never counts as an effect', () => {
+    const acc = new TurnAccumulator('fresh');
+    const [event] = acc.push({
+      type: 'item.completed',
+      item: { id: 'plan', type: 'todo_list', items: [{ text: 'step', completed: false }] },
+    } as never);
+    expect(event).toMatchObject({ type: 'item', item: { type: 'other', inert: true } });
+    const [command] = acc.push({
+      type: 'item.completed',
+      item: {
+        id: 'c',
+        type: 'command_execution',
+        command: 'ls',
+        exit_code: 0,
+        status: 'completed',
+      },
+    } as never);
+    expect(command).toMatchObject({ type: 'item', item: { type: 'command' } });
+    expect(command?.type === 'item' && command.item.inert).toBeFalsy();
   });
 });

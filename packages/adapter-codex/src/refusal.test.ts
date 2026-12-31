@@ -73,6 +73,7 @@ describe('a failure the Codex event stream reports before the CLI exits non-zero
         workingDirectory: await workspace(),
         model: 'gpt-6-luna',
         effort: 'none',
+        tools: { configured: 'inherit', mcpServers: [] },
         options: { sandbox: 'read-only', approval: 'never' },
         turn: { prompt: 'Controlled fixture; no provider call' },
       },
@@ -104,6 +105,7 @@ describe('a failure the Codex event stream reports before the CLI exits non-zero
     const session = codex.start(
       {
         workingDirectory: await workspace(),
+        tools: { configured: 'inherit', mcpServers: [] },
         options: { sandbox: 'read-only', approval: 'never' },
         turn: { prompt: 'Controlled fixture; no provider call' },
       },
@@ -125,6 +127,7 @@ describe('a failure the Codex event stream reports before the CLI exits non-zero
     const session = codex.start(
       {
         workingDirectory: await workspace(),
+        tools: { configured: 'inherit', mcpServers: [] },
         options: { sandbox: 'read-only', approval: 'never' },
         turn: { prompt: 'Controlled fixture; no provider call' },
       },
@@ -153,6 +156,7 @@ describe('a failure the Codex event stream reports before the CLI exits non-zero
           workingDirectory: await workspace(),
           model: 'gpt-6-luna',
           effort: 'none',
+          tools: { configured: 'inherit', mcpServers: [] },
           options: { sandbox: 'read-only', approval: 'never' },
           turn: { prompt: 'Controlled fixture; no provider call' },
         },
@@ -236,6 +240,7 @@ describe('a failure the Codex event stream reports before the CLI exits non-zero
           workingDirectory: await workspace(),
           model: 'gpt-6-luna',
           effort: 'none',
+          tools: { configured: 'inherit', mcpServers: [] },
           options: { sandbox: 'read-only', approval: 'never' },
           turn: { prompt: 'Controlled fixture; no provider call' },
         },

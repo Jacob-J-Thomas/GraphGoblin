@@ -13,7 +13,7 @@ const outcome: ClaudeProcessResult = {
   overflow: false,
 };
 const help =
-  '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume';
+  '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt --include-hook-events';
 
 it.each(['resume-previous', 'resume-named'] as const)(
   'persists result-only acceptance under %s while process exit is still pending',
@@ -28,7 +28,7 @@ it.each(['resume-previous', 'resume-named'] as const)(
       observed = resolve;
     });
     const runner: ClaudeCliRunner = async (request, onStdout) => {
-      if (request.args.includes('--version')) return { ...outcome, stdout: '2.1.326' };
+      if (request.args.includes('--version')) return { ...outcome, stdout: '2.1.358' };
       if (request.args.includes('--help')) return { ...outcome, stdout: help };
       if (request.args.includes('auth'))
         return { ...outcome, stdout: '{"authMethod":"claude.ai"}' };
@@ -97,6 +97,7 @@ it.each(['resume-previous', 'resume-named'] as const)(
       model: 'claude-opus-5-5',
       effort: 'low' as const,
       harnessOptions: { sandbox: 'read-only' as const, approval: 'never' as const },
+      tools: { configured: 'isolated' as const },
     };
     const definition = singleNodeLoop('result acceptance-' + policy, {
       id: 'a',

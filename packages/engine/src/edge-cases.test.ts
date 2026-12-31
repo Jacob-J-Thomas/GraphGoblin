@@ -38,7 +38,7 @@ import {
   DEFAULT_TEST_SETTINGS,
 } from './testing/fakes.js';
 import { createTestEngine, singleNodeLoop } from './testing/scenario.js';
-import type { HarnessPort, HarnessSession } from './ports.js';
+import { TOOL_FREE, type HarnessPort, type HarnessSession } from './ports.js';
 
 describe('errors', () => {
   it('builds failures with and without node ids and survives unserialisable details', () => {
@@ -308,7 +308,14 @@ describe('fakes', () => {
     expect(
       (
         await emptyDecider.route(
-          { instructions: 'q', routes: [], context: null, model: 'm', effort: 'low' },
+          {
+            instructions: 'q',
+            routes: [],
+            context: null,
+            model: 'm',
+            effort: 'low',
+            tools: TOOL_FREE,
+          },
           new AbortController().signal,
         )
       ).route,
@@ -316,7 +323,7 @@ describe('fakes', () => {
 
     expect(
       await new FakeStructured().complete(
-        { prompt: 'p', schema: {} },
+        { prompt: 'p', schema: {}, tools: TOOL_FREE },
         new AbortController().signal,
       ),
     ).toEqual({ value: {} });
@@ -534,7 +541,7 @@ describe('run manager edge cases', () => {
       id: 'infer',
       kind: 'inference',
       label: 'I',
-      config: { prompt: { template: 'go' }, capabilities: { mcpServers: ['gh'] } },
+      config: { prompt: { template: 'go' }, tools: { configured: 'isolated' } },
     });
     loop.settings = { workingDirectory: { kind: 'fixed', path: '/repo' } };
     const version = engine.publish(loop);
@@ -548,7 +555,42 @@ describe('run manager edge cases', () => {
     expect(done.status).toBe('cancelled');
     expect(engine.ports.harness.started[0]).toMatchObject({
       workingDirectory: '/repo',
-      capabilities: { mcpServers: ['gh'] },
+      tools: { configured: 'isolated', mcpServers: [] },
+    });
+    expect(engine.ports.harness.started[0]).not.toHaveProperty('instructions');
+  });
+
+  it('starts Ollama turns isolated with no servers', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harnesses.ollama = engine.ports.harness;
+    engine.ports.modelCatalog.entries.push({
+      harness: 'ollama',
+      model: 'qwen:tag',
+      source: 'harness',
+      displayName: 'qwen:tag',
+      efforts: ['none'],
+      defaultEffort: 'none',
+      enabled: true,
+    });
+    const version = engine.publish(
+      singleNodeLoop('ollama', {
+        id: 'infer',
+        kind: 'inference',
+        label: 'I',
+        config: {
+          harness: 'ollama',
+          model: 'qwen:tag',
+          effort: 'none',
+          prompt: { template: 'go' },
+          harnessOptions: { sandbox: 'read-only', approval: 'never' },
+        },
+      }),
+    );
+    const run = await engine.start(version.loopId);
+    expect((await engine.settle(run.id)).status).toBe('succeeded');
+    expect(engine.ports.harness.started[0]?.tools).toEqual({
+      configured: 'isolated',
+      mcpServers: [],
     });
   });
 
