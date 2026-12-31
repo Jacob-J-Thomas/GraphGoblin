@@ -344,6 +344,8 @@ export interface LlmRouteRequest {
   context: JsonValue;
   model: string;
   effort: Effort;
+  /** The tool access the judgment runs with; the engine always sends `TOOL_FREE`. */
+  tools?: ResolvedToolAccess;
 }
 export interface LlmRouteResult {
   route: string;
@@ -402,6 +404,16 @@ export interface ClassifierRegistryPort {
   ): Promise<ClassifierResolution>;
 }
 
+/**
+ * Structured judgments (LLM routes, output-transform and coerce repairs) are tool-free: they never
+ * load configured plugins, apps, memories or hooks, which would add latency to every call and give
+ * a classification step authority it does not need. The engine sends this with every such call.
+ */
+export const TOOL_FREE: ResolvedToolAccess = Object.freeze({
+  configured: 'isolated',
+  mcpServers: Object.freeze([]),
+});
+
 /** A single structured completion. Honour abort by cancelling provider work and cleaning resources.
  * The engine owns the deadline; adapters must not add a hidden completion cutoff.
  */
@@ -413,6 +425,10 @@ export interface StructuredPort {
       model?: string;
       effort?: Effort;
       workingDirectory?: string;
+      /** The tool access the completion runs with; the engine always sends `TOOL_FREE`. */
+      tools?: ResolvedToolAccess;
+      /** Harness-neutral system or developer instructions, already rendered. */
+      instructions?: string;
     },
     signal: AbortSignal,
   ): Promise<{ value: unknown; usage?: Usage }>;

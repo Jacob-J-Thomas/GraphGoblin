@@ -31,6 +31,7 @@ import { predicateAuthored, type AuthoredSite } from '../authored-failure.js';
 import { RunFailureError } from '../errors.js';
 import type { NodeContext } from '../handler.js';
 import { completeWithDeadline } from '../completion-deadline.js';
+import { TOOL_FREE } from '../ports.js';
 
 export function toJson(value: unknown): JsonValue {
   if (value === undefined) return null;
@@ -242,7 +243,11 @@ export async function repairValue<K extends NodeKind>(
       }
       const prompt = rendered.value;
       const completion = await completeWithDeadline(
-        (signal) => structured.complete({ prompt, schema: input.schema, model, effort }, signal),
+        (signal) =>
+          structured.complete(
+            { prompt, schema: input.schema, model, effort, tools: TOOL_FREE },
+            signal,
+          ),
         ctx.signal,
         ctx.run.pinned.limits.structuredTimeoutMs,
         ctx.ports.logger,
