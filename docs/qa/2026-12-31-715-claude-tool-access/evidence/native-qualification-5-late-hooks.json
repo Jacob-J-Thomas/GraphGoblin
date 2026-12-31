@@ -1,0 +1,104 @@
+{
+  "candidate": "4bafc3673a3d501009b8299b7af5044d6a6f0d92",
+  "claudeAdapterDirty": false,
+  "otherDirtyPaths": [
+    "packages/contracts/src/run.ts",
+    "packages/contracts/src/tools.test.ts",
+    "packages/engine/src/handlers/inference-fallback.test.ts",
+    "packages/engine/src/handlers/inference.ts"
+  ],
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "darwinKernel": "25.6.0",
+    "node": "v22.22.2"
+  },
+  "environment": {
+    "pathVariable": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "inheritedKeys": [
+      "HOME",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+      "__CF_USER_TEXT_ENCODING"
+    ]
+  },
+  "startedAt": "2026-12-31T20:49:10.963Z",
+  "settingsSha256Before": "c78c4a89d3d807cecf9784c63cadab3efa84df693cd01a60e9a66258ba863910",
+  "stateFileSha256Before": "427c558cb0defc4223c7a14bc1f596c3da2216be7d80ca08a3d58451bd4b7a44",
+  "submissions": 2,
+  "cases": [
+    {
+      "name": "raw-cli-hook-records-relative-to-result",
+      "status": "pass",
+      "exitCode": 0,
+      "resultMs": 2265,
+      "exitedMs": 2308,
+      "recordsAfterResult": [
+        {
+          "record": "system/hook_response:PostToolUse",
+          "msAfterResult": 3
+        }
+      ],
+      "hookRecords": [
+        "system/hook_started:PostToolUse",
+        "system/hook_response:PostToolUse"
+      ],
+      "markersAtExit": [
+        "session-end.marker"
+      ],
+      "markersFourSecondsLater": [
+        "session-end.marker"
+      ]
+    },
+    {
+      "name": "adapter-replay-keeps-outcome-with-late-hook-records",
+      "status": "pass",
+      "finalText": "hello from gg715",
+      "matchesRawResult": true,
+      "outcomeUnchangedAfterLateRecords": true,
+      "lateItems": [
+        {
+          "summary": "Claude hook PostToolUse cancelled",
+          "inert": false
+        }
+      ]
+    },
+    {
+      "name": "adapter-turn-completes-with-inherited-hooks",
+      "status": "pass",
+      "finalText": "hello from gg715",
+      "hookEvents": [
+        "item:Claude hook PostToolUse",
+        "item:Claude hook PostToolUse cancelled"
+      ],
+      "eventSequenceTail": [
+        "submitted",
+        "item:Read $TMPDIR/gg-715-late-adapter-Edw25F/hello.txt",
+        "item:Claude hook PostToolUse",
+        "item:Read completed",
+        "item:hello from gg715",
+        "item:Claude hook PostToolUse cancelled",
+        "usage",
+        "turn-complete"
+      ],
+      "transcriptHookItems": [
+        "Claude hook PostToolUse"
+      ],
+      "markers": [
+        "session-end.marker"
+      ]
+    }
+  ],
+  "cleanup": {
+    "ownTranscriptFoldersRemoved": 2,
+    "turnDirectories": 2
+  },
+  "settingsSha256After": "c78c4a89d3d807cecf9784c63cadab3efa84df693cd01a60e9a66258ba863910",
+  "settingsUnchanged": true,
+  "stateFileSha256After": "427c558cb0defc4223c7a14bc1f596c3da2216be7d80ca08a3d58451bd4b7a44",
+  "stateFileChangedByCli": false,
+  "finishedAt": "2026-12-31T20:49:23.562Z"
+}

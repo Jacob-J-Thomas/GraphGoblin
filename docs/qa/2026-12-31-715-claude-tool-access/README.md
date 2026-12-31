@@ -159,6 +159,38 @@ Other review fixes, unit-tested:
   a harness's first gated turn (P3-9). Only exact names, real directories owned by the account,
   older than a day, and never a running turn's.
 
+## Run 5: hook records after the result (review round 2)
+
+Review round 2 (P2-B) asked whether `--include-hook-events` can deliver hook records after the
+`result` record. The accumulator refused every record after completion, so such a record would
+fail a completed, possibly effectful turn with `HARNESS_PROTOCOL_ERROR` and lose its output.
+
+The fix applies in `inherit` only. A hook or plugin-install record after the result is reported as
+a non-inert progress item. The completed outcome does not change: final text, usage, structured
+output and the transcript as of the result, which is now a snapshot. Every other record after the
+result, and any hook record in isolated access, still fails.
+
+The [run 5 probe](evidence/native-qualification-late-hooks.mjs) defines a SessionEnd hook and an
+async (`"async": true`) PostToolUse hook in a session `--settings` JSON only. Each writes a marker
+file in a temporary folder.
+
+[Run 5](evidence/native-qualification-5-late-hooks.json): candidate
+`4bafc3673a3d501009b8299b7af5044d6a6f0d92`, `packages/infrastructure` clean, `dist` rebuilt;
+other agents' uncommitted paths are listed. **3/3 cases passed with 2 real submissions.**
+
+| Case                                 | Observed                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Raw CLI, candidate inherit arguments | The async PostToolUse hook's `hook_started` arrived before the result. Its `hook_response`, with outcome `cancelled`, arrived 3 ms **after** `result`, because the CLI cancels a still-running async hook at teardown; its marker never appeared. The SessionEnd hook ran (its marker exists at exit) but put **no record** in the stream. |
+| Replay of that exact stream          | The built adapter accepted the late record as a non-inert `Claude hook PostToolUse cancelled` item. The final text equals the CLI's result, and the completed outcome is byte-identical before and after the late record. The previous code would have refused this completed turn.                                                        |
+| End to end through the adapter       | The probe's own runner added the same session hooks to the turn launch; production code never adds hooks. The turn completed with `hello from gg715`. The late hook item reached the event stream before `usage` and `turn-complete`, and the transcript kept only the hook start seen before the result.                                  |
+
+`~/.claude/settings.json` and `~/.claude.json` were unchanged. The probe removed only its own two
+transcript folders and temporary folders.
+
+Consequence: a SessionEnd hook reports nothing in print mode, so the fallback guard cannot see it.
+It runs at the teardown of every inherited Claude process, after that process's outcome is
+decided, including one that failed with a code that allows fallback.
+
 ## Final launch arguments
 
 Every launch is followed by `--model`, `--effort`, the stream-json transport options and, when
@@ -253,4 +285,8 @@ bounds the built-ins, and Claude documents that deny rules still apply in this m
   the run 4 probe.
 - [`evidence/native-qualification-4-user-scope.json`](evidence/native-qualification-4-user-scope.json):
   run 4.
+- [`evidence/native-qualification-late-hooks.mjs`](evidence/native-qualification-late-hooks.mjs):
+  the run 5 probe.
+- [`evidence/native-qualification-5-late-hooks.json`](evidence/native-qualification-5-late-hooks.json):
+  run 5.
 - [`manifest.json`](manifest.json): SHA-256 and size of every file.
