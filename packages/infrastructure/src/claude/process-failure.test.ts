@@ -544,7 +544,7 @@ it('completes cancellation when tree acknowledgement precedes child close', asyn
 // fault is an emitted stream error, not a native observation (#364).
 describe('lost check output through the runner and harness (#364)', () => {
   const flags =
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt';
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt --include-hook-events';
   const diagnosis = 'API Error: 401 PRIVATE_STDERR_BODY';
   /** Version and help pass; the sign-in check child follows the given script. */
   function scriptChecks(
@@ -568,7 +568,7 @@ describe('lost check output through the runner and harness (#364)', () => {
           turn?.(scripted);
           return;
         }
-        scripted.stdout?.emit('data', Buffer.from(args.includes('--version') ? '2.1.326' : flags));
+        scripted.stdout?.emit('data', Buffer.from(args.includes('--version') ? '2.1.358' : flags));
         scripted.emit('close', 0);
       });
       return scripted;
@@ -713,7 +713,7 @@ describe('lost check output through the runner and harness (#364)', () => {
       expect(facts).toMatchObject({
         state: 'unknown',
         ok: false,
-        version: '2.1.326',
+        version: '2.1.358',
         problems: [
           'Claude CLI check output could not be read. Check that the Claude CLI starts and responds, then retry preflight.',
         ],

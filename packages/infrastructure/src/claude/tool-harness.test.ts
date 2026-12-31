@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HarnessOptionsSchema, type GatewayMcpServer } from '@graphgoblin/contracts';
@@ -19,7 +19,7 @@ import type { ClaudeCliRunner, ClaudeProcessRequest, ClaudeProcessResult } from 
 // declared-server gate, the private MCP configuration and GraphGoblin plugin exclusion.
 const id = '11111111-1111-4111-8111-111111111111';
 const help =
-  '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt';
+  '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt --include-hook-events';
 const folders: string[] = [];
 afterEach(async () => {
   for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true });
@@ -203,7 +203,10 @@ describe('inherited Claude turns (#715)', () => {
       reported: [{ name: 'claude.ai Gmail', status: 'needs-auth' }],
     });
     const call = turnCall(seen);
-    expect(call.args.slice(0, 6)).toEqual([
+    expect(call.args.slice(0, 9)).toEqual([
+      '--setting-sources',
+      'user',
+      '--include-hook-events',
       '--tools',
       'Read,Glob,Grep,Skill,Task',
       '--permission-mode',
@@ -267,8 +270,22 @@ describe('inherited Claude turns (#715)', () => {
       submission: 'definitely-not-submitted',
     });
     expect(refused.seen.calls).toHaveLength(0);
+    // A user-scope server collides; a project server of that name never loads, so it cannot.
     await writeFile(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { 'gg-echo': {} } }));
-    const collision = harness();
+    const connected = [{ name: 'gg-echo', status: 'connected', source: 'dynamic' }];
+    const projectOnly = harness({ status: connected, init: { mcp_servers: connected } });
+    await expect(
+      projectOnly.claude.start(
+        request('inherit', [echo], { workingDirectory: root }),
+        new AbortController().signal,
+      ).result,
+    ).resolves.toMatchObject({ finalText: 'done' });
+    const account = await folder();
+    await writeFile(
+      join(account, '.claude.json'),
+      JSON.stringify({ mcpServers: { 'gg-echo': {} } }),
+    );
+    const collision = harness({}, { env: { PATH: '/usr/bin', HOME: account, USER: 'owner' } });
     await expect(
       collision.claude.start(
         request('inherit', [echo], { workingDirectory: root }),
@@ -470,5 +487,88 @@ describe('instructions and web search (#715)', () => {
           : 'Read,Glob,Grep,WebSearch,WebFetch',
       );
     }
+  });
+});
+
+describe('review fixes through the harness (#715 review)', () => {
+  it.each([
+    [
+      'win32',
+      'C:\\claude.exe',
+      { Path: 'x', USERPROFILE: '/nonexistent-gg-home' },
+      33_000,
+      'Windows command line',
+    ],
+    [
+      'darwin',
+      '/opt/claude',
+      { PATH: '/usr/bin', HOME: '/nonexistent-gg-home', USER: 'owner' },
+      1_100_000,
+      'arguments are too long',
+    ],
+  ] as const)(
+    'refuses an oversized %s launch before any process, never as a spawn failure',
+    async (platform, binary, env, size, message) => {
+      const { claude, seen } = harness({}, { platform, binary, env });
+      const session = claude.start(
+        request('isolated', [], { instructions: 'x'.repeat(size) }),
+        new AbortController().signal,
+      );
+      await expect(session.result).rejects.toMatchObject({
+        code: 'HARNESS_INVALID_CONFIGURATION',
+        message: expect.stringContaining(message),
+      });
+      expect((await drain(session.events)).at(-1)).toMatchObject({
+        submission: 'definitely-not-submitted',
+      });
+      expect(seen.calls.some((call) => call.args.includes('--append-system-prompt'))).toBe(false);
+    },
+  );
+  it('sweeps stale private MCP folders at preflight and before the first gated turn', async () => {
+    const temporary = await folder();
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const stale = async (name: string) => {
+      await mkdir(join(temporary, name));
+      await utimes(join(temporary, name), old, old);
+    };
+    await stale('gg-claude-mcp-0123456789ab');
+    const reported = [{ name: 'gg-echo', status: 'connected', source: 'dynamic' }];
+    const { claude } = harness(
+      { status: reported, init: { mcp_servers: reported } },
+      { temporaryDirectory: temporary },
+    );
+    await claude.preflight();
+    expect(await readdir(temporary)).toEqual([]);
+    await stale('gg-claude-mcp-ba9876543210');
+    const turn = harness(
+      { status: reported, init: { mcp_servers: reported } },
+      { temporaryDirectory: temporary },
+    );
+    await turn.claude.start(request('isolated', [echo]), new AbortController().signal).result;
+    await turn.claude.start(request('isolated', [echo]), new AbortController().signal).result;
+    expect(turn.seen.config!.path.startsWith(temporary)).toBe(true);
+    expect(await readdir(temporary)).toEqual([]);
+  });
+  it('passes inherited hook items through as possible effects', async () => {
+    const { claude } = harness({
+      middle: [
+        {
+          type: 'system',
+          subtype: 'hook_started',
+          hook_id: 'h1',
+          hook_event: 'UserPromptSubmit',
+          session_id: id,
+        },
+      ],
+    });
+    const session = claude.start(request('inherit'), new AbortController().signal);
+    await session.result;
+    const items = (await drain(session.events)).flatMap((event) =>
+      event.type === 'item' ? [event.item] : [],
+    );
+    expect(items).toContainEqual(
+      expect.objectContaining({ summary: 'Claude hook UserPromptSubmit', status: 'running' }),
+    );
+    expect(items.find((item) => item.summary.startsWith('Claude hook'))?.inert).toBeUndefined();
   });
 });

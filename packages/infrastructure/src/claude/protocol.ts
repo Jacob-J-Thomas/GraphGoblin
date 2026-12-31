@@ -47,9 +47,14 @@ const REQUIRED_FLAGS = [
   '--mcp-config',
   '--settings',
   '--append-system-prompt',
+  '--include-hook-events',
 ];
-/** First source-qualified release for marker metadata and the non-inferencing shouldQuery probe. */
-export const MINIMUM_CLAUDE_VERSION = '2.1.326';
+/**
+ * The release every launch path was natively qualified on: marker metadata and the
+ * non-inferencing shouldQuery probe since 2.1.326, tool access, the MCP status gate and the
+ * inherited user scope since 2.1.358 (#715).
+ */
+export const MINIMUM_CLAUDE_VERSION = '2.1.358';
 export const CLAUDE_INITIALIZE_ID = 'graphgoblin-initialize';
 /** Asks the CLI for MCP server status before the prompt is released (#715). */
 export const CLAUDE_MCP_STATUS_ID = 'graphgoblin-mcp-status';
@@ -327,6 +332,8 @@ export class ClaudeAccumulator {
   private advertised = new Set<string>();
   private readonly access: ClaudeAccess;
   private gateReported = false;
+  /** Inherited hook ids and the item each reports under. */
+  private readonly hookItems = new Map<string, string>();
   constructor(private readonly options: ClaudeAccumulatorOptions) {
     this.access = options.access ?? {
       configured: 'isolated',
@@ -362,8 +369,9 @@ export class ClaudeAccumulator {
       typeof record.subtype === 'string' &&
       ['hook_started', 'hook_response', 'hook_progress', 'plugin_install'].includes(record.subtype)
     ) {
-      // Inherited hooks and plugin sync are the owner's configuration; they carry no evidence.
-      if (this.inherit) return [];
+      // Inherited hooks and plugin installs are the owner's configuration, and they can act: each
+      // becomes a non-inert item, so the fallback guard counts it as a possible effect.
+      if (this.inherit) return this.inheritedAction(record);
       throw policyError(
         `Claude hooks and plugin installation cannot run under this launch policy (record system/${claudeDiagnosticName(record.subtype)})`,
       );
@@ -389,6 +397,45 @@ export class ClaudeAccumulator {
   finish(): HarnessResult {
     if (!this.completed) throw protocolError();
     return this.completed;
+  }
+  /**
+   * An inherited hook or plugin install, as a possible effect (#715). Only the hook event and the
+   * outcome word are kept, never the hook's name, command, output or exit details.
+   */
+  private inheritedAction(record: ObjectValue): HarnessEvent[] {
+    if (record.subtype === 'plugin_install')
+      return [
+        this.item({
+          type: 'other',
+          summary: 'Claude plugin installation',
+          detail: { kind: 'plugin-install' },
+        }),
+      ];
+    const hookId =
+      typeof record.hook_id === 'string' && record.hook_id && record.hook_id.length <= 128
+        ? record.hook_id
+        : undefined;
+    const known = hookId === undefined ? undefined : this.hookItems.get(hookId);
+    if (record.subtype === 'hook_progress' && known !== undefined) return [];
+    const event = claudeDiagnosticName(record.hook_event);
+    const response = record.subtype === 'hook_response';
+    const outcome = response ? claudeDiagnosticName(record.outcome) : undefined;
+    const id = known ?? 'claude-hook-' + String(++this.serial);
+    if (hookId !== undefined && known === undefined) {
+      if (this.hookItems.size >= 1000) throw protocolError(record);
+      this.hookItems.set(hookId, id);
+    }
+    return [
+      this.item(
+        {
+          type: 'other',
+          summary: `Claude hook ${event}` + (response ? ` ${outcome}` : ''),
+          status: response ? (record.outcome === 'success' ? 'ok' : 'failed') : 'running',
+          detail: { kind: 'hook', event, ...(outcome === undefined ? {} : { outcome }) },
+        },
+        id,
+      ),
+    ];
   }
   /** UI cache invalidation is metadata, never session, prompt-delivery or execution evidence. */
   private uiInvalidate(record: ObjectValue): HarnessEvent[] {

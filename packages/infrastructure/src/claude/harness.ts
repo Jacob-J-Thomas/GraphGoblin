@@ -48,7 +48,9 @@ import {
   launchEnvironment,
   managedSettingsFiles,
   mcpStartupMs,
+  oversizedLaunch,
   ownPluginExclusions,
+  sweepStaleMcpConfigs,
   writeMcpConfig,
   type McpConfigFile,
 } from './tool-access.js';
@@ -76,6 +78,8 @@ export interface ClaudeHarnessOptions {
   managedSettings?: readonly string[];
   /** Extra wait beyond the MCP startup timeout before a gated turn gives up; injected in tests. */
   mcpGateSlackMs?: number;
+  /** Folder for private MCP configuration and the stale-folder sweep; injected in tests. */
+  temporaryDirectory?: string;
 }
 /** Slack beyond the MCP startup timeout for the CLI to report MCP status before the prompt. */
 const MCP_GATE_SLACK_MS = 30_000;
@@ -501,7 +505,14 @@ export class ClaudeHarness implements HarnessPort {
     ];
     return { facts, failures, binary };
   }
+  /** Private MCP folders a stopped gateway left behind, swept once per harness and per preflight. */
+  private swept: Promise<unknown> | undefined;
+  private sweep(): Promise<unknown> {
+    return sweepStaleMcpConfigs(this.options.temporaryDirectory).catch(() => 0);
+  }
   async preflight(): Promise<ClaudeHarnessPreflight> {
+    this.swept = this.sweep();
+    await this.swept;
     try {
       return (await this.inspect(new AbortController().signal, true)).facts;
     } catch (error) {
@@ -561,12 +572,12 @@ export class ClaudeHarness implements HarnessPort {
           );
         const settings = resolvedClaudeSettings(request);
         // GraphGoblin's own plugin stays off inside inherited loop turns (ADR-0096 §2), and a
-        // declared server may not silently replace a configured one of the same name.
+        // declared server may not silently replace a configured one of the same name. Both read
+        // only the user scope and managed policy, the configuration an inherited launch loads.
         let excluded: string[] = [];
         if (launch.configured === 'inherit') {
           const sources = {
             home: this.platform === 'win32' ? this.environment.USERPROFILE : this.environment.HOME,
-            workingDirectory: request.workingDirectory,
             managed: this.options.managedSettings ?? managedSettingsFiles(this.platform),
           };
           excluded = await ownPluginExclusions(sources);
@@ -641,7 +652,11 @@ export class ClaudeHarness implements HarnessPort {
             queue.push(event);
           }
         };
-        if (gated) mcpConfig = await writeMcpConfig(servers);
+        if (gated) {
+          this.swept ??= this.sweep();
+          await this.swept;
+          mcpConfig = await writeMcpConfig(servers, this.options.temporaryDirectory);
+        }
         if (controller.signal.aborted) throw abortError();
         const args = [
           ...launchArgs(launch, {
@@ -664,6 +679,10 @@ export class ClaudeHarness implements HarnessPort {
           'stream-json',
           '--print',
         ];
+        const env = { ...this.environment, ...launchEnvironment(launch, servers) };
+        // A launch the operating system would refuse is a clear refusal, before any process.
+        const oversized = oversizedLaunch(inspection.binary, args, env, this.platform);
+        if (oversized) throw oversized;
         if (gated)
           gateTimer = setTimeout(
             () =>
@@ -682,7 +701,7 @@ export class ClaudeHarness implements HarnessPort {
             binary: inspection.binary,
             args,
             cwd: request.workingDirectory,
-            env: { ...this.environment, ...launchEnvironment(launch, servers) },
+            env,
             ...(gated
               ? { stdin: claudeGateInput(), heldStdin: heldPrompt! }
               : { stdin: claudeInput(request.turn.prompt) }),

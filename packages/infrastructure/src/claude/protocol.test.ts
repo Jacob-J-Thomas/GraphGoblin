@@ -121,23 +121,24 @@ describe('strict Claude auth/capability parsing', () => {
       '--mcp-config',
       '--settings',
       '--append-system-prompt',
+      '--include-hook-events',
     ];
-    expect(verifyInstalledCapabilities('2.1.326 (Claude Code)', flags.join(' '))).toBe('2.1.326');
+    expect(verifyInstalledCapabilities('2.1.358 (Claude Code)', flags.join(' '))).toBe('2.1.358');
     expect(
       verifyInstalledCapabilities(
-        '2.1.326 (Claude Code)',
+        '2.1.358 (Claude Code)',
         flags
           .map((flag) => (flag === '--allowedTools' ? '--allowedTools, --allowed-tools' : flag))
           .join(' '),
       ),
-    ).toBe('2.1.326');
-    for (const version of ['2.1.327', '2.1.328', '2.2.0', '3.0.0'])
+    ).toBe('2.1.358');
+    for (const version of ['2.1.359', '2.1.360', '2.2.0', '3.0.0'])
       expect(verifyInstalledCapabilities(version + ' (Claude Code)', flags.join(' '))).toBe(
         version,
       );
-    for (const version of ['1.9.999', '2.0.999', '2.1.325'])
+    for (const version of ['1.9.999', '2.0.999', '2.1.326', '2.1.357'])
       expect(() => verifyInstalledCapabilities(version, flags.join(' '))).toThrow(
-        new RegExp(`${version.replaceAll('.', '\\.')}.*minimum version 2\\.1\\.326`),
+        new RegExp(`${version.replaceAll('.', '\\.')}.*minimum version 2\\.1\\.358`),
       );
     for (const text of ['PRIVATE', '2.1', '2.1.287-beta', '9999999.1.1'])
       expect(() => verifyInstalledCapabilities(text, flags.join(' '))).toThrow(
@@ -146,10 +147,10 @@ describe('strict Claude auth/capability parsing', () => {
     for (const removed of flags)
       expect(() =>
         verifyInstalledCapabilities(
-          '2.1.326 (Claude Code)',
+          '2.1.358 (Claude Code)',
           flags.filter((flag) => flag !== removed).join(' '),
         ),
-      ).toThrow(`Claude CLI 2.1.326 does not list required options: ${removed}.`);
+      ).toThrow(`Claude CLI 2.1.358 does not list required options: ${removed}.`);
   });
 });
 describe('bounded JSONL parser', () => {

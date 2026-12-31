@@ -31,6 +31,7 @@ const help = [
   '--mcp-config',
   '--settings',
   '--append-system-prompt',
+  '--include-hook-events',
 ].join(' ');
 const init = {
   type: 'system',
@@ -111,7 +112,7 @@ function fixture(
     await Promise.resolve();
     calls.push(command);
     if (command.args.includes('--version'))
-      return outcome(`${options.version ?? '2.1.326'} (Claude Code)`);
+      return outcome(`${options.version ?? '2.1.358'} (Claude Code)`);
     if (command.args.includes('--help')) return outcome(help);
     if (command.args.includes('auth'))
       return outcome(options.auth ?? JSON.stringify({ authMethod: 'claude.ai', email: 'PRIVATE' }));
@@ -194,7 +195,7 @@ describe('Claude existing harness contract', () => {
       directories.add(command.cwd);
       expect(command.cwd).not.toBe(request.workingDirectory);
       expect(await probeFs.readdir(command.cwd)).toEqual([]);
-      if (command.args.includes('--version')) return outcome('2.1.326');
+      if (command.args.includes('--version')) return outcome('2.1.358');
       if (command.args.includes('--help')) return outcome(help);
       if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
       return outcome('{"authMethod":"claude.ai"}');
@@ -213,7 +214,7 @@ describe('Claude existing harness contract', () => {
         directories.add(command.cwd);
         if (disposition === 'unconfirmed')
           return Promise.resolve(outcome('', { terminationUnconfirmed: true }));
-        if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.326'));
+        if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.358'));
         if (command.args.includes('--help')) return Promise.resolve(outcome(help));
         if (command.args.includes('--no-session-persistence'))
           return Promise.resolve(probeOutcome(command));
@@ -252,7 +253,7 @@ describe('Claude existing harness contract', () => {
     const runner: ClaudeCliRunner = async (command) => {
       directories.push(command.cwd);
       expect(await probeFs.readdir(command.cwd)).toEqual([]);
-      if (command.args.includes('--version')) return outcome('2.1.326');
+      if (command.args.includes('--version')) return outcome('2.1.358');
       if (command.args.includes('--help')) return outcome(help);
       if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
       return outcome('{"authMethod":"claude.ai"}');
@@ -278,7 +279,7 @@ describe('Claude existing harness contract', () => {
     const directories = new Set<string>();
     const runner: ClaudeCliRunner = (command) => {
       directories.add(command.cwd);
-      if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.326'));
+      if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.358'));
       if (command.args.includes('--help')) return Promise.resolve(outcome(help));
       if (command.args.includes('--no-session-persistence'))
         return Promise.resolve(probeOutcome(command));
@@ -333,7 +334,7 @@ describe('Claude existing harness contract', () => {
       state: 'ready',
       ok: true,
       authenticated: true,
-      version: '2.1.326',
+      version: '2.1.358',
       authMethod: 'claude.ai',
       supportedPolicies: [
         expect.objectContaining({ sandbox: 'read-only' }),
@@ -380,7 +381,7 @@ describe('Claude existing harness contract', () => {
         mismatched.start({ ...request, model }, new AbortController().signal).result,
       ).rejects.toMatchObject({
         code: 'HARNESS_UNSUPPORTED_POLICY',
-        message: expect.stringMatching(/Claude CLI 2\.1\.326.*launch policy.*model/),
+        message: expect.stringMatching(/Claude CLI 2\.1\.358.*launch policy.*model/),
       });
       const otherUsage = fixture({
         records: [
@@ -669,13 +670,13 @@ describe('Claude existing harness contract', () => {
         identity: '<invalid>',
       },
     ]) {
-      const { harness } = fixture({ version: '2.1.327', records });
+      const { harness } = fixture({ version: '2.1.359', records });
       const session = harness.start(request, new AbortController().signal);
       await expect(session.result).rejects.toMatchObject({
         code,
         message: expect.stringMatching(
           new RegExp(
-            `Claude CLI 2\\.1\\.327.*${identity}.*Update GraphGoblin or report this Claude CLI version`,
+            `Claude CLI 2\\.1\\.359.*${identity}.*Update GraphGoblin or report this Claude CLI version`,
           ),
         ),
       });
@@ -695,7 +696,7 @@ describe('Claude existing harness contract', () => {
     const calls: ClaudeProcessRequest[] = [];
     const runner: ClaudeCliRunner = async (command) => {
       calls.push(command);
-      if (command.args.includes('--version')) return outcome('2.1.326');
+      if (command.args.includes('--version')) return outcome('2.1.358');
       if (command.args.includes('--help')) return outcome(help);
       if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
       return await new Promise((resolve) =>
@@ -716,7 +717,7 @@ describe('Claude existing harness contract', () => {
     const calls: ClaudeProcessRequest[] = [];
     const runner: ClaudeCliRunner = async (command, onStdout) => {
       calls.push(command);
-      if (command.args.includes('--version')) return outcome('2.1.326');
+      if (command.args.includes('--version')) return outcome('2.1.358');
       if (command.args.includes('--help')) return outcome(help);
       if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
       if (command.args.includes('auth')) return outcome('{"authMethod":"claude.ai"}');
@@ -749,7 +750,7 @@ describe('Claude existing harness contract', () => {
 });
 
 describe('Claude preflight and transport failure matrix', () => {
-  it.each(['2.1.325', '2.1.326', '2.1.327'])(
+  it.each(['2.1.357', '2.1.358', '2.1.359'])(
     'reports detected version %s independently of account login',
     async (version) => {
       for (const authenticated of [true, false]) {
@@ -774,11 +775,11 @@ describe('Claude preflight and transport failure matrix', () => {
           version,
           authenticated,
           authMethod: authenticated ? 'claude.ai' : null,
-          ok: version !== '2.1.325' && authenticated,
+          ok: version !== '2.1.357' && authenticated,
         });
         expect(calls.some((args) => args.includes('auth'))).toBe(true);
-        expect(facts.problems).toHaveLength(Number(version === '2.1.325') + Number(!authenticated));
-        if (version === '2.1.325') expect(facts.problems[0]).toMatch(/2\.1\.325.*minimum version/);
+        expect(facts.problems).toHaveLength(Number(version === '2.1.357') + Number(!authenticated));
+        if (version === '2.1.357') expect(facts.problems[0]).toMatch(/2\.1\.357.*minimum version/);
       }
     },
   );
@@ -789,7 +790,7 @@ describe('Claude preflight and transport failure matrix', () => {
         await Promise.resolve();
         return outcome(
           command.args.includes('--version')
-            ? '2.1.327'
+            ? '2.1.359'
             : command.args.includes('--help')
               ? help.replace('--restricted', '')
               : '{"loggedIn":false,"authMethod":"none"}',
@@ -797,10 +798,10 @@ describe('Claude preflight and transport failure matrix', () => {
       },
     });
     expect(await harness.preflight()).toMatchObject({
-      version: '2.1.327',
+      version: '2.1.359',
       authenticated: false,
       problems: [
-        expect.stringMatching(/2\.1\.327.*--restricted/),
+        expect.stringMatching(/2\.1\.359.*--restricted/),
         expect.stringMatching(/auth login/),
       ],
     });
@@ -816,7 +817,7 @@ describe('Claude preflight and transport failure matrix', () => {
           if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
           return outcome(
             command.args.includes('--version')
-              ? '2.1.327'
+              ? '2.1.359'
               : command.args.includes('--help')
                 ? help
                 : status,
@@ -837,7 +838,7 @@ describe('Claude preflight and transport failure matrix', () => {
       platform: 'win32',
       runner: async (command) => {
         await Promise.resolve();
-        if (command.args.includes('--version')) return outcome('2.1.327');
+        if (command.args.includes('--version')) return outcome('2.1.359');
         if (command.args.includes('--help')) {
           expect(command.args).toContain('--max-turns');
           return outcome('', { exitCode: 1 });
@@ -846,24 +847,24 @@ describe('Claude preflight and transport failure matrix', () => {
       },
     });
     expect(await harness.preflight()).toMatchObject({
-      version: '2.1.327',
+      version: '2.1.359',
       authenticated: true,
-      problems: [expect.stringMatching(/2\.1\.327.*--max-turns\/--help/)],
+      problems: [expect.stringMatching(/2\.1\.359.*--max-turns\/--help/)],
     });
   });
   it('returns fixed preflight problems for missing binary, unsupported platform/version/flags and bad auth', async () => {
     const cases: ClaudeCliRunner[] = [
       async () => await Promise.resolve(outcome('', { spawnCode: 'ENOENT' })),
-      async () => await Promise.resolve(outcome('2.1.325')),
+      async () => await Promise.resolve(outcome('2.1.357')),
       async (command) =>
         await Promise.resolve(
-          outcome(command.args.includes('--version') ? '2.1.326' : 'unsupported flags'),
+          outcome(command.args.includes('--version') ? '2.1.358' : 'unsupported flags'),
         ),
       async (command) =>
         await Promise.resolve(
           outcome(
             command.args.includes('--version')
-              ? '2.1.326'
+              ? '2.1.358'
               : command.args.includes('--help')
                 ? help
                 : '{"authMethod":"api_key","token":"PRIVATE"}',
@@ -903,7 +904,7 @@ describe('Claude preflight and transport failure matrix', () => {
       runner: async (command, onStdout) => {
         configuredCalls.push(command);
         const record = command.args.includes('--version')
-          ? '2.1.326'
+          ? '2.1.358'
           : command.args.includes('--help')
             ? help
             : command.args.includes('auth')
@@ -976,7 +977,7 @@ describe('Claude preflight and transport failure matrix', () => {
       mismatch.harness.resume(id, request, new AbortController().signal).result,
     ).rejects.toMatchObject({
       code: 'HARNESS_PROTOCOL_ERROR',
-      message: expect.stringMatching(/Claude CLI 2\.1\.326.*stream-json protocol/),
+      message: expect.stringMatching(/Claude CLI 2\.1\.358.*stream-json protocol/),
     });
   });
 });
@@ -1004,7 +1005,7 @@ describe('unconfirmed native termination', () => {
     'keeps %s authoritative over positive auth-status text',
     async (_name, fault, state, code) => {
       const runner: ClaudeCliRunner = (command) => {
-        if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.326'));
+        if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.358'));
         if (command.args.includes('--help')) return Promise.resolve(outcome(help));
         if (command.args.includes('--no-session-persistence'))
           return Promise.resolve(probeOutcome(command));
@@ -1027,7 +1028,7 @@ describe('unconfirmed native termination', () => {
         ready = resolve;
       });
       const runner: ClaudeCliRunner = async (command, onStdout) => {
-        if (command.args.includes('--version')) return outcome('2.1.326');
+        if (command.args.includes('--version')) return outcome('2.1.358');
         if (command.args.includes('--help')) return outcome(help);
         if (command.args.includes('--no-session-persistence')) return probeOutcome(command);
         if (command.args.includes('auth')) return outcome('{"authMethod":"claude.ai"}');
@@ -1239,7 +1240,7 @@ describe('Claude start refusal diagnostics (#364)', () => {
   it('keeps cancellation ahead of a working-directory diagnosis', async () => {
     const controller = new AbortController();
     const runner: ClaudeCliRunner = (command) => {
-      if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.326'));
+      if (command.args.includes('--version')) return Promise.resolve(outcome('2.1.358'));
       if (command.args.includes('--help')) return Promise.resolve(outcome(help));
       if (command.args.includes('--no-session-persistence'))
         return Promise.resolve(probeOutcome(command));
@@ -1310,7 +1311,7 @@ describe('Claude start refusal diagnostics (#364)', () => {
       Promise.resolve(
         command.args.includes('auth')
           ? outcome('{"loggedIn":false}', { outputFailed: true, notLoggedIn: true })
-          : outcome(command.args.includes('--help') ? help : '2.1.326'),
+          : outcome(command.args.includes('--help') ? help : '2.1.358'),
       );
     const facts = await new ClaudeHarness({ runner, platform: 'win32' }).preflight();
     expect(facts).toMatchObject({
@@ -1354,7 +1355,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
   const CHECK = 'Check that the Claude CLI starts and responds, then retry preflight.';
   const UPDATE = 'Update the Claude CLI, then retry preflight.';
   const UNREADABLE = 'Claude CLI check output could not be read.';
-  const VERSIONED = 'Claude CLI 2.1.326 failed the --max-turns/--help check.';
+  const VERSIONED = 'Claude CLI 2.1.358 failed the --max-turns/--help check.';
   // Truncated bodies: the first matches the sign-in classifier's `authenticat` wording.
   const AUTH_BODY =
     '{"authMethod":"claude.ai","email":"authentication+CANARY_364_AUTH_BODY@example.invalid';
@@ -1368,7 +1369,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
     const runner: ClaudeCliRunner = async (command, onStdout) => {
       await Promise.resolve();
       calls.push(command);
-      if (command.args.includes('--version')) return outcome('2.1.326 (Claude Code)');
+      if (command.args.includes('--version')) return outcome('2.1.358 (Claude Code)');
       if (command.args.includes('--help')) return results.help ?? outcome(help);
       if (command.args.includes('auth'))
         return results.auth ?? outcome('{"authMethod":"claude.ai"}');
@@ -1428,7 +1429,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
       expect(facts).toMatchObject({
         state: 'unknown',
         ok: false,
-        version: '2.1.326',
+        version: '2.1.358',
         authMethod: null,
         problems: [`${UNREADABLE} ${CHECK}`],
       });
@@ -1512,7 +1513,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
       const calls: ClaudeProcessRequest[] = [];
       const runner: ClaudeCliRunner = async (command) => {
         calls.push(command);
-        if (command.args.includes('--version')) return outcome('2.1.326');
+        if (command.args.includes('--version')) return outcome('2.1.358');
         if (!command.args.includes(affected))
           return outcome(command.args.includes('--help') ? help : '{"authMethod":"claude.ai"}');
         return await new Promise((resolve) =>
@@ -1578,7 +1579,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
       expect(facts).toMatchObject({
         state: 'unknown',
         ok: false,
-        version: '2.1.326',
+        version: '2.1.358',
         authenticated: true,
         authMethod: 'claude.ai',
         problems: [`${detail} ${CHECK}`],
@@ -1630,7 +1631,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
       outcome(help.replace('--restricted ', '')),
       'cli-incompatible',
       'HARNESS_UNSUPPORTED_POLICY',
-      'Claude CLI 2.1.326 does not list required options: --restricted.',
+      'Claude CLI 2.1.358 does not list required options: --restricted.',
       UPDATE,
     ],
   ] as const)(
@@ -1640,7 +1641,7 @@ describe('Claude lost check output and help-only check failures (#364)', () => {
       expect(await harness.preflight()).toMatchObject({
         state,
         ok: false,
-        version: '2.1.326',
+        version: '2.1.358',
         authenticated: true,
         problems: [`${detail} ${action}`],
       });
@@ -1792,7 +1793,7 @@ describe('shared non-inferencing launch readiness (#619)', () => {
     expect(calls.filter((call) => call.stdin !== undefined)).toHaveLength(2);
   });
   it('refuses older protocols before sending any shouldQuery input and keeps local auth independent', async () => {
-    const { harness, calls } = fixture({ version: '2.1.325' });
+    const { harness, calls } = fixture({ version: '2.1.357' });
     expect(await harness.preflight()).toMatchObject({
       state: 'cli-incompatible',
       authenticated: true,

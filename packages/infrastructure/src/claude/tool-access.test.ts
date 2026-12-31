@@ -12,7 +12,12 @@ import {
   managedSettingsFiles,
   mcpConfigDocument,
   mcpStartupMs,
+  oversizedLaunch,
   ownPluginExclusions,
+  POSIX_ARGUMENT_BYTES_LIMIT,
+  STALE_MCP_FOLDER_MS,
+  sweepStaleMcpConfigs,
+  WINDOWS_COMMAND_LINE_LIMIT,
   writeMcpConfig,
 } from './tool-access.js';
 vi.mock('node:fs/promises', { spy: true });
@@ -81,7 +86,7 @@ describe('Claude launch arguments for tool access (#715)', () => {
       name: 'inherit read-only',
       launch: claudeLaunch(options('read-only'), { configured: 'inherit', mcpServers: [] }),
       inputs: {},
-      args: '--tools Read,Glob,Grep,Skill,Task --permission-mode bypassPermissions --permission-prompts none',
+      args: '--setting-sources user --include-hook-events --tools Read,Glob,Grep,Skill,Task --permission-mode bypassPermissions --permission-prompts none',
     },
     {
       name: 'inherit full access with web search, a declared server, plugin exclusion and instructions',
@@ -90,7 +95,7 @@ describe('Claude launch arguments for tool access (#715)', () => {
         mcpServers: [echo],
       }),
       inputs: { mcpConfig: 'M', settings: 'S', instructions: 'I' },
-      args: '--mcp-config M --settings S --tools Read,Glob,Grep,Edit,Write,Bash,Skill,Task,WebSearch,WebFetch --permission-mode bypassPermissions --permission-prompts none --append-system-prompt I',
+      args: '--setting-sources user --include-hook-events --mcp-config M --settings S --tools Read,Glob,Grep,Edit,Write,Bash,Skill,Task,WebSearch,WebFetch --permission-mode bypassPermissions --permission-prompts none --append-system-prompt I',
     },
   ];
   it.each(cases)('$name', ({ launch, inputs, args }) => {
@@ -122,18 +127,14 @@ describe('Claude launch arguments for tool access (#715)', () => {
         );
     }
   });
-  it('never restricts or suppresses settings in inherit and never bypasses permissions in isolated', () => {
+  it('loads only the user scope in inherit, never suppressing it, and never bypasses permissions in isolated', () => {
     for (const sandbox of ['read-only', 'danger-full-access'] as const) {
       const inherit = launchArgs(
         claudeLaunch(options(sandbox), { configured: 'inherit', mcpServers: [] }),
       );
-      for (const flag of [
-        '--safe-mode',
-        '--setting-sources',
-        '--strict-mcp-config',
-        '--restricted',
-        '--allowedTools',
-      ])
+      // The working directory's project and local configuration never loads (no trust check).
+      expect(inherit.slice(0, 3)).toEqual(['--setting-sources', 'user', '--include-hook-events']);
+      for (const flag of ['--safe-mode', '--strict-mcp-config', '--restricted', '--allowedTools'])
         expect(inherit).not.toContain(flag);
       const isolated = launchArgs(
         claudeLaunch(options(sandbox), { configured: 'isolated', mcpServers: [echo] }),
@@ -269,17 +270,11 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
   };
   it('finds nothing in an empty account and a relative home', async () => {
     const root = await folder();
-    expect(await ownPluginExclusions({ home: root, workingDirectory: root, managed: [] })).toEqual(
-      [],
-    );
-    expect(
-      await ownPluginExclusions({ home: 'relative-home', workingDirectory: root, managed: [] }),
-    ).toEqual([]);
-    expect(
-      await ownPluginExclusions({ home: undefined, workingDirectory: root, managed: [] }),
-    ).toEqual([]);
+    expect(await ownPluginExclusions({ home: root, managed: [] })).toEqual([]);
+    expect(await ownPluginExclusions({ home: 'relative-home', managed: [] })).toEqual([]);
+    expect(await ownPluginExclusions({ home: undefined, managed: [] })).toEqual([]);
   });
-  it('collects enabled ids from user, project and local settings and the skills directory', async () => {
+  it('collects enabled ids from user settings and the skills directory, never the working directory', async () => {
     const account = await folder();
     const project = await folder();
     await write(join(account, '.claude', 'settings.json'), {
@@ -289,10 +284,13 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
         'other@market': true,
       },
     });
+    // Project and local settings never load in an inherited launch, so they are not read.
     await write(join(project, '.claude', 'settings.json'), {
       enabledPlugins: { 'graphgoblin@team': true },
     });
-    await write(join(project, '.claude', 'settings.local.json'), '{ not json');
+    await write(join(project, '.claude', 'settings.local.json'), {
+      enabledPlugins: { 'graphgoblin@local': true },
+    });
     await write(join(account, '.claude', 'skills', 'gg-copy', '.claude-plugin', 'plugin.json'), {
       name: 'graphgoblin',
     });
@@ -300,9 +298,14 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
       name: 'other',
     });
     await write(join(account, '.claude', 'skills', 'loose-file'), 'x');
-    expect(
-      await ownPluginExclusions({ home: account, workingDirectory: project, managed: [] }),
-    ).toEqual(['graphgoblin@market', 'graphgoblin@skills-dir', 'graphgoblin@team']);
+    expect(await ownPluginExclusions({ home: account, managed: [] })).toEqual([
+      'graphgoblin@market',
+      'graphgoblin@skills-dir',
+    ]);
+    await write(join(account, '.claude', 'settings.json'), '{ not json');
+    expect(await ownPluginExclusions({ home: account, managed: [] })).toEqual([
+      'graphgoblin@skills-dir',
+    ]);
     expect(exclusionSettings(['graphgoblin@market', 'graphgoblin@skills-dir'])).toBe(
       '{"enabledPlugins":{"graphgoblin@market":false,"graphgoblin@skills-dir":false}}',
     );
@@ -314,9 +317,7 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
         join(account, '.claude', 'settings.json'),
         typeof value === 'string' ? value : JSON.stringify(value),
       );
-      expect(
-        await ownPluginExclusions({ home: account, workingDirectory: account, managed: [] }),
-      ).toEqual([]);
+      expect(await ownPluginExclusions({ home: account, managed: [] })).toEqual([]);
     }
   });
   it('refuses a plugin enabled by managed settings, which rank above --settings', async () => {
@@ -326,7 +327,6 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
     await expect(
       ownPluginExclusions({
         home: root,
-        workingDirectory: root,
         managed: [join(root, 'missing.json'), managed],
       }),
     ).rejects.toMatchObject({
@@ -339,17 +339,15 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
     vi.mocked(fs.readFile).mockRejectedValueOnce(
       Object.assign(new Error('PRIVATE'), { code: 'EACCES' }),
     );
-    await expect(
-      ownPluginExclusions({ home: root, workingDirectory: root, managed: [] }),
-    ).rejects.toMatchObject({
+    await expect(ownPluginExclusions({ home: root, managed: [] })).rejects.toMatchObject({
       code: 'HARNESS_INVALID_CONFIGURATION',
     });
     vi.mocked(fs.readdir).mockRejectedValueOnce(
       Object.assign(new Error('PRIVATE'), { code: 'EACCES' }),
     );
-    await expect(
-      ownPluginExclusions({ home: root, workingDirectory: root, managed: [] }),
-    ).rejects.toThrow(/could not be read/);
+    await expect(ownPluginExclusions({ home: root, managed: [] })).rejects.toThrow(
+      /could not be read/,
+    );
   });
   it('names the documented managed settings file per platform', () => {
     expect(managedSettingsFiles('darwin')).toEqual([
@@ -362,7 +360,7 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
 });
 
 describe('declared and configured server name collisions (#715)', () => {
-  it('finds user, local and project servers that share a declared id', async () => {
+  it('finds user-scope servers that share a declared id, and ignores scopes that never load', async () => {
     const account = await folder();
     const project = await folder();
     const real = await fs.realpath(project);
@@ -370,39 +368,123 @@ describe('declared and configured server name collisions (#715)', () => {
       join(account, '.claude.json'),
       JSON.stringify({
         mcpServers: { 'user-server': {} },
-        projects: {
-          [real]: { mcpServers: { 'local-server': {} } },
-          '/elsewhere': { mcpServers: { other: {} } },
-        },
+        projects: { [real]: { mcpServers: { 'local-server': {} } } },
       }),
     );
     await writeFile(
       join(project, '.mcp.json'),
       JSON.stringify({ mcpServers: { 'project-server': {} } }),
     );
-    const sources = { home: account, workingDirectory: project, managed: [] };
+    const sources = { home: account, managed: [] };
     expect(
-      await declaredCollisions(sources, [
-        'user-server',
-        'local-server',
-        'project-server',
-        'other',
-        'fresh',
-      ]),
-    ).toEqual(['user-server', 'local-server', 'project-server']);
+      await declaredCollisions(sources, ['user-server', 'local-server', 'project-server', 'fresh']),
+    ).toEqual(['user-server']);
     expect(await declaredCollisions(sources, [])).toEqual([]);
   });
-  it('tolerates absent, invalid and shapeless configuration', async () => {
+  it('tolerates absent, invalid and shapeless configuration and a relative home', async () => {
     const account = await folder();
-    const sources = { home: account, workingDirectory: join(account, 'missing'), managed: [] };
+    const sources = { home: account, managed: [] };
+    expect(await declaredCollisions(sources, ['gg-echo'])).toEqual([]);
+    await writeFile(join(account, '.claude.json'), JSON.stringify({ mcpServers: [] }));
+    expect(await declaredCollisions(sources, ['gg-echo'])).toEqual([]);
+    await writeFile(join(account, '.claude.json'), 'null');
     expect(await declaredCollisions(sources, ['gg-echo'])).toEqual([]);
     await writeFile(
       join(account, '.claude.json'),
-      JSON.stringify({ mcpServers: [], projects: 'x' }),
+      JSON.stringify({ mcpServers: { 'gg-echo': {} } }),
     );
-    expect(await declaredCollisions(sources, ['gg-echo'])).toEqual([]);
-    await writeFile(join(account, '.claude.json'), 'null');
     expect(await declaredCollisions({ ...sources, home: 'relative' }, ['gg-echo'])).toEqual([]);
-    expect(await declaredCollisions(sources, ['gg-echo'])).toEqual([]);
+  });
+});
+
+describe('stale private MCP folders (#715 review P3-9)', () => {
+  it('removes only old, owned, exactly named folders and never an active turn’s', async () => {
+    const temporary = await folder();
+    const now = Date.now();
+    const old = new Date(now - STALE_MCP_FOLDER_MS - 60_000);
+    const make = async (name: string, time = old) => {
+      await mkdir(join(temporary, name));
+      await fs.utimes(join(temporary, name), time, time);
+    };
+    await make('gg-claude-mcp-0123456789ab');
+    await make('gg-claude-mcp-ba9876543210', new Date(now - 1000));
+    await make('gg-claude-mcp-short');
+    await make('other-folder');
+    await writeFile(join(temporary, 'gg-claude-mcp-aaaaaaaaaaaa'), 'a file, not a folder');
+    await fs.utimes(join(temporary, 'gg-claude-mcp-aaaaaaaaaaaa'), old, old);
+    const active = await writeMcpConfig([echo], temporary);
+    const activeFolder = join(active.path, '..');
+    await fs.utimes(activeFolder, old, old);
+    expect(await sweepStaleMcpConfigs(temporary, now)).toBe(1);
+    expect((await fs.readdir(temporary)).sort()).toEqual(
+      [
+        'gg-claude-mcp-aaaaaaaaaaaa',
+        'gg-claude-mcp-ba9876543210',
+        'gg-claude-mcp-short',
+        'other-folder',
+        activeFolder.split(/[\\/]/).at(-1)!,
+      ].sort(),
+    );
+    await active.dispose();
+    expect(await sweepStaleMcpConfigs(join(temporary, 'missing'), now)).toBe(0);
+  });
+  it.skipIf(process.getuid === undefined)('leaves folders another account owns', async () => {
+    const temporary = await folder();
+    const old = new Date(Date.now() - STALE_MCP_FOLDER_MS - 60_000);
+    await mkdir(join(temporary, 'gg-claude-mcp-0123456789ab'));
+    await fs.utimes(join(temporary, 'gg-claude-mcp-0123456789ab'), old, old);
+    const uid = vi.spyOn(process, 'getuid').mockReturnValue(process.getuid!() + 1);
+    try {
+      expect(await sweepStaleMcpConfigs(temporary)).toBe(0);
+    } finally {
+      uid.mockRestore();
+    }
+    vi.mocked(fs.rm).mockRejectedValueOnce(new Error('PRIVATE'));
+    expect(await sweepStaleMcpConfigs(temporary)).toBe(0);
+    expect(await sweepStaleMcpConfigs(temporary)).toBe(1);
+  });
+});
+
+describe('launch size (#715 review P3-8)', () => {
+  const env = { PATH: '/usr/bin', HOME: '/home/owner' };
+  it('measures the quoted Windows command line as Node builds it', () => {
+    const fits = (args: string[]) => oversizedLaunch('C:\\claude.exe', args, {}, 'win32');
+    // "C:\claude.exe" is 13 characters; each argument adds a space and its quoted length.
+    const base = 13;
+    expect(fits(['x'.repeat(WINDOWS_COMMAND_LINE_LIMIT - base - 2)])).toBeUndefined();
+    expect(fits(['x'.repeat(WINDOWS_COMMAND_LINE_LIMIT - base - 1)])).toMatchObject({
+      code: 'HARNESS_INVALID_CONFIGURATION',
+      message: expect.stringContaining('too long for the Windows command line'),
+    });
+    // Quoting: a space adds two quotes; a quote is escaped and backslashes before it doubled;
+    // trailing backslashes are doubled; an empty argument is two quotes.
+    const room = WINDOWS_COMMAND_LINE_LIMIT - base - 2;
+    expect(fits([' '.repeat(room - 2)])).toBeUndefined();
+    expect(fits([' '.repeat(room - 1)])).toBeDefined();
+    expect(fits(['a b' + '\\'.repeat(2) + '"' + 'x'.repeat(room - 2 - 6 - 3)])).toBeUndefined();
+    expect(fits(['a b' + '\\'.repeat(2) + '"' + 'x'.repeat(room - 2 - 6 - 2)])).toBeDefined();
+    expect(fits(['a "b"' + '\\'.repeat(3) + 'x'.repeat(room - 11 - 2)])).toBeUndefined();
+    expect(fits(['a b\\\\', 'x'.repeat(room - 9 - 1)])).toBeUndefined();
+    expect(fits(['a b\\\\', 'x'.repeat(room - 9)])).toBeDefined();
+    expect(fits(['', 'x'.repeat(room - 3)])).toBeUndefined();
+    expect(fits(['', 'x'.repeat(room - 2)])).toBeDefined();
+    expect(fits(['a\\b', 'x'.repeat(room - 4)])).toBeUndefined();
+  });
+  it('counts argument and environment bytes elsewhere', () => {
+    expect(oversizedLaunch('/bin/claude', ['short'], env, 'darwin')).toBeUndefined();
+    expect(
+      oversizedLaunch('/bin/claude', ['é'.repeat(POSIX_ARGUMENT_BYTES_LIMIT / 2)], env, 'darwin'),
+    ).toMatchObject({
+      code: 'HARNESS_INVALID_CONFIGURATION',
+      message: expect.stringContaining('arguments are too long'),
+    });
+    expect(
+      oversizedLaunch(
+        '/bin/claude',
+        [],
+        { BIG: 'x'.repeat(POSIX_ARGUMENT_BYTES_LIMIT), GONE: undefined },
+        'darwin',
+      ),
+    ).toBeDefined();
   });
 });

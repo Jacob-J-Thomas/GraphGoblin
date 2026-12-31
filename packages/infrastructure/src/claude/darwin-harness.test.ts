@@ -29,6 +29,7 @@ const help = [
   '--mcp-config',
   '--settings',
   '--append-system-prompt',
+  '--include-hook-events',
 ].join(' ');
 const initialized = {
   type: 'control_response',

@@ -380,12 +380,99 @@ describe('inherited access (#715)', () => {
     const text = JSON.stringify(events);
     expect(text).not.toContain('PRIVATE');
   });
-  it('accepts inherited hooks and plugin sync records without evidence', () => {
+  it('reports inherited hooks and plugin installs as possible effects, keeping no output', () => {
+    // Shapes from the native 2.1.358 SessionStart hook capture (#715 review P3-2).
+    const hook = (subtype: string, extra: Record<string, unknown> = {}) => ({
+      type: 'system',
+      subtype,
+      hook_id: '4cfaec5d-d5cf-4be6-a676-cfdb0e99ae1f',
+      hook_name: 'SessionStart:startup',
+      hook_event: 'SessionStart',
+      session_id: id,
+      ...extra,
+    });
     const acc = started();
-    for (const subtype of ['hook_started', 'hook_response', 'hook_progress', 'plugin_install'])
-      expect(acc.push({ type: 'system', subtype, session_id: id })).toEqual([]);
+    const begun = acc.push(hook('hook_started'));
+    expect(begun).toEqual([
+      {
+        type: 'item',
+        item: {
+          id: expect.stringMatching(/^claude-hook-/),
+          type: 'other',
+          summary: 'Claude hook SessionStart',
+          status: 'running',
+          detail: { kind: 'hook', event: 'SessionStart' },
+        },
+      },
+    ]);
+    // Never inert: the engine's fallback guard counts it as a possible effect.
+    expect(JSON.stringify(begun)).not.toContain('inert');
+    expect(acc.push(hook('hook_progress', { stdout: 'PRIVATE_OUTPUT' }))).toEqual([]);
+    const ended = acc.push(
+      hook('hook_response', {
+        output: 'PRIVATE_OUTPUT',
+        stdout: 'PRIVATE_OUTPUT',
+        stderr: 'PRIVATE_ERROR',
+        exit_code: 0,
+        outcome: 'success',
+      }),
+    );
+    expect(ended).toEqual([
+      {
+        type: 'item',
+        item: expect.objectContaining({
+          id: (begun[0] as { item: { id: string } }).item.id,
+          summary: 'Claude hook SessionStart success',
+          status: 'ok',
+          detail: { kind: 'hook', event: 'SessionStart', outcome: 'success' },
+        }),
+      },
+    ]);
+    expect(
+      acc.push({ type: 'system', subtype: 'hook_response', hook_event: 'Stop', outcome: 'error' }),
+    ).toEqual([
+      {
+        type: 'item',
+        item: expect.objectContaining({ summary: 'Claude hook Stop error', status: 'failed' }),
+      },
+    ]);
+    // A progress record without a known start still reports the hook.
+    expect(
+      acc.push({ type: 'system', subtype: 'hook_progress', hook_id: 'x'.repeat(129) }),
+    ).toEqual([
+      {
+        type: 'item',
+        item: expect.objectContaining({ summary: 'Claude hook <invalid>', status: 'running' }),
+      },
+    ]);
+    expect(acc.push({ type: 'system', subtype: 'plugin_install', session_id: id })).toEqual([
+      {
+        type: 'item',
+        item: expect.objectContaining({
+          type: 'other',
+          summary: 'Claude plugin installation',
+          detail: { kind: 'plugin-install' },
+        }),
+      },
+    ]);
     acc.push(inheritInit());
-    expect(acc.push({ type: 'system', subtype: 'hook_response', session_id: id })).toEqual([]);
+    acc.push(result);
+    const text = JSON.stringify(acc.finish());
+    expect(text).not.toContain('PRIVATE');
+    expect(text).not.toContain('SessionStart:startup');
+  });
+  it('bounds the hooks one turn may report', () => {
+    const acc = started();
+    for (let index = 0; index < 1000; index += 1)
+      acc.push({
+        type: 'system',
+        subtype: 'hook_started',
+        hook_id: `h${index}`,
+        hook_event: 'Stop',
+      });
+    expect(() =>
+      acc.push({ type: 'system', subtype: 'hook_started', hook_id: 'h-last', hook_event: 'Stop' }),
+    ).toThrow(/protocol/);
   });
   it('reports configured failures without failing, but still requires declared servers connected', () => {
     const ungated = started(false);

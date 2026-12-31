@@ -51,6 +51,8 @@ export const SUPPRESSION_ARGS = [
   '',
   '--strict-mcp-config',
 ] as const;
+/** `inherit`: the owner's user scope only, with every hook visible in the stream (#715). */
+export const INHERIT_ARGS = ['--setting-sources', 'user', '--include-hook-events'] as const;
 /** Built-in web tools that `webSearch: true` adds to either sandbox (#715). */
 export const WEB_TOOLS = ['WebSearch', 'WebFetch'] as const;
 /**
@@ -123,6 +125,12 @@ export interface ClaudeLaunchInputs {
  * servers (natively qualified on 2.1.358), so an isolated launch with declared servers replaces
  * it with the narrower suppressions it still needs: no user, project or local settings, only the
  * declared MCP servers, and (in the environment) no claude.ai connectors or automatic memory.
+ *
+ * `inherit` loads the owner's user scope only (`--setting-sources user`). Print mode has no
+ * workspace trust check, so the working directory's `.claude/settings*.json`, `.mcp.json`,
+ * `CLAUDE.md`, skills, agents and commands, which an earlier step or a cloned folder could have
+ * written, never start servers, run hooks or add instructions (natively qualified on 2.1.358).
+ * `--include-hook-events` puts every inherited hook in the stream, so the fallback guard sees it.
  */
 export function launchArgs(launch: ClaudeLaunch, inputs: ClaudeLaunchInputs = {}): string[] {
   const readOnly = launch.policy.sandbox === 'read-only';
@@ -140,7 +148,7 @@ export function launchArgs(launch: ClaudeLaunch, inputs: ClaudeLaunchInputs = {}
       ? inputs.mcpConfig === undefined
         ? SUPPRESSION_ARGS
         : ['--setting-sources', '', '--strict-mcp-config']
-      : []),
+      : INHERIT_ARGS),
     ...(isolated && readOnly ? ['--restricted'] : []),
     ...(inputs.mcpConfig === undefined ? [] : ['--mcp-config', inputs.mcpConfig]),
     ...(inputs.settings === undefined ? [] : ['--settings', inputs.settings]),
