@@ -128,7 +128,11 @@ and instructions, and its model and effort inherit within its own harness. The s
 an earlier entry is reported as `FALLBACK_DUPLICATE` and blocks publication. A refusal during the
 turn still falls back as long as nothing but text, reasoning, a plan update or the harness's own
 evidence appeared; once a command, file change, tool call, search or inherited Claude hook has started, the failure stays
-on that harness. The run records each switch as `harness.fallback`, the timeline
+on that harness. If your Claude configuration has a `SessionStart` or `UserPromptSubmit` hook, its
+record comes before the model call, so a Claude quota or sign-in refusal during the turn never
+falls back. The guard cannot see
+what it is not told: a Codex hook reports nothing to GraphGoblin, and a Claude `SessionEnd` hook runs
+at shutdown, after the outcome is decided, without reporting anything. The run records each switch as `harness.fallback`, the timeline
 shows it, and a run that still fails lists every attempt in `failure.details.fallback`. A run can
 start when some harness in the chain is ready and every harness tried before it is unready only
 because it is missing, incompatible, signed out or out of quota; a harness ahead of it with a

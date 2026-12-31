@@ -439,7 +439,10 @@ step or an earlier entry is the error `FALLBACK_DUPLICATE`. Adapters mark items 
 action `inert` (`HarnessItem.inert`): Claude's launch and policy evidence, its `StructuredOutput`
 carrier and Codex plan updates. Those, like message, reasoning and error items, never stop the
 chain; every other item is a possible effect, including a Claude inherited hook or plugin
-installation and a Codex item that started but never completed. Readiness looks at the chain in
+installation and a Codex item that started but never completed. The guard sees only what a
+harness reports: Codex's `exec --experimental-json` stream reports nothing about configured hooks
+in an `inherit` turn, and a Claude `SessionEnd` hook emits no record, so the guard cannot see their
+effects. Readiness looks at the chain in
 order: a step is admitted when some harness is ready and every unready harness before it is in a
 state that would fall back (`cli-missing`, `cli-incompatible`, `auth` or `quota`); a `transport`,
 `unknown` or unprobed harness ahead of it still blocks. The execution and recovery rules
@@ -896,16 +899,36 @@ env values of four characters or more are redacted from reported turn failures. 
 stream reports no MCP server status, even for a server whose command fails at once, so a Codex
 turn emits no `harness.tools` event and GraphGoblin cannot tell whether a declared server started.
 
+**Launch size.** Everything this section adds travels on the CLI's
+command line as `--config` overrides: each selected server's definition (command, arguments,
+environment and timeouts), the rendered instructions as `developer_instructions`, and the node's
+raw `configOverrides`, besides the thread options. The prompt goes to stdin and does not count.
+Before the SDK spawns the CLI, the adapter rebuilds the arguments the SDK 0.179.0 would pass and
+refuses a launch the operating system would not start:
+
+- on Windows, a command line of 32,767 characters or more, counted as Node quotes it;
+- on Linux, any single argument or environment string of 131,072 bytes or more, its terminating
+  NUL included (`MAX_ARG_STRLEN`);
+- elsewhere, and on Linux too, more than 1,000,000 bytes of arguments and environment together.
+
+The refusal is `HARNESS_INVALID_CONFIGURATION`, definitely not submitted. It is a pinned refusal:
+the run is not resumable and the step does not fall back, because without this check the spawn
+would fail with a cause that reads like a missing executable. Its message names the limit and, on
+Linux, only the key or variable name of the long string, never its value. To fix it, select fewer
+MCP servers for the step, or shorten their definitions, the step instructions or the Codex
+`configOverrides`, then publish and start a new run.
+
 **Refusals before dispatch.** Each is definitely not submitted.
 
-| Cause                                                                                                                                           | Adapter code                                                  | Run record                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
-| A declared id that is also a configured server name, standalone or plugin-owned                                                                 | `HARNESS_INVALID_CONFIGURATION`                               | `HARNESS_TURN_FAILED` with that adapter code, not resumable      |
-| Instructions while the node's raw overrides also set `developer_instructions` (authoring refuses this first; the adapter check is the backstop) | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
-| Instructions, or a declared command, argument or env value, containing an unpaired UTF-16 surrogate (TOML cannot carry it)                      | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
-| A declared id or env variable name that is not one plain key                                                                                    | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
-| A listing that fails or cannot be read                                                                                                          | `HARNESS_TURN_FAILED` (`HARNESS_NOT_INSTALLED` without a CLI) | Resumable once the machine's configuration is fixed              |
-| An enabled GraphGoblin plugin whose id one dotted key cannot address                                                                            | `HARNESS_TURN_FAILED`                                         | Resumable once the plugin is disabled in the Codex configuration |
+| Cause                                                                                                                                           | Adapter code                                                  | Run record                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A declared id that is also a configured server name, standalone or plugin-owned                                                                 | `HARNESS_INVALID_CONFIGURATION`                               | `HARNESS_TURN_FAILED` with that adapter code, not resumable                               |
+| Instructions while the node's raw overrides also set `developer_instructions` (authoring refuses this first; the adapter check is the backstop) | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                                                  |
+| Instructions, or a declared command, argument or env value, containing an unpaired UTF-16 surrogate (TOML cannot carry it)                      | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                                                  |
+| A declared id or env variable name that is not one plain key                                                                                    | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                                                  |
+| A launch the operating system would refuse to start (see **Launch size** above)                                                                 | `HARNESS_INVALID_CONFIGURATION`                               | `HARNESS_TURN_FAILED` with that adapter code, not resumable; it never triggers a fallback |
+| A listing that fails or cannot be read                                                                                                          | `HARNESS_TURN_FAILED` (`HARNESS_NOT_INSTALLED` without a CLI) | Resumable once the machine's configuration is fixed                                       |
+| An enabled GraphGoblin plugin whose id one dotted key cannot address                                                                            | `HARNESS_TURN_FAILED`                                         | Resumable once the plugin is disabled in the Codex configuration                          |
 
 **Structured calls.** `CodexStructured` runs each call through the harness with the access its
 caller passes. The engine always passes `isolated` with no servers, so LLM decisions and
@@ -1389,7 +1412,23 @@ quota or sign-in during the turn still moves to the next entry when nothing else
 `inherit`, each inherited hook (`hook_started`, `hook_response`, `hook_progress`) and plugin
 installation becomes an item that is not inert, keeping only the hook event and the outcome word,
 never the hook's name, command, output or exit details. The fallback guard counts it as a possible
-effect, because a hook can act.
+effect, because a hook can act. Two consequences follow from what Claude Code 2.1.358 reports
+(runs 4 and 5 of the [#715 packet](qa/2026-12-31-715-claude-tool-access/README.md)):
+
+- A user or plugin `SessionStart` or `UserPromptSubmit` hook reports its item before the model is
+  called, so with such a hook configured, a Claude quota or sign-in refusal during the turn is never
+  eligible for fallback. This is the safe direction, but a Claude primary then effectively never
+  falls back on quota.
+- A `SessionEnd` hook runs when the CLI shuts down, after the turn's outcome is decided (including a
+  failure that then falls back), and puts no record in the stream, so the fallback guard cannot see
+  it.
+
+A hook can also report after the `result` record: the CLI cancels a still-running async hook at
+shutdown, and its `hook_response` (outcome `cancelled`) arrived about 3 ms after `result`. In
+`inherit`, a hook or plugin-install record after the result becomes one more progress item that is
+not inert, while the completed outcome (final text, usage, structured output, and the transcript as
+it stood at the result) does not change. Any other record after the result still fails the turn,
+and in `isolated` access any hook record fails it.
 
 **Fail-closed tool check.** Init must advertise exactly the launch's built-ins (plus the
 `StructuredOutput` carrier when the turn requests a schema) and MCP tools only under a reported
@@ -1416,8 +1455,9 @@ in init, command metadata or MCP status, the turn fails `HARNESS_UNSUPPORTED_POL
 of the same name (observed with a project-scoped server), so before launch the adapter reads the
 user-scope server names (`~/.claude.json` `mcpServers`) and refuses a declared id that matches one
 with `HARNESS_INVALID_CONFIGURATION`. Local-scope and project servers do not load, so they cannot
-collide. Only names are read. Claude settings or MCP configuration files that exist but cannot be read refuse the turn with
-the same code.
+collide. Only names are read. Claude settings or MCP configuration files that exist but cannot be
+read refuse the turn with the same code. A declared id that matches an MCP server from managed
+policy is not checked before launch: the adapter reads only the user scope's server names.
 
 **Other refusals.** Instructions containing a NUL character, which no process argument can carry,
 refuse the turn with `HARNESS_INVALID_CONFIGURATION`. So does a launch the operating system would
@@ -1568,7 +1608,9 @@ validated metadata records are accepted. The initialize response must precede in
 unrecognised record types and system subtypes emit no events or stored evidence. In `isolated`
 access the system subtypes `hook_started`, `hook_response`, `hook_progress` and `plugin_install`
 remain refused at any time; in `inherit` each becomes an item that is not inert (hook event and
-outcome only), which the fallback guard counts as a possible effect. No record may follow the final result.
+outcome only), which the fallback guard counts as a possible effect. No record may follow the final
+result, except an inherited hook or plugin-install record, which is reported without changing the
+completed outcome ([Claude tool access](#claude-tool-access)).
 The sanitised CLI `2.1.287` capture replays all five records through the JSONL parser and
 accumulator, including assistant timestamps/request IDs and result timing/terminal/subagent
 fields. These additional fields do not alter exact init/result model identity, integer usage,

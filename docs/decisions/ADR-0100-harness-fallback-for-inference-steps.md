@@ -70,9 +70,11 @@ An attempt moves to the next entry only when all of these hold:
    asserts it performs no action. The inert items today are Claude's launch and policy evidence,
    Claude's `StructuredOutput` carrier and Codex plan updates (`todo_list`). A command, file
    change, tool call, search or any other item keeps the failure on that harness, including a
-   Claude inherited hook or plugin installation (reported with `--include-hook-events`) and a
-   Codex item that started (`item.started` or `item.updated`) and never completed: the Codex
+   Claude inherited hook or plugin installation (reported with `--include-hook-events`, also when
+   the record arrives after the `result` record, which leaves the completed outcome unchanged) and
+   a Codex item that started (`item.started` or `item.updated`) and never completed: the Codex
    adapter reports such an item once, with status `running`, as soon as Codex first reports it.
+   The guard sees only what the harness reports (see the limitations below).
 3. The turn is the step's authored task. Schema repairs and continuations never fall back, and
    once the turn has answered, anything that fails afterwards (schema mismatch, repair, output
    transform) stays on that harness.
@@ -120,20 +122,24 @@ still resolve, and an unsupported effort on a ready Claude entry is still an err
 
 ### Resume and recovery
 
+These rules apply after a crash and after an explicit Resume.
+
 - A `harness.fallback` event settles the refused attempt: recovery never continues it.
-- A recovered turn stays on the entry that ran it, exactly as on the step's own harness. A refused
-  schema repair or continuation is sent again on that entry and its session, and a turn that may
-  have reached the provider (delivery uncertain or accepted) is continued there with the
-  continuation prompt. Neither falls back further. This applies after a crash or an explicit
-  Resume.
-- Only an authored task that definitely did not reach its provider restarts the chain from the
-  step's own harness, so a primary whose quota has returned is used again.
-- The definition is pinned, so a recorded turn that names a fallback entry the step does not have
-  is damaged history and fails the visit with `INTERNAL_ERROR`; no entry is guessed.
+- A recovered turn always resumes on the entry that recorded it, also after an explicit
+  fresh-session choice. A refused schema repair or continuation is sent again on that entry and its
+  session, and a turn that may have reached the provider (delivery uncertain or accepted) is
+  continued there with the continuation prompt. Neither falls back further.
+- An authored task that definitely did not reach its provider restarts where the visit starts: at
+  the entry a fresh-session choice names, when there is one, otherwise at the step's own harness.
+  It keeps its recorded turn identity only when it belongs to that entry. The chain can fall back
+  again from there, so a primary whose quota has returned is used again.
 - A missing session on a fallback entry, which can arise only when continuing or repairing that
   entry's own turn, records the entry as `failure.missingSession.fallbackIndex`.
-  `POST /runs/{id}/recover-session` then checks that entry's harness and starts the fresh visit on
-  that entry with the model and effort it was given, never the step's own.
+  `POST /runs/{id}/recover-session` then checks that entry's harness, and the fresh visit starts on
+  that entry. The fresh session's model and effort apply to that entry only.
+- The definition is pinned, so a recorded turn or fresh-session choice that names a fallback entry
+  the step does not have is damaged history and fails the visit with `INTERNAL_ERROR`; no entry is
+  guessed.
 
 ### Known limitations
 
@@ -141,6 +147,15 @@ still resolve, and an unsupported effort on a ready Claude entry is still an err
   fallback attempt's row replaces the row the refused attempt wrote. The event log keeps both
   attempts (`harness.turn`, `harness.session`, `harness.fallback`). Keying the row by harness as
   well needs a schema migration and was not done.
+- **The guard sees only reported items.** Codex's `exec --experimental-json` stream reports
+  nothing about configured hooks, so in an `inherit` turn the guard cannot see what a Codex hook
+  did. A Claude `SessionEnd` hook runs when the CLI shuts down, after the outcome is decided
+  (including a failure that then falls back), and emits no record (measured on Claude Code
+  2.1.358), so it is invisible too.
+- **Claude hooks that run before the model call block fallback.** A user or plugin `SessionStart`
+  or `UserPromptSubmit` hook reports its item before the model is called, so with such a hook
+  configured every Claude quota or sign-in refusal during the turn is ineligible for fallback. This
+  errs on the safe side, but a Claude primary with such hooks effectively never falls back on quota.
 - Structured judgments (LLM routes, output-transform and coerce repairs) have no fallback; they
   remain one completion on their own provider.
 

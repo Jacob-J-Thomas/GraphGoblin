@@ -39,19 +39,26 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
     reached its provider restarts the chain. Readiness passes when some harness in the chain is
     ready and every unready one before it is `cli-missing`, `cli-incompatible`, `auth` or `quota`;
     a `transport` or `unknown` harness ahead of it still blocks. The step's `timeoutSeconds`
-    covers the whole chain.
+    covers the whole chain. The guard sees only reported items: a Claude `SessionStart` or
+    `UserPromptSubmit` hook makes every Claude quota refusal ineligible, while Codex hooks and a
+    Claude `SessionEnd` hook report nothing.
   - **Codex.** `isolated` switches plugins off along with apps, memories, hooks, sub-agents
     (`multi_agent`, and `multi_agent_v2` when the CLI lists it), goals, `notify` and the machine's
     standalone servers. Declared servers become `mcp_servers.<id>.*`. GraphGoblin's own plugin is
     switched off in every loop turn where plugins can load (`plugins.<id>.enabled=false`,
     unquoted). Before each turn the adapter runs only the listings it needs (`mcp list`,
-    `features list`, `plugin list`), each one short CLI run.
+    `features list`, `plugin list`), each one short CLI run. A launch the operating system would
+    not start (a Windows command line of 32,767 characters or more, a Linux string of 131,072 bytes
+    or more, or more than 1,000,000 bytes of arguments and environment, mostly from selected server
+    definitions, instructions and `configOverrides`) is refused before spawn with
+    `HARNESS_INVALID_CONFIGURATION`; the run is not resumable and does not fall back.
   - **Claude.** `webSearch: true` is supported and adds `WebSearch` and `WebFetch`. `inherit`
     launches with `--setting-sources user --include-hook-events` instead of `--safe-mode`, empty
     setting sources, strict MCP configuration and `--restricted`: the managed and user scopes load,
     while nothing from the working directory (project and local settings and hooks, `.mcp.json`,
     the project `CLAUDE.md`, project skills, agents and commands) and no local-scope MCP server
-    does. Inherited hooks and plugin installs appear as items that block fallback. `inherit` adds
+    does. Inherited hooks and plugin installs appear as items that block fallback, including
+    records that arrive after the result, which never change the completed outcome. `inherit` adds
     `Skill` and `Task` to the sandbox's built-ins and uses `bypassPermissions` with
     `--permission-prompts none`, so configured and declared tools run without prompts; deny rules
     still apply. Declared servers come from a private per-turn
