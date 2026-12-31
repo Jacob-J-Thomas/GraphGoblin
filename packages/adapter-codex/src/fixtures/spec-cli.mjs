@@ -7,7 +7,12 @@ import { readFileSync, writeSync } from 'node:fs';
 import { basename } from 'node:path';
 import process from 'node:process';
 
-// The listings before each turn (ADR-0096): no servers and no plugins configured.
+// The listings before each turn (ADR-0096): no servers and no plugins configured, and the
+// features a CLI 0.160.0 lists that matter to them.
+if (basename(process.argv[1] ?? '') === 'features' && process.argv.includes('list')) {
+  writeSync(1, 'plugins  stable  true\napps  stable  true\nmulti_agent  stable  true\n');
+  process.exit(0);
+}
 if (basename(process.argv[1] ?? '') === 'mcp' && process.argv.includes('list')) {
   writeSync(1, '[]\n');
   process.exit(0);

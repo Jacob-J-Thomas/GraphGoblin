@@ -12,6 +12,7 @@ import {
   isolationDefaults,
   isTable,
   layerConfig,
+  listedFeatures,
   listedServers,
   overrideRefusal,
   serverSwitches,
@@ -30,7 +31,8 @@ import { sanitizeConfig } from './options.js';
  *   Codex configuration; GraphGoblin never forces a disabled feature on and never edits it.
  * - **`isolated`**: nothing configured is inherited. Plugins and the other isolated features are
  *   switched off, `notify` is emptied, and every standalone server the CLI lists is switched off
- *   by name.
+ *   by name. A newer feature such as `multi_agent_v2` is switched off when the CLI's
+ *   `features list` names it, since the CLI refuses a key for a feature it does not know.
  * - **Declared servers**: each gateway server the step selects becomes `mcp_servers.<id>.*` with
  *   `enabled=true`, in either mode. An id that is also a server name in the machine's
  *   configuration (standalone or plugin-owned) is refused before the turn: the override would
@@ -46,7 +48,8 @@ import { sanitizeConfig } from './options.js';
  *
  * Order of the layers, a later one winning key path by key path:
  *
- * 1. `isolated` only: `mcp_servers.<name>.enabled=false` for each listed standalone server.
+ * 1. `isolated` only: `mcp_servers.<name>.enabled=false` for each listed standalone server, and
+ *    the isolation defaults with each listed newer feature (`LISTED_ISOLATED_FEATURES`).
  * 2. `isolated` only: the isolation defaults (`isolationDefaults`).
  * 3. Declared servers.
  * 4. Instructions.
@@ -204,11 +207,15 @@ export interface MachineTools {
   servers?: readonly string[];
   /** Installed plugins, for GraphGoblin plugin detection. */
   plugins?: readonly InstalledPlugin[];
+  /** The feature names the CLI lists, for keys only some CLI versions accept. */
+  features?: readonly string[];
 }
 
 /** Which read-only listings a turn needs before it starts. */
 export interface MachineNeeds {
   standalone: boolean;
+  /** Feature names: an isolated turn's newer features, and the plugin listing's remote catalog. */
+  features: boolean;
   servers: boolean;
   plugins: boolean;
   /** The turn's own plugin feature, applied to the listings that depend on it. */
@@ -220,6 +227,7 @@ export function machineNeeds(plan: ToolPlan): MachineNeeds {
   const isolated = plan.configured === 'isolated';
   return {
     standalone: isolated,
+    features: isolated || pluginsCanLoad,
     // An isolated turn with plugins off has no server beyond the standalone listing.
     servers: plan.declared.length > 0 && (!isolated || pluginsCanLoad),
     plugins: pluginsCanLoad,
@@ -243,15 +251,20 @@ export async function inspectMachine(
     ? await configuredServers(cli, run, timeoutMs, cwd, signal)
     : undefined;
   signal?.throwIfAborted();
+  const features = needs.features
+    ? await listedFeatures(cli, run, timeoutMs, cwd, signal)
+    : undefined;
+  signal?.throwIfAborted();
   const servers = needs.servers
     ? await listedServers(cli, run, timeoutMs, cwd, signal, needs.pluginFeature)
     : undefined;
   signal?.throwIfAborted();
   const plugins = needs.plugins
-    ? await installedPlugins(cli, run, timeoutMs, cwd, signal, needs.pluginFeature)
+    ? await installedPlugins(cli, run, timeoutMs, cwd, signal, needs.pluginFeature, features ?? [])
     : undefined;
   return {
     ...(standalone ? { standalone } : {}),
+    ...(features ? { features } : {}),
     ...(servers ? { servers } : {}),
     ...(plugins ? { plugins } : {}),
   };
@@ -288,8 +301,12 @@ export function turnConfig(plan: ToolPlan, machine: MachineTools): Config {
         ],
       ])
     : table();
+  const isolated = plan.configured === 'isolated';
   return layerConfig(
-    plan.configured === 'isolated' ? serverSwitches(machine.standalone ?? []) : table(),
+    isolated ? serverSwitches(machine.standalone ?? []) : table(),
+    // The defaults again, now with the newer features this CLI lists; the plan's own layers follow,
+    // so a raw override still wins.
+    isolated ? isolationDefaults(machine.features ?? []) : table(),
     plan.config,
     exclusion,
   );

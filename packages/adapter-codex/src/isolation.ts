@@ -59,6 +59,14 @@ export function overrideRefusal(path: string): Error {
 export const ISOLATED_FEATURES = ['apps', 'memories', 'hooks', 'multi_agent', 'goals'] as const;
 
 /**
+ * Isolated features newer than the CLI compatibility floor (0.160.0), switched off only when the
+ * CLI's `features list` names them: CLI 0.179.0 refuses a `--config` key for a feature it does not
+ * know ("unknown configuration field"), so an older CLI would refuse every isolated turn.
+ * `multi_agent_v2` is the stable successor of `multi_agent` in 0.179.0.
+ */
+export const LISTED_ISOLATED_FEATURES = ['multi_agent_v2'] as const;
+
+/**
  * A configuration table whose keys are all its own (QA423-01). Server names and authored keys
  * such as `__proto__`, `constructor` or `toString` are ordinary keys to the CLI. A table without
  * a prototype stores and reads them as ordinary keys; on a plain object, assigning `__proto__`
@@ -72,12 +80,17 @@ export function table(entries: Iterable<readonly [string, ConfigValue]> = []): C
 
 /**
  * What an `isolated` turn starts from (ADR-0096): every plugin, ChatGPT apps, memories, hooks,
- * sub-agents and goals switched off, and no `notify` program. An `inherit` turn applies none of
- * these.
+ * sub-agents and goals switched off, and no `notify` program. `listed` holds the feature names the
+ * CLI reports; each `LISTED_ISOLATED_FEATURES` entry among them is switched off too. An `inherit`
+ * turn applies none of these.
  */
-export function isolationDefaults(): Config {
+export function isolationDefaults(listed: readonly string[] = []): Config {
+  const optional = LISTED_ISOLATED_FEATURES.filter((name) => listed.includes(name));
   return table([
-    ['features', table(['plugins', ...ISOLATED_FEATURES].map((name) => [name, false] as const))],
+    [
+      'features',
+      table(['plugins', ...ISOLATED_FEATURES, ...optional].map((name) => [name, false] as const)),
+    ],
     ['notify', []],
   ]);
 }
@@ -138,8 +151,8 @@ function excerpt(text: string): string {
   return (error < 0 ? lines : lines.slice(error)).join(' | ').slice(0, 300);
 }
 
-/** What a listing reads: the configured MCP servers or the installed plugins. */
-type Listed = 'MCP servers' | 'plugins';
+/** What a listing reads: the configured MCP servers, the installed plugins or the CLI's features. */
+type Listed = "the machine's MCP servers" | "the machine's plugins" | 'its features';
 
 function listingFailure(
   listed: Listed,
@@ -147,7 +160,7 @@ function listingFailure(
   reason: string,
 ): Error {
   return Object.assign(
-    new Error(`Codex could not list the machine's ${listed}, so the turn did not start: ${reason}`),
+    new Error(`Codex could not list ${listed}, so the turn did not start: ${reason}`),
     { code, retriable: false, submission: 'definitely-not-submitted' as const },
   );
 }
@@ -187,19 +200,16 @@ export const LISTING_ARGS = [
   ...['plugins', ...ISOLATED_FEATURES].flatMap((name) => ['--config', `features.${name}=false`]),
 ];
 
+/** The installed plugins as the CLI resolves them in a working directory. */
+export const PLUGIN_LISTING_ARGS = ['plugin', 'list', '--json'];
+
 /**
- * The installed plugins as the CLI resolves them in a working directory. The remote catalog is
- * left out: without it the listing reads only local configuration and marketplaces (about 0.4 s
- * on the owner's machine), while with it the same listing did not finish within 60 s. GraphGoblin's
- * own plugin is never in the remote catalog.
+ * Leaves the remote catalog out of the plugin listing, when the CLI has that feature: without it
+ * the listing reads only local configuration and marketplaces (about 0.4 s on the owner's
+ * machine), while with it the same listing did not finish within 60 s. GraphGoblin's own plugin is
+ * never in the remote catalog.
  */
-export const PLUGIN_LISTING_ARGS = [
-  'plugin',
-  'list',
-  '--json',
-  '--config',
-  'features.remote_plugin=false',
-];
+const REMOTE_CATALOG_OFF = ['--config', 'features.remote_plugin=false'];
 
 /** `--config features.plugins=<value>` when the turn's own configuration sets the plugin feature. */
 function pluginFeatureArgs(plugins: boolean | undefined): string[] {
@@ -207,11 +217,11 @@ function pluginFeatureArgs(plugins: boolean | undefined): string[] {
 }
 
 /**
- * One read-only listing in `cwd`, with the turn's CLI, environment and signal: its JSON stdout. A
+ * One read-only listing in `cwd`, with the turn's CLI, environment and signal: its stdout. A
  * process that did not confirm that it stopped fails `HARNESS_TERMINATION_UNCONFIRMED` before any
  * other outcome is read; the harness keeps that code even when the turn was cancelled.
  */
-async function listing(
+async function listingOutput(
   listed: Listed,
   cli: CliCommand | undefined,
   run: CliRunner,
@@ -219,7 +229,7 @@ async function listing(
   args: string[],
   cwd: string | undefined,
   signal: AbortSignal | undefined,
-): Promise<unknown> {
+): Promise<string> {
   if (!cli) throw listingFailure(listed, 'HARNESS_NOT_INSTALLED', 'the Codex CLI was not found.');
   const command = `${args[0]} ${args[1]}`;
   const result = await run({ ...cli, ...(cwd ? { cwd } : {}) }, args, timeoutMs, signal);
@@ -236,16 +246,67 @@ async function listing(
       'HARNESS_TURN_FAILED',
       `${command} exited ${result.code}: ${excerpt(result.output)}`,
     );
-  // Only stdout carries the JSON; warnings or logs the CLI writes to stderr are not part of it.
+  // Only stdout carries the listing; warnings or logs the CLI writes to stderr are not part of it.
+  return result.stdout;
+}
+
+/** One read-only listing whose stdout is JSON (`--json`). */
+async function listing(
+  listed: Listed,
+  cli: CliCommand | undefined,
+  run: CliRunner,
+  timeoutMs: number,
+  args: string[],
+  cwd: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<unknown> {
+  const stdout = await listingOutput(listed, cli, run, timeoutMs, args, cwd, signal);
   try {
-    return JSON.parse(result.stdout) as unknown;
+    return JSON.parse(stdout) as unknown;
   } catch {
     throw listingFailure(
       listed,
       'HARNESS_TURN_FAILED',
-      `${command} printed no JSON: ${excerpt(result.stdout)}`,
+      `${args[0]} ${args[1]} printed no JSON: ${excerpt(stdout)}`,
     );
   }
+}
+
+/** One `features list` row: name, stage (which may contain a space), effective state. */
+const FEATURE_ROW = /^([a-z0-9_]+)\s+\S.*\s(?:true|false)$/;
+
+/**
+ * The feature names the CLI knows, from `codex features list` (a table, not JSON). Only names are
+ * read. A listing without `plugins`, a feature every supported CLI has, is not one this adapter
+ * can read, so it refuses the turn rather than leaving a feature on.
+ */
+export async function listedFeatures(
+  cli: CliCommand | undefined,
+  run: CliRunner,
+  timeoutMs: number,
+  cwd: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<string[]> {
+  const stdout = await listingOutput(
+    'its features',
+    cli,
+    run,
+    timeoutMs,
+    ['features', 'list'],
+    cwd,
+    signal,
+  );
+  const names = stdout
+    .split(/\r?\n/)
+    .map((line) => FEATURE_ROW.exec(line.trim())?.[1])
+    .filter((name): name is string => name !== undefined);
+  if (!names.includes('plugins'))
+    throw listingFailure(
+      'its features',
+      'HARNESS_TURN_FAILED',
+      'features list printed an unexpected shape.',
+    );
+  return names;
 }
 
 /** The names in `mcp list --json` output. Nothing else is read: entries carry env values. */
@@ -255,7 +316,7 @@ function serverNames(listed: unknown): string[] {
     !listed.every((entry) => isTable(entry) && typeof entry['name'] === 'string')
   )
     throw listingFailure(
-      'MCP servers',
+      "the machine's MCP servers",
       'HARNESS_TURN_FAILED',
       'mcp list printed an unexpected shape.',
     );
@@ -275,14 +336,14 @@ export async function configuredServers(
   signal: AbortSignal | undefined,
 ): Promise<string[]> {
   const names = serverNames(
-    await listing('MCP servers', cli, run, timeoutMs, LISTING_ARGS, cwd, signal),
+    await listing("the machine's MCP servers", cli, run, timeoutMs, LISTING_ARGS, cwd, signal),
   );
   // Validated before any argument is built: a name the loop cannot pass as one plain key stops
   // the turn rather than leaving that server enabled (QA423-01).
   const unusable = names.find((name) => !plainCodexConfigSegment(name));
   if (unusable !== undefined)
     throw listingFailure(
-      'MCP servers',
+      "the machine's MCP servers",
       'HARNESS_TURN_FAILED',
       `the server name ${JSON.stringify(unusable.slice(0, 100))} cannot be switched off through --config.`,
     );
@@ -303,7 +364,9 @@ export async function listedServers(
   plugins: boolean | undefined,
 ): Promise<string[]> {
   const args = ['mcp', 'list', '--json', ...pluginFeatureArgs(plugins)];
-  return serverNames(await listing('MCP servers', cli, run, timeoutMs, args, cwd, signal));
+  return serverNames(
+    await listing("the machine's MCP servers", cli, run, timeoutMs, args, cwd, signal),
+  );
 }
 
 /** One installed plugin as `codex plugin list --json` reports it. */
@@ -318,6 +381,7 @@ export interface InstalledPlugin {
 /**
  * The plugins installed for `cwd` and whether each is enabled, with the turn's plugin feature, as
  * the CLI resolves them (user and trusted project layers). Read-only: it starts no plugin.
+ * `features` are the names the CLI lists; the remote catalog is left out when it has one.
  */
 export async function installedPlugins(
   cli: CliCommand | undefined,
@@ -326,9 +390,14 @@ export async function installedPlugins(
   cwd: string | undefined,
   signal: AbortSignal | undefined,
   plugins: boolean | undefined,
+  features: readonly string[],
 ): Promise<InstalledPlugin[]> {
-  const args = [...PLUGIN_LISTING_ARGS, ...pluginFeatureArgs(plugins)];
-  const listed = await listing('plugins', cli, run, timeoutMs, args, cwd, signal);
+  const args = [
+    ...PLUGIN_LISTING_ARGS,
+    ...(features.includes('remote_plugin') ? REMOTE_CATALOG_OFF : []),
+    ...pluginFeatureArgs(plugins),
+  ];
+  const listed = await listing("the machine's plugins", cli, run, timeoutMs, args, cwd, signal);
   const installed = isTable(listed) ? listed['installed'] : undefined;
   if (
     !Array.isArray(installed) ||
@@ -341,7 +410,7 @@ export async function installedPlugins(
     )
   )
     throw listingFailure(
-      'plugins',
+      "the machine's plugins",
       'HARNESS_TURN_FAILED',
       'plugin list printed an unexpected shape.',
     );

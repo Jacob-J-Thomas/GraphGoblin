@@ -13,6 +13,10 @@
 //   `{pluginId, name, enabled}`, default none), or nothing installed when the arguments switch
 //   plugins off. GG_FAKE_CODEX_PLUGINS_STDOUT replaces the whole stdout; GG_FAKE_CODEX_PLUGINS_EXIT
 //   makes it fail with that code.
+// - `features list`: one table row per name in GG_FAKE_CODEX_FEATURES (a JSON array; default the
+//   CLI 0.179.0 names that matter here, `multi_agent_v2` and `remote_plugin` included).
+//   GG_FAKE_CODEX_FEATURES_STDOUT replaces the whole stdout; GG_FAKE_CODEX_FEATURES_EXIT makes it
+//   fail with that code.
 // GG_FAKE_CODEX_LISTING records the last `mcp list` call's arguments and working directory, and
 // GG_FAKE_CODEX_CALLS appends every listing's `{argv, cwd}` as one JSON line.
 import { appendFileSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -61,6 +65,26 @@ if (command === 'mcp' && process.argv.includes('list')) {
       })),
     ) + '\n',
   );
+  process.exit(0);
+}
+
+const FEATURES_0179 = [
+  'apps',
+  'goals',
+  'hooks',
+  'memories',
+  'multi_agent',
+  'multi_agent_v2',
+  'plugins',
+  'remote_plugin',
+];
+
+if (command === 'features' && process.argv.includes('list')) {
+  listingCall();
+  exitWith('GG_FAKE_CODEX_FEATURES_EXIT');
+  const names = JSON.parse(process.env.GG_FAKE_CODEX_FEATURES ?? JSON.stringify(FEATURES_0179));
+  const rows = names.map((name) => `${name.padEnd(41)}under development  false`);
+  writeSync(1, (process.env.GG_FAKE_CODEX_FEATURES_STDOUT ?? rows.join('\n')) + '\n');
   process.exit(0);
 }
 

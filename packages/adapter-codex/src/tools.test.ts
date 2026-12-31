@@ -220,32 +220,46 @@ describe('redact', () => {
 
 describe('machineNeeds', () => {
   it.each([
-    ['inherit', {}, { standalone: false, servers: false, plugins: true, pluginFeature: undefined }],
+    [
+      'inherit',
+      {},
+      {
+        standalone: false,
+        features: true,
+        servers: false,
+        plugins: true,
+        pluginFeature: undefined,
+      },
+    ],
     [
       'inherit',
       { servers: [DOCS] },
-      { standalone: false, servers: true, plugins: true, pluginFeature: undefined },
+      { standalone: false, features: true, servers: true, plugins: true, pluginFeature: undefined },
     ],
     [
       'inherit',
       { overrides: { features: { plugins: false } } },
-      { standalone: false, servers: false, plugins: false, pluginFeature: false },
+      { standalone: false, features: false, servers: false, plugins: false, pluginFeature: false },
     ],
     [
       'inherit',
       { servers: [DOCS], overrides: { features: { plugins: false } } },
-      { standalone: false, servers: true, plugins: false, pluginFeature: false },
+      { standalone: false, features: false, servers: true, plugins: false, pluginFeature: false },
     ],
-    ['isolated', {}, { standalone: true, servers: false, plugins: false, pluginFeature: false }],
+    [
+      'isolated',
+      {},
+      { standalone: true, features: true, servers: false, plugins: false, pluginFeature: false },
+    ],
     [
       'isolated',
       { servers: [DOCS] },
-      { standalone: true, servers: false, plugins: false, pluginFeature: false },
+      { standalone: true, features: true, servers: false, plugins: false, pluginFeature: false },
     ],
     [
       'isolated',
       { servers: [DOCS], overrides: { 'features.plugins': true } },
-      { standalone: true, servers: true, plugins: true, pluginFeature: true },
+      { standalone: true, features: true, servers: true, plugins: true, pluginFeature: true },
     ],
   ] as const)('%s %j needs %j', (configured, extra, needs) => {
     expect(machineNeeds(planTools(input(configured, extra)))).toEqual(needs);
@@ -303,6 +317,32 @@ describe('turnConfig', () => {
       'docs-legacy': { enabled: false },
     });
     expect(Object.keys(config)).toEqual(['mcp_servers', 'features', 'notify']);
+  });
+
+  it('switches multi_agent_v2 off for an isolated turn when the CLI lists it', () => {
+    const plan = planTools(input('isolated'));
+    expect(turnConfig(plan, { standalone: [], features: ['plugins', 'multi_agent_v2'] })).toEqual({
+      ...ISOLATION,
+      features: { ...ISOLATION.features, multi_agent_v2: false },
+    });
+  });
+
+  it('leaves multi_agent_v2 out for an isolated turn when the CLI does not list it', () => {
+    const plan = planTools(input('isolated'));
+    expect(turnConfig(plan, { standalone: [], features: ['plugins', 'multi_agent'] })).toEqual(
+      ISOLATION,
+    );
+    expect(turnConfig(plan, { standalone: [] })).toEqual(ISOLATION);
+  });
+
+  it('never adds multi_agent_v2 to an inherit turn, and lets a raw override decide it', () => {
+    const features = ['plugins', 'multi_agent_v2'];
+    expect(turnConfig(planTools(input('inherit')), { features })).toEqual({});
+    const plan = planTools(input('isolated', { overrides: { 'features.multi_agent_v2': true } }));
+    expect(turnConfig(plan, { standalone: [], features })['features']).toEqual({
+      ...ISOLATION.features,
+      multi_agent_v2: true,
+    });
   });
 
   it.each<[string, MachineTools]>([

@@ -10,7 +10,7 @@ import type { HarnessEvent, HarnessStartRequest, ResolvedToolAccess } from '@gra
 import { createTestEngine, singleNodeLoop } from '@graphgoblin/engine/testing';
 import { runCli, type CliResult, type CliRunner } from './cli.js';
 import { CodexHarness } from './harness.js';
-import { configuredServers, installedPlugins, listedServers } from './isolation.js';
+import { configuredServers, installedPlugins, listedFeatures, listedServers } from './isolation.js';
 import { CodexStructured } from './structured.js';
 
 // Observe the listing processes the adapter's own runner starts; the SDK spawns its turns itself.
@@ -29,7 +29,7 @@ const inherited = Object.fromEntries(
   ),
 );
 
-/** The isolated defaults, as the SDK serializes them. */
+/** The isolated defaults on a CLI that lists `multi_agent_v2` (0.179.0), as the SDK serializes them. */
 const ISOLATED = [
   'features.plugins=false',
   'features.apps=false',
@@ -37,8 +37,11 @@ const ISOLATED = [
   'features.hooks=false',
   'features.multi_agent=false',
   'features.goals=false',
+  'features.multi_agent_v2=false',
   'notify=[]',
 ];
+/** The feature names a CLI without `multi_agent_v2` and `remote_plugin` lists. */
+const OLDER_FEATURES = ['apps', 'goals', 'hooks', 'memories', 'multi_agent', 'plugins'];
 const THREAD = [
   'model_reasoning_effort="low"',
   'sandbox_workspace_write.network_access=false',
@@ -63,7 +66,9 @@ const LISTING = [
   '--config',
   'features.goals=false',
 ];
-/** The plugin listing a turn runs whenever plugins can load. */
+/** The feature listing a turn runs before an isolated turn or a plugin listing. */
+const FEATURES = ['features', 'list'];
+/** The plugin listing a turn runs whenever plugins can load, on a CLI with a remote catalog. */
 const PLUGINS = ['plugin', 'list', '--json', '--config', 'features.remote_plugin=false'];
 
 const OWN_PLUGIN = {
@@ -210,7 +215,10 @@ describe('inherit tool access', () => {
     await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
     expect(await configArgs(files.argv)).toEqual(THREAD);
     // The plugin listing reads the configuration the turn will load, trusted project included.
-    expect(await listings(files, directory)).toEqual([{ argv: PLUGINS, inTurnDirectory: true }]);
+    expect(await listings(files, directory)).toEqual([
+      { argv: FEATURES, inTurnDirectory: true },
+      { argv: PLUGINS, inTurnDirectory: true },
+    ]);
   }, 30_000);
 
   it('switches off an enabled GraphGoblin plugin after every other layer, before the thread options', async () => {
@@ -246,6 +254,7 @@ describe('inherit tool access', () => {
       ...THREAD,
     ]);
     expect(await listings(files, directory)).toEqual([
+      { argv: FEATURES, inTurnDirectory: true },
       { argv: ['mcp', 'list', '--json'], inTurnDirectory: true },
       { argv: PLUGINS, inTurnDirectory: true },
     ]);
@@ -293,7 +302,10 @@ describe('isolated tool access', () => {
       ...THREAD,
     ]);
     // Plugins are off, so no plugin listing and no GraphGoblin plugin switch.
-    expect(await listings(files, directory)).toEqual([{ argv: LISTING, inTurnDirectory: true }]);
+    expect(await listings(files, directory)).toEqual([
+      { argv: LISTING, inTurnDirectory: true },
+      { argv: FEATURES, inTurnDirectory: true },
+    ]);
   }, 30_000);
 
   it('orders switches, defaults, declared servers, instructions, raw overrides, then thread options', async () => {
@@ -328,6 +340,7 @@ describe('isolated tool access', () => {
       'features.hooks=false',
       'features.multi_agent=false',
       'features.goals=false',
+      'features.multi_agent_v2=false',
       'notify=[]',
       'developer_instructions="Be brief."',
       'approval_policy="untrusted"',
@@ -367,6 +380,7 @@ describe('isolated tool access', () => {
     ]);
     expect(await listings(files, directory)).toEqual([
       { argv: LISTING, inTurnDirectory: true },
+      { argv: FEATURES, inTurnDirectory: true },
       {
         argv: ['mcp', 'list', '--json', '--config', 'features.plugins=true'],
         inTurnDirectory: true,
@@ -390,6 +404,64 @@ describe('isolated tool access', () => {
       ...THREAD,
     ]);
   }, 30_000);
+
+  it('leaves multi_agent_v2 and the remote catalog alone on a CLI that does not list them', async () => {
+    const isolatedTurn = await fakeTurn(
+      { configured: 'isolated', overrides: { features: { plugins: true } } },
+      { standalone: ['docs'], fake: { GG_FAKE_CODEX_FEATURES: JSON.stringify(OLDER_FEATURES) } },
+    );
+    await expect(isolatedTurn.session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    expect(await configArgs(isolatedTurn.files.argv)).toEqual([
+      'mcp_servers.docs.enabled=false',
+      'features.plugins=true',
+      ...ISOLATED.slice(1, 6),
+      'notify=[]',
+      ...THREAD,
+    ]);
+    // The plugin listing then carries no remote_plugin key the older CLI would refuse.
+    expect(await listings(isolatedTurn.files, isolatedTurn.directory)).toEqual([
+      { argv: LISTING, inTurnDirectory: true },
+      { argv: FEATURES, inTurnDirectory: true },
+      {
+        argv: ['plugin', 'list', '--json', '--config', 'features.plugins=true'],
+        inTurnDirectory: true,
+      },
+    ]);
+  }, 30_000);
+
+  it('lets a raw override turn multi_agent_v2 back on explicitly', async () => {
+    const { files, session } = await fakeTurn({
+      configured: 'isolated',
+      overrides: { 'features.multi_agent_v2': true },
+    });
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    const args = await configArgs(files.argv);
+    expect(args).toContain('features.multi_agent_v2=true');
+    expect(args).not.toContain('features.multi_agent_v2=false');
+  }, 30_000);
+
+  it.each([
+    [
+      { GG_FAKE_CODEX_FEATURES_EXIT: '2' },
+      'Codex could not list its features, so the turn did not start: features list exited 2: Error: failed to load configuration',
+    ],
+    [
+      { GG_FAKE_CODEX_FEATURES_STDOUT: 'apps  stable  true' },
+      'Codex could not list its features, so the turn did not start: features list printed an unexpected shape.',
+    ],
+  ])(
+    'does not start an isolated turn when the features cannot be read: %j',
+    async (fake, message) => {
+      const { files, session } = await fakeTurn({ configured: 'isolated' }, { fake });
+      await expect(session.result).rejects.toMatchObject({
+        code: 'HARNESS_TURN_FAILED',
+        submission: 'definitely-not-submitted',
+        message,
+      });
+      expect(existsSync(files.argv)).toBe(false);
+    },
+    30_000,
+  );
 
   // QA423-01: a listed server whose name is a JavaScript prototype member must never be left
   // enabled; the loop refuses the turn instead of passing such a name.
@@ -766,8 +838,9 @@ describe('the listings before each turn', () => {
     const run = vi.fn<CliRunner>();
     for (const listing of [
       configuredServers(undefined, run, 1, undefined, undefined),
+      listedFeatures(undefined, run, 1, undefined, undefined),
       listedServers(undefined, run, 1, undefined, undefined, undefined),
-      installedPlugins(undefined, run, 1, undefined, undefined, undefined),
+      installedPlugins(undefined, run, 1, undefined, undefined, undefined, []),
     ])
       await expect(listing).rejects.toMatchObject({
         code: 'HARNESS_NOT_INSTALLED',
@@ -788,8 +861,27 @@ describe('the listings before each turn', () => {
         ),
       );
     await expect(
-      installedPlugins({ command: 'codex', prefix: [] }, run, 1, undefined, undefined, true),
+      installedPlugins({ command: 'codex', prefix: [] }, run, 1, undefined, undefined, true, []),
     ).resolves.toEqual([OWN_PLUGIN]);
+  });
+
+  it('reads only the names from the feature table, whatever the stage', async () => {
+    const table = [
+      'apps                                     stable             true',
+      'plugins                                  stable             false',
+      'multi_agent_v2_dynamic_tools             under development  false',
+      'not a feature row',
+      '',
+    ].join('\n');
+    await expect(
+      listedFeatures(
+        { command: 'codex', prefix: [] },
+        () => Promise.resolve(listed(table)),
+        1,
+        undefined,
+        undefined,
+      ),
+    ).resolves.toEqual(['apps', 'plugins', 'multi_agent_v2_dynamic_tools']);
   });
 
   it('stops between listings when the run is cancelled during the first', async () => {
@@ -809,22 +901,20 @@ describe('the listings before each turn', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('stops before the turn when the run is cancelled during the plugin listing', async () => {
+  it('stops before the plugin listing when the run is cancelled during the feature listing', async () => {
     const directory = await workspace();
     const { harness, calls } = harnessWith(
       (_args, signal) =>
         new Promise((resolve) =>
-          signal?.addEventListener(
-            'abort',
-            () => resolve(listed('{"installed":[],"available":[]}')),
-            { once: true },
-          ),
+          signal?.addEventListener('abort', () => resolve(listed('plugins stable true')), {
+            once: true,
+          }),
         ),
     );
     const session = harness.start(request(directory), new AbortController().signal);
     await session.cancel();
     await expect(session.result).rejects.toMatchObject({ name: 'AbortError' });
-    expect(calls.map(([, args]) => args)).toEqual([PLUGINS]);
+    expect(calls.map(([, args]) => args)).toEqual([FEATURES]);
   });
 
   it('settles the actual listing process and submits no turn when the run is cancelled during it (#506)', async () => {
@@ -883,8 +973,8 @@ describe('the listings before each turn', () => {
       spawnError,
       terminationUnconfirmed: true,
     });
-    const notStopped = (first: string, listed = 'MCP servers') =>
-      `Codex could not list the machine's ${listed}, so the turn did not start: the listing ${first} and its process did not confirm that it stopped; it may still be running.`;
+    const notStopped = (first: string, listed = "the machine's MCP servers") =>
+      `Codex could not list ${listed}, so the turn did not start: the listing ${first} and its process did not confirm that it stopped; it may still be running.`;
 
     /** The actual harness listing through `runner`; a submitted turn would reach the recording fake CLI. */
     async function recordingHarness(
@@ -964,12 +1054,16 @@ describe('the listings before each turn', () => {
       },
     );
 
-    it('names the plugin listing when that process does not confirm that it stopped', async () => {
+    it('names the feature listing when that process does not confirm that it stopped', async () => {
       const harness = await recordingHarness(
         () => Promise.resolve(unconfirmed('timed out after 15000 ms')),
         'inherit',
       );
-      await expectUnconfirmed(harness, notStopped('timed out after 15000 ms', 'plugins'), PLUGINS);
+      await expectUnconfirmed(
+        harness,
+        notStopped('timed out after 15000 ms', 'its features'),
+        FEATURES,
+      );
     });
 
     it('fails a cancelled turn as unconfirmed termination rather than as cancelled', async () => {
