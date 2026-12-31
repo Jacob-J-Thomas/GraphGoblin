@@ -18,9 +18,14 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
     tool timeouts). A loop (`settings.tools.mcpServers`) or step (`tools.mcpServers`, which replaces
     the loop's list) selects them by id; none runs unless selected. Every Goblin client reaches the
     same tools through the gateway, and personal Codex and Claude configurations are never edited.
-    Each run pins the owner's tool settings when it is created; children inherit the pin.
+    Each run pins the owner's configured access and the definitions of only the servers its
+    subloop graph selects when it is created; children inherit the pin. Run APIs, `run.queued`
+    and MCP return `pinned.tools` as `{ byHarness, mcpServers }` with server ids only; a server's
+    command, arguments and environment never leave storage.
   - **Instructions.** A step's `instructions.template` renders like the prompt and reaches Codex
-    as `developer_instructions` and Claude through `--append-system-prompt`.
+    as `developer_instructions` and Claude through `--append-system-prompt`. Instructions are
+    limited to 16,000 UTF-16 code units: a longer template fails validation, and a longer
+    rendering fails the run with non-resumable `TEMPLATE_ERROR` before any provider work.
   - **Fallback.** A step's `fallback` lists one to three harnesses tried in order, on a fresh
     session, when its harness refuses the authored turn for quota, sign-in, installation, an
     incompatible CLI or an unavailable model and the turn showed no command, file change, tool call
@@ -29,8 +34,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
     `inert` (Claude's launch and policy evidence and `StructuredOutput` carrier, Codex plan
     updates) never block a fallback, so a Claude or Codex quota or sign-in refusal during the turn
     moves on when nothing else happened; a Codex command, file change, tool call or search counts
-    as soon as it starts. Readiness passes when any harness in the chain is ready; the step's
-    `timeoutSeconds` covers the whole chain.
+    as soon as it starts, and so does a Claude inherited hook or plugin installation. A recovered
+    repair or continuation stays on the entry that ran it; only an authored turn that never
+    reached its provider restarts the chain. Readiness passes when some harness in the chain is
+    ready and every unready one before it is `cli-missing`, `cli-incompatible`, `auth` or `quota`;
+    a `transport` or `unknown` harness ahead of it still blocks. The step's `timeoutSeconds`
+    covers the whole chain.
   - **Codex.** `isolated` switches plugins off along with apps, memories, hooks, sub-agents
     (`multi_agent`, and `multi_agent_v2` when the CLI lists it), goals, `notify` and the machine's
     standalone servers. Declared servers become `mcp_servers.<id>.*`. GraphGoblin's own plugin is
@@ -38,16 +47,29 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
     unquoted). Before each turn the adapter runs only the listings it needs (`mcp list`,
     `features list`, `plugin list`), each one short CLI run.
   - **Claude.** `webSearch: true` is supported and adds `WebSearch` and `WebFetch`. `inherit`
-    launches without `--safe-mode`, empty setting sources, strict MCP configuration or
-    `--restricted`, adds `Skill` and `Task` to the sandbox's built-ins, and uses
-    `bypassPermissions` with `--permission-prompts none`, so configured and declared tools run
-    without prompts; deny rules still apply. Declared servers come from a private per-turn
+    launches with `--setting-sources user --include-hook-events` instead of `--safe-mode`, empty
+    setting sources, strict MCP configuration and `--restricted`: the managed and user scopes load,
+    while nothing from the working directory (project and local settings and hooks, `.mcp.json`,
+    the project `CLAUDE.md`, project skills, agents and commands) and no local-scope MCP server
+    does. Inherited hooks and plugin installs appear as items that block fallback. `inherit` adds
+    `Skill` and `Task` to the sandbox's built-ins and uses `bypassPermissions` with
+    `--permission-prompts none`, so configured and declared tools run without prompts; deny rules
+    still apply. Declared servers come from a private per-turn
     `--mcp-config` file, removed after the turn, and must report `connected` before the prompt is
     written. GraphGoblin's own plugin is turned off per session with `--settings`, and a turn is
-    refused when managed settings enable it. Readiness now also requires the CLI to list
-    `--mcp-config`, `--settings` and `--append-system-prompt`.
+    refused when managed settings enable it; detection and the declared-server name check read
+    only the user scope and managed settings. A launch the operating system would refuse (a
+    Windows command line of 32,767 characters or more, or more than 1,000,000 argument and
+    environment bytes elsewhere) is refused before spawn with `HARNESS_INVALID_CONFIGURATION`,
+    definitely not submitted. Private `gg-claude-mcp-*` folders a stopped gateway left behind
+    (older than 24 hours, owned by the gateway's account, never a running turn's) are swept at
+    preflight and before the first gated turn. The minimum Claude Code is now 2.1.358, and
+    readiness also requires `--mcp-config`, `--settings`, `--append-system-prompt` and
+    `--include-hook-events`.
   - **Structured judgments.** LLM decisions and output-transform and coerce repairs always run
-    `isolated` with no servers.
+    `isolated` with no servers. `StructuredPort.complete` and `LlmRouteRequest` now require
+    `tools`, which breaks custom port implementations and callers that omit it; the Codex
+    structured port no longer defaults to `inherit`.
   - **Ollama** steps refuse `tools` and `instructions` and show no tool controls.
   - **API and events.** `PUT /settings` validates `tools` (400 `VALIDATION_FAILED`). Unknown server
     ids are `MCP_SERVER_UNKNOWN` issues and Ollama fallbacks that would lose selected servers are
@@ -59,7 +81,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
     `owner.tools` and refuses manual starts with 422 `SETTINGS_INVALID`, never a server error. `harness.turn` records `instructions`, `tools` and `fallbackIndex`;
     new events `harness.tools` (provider-reported MCP server status) and `harness.fallback` record
     the evidence; `harness.usage` names its harness and model; a failed chain lists every attempt
-    in `failure.details.fallback`; `run.pinned` gains `tools`. The editor shows the new fields
+    in `failure.details.fallback`; `run.pinned` gains `tools`; `failure.missingSession` gains
+    `fallbackIndex`, and missing-session recovery restarts that fallback entry with its own model. The editor shows the new fields
     through its generic JSON sections until #716 adds dedicated controls, and the capability slug
     control is gone.
 
@@ -67,9 +90,13 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   inherit configured tools under ADR-0096, and so does the native Chat seed. On a Codex host,
   besides the configured plugins they already loaded, turns now load configured standalone MCP
   servers, ChatGPT apps, memories, hooks, sub-agents, goals and the `notify` program. On a Claude
-  host, turns that ran fully isolated now load the gateway account's Claude settings, MCP servers,
-  plugins, skills, claude.ai connectors (including tools that can send or delete mail and
-  calendar events), `CLAUDE.md` instructions and hooks, all without per-call prompts. Runs created
+  host, turns that ran fully isolated now load the gateway account's user-scope Claude
+  configuration: managed and user settings, user MCP servers, plugins, user skills, claude.ai
+  connectors (including tools that can send or delete mail and calendar events) and user hooks,
+  all without per-call prompts. Project and local configuration in a step's working directory and
+  local-scope MCP servers do not load; whether a user `~/.claude/CLAUDE.md` loads is not
+  established. Because `inherit` drops `--restricted`, read-only Claude file tools (`Read`, `Glob`,
+  `Grep`) are no longer confined to the working directory in inherited turns. Runs created
   before the upgrade have no `tools` in their pin, which reads as `{}`: when they resume, their
   remaining Codex and Claude turns run with `inherit` and no servers, whatever the owner's
   Settings say later. Cancel paused or waiting runs first if that is unwanted. To keep the old behaviour, choose
@@ -78,10 +105,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   or in a loop's `settings.tools` or a step's `tools`. Codex `isolated` also switches plugins off;
   a Codex step that should keep its plugins as before adds `{"features":{"plugins":true}}` to its
   Config overrides. LLM decisions and coerce repairs no longer load configured Codex plugins. A
-  standalone MCP server that points at the gateway (`codex mcp add`, `claude mcp add`) is not
+  standalone MCP server that points at the gateway (`codex mcp add`, `claude mcp add --scope user`) is not
   excluded with GraphGoblin's plugin: remove it, isolate the step or scope the gateway's keys
-  ([security](docs/11-security-and-distribution.md#execution-posture-decided)). A Claude CLI that
-  does not list the three new options is no longer ready; native qualification used 2.1.358.
+  ([security](docs/11-security-and-distribution.md#execution-posture-decided)). Claude Code must
+  now be 2.1.358 or newer, which raises the 2.1.326 minimum in the macOS entry below; an older CLI,
+  or one that does not list the four new options, is no longer ready. Implementations of
+  `StructuredPort` or callers of `LlmRouteRequest` must pass `tools`.
 
   Stored definitions are not rewritten. A loop version, draft or draft-run snapshot whose inference
   node still carries the retired `capabilities` field is refused wherever it is served or run with

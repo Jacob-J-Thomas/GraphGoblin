@@ -70,6 +70,7 @@ An attempt moves to the next entry only when all of these hold:
    asserts it performs no action. The inert items today are Claude's launch and policy evidence,
    Claude's `StructuredOutput` carrier and Codex plan updates (`todo_list`). A command, file
    change, tool call, search or any other item keeps the failure on that harness, including a
+   Claude inherited hook or plugin installation (reported with `--include-hook-events`) and a
    Codex item that started (`item.started` or `item.updated`) and never completed: the Codex
    adapter reports such an item once, with status `running`, as soon as Codex first reports it.
 3. The turn is the step's authored task. Schema repairs and continuations never fall back, and
@@ -109,18 +110,30 @@ timeout ends the chain with `INFERENCE_TIMEOUT`.
 ### Readiness
 
 Validation, publication and manual starts (including native Chat admission) probe every harness
-in a step's chain. A step passes readiness when any harness in the chain is ready; the readiness
-warnings of unready entries are then suppressed. Each entry's own model and effort must still
-resolve, and an unsupported effort on a ready Claude entry is still an error.
+in a step's chain, in order. A step passes readiness when some harness in the chain is ready and
+every unready harness before it is in a state whose turn refusal would fall back: `cli-missing`,
+`cli-incompatible`, `auth` or `quota`. A `transport` or `unknown` state, or an entry that was not
+probed, still blocks when it comes before the first ready harness, because the turn would try it
+first and its failure would not move on. The readiness warnings of the entries admitted past and of
+the backups after the first ready harness are suppressed. Each entry's own model and effort must
+still resolve, and an unsupported effort on a ready Claude entry is still an error.
 
 ### Resume and recovery
 
 - A `harness.fallback` event settles the refused attempt: recovery never continues it.
-- A failed run that is resumed after an attempt that definitely did not reach the provider restarts
-  the chain from the step's own harness, so a primary whose quota has returned is used again.
-- A turn that may have reached the provider (delivery uncertain or accepted) is continued only on
-  the entry that ran it, with the continuation prompt and no further fallback. This applies to the
-  primary and to a fallback entry alike, after a crash or an explicit Resume.
+- A recovered turn stays on the entry that ran it, exactly as on the step's own harness. A refused
+  schema repair or continuation is sent again on that entry and its session, and a turn that may
+  have reached the provider (delivery uncertain or accepted) is continued there with the
+  continuation prompt. Neither falls back further. This applies after a crash or an explicit
+  Resume.
+- Only an authored task that definitely did not reach its provider restarts the chain from the
+  step's own harness, so a primary whose quota has returned is used again.
+- The definition is pinned, so a recorded turn that names a fallback entry the step does not have
+  is damaged history and fails the visit with `INTERNAL_ERROR`; no entry is guessed.
+- A missing session on a fallback entry, which can arise only when continuing or repairing that
+  entry's own turn, records the entry as `failure.missingSession.fallbackIndex`.
+  `POST /runs/{id}/recover-session` then checks that entry's harness and starts the fresh visit on
+  that entry with the model and effort it was given, never the step's own.
 
 ### Known limitations
 
@@ -128,10 +141,6 @@ resolve, and an unsupported effort on a ready Claude entry is still an error.
   fallback attempt's row replaces the row the refused attempt wrote. The event log keeps both
   attempts (`harness.turn`, `harness.session`, `harness.fallback`). Keying the row by harness as
   well needs a schema migration and was not done.
-- **Missing-session recovery is primary-only.** `POST /runs/{id}/recover-session` accepts only a
-  missing session on the step's own harness. A `HARNESS_SESSION_MISSING` on a fallback entry's
-  session, which can arise only when continuing or repairing that entry's own turn, answers 409
-  `INVALID_STATE`; Replay from the node is the deliberate new attempt.
 - Structured judgments (LLM routes, output-transform and coerce repairs) have no fallback; they
   remain one completion on their own provider.
 

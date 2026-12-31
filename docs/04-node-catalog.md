@@ -153,11 +153,14 @@ then the owner's Settings `tools.byHarness.<harness>.configured`, then `inherit`
 `tools.mcpServers` selects servers declared once in the owner's Settings (`tools.mcpServers`) by
 id; it replaces the loop's `settings.tools.mcpServers`, and an empty list selects none. An id
 Settings do not declare is an `MCP_SERVER_UNKNOWN` error that blocks publication. The run pins the
-owner's tool settings at creation. See [Tool access](06-harness-integration.md#tool-access-adr-0096).
+owner's configured availability and the definitions of the servers it selects at creation. See [Tool access](06-harness-integration.md#tool-access-adr-0096).
 
 **Instructions.** `instructions.template` renders against the thread like the prompt and reaches
-Codex as developer instructions and Claude as an appended system prompt. A Codex step cannot also
-set `developer_instructions` in its raw overrides: validation refuses the pair. Every turn of the visit,
+Codex as developer instructions and Claude as an appended system prompt. They are limited to
+16,000 UTF-16 code units, as authored and as rendered, because harnesses receive them on the
+command line; a longer rendering fails the run with non-resumable `TEMPLATE_ERROR` before any
+provider work. A Codex step cannot also set `developer_instructions` in its raw overrides:
+validation refuses the pair. Every turn of the visit,
 retries, continuations and repairs included, sends the same rendered text.
 
 **Fallback (#906).** `fallback` lists one to three harnesses tried in order when the step's

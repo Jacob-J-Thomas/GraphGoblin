@@ -160,8 +160,9 @@ curl -sS -X PUT 'http://127.0.0.1:4747/settings' -H 'content-type: application/j
   lowercase letters, digits or `-` (at most 63 characters); it must not match an MCP server in your
   Codex or Claude configuration, or the turns that select it are refused. `command` is an absolute
   path on the gateway host, and `args` (up to 64) are passed in order.
-- `env` (up to 32 variables) is plain Settings: anyone who can read Settings or a run's pin sees
-  it. Never put secrets in it. Codex starts the server with its own small default environment
+- `env` (up to 32 variables) is plain Settings: anyone with settings access can read it, and it
+  is copied into the stored pin of every run that selects the server. Run APIs and events return
+  only server ids, never `command`, `args` or `env`. Never put secrets in it. Codex starts the server with its own small default environment
   (on macOS `HOME`, `LANG`, `PATH` and `TMPDIR`) plus `env`, not the gateway's whole environment.
 - `startupTimeoutSeconds` (1 to 600) and `toolTimeoutSeconds` (1 to 3,600) use the harness default
   when absent. On Claude the startup timeout is process-wide: the longest declared value applies to

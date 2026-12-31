@@ -606,17 +606,27 @@ problem and the repair: save a valid value with `PUT /settings`, or remove it wi
 setting either; runs that already pinned their settings are unaffected. The gateway deliberately does not refuse to start
 over it, so an upgrade never stops a gateway; `GET /settings` still returns the stored value.
 
-A step with `fallback` entries is checked as a chain: each entry's own model and effort must
-resolve, and readiness passes when any harness in the chain is ready. An entry that resolves,
-after model inheritance within its harness, to the same harness and model as the step or an
-earlier entry (for example `{ harness: 'codex' }` beside a step that names the Codex default model)
-is the error `FALLBACK_DUPLICATE` at `config.fallback.<n>`: draft saves return it and publication
-blocks on it, checked against the owner's current defaults. A manual start checks it against the
-defaults the run would pin and refuses with 422 `FALLBACK_INVALID` and the typed issues; native
-Chat admission answers 409 `CHAT_NOT_READY`. The readiness warnings of
-unready entries are then omitted; a resolution error on a ready entry, such as an unsupported Claude
-effort, still applies. Manual starts return `HARNESS_NOT_READY` only when no harness of some step's
-chain is ready.
+A step with `fallback` entries is checked as a chain, in order: each entry's own model and effort
+must resolve, and the step passes readiness when some harness in the chain is ready and every
+unready harness before it is in a state that would fall back at run time: `cli-missing`,
+`cli-incompatible`, `auth` or `quota`. A `transport` or `unknown` state, or an entry that was not
+probed (its model did not resolve), still blocks when it comes before the first ready harness,
+because the turn would try it first and its failure would not move on. The readiness warnings of
+the entries admitted past, and of the backups after the first ready harness, are omitted; a
+resolution error on a ready entry, such as an unsupported Claude effort, still applies. Manual
+starts return `HARNESS_NOT_READY` with the blocking issues.
+
+An entry that resolves, after model inheritance within its harness, to the same harness and model
+as the step or an earlier entry (for example `{ harness: 'codex' }` beside a step that names the
+Codex default model) is the error `FALLBACK_DUPLICATE` at `config.fallback.<n>`: draft saves return
+it and publication blocks on it, checked against the owner's current defaults. A manual start
+checks it against the defaults the run would pin and refuses with 422 `FALLBACK_INVALID` and the
+typed issues; native Chat admission answers 409 `CHAT_NOT_READY`.
+
+Step instructions are limited to 16,000 UTF-16 code units, because harnesses receive them on the
+command line: a longer `instructions.template` fails schema validation at
+`config.instructions.template`, and a rendered text over the limit fails the run with
+non-resumable `TEMPLATE_ERROR` (`details.boundary: inference.instructions.template`).
 
 Known limitation: loop-default model warnings always check the Codex catalog, the only supported
 inference harness. Revisit this check when a second harness exists so a model inherited by nodes
@@ -739,8 +749,10 @@ Every run, draft runs included, executes one immutable definition record for its
 `{ source: 'published' | 'draft', version, name, label, defaults: { owner, process }, classifiers, tools }`,
 where `classifiers` maps each classifier id the definition uses to the catalog binding it calls
 (`provider`, `providerModel`, `endpoint`, `primitives`, `secretRef?`; never the secret value), and
-`tools` is the owner's Settings `tools` when the run was created (`byHarness` and the declared
-`mcpServers` definitions, their `env` included, which is plain Settings and never a secret).
+`tools` is `{ byHarness, mcpServers }`: the owner's configured availability per harness when the
+run was created and the ids of the declared servers its subloop graph selects. The run keeps those
+servers' definitions (command, arguments, environment) in storage for the engine; no run API,
+event or MCP tool returns them.
 The start responses (`POST /loops/{id}/runs`, `POST /runs/{id}/replay`, MCP `start_run`) return it,
 and the first event of every run, `run.queued`, carries the same `versionId` and `pinned`, so the
 SSE stream identifies the definition before anything runs. A draft start
@@ -928,7 +940,10 @@ sequence of the observed `run.failed` event from `GET /runs/{id}/events`. It ret
 with typed missing-session provenance at that inference node is eligible. Wrong
 state/node, stale event sequence, repeated choice or a concurrent loser returns 409
 `INVALID_STATE`; malformed/extra fields return 400, missing write scope 403 and a run
-owned by someone else 404. The request cannot override model or context policy.
+owned by someone else 404. The request cannot override model or context policy. When the missing
+conversation belonged to one of the step's fallback entries, `failure.missingSession.fallbackIndex`
+names it, eligibility checks that entry's harness, and the fresh session starts on that entry with
+its recorded model and effort.
 
 The action explicitly discards prior provider conversation and restarts the node's
 authored task in a fresh session with the same model, effort and graph context.

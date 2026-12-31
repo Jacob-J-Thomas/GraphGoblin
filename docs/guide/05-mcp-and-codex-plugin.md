@@ -124,7 +124,7 @@ starts; disable the plugin there, or give the step `isolated` tool access. Isola
 plugin unless a Codex override turns plugins back on, and LLM decisions and coerce/output-transform repairs always run isolated.
 
 **Gateway authority.** A standalone MCP server that points at the gateway, such as one added with
-`codex mcp add graphgoblin …` or `claude mcp add`, is not the plugin and is not excluded: a step that
+`codex mcp add graphgoblin …` or `claude mcp add --scope user`, is not the plugin and is not excluded: a step that
 inherits configured tools loads it. The server reaches `http://127.0.0.1:4747` by default, and when
 that gateway does not require API keys, a keyless request has local-owner authority. Its tools can
 read and control runs, subject to the harness's tool policy and the gateway's
@@ -182,6 +182,6 @@ Rebuilding the Claude artifact follows the same output rules. Its build stops if
 
 Claude uses the existing stdio MCP server for all three commands, including its opt-in draft tools. See [local installation and refresh](../../apps/plugin-claude/README.md) for a persistent copy, alternate Node selection, and troubleshooting.
 
-Claude loop turns never load this plugin either. A Claude step that inherits configured tools turns off, for that session, a persistent copy found in `~/.claude/skills` or enabled in your user, project or local Claude settings. If managed settings enable it, the turn is refused before launch: disable it there or give the step `isolated` tool access.
+Claude loop turns never load this plugin either. A Claude step that inherits configured tools turns off, for that session, a persistent copy found in `~/.claude/skills` or enabled in your user Claude settings (project and local settings do not load in loop turns). If managed settings enable it, the turn is refused before launch: disable it there or give the step `isolated` tool access.
 
 Continue with [Settings and secrets](06-settings-and-secrets.md).

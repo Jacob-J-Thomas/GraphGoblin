@@ -345,8 +345,11 @@ dispatch, and never drops part of it. The [Codex](#codex-tool-access-714) and
 
 **Configured availability.** `inherit` loads the harness's effective configuration, never forcing
 a disabled extension on. On Codex that is configured plugins, standalone MCP servers, ChatGPT apps,
-memories, hooks, sub-agents, goals and the `notify` program; on Claude, the user, project and local
-settings, MCP servers, plugins, skills, claude.ai connectors, `CLAUDE.md` instructions and hooks.
+memories, hooks, sub-agents, goals and the `notify` program; on Claude, the user scope only
+(`--setting-sources user`): the managed and user settings, user MCP servers, plugins, user skills,
+claude.ai connectors and user hooks. Nothing from the turn's working directory loads on Claude:
+not its `.claude/settings*.json`, `.mcp.json`, project `CLAUDE.md`, skills, agents, commands or
+hooks, which an earlier step or a cloned folder could have written.
 `isolated` loads none of those: only the built-in tools the sandbox allows and the gateway servers
 the step selects. (Codex still reads what no switch covers, such as the skills under `CODEX_HOME`
 and the personal `AGENTS.md`; see [Codex tool access](#codex-tool-access-714).) The choice resolves
@@ -358,14 +361,14 @@ approval, network and web-search settings win in either mode.
 **Gateway MCP servers.** The owner's Settings key `tools.mcpServers` declares up to 32 stdio servers
 that run on the gateway host:
 
-| Field                   | Rule                                                                                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                    | A lowercase letter, then lowercase letters, digits or `-`, at most 63 characters, unique. It is one Codex TOML key (`mcp_servers.<id>`) and one Claude prefix (`mcp__<id>__`). |
-| `command`               | Absolute path of the program on the gateway host (`/…`, `X:\…`, `X:/…` or `\\…`).                                                                                              |
-| `args`                  | Up to 64 arguments, in order.                                                                                                                                                  |
-| `env`                   | Up to 32 extra environment variables. They are plain Settings, shown to anyone who can read Settings: never put secrets here.                                                  |
-| `startupTimeoutSeconds` | 1 to 600; the harness default when absent.                                                                                                                                     |
-| `toolTimeoutSeconds`    | 1 to 3,600, per tool call; the harness default when absent.                                                                                                                    |
+| Field                   | Rule                                                                                                                                                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | A lowercase letter, then lowercase letters, digits or `-`, at most 63 characters, unique. It is one Codex TOML key (`mcp_servers.<id>`) and one Claude prefix (`mcp__<id>__`).                                                      |
+| `command`               | Absolute path of the program on the gateway host (`/…`, `X:\…`, `X:/…` or `\\…`).                                                                                                                                                   |
+| `args`                  | Up to 64 arguments, in order.                                                                                                                                                                                                       |
+| `env`                   | Up to 32 extra environment variables. They are plain Settings, readable by anyone with settings access and copied into the stored pins of the runs that select the server; run APIs return server ids only. Never put secrets here. |
+| `startupTimeoutSeconds` | 1 to 600; the harness default when absent.                                                                                                                                                                                          |
+| `toolTimeoutSeconds`    | 1 to 3,600, per tool call; the harness default when absent.                                                                                                                                                                         |
 
 A loop's `settings.tools.mcpServers` selects servers by id for all its Codex and Claude steps; a
 step's `tools.mcpServers` replaces that list, and an empty list selects none. A declared server
@@ -381,10 +384,13 @@ rendered against the same thread view as the prompt (failure boundary
 receives it through `--append-system-prompt` on fresh and resumed turns.
 
 **Pinning and evidence.** A top-level run reads the owner's `tools` setting when it is created and
-pins it, with the declared server definitions, as `pinned.tools`. A subloop child inherits its
-parent's pin and a replay fork keeps its source's, so a Settings change reaches new runs only; a
-run stored before this change has an empty pin, and its definition predates `tools`, so its
-Codex and Claude steps resolve to `inherit` with no servers. Before the harness is invoked, each `harness.turn` records
+pins the configured availability per harness and only the declared server definitions that its
+subloop graph selects. A subloop child inherits its parent's pin, narrowed again to what it
+selects, and a replay fork keeps its source's, so a Settings change reaches new runs only. The
+definitions stay in storage for the engine: run APIs, `run.queued` events and the MCP tools return
+`pinned.tools` as `{ byHarness, mcpServers }` with server ids only, never a server's command,
+arguments or environment. A run stored before this change has an empty pin, and its definition
+predates `tools`, so its Codex and Claude steps resolve to `inherit` with no servers. Before the harness is invoked, each `harness.turn` records
 `tools` (`configured` and the selected server ids), the rendered `instructions` and, on a fallback
 attempt, `fallbackIndex`; retries, continuations and repairs reuse them exactly. When the provider
 reports its MCP servers, the run records `harness.tools` with each server's name and status in the
@@ -401,7 +407,7 @@ Settings say: a classification gets no configured plugin, app, memory, hook or s
 
 **GraphGoblin's own plugin** never loads inside a loop turn (ADR-0096 §2); the adapter sections
 say how each harness excludes it. An independently configured MCP server that points at the
-gateway, such as one added with `codex mcp add` or `claude mcp add`, is not the plugin: `inherit`
+gateway, such as one added with `codex mcp add` or `claude mcp add --scope user`, is not the plugin: `inherit`
 loads it with its service authority ([security](11-security-and-distribution.md#execution-posture-decided)).
 
 **Validation and admission.** A stored `tools` setting the contract refuses, saved before the key
@@ -432,8 +438,11 @@ chain, and an entry that resolves, after model inheritance, to the same harness 
 step or an earlier entry is the error `FALLBACK_DUPLICATE`. Adapters mark items that perform no
 action `inert` (`HarnessItem.inert`): Claude's launch and policy evidence, its `StructuredOutput`
 carrier and Codex plan updates. Those, like message, reasoning and error items, never stop the
-chain; every other item is a possible effect. Readiness passes when any harness in the chain is
-ready. The execution and recovery rules
+chain; every other item is a possible effect, including a Claude inherited hook or plugin
+installation and a Codex item that started but never completed. Readiness looks at the chain in
+order: a step is admitted when some harness is ready and every unready harness before it is in a
+state that would fall back (`cli-missing`, `cli-incompatible`, `auth` or `quota`); a `transport`,
+`unknown` or unprobed harness ahead of it still blocks. The execution and recovery rules
 are in [the execution engine](05-execution-engine.md#harness-fallback-906) and
 [ADR-0100](decisions/ADR-0100-harness-fallback-for-inference-steps.md).
 
@@ -611,7 +620,7 @@ is reported separately. This change adds no retirement, substitution or usage-re
 
 Claude probes its configured executable (`GG_CLAUDE_BINARY`; otherwise
 `%USERPROFILE%\.local\bin\claude.exe` on Windows, or the
-[macOS discovery](#native-macos-813) result on macOS) in a fresh empty directory: version (minimum 2.1.326), help with the hidden `--max-turns` parser check,
+[macOS discovery](#native-macos-813) result on macOS) in a fresh empty directory: version (minimum 2.1.358), help with the hidden `--max-turns` parser check,
 and local auth status. After those prerequisites pass, it initializes each supported launch
 policy with `--no-session-persistence` and native `shouldQuery: false`. The same accumulator
 that checks a real turn verifies the probe's model, account source, permission mode, tools, MCP
@@ -621,7 +630,7 @@ the selected turn's model identity, schema carrier and workspace remain runtime-
 The probe requires a successful zero-turn result with zero
 API duration, cost and token usage and empty model usage; incomplete or incompatible metadata
 cannot report ready. Settings and `/harness/preflight` consume this same result. See the
-[source qualification](research/claude-no-query-2.1.326.md). Help must advertise every launch flag, including `--model` and `--effort`, and, since tool access (#715), `--mcp-config`, `--settings` and `--append-system-prompt`. The probes initialize the base `isolated` launch policies.
+[source qualification](research/claude-no-query-2.1.326.md). Help must advertise every launch flag, including `--model` and `--effort`, and, since tool access (#715), `--mcp-config`, `--settings`, `--append-system-prompt` and `--include-hook-events`. The probes initialize the base `isolated` launch policies.
 Codex probes the SDK-bundled CLI or `GG_CODEX_BINARY`: version (bundled 0.179.0, compatibility floor 0.160.0),
 `exec --help`, `exec resume --help`, then `login status`, also in a fresh empty directory.
 The exec help must advertise `--json`, `--model`, `--sandbox`, `--cd`, `--skip-git-repo-check`,
@@ -901,8 +910,8 @@ turn emits no `harness.tools` event and GraphGoblin cannot tell whether a declar
 **Structured calls.** `CodexStructured` runs each call through the harness with the access its
 caller passes. The engine always passes `isolated` with no servers, so LLM decisions and
 coerce/output-transform repairs load no plugin, app, memory, hook or configured server, and each
-call first runs the standalone and feature listings. A caller that passes no access gets `inherit`
-with no servers.
+call first runs the standalone and feature listings. The access is required: no caller or
+adapter can default to inheriting configured extensions.
 
 ### Event normalisation (Decided)
 
@@ -955,7 +964,8 @@ inference turn does ([Codex tool access](#codex-tool-access-714)). The engine's 
 (`CodexDecider` forwards it) and coerce-repair callers always pass `isolated` with no servers and
 supply neither a working directory nor node config overrides, so these calls start in a fresh
 directory with plugins, apps, memories, hooks, sub-agents, goals, `notify` and the machine's
-standalone servers switched off. A caller that passes no access gets `inherit` with no servers.
+standalone servers switched off. The access is required (`StructuredPort.complete` and
+`LlmRouteRequest` both take `tools`), so a structured call never defaults to inheriting.
 `CodexDecider` (`DeciderPort`, `id: 'codex'`) asks for `{ route, confidence, reasoning }`,
 where route is an enum of declared route IDs. Schemas follow strict structured-output
 rules; the adapter validates the entire answer and confidence bounds without clamping
@@ -1164,7 +1174,7 @@ Kev-4B's owner recommends `kev.serve` on CUDA or Apple Silicon MLX; the protocol
 
 GraphGoblin calls the owner's installed Claude Code CLI directly. It adds no Anthropic SDK or
 other Anthropic runtime dependency and never installs, downloads, or bundles the CLI. This
-adapter supports native Windows and native macOS (#813) and requires CLI `2.1.326` or newer with
+adapter supports native Windows and native macOS (#813) and requires CLI `2.1.358` or newer with
 all required policy and protocol flags; older versions, missing capabilities and other operating
 systems, including Linux and the container image, fail closed. `GG_CLAUDE_BINARY` selects an
 explicit executable on either platform. Otherwise Windows uses
@@ -1234,7 +1244,7 @@ first-party model with every effort level. On 2026-10-23 one real Sonnet 5.5 tur
 Haiku 5.5 turn passed again through the built API on Claude Code 2.1.308, which lists both. The
 [model configuration page](https://code.claude.com/docs/en/model-config), checked on 2026-10-18,
 names Claude Code 2.1.293 as the minimum for Haiku 5.5; the turns above passed on 2.1.292, and GraphGoblin keeps its single CLI
-minimum (now 2.1.326 for the qualified no-query launch check) rather than a per-model one. Not admitted: `claude-haiku-4-5-20251001`, whose
+minimum (now 2.1.358, the release on which tool access was qualified) rather than a per-model one. Not admitted: `claude-haiku-4-5-20251001`, whose
 registry entry has no effort capability, so the CLI drops any requested effort (a direct turn at
 `max` ran without error, which shows only that the flag is ignored); and `claude-sonnet-5`, the
 previous Sonnet.
@@ -1272,8 +1282,9 @@ identities as well as their counts; descriptions, aliases and raw initialization
 are not retained. `--safe-mode` (or, with declared servers, empty setting sources and strict MCP
 configuration) suppresses user customizations; unmarked plugins, skills or commands and unexpected
 tools still fail with `HARNESS_UNSUPPORTED_POLICY` before session policy evidence is accepted. In
-`inherit` access the owner's plugins, skills, commands, hooks and plugin installation records are
-admitted as configuration, without retaining their paths, except GraphGoblin's own plugin.
+`inherit` access the owner's user-scope plugins, skills and commands are admitted as
+configuration, without retaining their paths, except GraphGoblin's own plugin; inherited hooks and
+plugin installations are recorded as possible effects ([Claude tool access](#claude-tool-access)).
 
 When an inference turn requests an output schema, the supported CLI init must advertise exactly
 the allowed execution tools plus one `StructuredOutput` carrier. Without a schema, that carrier
@@ -1305,7 +1316,7 @@ in the [#715 packet](qa/2026-12-31-715-claude-tool-access/README.md).
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `isolated`, no declared servers (the base) | `--safe-mode --setting-sources "" --strict-mcp-config` [`--restricted` when read-only] `--tools <built-ins> --permission-mode dontAsk` [`--allowedTools` with the full-access built-ins, `Bash` as `Bash(*)`, and the web tools] `--permission-prompts none` | none                                                                                                                     |
 | `isolated`, declared servers               | `--setting-sources "" --strict-mcp-config` [`--restricted`] `--mcp-config <private file> --tools <built-ins> --permission-mode dontAsk --allowedTools <as above>,mcp__<id>__* --permission-prompts none`                                                     | `MCP_CONNECTION_NONBLOCKING=0`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` [`MCP_TIMEOUT`] |
-| `inherit`                                  | [`--mcp-config <private file>`] [`--settings <plugin exclusion>`] `--tools <built-ins> --permission-mode bypassPermissions --permission-prompts none`                                                                                                        | `MCP_CONNECTION_NONBLOCKING=0` [`MCP_TIMEOUT`]                                                                           |
+| `inherit`                                  | `--setting-sources user --include-hook-events` [`--mcp-config <private file>`] [`--settings <plugin exclusion>`] `--tools <built-ins> --permission-mode bypassPermissions --permission-prompts none`                                                         | `MCP_CONNECTION_NONBLOCKING=0` [`MCP_TIMEOUT`]                                                                           |
 | Any access, with instructions              | `--append-system-prompt <rendered instructions>` last, on fresh and resumed turns                                                                                                                                                                            | As above                                                                                                                 |
 
 **Safe mode and declared servers.** In Claude Code 2.1.358, `--safe-mode` ignores `--mcp-config`
@@ -1315,6 +1326,20 @@ user, project or local settings, `CLAUDE.md`, skills, agents, commands or hooks)
 configuration, and the two environment switches for claude.ai connectors and automatic memory,
 which safe mode would otherwise turn off. The built-in provenance checks above still refuse any
 other plugin, skill or command.
+
+**Why `inherit` loads only the user scope.** Print mode has no workspace trust check, so a launch
+that loaded project configuration would let a file that an earlier step or a cloned repository put
+in the working directory start an MCP server, run a hook or add instructions. `inherit` therefore
+passes `--setting-sources user`: the managed and user settings, user MCP servers
+(`~/.claude.json` `mcpServers`), user skills, claude.ai connectors and session (`--settings`) hooks
+load; the working directory's `.claude/settings.json` and `.claude/settings.local.json` (hooks,
+permissions, `enableAllProjectMcpServers`, `enabledPlugins`), `.mcp.json` servers, project
+`CLAUDE.md`, project skills, agents and commands do not. Local-scope MCP servers
+(`claude mcp add --scope local`) do not load either: they load only with the `local` source, which
+would also load the working directory's `settings.local.json`. Whether a user-level
+`~/.claude/CLAUDE.md` loads under the user scope is not established; native qualification did not
+measure it. `--include-hook-events` puts every inherited hook in the stream (run 4 of the
+[#715 packet](qa/2026-12-31-715-claude-tool-access/README.md)).
 
 **Why `inherit` uses `bypassPermissions`.** Approval `never` must let configured and declared tools
 run without prompts or hanging, as Codex does. Under `dontAsk`, anything not pre-approved is
@@ -1333,7 +1358,11 @@ the turn whatever its outcome, including failure and cancellation. `toolTimeoutS
 server's documented `timeout`, in milliseconds. Claude has no per-server startup timeout, so
 `startupTimeoutSeconds` sets `MCP_TIMEOUT`, which is process-wide: the longest declared value also
 applies to the owner's inherited servers. The server receives its declared `env`; which other
-variables Claude passes it was not recorded.
+variables Claude passes it was not recorded. A private folder that a stopped gateway left behind
+is swept at preflight and before a harness's first gated turn: only folders with the exact
+`gg-claude-mcp-<12 hex>` name, real directories (never links) owned by the gateway's account on
+macOS (the per-user temporary folder on Windows), unchanged for more than 24 hours, and never one a
+running turn of the process uses.
 
 **Connection gate.** `MCP_CONNECTION_NONBLOCKING=0` makes Claude wait for its MCP servers at
 startup, so the init record and the status reply report every server, claude.ai connectors
@@ -1356,7 +1385,11 @@ record's servers are reported as a `tools` event with each name and status and r
 never read. In `isolated` access only declared servers may be reported. The policy evidence item
 adds `configuredTools` and `advertisedMcpToolCount`. It and the `StructuredOutput` carrier items
 are marked `inert`, so they never stop a [fallback](#harness-fallback-906): a Claude refusal for
-quota or sign-in during the turn still moves to the next entry when nothing else happened.
+quota or sign-in during the turn still moves to the next entry when nothing else happened. In
+`inherit`, each inherited hook (`hook_started`, `hook_response`, `hook_progress`) and plugin
+installation becomes an item that is not inert, keeping only the hook event and the outcome word,
+never the hook's name, command, output or exit details. The fallback guard counts it as a possible
+effect, because a hook can act.
 
 **Fail-closed tool check.** Init must advertise exactly the launch's built-ins (plus the
 `StructuredOutput` carrier when the turn requests a schema) and MCP tools only under a reported
@@ -1369,35 +1402,40 @@ report up to 16 models, which must include the requested one; `isolated` turns k
 requested model.
 
 **GraphGoblin's own plugin.** Before an `inherit` launch the adapter reads, without changing
-anything, `enabledPlugins` in the managed settings
+anything, the configuration the user-scope launch loads: `enabledPlugins` in the managed settings
 (`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS,
-`C:\Program Files\ClaudeCode\managed-settings.json` on Windows), in `~/.claude/settings.json` and
-in the working directory's `.claude/settings.json` and `.claude/settings.local.json`, and the
-plugin manifests under `~/.claude/skills` (the documented local install of `apps/plugin-claude`,
-`graphgoblin@skills-dir`). Each enabled `graphgoblin@<source>` is turned off for the session with
-`--settings {"enabledPlugins":{"<id>":false}}`, which Claude applies above user, project and local
-settings. Managed settings rank above `--settings`, so a plugin they enable refuses the turn before
+`C:\Program Files\ClaudeCode\managed-settings.json` on Windows) and in `~/.claude/settings.json`,
+and the plugin manifests under `~/.claude/skills` (the documented local install of
+`apps/plugin-claude`, `graphgoblin@skills-dir`). Each enabled `graphgoblin@<source>` is turned off
+for the session with `--settings {"enabledPlugins":{"<id>":false}}`, which Claude applies above
+user settings (qualified with `--setting-sources user` too). Managed settings rank above `--settings`, so a plugin they enable refuses the turn before
 launch with `HARNESS_UNSUPPORTED_POLICY` ("use isolated tool access"). If the plugin still appears
 in init, command metadata or MCP status, the turn fails `HARNESS_UNSUPPORTED_POLICY`.
 
 **Collisions.** In `inherit`, Claude keeps a declared server and silently drops a configured server
 of the same name (observed with a project-scoped server), so before launch the adapter reads the
-configured server names (user and local scopes in `~/.claude.json`, project scope in `.mcp.json`)
-and refuses a declared id that matches one with `HARNESS_INVALID_CONFIGURATION`. Only names are
-read. Claude settings or MCP configuration files that exist but cannot be read refuse the turn with
+user-scope server names (`~/.claude.json` `mcpServers`) and refuses a declared id that matches one
+with `HARNESS_INVALID_CONFIGURATION`. Local-scope and project servers do not load, so they cannot
+collide. Only names are read. Claude settings or MCP configuration files that exist but cannot be read refuse the turn with
 the same code.
 
 **Other refusals.** Instructions containing a NUL character, which no process argument can carry,
-refuse the turn with `HARNESS_INVALID_CONFIGURATION`. The run records a configuration or policy
+refuse the turn with `HARNESS_INVALID_CONFIGURATION`. So does a launch the operating system would
+refuse to start, checked before spawn: on Windows a quoted command line of 32,767 characters or
+more, elsewhere more than 1,000,000 bytes of arguments and environment. Long instructions or an
+output schema travel on the command line; without this check the spawn failure would read like a
+missing executable. Both are definitely not submitted. The run records a configuration or policy
 refusal as a non-resumable `HARNESS_TURN_FAILED` with the adapter code in `details.adapterCode`;
 the gate's `HARNESS_TIMEOUT` is recorded as `INFERENCE_TIMEOUT`.
 
 **Readiness.** The CLI must also list `--mcp-config`, `--settings` and `--append-system-prompt`;
-the minimum version stays 2.1.326. The readiness launch probe uses the base `isolated` launch.
+the minimum version is 2.1.358, the release on which every launch path was qualified, and older
+CLIs are reported as incompatible. The readiness launch probe uses the base `isolated` launch.
+Readiness also requires `--include-hook-events`.
 
 ### Native macOS (#813)
 
-macOS uses the policy, version (2.1.326 or newer), required-option, `claude.ai` authentication
+macOS uses the policy, version (2.1.358 or newer), required-option, `claude.ai` authentication
 and exact-model checks above unchanged. Two things differ from Windows: how the executable is
 found and which variables reach the CLI. See
 [ADR-0099](decisions/ADR-0099-native-macos-claude-code.md).
@@ -1529,7 +1567,8 @@ validated metadata records are accepted. The initialize response must precede in
 `control_response` after init is a protocol error. After init,
 unrecognised record types and system subtypes emit no events or stored evidence. In `isolated`
 access the system subtypes `hook_started`, `hook_response`, `hook_progress` and `plugin_install`
-remain refused at any time; in `inherit` they are the owner's configuration and carry no evidence. No record may follow the final result.
+remain refused at any time; in `inherit` each becomes an item that is not inert (hook event and
+outcome only), which the fallback guard counts as a possible effect. No record may follow the final result.
 The sanitised CLI `2.1.287` capture replays all five records through the JSONL parser and
 accumulator, including assistant timestamps/request IDs and result timing/terminal/subagent
 fields. These additional fields do not alter exact init/result model identity, integer usage,

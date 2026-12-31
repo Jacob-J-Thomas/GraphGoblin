@@ -83,13 +83,16 @@ Only classifiers choose **Choice**, **Noul** or **Score**. Choice keeps criteria
 
 The selected port is `lastOutput.value.portId`, provider details are `lastOutput.value.provenance`, and evidence is `lastOutput.value.observation`. Route observations expose `routeId`; classifier observations expose typed `answer`. Questions/instructions render against the full thread; provider context selection does not restrict Liquid exposure. Invalid configurations have precise diagnostics and no evaluator fallback. Current definitions/exports use format 4; old exports/stores require the integrated cutover.
 
-**Inference (`inference`).** Set `prompt.template` for a Codex, Claude or Ollama turn. Choose `model`, `effort`, and `session.policy`: `fresh` (default), `resume-previous`, `resume-named` with a `key`, or opt-in `resume-own`. Codex supports `read-only`, `workspace-write` (default), and `danger-full-access`. Claude requires the native Windows or macOS CLI 2.1.326 or newer with required capabilities and an explicit supported `read-only`/`never` or `danger-full-access`/`never` policy. Read-only restricts built-in tools but does not confine filesystem reads or the operating system; full access leaves commands and network unconfined under the API user's account. Claude refuses unsupported pairs, `networkAccess: false` and nonempty raw configuration overrides; `webSearch: true` gives it web search and web fetch. Use `input` transformations, `contextFiles`, and `output.transforms` to shape context. Set `output.schema.jsonSchema` for structured output and configure its `repair` policy. `output.captureTranscript` defaults to `artifact`, `output.toMessages` to `final`; `timeoutSeconds` is optional. The output goes to `lastOutput.value` and the node follows `out`.
+**Inference (`inference`).** Set `prompt.template` for a Codex, Claude or Ollama turn. Choose `model`, `effort`, and `session.policy`: `fresh` (default), `resume-previous`, `resume-named` with a `key`, or opt-in `resume-own`. Codex supports `read-only`, `workspace-write` (default), and `danger-full-access`. Claude requires the native Windows or macOS CLI 2.1.358 or newer with required capabilities and an explicit supported `read-only`/`never` or `danger-full-access`/`never` policy. Read-only restricts built-in tools but does not confine filesystem reads or the operating system; full access leaves commands and network unconfined under the API user's account. Claude refuses unsupported pairs, `networkAccess: false` and nonempty raw configuration overrides; `webSearch: true` gives it web search and web fetch. Use `input` transformations, `contextFiles`, and `output.transforms` to shape context. Set `output.schema.jsonSchema` for structured output and configure its `repair` policy. `output.captureTranscript` defaults to `artifact`, `output.toMessages` to `final`; `timeoutSeconds` is optional. The output goes to `lastOutput.value` and the node follows `out`.
 
 **Tool access.** A Codex or Claude step either loads the tools its harness is configured with
 (`inherit`, the default) or runs `isolated`. With `inherit`, Codex loads your configured plugins,
 standalone MCP servers, ChatGPT apps, memories, hooks, sub-agents, goals and `notify` program, and
-Claude loads your settings, MCP servers, plugins, skills, claude.ai connectors, `CLAUDE.md`
-instructions and hooks. They run without asking: a connector that can send mail or delete calendar
+Claude loads your user-scope configuration only: your user settings, user MCP servers, plugins,
+user skills, claude.ai connectors and user hooks. Nothing in the step's working directory loads on
+Claude (no project or local settings, `.mcp.json`, project `CLAUDE.md`, skills, agents or
+commands), and neither do local-scope MCP servers (`claude mcp add --scope local`); whether your
+user `~/.claude/CLAUDE.md` loads is not established. They run without asking: a connector that can send mail or delete calendar
 events can do so in an unattended turn, and sub-agents get the same tools. With `isolated`, the
 step gets only the built-in tools its sandbox allows and the gateway servers it selects. Choose in
 the step's **Tool access** JSON (Settings tab, Advanced), for example `{"configured": "isolated"}`.
@@ -107,8 +110,11 @@ publication with `MCP_SERVER_UNKNOWN`, and an id that matches a server your Code
 configuration already has refuses the turn. Ollama steps cannot use tool access.
 
 **Instructions.** Context tab, Advanced, **Instructions**: a Liquid template rendered like the
-prompt, sent to Codex as developer instructions and to Claude as an appended system prompt. Ollama
-refuses instructions; put them in the prompt.
+prompt, sent to Codex as developer instructions and to Claude as an appended system prompt. It is
+limited to 16,000 characters (UTF-16 code units), as written and as rendered, because harnesses
+receive it on the command line: a longer template cannot be saved, and a rendering that grows past
+the limit fails the run with `TEMPLATE_ERROR`, which Resume cannot fix. Ollama refuses
+instructions; put them in the prompt.
 
 **Fallback harnesses.** Settings tab, Advanced, **Harness fallback**: up to three entries such as
 `[{"harness": "claude", "model": "claude-sonnet-5-5"}]`, tried in order when the step's harness is
@@ -121,10 +127,12 @@ and instructions, and its model and effort inherit within its own harness. The s
 `read-only` and no tool access. An entry that inherits the same harness and model as the step or
 an earlier entry is reported as `FALLBACK_DUPLICATE` and blocks publication. A refusal during the
 turn still falls back as long as nothing but text, reasoning, a plan update or the harness's own
-evidence appeared; once a command, file change, tool call or search has started, the failure stays
+evidence appeared; once a command, file change, tool call, search or inherited Claude hook has started, the failure stays
 on that harness. The run records each switch as `harness.fallback`, the timeline
-shows it, and a run that still fails lists every attempt in `failure.details.fallback`. Readiness
-passes when any harness in the chain is ready. See
+shows it, and a run that still fails lists every attempt in `failure.details.fallback`. A run can
+start when some harness in the chain is ready and every harness tried before it is unready only
+because it is missing, incompatible, signed out or out of quota; a harness ahead of it with a
+connection problem or an unknown state still blocks the start. See
 [ADR-0100](../decisions/ADR-0100-harness-fallback-for-inference-steps.md).
 
 **Codex configuration overrides.** A node's raw **Config overrides** (Settings tab, Advanced) still

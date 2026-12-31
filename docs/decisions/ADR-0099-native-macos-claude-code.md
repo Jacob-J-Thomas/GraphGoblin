@@ -14,8 +14,9 @@ Update 2026-12-31: the launch arguments and option refusals under
 tool access (#715) adds the default `inherit` launch, gateway-declared MCP servers, web tools and
 step instructions, identically on both platforms; `webSearch: true` is no longer refused and
 capability slugs no longer exist ([ADR-0023](ADR-0023-installed-claude-code.md)'s note lists the
-launch changes). Readiness also requires `--mcp-config`, `--settings` and
-`--append-system-prompt`. A turn that can load MCP servers adds `MCP_CONNECTION_NONBLOCKING=0`,
+launch changes). Readiness also requires `--mcp-config`, `--settings`,
+`--append-system-prompt` and `--include-hook-events`, and the minimum version below is now 2.1.358,
+the release on which tool access was qualified. A turn that can load MCP servers adds `MCP_CONNECTION_NONBLOCKING=0`,
 and `MCP_TIMEOUT` when a declared server sets a startup timeout, to the child environment below.
 The GraphGoblin plugin exclusion reads managed settings from
 `/Library/Application Support/ClaudeCode/managed-settings.json` on macOS and
