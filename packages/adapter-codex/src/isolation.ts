@@ -3,12 +3,12 @@ import { plainCodexConfigSegment } from '@graphgoblin/contracts';
 import type { CliCommand, CliRunner } from './cli.js';
 
 /**
- * Codex turns inherit configured plugins (ADR-0067), with other extensions isolated (ADR-0063).
+ * The Codex configuration mechanics behind tool access (ADR-0096; the policy is in `tools.ts`):
+ * `--config` layering, the isolation defaults, and the read-only CLI listings a turn needs.
  *
  * The CLI loads `~/.codex/config.toml` (and a trusted project's `.codex/config.toml`) for every
- * turn. The CLI resolves installed and remote plugins, including their enabled/disabled state
- * and their own MCP servers. These defaults still switch off standalone MCP servers, ChatGPT
- * apps, memories, goals, sub-agents, lifecycle hooks and the `notify` program.
+ * turn. It resolves installed and remote plugins, including their enabled/disabled state and
+ * their own MCP servers.
  *
  * - `features.<name>=false` switches a feature off; `features.plugins=false` removes every local
  *   and remote plugin and the MCP servers they bring.
@@ -18,22 +18,21 @@ import type { CliCommand, CliRunner } from './cli.js';
  *   configuration, so the names come from the CLI itself (`codex mcp list --json`).
  * - Arrays replace, so `notify=[]` removes the turn-completion program.
  * - Among repeated `--config` keys the last one wins.
+ * - The CLI splits every `--config` key on dots and reads each part as one TOML key, quotes
+ *   included. `plugins.graphgoblin@graphgoblin-local.enabled=false` therefore switches that plugin
+ *   off, while `plugins."graphgoblin@graphgoblin-local".enabled=false` names a different key and is
+ *   ignored without an error (CLI 0.179.0, docs/qa/2026-12-31-714-codex-tool-access).
  *
- * Order of the `--config` arguments: server switches, these defaults, then the node's own
- * `configOverrides` (so a node turns one server back on with `mcp_servers.<name>.enabled=true`,
- * or opts out of plugins with `features.plugins=false`), then the SDK's thread options, which
- * win over overrides of the corresponding keys. Other sandbox-related keys remain separate.
- *
- * Every key segment that reaches `--config`, a listed server name or a node override key, must be
- * one plain TOML key (letters, digits, `_`, `-`) and not `__proto__`, `constructor` or
- * `prototype` (QA423-01, review round 1). Anything else refuses the turn before it starts, and
- * the configuration is built from prototype-free tables.
+ * Every key segment that GraphGoblin builds from data it does not own, a listed server name or a
+ * node override key, must be one plain TOML key (letters, digits, `_`, `-`) and not `__proto__`,
+ * `constructor` or `prototype` (QA423-01, review round 1). Anything else refuses the turn before
+ * it starts, and the configuration is built from prototype-free tables.
  */
 
 type Config = NonNullable<CodexOptions['config']>;
 type ConfigValue = Config[string];
 
-const isTable = (value: unknown): value is Config =>
+export const isTable = (value: unknown): value is Config =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** A node override the loop refuses to pass: the pinned definition cannot run as authored. */
@@ -71,10 +70,14 @@ export function table(entries: Iterable<readonly [string, ConfigValue]> = []): C
   return out;
 }
 
-/** The defaults every loop turn starts from, before the node's overrides. */
+/**
+ * What an `isolated` turn starts from (ADR-0096): every plugin, ChatGPT apps, memories, hooks,
+ * sub-agents and goals switched off, and no `notify` program. An `inherit` turn applies none of
+ * these.
+ */
 export function isolationDefaults(): Config {
   return table([
-    ['features', table(ISOLATED_FEATURES.map((name) => [name, false] as const))],
+    ['features', table(['plugins', ...ISOLATED_FEATURES].map((name) => [name, false] as const))],
     ['notify', []],
   ]);
 }
@@ -135,14 +138,16 @@ function excerpt(text: string): string {
   return (error < 0 ? lines : lines.slice(error)).join(' | ').slice(0, 300);
 }
 
+/** What a listing reads: the configured MCP servers or the installed plugins. */
+type Listed = 'MCP servers' | 'plugins';
+
 function listingFailure(
+  listed: Listed,
   code: 'HARNESS_NOT_INSTALLED' | 'HARNESS_TURN_FAILED' | 'HARNESS_TERMINATION_UNCONFIRMED',
   reason: string,
 ): Error {
   return Object.assign(
-    new Error(
-      `Codex could not list the machine's MCP servers, so the turn did not start: ${reason}`,
-    ),
+    new Error(`Codex could not list the machine's ${listed}, so the turn did not start: ${reason}`),
     { code, retriable: false, submission: 'definitely-not-submitted' as const },
   );
 }
@@ -155,7 +160,7 @@ const CANCELLED = 'The operation was aborted';
  * when it is exactly `runCli`'s own words for this call's deadline or cancellation, rebuilt from
  * this call's values; any other text, the CLI's output and paths never reach the message.
  */
-function listingNotStopped(spawnError: string | undefined, timeoutMs: number): Error {
+function listingNotStopped(listed: Listed, spawnError: string | undefined, timeoutMs: number) {
   const first =
     spawnError === `timed out after ${timeoutMs} ms`
       ? `timed out after ${timeoutMs} ms`
@@ -163,15 +168,17 @@ function listingNotStopped(spawnError: string | undefined, timeoutMs: number): E
         ? 'was cancelled'
         : 'failed';
   return listingFailure(
+    listed,
     'HARNESS_TERMINATION_UNCONFIRMED',
     `the listing ${first} and its process did not confirm that it stopped; it may still be running.`,
   );
 }
 
 /**
- * Discovery must exclude plugin servers even though execution inherits plugins. Otherwise those
- * servers would be listed and disabled by serverSwitches, suppressing an enabled plugin's tools.
- * Never derive this list only from the execution defaults (ADR-0067).
+ * The standalone listing an isolated turn switches off by name. It runs with plugins off so it
+ * names no plugin-owned server: `mcp_servers.<name>.enabled=false` for one of those would declare
+ * an incomplete standalone entry and fail the configuration, and the plugin feature switch already
+ * covers them. Never derive this list only from the execution defaults (ADR-0067).
  */
 export const LISTING_ARGS = [
   'mcp',
@@ -181,10 +188,84 @@ export const LISTING_ARGS = [
 ];
 
 /**
- * The names of the MCP servers the CLI would start in `cwd`, read from the CLI itself so every
- * configuration layer it loads (user, profile, trusted project) is included. A listing process
- * that did not confirm that it stopped fails `HARNESS_TERMINATION_UNCONFIRMED` before any other
- * outcome is read; the harness keeps that code even when the turn was cancelled.
+ * The installed plugins as the CLI resolves them in a working directory. The remote catalog is
+ * left out: without it the listing reads only local configuration and marketplaces (about 0.4 s
+ * on the owner's machine), while with it the same listing did not finish within 60 s. GraphGoblin's
+ * own plugin is never in the remote catalog.
+ */
+export const PLUGIN_LISTING_ARGS = [
+  'plugin',
+  'list',
+  '--json',
+  '--config',
+  'features.remote_plugin=false',
+];
+
+/** `--config features.plugins=<value>` when the turn's own configuration sets the plugin feature. */
+function pluginFeatureArgs(plugins: boolean | undefined): string[] {
+  return plugins === undefined ? [] : ['--config', `features.plugins=${plugins}`];
+}
+
+/**
+ * One read-only listing in `cwd`, with the turn's CLI, environment and signal: its JSON stdout. A
+ * process that did not confirm that it stopped fails `HARNESS_TERMINATION_UNCONFIRMED` before any
+ * other outcome is read; the harness keeps that code even when the turn was cancelled.
+ */
+async function listing(
+  listed: Listed,
+  cli: CliCommand | undefined,
+  run: CliRunner,
+  timeoutMs: number,
+  args: string[],
+  cwd: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<unknown> {
+  if (!cli) throw listingFailure(listed, 'HARNESS_NOT_INSTALLED', 'the Codex CLI was not found.');
+  const command = `${args[0]} ${args[1]}`;
+  const result = await run({ ...cli, ...(cwd ? { cwd } : {}) }, args, timeoutMs, signal);
+  if (result.terminationUnconfirmed) throw listingNotStopped(listed, result.spawnError, timeoutMs);
+  if (result.spawnError !== undefined)
+    throw listingFailure(
+      listed,
+      /enoent/i.test(result.spawnError) ? 'HARNESS_NOT_INSTALLED' : 'HARNESS_TURN_FAILED',
+      `the CLI did not run (${result.spawnError}).`,
+    );
+  if (result.code !== 0)
+    throw listingFailure(
+      listed,
+      'HARNESS_TURN_FAILED',
+      `${command} exited ${result.code}: ${excerpt(result.output)}`,
+    );
+  // Only stdout carries the JSON; warnings or logs the CLI writes to stderr are not part of it.
+  try {
+    return JSON.parse(result.stdout) as unknown;
+  } catch {
+    throw listingFailure(
+      listed,
+      'HARNESS_TURN_FAILED',
+      `${command} printed no JSON: ${excerpt(result.stdout)}`,
+    );
+  }
+}
+
+/** The names in `mcp list --json` output. Nothing else is read: entries carry env values. */
+function serverNames(listed: unknown): string[] {
+  if (
+    !Array.isArray(listed) ||
+    !listed.every((entry) => isTable(entry) && typeof entry['name'] === 'string')
+  )
+    throw listingFailure(
+      'MCP servers',
+      'HARNESS_TURN_FAILED',
+      'mcp list printed an unexpected shape.',
+    );
+  return listed.map((entry) => (entry as { name: string }).name);
+}
+
+/**
+ * The names of the standalone MCP servers the CLI would start in `cwd` (plugins and the other
+ * isolated features off), read from the CLI itself so every configuration layer it loads (user,
+ * profile, trusted project) is included. An isolated turn switches each one off by name.
  */
 export async function configuredServers(
   cli: CliCommand | undefined,
@@ -193,42 +274,79 @@ export async function configuredServers(
   cwd: string | undefined,
   signal: AbortSignal | undefined,
 ): Promise<string[]> {
-  if (!cli) throw listingFailure('HARNESS_NOT_INSTALLED', 'the Codex CLI was not found.');
-  const result = await run({ ...cli, ...(cwd ? { cwd } : {}) }, LISTING_ARGS, timeoutMs, signal);
-  if (result.terminationUnconfirmed) throw listingNotStopped(result.spawnError, timeoutMs);
-  if (result.spawnError !== undefined)
-    throw listingFailure(
-      /enoent/i.test(result.spawnError) ? 'HARNESS_NOT_INSTALLED' : 'HARNESS_TURN_FAILED',
-      `the CLI did not run (${result.spawnError}).`,
-    );
-  if (result.code !== 0)
-    throw listingFailure(
-      'HARNESS_TURN_FAILED',
-      `mcp list exited ${result.code}: ${excerpt(result.output)}`,
-    );
-  // Only stdout carries the JSON; warnings or logs the CLI writes to stderr are not part of it.
-  let listed: unknown;
-  try {
-    listed = JSON.parse(result.stdout);
-  } catch {
-    throw listingFailure(
-      'HARNESS_TURN_FAILED',
-      `mcp list printed no JSON: ${excerpt(result.stdout)}`,
-    );
-  }
-  if (
-    !Array.isArray(listed) ||
-    !listed.every((entry) => isTable(entry) && typeof entry['name'] === 'string')
-  )
-    throw listingFailure('HARNESS_TURN_FAILED', 'mcp list printed an unexpected shape.');
-  const names = listed.map((entry) => (entry as { name: string }).name);
+  const names = serverNames(
+    await listing('MCP servers', cli, run, timeoutMs, LISTING_ARGS, cwd, signal),
+  );
   // Validated before any argument is built: a name the loop cannot pass as one plain key stops
   // the turn rather than leaving that server enabled (QA423-01).
   const unusable = names.find((name) => !plainCodexConfigSegment(name));
   if (unusable !== undefined)
     throw listingFailure(
+      'MCP servers',
       'HARNESS_TURN_FAILED',
       `the server name ${JSON.stringify(unusable.slice(0, 100))} cannot be switched off through --config.`,
     );
   return names;
+}
+
+/**
+ * Every MCP server name the CLI lists in `cwd` with the turn's plugin feature, standalone and
+ * plugin-owned, for the declared-server name check only. Nothing is switched off by these names,
+ * so they need not be plain keys.
+ */
+export async function listedServers(
+  cli: CliCommand | undefined,
+  run: CliRunner,
+  timeoutMs: number,
+  cwd: string | undefined,
+  signal: AbortSignal | undefined,
+  plugins: boolean | undefined,
+): Promise<string[]> {
+  const args = ['mcp', 'list', '--json', ...pluginFeatureArgs(plugins)];
+  return serverNames(await listing('MCP servers', cli, run, timeoutMs, args, cwd, signal));
+}
+
+/** One installed plugin as `codex plugin list --json` reports it. */
+export interface InstalledPlugin {
+  /** `<plugin>@<marketplace>`, the key of its `[plugins."<id>"]` table. */
+  pluginId: string;
+  /** The plugin manifest's name. */
+  name: string;
+  enabled: boolean;
+}
+
+/**
+ * The plugins installed for `cwd` and whether each is enabled, with the turn's plugin feature, as
+ * the CLI resolves them (user and trusted project layers). Read-only: it starts no plugin.
+ */
+export async function installedPlugins(
+  cli: CliCommand | undefined,
+  run: CliRunner,
+  timeoutMs: number,
+  cwd: string | undefined,
+  signal: AbortSignal | undefined,
+  plugins: boolean | undefined,
+): Promise<InstalledPlugin[]> {
+  const args = [...PLUGIN_LISTING_ARGS, ...pluginFeatureArgs(plugins)];
+  const listed = await listing('plugins', cli, run, timeoutMs, args, cwd, signal);
+  const installed = isTable(listed) ? listed['installed'] : undefined;
+  if (
+    !Array.isArray(installed) ||
+    !installed.every(
+      (entry) =>
+        isTable(entry) &&
+        typeof entry['pluginId'] === 'string' &&
+        typeof entry['name'] === 'string' &&
+        typeof entry['enabled'] === 'boolean',
+    )
+  )
+    throw listingFailure(
+      'plugins',
+      'HARNESS_TURN_FAILED',
+      'plugin list printed an unexpected shape.',
+    );
+  return installed.map((entry) => {
+    const { pluginId, name, enabled } = entry as unknown as InstalledPlugin;
+    return { pluginId, name, enabled };
+  });
 }

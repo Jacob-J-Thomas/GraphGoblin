@@ -5,19 +5,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { GatewayMcpServer } from '@graphgoblin/contracts';
+import type { HarnessEvent, HarnessStartRequest, ResolvedToolAccess } from '@graphgoblin/engine';
 import { createTestEngine, singleNodeLoop } from '@graphgoblin/engine/testing';
 import { runCli, type CliResult, type CliRunner } from './cli.js';
 import { CodexHarness } from './harness.js';
-import { configuredServers } from './isolation.js';
+import { configuredServers, installedPlugins, listedServers } from './isolation.js';
 import { CodexStructured } from './structured.js';
 
 // Observe the listing processes the adapter's own runner starts; the SDK spawns its turns itself.
 vi.mock('node:child_process', { spy: true });
 
-// Plugins inherit CLI configuration; other extensions stay isolated (ADR-0067). The real SDK spawns
-// `<codexBinary> mcp list --json` (the harness's listing) and `<codexBinary> exec ...` (the turn);
-// this Node executable with the preloaded fake CLI answers the listing like CLI 0.160.0 and
-// records the turn's exact arguments, so these assertions cover the SDK's own argument building.
+// Tool access (ADR-0096) through the real SDK. The SDK spawns `<codexBinary> exec ...` (the turn);
+// the harness's own runner spawns the listings (`mcp list --json`, `plugin list --json`). This Node
+// executable with the preloaded fake CLI answers the listings like CLI 0.179.0 and records the
+// turn's exact arguments, so these assertions cover the SDK's own argument building and TOML
+// encoding.
 const preload = new URL('./fixtures/argv-cli.mjs', import.meta.url).href;
 const inherited = Object.fromEntries(
   Object.entries(process.env).filter(
@@ -26,7 +29,9 @@ const inherited = Object.fromEntries(
   ),
 );
 
-const DEFAULTS = [
+/** The isolated defaults, as the SDK serializes them. */
+const ISOLATED = [
+  'features.plugins=false',
   'features.apps=false',
   'features.memories=false',
   'features.hooks=false',
@@ -40,6 +45,7 @@ const THREAD = [
   'web_search="disabled"',
   'approval_policy="never"',
 ];
+/** The standalone listing an isolated turn runs. */
 const LISTING = [
   'mcp',
   'list',
@@ -57,6 +63,34 @@ const LISTING = [
   '--config',
   'features.goals=false',
 ];
+/** The plugin listing a turn runs whenever plugins can load. */
+const PLUGINS = ['plugin', 'list', '--json', '--config', 'features.remote_plugin=false'];
+
+const OWN_PLUGIN = {
+  pluginId: 'graphgoblin@graphgoblin-local',
+  name: 'graphgoblin',
+  enabled: true,
+};
+const OTHER_PLUGIN = { pluginId: 'gmail@openai-curated', name: 'gmail', enabled: true };
+
+const HOME_ASSISTANT: GatewayMcpServer = {
+  id: 'home-assistant',
+  command: '/usr/local/bin/ha-mcp',
+  args: ['--stdio', 'C:\\Tools\\ha "quoted"', 'line\nbreak'],
+  env: { HA_URL: 'http://ha.local:8123', HA_TOKEN: 'never-reported-token' },
+  startupTimeoutSeconds: 30,
+  toolTimeoutSeconds: 120,
+};
+/** `HOME_ASSISTANT` as the SDK serializes it: TOML basic strings, an array, integers. */
+const HOME_ASSISTANT_ARGS = [
+  'mcp_servers.home-assistant.command="/usr/local/bin/ha-mcp"',
+  'mcp_servers.home-assistant.args=["--stdio", "C:\\\\Tools\\\\ha \\"quoted\\"", "line\\nbreak"]',
+  'mcp_servers.home-assistant.env.HA_URL="http://ha.local:8123"',
+  'mcp_servers.home-assistant.env.HA_TOKEN="never-reported-token"',
+  'mcp_servers.home-assistant.startup_timeout_sec=30',
+  'mcp_servers.home-assistant.tool_timeout_sec=120',
+  'mcp_servers.home-assistant.enabled=true',
+];
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -72,52 +106,72 @@ async function workspace(): Promise<string> {
   return directory;
 }
 
-function request(workingDirectory: string, configOverrides?: Record<string, unknown>) {
+interface Access {
+  configured?: ResolvedToolAccess['configured'];
+  servers?: GatewayMcpServer[];
+  instructions?: string;
+  overrides?: Record<string, unknown>;
+}
+
+function request(workingDirectory: string, access: Access = {}): HarnessStartRequest {
   return {
     workingDirectory,
     model: 'gpt-6-luna',
-    effort: 'low' as const,
-    tools: { configured: 'inherit' as const, mcpServers: [] },
+    effort: 'low',
+    tools: { configured: access.configured ?? 'inherit', mcpServers: access.servers ?? [] },
+    ...(access.instructions !== undefined ? { instructions: access.instructions } : {}),
     options: {
-      sandbox: 'read-only' as const,
-      approval: 'never' as const,
-      ...(configOverrides ? { configOverrides } : {}),
+      sandbox: 'read-only',
+      approval: 'never',
+      ...(access.overrides ? { configOverrides: access.overrides } : {}),
     },
     turn: { prompt: 'Controlled fixture; no provider call' },
   };
 }
 
-/** The real SDK on the fake CLI, whose machine has `servers` configured. */
-async function fakeHarness(servers: string[], fake: Record<string, string> = {}) {
+interface Machine {
+  standalone?: readonly string[];
+  pluginServers?: readonly string[];
+  plugins?: readonly object[];
+  fake?: Record<string, string>;
+}
+
+/** The real SDK on the fake CLI, whose machine configures `machine`. */
+async function fakeHarness(machine: Machine = {}) {
   const directory = await workspace();
-  const files = { argv: join(directory, 'argv.json'), listing: join(directory, 'listing.json') };
+  const files = {
+    argv: join(directory, 'argv.json'),
+    listing: join(directory, 'listing.json'),
+    calls: join(directory, 'calls.jsonl'),
+  };
+  const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const harness = new CodexHarness({
     codexBinary: process.execPath,
+    logger: log,
     env: {
       ...inherited,
       NODE_OPTIONS: `--import=${preload}`,
       GG_FAKE_CODEX_ARGV: files.argv,
       GG_FAKE_CODEX_LISTING: files.listing,
-      GG_FAKE_CODEX_MCP: JSON.stringify(servers),
-      ...fake,
+      GG_FAKE_CODEX_CALLS: files.calls,
+      GG_FAKE_CODEX_MCP: JSON.stringify(machine.standalone ?? []),
+      GG_FAKE_CODEX_PLUGIN_MCP: JSON.stringify(machine.pluginServers ?? []),
+      GG_FAKE_CODEX_PLUGINS: JSON.stringify(machine.plugins ?? []),
+      ...machine.fake,
     },
   });
-  return { directory, files, harness };
+  return { directory, files, harness, log };
 }
 
-/** One turn through the real SDK and the fake CLI; the fake's machine has `servers` configured. */
-async function fakeTurn(
-  servers: string[],
-  configOverrides?: Record<string, unknown>,
-  fake: Record<string, string> = {},
-  resumeId?: string,
-) {
-  const { directory, files, harness } = await fakeHarness(servers, fake);
+/** One turn through the real SDK and the fake CLI. */
+async function fakeTurn(access: Access = {}, machine: Machine = {}, resumeId?: string) {
+  const fake = await fakeHarness(machine);
   const signal = new AbortController().signal;
+  const turn = request(fake.directory, access);
   const session = resumeId
-    ? harness.resume(resumeId, request(directory, configOverrides), signal)
-    : harness.start(request(directory, configOverrides), signal);
-  return { directory, files, session };
+    ? fake.harness.resume(resumeId, turn, signal)
+    : fake.harness.start(turn, signal);
+  return { ...fake, session };
 }
 
 async function configArgs(file: string): Promise<string[]> {
@@ -125,45 +179,157 @@ async function configArgs(file: string): Promise<string[]> {
   return argv.filter((_arg, index) => argv[index - 1] === '--config');
 }
 
-describe('Codex plugin inheritance with standalone extension isolation', () => {
-  it('inherits plugin configuration while switching off standalone MCP servers and other extensions', async () => {
-    const { directory, files, session } = await fakeTurn(['node_repl', 'docs']);
+/** Each listing the turn ran, in order: its arguments and whether it ran in the turn's directory. */
+async function listings(files: { calls: string }, directory: string) {
+  const text = existsSync(files.calls) ? await readFile(files.calls, 'utf8') : '';
+  const calls = text
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { argv: string[]; cwd: string });
+  const home = await realpath(directory);
+  return Promise.all(
+    calls.map(async (call) => ({
+      argv: call.argv,
+      inTurnDirectory: (await realpath(call.cwd)) === home,
+    })),
+  );
+}
+
+async function drain(events: AsyncIterable<HarnessEvent>): Promise<HarnessEvent[]> {
+  const out: HarnessEvent[] = [];
+  for await (const event of events) out.push(event);
+  return out;
+}
+
+describe('inherit tool access', () => {
+  it('applies no isolation switch and lists only the installed plugins', async () => {
+    const { directory, files, session } = await fakeTurn(
+      {},
+      { standalone: ['node_repl', 'docs'], pluginServers: ['gmail'], plugins: [OTHER_PLUGIN] },
+    );
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    expect(await configArgs(files.argv)).toEqual(THREAD);
+    // The plugin listing reads the configuration the turn will load, trusted project included.
+    expect(await listings(files, directory)).toEqual([{ argv: PLUGINS, inTurnDirectory: true }]);
+  }, 30_000);
+
+  it('switches off an enabled GraphGoblin plugin after every other layer, before the thread options', async () => {
+    const { files, session } = await fakeTurn(
+      { overrides: { features: { plugins: true } } },
+      { plugins: [OTHER_PLUGIN, OWN_PLUGIN] },
+    );
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    expect(await configArgs(files.argv)).toEqual([
+      'features.plugins=true',
+      // Unquoted, so the CLI's dot split reads `graphgoblin@graphgoblin-local` as one key.
+      'plugins.graphgoblin@graphgoblin-local.enabled=false',
+      ...THREAD,
+    ]);
+  }, 30_000);
+
+  it('leaves a disabled GraphGoblin plugin alone', async () => {
+    const { files, session } = await fakeTurn({}, { plugins: [{ ...OWN_PLUGIN, enabled: false }] });
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    expect(await configArgs(files.argv)).toEqual(THREAD);
+  }, 30_000);
+
+  it('declares gateway servers and sends instructions, checking names against every listed server', async () => {
+    const { directory, files, session } = await fakeTurn(
+      { servers: [HOME_ASSISTANT], instructions: 'Use the "home-assistant" tools.\nBe brief.' },
+      { standalone: ['docs'], pluginServers: ['team.docs'], plugins: [OWN_PLUGIN] },
+    );
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    expect(await configArgs(files.argv)).toEqual([
+      ...HOME_ASSISTANT_ARGS,
+      'developer_instructions="Use the \\"home-assistant\\" tools.\\nBe brief."',
+      'plugins.graphgoblin@graphgoblin-local.enabled=false',
+      ...THREAD,
+    ]);
+    expect(await listings(files, directory)).toEqual([
+      { argv: ['mcp', 'list', '--json'], inTurnDirectory: true },
+      { argv: PLUGINS, inTurnDirectory: true },
+    ]);
+  }, 30_000);
+
+  it('lists nothing when the node switches plugins off and declares no server', async () => {
+    const { directory, files, session } = await fakeTurn(
+      { overrides: { 'features.plugins': false } },
+      { plugins: [OWN_PLUGIN] },
+    );
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    expect(await configArgs(files.argv)).toEqual(['features.plugins=false', ...THREAD]);
+    expect(await listings(files, directory)).toEqual([]);
+  }, 30_000);
+
+  it('applies the same mode, servers and instructions to a resumed conversation', async () => {
+    const { files, session } = await fakeTurn(
+      { servers: [HOME_ASSISTANT], instructions: 'Be brief.' },
+      { plugins: [OWN_PLUGIN] },
+      'argv-thread',
+    );
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    const argv = JSON.parse(await readFile(files.argv, 'utf8')) as string[];
+    expect(argv.slice(-3)).toEqual(['resume', '--', 'argv-thread']);
+    expect(await configArgs(files.argv)).toEqual([
+      ...HOME_ASSISTANT_ARGS,
+      'developer_instructions="Be brief."',
+      'plugins.graphgoblin@graphgoblin-local.enabled=false',
+      ...THREAD,
+    ]);
+  }, 30_000);
+});
+
+describe('isolated tool access', () => {
+  it('switches off standalone servers, plugins and the other extensions', async () => {
+    const { directory, files, session } = await fakeTurn(
+      { configured: 'isolated' },
+      { standalone: ['node_repl', 'docs'], pluginServers: ['gmail'], plugins: [OWN_PLUGIN] },
+    );
     await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
     expect(await configArgs(files.argv)).toEqual([
       'mcp_servers.node_repl.enabled=false',
       'mcp_servers.docs.enabled=false',
-      ...DEFAULTS,
+      ...ISOLATED,
       ...THREAD,
     ]);
-    expect(await configArgs(files.argv)).not.toContain('features.plugins=true');
-    expect(await configArgs(files.argv)).not.toContain('features.plugins=false');
-    const listing = JSON.parse(await readFile(files.listing, 'utf8')) as {
-      argv: string[];
-      cwd: string;
-    };
-    expect(listing.argv).toEqual(LISTING);
-    // The listing reads the configuration the turn will load, including a trusted project's.
-    expect(await realpath(listing.cwd)).toBe(await realpath(directory));
+    // Plugins are off, so no plugin listing and no GraphGoblin plugin switch.
+    expect(await listings(files, directory)).toEqual([{ argv: LISTING, inTurnDirectory: true }]);
   }, 30_000);
 
-  it('applies a node override after the defaults, before the thread options', async () => {
-    const { files, session } = await fakeTurn(['node_repl', 'docs'], {
-      mcp_servers: { node_repl: { enabled: true } },
-      'features.plugins': true,
-      approval_policy: 'untrusted',
-      model: 'wrong-model',
-      model_reasoning_effort: 'xhigh',
-      sandbox_mode: 'danger-full-access',
-      sandbox_workspace_write: { network_access: true },
-      web_search: 'live',
-    });
+  it('orders switches, defaults, declared servers, instructions, raw overrides, then thread options', async () => {
+    const { files, session } = await fakeTurn(
+      {
+        configured: 'isolated',
+        servers: [HOME_ASSISTANT],
+        instructions: 'Be brief.',
+        overrides: {
+          mcp_servers: { node_repl: { enabled: true }, 'home-assistant': { tool_timeout_sec: 60 } },
+          'features.memories': true,
+          approval_policy: 'untrusted',
+          model: 'wrong-model',
+          model_reasoning_effort: 'xhigh',
+          sandbox_mode: 'danger-full-access',
+          sandbox_workspace_write: { network_access: true },
+          web_search: 'live',
+        },
+      },
+      { standalone: ['node_repl', 'docs'] },
+    );
     await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
     expect(await configArgs(files.argv)).toEqual([
       'mcp_servers.node_repl.enabled=true',
       'mcp_servers.docs.enabled=false',
-      ...DEFAULTS.slice(0, -1),
-      'features.plugins=true',
+      ...HOME_ASSISTANT_ARGS.slice(0, 5),
+      'mcp_servers.home-assistant.tool_timeout_sec=60',
+      'mcp_servers.home-assistant.enabled=true',
+      'features.plugins=false',
+      'features.apps=false',
+      'features.memories=true',
+      'features.hooks=false',
+      'features.multi_agent=false',
+      'features.goals=false',
       'notify=[]',
+      'developer_instructions="Be brief."',
       'approval_policy="untrusted"',
       'model="wrong-model"',
       'model_reasoning_effort="xhigh"',
@@ -181,38 +347,59 @@ describe('Codex plugin inheritance with standalone extension isolation', () => {
     expect(argv[argv.indexOf('--sandbox') + 1]).toBe('read-only');
   }, 30_000);
 
-  it('lets a node explicitly disable inherited plugins', async () => {
-    const { files, session } = await fakeTurn([], { features: { plugins: false } });
+  it('detects GraphGoblin plugin again when the node turns plugins back on', async () => {
+    const { directory, files, session } = await fakeTurn(
+      {
+        configured: 'isolated',
+        servers: [HOME_ASSISTANT],
+        overrides: { features: { plugins: true } },
+      },
+      { standalone: ['docs'], pluginServers: ['gmail'], plugins: [OWN_PLUGIN] },
+    );
     await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
     expect(await configArgs(files.argv)).toEqual([
-      ...DEFAULTS.slice(0, -1),
-      'features.plugins=false',
-      'notify=[]',
+      'mcp_servers.docs.enabled=false',
+      ...HOME_ASSISTANT_ARGS,
+      'features.plugins=true',
+      ...ISOLATED.slice(1),
+      'plugins.graphgoblin@graphgoblin-local.enabled=false',
       ...THREAD,
+    ]);
+    expect(await listings(files, directory)).toEqual([
+      { argv: LISTING, inTurnDirectory: true },
+      {
+        argv: ['mcp', 'list', '--json', '--config', 'features.plugins=true'],
+        inTurnDirectory: true,
+      },
+      { argv: [...PLUGINS, '--config', 'features.plugins=true'], inTurnDirectory: true },
     ]);
   }, 30_000);
 
-  it('switches off sub-agents and goals unless the node turns one back on', async () => {
-    const defaults = await fakeTurn([]);
-    await expect(defaults.session.result).resolves.toMatchObject({ finalText: 'Recorded' });
-    const args = await configArgs(defaults.files.argv);
-    expect(args).toContain('features.multi_agent=false');
-    expect(args).toContain('features.goals=false');
-
-    const node = await fakeTurn([], { features: { multi_agent: true } });
-    await expect(node.session.result).resolves.toMatchObject({ finalText: 'Recorded' });
-    const overridden = await configArgs(node.files.argv);
-    expect(overridden).toContain('features.multi_agent=true');
-    expect(overridden).not.toContain('features.multi_agent=false');
-    expect(overridden).toContain('features.goals=false');
+  it('applies the same isolation to a resumed conversation', async () => {
+    const { files, session } = await fakeTurn(
+      { configured: 'isolated' },
+      { standalone: ['node_repl'] },
+      'argv-thread',
+    );
+    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
+    const argv = JSON.parse(await readFile(files.argv, 'utf8')) as string[];
+    expect(argv.slice(-3)).toEqual(['resume', '--', 'argv-thread']);
+    expect(await configArgs(files.argv)).toEqual([
+      'mcp_servers.node_repl.enabled=false',
+      ...ISOLATED,
+      ...THREAD,
+    ]);
   }, 30_000);
 
   // QA423-01: a listed server whose name is a JavaScript prototype member must never be left
   // enabled; the loop refuses the turn instead of passing such a name.
   it.each(['__proto__', 'constructor', 'prototype'])(
-    'does not start the turn when a listed server is named %s',
+    'does not start an isolated turn when a listed server is named %s',
     async (name) => {
-      const { files, session } = await fakeTurn(['normal', name, 'other']);
+      const { files, session } = await fakeTurn(
+        { configured: 'isolated' },
+        { standalone: ['normal', name, 'other'] },
+      );
       await expect(session.result).rejects.toMatchObject({
         code: 'HARNESS_TURN_FAILED',
         submission: 'definitely-not-submitted',
@@ -224,16 +411,129 @@ describe('Codex plugin inheritance with standalone extension isolation', () => {
   );
 
   it('switches off a listed server named toString like any other', async () => {
-    const { files, session } = await fakeTurn(['normal', 'toString'], {
-      'mcp_servers.normal.enabled': true,
-    });
+    const { files, session } = await fakeTurn(
+      { configured: 'isolated', overrides: { 'mcp_servers.normal.enabled': true } },
+      { standalone: ['normal', 'toString'] },
+    );
     await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
     expect(await configArgs(files.argv)).toEqual([
       'mcp_servers.normal.enabled=true',
       'mcp_servers.toString.enabled=false',
-      ...DEFAULTS,
+      ...ISOLATED,
       ...THREAD,
     ]);
+  }, 30_000);
+});
+
+describe('refusals before the turn starts', () => {
+  it.each([
+    ['inherit', 'a standalone server', { standalone: ['home-assistant'] }],
+    ['inherit', 'a plugin-owned server', { pluginServers: ['home-assistant'] }],
+    ['isolated', 'a standalone server', { standalone: ['home-assistant'] }],
+  ] as const)(
+    'refuses a %s turn whose declared server has the name of %s',
+    async (configured, _case, machine) => {
+      const { files, session, log } = await fakeTurn(
+        { configured, servers: [HOME_ASSISTANT] },
+        machine,
+      );
+      const refusal = {
+        code: 'HARNESS_INVALID_CONFIGURATION',
+        retriable: false,
+        submission: 'definitely-not-submitted',
+        message:
+          'The gateway MCP server "home-assistant" has the same name as an MCP server in the machine\'s Codex configuration, so the turn did not start: rename one of them.',
+      };
+      await expect(session.result).rejects.toMatchObject(refusal);
+      expect(await drain(session.events)).toEqual([{ type: 'error', ...refusal }]);
+      expect(existsSync(files.argv)).toBe(false);
+      expect(JSON.stringify(log.warn.mock.calls)).not.toContain('never-reported-token');
+    },
+    30_000,
+  );
+
+  it('refuses a turn whose enabled GraphGoblin plugin it cannot address', async () => {
+    const { files, session } = await fakeTurn(
+      {},
+      { plugins: [{ ...OWN_PLUGIN, pluginId: 'graphgoblin@team.market' }] },
+    );
+    await expect(session.result).rejects.toMatchObject({
+      code: 'HARNESS_TURN_FAILED',
+      submission: 'definitely-not-submitted',
+      message: expect.stringContaining(`GraphGoblin's own plugin "graphgoblin@team.market"`),
+    });
+    expect(existsSync(files.argv)).toBe(false);
+  }, 30_000);
+
+  it.each([
+    [
+      { GG_FAKE_CODEX_PLUGINS_EXIT: '2' },
+      "Codex could not list the machine's plugins, so the turn did not start: plugin list exited 2: Error: failed to load configuration",
+    ],
+    [
+      { GG_FAKE_CODEX_PLUGINS_STDOUT: '{"installed":[{"pluginId":"x@y","name":"x"}]}' },
+      "Codex could not list the machine's plugins, so the turn did not start: plugin list printed an unexpected shape.",
+    ],
+    [
+      { GG_FAKE_CODEX_PLUGINS_STDOUT: '[]' },
+      "Codex could not list the machine's plugins, so the turn did not start: plugin list printed an unexpected shape.",
+    ],
+    [
+      { GG_FAKE_CODEX_PLUGINS_STDOUT: 'Loaded.' },
+      "Codex could not list the machine's plugins, so the turn did not start: plugin list printed no JSON: Loaded.",
+    ],
+  ])(
+    'does not start an inherit turn when the plugins cannot be listed: %j',
+    async (fake, message) => {
+      const { files, session } = await fakeTurn({}, { fake });
+      await expect(session.result).rejects.toMatchObject({
+        code: 'HARNESS_TURN_FAILED',
+        submission: 'definitely-not-submitted',
+        message,
+      });
+      expect(existsSync(files.argv)).toBe(false);
+    },
+    30_000,
+  );
+
+  it('does not start an isolated turn when the MCP servers cannot be listed', async () => {
+    const { files, session } = await fakeTurn(
+      { configured: 'isolated' },
+      { standalone: ['node_repl'], fake: { GG_FAKE_CODEX_MCP_EXIT: '2' } },
+    );
+    await expect(session.result).rejects.toMatchObject({
+      code: 'HARNESS_TURN_FAILED',
+      submission: 'definitely-not-submitted',
+      message:
+        "Codex could not list the machine's MCP servers, so the turn did not start: mcp list exited 2: Error: failed to load configuration",
+    });
+    expect(existsSync(files.argv)).toBe(false);
+  }, 30_000);
+
+  it('refuses instructions the raw overrides also set, before any listing, on start and resume', async () => {
+    const { directory, files, harness } = await fakeHarness({ plugins: [OWN_PLUGIN] });
+    const turn = request(directory, {
+      instructions: 'Mine.',
+      overrides: { developer_instructions: 'Theirs.' },
+    });
+    for (const session of [
+      harness.start(turn, new AbortController().signal),
+      harness.resume('argv-thread', turn, new AbortController().signal),
+    ]) {
+      const refusal = {
+        code: 'HARNESS_INVALID_CONFIGURATION',
+        retriable: false,
+        submission: 'definitely-not-submitted',
+        message:
+          'The step sets instructions and its Codex configOverrides also set developer_instructions, so the turn did not start: keep one of them.',
+      };
+      expect(await drain(session.events)).toEqual([{ type: 'error', ...refusal }]);
+      await expect(session.result).rejects.toMatchObject(refusal);
+      await expect(session.sessionId).rejects.toMatchObject(refusal);
+      await expect(session.cancel()).resolves.toBeUndefined();
+    }
+    expect(await listings(files, directory)).toEqual([]);
+    expect(existsSync(files.argv)).toBe(false);
   }, 30_000);
 
   // Review round 1: a node override key is authored data. A segment that is not one plain key,
@@ -251,20 +551,15 @@ describe('Codex plugin inheritance with standalone extension isolation', () => {
   ] as const)(
     'refuses the turn for an override with %s',
     async (_case, overrides) => {
-      const { directory, files, harness } = await fakeHarness(['docs']);
-      let refusal: unknown;
-      let started: Promise<unknown> | undefined;
-      try {
-        started = harness.start(
-          request(directory, overrides as Record<string, unknown>),
-          new AbortController().signal,
-        ).result;
-      } catch (error) {
-        refusal = error;
-      }
-      // A turn that did start (the defect) is awaited so no fake CLI outlives the test.
-      await started?.catch(() => undefined);
-      expect(refusal).toMatchObject({
+      const { directory, files, harness } = await fakeHarness({ standalone: ['docs'] });
+      const session = harness.start(
+        request(directory, {
+          configured: 'isolated',
+          overrides: overrides as Record<string, unknown>,
+        }),
+        new AbortController().signal,
+      );
+      await expect(session.result).rejects.toMatchObject({
         code: 'HARNESS_INVALID_CONFIGURATION',
         retriable: false,
         submission: 'definitely-not-submitted',
@@ -278,21 +573,15 @@ describe('Codex plugin inheritance with standalone extension isolation', () => {
     },
     30_000,
   );
+});
 
-  it('isolates standalone servers on resumed conversations while inheriting plugins', async () => {
-    const { files, session } = await fakeTurn(['node_repl'], undefined, {}, 'argv-thread');
-    await expect(session.result).resolves.toMatchObject({ finalText: 'Recorded' });
-    const argv = JSON.parse(await readFile(files.argv, 'utf8')) as string[];
-    expect(argv.slice(-3)).toEqual(['resume', '--', 'argv-thread']);
-    expect(await configArgs(files.argv)).toEqual([
-      'mcp_servers.node_repl.enabled=false',
-      ...DEFAULTS,
-      ...THREAD,
-    ]);
-  }, 30_000);
-
-  it('inherits plugins on structured calls through the common adapter too', async () => {
-    const { directory, files, harness } = await fakeHarness(['docs']);
+describe('structured calls through the common adapter', () => {
+  const structured = async (
+    machine: Machine,
+    access?: ResolvedToolAccess,
+    instructions?: string,
+  ) => {
+    const { directory, files, harness } = await fakeHarness(machine);
     await expect(
       new CodexStructured(harness).complete(
         {
@@ -301,36 +590,44 @@ describe('Codex plugin inheritance with standalone extension isolation', () => {
           effort: 'low',
           prompt: 'Controlled structured fixture; no provider call',
           schema: { type: 'object', properties: {}, additionalProperties: false },
+          ...(access ? { tools: access } : {}),
+          ...(instructions !== undefined ? { instructions } : {}),
         },
         new AbortController().signal,
       ),
     ).resolves.toMatchObject({ value: 'Recorded' });
-    expect(await configArgs(files.argv)).toEqual([
-      'mcp_servers.docs.enabled=false',
-      ...DEFAULTS,
-      ...THREAD,
-    ]);
     const argv = JSON.parse(await readFile(files.argv, 'utf8')) as string[];
     expect(argv).toContain('--output-schema');
+    return configArgs(files.argv);
+  };
+
+  it('inherits, with GraphGoblin plugin off, when the caller passes no tool access', async () => {
+    expect(await structured({ standalone: ['docs'], plugins: [OWN_PLUGIN] })).toEqual([
+      'plugins.graphgoblin@graphgoblin-local.enabled=false',
+      ...THREAD,
+    ]);
   }, 30_000);
 
-  it('does not start the turn when the MCP servers cannot be listed', async () => {
-    const { files, session } = await fakeTurn(['node_repl'], undefined, {
-      GG_FAKE_CODEX_MCP_EXIT: '2',
-    });
-    await expect(session.result).rejects.toMatchObject({
-      code: 'HARNESS_TURN_FAILED',
-      submission: 'definitely-not-submitted',
-      message:
-        "Codex could not list the machine's MCP servers, so the turn did not start: mcp list exited 2: Error: failed to load configuration",
-    });
-    expect(existsSync(files.argv)).toBe(false);
+  it("applies the caller's resolved access and instructions", async () => {
+    expect(
+      await structured(
+        { standalone: ['docs'] },
+        { configured: 'isolated', mcpServers: [HOME_ASSISTANT] },
+        'Decide.',
+      ),
+    ).toEqual([
+      'mcp_servers.docs.enabled=false',
+      ...HOME_ASSISTANT_ARGS,
+      ...ISOLATED,
+      'developer_instructions="Decide."',
+      ...THREAD,
+    ]);
   }, 30_000);
 });
 
 it('records a refused override key as a pinned, non-resumable run failure', async () => {
   const e = await createTestEngine();
-  const { files, harness } = await fakeHarness(['docs']);
+  const { files, harness } = await fakeHarness({ standalone: ['docs'] });
   e.ports.harnesses.codex = harness;
   try {
     const version = e.publish(
@@ -374,16 +671,18 @@ it('records a refused override key as a pinned, non-resumable run failure', asyn
   }
 }, 60_000);
 
-describe('the MCP listing before each turn', () => {
-  /** A harness whose listing is answered by `respond`; the turn itself would need a missing CLI. */
-  function harnessWith(respond: (signal: AbortSignal | undefined) => Promise<CliResult>) {
+describe('the listings before each turn', () => {
+  /** A harness whose listings are answered by `respond`; the turn itself would need a missing CLI. */
+  function harnessWith(
+    respond: (args: string[], signal: AbortSignal | undefined) => Promise<CliResult>,
+  ) {
     const calls: Parameters<CliRunner>[] = [];
     const harness = new CodexHarness({
       codexBinary: 'C:/missing/codex.exe',
       env: { PATH: 'C:/fixture' },
       cliRunner: (...args) => {
         calls.push(args);
-        return respond(args[3]);
+        return respond(args[1], args[3]);
       },
     });
     return { harness, calls };
@@ -438,10 +737,13 @@ describe('the MCP listing before each turn', () => {
       'HARNESS_TURN_FAILED',
       'the server name "say\\"hi\\"" cannot be switched off through --config.',
     ],
-  ] as const)('refuses to start on %j', async (result, code, reason) => {
+  ] as const)('refuses to start an isolated turn on %j', async (result, code, reason) => {
     const directory = await workspace();
     const { harness, calls } = harnessWith(() => Promise.resolve(result));
-    const session = harness.start(request(directory), new AbortController().signal);
+    const session = harness.start(
+      request(directory, { configured: 'isolated' }),
+      new AbortController().signal,
+    );
     await expect(session.result).rejects.toMatchObject({
       code,
       submission: 'definitely-not-submitted',
@@ -460,26 +762,78 @@ describe('the MCP listing before each turn', () => {
     expect(signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('stops before the turn when the run is cancelled during the listing', async () => {
+  it('reports a missing CLI for each listing without spawning anything', async () => {
+    const run = vi.fn<CliRunner>();
+    for (const listing of [
+      configuredServers(undefined, run, 1, undefined, undefined),
+      listedServers(undefined, run, 1, undefined, undefined, undefined),
+      installedPlugins(undefined, run, 1, undefined, undefined, undefined),
+    ])
+      await expect(listing).rejects.toMatchObject({
+        code: 'HARNESS_NOT_INSTALLED',
+        submission: 'definitely-not-submitted',
+        message: expect.stringMatching(/the Codex CLI was not found\.$/),
+      });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('reads only plugin identity and state from the plugin listing', async () => {
+    const run: CliRunner = () =>
+      Promise.resolve(
+        listed(
+          JSON.stringify({
+            installed: [{ ...OWN_PLUGIN, installed: true, source: { path: '/private/plugin' } }],
+            available: [],
+          }),
+        ),
+      );
+    await expect(
+      installedPlugins({ command: 'codex', prefix: [] }, run, 1, undefined, undefined, true),
+    ).resolves.toEqual([OWN_PLUGIN]);
+  });
+
+  it('stops between listings when the run is cancelled during the first', async () => {
     const directory = await workspace();
-    const { harness } = harnessWith(
-      (signal) =>
+    const { harness, calls } = harnessWith(
+      (_args, signal) =>
         new Promise((resolve) =>
           signal?.addEventListener('abort', () => resolve(listed('[]')), { once: true }),
+        ),
+    );
+    const session = harness.start(
+      request(directory, { configured: 'isolated', overrides: { 'features.plugins': true } }),
+      new AbortController().signal,
+    );
+    await session.cancel();
+    await expect(session.result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stops before the turn when the run is cancelled during the plugin listing', async () => {
+    const directory = await workspace();
+    const { harness, calls } = harnessWith(
+      (_args, signal) =>
+        new Promise((resolve) =>
+          signal?.addEventListener(
+            'abort',
+            () => resolve(listed('{"installed":[],"available":[]}')),
+            { once: true },
+          ),
         ),
     );
     const session = harness.start(request(directory), new AbortController().signal);
     await session.cancel();
     await expect(session.result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(calls.map(([, args]) => args)).toEqual([PLUGINS]);
   });
 
   it('settles the actual listing process and submits no turn when the run is cancelled during it (#506)', async () => {
     const directory = await workspace();
     const argv = join(directory, 'argv.json');
     const hanging = fileURLToPath(new URL('./fixtures/readiness-cli.mjs', import.meta.url));
-    let listed!: (child: ChildProcess) => void;
+    let listedChild!: (child: ChildProcess) => void;
     const listing = new Promise<ChildProcess>((resolve) => {
-      listed = resolve;
+      listedChild = resolve;
     });
     const harness = new CodexHarness({
       // A turn the SDK did submit would reach the argument-recording fake CLI.
@@ -490,7 +844,7 @@ describe('the MCP listing before each turn', () => {
         const spawned = vi.mocked(spawn).mock.results.length;
         const result = runCli({ ...cli, prefix: [hanging, 'hang'] }, args, timeoutMs, signal);
         const started = vi.mocked(spawn).mock.results[spawned];
-        if (started?.type === 'return') listed(started.value);
+        if (started?.type === 'return') listedChild(started.value);
         return result;
       },
     });
@@ -529,11 +883,14 @@ describe('the MCP listing before each turn', () => {
       spawnError,
       terminationUnconfirmed: true,
     });
-    const notStopped = (first: string) =>
-      `Codex could not list the machine's MCP servers, so the turn did not start: the listing ${first} and its process did not confirm that it stopped; it may still be running.`;
+    const notStopped = (first: string, listed = 'MCP servers') =>
+      `Codex could not list the machine's ${listed}, so the turn did not start: the listing ${first} and its process did not confirm that it stopped; it may still be running.`;
 
     /** The actual harness listing through `runner`; a submitted turn would reach the recording fake CLI. */
-    async function recordingHarness(runner: CliRunner) {
+    async function recordingHarness(
+      runner: CliRunner,
+      configured: 'inherit' | 'isolated' = 'isolated',
+    ) {
       const directory = await workspace();
       const argv = join(directory, 'argv.json');
       const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -547,7 +904,10 @@ describe('the MCP listing before each turn', () => {
           return runner(...args);
         },
       });
-      const session = harness.start(request(directory), new AbortController().signal);
+      const session = harness.start(
+        request(directory, { configured }),
+        new AbortController().signal,
+      );
       return { argv, log, calls, session };
     }
 
@@ -555,6 +915,7 @@ describe('the MCP listing before each turn', () => {
     async function expectUnconfirmed(
       { argv, log, calls, session }: Awaited<ReturnType<typeof recordingHarness>>,
       message: string,
+      args: string[] = LISTING,
     ) {
       // The listing's own error says nothing was submitted (the `configuredServers` cases below).
       // The harness's shared evidence fold reports every unconfirmed termination as delivery
@@ -576,7 +937,7 @@ describe('the MCP listing before each turn', () => {
       expect(events).toEqual([{ type: 'error', ...failure }]);
       expect(existsSync(argv)).toBe(false);
       expect(calls).toHaveLength(1);
-      expect(calls[0]![1]).toEqual(LISTING);
+      expect(calls[0]![1]).toEqual(args);
       expect(vi.mocked(spawn)).not.toHaveBeenCalled();
       expect(log.warn).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'HARNESS_TERMINATION_UNCONFIRMED', retriable: false }),
@@ -602,6 +963,14 @@ describe('the MCP listing before each turn', () => {
         await expectUnconfirmed(harness, notStopped(first));
       },
     );
+
+    it('names the plugin listing when that process does not confirm that it stopped', async () => {
+      const harness = await recordingHarness(
+        () => Promise.resolve(unconfirmed('timed out after 15000 ms')),
+        'inherit',
+      );
+      await expectUnconfirmed(harness, notStopped('timed out after 15000 ms', 'plugins'), PLUGINS);
+    });
 
     it('fails a cancelled turn as unconfirmed termination rather than as cancelled', async () => {
       const harness = await recordingHarness(

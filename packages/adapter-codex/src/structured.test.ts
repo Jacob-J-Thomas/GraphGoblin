@@ -90,6 +90,28 @@ describe('CodexStructured', () => {
     });
   });
 
+  it("passes the caller's tool access and instructions to the harness unchanged", async () => {
+    const harness = new FakeHarness([{ finalText: '{}' }, { finalText: '{}' }]);
+    const structured = createCodexStructured(harness, { workingDirectory: '/repo' });
+    const tools = {
+      configured: 'isolated' as const,
+      mcpServers: [{ id: 'docs', command: '/opt/docs-mcp', args: [] }],
+    };
+    await structured.complete(
+      { prompt: 'p', schema, tools, instructions: 'Decide.' },
+      new AbortController().signal,
+    );
+    expect(harness.started[0]).toMatchObject({ tools, instructions: 'Decide.' });
+    await structured.complete(
+      { prompt: 'p', schema, instructions: '' },
+      new AbortController().signal,
+    );
+    expect(harness.started[1]).toMatchObject({
+      tools: { configured: 'inherit', mcpServers: [] },
+      instructions: '',
+    });
+  });
+
   it('prefers the request working directory and falls back to the raw text', async () => {
     const harness = new FakeHarness([{ finalText: 'not json' }, { finalText: '[1,2]' }]);
     const structured = createCodexStructured(harness, { workingDirectory: '/default' });

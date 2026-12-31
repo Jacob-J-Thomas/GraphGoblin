@@ -7,9 +7,13 @@ import { readFileSync, writeSync } from 'node:fs';
 import { basename } from 'node:path';
 import process from 'node:process';
 
-// The MCP listing before each turn (ADR-0063): no servers configured.
+// The listings before each turn (ADR-0096): no servers and no plugins configured.
 if (basename(process.argv[1] ?? '') === 'mcp' && process.argv.includes('list')) {
   writeSync(1, '[]\n');
+  process.exit(0);
+}
+if (basename(process.argv[1] ?? '') === 'plugin' && process.argv.includes('list')) {
+  writeSync(1, '{"installed":[],"available":[]}\n');
   process.exit(0);
 }
 

@@ -52,10 +52,10 @@ else if (args.includes('--help')) {
     process.stderr.write(failures[scenario] + ' PRIVATE_MARKER');
     process.exitCode = 1;
   } else print('Logged in using ChatGPT');
-} else if (args[0] === 'mcp' && args[1] === 'list') {
-  // The MCP listing before a turn (#506): it announces itself on stderr; in the hang scenario it
-  // never answers, so only its deadline or the turn's cancellation ends it.
-  process.stderr.write('Listing MCP servers\n');
+} else if ((args[0] === 'mcp' || args[0] === 'plugin') && args[1] === 'list') {
+  // A listing before a turn (#506): it announces itself on stderr; in the hang scenario it never
+  // answers, so only its deadline or the turn's cancellation ends it.
+  process.stderr.write(args[0] === 'mcp' ? 'Listing MCP servers\n' : 'Listing plugins\n');
   if (scenario === 'hang') setInterval(() => {}, 1000);
-  else print('[]');
+  else print(args[0] === 'mcp' ? '[]' : '{"installed":[],"available":[]}');
 } else throw new Error('Unexpected turn command');

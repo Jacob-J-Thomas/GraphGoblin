@@ -135,20 +135,11 @@ describe('CodexHarness.start', () => {
       skipGitRepoCheck: true,
       workingDirectory: '/work',
     });
-    // ADR-0067: plugins inherit CLI configuration; unrelated isolation defaults remain.
+    // ADR-0096: an inherit turn applies no isolation switch.
     expect(codex.runs[0]?.clientOptions).toEqual({
       codexPathOverride: '/opt/codex',
       env: { PATH: '/bin' },
-      config: {
-        features: {
-          apps: false,
-          memories: false,
-          hooks: false,
-          multi_agent: false,
-          goals: false,
-        },
-        notify: [],
-      },
+      config: {},
     });
     expect(codex.runs[0]?.input).toBe('Reply with OK.');
     expect(codex.runs[0]?.turnOptions?.outputSchema).toBeUndefined();
@@ -188,16 +179,10 @@ describe('CodexHarness.start', () => {
       networkAccessEnabled: true,
       webSearchMode: 'live',
     });
-    // Node overrides layer over the isolation defaults key path by key path; dotted keys are
-    // paths, as the CLI reads every `--config` key.
+    // Node overrides layer key path by key path; dotted keys are paths, as the CLI reads every
+    // `--config` key.
     expect(codex.runs[1]?.clientOptions.config).toEqual({
-      features: {
-        apps: false,
-        memories: true,
-        hooks: false,
-        multi_agent: false,
-        goals: false,
-      },
+      features: { memories: true },
       notify: ['notify.exe'],
       mcp_servers: { docs: { command: 'npx', args: ['docs-mcp'] } },
       list: [1, 'a'],
@@ -294,37 +279,56 @@ describe('CodexHarness.start', () => {
     });
   });
 
-  // #714: until the adapter applies them, these selections are refused, never ignored.
-  it.each([
-    [
-      'isolated tool access',
-      { tools: { configured: 'isolated' as const, mcpServers: [] } },
-      'Codex isolated tool access is not supported yet',
-    ],
-    [
-      'declared MCP servers',
-      {
+  it('hands the factory the tool plan with its machine-independent configuration', async () => {
+    const codex = ReplayCodex.fromFixtures('message');
+    const factory = vi.fn<CodexClientFactory>(codex.factory);
+    const harness = new CodexHarness({ clientFactory: factory });
+    await harness.start(
+      request({
         tools: {
-          configured: 'inherit' as const,
+          configured: 'isolated',
           mcpServers: [{ id: 'home-assistant', command: '/usr/bin/ha-mcp', args: [] }],
         },
+        instructions: 'Be brief.',
+      }),
+      new AbortController().signal,
+    ).result;
+    const [options, plan] = factory.mock.calls[0]!;
+    expect(plan).toMatchObject({
+      configured: 'isolated',
+      declared: ['home-assistant'],
+      plugins: false,
+    });
+    expect(options.config).toBe(plan.config);
+    expect(options.config).toMatchObject({
+      mcp_servers: {
+        'home-assistant': { command: '/usr/bin/ha-mcp', args: [], enabled: true },
       },
-      'Codex declared MCP servers are not supported yet',
-    ],
-    [
-      'step instructions',
-      { instructions: 'Be brief.' },
-      'Codex step instructions are not supported yet',
-    ],
-  ])('refuses %s before starting the CLI', async (_, overrides, message) => {
+      developer_instructions: 'Be brief.',
+      features: { plugins: false },
+    });
+  });
+
+  it('refuses a configuration it cannot pass before any CLI work, on start and resume', async () => {
     const factory = vi.fn<CodexClientFactory>();
-    const harness = new CodexHarness({ clientFactory: factory });
+    const log = logger();
+    const harness = new CodexHarness({ clientFactory: factory, logger: log });
+    const refused = request({
+      instructions: 'Be brief.',
+      options: {
+        sandbox: 'read-only',
+        approval: 'never',
+        configOverrides: { developer_instructions: 'Be verbose.' },
+      },
+    });
+    const message =
+      'The step sets instructions and its Codex configOverrides also set developer_instructions, so the turn did not start: keep one of them.';
     for (const session of [
-      harness.start(request(overrides), new AbortController().signal),
-      harness.resume('thread-1', request(overrides), new AbortController().signal),
+      harness.start(refused, new AbortController().signal),
+      harness.resume('thread-1', refused, new AbortController().signal),
     ]) {
       const refusal = {
-        code: 'HARNESS_UNSUPPORTED_POLICY',
+        code: 'HARNESS_INVALID_CONFIGURATION',
         message,
         retriable: false,
         submission: 'definitely-not-submitted',
@@ -335,6 +339,57 @@ describe('CodexHarness.start', () => {
       await expect(session.cancel()).resolves.toBeUndefined();
     }
     expect(factory).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith(
+      { code: 'HARNESS_INVALID_CONFIGURATION', retriable: false },
+      `codex turn failed: ${message}`,
+    );
+  });
+
+  it('never reports a declared env value, whatever the CLI printed', async () => {
+    const token = 'gg714-declared-token';
+    const codex = new ReplayCodex({
+      events: [
+        { type: 'thread.started', thread_id: 't-secret' },
+        { type: 'turn.started' },
+        {
+          type: 'turn.failed',
+          error: { message: `MCP startup failed: env HA_TOKEN=${token} rejected (${token})` },
+        },
+      ],
+      exitCode: 1,
+    });
+    const log = logger();
+    const harness = new CodexHarness({ clientFactory: codex.factory, logger: log });
+    const session = harness.start(
+      request({
+        tools: {
+          configured: 'inherit',
+          mcpServers: [
+            {
+              id: 'home-assistant',
+              command: '/usr/bin/ha-mcp',
+              args: [],
+              env: { HA_TOKEN: token },
+            },
+          ],
+        },
+      }),
+      new AbortController().signal,
+    );
+    const events = await drain(session);
+    const error = await session.result.then(
+      () => undefined,
+      (reason: unknown) => reason as Error,
+    );
+    expect(error?.message).toBe(
+      'MCP startup failed: env HA_TOKEN=[redacted] rejected ([redacted])',
+    );
+    for (const text of [
+      JSON.stringify(events),
+      error?.message,
+      JSON.stringify(log.warn.mock.calls),
+    ])
+      expect(text).not.toContain(token);
   });
 
   it('logs the canonical effort beside the name the CLI receives, at debug level', async () => {
