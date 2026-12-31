@@ -1,0 +1,550 @@
+{
+  "schemaVersion": 1,
+  "issue": 714,
+  "candidate": {
+    "commit": "2ceebec7590a22a714dad2a2659c08a498fff120",
+    "adapterSourceDirty": false
+  },
+  "codexCli": "codex-cli 0.179.0",
+  "node": "v22.22.2",
+  "platform": "darwin-arm64",
+  "remoteProviderCalls": 0,
+  "generatedConfig": {
+    "inheritPlain": [
+      "plugins.graphgoblin@graphgoblin-local.enabled=false",
+      "model_reasoning_effort=\"low\"",
+      "sandbox_workspace_write.network_access=false",
+      "web_search=\"disabled\"",
+      "approval_policy=\"never\""
+    ],
+    "inheritDeclared": [
+      "mcp_servers.gg714-declared.command=\"/opt/homebrew/Cellar/node@22/22.22.2_2/bin/node\"",
+      "mcp_servers.gg714-declared.args=[\"<fixture>/mcp.mjs\", \"<fixture>/mcp.jsonl\", \"declared\", \"a45a1a50b352bc664c6eec0e1a9e996ebcf42aec67c8f2a7ae1d16192481bde6\"]",
+      "mcp_servers.gg714-declared.env.GG714_TOKEN=\"<declared env value>\"",
+      "mcp_servers.gg714-declared.startup_timeout_sec=20",
+      "mcp_servers.gg714-declared.tool_timeout_sec=60",
+      "mcp_servers.gg714-declared.enabled=true",
+      "developer_instructions=\"GG714 step instructions marker: answer briefly.\"",
+      "plugins.graphgoblin@graphgoblin-local.enabled=false",
+      "model_reasoning_effort=\"low\"",
+      "sandbox_workspace_write.network_access=false",
+      "web_search=\"disabled\"",
+      "approval_policy=\"never\""
+    ],
+    "isolatedPlain": [
+      "mcp_servers.gg714-standalone.enabled=false",
+      "features.plugins=false",
+      "features.apps=false",
+      "features.memories=false",
+      "features.hooks=false",
+      "features.multi_agent=false",
+      "features.goals=false",
+      "notify=[]",
+      "model_reasoning_effort=\"low\"",
+      "sandbox_workspace_write.network_access=false",
+      "web_search=\"disabled\"",
+      "approval_policy=\"never\""
+    ],
+    "isolatedDeclared": [
+      "mcp_servers.gg714-standalone.enabled=false",
+      "mcp_servers.gg714-declared.command=\"/opt/homebrew/Cellar/node@22/22.22.2_2/bin/node\"",
+      "mcp_servers.gg714-declared.args=[\"<fixture>/mcp.mjs\", \"<fixture>/mcp.jsonl\", \"declared\", \"a45a1a50b352bc664c6eec0e1a9e996ebcf42aec67c8f2a7ae1d16192481bde6\"]",
+      "mcp_servers.gg714-declared.env.GG714_TOKEN=\"<declared env value>\"",
+      "mcp_servers.gg714-declared.startup_timeout_sec=20",
+      "mcp_servers.gg714-declared.tool_timeout_sec=60",
+      "mcp_servers.gg714-declared.enabled=true",
+      "features.plugins=false",
+      "features.apps=false",
+      "features.memories=false",
+      "features.hooks=false",
+      "features.multi_agent=false",
+      "features.goals=false",
+      "notify=[]",
+      "developer_instructions=\"GG714 step instructions marker: answer briefly.\"",
+      "model_reasoning_effort=\"low\"",
+      "sandbox_workspace_write.network_access=false",
+      "web_search=\"disabled\"",
+      "approval_policy=\"never\""
+    ]
+  },
+  "cliAcceptance": {
+    "inheritPlain": {
+      "plugins": {
+        "graphgoblin@graphgoblin-local": false,
+        "fixture@graphgoblin-local": true
+      },
+      "servers": {
+        "gg714-standalone": true,
+        "gg714_plugin": true
+      },
+      "features": {
+        "plugins": true,
+        "apps": true,
+        "memories": false,
+        "hooks": true,
+        "multi_agent": true,
+        "goals": true
+      }
+    },
+    "inheritDeclared": {
+      "plugins": {
+        "graphgoblin@graphgoblin-local": false,
+        "fixture@graphgoblin-local": true
+      },
+      "servers": {
+        "gg714-declared": true,
+        "gg714-standalone": true,
+        "gg714_plugin": true
+      },
+      "declared": {
+        "enabled": true,
+        "commandMatches": true,
+        "argsMatch": true,
+        "envNames": [
+          "GG714_TOKEN"
+        ],
+        "envValueMatches": true,
+        "startupTimeoutSec": 20,
+        "toolTimeoutSec": 60
+      },
+      "prompt": {
+        "instructionsInDeveloperMessage": true,
+        "graphgoblinSkillVisible": false,
+        "serversStarted": [
+          "declared",
+          "fixture",
+          "standalone"
+        ]
+      }
+    },
+    "isolatedPlain": {
+      "plugins": {},
+      "servers": {
+        "gg714-standalone": false
+      },
+      "features": {
+        "plugins": false,
+        "apps": false,
+        "memories": false,
+        "hooks": false,
+        "multi_agent": false,
+        "goals": false
+      }
+    },
+    "isolatedDeclared": {
+      "servers": {
+        "gg714-declared": true,
+        "gg714-standalone": false
+      },
+      "declared": {
+        "enabled": true,
+        "commandMatches": true,
+        "argsMatch": true,
+        "envNames": [
+          "GG714_TOKEN"
+        ],
+        "envValueMatches": true,
+        "startupTimeoutSec": 20,
+        "toolTimeoutSec": 60
+      },
+      "prompt": {
+        "instructionsInDeveloperMessage": true,
+        "graphgoblinSkillVisible": false,
+        "serversStarted": [
+          "declared"
+        ]
+      }
+    },
+    "noOverrides": {
+      "plugins": {
+        "graphgoblin@graphgoblin-local": true,
+        "fixture@graphgoblin-local": true
+      },
+      "servers": {
+        "gg714-standalone": true,
+        "gg714_plugin": true,
+        "graphgoblin": true
+      }
+    },
+    "quotedPluginKeyControl": {
+      "plugins": {
+        "graphgoblin@graphgoblin-local": true,
+        "fixture@graphgoblin-local": true
+      }
+    }
+  },
+  "turns": [
+    {
+      "name": "inherit-default",
+      "configured": "inherit",
+      "declared": [],
+      "instructions": false,
+      "resumed": false,
+      "value": "GG714_OK",
+      "modelRequests": 2,
+      "available": [
+        "mcp__gg714_plugin__echo_fixture",
+        "mcp__gg714_standalone__echo_standalone"
+      ],
+      "toolResults": [
+        "GG714_FIXTURE_OK",
+        "GG714_STANDALONE_OK"
+      ],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": false,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": false
+      },
+      "serversStarted": [
+        "fixture",
+        "standalone"
+      ],
+      "listings": [
+        {
+          "args": "plugin list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "inherit-declared-instructions",
+      "configured": "inherit",
+      "declared": [
+        "gg714-declared"
+      ],
+      "instructions": true,
+      "resumed": false,
+      "value": "GG714_OK",
+      "modelRequests": 2,
+      "available": [
+        "mcp__gg714_declared__echo_declared",
+        "mcp__gg714_plugin__echo_fixture",
+        "mcp__gg714_standalone__echo_standalone"
+      ],
+      "toolResults": [
+        "GG714_DECLARED_OK",
+        "GG714_FIXTURE_OK",
+        "GG714_STANDALONE_OK"
+      ],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": true,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": true
+      },
+      "serversStarted": [
+        "declared",
+        "fixture",
+        "standalone"
+      ],
+      "declaredServer": {
+        "tokenMatches": true,
+        "envNames": [
+          "GG714_TOKEN",
+          "HOME",
+          "LANG",
+          "PATH",
+          "TMPDIR",
+          "__CF_USER_TEXT_ENCODING"
+        ]
+      },
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        },
+        {
+          "args": "plugin list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "inherit-declared-instructions-resumed",
+      "configured": "inherit",
+      "declared": [
+        "gg714-declared"
+      ],
+      "instructions": true,
+      "resumed": true,
+      "value": "GG714_OK",
+      "modelRequests": 2,
+      "available": [
+        "mcp__gg714_declared__echo_declared",
+        "mcp__gg714_plugin__echo_fixture",
+        "mcp__gg714_standalone__echo_standalone"
+      ],
+      "toolResults": [
+        "GG714_DECLARED_OK",
+        "GG714_FIXTURE_OK",
+        "GG714_STANDALONE_OK"
+      ],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": true,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": true
+      },
+      "serversStarted": [
+        "declared",
+        "fixture",
+        "standalone"
+      ],
+      "declaredServer": {
+        "tokenMatches": true,
+        "envNames": [
+          "GG714_TOKEN",
+          "HOME",
+          "LANG",
+          "PATH",
+          "TMPDIR",
+          "__CF_USER_TEXT_ENCODING"
+        ]
+      },
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        },
+        {
+          "args": "plugin list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "isolated-declared-instructions",
+      "configured": "isolated",
+      "declared": [
+        "gg714-declared"
+      ],
+      "instructions": true,
+      "resumed": false,
+      "value": "GG714_OK",
+      "modelRequests": 2,
+      "available": [
+        "mcp__gg714_declared__echo_declared"
+      ],
+      "toolResults": [
+        "GG714_DECLARED_OK"
+      ],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": true,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": true
+      },
+      "serversStarted": [
+        "declared"
+      ],
+      "declaredServer": {
+        "tokenMatches": true,
+        "envNames": [
+          "GG714_TOKEN",
+          "HOME",
+          "LANG",
+          "PATH",
+          "TMPDIR",
+          "__CF_USER_TEXT_ENCODING"
+        ]
+      },
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "isolated-default",
+      "configured": "isolated",
+      "declared": [],
+      "instructions": false,
+      "resumed": false,
+      "value": "GG714_OK",
+      "modelRequests": 2,
+      "available": [],
+      "toolResults": [],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": false,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": false
+      },
+      "serversStarted": [],
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "structured-no-access",
+      "configured": "inherit (caller passed none)",
+      "declared": [],
+      "instructions": false,
+      "resumed": false,
+      "value": {
+        "ok": true
+      },
+      "modelRequests": 2,
+      "available": [
+        "mcp__gg714_plugin__echo_fixture",
+        "mcp__gg714_standalone__echo_standalone"
+      ],
+      "toolResults": [
+        "GG714_FIXTURE_OK",
+        "GG714_STANDALONE_OK"
+      ],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": false,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": false
+      },
+      "serversStarted": [
+        "fixture",
+        "standalone"
+      ],
+      "listings": [
+        {
+          "args": "plugin list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "structured-isolated-declared",
+      "configured": "isolated",
+      "declared": [
+        "gg714-declared"
+      ],
+      "instructions": false,
+      "resumed": false,
+      "value": {
+        "ok": true
+      },
+      "modelRequests": 2,
+      "available": [
+        "mcp__gg714_declared__echo_declared"
+      ],
+      "toolResults": [
+        "GG714_DECLARED_OK"
+      ],
+      "firstRequest": {
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "instructionsInDeveloperMessage": false,
+        "graphgoblinSkillVisible": false,
+        "graphgoblinNamespaceVisible": false,
+        "declaredNamespaceVisible": true
+      },
+      "serversStarted": [
+        "declared"
+      ],
+      "declaredServer": {
+        "tokenMatches": true,
+        "envNames": [
+          "GG714_TOKEN",
+          "HOME",
+          "LANG",
+          "PATH",
+          "TMPDIR",
+          "__CF_USER_TEXT_ENCODING"
+        ]
+      },
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "refused-collision-standalone",
+      "configured": "inherit",
+      "declared": [
+        "gg714-standalone"
+      ],
+      "instructions": false,
+      "resumed": false,
+      "error": {
+        "code": "HARNESS_INVALID_CONFIGURATION",
+        "submission": "definitely-not-submitted",
+        "message": "The gateway MCP server \"gg714-standalone\" has the same name as an MCP server in the machine's Codex configuration, so the turn did not start: rename one of them."
+      },
+      "modelRequests": 0,
+      "toolResults": [],
+      "serversStarted": [],
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        },
+        {
+          "args": "plugin list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    },
+    {
+      "name": "refused-collision-plugin-server",
+      "configured": "inherit",
+      "declared": [
+        "graphgoblin"
+      ],
+      "instructions": false,
+      "resumed": false,
+      "error": {
+        "code": "HARNESS_INVALID_CONFIGURATION",
+        "submission": "definitely-not-submitted",
+        "message": "The gateway MCP server \"graphgoblin\" has the same name as an MCP server in the machine's Codex configuration, so the turn did not start: rename one of them."
+      },
+      "modelRequests": 0,
+      "toolResults": [],
+      "serversStarted": [],
+      "listings": [
+        {
+          "args": "mcp list",
+          "code": 0
+        },
+        {
+          "args": "plugin list",
+          "code": 0
+        }
+      ],
+      "fixtureProcessesEnded": true,
+      "pass": true
+    }
+  ]
+}
