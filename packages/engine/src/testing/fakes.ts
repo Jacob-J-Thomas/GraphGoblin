@@ -6,6 +6,7 @@ import { InMemoryEventAdmission } from './event-admission.js';
 import type {
   SystemChatBinding,
   PromptSubmission,
+  ReportedMcpServer,
   ContextThread,
   ClassifierBinding,
   ClassifierPrimitive,
@@ -517,6 +518,8 @@ export interface ScriptedTurn {
   accepted?: boolean;
   /** Delay before completing, in fake-clock-independent real milliseconds; lets tests cancel mid-turn. */
   delayMs?: number;
+  /** The provider's MCP server report for this turn, emitted after the session. */
+  tools?: ReportedMcpServer[];
 }
 
 const ZERO_USAGE: Usage = {
@@ -586,6 +589,7 @@ export class FakeHarness implements HarnessPort {
     const items = turn.items ?? [{ id: 'i1', type: 'message', summary: turn.finalText ?? 'OK' }];
     const events: HarnessEvent[] = [
       ...(turn.announceSession === false ? [] : [{ type: 'session' as const, sessionId, mode }]),
+      ...(turn.tools ? [{ type: 'tools' as const, reported: turn.tools }] : []),
       ...((turn.accepted ?? !turn.error)
         ? [{ type: 'submitted' as const, marker: 'fake.accepted' as const }]
         : []),

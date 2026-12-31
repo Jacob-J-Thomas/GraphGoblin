@@ -23,7 +23,12 @@ import { z } from 'zod';
 import type { Container } from '../container.js';
 import { problem } from '../plugins/errors.js';
 import { readinessOperation } from '../readiness-operation.js';
-import { assertRunReadiness, RunReadinessError } from '../run-readiness.js';
+import {
+  assertRunReadiness,
+  assertRunToolAccess,
+  RunReadinessError,
+  RunToolAccessError,
+} from '../run-readiness.js';
 import { streamRunEvents } from '../sse.js';
 import type { ApiInstance } from '../types.js';
 import { decodeRunCursor, encodeRunCursor } from '../run-cursor.js';
@@ -115,6 +120,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
                 400,
                 'the pinned system chat boundary must be valid before execution',
               );
+            assertRunToolAccess(plan);
             await assertRunReadiness(plan, readiness, await ports.modelCatalog.list());
           },
         );
@@ -123,6 +129,8 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
       } catch (error) {
         if (error instanceof RunReadinessError)
           return problem(reply, 422, 'HARNESS_NOT_READY', error.message, error.issues);
+        if (error instanceof RunToolAccessError)
+          return problem(reply, 422, 'TOOL_ACCESS_INVALID', error.message, error.issues);
         throw error;
       }
     },

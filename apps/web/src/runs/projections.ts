@@ -115,7 +115,13 @@ export function descriptionParts(event: RunEvent): DescriptionPart[] {
     case 'harness.turn':
     case 'harness.submission':
     case 'harness.session':
+    case 'harness.tools':
       return [{ node: event.nodeId }];
+    case 'harness.fallback':
+      return [
+        { node: event.nodeId },
+        `: ${event.from.harness} unavailable (${event.reason}), trying ${event.to.harness}`,
+      ];
     case 'decision.made':
       return decisionParts(event);
     case 'exit.evaluated':

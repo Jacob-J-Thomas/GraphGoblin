@@ -36,7 +36,8 @@ export async function modelIssues(
         resolution.path,
     }),
   );
-  async function check(
+  /** One harness selection: its resolution, and its readiness when a probe applies. */
+  async function select(
     harness: HarnessId,
     model: string | undefined,
     effort: Effort | undefined,
@@ -49,43 +50,91 @@ export async function modelIssues(
       ...(model !== undefined ? { model } : {}),
       ...(effort !== undefined ? { effort } : {}),
     });
-    const selectionIssues: LoopIssue[] = [];
-    if (readiness && (resolution.status === 'ready' || !container.ports.harnesses[harness])) {
-      const preflight = await readiness.probe(harness);
-      if (preflight.state !== 'ready')
-        selectionIssues.push({
-          code: 'HARNESS_READINESS_' + preflight.state.toUpperCase().replaceAll('-', '_'),
-          severity: 'warning',
-          nodeId,
-          path: path + '.harness',
-          message: preflight.problems.join(' ') || readinessMessage(harness, preflight.state),
-        });
-    }
-    if (resolution.status !== 'ready')
-      selectionIssues.push({
-        code: resolution.code,
-        severity: resolution.status === 'invalid' ? 'error' : 'warning',
-        nodeId,
-        path: path + '.' + resolution.path,
-        message: resolution.message,
-      });
-    return selectionIssues;
+    const preflight =
+      readiness && (resolution.status === 'ready' || !container.ports.harnesses[harness])
+        ? await readiness.probe(harness)
+        : undefined;
+    const readinessIssue: LoopIssue | undefined =
+      preflight && preflight.state !== 'ready'
+        ? {
+            code: 'HARNESS_READINESS_' + preflight.state.toUpperCase().replaceAll('-', '_'),
+            severity: 'warning',
+            nodeId,
+            path: path + '.harness',
+            message: preflight.problems.join(' ') || readinessMessage(harness, preflight.state),
+          }
+        : undefined;
+    const resolutionIssue: LoopIssue | undefined =
+      resolution.status !== 'ready'
+        ? {
+            code: resolution.code,
+            severity: resolution.status === 'invalid' ? 'error' : 'warning',
+            nodeId,
+            path: path + '.' + resolution.path,
+            message: resolution.message,
+          }
+        : undefined;
+    return {
+      ready: resolution.status === 'ready' && preflight?.state === 'ready',
+      readinessIssue,
+      resolutionIssue,
+    };
+  }
+  /**
+   * A step's harness chain: its own selection, then each fallback entry. Readiness passes when any
+   * harness in the chain is ready (#906); each entry's own model and effort must still resolve.
+   */
+  async function check(
+    chain: {
+      harness: HarnessId;
+      model?: string | undefined;
+      effort?: Effort | undefined;
+      path: string;
+    }[],
+    nodeId: string,
+  ): Promise<LoopIssue[]> {
+    const results = await Promise.all(
+      chain.map((entry) => select(entry.harness, entry.model, entry.effort, nodeId, entry.path)),
+    );
+    const anyReady = results.some((result) => result.ready);
+    return results.flatMap((result) => [
+      ...(result.readinessIssue && !anyReady ? [result.readinessIssue] : []),
+      ...(result.resolutionIssue ? [result.resolutionIssue] : []),
+    ]);
   }
   const selections: Promise<LoopIssue[]>[] = [];
   for (const node of definition.nodes) {
     if (node.kind === 'inference')
       selections.push(
-        check(node.config.harness, node.config.model, node.config.effort, node.id, 'config'),
+        check(
+          [
+            {
+              harness: node.config.harness,
+              model: node.config.model,
+              effort: node.config.effort,
+              path: 'config',
+            },
+            ...(node.config.fallback ?? []).map((entry, index) => ({
+              ...entry,
+              path: `config.fallback.${index}`,
+            })),
+          ],
+          node.id,
+        ),
       );
     if (node.kind === 'decision' && node.config.kind === 'llm') {
       const evaluation = node.config;
       selections.push(
         check(
-          evaluation.harness,
-          evaluation.model.mode === 'explicit' ? evaluation.model.value : undefined,
-          evaluation.effort.mode === 'explicit' ? evaluation.effort.value : undefined,
+          [
+            {
+              harness: evaluation.harness,
+              model: evaluation.model.mode === 'explicit' ? evaluation.model.value : undefined,
+              effort: evaluation.effort.mode === 'explicit' ? evaluation.effort.value : undefined,
+              path: 'config',
+            },
+          ],
           node.id,
-          'config',
         ),
       );
     }
@@ -132,6 +181,9 @@ export function rejectsDraftAdmission(definition: LoopDefinition, issue: LoopIss
       : undefined;
   const node = definition.nodes.find((candidate) => candidate.id === issue.nodeId);
   if (!node || !field) return true;
+  const entry = /^config\.fallback\.(\d+)\./.exec(issue.path ?? '');
+  if (node.kind === 'inference' && entry)
+    return node.config.fallback?.[Number(entry[1])]?.[field] !== undefined;
   if (node.kind === 'inference') return node.config[field] !== undefined;
   if (node.kind === 'decision' && node.config.kind === 'llm')
     return node.config[field].mode === 'explicit';

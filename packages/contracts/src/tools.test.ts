@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   FallbackEntrySchema,
+  FallbackReasonSchema,
+  RunEventSchema,
+  RunPinSchema,
   GatewayMcpServerSchema,
   InferenceConfigSchema,
   LoopDefinitionSchema,
@@ -8,6 +11,7 @@ import {
   LoopToolSettingsSchema,
   McpServerIdSchema,
   OwnerToolSettingsSchema,
+  ReportedMcpServerSchema,
   StepToolAccessSchema,
   ToolConfiguredSchema,
   TurnToolEvidenceSchema,
@@ -15,7 +19,7 @@ import {
   fieldMeta,
   harnessPolicyIssues,
 } from './index.js';
-import { minimalLoop } from './testing/index.js';
+import { minimalLoop, samplePin } from './testing/index.js';
 
 const issuePaths = (result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
   result.success ? [] : result.error!.issues.map((issue) => issue.path.join('.'));
@@ -148,21 +152,14 @@ describe('owner, loop and step tool settings', () => {
     expect(StepToolAccessSchema.parse({ mcpServers: [] })).toEqual({ mcpServers: [] });
   });
 
-  it('records per-turn evidence with bounded provider reports', () => {
-    const evidence = {
-      configured: 'inherit',
-      mcpServers: ['home-assistant'],
-      reported: [{ name: 'home-assistant', status: 'connected' }],
-    };
+  it('records per-turn evidence and bounded provider reports', () => {
+    const evidence = { configured: 'inherit', mcpServers: ['home-assistant'] };
     expect(TurnToolEvidenceSchema.parse(evidence)).toEqual(evidence);
-    expect(TurnToolEvidenceSchema.parse({ configured: 'isolated', mcpServers: [] })).toEqual({
-      configured: 'isolated',
-      mcpServers: [],
-    });
-    expect(
-      TurnToolEvidenceSchema.safeParse({ ...evidence, reported: [{ name: '', status: 'x' }] })
-        .success,
-    ).toBe(false);
+    expect(TurnToolEvidenceSchema.safeParse({ ...evidence, reported: [] }).success).toBe(false);
+    expect(ReportedMcpServerSchema.parse({ name: 'claude.ai Gmail', status: 'connected' })).toEqual(
+      { name: 'claude.ai Gmail', status: 'connected' },
+    );
+    expect(ReportedMcpServerSchema.safeParse({ name: '', status: 'x' }).success).toBe(false);
   });
 });
 
@@ -219,6 +216,16 @@ describe('inference tools, instructions and fallback', () => {
         fallback: [{ harness: 'ollama', model: 'qwen:tag', effort: 'none' }],
       }).success,
     ).toBe(true);
+    // Configured availability does not concern a tool-free Ollama entry; selected servers do.
+    for (const configured of ['inherit', 'isolated'] as const)
+      expect(
+        InferenceConfigSchema.safeParse({
+          ...codex,
+          ...claudeReady,
+          tools: { configured, mcpServers: [] },
+          fallback: [{ harness: 'ollama', model: 'qwen:tag', effort: 'none' }],
+        }).success,
+      ).toBe(true);
     // Codex raw overrides stay valid when every harness in the chain is Codex.
     expect(
       InferenceConfigSchema.safeParse({
@@ -287,11 +294,6 @@ describe('inference tools, instructions and fallback', () => {
     [
       'an Ollama entry on a step with MCP servers',
       { tools: { mcpServers: ['github'] }, fallback: [{ harness: 'ollama' }] },
-      'fallback.0.harness',
-    ],
-    [
-      'an Ollama entry on a step with configured tools',
-      { tools: { configured: 'inherit' }, fallback: [{ harness: 'ollama' }] },
       'fallback.0.harness',
     ],
     [
@@ -365,5 +367,71 @@ describe('inference tools, instructions and fallback', () => {
     });
     expect(fieldMeta(shape.instructions)).toMatchObject({ context: true, advanced: true });
     expect(fieldMeta(LoopSettingsSchema.shape.tools)).toMatchObject({ jsonEditor: true });
+  });
+});
+
+describe('pinned tool settings and turn evidence events', () => {
+  const base = { runId: '01M3Y7RKG0000000000000000A', seq: 2, ts: '2026-12-31T00:00:00.000Z' };
+  const visit = { nodeId: 'infer', visitId: `${base.runId}:1` };
+
+  it('pins empty tool settings for a run admitted before any were declared', () => {
+    const pin = samplePin();
+    const { tools: _tools, ...withoutTools } = pin;
+    expect(RunPinSchema.parse(withoutTools).tools).toEqual({ byHarness: {}, mcpServers: [] });
+    const declared = { byHarness: { claude: { configured: 'isolated' } }, mcpServers: [server] };
+    expect(RunPinSchema.parse({ ...pin, tools: declared }).tools).toEqual({
+      ...declared,
+      mcpServers: [{ ...server, args: [] }],
+    });
+  });
+
+  it('records the turn binding, provider reports, switches and attributed usage', () => {
+    const turn = RunEventSchema.parse({
+      ...base,
+      ...visit,
+      type: 'harness.turn',
+      turnId: '01M3Y7RKG0000000000000000B',
+      harness: 'claude',
+      promptKind: 'authored',
+      prompt: 'Go',
+      fallbackIndex: 0,
+      instructions: 'Be brief.',
+      tools: { configured: 'inherit', mcpServers: ['home-assistant'] },
+    });
+    expect(turn).toMatchObject({ fallbackIndex: 0, instructions: 'Be brief.' });
+    expect(RunEventSchema.safeParse({ ...turn, fallbackIndex: 3 }).success).toBe(false);
+    expect(
+      RunEventSchema.parse({
+        ...base,
+        ...visit,
+        type: 'harness.tools',
+        turnId: '01M3Y7RKG0000000000000000B',
+        reported: [{ name: 'home-assistant', status: 'connected' }],
+      }).type,
+    ).toBe('harness.tools');
+    const switched = {
+      ...base,
+      ...visit,
+      type: 'harness.fallback',
+      reason: 'HARNESS_QUOTA_EXHAUSTED',
+      from: { harness: 'codex', model: 'gpt-6-luna', effort: 'low' },
+      to: { harness: 'claude' },
+      fallbackIndex: 0,
+    };
+    expect(RunEventSchema.parse(switched)).toEqual(switched);
+    expect(RunEventSchema.safeParse({ ...switched, reason: 'HARNESS_TIMEOUT' }).success).toBe(
+      false,
+    );
+    expect(FallbackReasonSchema.options).toContain('MODEL_UNAVAILABLE');
+    expect(
+      RunEventSchema.parse({
+        ...base,
+        nodeId: 'infer',
+        type: 'harness.usage',
+        usage: { inputTokens: 1, outputTokens: 0, cachedInputTokens: 0, reasoningOutputTokens: 0 },
+        harness: 'claude',
+        model: 'claude-sonnet-5-5',
+      }),
+    ).toMatchObject({ harness: 'claude', model: 'claude-sonnet-5-5' });
   });
 });

@@ -553,30 +553,6 @@ describe('run manager edge cases', () => {
     expect(engine.ports.harness.started[0]).not.toHaveProperty('instructions');
   });
 
-  it.each([
-    ['declared MCP servers', { tools: { mcpServers: ['home-assistant'] } }],
-    ['step instructions', { instructions: { template: 'Be brief.' } }],
-  ])('refuses %s it cannot apply yet before starting the harness', async (what, extra) => {
-    const engine = await createTestEngine();
-    const version = engine.publish(
-      singleNodeLoop('unwired', {
-        id: 'infer',
-        kind: 'inference',
-        label: 'I',
-        config: { prompt: { template: 'go' }, ...extra },
-      }),
-    );
-    const run = await engine.start(version.loopId);
-    const done = await engine.settle(run.id);
-    expect(done.status).toBe('failed');
-    expect(done.failure).toMatchObject({
-      code: 'HARNESS_TURN_FAILED',
-      message: `harness turn failed: this build cannot apply ${what} yet`,
-      resumable: false,
-    });
-    expect(engine.ports.harness.started).toEqual([]);
-  });
-
   it('starts Ollama turns isolated with no servers', async () => {
     const engine = await createTestEngine();
     engine.ports.harnesses.ollama = engine.ports.harness;

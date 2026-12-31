@@ -59,6 +59,8 @@ import {
 } from '@graphgoblin/infrastructure/sqlite';
 import {
   HarnessDefaultsSchema,
+  OwnerToolSettingsSchema,
+  type OwnerToolSettings,
   type HarnessDefaults,
   type HarnessId,
 } from '@graphgoblin/contracts';
@@ -188,6 +190,14 @@ export async function readOwnerDefaults(
 ): Promise<HarnessDefaults> {
   const value = await settings.get(ownerId, 'defaults');
   return HarnessDefaultsSchema.parse(value ?? { byHarness: {} });
+}
+
+/** The owner's Settings `tools`: configured availability per harness and declared MCP servers. */
+export async function readOwnerTools(
+  settings: Pick<SqliteSettings, 'get'>,
+  ownerId: string,
+): Promise<OwnerToolSettings> {
+  return OwnerToolSettingsSchema.parse((await settings.get(ownerId, 'tools')) ?? {});
 }
 
 const silentLogger: Logger = {
@@ -439,6 +449,7 @@ export async function createContainer(
       maxConcurrentRuns: config.maxConcurrentRuns,
       // Harness-scoped Settings defaults are read at run start; GG_DEFAULTS are the fallback.
       ownerDefaults: (ownerId) => readOwnerDefaults(settingsRepo, ownerId),
+      ownerTools: (ownerId) => readOwnerTools(settingsRepo, ownerId),
     };
     const manager = new RunManager(ports, settings);
     const polls = new PollTriggers({

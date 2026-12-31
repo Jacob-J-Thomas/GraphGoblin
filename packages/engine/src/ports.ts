@@ -16,6 +16,7 @@ import type {
   HarnessId,
   HarnessOptions,
   GatewayMcpServer,
+  OwnerToolSettings,
   JsonSchema,
   ReportedMcpServer,
   ToolConfigured,
@@ -538,6 +539,11 @@ export interface EngineSettings {
    * be absent; the configured defaults above then apply.
    */
   ownerDefaults?: (ownerId: string) => Promise<HarnessDefaults>;
+  /**
+   * The owner's Settings `tools` (configured availability and the declared MCP servers), read when
+   * a top-level run starts and pinned for its whole life. Absent means none are declared.
+   */
+  ownerTools?: (ownerId: string) => Promise<OwnerToolSettings>;
   maxConcurrentRuns: number;
 }
 

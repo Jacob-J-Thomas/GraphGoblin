@@ -225,14 +225,12 @@ export const ReportedMcpServerSchema = z.strictObject({
 export type ReportedMcpServer = z.infer<typeof ReportedMcpServerSchema>;
 
 /**
- * Per-turn tool evidence: the effective selection the run pinned for this turn (configured
- * availability and selected server ids) and, where the harness reports one, the provider's MCP
- * server status. Configured servers inherited from the owner's harness config appear only in
- * `reported`, under the provider's names.
+ * The effective tool selection the run pinned for one turn: configured availability and the ids of
+ * the selected gateway servers. Recorded on `harness.turn` before the harness is invoked; what the
+ * provider then reports about its MCP servers is recorded separately as `harness.tools`.
  */
 export const TurnToolEvidenceSchema = z.strictObject({
   configured: ToolConfiguredSchema,
   mcpServers: z.array(McpServerIdSchema).max(MAX_MCP_SERVERS),
-  reported: z.array(ReportedMcpServerSchema).max(256).optional(),
 });
 export type TurnToolEvidence = z.infer<typeof TurnToolEvidenceSchema>;

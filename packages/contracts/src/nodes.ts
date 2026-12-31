@@ -367,7 +367,9 @@ export function harnessPolicyIssues(harness: HarnessId, config: StepPolicyInput)
  * Static fallback rules. The step must start fresh; no entry may repeat the primary's or an
  * earlier entry's harness and model; and each entry on another harness must pass that harness's
  * policy for this step's options, tools and instructions. Codex raw configuration overrides
- * therefore stay valid only when every harness in the chain is Codex.
+ * therefore stay valid only when every harness in the chain is Codex. An Ollama entry has no
+ * configured tools to load, so the step's configured availability does not concern it; selected
+ * servers and instructions do.
  */
 export function fallbackPolicyIssues(
   config: StepPolicyInput & {
@@ -399,8 +401,12 @@ export function fallbackPolicyIssues(
             : `${position} repeats an earlier fallback harness and model`,
       });
     seen.add(entryKey);
+    const step =
+      entry.harness === 'ollama' && config.tools
+        ? { ...config, tools: { mcpServers: config.tools.mcpServers } }
+        : config;
     if (entry.harness !== config.harness)
-      for (const issue of harnessPolicyIssues(entry.harness, config))
+      for (const issue of harnessPolicyIssues(entry.harness, step))
         issues.push({
           path: ['fallback', index, 'harness'],
           message: `${position} cannot run this step: ${issue.message}`,

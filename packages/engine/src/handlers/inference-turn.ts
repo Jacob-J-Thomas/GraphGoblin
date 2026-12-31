@@ -8,13 +8,33 @@ type FreshSession = NonNullable<Extract<RunEvent, { type: 'run.resumed' }>['fres
 export interface PendingTurn {
   turn: Pick<
     Turn,
-    'visitId' | 'turnId' | 'prompt' | 'promptKind' | 'resumeSessionId' | 'harness' | 'context'
+    | 'visitId'
+    | 'turnId'
+    | 'prompt'
+    | 'promptKind'
+    | 'resumeSessionId'
+    | 'harness'
+    | 'context'
+    | 'fallbackIndex'
+    | 'instructions'
+    | 'tools'
   >;
   submission: PromptProvenance['submission'];
   sessionId?: string;
   accepted: boolean;
   acceptanceObserved?: boolean;
   intentUnconfirmed?: boolean;
+}
+
+/** A turn's fallback entry, rendered instructions and tool selection, copied only when present. */
+export function binding(
+  source: Pick<Turn, 'fallbackIndex' | 'instructions' | 'tools'>,
+): Pick<Turn, 'fallbackIndex' | 'instructions' | 'tools'> {
+  return {
+    ...(source.fallbackIndex !== undefined ? { fallbackIndex: source.fallbackIndex } : {}),
+    ...(source.instructions !== undefined ? { instructions: source.instructions } : {}),
+    ...(source.tools ? { tools: source.tools } : {}),
+  };
 }
 
 /** The first start since this node last finished identifies one visit across retries/restarts. */
@@ -89,12 +109,16 @@ export function visitTurn(
           harness: event.harness,
           ...(event.context ? { context: event.context } : {}),
           ...(event.resumeSessionId ? { resumeSessionId: event.resumeSessionId } : {}),
+          ...binding(event),
         },
         submission: 'delivery-uncertain',
         accepted: false,
         ...(event.resumeSessionId ? { sessionId: event.resumeSessionId } : {}),
       };
     }
+    // A recorded switch settles the failed attempt: it was refused without an effect, so a
+    // recovery never continues it. The next attempt records its own turn.
+    if (event.type === 'harness.fallback' && event.visitId === visitId) pending = undefined;
     if (pending && event.type === 'harness.session') pending.sessionId = event.sessionId;
     if (pending && event.type === 'harness.submission' && event.turnId === pending.turn.turnId) {
       pending.submission =
@@ -127,6 +151,7 @@ export function provenance(pending: PendingTurn): PromptProvenance {
             ...(pending.turn.resumeSessionId
               ? { resumeSessionId: pending.turn.resumeSessionId }
               : {}),
+            ...binding(pending.turn),
           },
         }
       : {}),

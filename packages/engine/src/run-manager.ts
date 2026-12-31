@@ -25,6 +25,7 @@ import type {
   LoopVersionRecord,
   Node,
   Outcome,
+  OwnerToolSettings,
   PinnedDefaults,
   ReturnChannel,
   RunPin,
@@ -154,6 +155,8 @@ export interface StartRunInput {
   subloopVersions?: Record<string, string>;
   /** Inherited model defaults already pinned by the parent run; a child inherits them. */
   pinnedDefaults?: PinnedDefaults;
+  /** The owner's tool settings already pinned by the parent run; a child inherits them. */
+  pinnedTools?: OwnerToolSettings;
   /** Classifier bindings already pinned by the parent run; a child keeps them for shared ids. */
   pinnedClassifiers?: RunPin['classifiers'];
 }
@@ -164,6 +167,8 @@ export interface RunStartPlan {
   versions: ReadonlyMap<string, LoopVersionRecord>;
   subloopVersions: Readonly<Record<string, string>>;
   defaults: PinnedDefaults;
+  /** The owner's tool settings the run pinned; admission checks selections against these. */
+  tools: OwnerToolSettings;
 }
 
 /** A scoped intake capability. Retain it only inside withAdmission's callback. */
@@ -770,6 +775,7 @@ export class RunManager {
     const version = snapshot ?? source;
     const pinned = pinnedFields(version, {
       defaults: input.pinnedDefaults ?? (await this.startDefaults(input)),
+      tools: input.pinnedTools ?? (await this.startTools(input)),
       classifiers: await bindClassifiers(
         def,
         input.ownerId,
@@ -830,6 +836,11 @@ export class RunManager {
     };
   }
 
+  /** The owner's tool settings a new top-level run resolves against, read once and pinned. */
+  private async startTools(input: StartRunInput): Promise<OwnerToolSettings> {
+    return (await this.settings.ownerTools?.(input.ownerId)) ?? { byHarness: {}, mcpServers: [] };
+  }
+
   /** The defaults a new top-level run inherits, read once at its start and pinned (ADR-0041). */
   private async startDefaults(input: StartRunInput): Promise<PinnedDefaults> {
     return {
@@ -864,6 +875,7 @@ export class RunManager {
         versions,
         subloopVersions: intent.queued.subloopVersions ?? {},
         defaults: prepared.run.pinned.defaults,
+        tools: prepared.run.pinned.tools,
       });
       const admitted = await this.withPinLock(async () => {
         await this.assertVersionPresent(prepared.sourceId, input.loopId);
@@ -3337,6 +3349,7 @@ export class RunManager {
       seed: request.seed,
       subloopVersions: pins,
       pinnedDefaults: parent.pinned.defaults,
+      pinnedTools: parent.pinned.tools,
       pinnedClassifiers: parent.pinned.classifiers,
     });
     return child.id;

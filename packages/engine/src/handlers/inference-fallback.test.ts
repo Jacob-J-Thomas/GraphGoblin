@@ -1,0 +1,702 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CURRENT_DEFINITION_FORMAT,
+  RunEventSchema,
+  type HarnessId,
+  type LoopDefinitionInput,
+  type OwnerToolSettings,
+  type RunEvent,
+} from '@graphgoblin/contracts';
+import { fakeUlid } from '@graphgoblin/contracts/testing';
+import { FakeHarness, type ScriptedTurn } from '../testing/fakes.js';
+import { createTestEngine, singleNodeLoop, type TestEngine } from '../testing/scenario.js';
+import { fallbackReason } from './inference.js';
+import { provenance, visitTurn } from './inference-turn.js';
+import { RunFailureError } from '../errors.js';
+
+const ha = { id: 'home-assistant', command: '/usr/local/bin/ha-mcp', args: ['--stdio'] };
+const files = { id: 'files', command: '/usr/local/bin/files-mcp', args: [] };
+const owner: OwnerToolSettings = {
+  byHarness: { codex: { configured: 'isolated' } },
+  mcpServers: [ha, files],
+};
+
+function inference(config: Record<string, unknown>, settings: Record<string, unknown> = {}) {
+  const loop = singleNodeLoop('Tools', {
+    id: 'infer',
+    kind: 'inference',
+    label: 'Infer',
+    config: { prompt: { template: 'Do {{ trigger.payload.task }}.' }, ...config },
+  });
+  return { ...loop, settings } as LoopDefinitionInput;
+}
+
+/** A Claude harness beside the default Codex one, with Claude models in the catalog. */
+function withClaude(engine: TestEngine, turns: ScriptedTurn[] = []): FakeHarness {
+  const claude = new FakeHarness(turns, 'claude');
+  engine.ports.harnesses.claude = claude;
+  for (const model of ['claude-sonnet-5-5', 'claude-haiku-5-5'])
+    engine.ports.modelCatalog.entries.push({
+      harness: 'claude',
+      model,
+      source: 'harness',
+      displayName: model,
+      efforts: ['low', 'medium', 'high'],
+      defaultEffort: 'medium',
+      enabled: true,
+    });
+  return claude;
+}
+
+const readOnly = { sandbox: 'read-only', approval: 'never' } as const;
+const failing = (code: string, extra: Partial<ScriptedTurn> = {}): ScriptedTurn => ({
+  error: { code, message: `${code} from the provider` },
+  submission: 'definitely-not-submitted',
+  items: [],
+  ...extra,
+});
+const ofType = <T extends RunEvent['type']>(events: RunEvent[], type: T) =>
+  events.filter((event): event is Extract<RunEvent, { type: T }> => event.type === type);
+
+describe('tool access resolution and pinning', () => {
+  it('passes inherit with no servers by default, leaving GraphGoblin plugin exclusion to adapters', async () => {
+    const engine = await createTestEngine();
+    const version = engine.publish(inference({}));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.status).toBe('succeeded');
+    expect(run.pinned.tools).toEqual({ byHarness: {}, mcpServers: [] });
+    expect(engine.ports.harness.started[0]?.tools).toEqual({
+      configured: 'inherit',
+      mcpServers: [],
+    });
+    expect(engine.ports.harness.started[0]).not.toHaveProperty('instructions');
+    expect(ofType(engine.events(run.id), 'harness.turn')[0]).toMatchObject({
+      tools: { configured: 'inherit', mcpServers: [] },
+    });
+  });
+
+  it.each([
+    ['the owner default', {}, {}, { configured: 'isolated', mcpServers: [] }],
+    [
+      'the loop over the owner',
+      {},
+      { tools: { byHarness: { codex: { configured: 'inherit' } }, mcpServers: ['files'] } },
+      { configured: 'inherit', mcpServers: [files] },
+    ],
+    [
+      'the step over the loop',
+      { tools: { configured: 'isolated', mcpServers: ['home-assistant'] } },
+      { tools: { byHarness: { codex: { configured: 'inherit' } }, mcpServers: ['files'] } },
+      { configured: 'isolated', mcpServers: [ha] },
+    ],
+    [
+      'an empty step selection over the loop',
+      { tools: { mcpServers: [] } },
+      { tools: { mcpServers: ['files'] } },
+      { configured: 'isolated', mcpServers: [] },
+    ],
+  ])('resolves %s against the pinned registry', async (_, step, settings, expected) => {
+    const engine = await createTestEngine({ ownerTools: () => Promise.resolve(owner) });
+    const version = engine.publish(inference(step, settings));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.status).toBe('succeeded');
+    expect(engine.ports.harness.started[0]?.tools).toEqual(expected);
+    expect(ofType(engine.events(run.id), 'harness.turn')[0]?.tools).toEqual({
+      configured: expected.configured,
+      mcpServers: expected.mcpServers.map((server) => server.id),
+    });
+  });
+
+  it('keeps the pinned settings through a wait while Settings change, and new runs see the change', async () => {
+    let current: OwnerToolSettings = owner;
+    const engine = await createTestEngine({ ownerTools: () => Promise.resolve(current) });
+    const definition: LoopDefinitionInput = {
+      schemaVersion: CURRENT_DEFINITION_FORMAT,
+      name: 'Waits',
+      settings: { tools: { mcpServers: ['home-assistant'] } },
+      nodes: [
+        { id: 'start', kind: 'trigger', label: 'Start', config: { type: 'manual' } },
+        { id: 'hold', kind: 'wait', label: 'Hold', config: { mode: 'input', prompt: 'Go?' } },
+        { id: 'infer', kind: 'inference', label: 'Infer', config: { prompt: { template: 'Go' } } },
+        { id: 'done', kind: 'exit', label: 'Done', config: {} },
+      ],
+      edges: [
+        { id: 'a', from: { node: 'start', port: 'out' }, to: { node: 'hold' } },
+        { id: 'b', from: { node: 'hold', port: 'out' }, to: { node: 'infer' } },
+        { id: 'c', from: { node: 'infer', port: 'out' }, to: { node: 'done' } },
+      ],
+    };
+    const version = engine.publish(definition);
+    const waiting = await engine.runToIdle(version.loopId);
+    expect(waiting.status).toBe('waiting');
+    current = { byHarness: {}, mcpServers: [{ ...ha, command: '/opt/other/ha-mcp' }] };
+    await engine.manager.provideInput(waiting.id, waiting.waiting!.waitId, {});
+    const done = await engine.settle(waiting.id);
+    expect(done.status).toBe('succeeded');
+    expect(engine.ports.harness.started[0]?.tools).toEqual({
+      configured: 'isolated',
+      mcpServers: [ha],
+    });
+    const next = await engine.runToIdle(version.loopId);
+    expect(next.pinned.tools).toEqual(current);
+    expect(next.status).toBe('waiting');
+  });
+
+  it('refuses a selection the pinned registry does not declare before any provider work', async () => {
+    const engine = await createTestEngine({ ownerTools: () => Promise.resolve(owner) });
+    const version = engine.publish(inference({ tools: { mcpServers: ['files', 'removed'] } }));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure).toMatchObject({
+      code: 'EVALUATION_INVALID_CONFIGURATION',
+      resumable: false,
+      details: { code: 'MCP_SERVER_UNKNOWN', path: 'config.tools.mcpServers.1' },
+    });
+    expect(run.failure?.message).toMatch(/"removed" is not declared in Settings/);
+    expect(engine.ports.harness.started).toEqual([]);
+    expect(engine.eventTypes(run.id)).not.toContain('harness.turn');
+  });
+
+  it('records the provider report of its MCP servers with the turn', async () => {
+    const engine = await createTestEngine({ ownerTools: () => Promise.resolve(owner) });
+    engine.ports.harness.script([
+      { finalText: 'OK', tools: [{ name: 'home-assistant', status: 'connected' }] },
+    ]);
+    const version = engine.publish(inference({ tools: { mcpServers: ['home-assistant'] } }));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    const [turn] = ofType(engine.events(run.id), 'harness.turn');
+    expect(ofType(engine.events(run.id), 'harness.tools')).toMatchObject([
+      {
+        nodeId: 'infer',
+        visitId: turn!.visitId,
+        turnId: turn!.turnId,
+        reported: [{ name: 'home-assistant', status: 'connected' }],
+      },
+    ]);
+  });
+});
+
+describe('step instructions', () => {
+  it('renders the template like the prompt and pins it on every turn of the visit', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([
+      { finalText: 'not json' },
+      { finalText: '{"ok":true}', match: (turn) => turn.prompt !== 'Do x.' },
+    ]);
+    const version = engine.publish(
+      inference({
+        instructions: { template: 'You are terse about {{ trigger.payload.task }}.' },
+        output: {
+          schema: {
+            jsonSchema: { type: 'object', required: ['ok'] },
+            native: false,
+            repair: { maxAttempts: 1 },
+          },
+        },
+      }),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.status).toBe('succeeded');
+    expect(engine.ports.harness.started[0]?.instructions).toBe('You are terse about x.');
+    expect(engine.ports.harness.resumed[0]?.request.instructions).toBe('You are terse about x.');
+    expect(ofType(engine.events(run.id), 'harness.turn').map((turn) => turn.instructions)).toEqual([
+      'You are terse about x.',
+      'You are terse about x.',
+    ]);
+  });
+
+  it('reuses the recorded text for a safe retry rather than rendering again', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([
+      failing('HARNESS_TRANSPORT_FAILED', {
+        error: { code: 'HARNESS_TRANSPORT_FAILED', message: 'x', retriable: true },
+      }),
+      { finalText: 'OK' },
+    ]);
+    const version = engine.publish(
+      inference({ instructions: { template: 'Use {{ trigger.payload.task }}.' } }),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'y' });
+    expect(run.status).toBe('succeeded');
+    expect(engine.ports.harness.started.map((request) => request.instructions)).toEqual([
+      'Use y.',
+      'Use y.',
+    ]);
+    const turns = ofType(engine.events(run.id), 'harness.turn');
+    expect(new Set(turns.map((turn) => turn.turnId)).size).toBe(1);
+  });
+
+  it('fails as an authored template error before any provider work', async () => {
+    const engine = await createTestEngine();
+    const version = engine.publish(inference({ instructions: { template: '{{ broken' } }));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure).toMatchObject({
+      code: 'TEMPLATE_ERROR',
+      details: { boundary: 'inference.instructions.template' },
+    });
+    expect(engine.ports.harness.started).toEqual([]);
+  });
+});
+
+const chain = () => ({
+  model: 'gpt-6-luna',
+  harnessOptions: readOnly,
+  fallback: [{ harness: 'claude', model: 'claude-sonnet-5-5', effort: 'low' }],
+});
+
+describe('harness fallback', () => {
+  it.each([
+    ['HARNESS_QUOTA_EXHAUSTED', failing('HARNESS_QUOTA_EXHAUSTED')],
+    ['HARNESS_NOT_AUTHENTICATED', failing('UNAUTHORIZED')],
+    ['HARNESS_NOT_INSTALLED', failing('HARNESS_NOT_INSTALLED')],
+    ['HARNESS_CLI_INCOMPATIBLE', failing('HARNESS_CLI_INCOMPATIBLE')],
+    ['HARNESS_MODEL_UNAVAILABLE', failing('HARNESS_MODEL_UNAVAILABLE')],
+    // A provider that accepted the turn and then refused it for quota did no work.
+    [
+      'HARNESS_QUOTA_EXHAUSTED',
+      failing('USAGE_LIMIT_REACHED', { accepted: true, submission: 'delivery-uncertain' }),
+    ],
+  ])('falls back on %s and records the switch, evidence and usage', async (reason, turn) => {
+    const engine = await createTestEngine({ ownerTools: () => Promise.resolve(owner) });
+    engine.ports.harness.script([{ ...turn, usage: { inputTokens: 3 } }]);
+    const claude = withClaude(engine, [{ finalText: 'from claude', usage: { inputTokens: 5 } }]);
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        instructions: { template: 'Be brief.' },
+        tools: { mcpServers: ['home-assistant'] },
+      }),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.status).toBe('succeeded');
+    const events = engine.events(run.id);
+    expect(ofType(events, 'harness.fallback')).toMatchObject([
+      {
+        nodeId: 'infer',
+        reason,
+        from: { harness: 'codex', model: 'gpt-6-luna', effort: 'low' },
+        to: { harness: 'claude', model: 'claude-sonnet-5-5', effort: 'low' },
+        fallbackIndex: 0,
+      },
+    ]);
+    // The fallback gets the same prompt, instructions, tool access and options, on a fresh session.
+    expect(claude.started).toHaveLength(1);
+    expect(claude.started[0]).toMatchObject({
+      model: 'claude-sonnet-5-5',
+      effort: 'low',
+      instructions: 'Be brief.',
+      tools: { configured: 'inherit', mcpServers: [ha] },
+      options: readOnly,
+      turn: { prompt: 'Do x.' },
+    });
+    const turns = ofType(events, 'harness.turn');
+    expect(turns.map((item) => [item.harness, item.fallbackIndex])).toEqual([
+      ['codex', undefined],
+      ['claude', 0],
+    ]);
+    expect(ofType(events, 'harness.session').at(-1)).toMatchObject({
+      harness: 'claude',
+      model: 'claude-sonnet-5-5',
+    });
+    const thread = await engine.manager.getThread(run.id);
+    expect(thread?.outputs['infer']?.value).toBe('from claude');
+  });
+
+  it('attributes usage per harness and model', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    withClaude(engine, [{ finalText: 'done', usage: { inputTokens: 5, outputTokens: 2 } }]);
+    const version = engine.publish(inference(chain()));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(ofType(engine.events(run.id), 'harness.usage')).toMatchObject([
+      { harness: 'claude', model: 'claude-sonnet-5-5', usage: { inputTokens: 5, outputTokens: 2 } },
+    ]);
+    const plain = await createTestEngine();
+    const single = plain.publish(inference({}));
+    const answered = await plain.runToIdle(single.loopId, { task: 'x' });
+    expect(ofType(plain.events(answered.id), 'harness.usage')).toMatchObject([
+      { harness: 'codex', model: 'gpt-6-luna' },
+    ]);
+    const thread = await engine.manager.getThread(run.id);
+    expect(thread?.counters.usage).toMatchObject({ inputTokens: 5, outputTokens: 2 });
+  });
+
+  it.each([
+    ['a transport failure', failing('HARNESS_TRANSPORT_FAILED'), 'HARNESS_TRANSPORT_FAILED'],
+    [
+      'delivery uncertainty',
+      failing('HARNESS_TURN_FAILED', { accepted: true, submission: 'delivery-uncertain' }),
+      'HARNESS_DELIVERY_UNCERTAIN',
+    ],
+    [
+      'a quota refusal after a command',
+      failing('HARNESS_QUOTA_EXHAUSTED', {
+        accepted: true,
+        submission: 'delivery-uncertain',
+        items: [{ id: 'c1', type: 'command', summary: 'rm -rf build', exitCode: 0 }],
+      }),
+      'HARNESS_QUOTA_EXHAUSTED',
+    ],
+    [
+      'a sign-in refusal after a file change',
+      failing('HARNESS_NOT_AUTHENTICATED', {
+        items: [{ id: 'f1', type: 'file-change', summary: 'edit a.txt' }],
+      }),
+      'HARNESS_NOT_AUTHENTICATED',
+    ],
+    [
+      'a quota refusal after a tool call',
+      failing('HARNESS_QUOTA_EXHAUSTED', {
+        items: [{ id: 't1', type: 'tool-call', summary: 'mcp: lights' }],
+      }),
+      'HARNESS_QUOTA_EXHAUSTED',
+    ],
+    ['an unsupported policy', failing('HARNESS_UNSUPPORTED_POLICY'), 'HARNESS_TURN_FAILED'],
+  ])('never falls back after %s', async (_, turn, code) => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([turn]);
+    const claude = withClaude(engine);
+    const version = engine.publish(inference(chain()));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.status).toBe('failed');
+    expect(run.failure?.code).toBe(code);
+    expect(claude.started).toEqual([]);
+    expect(engine.eventTypes(run.id)).not.toContain('harness.fallback');
+  });
+
+  it('never falls back after a timeout or a cancel', async () => {
+    const engine = await createTestEngine();
+    const claude = withClaude(engine);
+    engine.ports.harness.script([{ finalText: 'slow', delayMs: 2_000 }]);
+    const timed = engine.publish(inference({ ...chain(), timeoutSeconds: 1 }));
+    const timedOut = await engine.runToIdle(timed.loopId, { task: 'x' });
+    expect(timedOut.failure?.code).toBe('INFERENCE_TIMEOUT');
+    engine.ports.harness.script([{ finalText: 'slow', delayMs: 300 }]);
+    const cancelled = engine.publish({ ...inference(chain()), name: 'Cancelled' });
+    const run = await engine.start(cancelled.loopId, { task: 'x' });
+    while (!engine.eventTypes(run.id).includes('harness.turn'))
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    await engine.manager.cancel(run.id);
+    expect((await engine.settle(run.id)).status).toBe('cancelled');
+    expect(claude.started).toEqual([]);
+  });
+
+  it('keeps structured-output repair on the fallback session and never falls back for a mismatch', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const claude = withClaude(engine, [{ finalText: 'nope' }, { finalText: 'still nope' }]);
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        output: {
+          schema: { jsonSchema: { type: 'object' }, native: false, repair: { maxAttempts: 1 } },
+        },
+      }),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure?.code).toBe('OUTPUT_SCHEMA_MISMATCH');
+    expect(claude.resumed).toHaveLength(1);
+    expect(claude.resumed[0]?.sessionId).toBe('fake-claude-session-1');
+    expect(ofType(engine.events(run.id), 'harness.turn').at(-1)).toMatchObject({
+      harness: 'claude',
+      promptKind: 'repair',
+      fallbackIndex: 0,
+    });
+  });
+
+  it('reports every code when the whole chain is unavailable', async () => {
+    const engine = await createTestEngine();
+    withClaude(engine, [failing('HARNESS_NOT_AUTHENTICATED')]);
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        fallback: [
+          { harness: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' },
+          { harness: 'codex', model: 'gpt-6-sol' },
+        ],
+      }),
+    );
+    engine.ports.harness.script([
+      failing('HARNESS_QUOTA_EXHAUSTED'),
+      failing('HARNESS_NOT_INSTALLED'),
+    ]);
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure).toMatchObject({
+      code: 'HARNESS_NOT_INSTALLED',
+      details: {
+        fallback: [
+          { harness: 'codex', model: 'gpt-6-luna', code: 'HARNESS_QUOTA_EXHAUSTED' },
+          { harness: 'claude', model: 'claude-sonnet-5-5', code: 'HARNESS_NOT_AUTHENTICATED' },
+          { harness: 'codex', model: 'gpt-6-sol', code: 'HARNESS_NOT_INSTALLED' },
+        ],
+      },
+    });
+    expect(ofType(engine.events(run.id), 'harness.fallback').map((event) => event.reason)).toEqual([
+      'HARNESS_QUOTA_EXHAUSTED',
+      'HARNESS_NOT_AUTHENTICATED',
+    ]);
+  });
+
+  it('falls back when the harness is not configured or its model is unavailable', async () => {
+    const engine = await createTestEngine();
+    const claude = withClaude(engine, [{ finalText: 'a' }, { finalText: 'b' }]);
+    delete engine.ports.harnesses.codex;
+    const missing = engine.publish(inference(chain()));
+    expect((await engine.runToIdle(missing.loopId, { task: 'x' })).status).toBe('succeeded');
+    engine.ports.harnesses.codex = engine.ports.harness;
+    engine.ports.modelCatalog.entries.push({
+      harness: 'codex',
+      model: 'gpt-gone',
+      source: 'harness',
+      displayName: 'gone',
+      efforts: ['low'],
+      defaultEffort: 'low',
+      enabled: true,
+      availability: { state: 'missing', checkedAt: '2026-12-31T00:00:00.000Z', reason: 'gone' },
+    });
+    const unavailable = engine.publish({
+      ...inference({ ...chain(), model: 'gpt-gone' }),
+      name: 'Gone',
+    });
+    const run = await engine.runToIdle(unavailable.loopId, { task: 'x' });
+    expect(run.status).toBe('succeeded');
+    expect(ofType(engine.events(run.id), 'harness.fallback')).toMatchObject([
+      { reason: 'MODEL_UNAVAILABLE', from: { harness: 'codex', model: 'gpt-gone' } },
+    ]);
+    expect(engine.ports.harness.started).toEqual([]);
+    expect(claude.started).toHaveLength(2);
+  });
+
+  it('refuses an Ollama fallback for a step that selects servers', async () => {
+    const engine = await createTestEngine({ ownerTools: () => Promise.resolve(owner) });
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const ollama = new FakeHarness([], 'ollama');
+    engine.ports.harnesses.ollama = ollama;
+    engine.ports.modelCatalog.entries.push({
+      harness: 'ollama',
+      model: 'qwen:tag',
+      source: 'harness',
+      displayName: 'qwen',
+      efforts: ['none'],
+      defaultEffort: 'none',
+      enabled: true,
+    });
+    const version = engine.publish(
+      inference(
+        { ...chain(), fallback: [{ harness: 'ollama', model: 'qwen:tag', effort: 'none' }] },
+        { tools: { mcpServers: ['files'] } },
+      ),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure).toMatchObject({
+      code: 'EVALUATION_INVALID_CONFIGURATION',
+      details: {
+        code: 'TOOL_ACCESS_UNSUPPORTED',
+        fallback: [
+          { harness: 'codex', code: 'HARNESS_QUOTA_EXHAUSTED' },
+          { harness: 'ollama', code: 'EVALUATION_INVALID_CONFIGURATION' },
+        ],
+      },
+    });
+    expect(ollama.started).toEqual([]);
+  });
+
+  it('restarts the chain from the step harness when a failed run resumes', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const claude = withClaude(engine, [failing('HARNESS_NOT_INSTALLED')]);
+    const version = engine.publish(inference(chain()));
+    const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(failed.failure).toMatchObject({ code: 'HARNESS_NOT_INSTALLED', resumable: true });
+    engine.ports.harness.script([{ finalText: 'primary again' }]);
+    await engine.manager.resume(failed.id);
+    const resumed = await engine.settle(failed.id);
+    expect(resumed.status).toBe('succeeded');
+    expect(engine.ports.harness.started).toHaveLength(2);
+    expect(claude.started).toHaveLength(1);
+    const thread = await engine.manager.getThread(failed.id);
+    expect(thread?.outputs['infer']?.value).toBe('primary again');
+  });
+
+  it('moves through every eligible entry in order', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const claude = withClaude(engine, [
+      failing('HARNESS_QUOTA_EXHAUSTED', { accepted: true, submission: 'delivery-uncertain' }),
+    ]);
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        fallback: [...chain().fallback, { harness: 'codex', model: 'gpt-6-sol' }],
+      }),
+    );
+    // Claude accepted the turn, then refused it for quota with no item: the next entry runs.
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED'), { finalText: 'sol' }]);
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.status).toBe('succeeded');
+    expect(claude.started).toHaveLength(1);
+    expect(ofType(engine.events(run.id), 'harness.fallback')).toHaveLength(2);
+  });
+});
+
+describe('fallback reasons', () => {
+  it.each([
+    [new RunFailureError('HARNESS_QUOTA_EXHAUSTED', 'x'), 'HARNESS_QUOTA_EXHAUSTED'],
+    [
+      new RunFailureError('HARNESS_TURN_FAILED', 'x', {
+        details: { adapterCode: 'HARNESS_CLI_INCOMPATIBLE' },
+      }),
+      'HARNESS_CLI_INCOMPATIBLE',
+    ],
+    [
+      new RunFailureError('EVALUATION_UNAVAILABLE', 'x', {
+        details: { code: 'MODEL_UNAVAILABLE' },
+      }),
+      'MODEL_UNAVAILABLE',
+    ],
+    [
+      new RunFailureError('EVALUATION_UNAVAILABLE', 'x', { details: { code: 'MODEL_DISABLED' } }),
+      undefined,
+    ],
+    [new RunFailureError('HARNESS_TURN_FAILED', 'x', { details: 'opaque' }), undefined],
+    [new RunFailureError('INFERENCE_TIMEOUT', 'x'), undefined],
+    [new Error('plain'), undefined],
+  ] as const)('classifies %s', (error, reason) => {
+    expect(fallbackReason(error)).toBe(reason);
+  });
+});
+
+describe('recovered turns across a fallback', () => {
+  const base = { runId: fakeUlid('run'), ts: '2026-12-31T00:00:00.000Z' };
+  const visitId = `${base.runId}:1`;
+  const started = RunEventSchema.parse({
+    ...base,
+    seq: 1,
+    type: 'node.started',
+    nodeId: 'infer',
+    kind: 'inference',
+    attempt: 1,
+    configHash: 'hash',
+  });
+  const turn = (seq: number, harness: HarnessId, fallbackIndex?: number) =>
+    RunEventSchema.parse({
+      ...base,
+      seq,
+      type: 'harness.turn',
+      nodeId: 'infer',
+      visitId,
+      turnId: fakeUlid(`turn-${seq}`),
+      harness,
+      promptKind: 'authored',
+      prompt: 'Do x.',
+      instructions: 'Be brief.',
+      tools: { configured: 'inherit', mcpServers: [] },
+      ...(fallbackIndex !== undefined ? { fallbackIndex } : {}),
+    });
+  const fallback = RunEventSchema.parse({
+    ...base,
+    seq: 3,
+    type: 'harness.fallback',
+    nodeId: 'infer',
+    visitId,
+    reason: 'HARNESS_QUOTA_EXHAUSTED',
+    from: { harness: 'codex', model: 'gpt-6-luna' },
+    to: { harness: 'claude', model: 'claude-sonnet-5-5' },
+    fallbackIndex: 0,
+  });
+
+  it('settles the refused attempt at the switch and keeps the next turn binding', () => {
+    expect(visitTurn([started, turn(2, 'codex'), fallback], 'infer').pending).toBeUndefined();
+    const pending = visitTurn(
+      [started, turn(2, 'codex'), fallback, turn(4, 'claude', 0)],
+      'infer',
+    ).pending;
+    expect(pending?.turn).toMatchObject({
+      harness: 'claude',
+      fallbackIndex: 0,
+      instructions: 'Be brief.',
+      tools: { configured: 'inherit', mcpServers: [] },
+    });
+    expect(provenance({ ...pending!, intentUnconfirmed: true }).retry).toMatchObject({
+      harness: 'claude',
+      fallbackIndex: 0,
+      instructions: 'Be brief.',
+    });
+  });
+
+  it('stops the chain when a fallback entry cannot resolve its model or effort', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const claude = withClaude(engine);
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        fallback: [
+          { harness: 'claude', model: 'claude-sonnet-5-5' },
+          { harness: 'codex', model: 'gpt-6-sol' },
+        ],
+      }),
+    );
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure).toMatchObject({
+      code: 'EVALUATION_INVALID_CONFIGURATION',
+      details: { code: 'EFFORT_UNRESOLVED' },
+    });
+    expect(claude.started).toEqual([]);
+    expect(engine.ports.harness.started).toHaveLength(1);
+  });
+});
+
+describe('pins across runs and internal faults', () => {
+  it('lets a subloop child inherit the parent pinned tool settings', async () => {
+    let current: OwnerToolSettings = owner;
+    const engine = await createTestEngine({
+      maxConcurrentRuns: 2,
+      ownerTools: () => Promise.resolve(current),
+    });
+    const child = engine.publish({
+      ...inference({ tools: { mcpServers: ['files'] } }),
+      name: 'Child tools',
+    });
+    const parent = engine.publish(
+      singleNodeLoop('Parent tools', {
+        id: 'sub',
+        kind: 'subloop',
+        label: 'Sub',
+        config: { loopRef: { loopId: child.loopId } },
+      }),
+    );
+    const started = await engine.start(parent.loopId, { task: 'x' });
+    current = { byHarness: {}, mcpServers: [] };
+    const run = await engine.settle(started.id);
+    expect(run.status).toBe('succeeded');
+    const [kid] = await engine.ports.runs.listChildren(run.id);
+    expect(kid?.pinned.tools).toEqual(owner);
+    expect(engine.ports.harness.started[0]?.tools).toEqual({
+      configured: 'isolated',
+      mcpServers: [files],
+    });
+  });
+
+  it('keeps the attempt list when a fallback adapter throws', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([failing('HARNESS_QUOTA_EXHAUSTED')]);
+    class Broken extends FakeHarness {
+      override start(): never {
+        throw new Error('adapter bug');
+      }
+    }
+    withClaude(engine);
+    engine.ports.harnesses.claude = new Broken([], 'claude');
+    const version = engine.publish(inference(chain()));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure).toMatchObject({
+      code: 'HARNESS_TURN_FAILED',
+      details: {
+        fallback: [
+          { harness: 'codex', code: 'HARNESS_QUOTA_EXHAUSTED' },
+          { harness: 'claude', code: 'HARNESS_TURN_FAILED' },
+        ],
+      },
+    });
+  });
+});

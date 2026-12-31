@@ -123,6 +123,7 @@ describe('draft runs pin a snapshot of the draft', () => {
       defaults: { owner: { byHarness: {} }, process: engine.settings.defaults },
       classifiers: {},
       limits: { structuredTimeoutMs: null, maxNodeVisits: 10, runDeadlineSeconds: null },
+      tools: { byHarness: {}, mcpServers: [] },
     });
     const thread = await engine.manager.getThread(run.id);
     expect(thread?.run.versionId).toBe(run.versionId);

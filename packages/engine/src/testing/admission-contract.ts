@@ -104,6 +104,7 @@ function inputs() {
       defaults: NO_DEFAULTS,
       classifiers: {},
       limits: { structuredTimeoutMs: null, maxNodeVisits: 10, runDeadlineSeconds: null },
+      tools: { byHarness: {}, mcpServers: [] },
     },
     invocationId: ids.next(),
     status: 'queued',
@@ -187,7 +188,11 @@ function draftStart(): ReturnType<typeof inputs> & { snapshot: LoopVersionRecord
     createdAt: now,
   };
   const snapshot = freezeDraft(draft, ids.next(), now);
-  const pin = pinnedFields(snapshot, { defaults: NO_DEFAULTS, classifiers: {} });
+  const pin = pinnedFields(snapshot, {
+    defaults: NO_DEFAULTS,
+    classifiers: {},
+    tools: { byHarness: {}, mcpServers: [] },
+  });
   repin(intent, pin.versionId);
   intent.run.pinned = pin.pinned;
   intent.queued.pinned = pin.pinned;

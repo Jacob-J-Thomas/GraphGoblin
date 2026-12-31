@@ -15,6 +15,7 @@ import { HarnessDefaultsSchema } from './evaluation.js';
 import { OutcomeSchema, WaitKindSchema } from './nodes.js';
 import { WebhookDeliverySchema } from './delivery.js';
 import { DeletionApprovalSchema } from './deletion.js';
+import { OwnerToolSettingsSchema, TurnToolEvidenceSchema } from './tools.js';
 
 export const RunStatusSchema = z.enum([
   'queued',
@@ -119,6 +120,32 @@ export type PromptSubmission = z.infer<typeof PromptSubmissionSchema>;
 /** Current turn evidence, including positively observed submission before an outcome is known. */
 export const TurnSubmissionSchema = z.enum([...PromptSubmissionSchema.options, 'submitted']);
 export type TurnSubmission = z.infer<typeof TurnSubmissionSchema>;
+/**
+ * What one inference turn is bound to besides its prompt, recorded with the turn so a retry,
+ * continuation or repair reuses it exactly: the fallback entry it runs on (absent for the step's
+ * own harness), the rendered instructions, and the tool selection the run pinned.
+ */
+export const TurnBindingShape = {
+  fallbackIndex: z.number().int().min(0).max(2).optional(),
+  instructions: z.string().optional(),
+  tools: TurnToolEvidenceSchema.optional(),
+};
+
+/**
+ * Why a step moved to its next fallback harness: the provider refused the turn for quota, sign-in
+ * or installation, or was not ready (an incompatible CLI, an unavailable model), and the turn showed
+ * no tool, command or file item.
+ */
+export const FallbackReasonSchema = z.enum([
+  'HARNESS_QUOTA_EXHAUSTED',
+  'HARNESS_NOT_AUTHENTICATED',
+  'HARNESS_NOT_INSTALLED',
+  'HARNESS_CLI_INCOMPATIBLE',
+  'HARNESS_MODEL_UNAVAILABLE',
+  'MODEL_UNAVAILABLE',
+]);
+export type FallbackReason = z.infer<typeof FallbackReasonSchema>;
+
 export const PromptProvenanceSchema = z.strictObject({
   visitId: z.string().min(1).max(64),
   turnId: UlidSchema,
@@ -132,6 +159,7 @@ export const PromptProvenanceSchema = z.strictObject({
       prompt: z.string(),
       context: InferenceContextSchema.optional(),
       resumeSessionId: z.string().min(1).max(256).optional(),
+      ...TurnBindingShape,
     })
     .optional(),
 });
@@ -225,6 +253,13 @@ export const RunPinSchema = z.strictObject({
    * start has no binding, and its decision fails without consulting the current catalog.
    */
   classifiers: z.record(ClassifierModelIdSchema, ClassifierBindingSchema),
+  /**
+   * The owner's Settings `tools` when the run was created (ADR-0096): configured availability per
+   * harness and the declared server definitions its steps resolve against, so a later Settings
+   * change never reaches a running, resumed or retried turn. A child inherits its parent's; a replay
+   * fork keeps its source's. Empty settings (the owner had declared none) are the default.
+   */
+  tools: OwnerToolSettingsSchema.prefault({}),
 });
 export type RunPin = z.infer<typeof RunPinSchema>;
 
