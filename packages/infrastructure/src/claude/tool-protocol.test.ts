@@ -666,3 +666,66 @@ describe('inherited skills and sub-agents (#715 follow-up)', () => {
     ).toThrow(/actual model differs/);
   });
 });
+
+describe('records after the result (#715 review P2-B)', () => {
+  const hook = (subtype: string, extra: Record<string, unknown> = {}) => ({
+    type: 'system',
+    subtype,
+    hook_id: 'late-1',
+    hook_event: 'SessionEnd',
+    session_id: id,
+    ...extra,
+  });
+  const completed = (mode: 'inherit' | 'isolated') => {
+    const access = launch(mode);
+    const acc = accumulator(access);
+    acc.push(initialize());
+    acc.push(
+      init(
+        mode === 'inherit'
+          ? {
+              permissionMode: 'bypassPermissions',
+              tools: ['Task', 'Glob', 'Grep', 'Read', 'Skill'],
+            }
+          : {},
+      ),
+    );
+    acc.push(result);
+    return acc;
+  };
+  it('reports late inherited hooks and plugin installs without changing the completed outcome', () => {
+    const acc = completed('inherit');
+    const before = acc.finish();
+    const snapshot = JSON.stringify(before);
+    const events = [
+      ...acc.push(hook('hook_started')),
+      ...acc.push(hook('hook_progress')),
+      ...acc.push(hook('hook_response', { outcome: 'success', output: 'PRIVATE_OUTPUT' })),
+      ...acc.push({ type: 'system', subtype: 'plugin_install', session_id: id }),
+    ];
+    expect(events.map((event) => event.type === 'item' && event.item.summary)).toEqual([
+      'Claude hook SessionEnd',
+      'Claude hook SessionEnd success',
+      'Claude plugin installation',
+    ]);
+    expect(events.every((event) => event.type === 'item' && event.item.inert !== true)).toBe(true);
+    // The completed outcome, including its transcript, is exactly what it was at the result.
+    expect(JSON.stringify(acc.finish())).toBe(snapshot);
+    expect(acc.finish()).toBe(before);
+    expect(JSON.stringify(events)).not.toContain('PRIVATE');
+  });
+  it.each([
+    { type: 'assistant', message: { content: [{ type: 'text', text: 'late' }] } },
+    { type: 'user', message: { content: [] } },
+    result,
+    init(),
+    { type: 'system', subtype: 'future_status', session_id: id },
+    { type: 'system', subtype: 'ui_invalidate', event: 'ui.render', uuid: id, session_id: id },
+    initialize(),
+  ])('still refuses any other record after the result: %j', (record) => {
+    expect(() => completed('inherit').push(record)).toThrow(/protocol/);
+  });
+  it('still refuses a hook record after the result in isolated access', () => {
+    expect(() => completed('isolated').push(hook('hook_started'))).toThrow(/protocol/);
+  });
+});

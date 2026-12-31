@@ -47,6 +47,8 @@ interface Script {
   init?: Record<string, unknown>;
   /** Records after init, before the result. */
   middle?: unknown[];
+  /** Records after the result, as a teardown or async hook may report. */
+  after?: unknown[];
   /** Runs while the turn's last readiness check (auth) is answered. */
   onAuth?: () => void;
 }
@@ -147,6 +149,7 @@ function harness(
         usage: { input_tokens: 1, output_tokens: 1 },
         modelUsage: { 'claude-haiku-5-5': {} },
       },
+      ...(script.after ?? []),
     ]) {
       const error = emit(record);
       if (error) return outcome({ callbackError: error, exitCode: null });
@@ -570,5 +573,67 @@ describe('review fixes through the harness (#715 review)', () => {
       expect.objectContaining({ summary: 'Claude hook UserPromptSubmit', status: 'running' }),
     );
     expect(items.find((item) => item.summary.startsWith('Claude hook'))?.inert).toBeUndefined();
+  });
+});
+
+describe('hook records after the result (#715 review P2-B)', () => {
+  const sessionEnd = (subtype: string, extra: Record<string, unknown> = {}) => ({
+    type: 'system',
+    subtype,
+    hook_id: 'end-1',
+    hook_name: 'SessionEnd',
+    hook_event: 'SessionEnd',
+    session_id: id,
+    ...extra,
+  });
+  it('keeps an inherited turn’s outcome and reports a late hook as a possible effect', async () => {
+    const { claude } = harness({
+      after: [
+        sessionEnd('hook_started'),
+        sessionEnd('hook_response', { outcome: 'success', stdout: 'PRIVATE_OUTPUT' }),
+        { type: 'system', subtype: 'plugin_install', session_id: id },
+      ],
+    });
+    const session = claude.start(request('inherit'), new AbortController().signal);
+    const result = await session.result;
+    expect(result.finalText).toBe('done');
+    expect(result.items.some((item) => item.summary.startsWith('Claude hook'))).toBe(false);
+    const events = await drain(session.events);
+    expect(events.at(-1)).toEqual({ type: 'turn-complete' });
+    const late = events.flatMap((event) => (event.type === 'item' ? [event.item] : []));
+    expect(late.map((item) => item.summary)).toEqual(
+      expect.arrayContaining([
+        'Claude hook SessionEnd',
+        'Claude hook SessionEnd success',
+        'Claude plugin installation',
+      ]),
+    );
+    expect(
+      late.filter((item) => item.summary.startsWith('Claude hook')).every((item) => !item.inert),
+    ).toBe(true);
+    expect(JSON.stringify(events)).not.toContain('PRIVATE');
+  });
+  it.each([
+    [
+      'an assistant record',
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'late' }] } },
+    ],
+    ['a second result', { type: 'result', subtype: 'success', is_error: false, session_id: id }],
+    ['an unknown system record', { type: 'system', subtype: 'future_status', session_id: id }],
+  ])('still fails an inherited turn on %s after the result', async (_name, record) => {
+    const { claude } = harness({ after: [record] });
+    await expect(
+      claude.start(request('inherit'), new AbortController().signal).result,
+    ).rejects.toMatchObject({
+      code: 'HARNESS_PROTOCOL_ERROR',
+    });
+  });
+  it('still fails an isolated turn on a hook record after the result', async () => {
+    const { claude } = harness({ after: [sessionEnd('hook_started')] });
+    await expect(
+      claude.start(request('isolated'), new AbortController().signal).result,
+    ).rejects.toMatchObject({
+      code: 'HARNESS_PROTOCOL_ERROR',
+    });
   });
 });

@@ -316,6 +316,14 @@ function reportedServers(value: unknown, invalid: () => ClaudeHarnessError): Rep
   }
   return servers;
 }
+/** A hook lifecycle or plugin installation record. */
+function inheritedActionRecord(record: ObjectValue): boolean {
+  return (
+    record.type === 'system' &&
+    typeof record.subtype === 'string' &&
+    ['hook_started', 'hook_response', 'hook_progress', 'plugin_install'].includes(record.subtype)
+  );
+}
 /** Init identifies the session; only assistant content or a successful result proves consumption. */
 export class ClaudeAccumulator {
   private submitted = false;
@@ -354,7 +362,14 @@ export class ClaudeAccumulator {
     return this.evidence;
   }
   push(record: ObjectValue): HarnessEvent[] {
-    if (this.completed) throw protocolError(record);
+    if (this.completed) {
+      // An inherited hook can report after the result: a SessionEnd hook runs at teardown and an
+      // async hook's response lands late (review P2-B). It is still reported as a non-inert
+      // progress item, but the completed outcome (text, usage, structured output and transcript)
+      // stays as it was. Any other record after the result is still a protocol failure.
+      if (this.inherit && inheritedActionRecord(record)) return this.inheritedAction(record);
+      throw protocolError(record);
+    }
     if (
       record.type === 'control_response' &&
       this.options.gate &&
@@ -364,11 +379,7 @@ export class ClaudeAccumulator {
       return this.mcpStatus(record);
     if (record.type === 'control_response') return this.initializeCommands(record);
     if (record.type === 'system' && record.subtype === 'init') return this.initialize(record);
-    if (
-      record.type === 'system' &&
-      typeof record.subtype === 'string' &&
-      ['hook_started', 'hook_response', 'hook_progress', 'plugin_install'].includes(record.subtype)
-    ) {
+    if (inheritedActionRecord(record)) {
       // Inherited hooks and plugin installs are the owner's configuration, and they can act: each
       // becomes a non-inert item, so the fallback guard counts it as a possible effect.
       if (this.inherit) return this.inheritedAction(record);
@@ -900,7 +911,8 @@ export class ClaudeAccumulator {
     this.completed = {
       finalText,
       usage,
-      items: this.items,
+      // The transcript as of the result: a late inherited hook never changes the outcome.
+      items: [...this.items],
       ...(this.options.schema ? { structured } : {}),
     };
     return [...this.accepted('claude.result'), { type: 'usage', usage }, { type: 'turn-complete' }];
