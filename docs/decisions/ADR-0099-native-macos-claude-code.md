@@ -68,8 +68,12 @@ is the same version and required-option check as on Windows.
 
 On macOS the CLI receives exactly `PATH`, `HOME`, `TMPDIR`, `USER`, `LOGNAME` and `LANG`, matched
 case-sensitively, plus `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
-No provider credential, such as `ANTHROPIC_API_KEY`, is inherited. Windows keeps its
-case-insensitive allowlist of runtime and profile variables.
+No provider credential, such as `ANTHROPIC_API_KEY`, is inherited. Native qualification showed
+that Claude Code finds its Keychain login by account name and reports "not signed in" when
+neither `USER` nor `LOGNAME` is set, which is the Finder and Dock launcher's environment. Missing
+names are therefore filled from each other, then from the gateway process's own account
+(`os.userInfo()`), never from another user. Windows keeps its case-insensitive allowlist of
+runtime and profile variables.
 
 ### GUI login session
 

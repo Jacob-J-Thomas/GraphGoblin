@@ -1121,8 +1121,11 @@ and `.exe` forms are Windows-only.
 **Child environment.** The CLI receives exactly `PATH`, `HOME`, `TMPDIR`, `USER`, `LOGNAME` and
 `LANG` (matched case-sensitively) from the API's environment, plus `DISABLE_AUTOUPDATER=1` and
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. Provider credentials such as `ANTHROPIC_API_KEY`
-are never inherited. Windows keeps its own case-insensitive allowlist of runtime and profile
-variables.
+are never inherited. Claude Code looks up its Keychain login by account name and reports "not
+signed in" without one, so when the environment has neither `USER` nor `LOGNAME` (the Finder and
+Dock launcher passes neither) both are set to the gateway process's own account name; when only
+one is present, it supplies the other. Windows keeps its own case-insensitive allowlist of
+runtime and profile variables.
 
 **Login session.** Claude Code keeps the Claude.ai login in the user's macOS login Keychain,
 which only processes in that user's GUI login session can reach. Run the gateway as the owner, in

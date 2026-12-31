@@ -1,3 +1,4 @@
+import { userInfo } from 'node:os';
 /** Subscription authentication uses the installed login, never inherited provider credentials. */
 const WINDOWS_ENVIRONMENT = [
   'SystemRoot',
@@ -17,9 +18,18 @@ const WINDOWS_ENVIRONMENT = [
  * session rather than any variable, so only runtime and locale basics pass through (#813).
  */
 const MACOS_ENVIRONMENT = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG'] as const;
+/** The gateway process's own account name; never another user's. */
+function processAccount(): string | undefined {
+  try {
+    return userInfo().username || undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function subscriptionEnvironment(
   source: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
+  account: () => string | undefined = processAccount,
 ): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   if (platform === 'win32') {
@@ -33,6 +43,14 @@ export function subscriptionEnvironment(
   } else {
     for (const name of MACOS_ENVIRONMENT)
       if (source[name] !== undefined) environment[name] = source[name];
+    // Claude Code finds its Keychain login by account name and reports "not signed in" without
+    // one. Launchers that pass a minimal environment (the Finder and Dock launcher passes no
+    // USER or LOGNAME) get the gateway's own account, so sign-in matches a terminal start.
+    const name = environment.USER ?? environment.LOGNAME ?? account();
+    if (name !== undefined) {
+      environment.USER ??= name;
+      environment.LOGNAME ??= name;
+    }
   }
   return {
     ...environment,

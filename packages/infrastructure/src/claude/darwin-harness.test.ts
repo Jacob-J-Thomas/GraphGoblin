@@ -160,6 +160,7 @@ describe('native macOS Claude adapter (#813)', () => {
         HOME: '/Users/owner',
         TMPDIR: '/private/tmp/owner',
         USER: 'owner',
+        LOGNAME: 'owner',
         DISABLE_AUTOUPDATER: '1',
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       });

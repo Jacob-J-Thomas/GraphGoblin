@@ -10,7 +10,9 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   built-in-tool restriction, not an OS sandbox. Without `GG_CLAUDE_BINARY`, macOS looks for
   `claude` in each absolute `PATH` entry, then in `~/.local/bin`, `/opt/homebrew/bin` and
   `/usr/local/bin`, at every check and turn. The CLI gets only `PATH`, `HOME`, `TMPDIR`, `USER`,
-  `LOGNAME` and `LANG` from the gateway's environment, never provider credentials. Linux and the
+  `LOGNAME` and `LANG` from the gateway's environment, never provider credentials; a missing
+  `USER` or `LOGNAME` is filled with the gateway's own account so the Keychain login is found.
+  Linux and the
   container image still refuse Claude. On macOS and Linux, killing a script, heartbeat probe,
   voice helper or Claude CLI now reports termination as confirmed only once its process group is
   empty, waiting up to 4 seconds, and otherwise reports it unconfirmed.

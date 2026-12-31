@@ -54,7 +54,7 @@ describe('Claude subscription child environment', () => {
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '0',
     };
     for (const platform of ['win32', 'darwin'] as const)
-      expect(subscriptionEnvironment(input, platform)).toEqual({
+      expect(subscriptionEnvironment(input, platform, () => undefined)).toEqual({
         DISABLE_AUTOUPDATER: '1',
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       });
@@ -90,5 +90,37 @@ describe('Claude subscription child environment', () => {
       DISABLE_AUTOUPDATER: '1',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });
+  });
+  it('fills a missing macOS USER or LOGNAME from the other, then from the gateway account (#813)', () => {
+    const base = { PATH: '/usr/bin', HOME: '/Users/owner', TMPDIR: '/tmp/o', LANG: 'C' };
+    const flags = { DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
+    expect(subscriptionEnvironment(base, 'darwin', () => 'gateway-account')).toEqual({
+      ...base,
+      USER: 'gateway-account',
+      LOGNAME: 'gateway-account',
+      ...flags,
+    });
+    expect(subscriptionEnvironment({ ...base, USER: 'owner' }, 'darwin', () => 'other')).toEqual({
+      ...base,
+      USER: 'owner',
+      LOGNAME: 'owner',
+      ...flags,
+    });
+    expect(subscriptionEnvironment({ ...base, LOGNAME: 'owner' }, 'darwin', () => 'other')).toEqual(
+      {
+        ...base,
+        USER: 'owner',
+        LOGNAME: 'owner',
+        ...flags,
+      },
+    );
+    expect(subscriptionEnvironment(base, 'darwin', () => undefined)).toEqual({ ...base, ...flags });
+    // Windows never gains these names.
+    expect(subscriptionEnvironment({}, 'win32', () => 'gateway-account')).toEqual(flags);
+  });
+  it('uses the real process account by default on macOS', () => {
+    const filled = subscriptionEnvironment({ HOME: '/h' }, 'darwin');
+    expect(filled.USER).toBe(filled.LOGNAME);
+    expect(typeof filled.USER).toBe('string');
   });
 });
