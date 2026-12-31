@@ -30,7 +30,12 @@ Hands-free is available only to a paired Goblin client. It is off and muted by d
 and Resume are explicit actions, separate from microphone setup. Persist only device-local
 `enabled`, deliberate `muted` and silence interval preferences, keyed to the paired device ID;
 store no credential, conversation, samples or recognition text in that preference. Deliberate
-mute survives restart. Unavailable preference storage fails closed.
+mute survives restart. Each new or reloaded page starts locally paused even when saved
+preferences are enabled and unmuted, with an immediately available Resume action explaining
+that it starts listening in this tab. No AudioContext, recognizer/model instance or microphone
+capture starts before this local gesture. Saved mute remains muted and default-off remains off.
+Within the same page, an exact successful request and reply may rearm automatically without a
+new gesture. Unavailable preference storage fails closed.
 
 Setup, manual recording, dictation and hands-free share the microphone lease. An exclusive Web
 Lock extends ownership across tabs on the same origin, including a pending permission request;
@@ -69,11 +74,20 @@ phrase boundary or proof of a request. Wake-only and no-speech timeout send noth
 ### Speech endpoint and one handoff
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
-follow-up window. After request speech, show pending send. Speech resuming before handoff cancels
-the pending finalization and continues the same clip. Send request now and Cancel request
-recording remain explicit controls. Finalization requires the worklet's flush acknowledgement,
-final aligned request evidence and all last speech frames before releasing one trimmed PCM16
-payload. Respect the existing 120-second and byte bounds; never send empty or unverified PCM.
+follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
+without detected speech abandons the wake; the shorter request-silence setting never ends a
+wake-only candidate. Measure that inactivity in canonical PCM from the later of candidate
+observation or the most recent VAD-positive frame end. Ongoing unrecognized voice or noise
+classified as speech can extend the wait within the overall bounded capture. Final ASR has a
+ten-second deadline. After request speech, show pending send. Speech
+resuming during automatic silence finalization cancels it and continues the same clip. Send
+request now and Cancel request recording remain explicit controls. Manual Send fixes its
+endpoint at the acknowledged worklet flush, preserves the final frames through that boundary
+and releases the microphone while final aligned recognition finishes. Speech arriving after
+that endpoint cannot extend the manual clip or leave it waiting indefinitely. Finalization
+requires the flush acknowledgement and final aligned request evidence before releasing one
+trimmed PCM16 payload. Respect the existing 120-second and byte bounds; never send empty or
+unverified PCM.
 
 Import that payload into the current canonical recorder before using the existing
 `AudioDraftUpload` and `ChatController` submission path. Publish the dirty draft before an

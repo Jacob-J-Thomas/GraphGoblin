@@ -63,6 +63,7 @@ class Worklet extends Node {
   sequence = 0;
   frames = 0;
   hold = false;
+  onprocessorerror: ((event: Event) => void) | null = null;
   markers: number[] = [];
   port = {
     onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
@@ -426,6 +427,212 @@ describe('explicit browser hands-free lifecycle', () => {
     expect(f.onReady.mock.calls[0]![0].byteLength).toBe(323 * 2);
   });
 
+  it('freezes manual Send at its final-frame barrier while local recognition is pending', async () => {
+    const f = fixture();
+    let delivered: Int16Array | undefined;
+    f.onReady.mockImplementation((pcm: ArrayBuffer) => {
+      delivered = new Int16Array(pcm).slice();
+      return true;
+    });
+    await f.start();
+    f.request();
+    f.node().hold = true;
+    f.runtime.manualSend();
+    f.node().emit(new Float32Array(3).fill(0.75));
+    f.holdFinal();
+    f.node().flush();
+    await settle();
+    expect(f.engine.flush).toHaveBeenCalledOnce();
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.lease.release).toHaveBeenCalledOnce();
+    const oldNode = f.node();
+    oldNode.emit(new Float32Array(160).fill(-0.5));
+    f.finishFinal();
+    await settle();
+    expect(f.onReady).toHaveBeenCalledOnce();
+    expect(f.onReady.mock.calls[0]![0].byteLength).toBe(323 * 2);
+    expect(delivered?.[0]).toBe(16_384);
+    expect([...(delivered?.slice(-3) ?? [])]).toEqual([24_575, 24_575, 24_575]);
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.lease.release).toHaveBeenCalledOnce();
+    expect(f.runtime.getSnapshot().status).toBe('muted');
+  });
+
+  it.each(['cancel', 'playback'] as const)(
+    'ends an already released manual capture on %s and ignores its late recognition',
+    async (interruption) => {
+      const f = fixture();
+      await f.start();
+      f.request();
+      f.holdFinal();
+      f.runtime.manualSend();
+      await settle();
+      expect(f.runtime.getSnapshot().status).toBe('finalizing');
+      expect(f.track.stop).toHaveBeenCalledOnce();
+      if (interruption === 'cancel') f.runtime.cancel();
+      else {
+        f.runtime.setPlaybackActive(true);
+        f.runtime.setPlaybackActive(false);
+      }
+      expect(f.runtime.getSnapshot()).toMatchObject({
+        status: 'muted',
+        active: false,
+        dirty: false,
+      });
+      expect(Context.all[0]!.close).toHaveBeenCalledOnce();
+      expect(f.engine.dispose).toHaveBeenCalledOnce();
+      f.finishFinal();
+      await settle();
+      expect(f.onReady).not.toHaveBeenCalled();
+      expect(f.runtime.getSnapshot().status).toBe('muted');
+      await f.start();
+      expect(f.runtime.getSnapshot().status).toBe('standby');
+      expect(Context.all).toHaveLength(2);
+      expect(Worklet.all).toHaveLength(2);
+      expect(f.createEngine).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('keeps the manual recognition deadline after releasing capture and fails closed if it never responds', async () => {
+    const f = fixture();
+    await f.start();
+    f.request();
+    f.holdFinal();
+    f.runtime.manualSend();
+    await settle();
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.lease.release).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(f.runtime.getSnapshot().status).toBe('finalizing');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.runtime.getSnapshot()).toMatchObject({
+      status: 'unavailable',
+      dirty: false,
+      active: false,
+    });
+    f.finishFinal();
+    await settle();
+    expect(f.onReady).not.toHaveBeenCalled();
+    expect(f.track.stop).toHaveBeenCalledOnce();
+  });
+
+  it('stops a manual wake-only completion instead of showing standby with a released microphone', async () => {
+    const f = fixture();
+    await f.start();
+    f.node().emit(new Float32Array(320).fill(0.25));
+    f.callbacks().candidate(320);
+    f.setProof({ phraseStartSample: 0, phraseEndSample: 320 });
+    f.runtime.manualSend();
+    await settle();
+    expect(f.runtime.getSnapshot()).toMatchObject({ status: 'muted', active: false, dirty: false });
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.onReady).not.toHaveBeenCalled();
+  });
+
+  it('waits through a 3-second wake pause and sends only after verified request speech ends', async () => {
+    const f = fixture();
+    f.runtime.setSilenceMs(1000);
+    await f.start();
+    f.node().emit(new Float32Array(320).fill(0.25));
+    f.node().emit(new Float32Array(160));
+    f.callbacks().candidate(480);
+    f.callbacks().boundary({ phraseStartSample: 0, phraseEndSample: 320 });
+    f.silence(48_000);
+    await settle();
+    expect(f.runtime.getSnapshot().status).toBe('waiting-speech');
+    expect(f.engine.flush).not.toHaveBeenCalled();
+    expect(f.onReady).not.toHaveBeenCalled();
+    f.node().emit(new Float32Array(320).fill(0.5));
+    const proof = {
+      phraseStartSample: 0,
+      phraseEndSample: 320,
+      requestSpeech: { startSample: 48_480, endSample: 48_800 },
+    };
+    f.setProof(proof);
+    f.callbacks().boundary(proof);
+    f.silence(16_000);
+    await settle();
+    expect(f.onReady).toHaveBeenCalledOnce();
+    expect(f.onReady.mock.calls[0]![0].byteLength).toBe((48_800 - 320) * 2);
+  });
+
+  it('resets standby recognition only before push after sustained nonspeech and an idle engine acknowledgement', async () => {
+    const f = fixture();
+    const idle = vi.fn(() => false);
+    f.engine.resetWhenIdle = idle;
+    await f.start();
+    f.silence(320_000);
+    expect(idle).toHaveBeenCalledWith(318_400);
+    expect(f.engine.reset).toHaveBeenCalledTimes(1);
+    idle.mockReturnValue(true);
+    f.node().emit(new Float32Array(1600));
+    expect(idle).toHaveBeenLastCalledWith(320_000);
+    expect(idle.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      vi.mocked(f.engine.push).mock.invocationCallOrder.at(-1)!,
+    );
+    f.node().emit(new Float32Array(1600));
+    expect(idle).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reset standby recognition because only the end of a chunk is nonspeech', async () => {
+    const f = fixture();
+    const idle = vi.fn(() => true);
+    f.engine.resetWhenIdle = idle;
+    await f.start();
+    f.silence(318_400);
+    const mixed = new Float32Array(1600);
+    mixed.fill(0.5, 0, 160);
+    f.node().emit(mixed);
+    expect(idle).not.toHaveBeenCalled();
+    f.silence(38_400);
+    expect(idle).not.toHaveBeenCalled();
+    f.node().emit(new Float32Array(160));
+    expect(idle).toHaveBeenCalledOnce();
+  });
+
+  it('extends the stall watchdog while real PCM keeps arriving and stops after the final gap', async () => {
+    const f = fixture();
+    await f.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    f.node().emit(new Float32Array(1600));
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(f.runtime.getSnapshot().status).toBe('standby');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.runtime.getSnapshot().error).toBe('interrupted');
+    expect(f.track.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(['no-first-chunk', 'stalled-after-chunk'] as const)(
+    'releases a silently dead worklet: %s',
+    async (mode) => {
+      const f = fixture();
+      await f.start();
+      if (mode === 'stalled-after-chunk') f.node().emit(new Float32Array(1600));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(f.runtime.getSnapshot()).toMatchObject({
+        status: 'unavailable',
+        error: 'interrupted',
+        active: false,
+      });
+      expect(f.track.stop).toHaveBeenCalledOnce();
+      expect(f.lease.release).toHaveBeenCalledOnce();
+      expect(f.onReady).not.toHaveBeenCalled();
+    },
+  );
+
+  it('releases capture on processorerror and ignores a stale processorerror after mute', async () => {
+    const f = fixture();
+    await f.start();
+    const error = f.node().onprocessorerror;
+    expect(error).toBeTypeOf('function');
+    error?.(new Event('processorerror'));
+    expect(f.runtime.getSnapshot().error).toBe('interrupted');
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    f.runtime.mute();
+    error?.(new Event('processorerror'));
+    expect(f.runtime.getSnapshot().status).toBe('muted');
+  });
+
   it('keeps local standby through visibility changes and drops all app playback audio', async () => {
     const f = fixture();
     await f.start();
@@ -458,7 +665,7 @@ describe('explicit browser hands-free lifecycle', () => {
     f.node().emit(new Float32Array(320).fill(0.25));
     f.callbacks().candidate(f.node().frames);
     f.setProof(undefined);
-    f.silence();
+    f.silence(80000);
     await settle();
     expect(f.onReady).not.toHaveBeenCalled();
     expect(f.runtime.getSnapshot().status).toBe('standby');

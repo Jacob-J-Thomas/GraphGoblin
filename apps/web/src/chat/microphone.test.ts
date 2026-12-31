@@ -948,6 +948,57 @@ describe('origin-wide microphone arbitration', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(2);
   });
 
+  it('waits for its own Web Lock callback to finish before a same-turn capture handoff', async () => {
+    const locks = new OriginLocks();
+    Object.assign(navigator, { locks });
+    const owner = keepLease(claimMicrophoneCapture({ requireCrossTab: true }));
+    await owner.request({ audio: true });
+    owner.release();
+    // Resolving the callback's hold does not synchronously release the actual Web Lock.
+    expect(locks.held.size).toBe(1);
+    const next = keepLease(claimMicrophoneCapture());
+    const opening = next.request({ audio: true });
+    void opening.catch(() => undefined);
+    expect(locks.request).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    await expect(opening).resolves.toBeDefined();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(locks.held.size).toBe(1);
+    owner.release();
+    expect(claimMicrophoneCapture()).toBeUndefined();
+  });
+
+  it('never requests media after cancelling a handoff waiting for its prior local lock release', async () => {
+    const locks = new OriginLocks();
+    const releaseFinished = deferred<void>();
+    locks.request.mockImplementationOnce(async (name, _options, callback) => {
+      const lock = { name, mode: 'exclusive' } as Lock;
+      locks.held.add(name);
+      try {
+        await callback(lock);
+        await releaseFinished.promise;
+      } finally {
+        locks.held.delete(name);
+      }
+    });
+    Object.assign(navigator, { locks });
+    const owner = keepLease(claimMicrophoneCapture());
+    await owner.request({ audio: true });
+    owner.release();
+    const cancelled = keepLease(claimMicrophoneCapture());
+    const opening = cancelled.request({ audio: true });
+    const rejected = expect(opening).rejects.toThrow(/cancelled/i);
+    cancelled.release();
+    expect(claimMicrophoneCapture()).toBeUndefined();
+    releaseFinished.resolve();
+    await rejected;
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(locks.request).toHaveBeenCalledOnce();
+    const next = keepLease(claimMicrophoneCapture());
+    await next.request({ audio: true });
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves permission refusal as the original media error rather than lock contention', async () => {
     const locks = new OriginLocks();
     Object.assign(navigator, { locks });

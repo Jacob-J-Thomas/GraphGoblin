@@ -57,6 +57,22 @@ describe('continuing hands-free PCM worklet', () => {
     expect(f.messages.at(-1)).toEqual({ type: 'flushed', sequence: 2, frames: 4, marker: 8 });
   });
 
+  it('returns false after stop so the retained context can collect the processor', () => {
+    const f = fixture();
+    f.processor.port.onmessage({ data: { type: 'stop' } });
+    expect(f.feed(new Float32Array(128))).toBe(false);
+    expect(f.messages).toEqual([]);
+  });
+
+  it.each([4000, 192000, NaN])(
+    'returns false when unsupported source rate %s terminates the processor',
+    (rate) => {
+      const f = fixture(rate);
+      expect(f.feed(new Float32Array(128))).toBe(false);
+      expect(f.messages).toEqual([expect.objectContaining({ type: 'error' })]);
+    },
+  );
+
   it('downmixes channels without changing canonical frame counts', () => {
     const f = fixture();
     f.feed(new Float32Array(2), [new Float32Array([0.5, -0.5]), new Float32Array([0, 0.5])]);
@@ -104,7 +120,7 @@ describe('continuing hands-free PCM worklet', () => {
 
   it('fails closed on invalid source samples and never emits later audio', () => {
     const f = fixture();
-    f.feed(new Float32Array([NaN]));
+    expect(f.feed(new Float32Array([NaN]))).toBe(false);
     f.feed(new Float32Array([0.5]));
     f.flush();
     expect(f.messages).toEqual([expect.objectContaining({ type: 'error' })]);

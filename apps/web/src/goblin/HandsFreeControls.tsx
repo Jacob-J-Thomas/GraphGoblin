@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
-import { Button, Disclosure, Label, Select, Switch } from '../components/ui/index.js';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Button, Dialog, Label, Select, Switch } from '../components/ui/index.js';
 import type { useHandsFree } from './useHandsFree.js';
 
 type Controls = ReturnType<typeof useHandsFree>;
@@ -43,6 +43,8 @@ export function HandsFreeControls({
   onStatus: (status: string) => void;
 }) {
   const id = useId();
+  const optionsRef = useRef<HTMLButtonElement>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const prefs = controls.preferences;
   const state = !prefs
     ? 'Off'
@@ -79,14 +81,14 @@ export function HandsFreeControls({
   return (
     <section aria-label="Hands-free" className="mb-3 grid gap-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <p id={`${id}-state`} className="min-w-0 flex-1 text-muted">
+        <p id={`${id}-state`} className="w-full min-w-0 text-muted">
           <span className="font-medium text-default">Hands-free:</span> {state}
         </p>
         {canResume && !reason ? (
           <Button
             size="sm"
             variant="outline"
-            aria-describedby={`${id}-privacy ${id}-state`}
+            aria-describedby={prefs.enabled ? `${id}-state` : `${id}-privacy ${id}-state`}
             onClick={controls.activate}
           >
             {prefs.enabled ? 'Resume hands-free' : 'Enable hands-free'}
@@ -107,45 +109,89 @@ export function HandsFreeControls({
             </Button>
           </>
         ) : null}
+        <Button
+          ref={optionsRef}
+          size="sm"
+          variant="ghost"
+          aria-haspopup="dialog"
+          onClick={() => setOptionsOpen(true)}
+        >
+          Hands-free options
+        </Button>
       </div>
-      {reason ? <p className="text-xs text-muted">{reason}</p> : null}
-      {controls.snapshot.error ? (
-        <p className="text-xs text-muted">{errors[controls.snapshot.error]}</p>
-      ) : null}
-      <p id={`${id}-privacy`} className="text-xs text-muted">
-        Wake detection stays on this device. Only your request after “Hey Goblin” is uploaded
-        through this chat’s voice route. A wake phrase alone sends nothing.
-      </p>
-      <Disclosure label="Hands-free options" variant="row">
-        <div className="flex items-center gap-3">
-          <Label htmlFor={`${id}-enabled`}>Allow hands-free on this paired device</Label>
-          <Switch
-            id={`${id}-enabled`}
-            checked={prefs.enabled}
-            aria-describedby={`${id}-privacy`}
-            onCheckedChange={(enabled) => (enabled ? controls.activate() : controls.disable())}
-          />
-        </div>
-        <div className="grid max-w-xs gap-1">
-          <Label htmlFor={`${id}-silence`}>Silence before Send</Label>
-          <Select
-            id={`${id}-silence`}
-            value={prefs.silenceMs}
-            onChange={(event) => controls.setSilenceMs(Number(event.target.value))}
-          >
-            {[1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000].map((value) => (
-              <option key={value} value={value}>
-                {value / 1000} seconds{value === 2500 ? ' (default)' : ''}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <p className="text-xs text-muted">
-          Resuming speech before Send continues the same request. Mute stops the microphone and
-          stays muted after restart. Listening may stop if the browser or device suspends audio; use
-          Resume after an interruption.
+      {!prefs.enabled && canResume && !reason ? (
+        <p id={`${id}-privacy`} className="text-xs text-muted">
+          Wake detection is local. Only your request is sent.
         </p>
-      </Disclosure>
+      ) : null}
+      {prefs.enabled && !prefs.muted && controls.paused ? (
+        <p className="text-xs text-muted">Resume starts listening in this tab.</p>
+      ) : null}
+      {controls.snapshot.error || !prefs.storageAvailable ? (
+        <p className="text-xs text-muted">Open Hands-free options for recovery.</p>
+      ) : null}
+      <Dialog
+        open={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+        returnFocus={() => optionsRef.current}
+        title="Hands-free options"
+        description="Local listening and request sending for this paired device."
+      >
+        <div className="grid gap-3 text-sm">
+          {reason ? (
+            <p id={`${id}-reason`} className="text-muted">
+              {reason}
+            </p>
+          ) : null}
+          {prefs.enabled && !prefs.muted && controls.paused ? (
+            <p className="text-muted">
+              Choose Resume to start listening in this tab. Opening or reloading Goblin keeps your
+              settings and waits for this action.
+            </p>
+          ) : null}
+          {controls.snapshot.error ? (
+            <p className="text-muted">{errors[controls.snapshot.error]}</p>
+          ) : null}
+          {!prefs.storageAvailable ? (
+            <p className="text-muted">
+              Enable storage for this site before enabling hands-free again. Listening stays
+              stopped.
+            </p>
+          ) : null}
+          <p id={`${id}-privacy-detail`} className="text-muted">
+            Wake detection stays on this device. Only your request after “Hey Goblin” is uploaded
+            through this chat’s voice route. A wake phrase alone sends nothing.
+          </p>
+          <div className="flex items-center gap-3">
+            <Label htmlFor={`${id}-enabled`}>Allow hands-free on this paired device</Label>
+            <Switch
+              id={`${id}-enabled`}
+              checked={prefs.enabled}
+              aria-describedby={`${id}-privacy-detail`}
+              onCheckedChange={(enabled) => (enabled ? controls.activate() : controls.disable())}
+            />
+          </div>
+          <div className="grid max-w-xs gap-1">
+            <Label htmlFor={`${id}-silence`}>Silence before Send</Label>
+            <Select
+              id={`${id}-silence`}
+              value={prefs.silenceMs}
+              onChange={(event) => controls.setSilenceMs(Number(event.target.value))}
+            >
+              {[1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000].map((value) => (
+                <option key={value} value={value}>
+                  {value / 1000} seconds{value === 2500 ? ' (default)' : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <p className="text-xs text-muted">
+            Resuming speech before Send continues the same request. Mute stops the microphone and
+            stays muted after restart. Listening may stop if the browser or device suspends audio;
+            use Resume after an interruption.
+          </p>
+        </div>
+      </Dialog>
     </section>
   );
 }

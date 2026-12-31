@@ -4,6 +4,7 @@ import { getChatUpdateLocked } from '../pwa/chat-update-lock.js';
 import {
   claimMicrophoneCapture,
   microphoneConstraints,
+  MicrophoneCaptureBusyError,
   selectedMicrophoneDevice,
   type MicrophoneCaptureLease,
 } from './microphone.js';
@@ -404,8 +405,8 @@ export class ChatRecorder {
       if (this.opening?.generation === generation) this.opening = undefined;
     };
     try {
-      // Keep creation and the first resume call inside the initiating gesture.
-      // Permission is requested immediately; a pending resume never delays its prompt.
+      // Keep creation and the first resume call inside the initiating gesture. Waiting for
+      // the previous local microphone lock to release never delays this audio activation.
       context = openAudioContext();
       this.opening = {
         generation,
@@ -558,6 +559,7 @@ export class ChatRecorder {
       cleanup();
       if (generation !== this.generation) return;
       this.unlock();
+      const busy = error instanceof MicrophoneCaptureBusyError;
       const denied =
         error instanceof DOMException &&
         (error.name === 'NotAllowedError' || error.name === 'SecurityError');
@@ -567,20 +569,22 @@ export class ChatRecorder {
         totalDurationMs: this.duration(),
         permission: denied ? 'denied' : this.state.permission === 'granted' ? 'granted' : 'unknown',
         unsupported,
-        errorRecovery: unsupported ? 'unsupported' : 'retry',
-        error: denied
-          ? 'Microphone access was blocked. Check browser site settings and operating-system microphone privacy settings, then try again.'
-          : error instanceof DOMException && error.name === 'NotFoundError'
-            ? 'No microphone found.'
-            : goblin && error instanceof DOMException && error.name === 'OverconstrainedError'
-              ? 'The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.'
-              : unsupported
-                ? "Voice recording isn't supported in this browser; text still works."
-                : error instanceof Error && error.message === 'setup-timeout'
-                  ? 'The microphone took too long to start. Check browser access and try again.'
-                  : error instanceof Error && error.message === 'audio-start-failed'
-                    ? 'Audio recording could not start. Tap the microphone and try again.'
-                    : 'The microphone could not be opened. Check your device and try again.',
+        errorRecovery: busy ? 'wait' : unsupported ? 'unsupported' : 'retry',
+        error: busy
+          ? 'The microphone is in use in another tab. Stop the microphone in the other tab, then try again.'
+          : denied
+            ? 'Microphone access was blocked. Check browser site settings and operating-system microphone privacy settings, then try again.'
+            : error instanceof DOMException && error.name === 'NotFoundError'
+              ? 'No microphone found.'
+              : goblin && error instanceof DOMException && error.name === 'OverconstrainedError'
+                ? 'The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.'
+                : unsupported
+                  ? "Voice recording isn't supported in this browser; text still works."
+                  : error instanceof Error && error.message === 'setup-timeout'
+                    ? 'The microphone took too long to start. Check browser access and try again.'
+                    : error instanceof Error && error.message === 'audio-start-failed'
+                      ? 'Audio recording could not start. Tap the microphone and try again.'
+                      : 'The microphone could not be opened. Check your device and try again.',
       });
     }
   };

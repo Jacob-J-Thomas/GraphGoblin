@@ -38,6 +38,9 @@ export class MicrophoneCaptureBusyError extends Error {
   }
 }
 let captureOwner: MicrophoneCaptureLease | undefined;
+// Resolving a lock callback's hold does not synchronously release the browser's lock. A new
+// local lease can be claimed immediately, but its request waits for that prior release to finish.
+let captureLockCompletion: Promise<void> | undefined;
 // Shared by the management app and Goblin on this origin; no audio or device identity is shared.
 const MICROPHONE_CAPTURE_LOCK = 'graphgoblin.microphone.capture';
 
@@ -51,6 +54,7 @@ export function claimMicrophoneCapture(
 ): MicrophoneCaptureLease | undefined {
   const requireCrossTab = options.requireCrossTab === true;
   if (captureOwner || (requireCrossTab && !microphoneCaptureCrossTabAvailable())) return undefined;
+  const previousLockCompletion = captureLockCompletion;
   let released = false;
   let pending = false;
   let requested = false;
@@ -74,27 +78,40 @@ export function claimMicrophoneCapture(
         return stream;
       };
       try {
+        // Callers still create/resume AudioContext synchronously in their initiating gesture.
+        // Only permission acquisition waits, and only for this document's own previous lock.
+        if (previousLockCompletion) await previousLockCompletion;
+        if (released) throw new Error('Microphone request was cancelled.');
         if (!microphoneCaptureCrossTabAvailable()) {
           if (requireCrossTab)
             throw new Error('Cross-tab microphone ownership is unavailable in this browser.');
           return accept(await navigator.mediaDevices.getUserMedia(constraints));
         }
         return await new Promise<MediaStream>((resolve, reject) => {
-          void navigator.locks
-            .request(
-              MICROPHONE_CAPTURE_LOCK,
-              { mode: 'exclusive', ifAvailable: true },
-              async (lock) => {
-                if (!lock) throw new MicrophoneCaptureBusyError();
-                if (released) throw new Error('Microphone request was cancelled.');
-                const stream = accept(await navigator.mediaDevices.getUserMedia(constraints));
-                resolve(stream);
-                // The lock callback stays pending for the entire capture. A release during
-                // getUserMedia cannot reach here until its late stream has been stopped.
-                await untilReleased;
-              },
-            )
-            .catch(reject);
+          const locked = navigator.locks.request(
+            MICROPHONE_CAPTURE_LOCK,
+            { mode: 'exclusive', ifAvailable: true },
+            async (lock) => {
+              if (!lock) throw new MicrophoneCaptureBusyError();
+              if (released) throw new Error('Microphone request was cancelled.');
+              const stream = accept(await navigator.mediaDevices.getUserMedia(constraints));
+              resolve(stream);
+              // The lock callback stays pending for the entire capture. A release during
+              // getUserMedia cannot reach here until its late stream has been stopped.
+              await untilReleased;
+            },
+          );
+          // Web Locks settles its request promise after releasing the lock. Normalize failure
+          // for the next local handoff while preserving this request's original rejection.
+          const completion = locked.then(
+            () => undefined,
+            () => undefined,
+          );
+          captureLockCompletion = completion;
+          void completion.then(() => {
+            if (captureLockCompletion === completion) captureLockCompletion = undefined;
+          });
+          void locked.catch(reject);
         });
       } finally {
         pending = false;

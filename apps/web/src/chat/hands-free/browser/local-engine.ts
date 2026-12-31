@@ -14,6 +14,8 @@ export interface LocalSpeechEngine {
   push(samples: Float32Array, startSample: number): void;
   flush(): Promise<LocalWakeBoundary | undefined>;
   reset(startSample: number): void;
+  /** Standby maintenance must preserve every queued input and any detected wake. */
+  resetWhenIdle?(startSample: number): boolean;
   dispose(): void;
 }
 export type LocalEngineFactory = (
@@ -93,7 +95,10 @@ export function verifiedWake(
 }
 
 interface Recognizer {
-  on(type: 'result' | 'partialresult', callback: (event: RecognitionMessage) => void): void;
+  on(
+    type: 'result' | 'partialresult' | 'error',
+    callback: (event: RecognitionMessage) => void,
+  ): void;
   setWords(value: boolean): void;
   acceptWaveformFloat(samples: Float32Array, sampleRate: number): void;
   retrieveFinalResult(): void;
@@ -138,19 +143,25 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   let candidate = false;
   let recognizers: Recognizer[] = [];
   let words: RecognizedWord[][] = [[], []];
-  type Operation = { resolve?: () => void; reject?: () => void };
+  type Operation = { final: boolean; resolve?: () => void; reject?: () => void };
   let operations: Operation[][] = [[], []];
+  let rejectLoading: (() => void) | undefined;
   const destroy = () => {
     if (disposed) return;
     disposed = true;
     epoch++;
+    rejectLoading?.();
+    rejectLoading = undefined;
     for (const queue of operations) for (const operation of queue) operation.reject?.();
     recognizers.forEach((recognizer) => recognizer.remove());
     recognizers = [];
     words = [[], []];
     operations = [[], []];
     if (vadPointer) vad?._fvad_free(vadPointer);
-    if (framePointer) vad?._free(framePointer);
+    if (framePointer) {
+      vad?.HEAP16.fill(0, framePointer / 2, framePointer / 2 + 160);
+      vad?._free(framePointer);
+    }
     model.terminate();
     model.worker.terminate();
     signal.removeEventListener('abort', destroy);
@@ -167,10 +178,9 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   model.on('error', fail);
   try {
     await new Promise<void>((resolve, reject) => {
-      const aborted = () => reject(new Error('cancelled'));
-      signal.addEventListener('abort', aborted, { once: true });
+      rejectLoading = () => reject(new Error('local-engine'));
       model.on('load', (message) => {
-        signal.removeEventListener('abort', aborted);
+        rejectLoading = undefined;
         if (message.result && !disposed) resolve();
         else reject(new Error('local-engine'));
       });
@@ -224,28 +234,29 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         const receive = (message: RecognitionMessage, final: boolean) => {
           if (disposed || current !== epoch) return;
           const operation = operations[index]!.shift();
-          if (!operation) {
+          if (!operation || (operation.final && !final)) {
+            operation?.reject?.();
             fail();
             return;
           }
           const partial = message.result?.partial;
-          if (index === 0 && partial === 'hey goblin' && !candidate) {
+          if (index === 0 && /(?:^|\s)hey goblin\s*$/.test(partial ?? '') && !candidate) {
             candidate = true;
             callbacks.candidate(throughSample);
+          }
+          if (disposed || current !== epoch) {
+            operation.reject?.();
+            return;
           }
           if (final) {
             const result = message.result?.result;
             if (Array.isArray(result)) {
               if (result.length + words[index]!.length > 1024) {
+                operation.reject?.();
                 fail();
                 return;
               }
               words[index]!.push(...result.filter(validWord));
-              // At most one bounded request plus pre-roll; reject hostile/unbounded decoder output.
-              if (words[index]!.length > 1024) {
-                fail();
-                return;
-              }
               if (
                 index === 0 &&
                 !candidate &&
@@ -254,6 +265,10 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
                 candidate = true;
                 callbacks.candidate(throughSample);
               }
+              if (disposed || current !== epoch) {
+                operation.reject?.();
+                return;
+              }
               notify();
             }
           }
@@ -261,6 +276,10 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         };
         recognizer.on('partialresult', (message) => receive(message, false));
         recognizer.on('result', (message) => receive(message, true));
+        // Worker failures are routed to their recognizer, rather than the model's error event.
+        recognizer.on('error', () => {
+          if (current === epoch) fail();
+        });
       });
     };
     reset(0);
@@ -269,15 +288,18 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         if (disposed || !samples.length || samples.length > 160) throw new Error('local-vad');
         const heap = vad!.HEAP16;
         heap.fill(0, framePointer / 2, framePointer / 2 + 160);
-        for (let i = 0; i < samples.length; i++) {
-          if (!Number.isFinite(samples[i])) throw new Error('local-audio');
-          const value = Math.max(-1, Math.min(1, samples[i]!));
-          heap[framePointer / 2 + i] = Math.round(value * (value < 0 ? 32768 : 32767));
+        try {
+          for (let i = 0; i < samples.length; i++) {
+            if (!Number.isFinite(samples[i])) throw new Error('local-audio');
+            const value = Math.max(-1, Math.min(1, samples[i]!));
+            heap[framePointer / 2 + i] = Math.round(value * (value < 0 ? 32768 : 32767));
+          }
+          const result = vad!._fvad_process(vadPointer, framePointer, 160);
+          if (result < 0) throw new Error('local-vad');
+          return result === 1;
+        } finally {
+          heap.fill(0, framePointer / 2, framePointer / 2 + 160);
         }
-        const result = vad!._fvad_process(vadPointer, framePointer, 160);
-        heap.fill(0, framePointer / 2, framePointer / 2 + 160);
-        if (result < 0) throw new Error('local-vad');
-        return result === 1;
       },
       push: (samples, startSample) => {
         if (
@@ -289,7 +311,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           throw new Error('local-engine');
         throughSample += samples.length;
         recognizers.forEach((recognizer, index) => {
-          operations[index]!.push({});
+          operations[index]!.push({ final: false });
           recognizer.acceptWaveformFloat(samples, 16000);
         });
       },
@@ -301,6 +323,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
             (recognizer, index) =>
               new Promise<void>((resolve, reject) => {
                 operations[index]!.push({
+                  final: true,
                   resolve,
                   reject: () => reject(new Error('local-engine')),
                 });
@@ -312,6 +335,17 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         return verifiedWake(words[0]!, words[1]!, baseSample, throughSample);
       },
       reset,
+      resetWhenIdle: (startSample) => {
+        if (
+          disposed ||
+          candidate ||
+          startSample !== throughSample ||
+          operations.some((queue) => queue.length > 0)
+        )
+          return false;
+        reset(startSample);
+        return true;
+      },
       dispose: destroy,
     };
   } catch {

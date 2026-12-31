@@ -39,10 +39,9 @@ export function useHandsFree({
     preferences?.getSnapshot ?? (() => undefined),
   );
   const [snapshot, setSnapshot] = useState<Snapshot>(idle);
-  const [armed, setArmed] = useState(() => {
-    const initial = preferences?.getSnapshot();
-    return Boolean(initial?.enabled && !initial.muted && initial.storageAvailable);
-  });
+  // Stored consent survives relaunch; selecting this tab's conversation and unlocking audio
+  // still require its own Enable/Resume gesture. Proven same-page replies may re-arm below.
+  const [armed, setArmed] = useState(false);
   const [playbackActive, setPlaybackActive] = useState(false);
   const runtimeRef = useRef<BrowserHandsFree | undefined>(undefined);
   const startedRef = useRef<string | undefined>(undefined);
@@ -65,7 +64,16 @@ export function useHandsFree({
     );
   };
   useEffect(() => {
-    if (!preferences) return;
+    // A replacement paired device/runtime cannot inherit a gesture or arming decision from
+    // the previous one. Same-device reply rearming does not recreate this effect.
+    live.current.armed = false;
+    setArmed(false);
+    rearmRef.current = false;
+    handoffRef.current = false;
+    if (!preferences) {
+      setSnapshot(idle);
+      return;
+    }
     const runtime = new BrowserHandsFree({
       isEligible: (candidate) => allowed(candidate),
       onReady: async (pcm, candidate) => {
@@ -76,11 +84,14 @@ export function useHandsFree({
         try {
           admitted = await live.current.onReady(pcm, candidate);
         } finally {
-          handoffRef.current = false;
-          rearmRef.current = admitted;
-          if (!admitted) {
-            live.current.armed = false;
-            setArmed(false);
+          // A disposed device's late result cannot change the replacement tab's local arm.
+          if (runtimeRef.current === runtime) {
+            handoffRef.current = false;
+            rearmRef.current = admitted;
+            if (!admitted) {
+              live.current.armed = false;
+              setArmed(false);
+            }
           }
         }
         return admitted;
@@ -116,10 +127,23 @@ export function useHandsFree({
         runtime.mute();
       }
     });
+    let playingMedia: HTMLMediaElement[] = [];
+    let playbackObserver: MutationObserver | undefined;
+    let disposed = false;
     const playback = () => {
-      const playing = [...document.querySelectorAll('audio, video')].some(
-        (element) => element instanceof HTMLMediaElement && !element.paused && !element.ended,
+      playingMedia = [...document.querySelectorAll('audio, video')].filter(
+        (element): element is HTMLMediaElement =>
+          element instanceof HTMLMediaElement && !element.paused && !element.ended,
       );
+      const playing = playingMedia.length > 0;
+      if (playing) {
+        playbackObserver ??= new MutationObserver(() => {
+          // A detached preview's pause cannot bubble to document. Watch only while playing,
+          // and ignore ordinary chat mutations so they cannot repeatedly cancel recognition.
+          if (!disposed && playingMedia.some((element) => !element.isConnected)) playback();
+        });
+        playbackObserver.observe(document, { childList: true, subtree: true });
+      } else playbackObserver?.disconnect();
       runtime.setPlaybackActive(playing);
       setPlaybackActive(playing);
     };
@@ -131,6 +155,9 @@ export function useHandsFree({
     playback();
     changed();
     return () => {
+      disposed = true;
+      playbackObserver?.disconnect();
+      playingMedia = [];
       unsubscribe();
       stopPreferences();
       runtime.dispose();

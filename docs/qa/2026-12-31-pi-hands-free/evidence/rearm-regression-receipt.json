@@ -1,0 +1,69 @@
+{
+  "kind": "derived-public-safe-summary",
+  "sourceHead": "0e86565d9ec75d5e38756c08acde37be87e3382c",
+  "sourceReport": {
+    "name": "review-round1-rearm-qa.md",
+    "sha256": "ba3102c055cdb794b841a79c938e1cc27471624a10b168efd5d5e3088b3db556",
+    "bytes": 5240
+  },
+  "status": "Regression evidence only; review finding disposition and final approval remain with the delivery orchestrator and final Astra review.",
+  "finding": "Repeated arm added the same named AudioWorklet module more than once to a retained AudioContext.",
+  "historicalSourceHeads": [
+    "1a3babb19c6c97c747f834b5c5171d1966c78a15",
+    "be30ab9235bf97e737eee464875b26516a675e8e"
+  ],
+  "historicalObservation": {
+    "audioContexts": 1,
+    "workletNodes": 3,
+    "addModuleContextIds": [
+      1,
+      1,
+      1
+    ],
+    "addModuleFailures": [],
+    "uploads": 2,
+    "turns": 2,
+    "meaning": "Two requests functionally passed; an added once-per-context assertion failed because registration was redundant. This was not an observed dropped request.",
+    "sourceObservationSha256": "68d95c74ec8636efc48d8868a552875b1f5d933814825c53dcc561117b2f7aad",
+    "strictRedLogSha256": "fd3321bce9abe9a26b054176f070832f8135a05628389e58196e798f1aef879d"
+  },
+  "fixedObservation": {
+    "audioContexts": 1,
+    "workletNodes": 3,
+    "workletContextIds": [
+      1,
+      1,
+      1
+    ],
+    "addModuleContextIds": [
+      1
+    ],
+    "addModuleFailures": [],
+    "uploads": 2,
+    "turns": 2,
+    "meaning": "Two deliberate requests completed with one module registration on the retained context; the third node was local standby, with no third upload.",
+    "sourceObservationSha256": "d4413076de78368eccca5aab7f2c359dba761203e8e2434fde3228e9bd0109e4",
+    "focusedGreenLogSha256": "8341244cad1d9ff5b29212221f0acad491a796792edeefdabbb5673e5bfe312d"
+  },
+  "waveformObservations": [
+    {
+      "sha256": "4d88148b19ef16b638f343c44bf44ed5895d9bf29c118d563342e7203fb1de59",
+      "bestSourceStartFrame": 26240,
+      "correlation": 0.610913,
+      "lastSourceFrame": 63040
+    },
+    {
+      "sha256": "0203f5ca6e40851c6950fd7b9f0eb488fedbea3ad8ac35e601c4966cf733d3f4",
+      "bestSourceStartFrame": 26400,
+      "correlation": 0.609272,
+      "lastSourceFrame": 63040
+    }
+  ],
+  "waveformReference": {
+    "qualifiedGoblinEndApproximateFrame": 26080,
+    "sourcePrefixFrames": 16000,
+    "format": "16 kHz mono PCM16",
+    "scope": "Numeric/waveform estimates for known synthetic input; not a guarantee for real speakers. No audio files are included in this packet."
+  },
+  "evidenceStatus": "Historical exact-head evidence; subsequent repairs require fresh acceptance for changed seams."
+}

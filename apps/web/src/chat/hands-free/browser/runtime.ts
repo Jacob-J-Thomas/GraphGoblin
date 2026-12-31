@@ -80,6 +80,9 @@ interface Capture {
   sequence: number;
   nextSample: number;
   lastFrameAt: number;
+  lastSpeechAtSample: number;
+  microphoneReleased: boolean;
+  watchdog: ReturnType<typeof setTimeout> | undefined;
   engineStart: number;
   marker: number;
   activeToken: number | undefined;
@@ -288,6 +291,9 @@ export class BrowserHandsFree {
         sequence: 0,
         nextSample: 0,
         lastFrameAt: performance.now(),
+        lastSpeechAtSample: 0,
+        microphoneReleased: false,
+        watchdog: undefined,
         engineStart: 0,
         marker: 0,
         activeToken: undefined,
@@ -340,8 +346,12 @@ export class BrowserHandsFree {
       capture.node.connect(capture.gain);
       capture.gain.connect(warm.context.destination);
       const interrupt = () => {
-        if (this.capture === capture) this.fail('interrupted');
+        if (this.capture === capture && !capture.microphoneReleased) this.fail('interrupted');
       };
+      capture.node.onprocessorerror = interrupt;
+      capture.lastFrameAt = performance.now();
+      this.watchCapture(capture);
+      capture.cleanup.push(() => clearTimeout(capture.watchdog));
       const contextChanged = () => {
         if (warm.context.state !== 'running') interrupt();
       };
@@ -366,10 +376,23 @@ export class BrowserHandsFree {
   };
   retry = (identity: string): Promise<void> => this.start(identity);
 
+  private watchCapture(capture: Capture): void {
+    capture.watchdog = setTimeout(
+      () => {
+        if (this.capture !== capture || capture.microphoneReleased) return;
+        if (!this.valid(capture)) return;
+        const remaining = 5000 - (performance.now() - capture.lastFrameAt);
+        if (remaining <= 0) this.fail('interrupted');
+        else this.watchCapture(capture);
+      },
+      Math.max(1, 5000 - (performance.now() - capture.lastFrameAt)),
+    );
+  }
+
   private async watchPermission(capture: Capture): Promise<void> {
     try {
       const permission = await navigator.permissions.query({ name: 'microphone' });
-      if (!this.current(capture)) return;
+      if (!this.current(capture) || capture.microphoneReleased) return;
       const changed = () => {
         if (permission.state !== 'granted' && this.capture === capture) this.fail('microphone');
       };
@@ -457,6 +480,7 @@ export class BrowserHandsFree {
           const frame = samples.subarray(offset, Math.min(samples.length, offset + 160));
           const speech = capture.warm.engine!.speech(frame);
           lastSpeech = speech;
+          if (speech) capture.lastSpeechAtSample = startSample + offset + frame.length;
           this.events(
             capture,
             capture.core.append({
@@ -473,15 +497,18 @@ export class BrowserHandsFree {
           capture.resetPending = false;
           capture.warm.engine!.reset(capture.nextSample);
           capture.engineStart = capture.nextSample;
-        } else capture.warm.engine!.push(samples, startSample);
-        // Bounded decoder lifetime in ordinary standby, reset only at a nonspeech boundary.
-        if (
-          capture.core.snapshot().state === 'standby' &&
-          capture.nextSample - capture.engineStart >= 20 * 16000 &&
-          !lastSpeech
-        ) {
-          capture.warm.engine!.reset(capture.nextSample);
-          capture.engineStart = capture.nextSample;
+        } else {
+          // Reset only before queuing this chunk, after sustained acoustic silence and
+          // an atomic decoder check that no earlier wake result is still pending.
+          if (
+            capture.core.snapshot().state === 'standby' &&
+            capture.nextSample - capture.engineStart >= 20 * 16000 &&
+            capture.nextSample - capture.lastSpeechAtSample >= 2500 * 16 &&
+            !lastSpeech &&
+            capture.warm.engine!.resetWhenIdle?.(startSample)
+          )
+            capture.engineStart = startSample;
+          capture.warm.engine!.push(samples, startSample);
         }
       }
       capture.node!.port.postMessage({ type: 'ack', sequence: capture.sequence });
@@ -509,6 +536,10 @@ export class BrowserHandsFree {
           return;
         }
         capture.activeToken = undefined;
+        if (capture.microphoneReleased) {
+          this.stop();
+          return;
+        }
         if (capture.processing) capture.resetPending = true;
         else {
           capture.warm.engine!.reset(capture.nextSample);
@@ -537,6 +568,9 @@ export class BrowserHandsFree {
         (async () => {
           const flushedThroughSample = await this.flush(capture);
           if (!this.valid(capture) || capture.activeToken !== event.token) return;
+          // Manual Send fixes its endpoint at the acknowledged final frames. Stop
+          // capture before waiting for recognition, so later speech cannot strand it.
+          if (event.reason !== 'silence') this.releaseMicrophone(capture);
           const boundary = await capture.warm.engine!.flush();
           if (!this.valid(capture) || capture.activeToken !== event.token) return;
           if (!boundary) {
@@ -560,6 +594,8 @@ export class BrowserHandsFree {
                 flushedThroughSample,
               }),
             );
+          if (this.capture === capture && capture.activeToken === event.token)
+            throw new Error('Incomplete audio finalization.');
         })(),
         deadline,
       ]);
@@ -629,6 +665,12 @@ export class BrowserHandsFree {
   cancel = (): void => {
     const capture = this.capture;
     if (!capture || !this.valid(capture)) return;
+    // A manual/limit endpoint has already closed its stream. Cancellation must
+    // stay terminal; re-arming only the core would claim standby without a microphone.
+    if (capture.microphoneReleased) {
+      this.stop();
+      return;
+    }
     capture.core.cancel(capture.generation);
     capture.generation = capture.core.arm(capture.identity, capture.nextSample);
     capture.activeToken = undefined;
@@ -656,9 +698,18 @@ export class BrowserHandsFree {
     capture.warm.engine?.reset(capture.nextSample);
     for (const pending of capture.flushing.values()) pending.reject();
     capture.flushing.clear();
+    this.releaseMicrophone(capture);
+  }
+  private releaseMicrophone(capture: Capture): void {
+    if (capture.microphoneReleased) return;
+    capture.microphoneReleased = true;
     capture.node?.port.postMessage({ type: 'stop' });
-    if (capture.node) capture.node.port.onmessage = null;
+    if (capture.node) {
+      capture.node.port.onmessage = null;
+      capture.node.onprocessorerror = null;
+    }
     capture.cleanup.forEach((cleanup) => cleanup());
+    capture.cleanup = [];
     capture.stream?.getTracks().forEach((track) => track.stop());
     capture.source?.disconnect();
     capture.node?.disconnect();

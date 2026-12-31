@@ -1,0 +1,145 @@
+{
+  "kind": "derived-public-safe-summary",
+  "sourceHead": "0e86565d9ec75d5e38756c08acde37be87e3382c",
+  "sourceTree": "8a368d3ef2b81f0a69af0c4f84623051ef4819cf",
+  "base": "08e4937dea65291a920f499096d0c747ad927cce",
+  "headBinding": {
+    "source": {
+      "name": "review-round1-rearm-qa.md",
+      "sha256": "ba3102c055cdb794b841a79c938e1cc27471624a10b168efd5d5e3088b3db556",
+      "bytes": 5240
+    },
+    "meaning": "Exact source/build identity is reported by the independent QA addendum; this packet creation ran no acceptance test."
+  },
+  "environment": {
+    "os": "macOS",
+    "architecture": "arm64",
+    "node": "22.22.2",
+    "browser": "Playwright bundled Chromium",
+    "microphone": "file-fed synthetic capture",
+    "gateway": "disposable API/store and paired test identity"
+  },
+  "command": "pnpm --filter @graphgoblin/web exec playwright test e2e/goblin-hands-free.spec.ts --retries=0 --workers=1",
+  "spec": {
+    "path": "apps/web/e2e/goblin-hands-free.spec.ts",
+    "sha256": "767be10aa29b22c1422d25617e7ed24bfdcddd792fcd55ecf8d28d726474381b"
+  },
+  "fixtureReadme": {
+    "path": "apps/web/e2e/fixtures/hands-free/README.md",
+    "sha256": "40de1f155322fee3fe238af11b09609054a4d901be2a2bfa34a69bf12a855b50"
+  },
+  "result": {
+    "passed": 7,
+    "failed": 0,
+    "workers": 1,
+    "retries": 0,
+    "durationReported": "1.1m",
+    "exitCodeReportedByQa": 0
+  },
+  "rawRun": {
+    "packetPath": "evidence/acceptance-run-7.log.txt",
+    "name": "acceptance-run-7.log",
+    "sha256": "6cf4a0975b8a11889fd70da0eb596c32b783b9a02e9b6c6ff0fbcb2b13fe12ee",
+    "bytes": 1206
+  },
+  "cases": [
+    {
+      "number": 1,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 371,
+      "column": 1,
+      "name": "real local wake engine sends one request-only canonical WAV and admitted turn",
+      "seconds": 9.3,
+      "result": "passed"
+    },
+    {
+      "number": 2,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 504,
+      "column": 1,
+      "name": "real local engine rearms after reply and sends a second request once",
+      "seconds": 16.9,
+      "result": "passed"
+    },
+    {
+      "number": 3,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 645,
+      "column": 1,
+      "name": "paired tabs lease one microphone and transfer it only after deliberate mute",
+      "seconds": 3.2,
+      "result": "passed"
+    },
+    {
+      "number": 4,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 711,
+      "column": 3,
+      "name": "real local detector rejects wake-only without upload, turn or run",
+      "seconds": 6.3,
+      "result": "passed"
+    },
+    {
+      "number": 5,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 711,
+      "column": 3,
+      "name": "real local detector rejects near-global without upload, turn or run",
+      "seconds": 9.4,
+      "result": "passed"
+    },
+    {
+      "number": 6,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 711,
+      "column": 3,
+      "name": "real local detector rejects near-gobbling without upload, turn or run",
+      "seconds": 9.4,
+      "result": "passed"
+    },
+    {
+      "number": 7,
+      "repositorySource": "apps/web/e2e/goblin-hands-free.spec.ts",
+      "line": 711,
+      "column": 3,
+      "name": "real local detector rejects near-the without upload, turn or run",
+      "seconds": 9.3,
+      "result": "passed"
+    }
+  ],
+  "realComponents": [
+    "bundled Vosk 0.0.8 recognizer/model",
+    "fvad WASM 0.2.0",
+    "AudioWorklet",
+    "Goblin service worker",
+    "chat audio upload",
+    "API admission and top-level run path"
+  ],
+  "explicitFixtures": [
+    "synthetic microphone WAV input",
+    "gateway speech transcription",
+    "reply provider"
+  ],
+  "observedAdditionalChecks": [
+    "Default off made zero getUserMedia calls.",
+    "Deliberate mute persisted across reload without new capture.",
+    "Controlled offline reload returned the complete versioned model and fvad assets from Goblin cache.",
+    "Peer-tab consent and Web Lock transfer required deliberate actions.",
+    "All tested wake-only and near-phrase clips produced zero upload, turn and run.",
+    "Observed HTTP(S) requests remained on the disposable gateway origin; tested phrases were absent from console/page errors, localStorage and non-audio chat POST bodies."
+  ],
+  "limits": [
+    "No physical microphone or Raspberry Pi.",
+    "No household audio, live smart-home action or installed gateway.",
+    "No claim of a complete IndexedDB or raw-memory privacy audit.",
+    "No Pi acoustic accuracy, kitchen-noise, distance, background-soak, CPU, memory or installed-client evidence."
+  ],
+  "builtGoblinReported": {
+    "indexHtmlSha256": "1a1dcf98b575927874df7e766552684ff1d98f2a1661ae9dfe061c59dc4f3af1",
+    "serviceWorkerSha256": "54e752a95e42b7adbd658afb32cf8af49ebe7cc60c35fef8fabb2c0d42ec518a",
+    "modelTarSha256": "9af3c9c4e4d43da42423fdb0fd001e2748a11e48e9d75eb982f0c19966fd874a",
+    "fvadJsSha256": "418edaf7ac18a92a59586a339a7aadcbca67718f64029d8ea739f2b6cc007539",
+    "fvadWasmSha256": "f81d42b107a2198a3aa0f8ae4f27a8b7a2cc4218896adae5ff82012178eff727"
+  },
+  "evidenceStatus": "Historical exact-head evidence; subsequent repairs require fresh acceptance for changed seams."
+}

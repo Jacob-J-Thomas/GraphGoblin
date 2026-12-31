@@ -1,0 +1,21 @@
+
+Running 14 tests using 1 worker
+
+(node:80555) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/goblin-hands-free.spec.ts:385:1 › real local wake engine sends one request-only canonical WAV and admitted turn (9.5s)
+  ✓   2 [chromium] › e2e/goblin-hands-free.spec.ts:518:1 › real local engine rearms after reply and sends a second request once (16.8s)
+  ✓   3 [chromium] › e2e/goblin-hands-free.spec.ts:659:1 › paired tabs lease one microphone and transfer it only after deliberate mute (3.3s)
+  ✓   4 [chromium] › e2e/goblin-hands-free.spec.ts:725:3 › real local detector rejects wake-only without upload, turn or run (6.3s)
+  ✓   5 [chromium] › e2e/goblin-hands-free.spec.ts:725:3 › real local detector rejects near-global without upload, turn or run (9.4s)
+  ✓   6 [chromium] › e2e/goblin-hands-free.spec.ts:725:3 › real local detector rejects near-gobbling without upload, turn or run (9.3s)
+  ✓   7 [chromium] › e2e/goblin-hands-free.spec.ts:725:3 › real local detector rejects near-the without upload, turn or run (9.3s)
+  ✓   8 [chromium] › e2e/goblin-hands-free.spec.ts:769:1 › a paused wake waits for the request beyond the 2.5-second silence setting (12.6s)
+  ✓   9 [chromium] › e2e/goblin-hands-free.spec.ts:833:1 › preceding speech and a long request retain only the request in one upload (19.7s)
+  ✓  10 [chromium] › e2e/goblin-hands-free.spec.ts:905:1 › one tap starts manual voice from armed local standby (2.5s)
+  ✓  11 [chromium] › e2e/goblin-hands-free.spec.ts:934:1 › one tap starts dictation from armed local standby (2.6s)
+  ✓  12 [chromium] › e2e/goblin-hands-free.spec.ts:981:1 › unmuted reload waits for explicit Resume before reopening the local microphone (2.3s)
+  ✓  13 [chromium] › e2e/goblin-hands-free.spec.ts:1009:1 › removing a playing preview returns local standby without another microphone (2.0s)
+  ✓  14 [chromium] › e2e/goblin-hands-free.spec.ts:1125:1 › hands-free standby and paused recovery keep a long reply readable at 200% text (9.7s)
+
+  14 passed (1.9m)

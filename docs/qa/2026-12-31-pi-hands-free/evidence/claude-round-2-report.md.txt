@@ -1,0 +1,95 @@
+# Adversarial review 2 of 3: GraphGoblin #902 local hands-free
+
+- **Reviewer:** Claude Opus 5.6 (`claude-opus-5-6`). I can't confirm the effort setting from inside the session.
+- **Head:** `0e86565d9ec75d5e38756c08acde37be87e3382c`
+- **Base:** `08e4937dea65291a920f499096d0c747ad927cce`
+- **Method:** source reading only. I ran no tests, builds or browser sessions and changed no files.
+
+## Recommendation: changes requested
+
+Findings 1–3 should be fixed before merge. Findings 4–6 should be fixed or explicitly accepted by the owner. I found no path that uploads room speech, sends a request twice, or uses cloud recognition for wake detection.
+
+## Merge-blocking defects
+
+### 1. High: "Send request now" can hang with the microphone open
+**Where:** `runtime.ts:530-573`, `capture-session.ts:201`, `:226`, `:326`, `:391-395`
+
+- **Trigger:** the user taps Send while speech or VAD-positive noise continues into audio that arrives after the worklet flush but before both recognizers finish. A slower device widens that window.
+- **Cause:** new speech moves `lastSpeechEnd` past `flushedThroughSample`, so `completeFinalization` returns `[]`. Only `'silence'` finalizations can resume. The runtime never retries, and it has already cleared its 10-second deadline.
+- **Consequence:**
+  - Nothing is sent, and the UI stays on "Finishing your recording…" with the microphone live.
+  - The draft stays dirty, which blocks PWA updates.
+  - Send and Cancel are hidden (`HandsFreeControls.tsx:78`), so Mute is the direct way out.
+- **Test gap:** `capture-session.test.ts:233-248` needs a second completion call that the runtime never makes. `runtime.test.ts:415-427` emits speech only before the flush acknowledgement.
+- **Fix:** freeze the manual endpoint at the flushed sample, or flush again within a deadline. Test speech that arrives while `engine.flush()` is pending.
+
+### 2. High: the manual microphone collides with this tab's own Web Lock
+**Where:** `ChatSurface.tsx:1015-1040` and `:1049-1061`, `recorder.ts:361-433`, `microphone.ts:82-110`
+
+- **Trigger:** the user taps the microphone, for a voice message or dictation, while hands-free is in standby.
+- **Cause:** `handsFree.pause()` only resolves the promise that holds the lock. The recorder requests the same lock with `ifAvailable: true` in the same synchronous call chain, before the old lock callback can return.
+- **Consequence:** by Web Locks ordering, the first tap should fail with "The microphone could not be opened. Check your device and try again." A second tap should work. This breaks the requirement that manual voice and dictation stay intact.
+- **Related:** `recorder.ts:561-583` does not recognize `MicrophoneCaptureBusyError`, so real contention from another tab shows the same misleading text.
+- **Test gap:** the lease tests settle between release and the next request, `ChatSurface.test.tsx` mocks both sides, and the browser spec never records manually from standby.
+- **Fix:** wait for the lock to be released before the new request, while keeping the user gesture. Handle the busy error, and add a browser test for both modes.
+
+### 3. Medium: pausing after "Hey Goblin" can discard the request
+**Where:** `capture-session.ts:373-387`
+
+- **Trigger:** the user says the wake phrase, then pauses longer than the silence setting (2.5 s by default, 1 s at the lowest option). It applies when VAD speech extends past the verified phrase end, or when the phrase is not yet verified.
+- **Cause:** the wake words themselves set `speechEnd`, so silence finalization fires before the 5-second wake timeout and ends in `no-request-speech`.
+- **Consequence:** the UI says "Waiting for your request…", then returns to standby. A request spoken after that is ignored. ADR-0098 starts pending send "after request speech".
+- **Test gap:** `capture-session.test.ts:166-185` locks in this behaviour. `docs/10-testing-and-quality.md:507` and `:531` require a with-pause case, but the browser spec has only `no-pause`.
+- **Fix:** apply the silence interval only after request-speech evidence, and use the wake timeout until then.
+
+## Fix or explicitly accept
+
+### 4. Medium: a wake phrase that follows other speech can be lost
+**Where:** `local-engine.ts:232`, `capture-session.ts:261`
+
+- **Trigger:** speech or noise is decoded as `[unk]` immediately before the wake phrase, and a long request follows.
+- **Cause:** the partial must equal exactly `'hey goblin'`. Otherwise the candidate waits for a final result, when the phrase may be outside the 5-second pre-roll and is rejected as `invalid-boundary`.
+- **Consequence:** the request is silently dropped while the UI still shows standby. I inferred the `[unk]` partial format and did not run it.
+- **Fix:** accept a partial that ends with the phrase. Final verification still protects privacy. Add a fixture with preceding speech.
+
+### 5. Medium: playback state can stick
+**Where:** `useHandsFree.ts:119-131`
+
+- **Trigger:** a voice preview is playing when Send or Remove unmounts it.
+- **Cause:** the `pause` event fires on a detached element, so the document listener never sees it.
+- **Consequence:** hands-free stays "Paused during playback" with no Resume button until another media event or a reload.
+- **Test gap:** the current test asserts "Muted", which hides the stuck flag.
+
+### 6. Medium: relaunch may stall without a user gesture
+**Where:** `useHandsFree.ts:155-164`, `runtime.ts:233-238`
+
+- **Trigger:** the app reloads with stored, unmuted consent, and Chromium's autoplay policy leaves `context.resume()` pending.
+- **Consequence:** "Loading local speech recognition…" shows for up to 120 s with no Resume button, followed by a misleading microphone timeout. The browser spec covers only a muted reload.
+
+## Low severity
+
+- **Silent audio stall:** the hands-free node has no `onprocessorerror` (`runtime.ts:330-341`). The 5-second gap check (`:444`) runs only when another chunk arrives, so a dead stream can still read "Waiting for 'Hey Goblin'".
+- **Standby reset:** the 20-second reset (`runtime.ts:478-485`) does not wait for queued recognition, so it can drop a wake phrase in progress.
+- **Worklet lifetime:** `process()` returns true after stop (`pcm-worklet.ts:77`), so stopped nodes may accumulate in the reused AudioContext.
+- **Missing tests:** `createLocalSpeechEngine` has no unit tests for ordering, reset, failure or disposal. `Karen.wav` is committed but unused by the browser spec.
+
+## Checked, no defect found
+
+- **Capture and privacy:** request-only PCM cut, silence resume, 120-second bound, buffer zeroing, late microphone results, and peer tabs able to stop but not start listening.
+- **Admission:** fixed identity through new-conversation assignment, a single send, no replay, and rearm only after that exact turn's successful reply.
+- **Round 1 item:** the worklet module is now registered once per AudioContext (`runtime.ts:172-206`).
+- **Assets:** the build verifies hashes and precaches from the same origin.
+- **Dependencies:** the lockfile adds `vosk-browser`, `fvad-wasm` and `uuid`, and changes only `ws` and `js-yaml` as described. The ADR-0098 index row is present.
+- **Notices:** the fvad licence text matches the installed package. The Vosk notice includes the Zlib text, and the allowlist exception names only `vosk-browser`. I did not compare the Vosk notice with upstream.
+- **UI:** the controls use the shared primitives.
+
+## Evidence still pending (not defects)
+
+- **Raspberry Pi, post-merge human QA:** real microphone, wake accuracy and noise rejection, CPU and memory, background and visibility behaviour, timed soak, and cold, warm and offline loading. This does not waive findings 1–6.
+- **Current head:** the fixed full build, the seven-case browser rerun and fresh hosted CI. I treat none of these as passed.
+
+## Not reviewed
+
+- The bundled `vosk-browser` worker code, including its one-reply-per-input behaviour that the engine relies on
+- Binary contents and the diagram SVG
+- Unchanged parts of `GoblinApp.tsx`, and `audio-draft-upload.ts`

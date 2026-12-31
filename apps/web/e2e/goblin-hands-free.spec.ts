@@ -19,6 +19,10 @@ const sampleRate = 16_000;
 const leadingFrames = sampleRate;
 const trailingFrames = 15 * sampleRate;
 const question = 'Synthetic hands-free question (fake gateway STT)';
+const longLayoutReply = Array.from(
+  { length: 40 },
+  (_, index) => `Recipe paragraph ${index + 1}: these lines remain readable beside the controls.`,
+).join('\n\n');
 
 interface BrowserEvidence {
   getUserMediaCalls: number;
@@ -197,7 +201,12 @@ process.stdin.on('end', () => {
 });
 `;
 
-async function openPairedChat(page: Page, request: APIRequestContext, scriptedTurns = 1) {
+async function openPairedChat(
+  page: Page,
+  request: APIRequestContext,
+  scriptedTurns = 1,
+  replyText = 'A tablespoon has three teaspoons.',
+) {
   const instance = await control(request, '/apps', {
     requireApiKey: true,
     env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
@@ -240,7 +249,7 @@ async function openPairedChat(page: Page, request: APIRequestContext, scriptedTu
     instanceId: instance['instanceId'],
     turns: Array.from({ length: scriptedTurns }, () => ({
       matchPrompt: question,
-      finalText: 'A tablespoon has three teaspoons.',
+      finalText: replyText,
     })),
   });
   await page.context().route('**/chat/session', async (route) => {
@@ -346,24 +355,29 @@ async function enable(page: Page): Promise<void> {
 }
 
 /** Independent approximate waveform alignment against the source fixture, not model text. */
-function bestStart(source: Buffer, uploaded: Buffer): { frame: number; correlation: number } {
+function bestStart(
+  source: Buffer,
+  uploaded: Buffer,
+  uploadedOffsetFrames = 0,
+): { frame: number; correlation: number } {
   const a = inspectWav(source);
   const b = inspectWav(uploaded);
   let best = { frame: -1, correlation: -1 };
-  const comparisonFrames = Math.min(6400, b.frames);
+  const comparisonFrames = Math.min(6400, b.frames - uploadedOffsetFrames);
+  expect(comparisonFrames).toBeGreaterThan(0);
   for (let start = 0; start + comparisonFrames <= a.frames; start += 16) {
     let dot = 0,
       left = 0,
       right = 0;
     for (let offset = 0; offset < comparisonFrames; offset += 16) {
       const x = a.pcm.readInt16LE((start + offset) * 2);
-      const y = b.pcm.readInt16LE(offset * 2);
+      const y = b.pcm.readInt16LE((uploadedOffsetFrames + offset) * 2);
       dot += x * y;
       left += x * x;
       right += y * y;
     }
     const correlation = dot / Math.sqrt(left * right || 1);
-    if (correlation > best.correlation) best = { frame: start, correlation };
+    if (correlation > best.correlation) best = { frame: start - uploadedOffsetFrames, correlation };
   }
   return best;
 }
@@ -751,3 +765,435 @@ for (const name of ['wake-only', 'near-global', 'near-gobbling', 'near-the'] as 
     }
   });
 }
+
+test('a paused wake waits for the request beyond the 2.5-second silence setting', async ({
+  request,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('pause-question');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    const { instanceId } = await openPairedChat(page, request);
+    await enable(page);
+    await expect.poll(() => traffic.uploads, { timeout: 35_000 }).toBe(1);
+    await expect(page.locator('[data-chat-reply] p')).toContainText(
+      'A tablespoon has three teaspoons.',
+      { timeout: 35_000 },
+    );
+    expect(traffic.turns).toBe(1);
+    expect(traffic.bytes).toHaveLength(1);
+    const captured = traffic.bytes[0]!;
+    const { frames } = inspectWav(captured);
+    expect(frames).toBeGreaterThan(30_000);
+    const source = wav(Buffer.concat([Buffer.alloc(leadingFrames * 2), sourcePcm(fixture.source)]));
+    const skip = Math.max(0, Math.min(61_000, frames - 6400));
+    const aligned = bestStart(source, captured, skip);
+    expect(aligned.correlation).toBeGreaterThan(0.5);
+    expect(aligned.frame).toBeGreaterThan(leadingFrames + 9_000);
+    expect(aligned.frame).toBeLessThan(leadingFrames + 12_714 + 49_600 + 1_000);
+    expect(aligned.frame + frames).toBeGreaterThan(leadingFrames + 90_000);
+    const harness = await control(request, '/harness/requests', { instanceId });
+    expect(harness['started']).toHaveLength(1);
+    const digest = createHash('sha256').update(captured).digest('hex');
+    const output = process.env['GG_HANDS_FREE_CAPTURE_DIR'];
+    if (output) {
+      await mkdir(output, { recursive: true });
+      const path = join(output, `pause-question-upload-${digest.slice(0, 12)}.wav`);
+      try {
+        await writeFile(path, captured, { flag: 'wx' });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        expect(await readFile(path)).toEqual(captured);
+      }
+    }
+    await testInfo.attach('paused-wake-waveform', {
+      body: JSON.stringify(
+        {
+          sourceSha256: createHash('sha256').update(fixture.source).digest('hex'),
+          uploadedSha256: digest,
+          frames,
+          aligned,
+          uploads: traffic.uploads,
+          turns: traffic.turns,
+          runs: (harness['started'] as unknown[]).length,
+          note: '3.1 seconds inserted after a synthetic wake; real browser local model and worklet, fake gateway STT/reply.',
+        },
+        null,
+        2,
+      ),
+      contentType: 'application/json',
+    });
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+test('preceding speech and a long request retain only the request in one upload', async ({
+  request,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('preface-long');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    const { instanceId } = await openPairedChat(page, request);
+    await enable(page);
+    await expect.poll(() => traffic.uploads, { timeout: 45_000 }).toBe(1);
+    await expect(page.locator('[data-chat-reply] p')).toContainText(
+      'A tablespoon has three teaspoons.',
+      { timeout: 45_000 },
+    );
+    expect(traffic.turns).toBe(1);
+    expect(traffic.bytes).toHaveLength(1);
+    const captured = traffic.bytes[0]!;
+    const digest = createHash('sha256').update(captured).digest('hex');
+    const output = process.env['GG_HANDS_FREE_CAPTURE_DIR'];
+    if (output) {
+      await mkdir(output, { recursive: true });
+      const path = join(output, `preceding-long-upload-${digest.slice(0, 12)}.wav`);
+      try {
+        await writeFile(path, captured, { flag: 'wx' });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        expect(await readFile(path)).toEqual(captured);
+      }
+    }
+    const { frames } = inspectWav(captured);
+    expect(frames).toBeGreaterThan(130_000);
+    const source = wav(Buffer.concat([Buffer.alloc(leadingFrames * 2), sourcePcm(fixture.source)]));
+    // Browser echo/noise processing alters this long fixture's first boundary window.
+    // Align a voiced window two seconds into the uploaded request instead.
+    const aligned = bestStart(source, captured, 32_000);
+    expect(aligned.correlation).toBeGreaterThan(0.5);
+    // The qualified full-vocabulary Goblin.end is at 30,720 frames in this source.
+    expect(aligned.frame).toBeGreaterThan(leadingFrames + 29_000);
+    expect(aligned.frame).toBeLessThan(leadingFrames + 33_000);
+    const lateOffset = Math.min(168_000, frames - 6_400);
+    expect(lateOffset).toBeGreaterThan(130_000);
+    const lateAligned = bestStart(source, captured, lateOffset);
+    expect(lateAligned.correlation).toBeGreaterThan(0.3);
+    expect(Math.abs(lateAligned.frame - aligned.frame)).toBeLessThanOrEqual(320);
+    expect(lateAligned.frame + frames).toBeGreaterThan(leadingFrames + 190_000);
+    const harness = await control(request, '/harness/requests', { instanceId });
+    expect(harness['started']).toHaveLength(1);
+    await testInfo.attach('preceding-long-waveform', {
+      body: JSON.stringify(
+        {
+          sourceSha256: createHash('sha256').update(fixture.source).digest('hex'),
+          uploadedSha256: digest,
+          frames,
+          aligned,
+          lateAligned,
+          uploads: traffic.uploads,
+          turns: traffic.turns,
+          runs: (harness['started'] as unknown[]).length,
+          note: 'Source Vosk partial [unk] hey goblin and 13-second utterance; actual browser local model/worklet, fake gateway STT/reply.',
+        },
+        null,
+        2,
+      ),
+      contentType: 'application/json',
+    });
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+test('one tap starts manual voice from armed local standby', async ({ request }) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('near-the');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    await openPairedChat(page, request);
+    await enable(page);
+    const record = page.getByRole('button', { name: 'Record voice message', exact: true });
+    await expect(record).toBeEnabled();
+    await record.click();
+    const done = page.getByRole('button', { name: 'Done recording', exact: true });
+    await expect(done).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1_000);
+    await expect(done).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Voice needs attention' })).toHaveCount(0);
+    await done.click({ timeout: 15_000 });
+    await expect(
+      page.getByRole('list', { name: 'Voice recordings' }).getByRole('listitem'),
+    ).toHaveCount(1);
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(2);
+    expect(traffic.uploads).toBe(0);
+    expect(traffic.turns).toBe(0);
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+test('one tap starts dictation from armed local standby', async ({ request }) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('near-the');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    let transcriptions = 0;
+    await page.route(
+      (url) => url.pathname.startsWith('/chat/') && url.pathname.includes('transcri'),
+      async (route) => {
+        expect(route.request().method()).toBe('POST');
+        inspectWav(route.request().postDataBuffer()!);
+        transcriptions++;
+        await route.fulfill({
+          json: { text: 'Synthetic dictation from the fixture', route: 'local' },
+        });
+      },
+    );
+    await openPairedChat(page, request);
+    await page.locator('#goblin-settings').click();
+    const dictation = page.getByRole('radio', { name: 'Dictation', exact: true });
+    await page.locator('label').filter({ has: dictation }).click();
+    await expect(dictation).toBeChecked();
+    await page.keyboard.press('Escape');
+    await enable(page);
+    const dictate = page.getByRole('button', { name: 'Dictate message', exact: true });
+    await expect(dictate).toBeEnabled();
+    await dictate.click();
+    const done = page.getByRole('button', { name: 'Done dictating', exact: true });
+    await expect(done).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1_000);
+    await expect(done).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Voice needs attention' })).toHaveCount(0);
+    await done.click({ timeout: 15_000 });
+    await expect.poll(() => transcriptions).toBe(1);
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(
+      'Synthetic dictation from the fixture',
+    );
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(2);
+    expect(traffic.uploads).toBe(0);
+    expect(traffic.turns).toBe(0);
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+test('unmuted reload waits for explicit Resume before reopening the local microphone', async ({
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('near-the');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    await openPairedChat(page, request);
+    await enable(page);
+    await page.reload();
+    const region = page.getByRole('region', { name: 'Hands-free' });
+    await expect(region).toContainText('Hands-free: Paused');
+    const resume = region.getByRole('button', { name: 'Resume hands-free' });
+    await expect(resume).toBeVisible();
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(0);
+    expect(await page.evaluate(() => window.__handsFreeEvidence.audioContexts)).toBe(0);
+    await resume.click();
+    await expect(region).toContainText('Waiting for “Hey Goblin”', { timeout: 120_000 });
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(1);
+    expect(traffic.uploads).toBe(0);
+    expect(traffic.turns).toBe(0);
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+test('removing a playing preview returns local standby without another microphone', async ({
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('near-the');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    await openPairedChat(page, request);
+    await enable(page);
+    const media = wav(Buffer.alloc(6 * sampleRate * 2)).toString('base64');
+    await page.evaluate((encoded) => {
+      const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+      const preview = document.createElement('audio');
+      preview.id = 'qa-hands-free-preview';
+      preview.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+      document.body.append(preview);
+      const start = document.createElement('button');
+      start.id = 'qa-start-preview';
+      start.textContent = 'Start synthetic preview';
+      start.addEventListener('click', () => {
+        void preview.play();
+      });
+      document.body.append(start);
+    }, media);
+    await page.locator('#qa-start-preview').click();
+    const region = page.getByRole('region', { name: 'Hands-free' });
+    await expect(region).toContainText('Paused during playback');
+    await page.evaluate(() => document.querySelector('#qa-hands-free-preview')?.remove());
+    await expect(region).toContainText('Waiting for “Hey Goblin”', { timeout: 15_000 });
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(1);
+    expect(traffic.uploads).toBe(0);
+    expect(traffic.turns).toBe(0);
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+/** The existing Goblin Settings test's reading-space contract in armed and paused states. */
+async function inspectHandsFreeReadingSpace(page: Page) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+  });
+  const chat = page.getByRole('region', { name: 'Goblin chat', exact: true });
+  await chat.evaluate((section) => {
+    const reply = section.querySelector('[data-chat-reply]')!.getBoundingClientRect();
+    const top = window.scrollY + reply.top + reply.height / 2 - window.innerHeight / 2;
+    window.scrollTo({ top, behavior: 'instant' });
+  });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+  return measureHandsFreeReadingSpace(page);
+}
+
+/** Recheck the pictured layout without scrolling, resizing or changing the font. */
+async function measureHandsFreeReadingSpace(page: Page) {
+  const chat = page.getByRole('region', { name: 'Goblin chat', exact: true });
+  return chat.evaluate((section) => {
+    const box = (element: Element | null) => {
+      if (!element) return null;
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const reply = section.querySelector('[data-chat-reply]')!;
+    const replyBox = box(reply)!;
+    const header = box(document.querySelector('header'))!;
+    const composer = box(section.querySelector('form'))!;
+    const text = getComputedStyle(reply.querySelector('p') ?? reply);
+    const line = Number.parseFloat(text.lineHeight) || Number.parseFloat(text.fontSize) * 1.2;
+    const top = Math.max(0, header.bottom);
+    const bottom = Math.min(window.innerHeight, composer.top);
+    const x = (Math.max(0, replyBox.left) + Math.min(window.innerWidth, replyBox.right)) / 2;
+    return {
+      scrollTop: document.scrollingElement!.scrollTop,
+      viewportHeight: window.innerHeight,
+      line,
+      top,
+      bottom,
+      hits: [top + line / 2, (top + bottom) / 2, bottom - line / 2].map((y) =>
+        reply.contains(document.elementFromPoint(x, y)),
+      ),
+      header,
+      composer,
+      reply: replyBox,
+    };
+  });
+}
+
+function expectReadableHandsFreeReply(
+  geometry: Awaited<ReturnType<typeof inspectHandsFreeReadingSpace>>,
+  label: string,
+) {
+  expect(geometry.scrollTop, `${label}: inside conversation`).toBeGreaterThan(0);
+  expect(
+    geometry.reply.top <= geometry.top && geometry.reply.bottom >= geometry.bottom,
+    `${label}: reply spans clear band`,
+  ).toBe(true);
+  expect(geometry.bottom - geometry.top, `${label}: three readable lines`).toBeGreaterThanOrEqual(
+    3 * geometry.line,
+  );
+  expect(geometry.hits, `${label}: reply hit tests`).toEqual([true, true, true]);
+  expect(geometry.composer.bottom, `${label}: whole composer`).toBeLessThanOrEqual(
+    geometry.viewportHeight + 1,
+  );
+}
+
+test('hands-free standby and paused recovery keep a long reply readable at 200% text', async ({
+  request,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('no-pause');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    await openPairedChat(page, request, 1, longLayoutReply);
+    await enable(page);
+    await expect(page.locator('[data-chat-reply]')).toContainText('Recipe paragraph 40:', {
+      timeout: 45_000,
+    });
+    expect(traffic.uploads).toBe(1);
+    expect(traffic.turns).toBe(1);
+    const handsFree = page.getByRole('region', { name: 'Hands-free' });
+    await expect(handsFree).toContainText('Waiting for “Hey Goblin”', { timeout: 15_000 });
+    const standby = await inspectHandsFreeReadingSpace(page);
+    await page.screenshot({ path: testInfo.outputPath('hands-free-standby-320-200.png') });
+    const standbyPictured = await measureHandsFreeReadingSpace(page);
+    await testInfo.attach('hands-free-standby-reading-space', {
+      body: JSON.stringify({ beforeScreenshot: standby, pictured: standbyPictured }, null, 2),
+      contentType: 'application/json',
+    });
+    expectReadableHandsFreeReply(standby, 'armed standby');
+    expectReadableHandsFreeReply(standbyPictured, 'pictured armed standby');
+    await expect(handsFree.getByRole('button', { name: 'Mute hands-free' })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.reload();
+    await expect(page.locator('[data-chat-reply]')).toContainText('Recipe paragraph 40:');
+    await expect(handsFree).toContainText('Hands-free: Paused');
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(0);
+    const paused = await inspectHandsFreeReadingSpace(page);
+    await page.screenshot({ path: testInfo.outputPath('hands-free-paused-320-200.png') });
+    const pausedPictured = await measureHandsFreeReadingSpace(page);
+    await testInfo.attach('hands-free-paused-reading-space', {
+      body: JSON.stringify({ beforeScreenshot: paused, pictured: pausedPictured }, null, 2),
+      contentType: 'application/json',
+    });
+    expectReadableHandsFreeReply(paused, 'paused recovery');
+    expectReadableHandsFreeReply(pausedPictured, 'pictured paused recovery');
+    await expect(handsFree.getByRole('button', { name: 'Resume hands-free' })).toBeInViewport({
+      ratio: 1,
+    });
+    await handsFree.getByRole('button', { name: 'Hands-free options' }).click();
+    const options = page.getByRole('dialog', { name: 'Hands-free options' });
+    await expect(options).toBeVisible();
+    await options.getByRole('switch', { name: 'Allow hands-free on this paired device' }).click();
+    await expect(handsFree).toContainText('Hands-free: Off');
+    await page.keyboard.press('Escape');
+    await expect(options).toBeHidden();
+    const eligibleOff = await inspectHandsFreeReadingSpace(page);
+    await page.screenshot({ path: testInfo.outputPath('hands-free-off-320-200.png') });
+    const eligibleOffPictured = await measureHandsFreeReadingSpace(page);
+    await testInfo.attach('hands-free-off-reading-space', {
+      body: JSON.stringify(
+        { beforeScreenshot: eligibleOff, pictured: eligibleOffPictured },
+        null,
+        2,
+      ),
+      contentType: 'application/json',
+    });
+    expectReadableHandsFreeReply(eligibleOff, 'eligible Off');
+    expectReadableHandsFreeReply(eligibleOffPictured, 'pictured eligible Off');
+    await expect(handsFree.getByRole('button', { name: 'Enable hands-free' })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(traffic.uploads).toBe(1);
+    expect(traffic.turns).toBe(1);
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});

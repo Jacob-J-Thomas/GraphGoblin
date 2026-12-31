@@ -1,0 +1,128 @@
+{
+  "kind": "derived-public-safe-summary",
+  "sourceHead": "0e86565d9ec75d5e38756c08acde37be87e3382c",
+  "finalHeadCiStatus": "Pending authoritative CI and orchestrator readback for the eventual final head; these are historical observations, not a passing whole-gate claim.",
+  "build": {
+    "sourceHead": "0e86565d9ec75d5e38756c08acde37be87e3382c",
+    "command": "pnpm build",
+    "tasksSuccessful": 12,
+    "tasksTotal": 12,
+    "sourceLogName": "candidate-build-4.log",
+    "sourceLogSha256": "b3dc10ba82127d8c2bb30271031d9e7f45ca0378cbf168ce8b8b379f8fb5e532",
+    "headBindingSource": {
+      "name": "review-round1-rearm-qa.md",
+      "sha256": "ba3102c055cdb794b841a79c938e1cc27471624a10b168efd5d5e3088b3db556",
+      "bytes": 5240
+    }
+  },
+  "historicalWholeCheck": {
+    "sourceLogName": "candidate-check-1.log",
+    "sourceLogSha256": "a2c687b9caaacb7ce6fe0dffa06d1f2d5bbb5994aee7745ad50a6ba24e33bf20",
+    "result": "failed",
+    "exactHeadBinding": "Not established by this log alone; do not promote to final-head evidence.",
+    "observedFailure": "The plugin output metadata guard refused an unowned extended attribute in a temporary output. The guard was not weakened."
+  },
+  "historicalSerialCoverage": {
+    "sourceHead": "be30ab9235bf97e737eee464875b26516a675e8e",
+    "overallExit": 1,
+    "sourceSummaryName": "candidate-coverage-serial-1-summary.json",
+    "sourceSummarySha256": "0ab50bae9452ee320078d2406705b07b020add34a8085a57d9e2244eaec8e850",
+    "result": "Not an overall passing gate. Reported tooling/plugin failures concerned macOS process provenance metadata or consequent mock state.",
+    "failedCasesReported": {
+      "tooling": 12,
+      "plugin": 3
+    },
+    "packagesWithRetainedNumericReports": [
+      {
+        "repositoryArtifact": "apps/web/coverage/coverage-summary.json",
+        "sha256": "1b8f4a8a099159b7473d33e2cc173027b345d4151150456002720a3a36b0571e",
+        "linePercent": 97.78,
+        "branchPercent": 93.86
+      },
+      {
+        "repositoryArtifact": "apps/mcp/coverage/coverage-summary.json",
+        "sha256": "21c9da748a525d01173f4f7ce21581290d3c09bafe6a9418d23ba30fc1bc26a5",
+        "linePercent": 96.95,
+        "branchPercent": 94.65
+      },
+      {
+        "repositoryArtifact": "apps/api/coverage/coverage-summary.json",
+        "sha256": "5e2213869fdbc5e88e0e6b9c54d1fa9962fccd6fb3cf7c86e8d5ebd128174d09",
+        "linePercent": 95.45,
+        "branchPercent": 91.5
+      },
+      {
+        "repositoryArtifact": "packages/contracts/coverage/coverage-summary.json",
+        "sha256": "99ecef8ed5213ee33b01e3fe5e175ac868991875d80023af54c85dfdfcd1b75a",
+        "linePercent": 99.62,
+        "branchPercent": 95.51
+      },
+      {
+        "repositoryArtifact": "packages/api-client/coverage/coverage-summary.json",
+        "sha256": "a310d94abc187a4ba0e12045ea2043e0d24939d64af208caa9e8014b454cd56b",
+        "linePercent": 100,
+        "branchPercent": 97.44
+      },
+      {
+        "repositoryArtifact": "packages/adapter-jev/coverage/coverage-summary.json",
+        "sha256": "5e9cc5ec9290aae62045e60dc5da5da2789ffe85586746894a09c6544bbf1244",
+        "linePercent": 98.8,
+        "branchPercent": 96.77
+      },
+      {
+        "repositoryArtifact": "packages/adapter-codex/coverage/coverage-summary.json",
+        "sha256": "e7a8fe8dd6a75b2c415da54b49557204d952e5497d4197f33fb1a36c2a01b4b6",
+        "linePercent": 99.49,
+        "branchPercent": 96.27
+      },
+      {
+        "repositoryArtifact": "packages/infrastructure/coverage/coverage-summary.json",
+        "sha256": "a6d1b40863384e4d63685bd98e5e08d8555a7f9535777236413e909e7b27e682",
+        "linePercent": 97.89,
+        "branchPercent": 93.62
+      },
+      {
+        "repositoryArtifact": "packages/engine/coverage/coverage-summary.json",
+        "sha256": "62aadc2e1392404edeb83e3d550961afe668865d1b10fc00057bd669e1099d76",
+        "linePercent": 97.06,
+        "branchPercent": 91.82
+      },
+      {
+        "repositoryArtifact": "packages/domain/coverage/coverage-summary.json",
+        "sha256": "5be7c1b1336482071adf8004b62062a994d87d63d2628d39a52895e72095e52f",
+        "linePercent": 98.78,
+        "branchPercent": 95.67
+      }
+    ]
+  },
+  "supportingGates": {
+    "headBinding": "Candidate-stage supporting evidence only; raw logs do not bind every result to the final product head.",
+    "observed": [
+      "Decision index: 93 ADRs indexed",
+      "Diagrams: 10 open and linked",
+      "Design contrast: 0 failing enforced pairs",
+      "Licence allowlist: 229 packages checked",
+      "Generated docs current",
+      "Formatting passed"
+    ],
+    "qaPrepublication": "Earlier run selected zero docs/qa paths and does not validate this new packet.",
+    "sourceLogs": [
+      {
+        "name": "candidate-docs-gates-2.log",
+        "sha256": "f5797f833371abcfa71344afd02f1316af7e57915051dc1fadb0d7b9b6e168df"
+      },
+      {
+        "name": "candidate-dependency-repair-gates.log",
+        "sha256": "aa9b99faea6e9dc10330b082880573a7381f1f4b75905bbf62e694a96063deae"
+      }
+    ]
+  },
+  "unchangedIntegrationScope": "Preserve the existing Mac local Whisper route and current kitchen workflow. File-only Whisper and disposable browser fixture results do not qualify the live gateway route, recipe persistence or real room-default routing.",
+  "notPerformedByPacketAssembly": [
+    "No product tests rerun",
+    "No new formal review",
+    "No source-worktree edits",
+    "No commit or publication",
+    "No deployment or live home action"
+  ]
+}

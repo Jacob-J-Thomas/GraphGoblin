@@ -74,24 +74,24 @@ class GoblinHandsFreePcm extends AudioWorkletProcessor {
     if (discard) { this.history.splice(0, discard); this.base += discard; }
   }
   process(inputs) {
-    if (this.stopped) return true;
+    if (this.stopped) return false;
     const channels = inputs[0];
     if (!channels || !channels.length) return true;
     const count = channels[0].length;
     for (let i = 0; i < count; i++) {
       let mono = 0;
       for (const channel of channels) {
-        if (!Number.isFinite(channel[i])) { this.fail(); return true; }
+        if (!Number.isFinite(channel[i])) { this.fail(); return false; }
         mono += channel[i];
       }
       mono /= channels.length;
       if (this.rate === 16000) this.output(mono);
       else this.history.push(mono);
       this.inputFrames++;
-      if (this.stopped) return true;
+      if (this.stopped) return false;
     }
     if (this.rate !== 16000) this.render(false);
-    return true;
+    return !this.stopped;
   }
 }
 registerProcessor('goblin-hands-free-pcm', GoblinHandsFreePcm);

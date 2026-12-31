@@ -630,25 +630,36 @@ platform checks under #720 and the existing Mac owner boundary.
 
 ### Local Goblin hands-free (#902)
 
-Paired Goblin has a **Hands-free** row beside the existing composer, so its status and mute stay
-available while reading recipe content. It starts **Off**. **Enable hands-free** is the local
-opt-in; microphone setup alone never arms it. **Hands-free options** contains **Allow hands-free
-on this paired device** and **Silence before Send**, initially **2.5 seconds**. The preference is
-local to the paired device ID. **Mute hands-free** stops capture and stays muted after restart;
-**Resume hands-free** is an explicit action. If the preference cannot be saved, listening stops
-and the state says unavailable. Sign-out and a different pairing never inherit another device's
-active capture.
+Paired Goblin has a compact **Hands-free** state/actions row beside the existing composer, so
+status and direct controls remain available while reading recipe content. It starts **Off**.
+Before **Enable hands-free**, the row says “Wake detection is local. Only your request is sent.”
+Enable is the local opt-in; microphone setup alone never arms it. **Hands-free options** opens
+the shared modal dialog with full privacy information, blocked/startup explanations, recovery
+guidance, **Allow hands-free on this paired device** and **Silence before Send**, initially
+**2.5 seconds**. Closing returns focus to the options trigger. The compact row points to that
+dialog when recovery is needed. The preference is local to the paired device ID.
+**Mute hands-free** stops capture and stays muted after restart.
+Every new or reloaded page with enabled, unmuted preferences starts **Paused**, with immediately
+available **Resume hands-free** and an explanation that it starts listening in this tab. No audio
+context, recognizer/model instance or microphone capture starts before that local action. Saved
+mute remains **Muted**, and the default remains **Off**. If the preference cannot be saved,
+listening stops and the state says unavailable. Sign-out and a different pairing never inherit
+another device's active capture.
 
 The visible states distinguish loading, waiting for “Hey Goblin”, waiting for request speech,
 recording, pending send, finalizing, sending, waiting for the reply, muted, paused and unavailable.
-During a request,
-**Send request now** ends it deliberately and **Cancel request recording** discards it. After real
-speech, the selected silence interval prepares Send; resumed speech before submission continues
-the same request. A wake phrase alone, a rejected similar phrase or a wake with no request sends
-nothing. The client cuts at the locally verified wake-word end and trims post-speech silence,
-then submits one canonical voice message through the ordinary chat route. It keeps the current
-paired identity and conversation throughout. Only a proven successful turn and reply can lead
-back to standby; an unknown acknowledgement remains in the existing explicit recovery flow.
+During a request, **Send request now** ends it deliberately and **Cancel request recording**
+discards it. If no request is verified, five seconds without detected speech abandons the wake;
+the shorter request-silence setting never ends a wake-only candidate. Audio detected as speech
+can extend that wait within the bounded capture. The selected silence interval starts after
+request speech. During automatic pending Send, resumed speech continues the same request. Manual Send preserves its final captured frames and
+releases the microphone at its acknowledged endpoint while local recognition finishes; later
+speech does not extend that clip. A wake phrase alone, a rejected similar phrase or a wake with
+no request sends nothing. The client cuts at the locally verified wake-word end and trims
+post-speech silence, then submits one canonical voice message through the ordinary chat route.
+It keeps the current paired identity and conversation throughout. Within the same page, the
+exact request's proven successful turn and reply automatically return to standby without another
+click; an unknown acknowledgement remains in the existing explicit recovery flow.
 
 Wake recognition and VAD run locally from versioned same-origin Goblin assets, with no CDN.
 Goblin's service worker precaches the complete public model (about 40 MiB) and its runtime files;
@@ -680,7 +691,9 @@ separate service worker. Preserve drafts, bring Goblin online and into focus, th
 when offered; safely close and reopen if needed. Verify the running client revision and the
 versioned local model/worker assets. Keep site data and pairing. This update neither grants
 microphone consent nor enables hands-free. Enable it on the intended device only after local
-permission and the hardware checks are ready.
+permission and the hardware checks are ready. If it was already enabled and unmuted, the updated
+or reopened page starts **Paused**: choose **Resume hands-free** in that tab to begin listening.
+A saved deliberate mute stays **Muted**.
 
 ### Goblin Settings and the device's chat loop (#680)
 

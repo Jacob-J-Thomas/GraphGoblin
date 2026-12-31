@@ -3297,4 +3297,24 @@ describe('Goblin hands-free submission bridge', () => {
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
   });
+
+  it('keeps unmuted consent after reload but waits for this tab’s explicit Resume', async () => {
+    localStorage.setItem(
+      handsFreePreferenceKey(deviceId),
+      JSON.stringify({ enabled: true, muted: false, silenceMs: 2500 }),
+    );
+    const { runtime, client } = await setup();
+    expect(runtime.start).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    expect(screen.queryByText('Loading local speech recognition…')).not.toBeInTheDocument();
+    expect(screen.getByText('Resume starts listening in this tab.')).toBeVisible();
+    expect(JSON.parse(localStorage.getItem(handsFreePreferenceKey(deviceId))!)).toMatchObject({
+      enabled: true,
+      muted: false,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Resume hands-free' }));
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
 });

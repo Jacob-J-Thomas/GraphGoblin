@@ -96,10 +96,80 @@ describe('frame-indexed hands-free request capture', () => {
     }
   });
 
+  it.each([1000, 2500])(
+    'keeps wake-only VAD hangover waiting until the wake timeout at silence=%i',
+    (silenceMs) => {
+      const f = fixture({ silenceMs });
+      f.append(320, true, 0.25);
+      f.append(160, true, 0);
+      const candidateId = f.session.candidateWake({
+        generation: f.generation,
+        observedAtSample: 480,
+      })!;
+      f.session.verifyWakeBoundary({
+        generation: f.generation,
+        candidateId,
+        phraseStartSample: 0,
+        phraseEndSample: 320,
+      });
+      expect(f.append(silenceMs * 16)).toEqual([]);
+      expect(f.session.snapshot().state).toBe('waiting-speech');
+      expect(f.append((5000 - silenceMs) * 16)).toEqual([
+        expect.objectContaining({ type: 'discarded', reason: 'wake-timeout' }),
+      ]);
+    },
+  );
+
+  it('preserves a request beginning after a pause longer than the silence threshold', () => {
+    const f = fixture({ silenceMs: 1000 });
+    f.append(320, true, 0.25);
+    f.append(160, true, 0);
+    const candidateId = f.session.candidateWake({
+      generation: f.generation,
+      observedAtSample: 480,
+    })!;
+    f.session.verifyWakeBoundary({
+      generation: f.generation,
+      candidateId,
+      phraseStartSample: 0,
+      phraseEndSample: 320,
+    });
+    expect(f.append(48_000)).toEqual([]);
+    f.append(320, true, 0.5);
+    f.session.verifyWakeBoundary({
+      generation: f.generation,
+      candidateId,
+      phraseStartSample: 0,
+      phraseEndSample: 320,
+      requestSpeech: { startSample: 48_480, endSample: 48_800 },
+    });
+    const clip = ready(finish(f.session, finalization(f.append(16_000))));
+    expect(clip.startSample).toBe(320);
+    expect(clip.endSample).toBe(48_800);
+    expect(new Int16Array(clip.pcm).at(-1)).toBe(16_384);
+  });
+
+  it('fails closed instead of stranding manual finalization if speech extends beyond its completed barrier', () => {
+    const f = request();
+    f.verify();
+    const event = finalization(f.session.send(f.generation));
+    const flushedThroughSample = f.session.snapshot().nextSample;
+    f.append(160, true, -0.5);
+    expect(
+      f.session.completeFinalization({
+        generation: f.generation,
+        token: event.token,
+        flushedThroughSample,
+      }),
+    ).toEqual([expect.objectContaining({ type: 'discarded', reason: 'invalid-flush' })]);
+    expect(f.session.snapshot().state).toBe('standby');
+    expect(finish(f.session, event)).toEqual([]);
+  });
+
   it('supports an adjusted threshold without basing it on late recognition time', () => {
     const f = request({ silenceMs: 1000 });
-    const event = finalization(f.append(16_000));
-    f.verify();
+    expect(f.append(16_000)).toEqual([]);
+    const event = finalization(f.verify());
     expect(f.session.send(f.generation)).toEqual([]);
     expect(event.reason).toBe('silence');
     expect(ready(finish(f.session, event)).endSample).toBe(1120);
@@ -119,14 +189,16 @@ describe('frame-indexed hands-free request capture', () => {
       generation: f.generation,
       observedAtSample: 483,
     })!;
-    const event = finalization(f.append(40_000));
-    f.session.verifyWakeBoundary({
-      generation: f.generation,
-      candidateId,
-      phraseStartSample: 160,
-      phraseEndSample: 480,
-      requestSpeech: { startSample: 480, endSample: 483 },
-    });
+    expect(f.append(40_000)).toEqual([]);
+    const event = finalization(
+      f.session.verifyWakeBoundary({
+        generation: f.generation,
+        candidateId,
+        phraseStartSample: 160,
+        phraseEndSample: 480,
+        requestSpeech: { startSample: 480, endSample: 483 },
+      }),
+    );
     const clip = ready(finish(f.session, event));
     expect([...new Int16Array(clip.pcm)]).toEqual([16_384, -8192, 24_575]);
     expect(clip.endSample - clip.startSample).toBe(3);
@@ -156,7 +228,8 @@ describe('frame-indexed hands-free request capture', () => {
 
   it('never releases candidate audio before the boundary and request proof are verified', () => {
     const f = request();
-    const event = finalization(f.append(40_000));
+    expect(f.append(40_000)).toEqual([]);
+    const event = finalization(f.session.send(f.generation));
     expect(finish(f.session, event)).toEqual([
       expect.objectContaining({ type: 'discarded', reason: 'unverified-wake' }),
     ]);
@@ -177,9 +250,10 @@ describe('frame-indexed hands-free request capture', () => {
       phraseStartSample: 0,
       phraseEndSample: 320,
     });
-    const events = finish(f.session, finalization(f.append(40_000)));
-    expect(events).toEqual([
-      expect.objectContaining({ type: 'discarded', reason: 'no-request-speech' }),
+    expect(f.append(40_000)).toEqual([]);
+    expect(f.session.snapshot().state).toBe('waiting-speech');
+    expect(f.append(40_000)).toEqual([
+      expect.objectContaining({ type: 'discarded', reason: 'wake-timeout' }),
     ]);
     expect(f.session.snapshot().retainedSamples).toBe(0);
   });
@@ -235,13 +309,6 @@ describe('frame-indexed hands-free request capture', () => {
     f.verify();
     const event = finalization(f.session.send(f.generation));
     f.append(3, true, -0.75);
-    expect(
-      f.session.completeFinalization({
-        generation: f.generation,
-        token: event.token,
-        flushedThroughSample: 1120,
-      }),
-    ).toEqual([]);
     const clip = ready(finish(f.session, event));
     expect(clip.pcm.byteLength).toBe(643 * 2);
     expect(new Int16Array(clip.pcm).at(-1)).toBe(-24_576);

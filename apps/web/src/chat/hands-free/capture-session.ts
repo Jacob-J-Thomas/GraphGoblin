@@ -323,7 +323,9 @@ export class HandsFreeCaptureSession {
     if (!candidate.boundary) return this.discard('unverified-wake');
     if (!candidate.requestSpeech) return this.discard('no-request-speech');
     const endSample = this.speechEnd()!;
-    if (endSample > input.flushedThroughSample) return [];
+    // A completed barrier cannot prove a later extension. Terminate locally instead of
+    // leaving a non-resumable manual/limit token permanently finalizing.
+    if (endSample > input.flushedThroughSample) return this.discard('invalid-flush');
     const startSample = candidate.boundary.endSample;
     if (endSample <= startSample || endSample < candidate.requestSpeech.endSample) {
       return this.discard('no-request-speech');
@@ -381,7 +383,9 @@ export class HandsFreeCaptureSession {
     ) {
       return this.discard('wake-timeout');
     }
-    return speechEnd !== undefined && this.nextSample - speechEnd >= this.silenceSamples
+    return candidate.requestSpeech &&
+      speechEnd !== undefined &&
+      this.nextSample - speechEnd >= this.silenceSamples
       ? this.finalize('silence')
       : [];
   }

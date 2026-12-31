@@ -16,7 +16,11 @@ import {
   supportedChatAudioType,
 } from './recorder.js';
 import { lockChatUpdate, unlockChatUpdate } from '../pwa/chat-update-guard.js';
-import { MicrophoneController, MICROPHONE_DEVICE_KEY } from './microphone.js';
+import {
+  MicrophoneController,
+  MICROPHONE_DEVICE_KEY,
+  claimMicrophoneCapture,
+} from './microphone.js';
 
 class Track extends EventTarget {
   readyState = 'live';
@@ -1269,6 +1273,67 @@ describe('bounded PCM voice drafts', () => {
     expect(owner.getSnapshot().error).not.toMatch(/Settings|microphone check|choose/);
     expect(owner.getSnapshot().segments).toHaveLength(1);
     expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe('unplugged-headset');
+  });
+});
+
+describe('manual microphone handoff from hands-free', () => {
+  it('creates and resumes audio during the gesture, then records after the local lock finishes releasing', async () => {
+    let held = false;
+    const request = vi.fn(
+      async (
+        _name: string,
+        _options: LockOptions,
+        callback: (lock: Lock | null) => Promise<void>,
+      ) => {
+        if (held) return callback(null);
+        held = true;
+        try {
+          return await callback({ name: 'capture', mode: 'exclusive' });
+        } finally {
+          held = false;
+        }
+      },
+    );
+    Object.assign(navigator, { locks: { request } });
+    const handsFree = claimMicrophoneCapture({ requireCrossTab: true })!;
+    try {
+      await handsFree.request({ audio: true });
+      handsFree.release();
+      expect(held).toBe(true);
+      const value = recorder();
+      const starting = value.start('goblin');
+      expect(Context.instances).toHaveLength(1);
+      expect(Context.resumeAudio).toHaveBeenCalledOnce();
+      expect(getUserMedia).toHaveBeenCalledOnce();
+      await starting;
+      expect(value.getSnapshot()).toMatchObject({ status: 'recording', error: undefined });
+      expect(getUserMedia).toHaveBeenCalledTimes(2);
+    } finally {
+      handsFree.release();
+    }
+  });
+
+  it('reports actual foreign-tab contention as waiting and releases setup without claiming permission denial', async () => {
+    const request = vi.fn(
+      (_name: string, _options: LockOptions, callback: (lock: Lock | null) => Promise<void>) =>
+        callback(null),
+    );
+    Object.assign(navigator, { locks: { request } });
+    const value = recorder();
+    await value.start('goblin');
+    expect(value.getSnapshot()).toMatchObject({
+      status: 'idle',
+      dirty: false,
+      permission: 'unknown',
+      errorRecovery: 'wait',
+      error:
+        'The microphone is in use in another tab. Stop the microphone in the other tab, then try again.',
+    });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(Context.instances[0]!.close).toHaveBeenCalledOnce();
+    Object.assign(navigator, { locks: undefined });
+    await value.start('goblin');
+    expect(value.getSnapshot()).toMatchObject({ status: 'recording', error: undefined });
   });
 });
 
