@@ -544,7 +544,7 @@ it('completes cancellation when tree acknowledgement precedes child close', asyn
 // fault is an emitted stream error, not a native observation (#364).
 describe('lost check output through the runner and harness (#364)', () => {
   const flags =
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume';
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt';
   const diagnosis = 'API Error: 401 PRIVATE_STDERR_BODY';
   /** Version and help pass; the sign-in check child follows the given script. */
   function scriptChecks(
@@ -615,7 +615,7 @@ describe('lost check output through the runner and harness (#364)', () => {
           workingDirectory: 'synthetic-workspace',
           model: 'claude-opus-5-5',
           effort: 'xhigh',
-          tools: { configured: 'inherit', mcpServers: [] },
+          tools: { configured: 'isolated', mcpServers: [] },
           options: HarnessOptionsSchema.parse({ sandbox: 'read-only', approval: 'never' }),
           turn: { prompt: 'PRIVATE_PROMPT' },
         },

@@ -117,6 +117,10 @@ describe('strict Claude auth/capability parsing', () => {
       '--print',
       '--no-session-persistence',
       '--resume',
+      // #715
+      '--mcp-config',
+      '--settings',
+      '--append-system-prompt',
     ];
     expect(verifyInstalledCapabilities('2.1.326 (Claude Code)', flags.join(' '))).toBe('2.1.326');
     expect(

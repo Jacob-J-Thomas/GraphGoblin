@@ -28,6 +28,9 @@ const help = [
   '--print',
   '--no-session-persistence',
   '--resume',
+  '--mcp-config',
+  '--settings',
+  '--append-system-prompt',
 ].join(' ');
 const init = {
   type: 'system',
@@ -86,7 +89,7 @@ const request: HarnessStartRequest = {
   workingDirectory: 'synthetic-workspace',
   model: 'claude-opus-5-5',
   effort: 'xhigh',
-  tools: { configured: 'inherit', mcpServers: [] },
+  tools: { configured: 'isolated', mcpServers: [] },
   options: HarnessOptionsSchema.parse({ sandbox: 'read-only', approval: 'never' }),
   turn: { prompt: 'synthetic prompt' },
 };
@@ -469,28 +472,37 @@ describe('Claude existing harness contract', () => {
       );
       expect(calls).toHaveLength(0);
     }
-    // #715: declared servers, instructions and web search are refused until the launch maps them.
-    const refused: [HarnessStartRequest, string][] = [
+    // #715: what the launch cannot carry is refused before any CLI work.
+    const refused: [HarnessStartRequest, string, string][] = [
+      [
+        { ...request, instructions: 'Be brief.\0' },
+        'HARNESS_INVALID_CONFIGURATION',
+        'Claude step instructions must not contain a NUL character',
+      ],
       [
         {
           ...request,
           tools: {
-            configured: 'inherit',
-            mcpServers: [{ id: 'home-assistant', command: '/usr/bin/ha-mcp', args: [] }],
+            configured: 'isolated',
+            mcpServers: [
+              { id: 'home', command: '/usr/bin/a', args: [] },
+              { id: 'home', command: '/usr/bin/b', args: [] },
+            ],
           },
         },
-        'Claude declared MCP servers are not supported yet',
+        'HARNESS_INVALID_CONFIGURATION',
+        'Claude declared MCP server ids must be unique',
       ],
-      [{ ...request, instructions: 'Be brief.' }, 'Claude step instructions are not supported yet'],
       [
-        { ...request, options: { ...request.options, webSearch: true } },
-        'Claude web search is not supported yet',
+        { ...request, tools: { configured: 'other' as 'inherit', mcpServers: [] } },
+        'HARNESS_UNSUPPORTED_POLICY',
+        'Claude tool access configuration is invalid',
       ],
     ];
-    for (const [req, message] of refused) {
+    for (const [req, code, message] of refused) {
       const { harness, calls } = fixture();
       await expect(harness.start(req, new AbortController().signal).result).rejects.toMatchObject({
-        code: 'HARNESS_UNSUPPORTED_POLICY',
+        code,
         message,
       });
       expect(calls).toHaveLength(0);
@@ -922,7 +934,7 @@ describe('Claude preflight and transport failure matrix', () => {
     expect(configuredCalls.at(-1)?.args).not.toContain('--max-budget-usd');
     const withoutSettings = {
       workingDirectory: request.workingDirectory,
-      tools: { configured: 'inherit' as const, mcpServers: [] },
+      tools: { configured: 'isolated' as const, mcpServers: [] },
       options: request.options,
       turn: request.turn,
     };
@@ -1107,6 +1119,7 @@ describe('Claude native structured repair through the engine', () => {
               harness: 'claude',
               prompt: { template: 'Synthetic fixture' },
               harnessOptions: { sandbox: 'read-only', approval: 'never' },
+              tools: { configured: 'isolated' },
               output: { schema: { jsonSchema: schema, native: true, repair: { maxAttempts: 1 } } },
             },
           },
@@ -1718,6 +1731,14 @@ describe('shared non-inferencing launch readiness (#619)', () => {
     },
     {
       change: { mcp_servers: [{ name: 'PRIVATE_SERVER' }] },
+      cause: 'MCP server policy metadata is invalid',
+    },
+    {
+      change: { mcp_servers: [{ name: 'PRIVATE_SERVER', status: 'connected' }] },
+      cause: 'reported an MCP server that was not declared',
+    },
+    {
+      change: { mcp_servers: {} },
       cause: 'effective model/auth/tool/customization policy',
     },
     { change: { model: 'other-model' }, cause: 'effective model/auth/tool/customization policy' },

@@ -26,6 +26,9 @@ const help = [
   '--print',
   '--no-session-persistence',
   '--resume',
+  '--mcp-config',
+  '--settings',
+  '--append-system-prompt',
 ].join(' ');
 const initialized = {
   type: 'control_response',
@@ -128,7 +131,7 @@ const request = (model = 'claude-haiku-5-5'): HarnessStartRequest => ({
   workingDirectory: 'synthetic-workspace',
   model,
   effort: 'low',
-  tools: { configured: 'inherit', mcpServers: [] },
+  tools: { configured: 'isolated', mcpServers: [] },
   options: HarnessOptionsSchema.parse({ sandbox: 'read-only', approval: 'never' }),
   turn: { prompt: 'synthetic prompt' },
 });
