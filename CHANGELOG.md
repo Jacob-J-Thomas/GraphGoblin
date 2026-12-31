@@ -16,6 +16,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   See [the behavior and update steps](docs/09-frontend-and-pwa.md#local-goblin-hands-free-902) and
   [hardware acceptance](docs/10-testing-and-quality.md#local-goblin-hands-free-902).
 
+- The delivery dependency audit updates transitive `ws` to 8.23.4 and `js-yaml` to 4.3.3,
+  resolving GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr and GHSA-2xrw-5p2q-h55j. A narrow
+  override replaces Redocly's exact affected `js-yaml` patch. Install the frozen lockfile and
+  rebuild; no data migration or configuration change is needed.
+
 - The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
   with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
   text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent

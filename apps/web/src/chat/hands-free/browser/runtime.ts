@@ -61,6 +61,7 @@ interface WarmResources {
   context: AudioContext;
   abort: AbortController;
   engine?: LocalSpeechEngine;
+  workletReady?: Promise<void>;
 }
 interface Capture {
   version: number;
@@ -167,6 +168,42 @@ export class BrowserHandsFree {
     this.silenceMs = milliseconds;
     // The existing session keeps its own threshold; this value applies at the next arm.
   };
+
+  private initializeWorklet(warm: WarmResources): Promise<void> {
+    if (warm.workletReady) return warm.workletReady;
+    const url = URL.createObjectURL(
+      new Blob([HANDS_FREE_WORKLET_SOURCE], { type: 'text/javascript' }),
+    );
+    // Processor names belong to the AudioContext, which survives successful handoffs.
+    // Share its one initialization; a fresh context gets its own registration after mute/failure.
+    warm.workletReady = new Promise<void>((resolve, reject) => {
+      const signal = warm.abort.signal;
+      let settled = false;
+      const finish = (ready: boolean) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', abort);
+        URL.revokeObjectURL(url);
+        if (ready) resolve();
+        else reject(new Error('audio'));
+      };
+      const abort = () => finish(false);
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) {
+        abort();
+        return;
+      }
+      try {
+        void warm.context.audioWorklet.addModule(url).then(
+          () => finish(true),
+          () => finish(false),
+        );
+      } catch {
+        finish(false);
+      }
+    });
+    return warm.workletReady;
+  }
 
   start = async (identity: string): Promise<void> => {
     if (this.disposed || (this.capture?.identity === identity && this.current(this.capture)))
@@ -281,14 +318,7 @@ export class BrowserHandsFree {
       )
         throw new Error('microphone');
       problem = 'audio';
-      const url = URL.createObjectURL(
-        new Blob([HANDS_FREE_WORKLET_SOURCE], { type: 'text/javascript' }),
-      );
-      try {
-        await warm.context.audioWorklet.addModule(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      await this.initializeWorklet(warm);
       if (!this.valid(capture)) return;
       if (
         !Number.isFinite(warm.context.sampleRate) ||

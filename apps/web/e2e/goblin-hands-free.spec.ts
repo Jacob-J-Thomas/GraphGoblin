@@ -24,6 +24,11 @@ interface BrowserEvidence {
   getUserMediaCalls: number;
   frames: number;
   chunks: number;
+  workletNodes: number;
+  audioContexts: number;
+  workletContextIds: number[];
+  addModuleContextIds: number[];
+  addModuleFailures: string[];
 }
 declare global {
   interface Window {
@@ -117,8 +122,37 @@ async function openSyntheticBrowser(file: string): Promise<{ browser: Browser; p
   });
   const page = await context.newPage();
   await page.addInitScript(() => {
-    const evidence: BrowserEvidence = { getUserMediaCalls: 0, frames: 0, chunks: 0 };
+    const evidence: BrowserEvidence = {
+      getUserMediaCalls: 0,
+      frames: 0,
+      chunks: 0,
+      workletNodes: 0,
+      audioContexts: 0,
+      workletContextIds: [],
+      addModuleContextIds: [],
+      addModuleFailures: [],
+    };
     window.__handsFreeEvidence = evidence;
+    const contextIds = new WeakMap<BaseAudioContext, number>();
+    const NativeContext = window.AudioContext;
+    window.AudioContext = class extends NativeContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        const id = ++evidence.audioContexts;
+        contextIds.set(this, id);
+        const nativeAddModule = this.audioWorklet.addModule.bind(this.audioWorklet);
+        Object.defineProperty(this.audioWorklet, 'addModule', {
+          configurable: true,
+          value: (...args: Parameters<AudioWorklet['addModule']>) => {
+            evidence.addModuleContextIds.push(id);
+            return nativeAddModule(...args).catch((error: unknown) => {
+              evidence.addModuleFailures.push(error instanceof Error ? error.name : String(error));
+              throw error;
+            });
+          },
+        });
+      }
+    };
     const nativeMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
       configurable: true,
@@ -132,6 +166,8 @@ async function openSyntheticBrowser(file: string): Promise<{ browser: Browser; p
       constructor(context: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
         super(context, name, options);
         if (name !== 'goblin-hands-free-pcm') return;
+        evidence.workletNodes++;
+        evidence.workletContextIds.push(contextIds.get(context) ?? -1);
         this.port.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
           if (!data || typeof data !== 'object') return;
           const message = data as { type?: unknown; samples?: unknown };
@@ -161,7 +197,7 @@ process.stdin.on('end', () => {
 });
 `;
 
-async function openPairedChat(page: Page, request: APIRequestContext) {
+async function openPairedChat(page: Page, request: APIRequestContext, scriptedTurns = 1) {
   const instance = await control(request, '/apps', {
     requireApiKey: true,
     env: { GG_GOBLIN_DIST: resolve('dist-goblin') },
@@ -202,7 +238,10 @@ async function openPairedChat(page: Page, request: APIRequestContext) {
   ).toBe(200);
   await control(request, '/harness/script', {
     instanceId: instance['instanceId'],
-    turns: [{ matchPrompt: question, finalText: 'A tablespoon has three teaspoons.' }],
+    turns: Array.from({ length: scriptedTurns }, () => ({
+      matchPrompt: question,
+      finalText: 'A tablespoon has three teaspoons.',
+    })),
   });
   await page.context().route('**/chat/session', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
@@ -462,6 +501,147 @@ test('real local wake engine sends one request-only canonical WAV and admitted t
   }
 });
 
+test('real local engine rearms after reply and sends a second request once', async ({
+  request,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const fixture = await paddedFixture('no-pause');
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  const traffic = await observeTraffic(page);
+  try {
+    const { url, instanceId } = await openPairedChat(page, request, 2);
+    await enable(page);
+    const region = page.getByRole('region', { name: 'Hands-free' });
+    const replies = page.locator('[data-chat-reply] p').filter({
+      hasText: 'A tablespoon has three teaspoons.',
+    });
+    await expect.poll(() => traffic.uploads, { timeout: 45_000 }).toBe(1);
+    await expect(replies).toHaveCount(1, { timeout: 45_000 });
+    await expect(region).toContainText('Waiting for “Hey Goblin”', { timeout: 45_000 });
+    await expect
+      .poll(() => page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls), {
+        timeout: 45_000,
+      })
+      .toBeGreaterThanOrEqual(2);
+    await expect.poll(() => traffic.uploads, { timeout: 45_000 }).toBe(2);
+    await expect(replies).toHaveCount(2, { timeout: 45_000 });
+    await region.getByRole('button', { name: 'Mute hands-free' }).click();
+    await expect(region).toContainText('Hands-free: Muted');
+    expect(traffic.uploads).toBe(2);
+    expect(traffic.turns).toBe(2);
+    expect(traffic.bytes).toHaveLength(2);
+    expect(
+      await page.evaluate(() => window.__handsFreeEvidence.workletNodes),
+    ).toBeGreaterThanOrEqual(2);
+    const audio = await page.evaluate(() => window.__handsFreeEvidence);
+    expect(audio.audioContexts).toBe(1);
+    expect(audio.workletContextIds.length).toBeGreaterThanOrEqual(2);
+    expect(audio.workletContextIds.every((id) => id === 1)).toBe(true);
+    // A retained AudioContext owns one processor registration across every re-arm.
+    expect(audio.addModuleContextIds).toEqual([1]);
+    expect(audio.addModuleFailures).toEqual([]);
+    expect(traffic.leakedText).toBe(false);
+    expect(traffic.logs.some((message) => /hey goblin|how many teaspoons/i.test(message))).toBe(
+      false,
+    );
+    expect(
+      traffic.urls
+        .filter((item) => /^https?:/.test(item))
+        .every((item) => new URL(item).origin === new URL(url).origin),
+    ).toBe(true);
+    const source = wav(Buffer.concat([Buffer.alloc(leadingFrames * 2), sourcePcm(fixture.source)]));
+    const alignment = traffic.bytes.map((bytes) => {
+      const { frames } = inspectWav(bytes);
+      const match = bestStart(source, bytes);
+      expect(match.correlation).toBeGreaterThan(0.5);
+      expect(match.frame).toBeGreaterThan(leadingFrames + 9_000);
+      expect(match.frame).toBeLessThan(leadingFrames + 11_000);
+      expect(match.frame + frames).toBeGreaterThan(leadingFrames + 38_000);
+      return { ...match, frames, sha256: createHash('sha256').update(bytes).digest('hex') };
+    });
+    const harness = await control(request, '/harness/requests', { instanceId });
+    expect(harness['started']).toHaveLength(2);
+    const credentials = await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('graphgoblin.goblin.device.v1')!) as {
+          deviceToken: string;
+        },
+    );
+    const headers = { authorization: `Bearer ${credentials.deviceToken}` };
+    const conversations = (await (
+      await request.get(`${url}/chat/conversations`, { headers })
+    ).json()) as { items: ChatConversation[] };
+    expect(conversations.items).toHaveLength(1);
+    const turns = (await (
+      await request.get(`${url}/chat/conversations/${conversations.items[0]!.id}/turns`, {
+        headers,
+      })
+    ).json()) as { items: ChatTurn[] };
+    expect(turns.items).toHaveLength(2);
+    for (const turn of turns.items)
+      expect(turn).toMatchObject({
+        runStatus: 'succeeded',
+        input: { kind: 'audio' },
+        inputTranscript: question,
+      });
+    expect(turns.items[0]!.input).not.toEqual(turns.items[1]!.input);
+    const output = process.env['GG_HANDS_FREE_CAPTURE_DIR'];
+    if (output) {
+      await mkdir(output, { recursive: true });
+      for (const [index, bytes] of traffic.bytes.entries()) {
+        const path = join(
+          output,
+          `rearm-upload-${index + 1}-${alignment[index]!.sha256.slice(0, 12)}.wav`,
+        );
+        try {
+          await writeFile(path, bytes, { flag: 'wx' });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+          expect(await readFile(path)).toEqual(bytes);
+        }
+      }
+    }
+    await testInfo.attach('hands-free-two-turn-waveforms', {
+      body: JSON.stringify(
+        {
+          sourceSha256: createHash('sha256').update(fixture.source).digest('hex'),
+          alignment,
+          uploads: traffic.uploads,
+          turns: traffic.turns,
+          runs: (harness['started'] as unknown[]).length,
+          note: 'Real browser local Vosk/fvad/AudioWorklet and API; synthetic file microphone, fake gateway STT and replies. No Pi evidence.',
+        },
+        null,
+        2,
+      ),
+      contentType: 'application/json',
+    });
+  } finally {
+    const observed = await page.evaluate(() => window.__handsFreeEvidence).catch(() => undefined);
+    const evidence = {
+      browser: observed,
+      uploads: traffic.uploads,
+      turns: traffic.turns,
+      logs: traffic.logs,
+    };
+    await testInfo.attach('hands-free-rearm-browser-observation', {
+      body: JSON.stringify(evidence, null, 2),
+      contentType: 'application/json',
+    });
+    const output = process.env['GG_HANDS_FREE_CAPTURE_DIR'];
+    const variant = process.env['GG_HANDS_FREE_REARM_VARIANT'];
+    if (output && variant) {
+      await mkdir(output, { recursive: true });
+      await writeFile(
+        join(output, `rearm-observation-${variant}.json`),
+        JSON.stringify(evidence, null, 2),
+      );
+    }
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
 test('paired tabs lease one microphone and transfer it only after deliberate mute', async ({
   request,
 }) => {
@@ -476,7 +656,16 @@ test('paired tabs lease one microphone and transfer it only after deliberate mut
     expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(0);
     const secondPage = await page.context().newPage();
     await secondPage.addInitScript(() => {
-      const evidence: BrowserEvidence = { getUserMediaCalls: 0, frames: 0, chunks: 0 };
+      const evidence: BrowserEvidence = {
+        getUserMediaCalls: 0,
+        frames: 0,
+        chunks: 0,
+        workletNodes: 0,
+        audioContexts: 0,
+        workletContextIds: [],
+        addModuleContextIds: [],
+        addModuleFailures: [],
+      };
       window.__handsFreeEvidence = evidence;
       const nativeMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {

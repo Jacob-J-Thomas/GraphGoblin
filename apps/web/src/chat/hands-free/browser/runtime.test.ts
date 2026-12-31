@@ -29,7 +29,23 @@ class Context extends EventTarget {
   sampleRate = 16000;
   state = 'running';
   destination = new Node();
-  audioWorklet = { addModule: vi.fn(() => Promise.resolve(undefined)) };
+  // Strict module-error propagation exercises portability and failure cleanup. Chromium159
+  // reports duplicate registration inside the worklet but can still resolve addModule;
+  // this fixture's rejection is not evidence of an observed Chromium capture failure.
+  private readonly loadedModules = new Set<string>();
+  private processorRegistered = false;
+  audioWorklet = {
+    addModule: vi.fn((url: string) => {
+      if (this.loadedModules.has(url)) return Promise.resolve();
+      if (this.processorRegistered)
+        return Promise.reject(
+          new DOMException('Processor name is already registered.', 'NotSupportedError'),
+        );
+      this.loadedModules.add(url);
+      this.processorRegistered = true;
+      return Promise.resolve();
+    }),
+  };
   resume = vi.fn(() => Promise.resolve(undefined));
   close = vi.fn(() => {
     this.state = 'closed';
@@ -181,10 +197,11 @@ beforeEach(() => {
       query: vi.fn(() => Promise.resolve(Object.assign(new EventTarget(), { state: 'granted' }))),
     },
   });
+  let moduleUrl = 0;
   vi.stubGlobal(
     'URL',
     Object.assign(URL, {
-      createObjectURL: vi.fn(() => 'blob:synthetic'),
+      createObjectURL: vi.fn(() => `blob:synthetic-${++moduleUrl}`),
       revokeObjectURL: vi.fn(),
     }),
   );
@@ -233,6 +250,147 @@ describe('explicit browser hands-free lifecycle', () => {
     await f.start();
     expect(f.createEngine).toHaveBeenCalledOnce();
     expect(Context.all).toHaveLength(1);
+  });
+
+  it('initializes the retained context processor once across consecutive successful requests', async () => {
+    const f = fixture();
+    await f.start();
+    f.request();
+    f.silence();
+    await settle();
+    expect(f.onReady).toHaveBeenCalledOnce();
+    const nextTrack = new Track();
+    const nextLease = {
+      request: vi.fn(() =>
+        Promise.resolve({ getTracks: () => [nextTrack], getAudioTracks: () => [nextTrack] }),
+      ),
+      release: vi.fn(),
+    };
+    mocks.claim.mockReturnValue(nextLease);
+    await f.start();
+    expect(f.runtime.getSnapshot()).toMatchObject({
+      status: 'standby',
+      dirty: false,
+      active: true,
+    });
+    f.request();
+    f.silence();
+    await settle();
+    expect(f.onReady).toHaveBeenCalledTimes(2);
+    expect(Context.all).toHaveLength(1);
+    expect(Context.all[0]!.audioWorklet.addModule).toHaveBeenCalledOnce();
+    expect(f.createEngine).toHaveBeenCalledOnce();
+    expect(Worklet.all).toHaveLength(2);
+    expect(f.lease.request).toHaveBeenCalledOnce();
+    expect(nextLease.request).toHaveBeenCalledOnce();
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(nextTrack.stop).toHaveBeenCalledOnce();
+    expect(f.lease.release).toHaveBeenCalledOnce();
+    expect(nextLease.release).toHaveBeenCalledOnce();
+  });
+
+  it.each(['resolve', 'reject'] as const)(
+    'cancels pending module initialization and ignores its late %s after a fresh capture starts',
+    async (outcome) => {
+      let resolve!: () => void;
+      let reject!: (reason: unknown) => void;
+      const pending = new Promise<void>((done, fail) => {
+        resolve = done;
+        reject = fail;
+      });
+      class PendingModuleContext extends Context {
+        override audioWorklet = { addModule: vi.fn(() => pending) };
+      }
+      vi.stubGlobal('AudioContext', PendingModuleContext);
+      const f = fixture();
+      const starting = f.start();
+      await settle();
+      expect(Context.all[0]!.audioWorklet.addModule).toHaveBeenCalledOnce();
+      const repeated = f.start();
+      await repeated;
+      expect(f.lease.request).toHaveBeenCalledOnce();
+      expect(Context.all[0]!.audioWorklet.addModule).toHaveBeenCalledOnce();
+      f.runtime.mute();
+      await starting;
+      expect(f.track.stop).toHaveBeenCalledOnce();
+      expect(f.lease.release).toHaveBeenCalledOnce();
+      expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(Worklet.all).toHaveLength(0);
+      vi.stubGlobal('AudioContext', Context);
+      await f.start();
+      expect(f.runtime.getSnapshot().status).toBe('standby');
+      if (outcome === 'resolve') resolve();
+      else reject(new DOMException('late module failure', 'NotSupportedError'));
+      await settle();
+      expect(f.runtime.getSnapshot().status).toBe('standby');
+      expect(Context.all).toHaveLength(2);
+      expect(Context.all[0]!.close).toHaveBeenCalledOnce();
+      expect(Context.all[1]!.close).not.toHaveBeenCalled();
+      expect(Context.all[1]!.audioWorklet.addModule).toHaveBeenCalledOnce();
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+      expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+      expect(Worklet.all).toHaveLength(1);
+      expect(f.onReady).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['reject', 'throw'] as const)(
+    'closes a context after module initialization %s and initializes its replacement once',
+    async (outcome) => {
+      class FailedModuleContext extends Context {
+        override audioWorklet = {
+          addModule: vi.fn(() => {
+            if (outcome === 'throw') throw new DOMException('module failure', 'NotSupportedError');
+            return Promise.reject(new DOMException('module failure', 'NotSupportedError'));
+          }),
+        };
+      }
+      vi.stubGlobal('AudioContext', FailedModuleContext);
+      const f = fixture();
+      await f.start();
+      expect(f.runtime.getSnapshot()).toMatchObject({ status: 'unavailable', error: 'audio' });
+      expect(f.track.stop).toHaveBeenCalledOnce();
+      expect(f.lease.release).toHaveBeenCalledOnce();
+      expect(Context.all[0]!.close).toHaveBeenCalledOnce();
+      expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(Worklet.all).toHaveLength(0);
+      vi.stubGlobal('AudioContext', Context);
+      await f.runtime.retry('fixed');
+      expect(f.runtime.getSnapshot().status).toBe('standby');
+      expect(Context.all).toHaveLength(2);
+      expect(Context.all[0]!.audioWorklet.addModule).toHaveBeenCalledOnce();
+      expect(Context.all[1]!.audioWorklet.addModule).toHaveBeenCalledOnce();
+      expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+      expect(f.createEngine).toHaveBeenCalledTimes(2);
+      expect(f.onReady).not.toHaveBeenCalled();
+    },
+  );
+
+  it('settles timed-out module initialization, revokes its URL and ignores late success', async () => {
+    let resolve!: () => void;
+    const pending = new Promise<void>((done) => {
+      resolve = done;
+    });
+    class PendingModuleContext extends Context {
+      override audioWorklet = { addModule: vi.fn(() => pending) };
+    }
+    vi.stubGlobal('AudioContext', PendingModuleContext);
+    const f = fixture();
+    const starting = f.start();
+    await settle();
+    await vi.advanceTimersByTimeAsync(120000);
+    await starting;
+    expect(f.runtime.getSnapshot()).toMatchObject({ status: 'unavailable', error: 'timeout' });
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.lease.release).toHaveBeenCalledOnce();
+    expect(Context.all[0]!.close).toHaveBeenCalledOnce();
+    expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+    resolve();
+    await settle();
+    expect(f.runtime.getSnapshot().status).toBe('unavailable');
+    expect(Worklet.all).toHaveLength(0);
+    expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+    expect(f.onReady).not.toHaveBeenCalled();
   });
 
   it('permits resumed speech while the final ASR barrier is pending and sends the continued clip once', async () => {
