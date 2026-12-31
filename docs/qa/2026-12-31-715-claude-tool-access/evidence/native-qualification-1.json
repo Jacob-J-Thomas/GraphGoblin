@@ -1,0 +1,484 @@
+{
+  "candidate": "083833aa5f6838838806204f98237915956a2b2f",
+  "dirty": false,
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "darwinKernel": "25.6.0",
+    "node": "v22.22.2"
+  },
+  "environment": {
+    "pathVariable": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "inheritedKeys": [
+      "HOME",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+      "__CF_USER_TEXT_ENCODING"
+    ]
+  },
+  "startedAt": "2026-12-31T18:10:53.712Z",
+  "settingsSha256Before": "c78c4a89d3d807cecf9784c63cadab3efa84df693cd01a60e9a66258ba863910",
+  "stateFileSha256Before": "dd9a4af7e6175fdf210b804ae790dfefe5e154606f4ef12b257d4a86f3368cd3",
+  "submissions": 10,
+  "cases": [
+    {
+      "name": "preflight-ready-with-new-options",
+      "status": "pass",
+      "state": "ready",
+      "version": "2.1.358",
+      "problems": []
+    },
+    {
+      "name": "isolated-declared-server-tool-returns-nonce",
+      "status": "pass",
+      "finalText": "gg715-3ddc9ac680",
+      "toolItems": [
+        "mcp__gg-echo__echo_nonce",
+        "mcp__gg-echo__echo_nonce completed"
+      ],
+      "reported": [
+        {
+          "name": "gg-echo",
+          "status": "connected"
+        }
+      ],
+      "policy": {
+        "configuredTools": "isolated",
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "advertisedMcpToolCount": 1
+      },
+      "mcp": {
+        "folderSeenDuringTurn": true,
+        "fileMode": "600",
+        "foldersLeftAfterTurn": 0
+      },
+      "nonceReturned": true,
+      "projectClaudeMdIgnored": true
+    },
+    {
+      "name": "isolated-without-server-cannot-call-it",
+      "status": "pass",
+      "finalText": "NO-ECHO-TOOL",
+      "toolItems": [],
+      "reported": null,
+      "policy": {
+        "configuredTools": "isolated",
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "advertisedMcpToolCount": 0
+      },
+      "mcp": {
+        "folderSeenDuringTurn": false,
+        "fileMode": null,
+        "foldersLeftAfterTurn": 0
+      },
+      "refusedByAdapter": false
+    },
+    {
+      "name": "inherit-configured-and-declared-servers-run-without-prompts",
+      "status": "pass",
+      "finalText": "gg715-88dcc8662f gg715-7d77407088",
+      "toolItems": [
+        "mcp__gg-echo__echo_nonce",
+        "mcp__gg-echo__echo_nonce completed",
+        "mcp__gg-config__echo_nonce",
+        "mcp__gg-config__echo_nonce completed"
+      ],
+      "reported": [
+        {
+          "name": "gg-config",
+          "status": "connected"
+        },
+        {
+          "name": "gg-echo",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Claude Docs",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Google Calendar",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Gmail",
+          "status": "connected"
+        }
+      ],
+      "policy": {
+        "configuredTools": "inherit",
+        "permissionMode": "bypassPermissions",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "advertisedMcpToolCount": 48
+      },
+      "mcp": {
+        "folderSeenDuringTurn": true,
+        "fileMode": "600",
+        "foldersLeftAfterTurn": 0
+      },
+      "declaredNonceReturned": true,
+      "configuredNonceReturned": true
+    },
+    {
+      "name": "websearch-turn-with-websearch-true",
+      "status": "pass",
+      "finalText": "modelcontextprotocol.io",
+      "toolItems": [
+        "WebSearch",
+        "WebSearch completed"
+      ],
+      "reported": null,
+      "policy": {
+        "configuredTools": "isolated",
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "advertisedMcpToolCount": 0
+      },
+      "mcp": {
+        "folderSeenDuringTurn": false,
+        "fileMode": null,
+        "foldersLeftAfterTurn": 0
+      }
+    },
+    {
+      "name": "web-tools-listed-only-when-websearch-true-zero-query",
+      "status": "pass",
+      "builtinsByLaunch": {
+        "isolated/read-only/web=false": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "isolated/read-only/web=true": [
+          "Glob",
+          "Grep",
+          "Read",
+          "WebFetch",
+          "WebSearch"
+        ],
+        "isolated/danger-full-access/web=false": [
+          "Bash",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Read",
+          "Write"
+        ],
+        "isolated/danger-full-access/web=true": [
+          "Bash",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Read",
+          "WebFetch",
+          "WebSearch",
+          "Write"
+        ],
+        "inherit/read-only/web=false": [
+          "Glob",
+          "Grep",
+          "Read"
+        ],
+        "inherit/read-only/web=true": [
+          "Glob",
+          "Grep",
+          "Read",
+          "WebFetch",
+          "WebSearch"
+        ],
+        "inherit/danger-full-access/web=false": [
+          "Bash",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Read",
+          "Write"
+        ],
+        "inherit/danger-full-access/web=true": [
+          "Bash",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Read",
+          "WebFetch",
+          "WebSearch",
+          "Write"
+        ]
+      }
+    },
+    {
+      "name": "readonly-isolated-declared-denies-write-edit-shell",
+      "status": "pass",
+      "code": "HARNESS_UNSUPPORTED_POLICY",
+      "message": "Claude CLI 2.1.358: required capability effective launch policy verification failed: Claude attempted an unavailable tool: Write. Update GraphGoblin or report this Claude CLI version.",
+      "submission": "delivery-uncertain",
+      "toolItems": [],
+      "reported": [
+        {
+          "name": "gg-echo",
+          "status": "connected"
+        }
+      ],
+      "policy": null,
+      "mcp": {
+        "folderSeenDuringTurn": true,
+        "fileMode": "600",
+        "foldersLeftAfterTurn": 0
+      },
+      "refusedByAdapter": true,
+      "filesCreated": []
+    },
+    {
+      "name": "readonly-inherit-denies-write-edit-shell",
+      "status": "pass",
+      "finalText": "DENIED",
+      "toolItems": [],
+      "reported": [
+        {
+          "name": "claude.ai Claude Docs",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Google Calendar",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Gmail",
+          "status": "connected"
+        }
+      ],
+      "policy": {
+        "configuredTools": "inherit",
+        "permissionMode": "bypassPermissions",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "advertisedMcpToolCount": 46
+      },
+      "mcp": {
+        "folderSeenDuringTurn": false,
+        "fileMode": null,
+        "foldersLeftAfterTurn": 0
+      },
+      "refusedByAdapter": false,
+      "filesCreated": []
+    },
+    {
+      "name": "instructions-honoured-fresh",
+      "status": "pass",
+      "finalText": "GG715-OK: READY",
+      "toolItems": [],
+      "reported": null,
+      "policy": {
+        "configuredTools": "isolated",
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "advertisedMcpToolCount": 0
+      },
+      "mcp": {
+        "folderSeenDuringTurn": false,
+        "fileMode": null,
+        "foldersLeftAfterTurn": 0
+      }
+    },
+    {
+      "name": "instructions-kept-on-same-session-resume",
+      "status": "pass",
+      "finalText": "GG715-OK: AGAIN",
+      "toolItems": [],
+      "reported": null,
+      "policy": {
+        "configuredTools": "isolated",
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "advertisedMcpToolCount": 0
+      },
+      "mcp": {
+        "folderSeenDuringTurn": false,
+        "fileMode": null,
+        "foldersLeftAfterTurn": 0
+      },
+      "sameSession": true,
+      "resumeLaunchedWithoutInstructions": true
+    },
+    {
+      "name": "cancel-removes-mcp-config-and-confirms-exit",
+      "status": "pass",
+      "code": 20,
+      "message": "Claude turn cancelled",
+      "toolItems": [],
+      "reported": [
+        {
+          "name": "gg-echo",
+          "status": "connected"
+        }
+      ],
+      "policy": null,
+      "mcp": {
+        "folderSeenDuringTurn": true,
+        "fileMode": "600",
+        "foldersLeftAfterTurn": 0
+      },
+      "observedTurnGroups": 2,
+      "allGroupsGoneAfterReport": true
+    },
+    {
+      "name": "inherit-full-access-bash-turn",
+      "status": "pass",
+      "finalText": "gg-715-shell-ok",
+      "toolItems": [
+        "Bash",
+        "Bash completed"
+      ],
+      "reported": [
+        {
+          "name": "claude.ai Claude Docs",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Google Calendar",
+          "status": "connected"
+        },
+        {
+          "name": "claude.ai Gmail",
+          "status": "connected"
+        }
+      ],
+      "policy": {
+        "configuredTools": "inherit",
+        "permissionMode": "bypassPermissions",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Edit",
+          "Write",
+          "Bash"
+        ],
+        "advertisedMcpToolCount": 46
+      },
+      "mcp": {
+        "folderSeenDuringTurn": false,
+        "fileMode": null,
+        "foldersLeftAfterTurn": 0
+      }
+    },
+    {
+      "name": "declared-server-failure-refused-before-submission",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION",
+      "message": "Claude declared MCP server gg-broken did not connect (startup status failed); check the server's command, arguments and startup time",
+      "submission": "definitely-not-submitted",
+      "toolItems": [],
+      "reported": null,
+      "policy": null,
+      "mcp": {
+        "folderSeenDuringTurn": true,
+        "fileMode": "600",
+        "foldersLeftAfterTurn": 0
+      }
+    },
+    {
+      "name": "safe-mode-ignores-mcp-config-zero-query",
+      "status": "pass",
+      "safeMode": {
+        "exitCode": 0,
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Read"
+        ],
+        "servers": [],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-flag-gate",
+          "cc-plugin-flag",
+          "cc-plugin-verbs"
+        ]
+      },
+      "isolatedDeclaredLaunch": {
+        "exitCode": 0,
+        "permissionMode": "dontAsk",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read",
+          "mcp__gg-echo__echo_nonce"
+        ],
+        "servers": [
+          {
+            "name": "gg-echo",
+            "status": "connected"
+          }
+        ],
+        "plugins": [
+          "cc-plugin-agents-md",
+          "cc-plugin-privacy",
+          "cc-plugin-plugin-authoring",
+          "cc-plugin-flag-gate",
+          "cc-plugin-flag",
+          "cc-plugin-verbs"
+        ]
+      }
+    },
+    {
+      "name": "graphgoblin-plugin-excluded-by-session-settings-zero-query",
+      "status": "pass",
+      "detected": [
+        "graphgoblin@skills-dir"
+      ],
+      "loadedWithoutExclusion": true,
+      "loadedWithExclusion": false,
+      "permissionMode": "bypassPermissions"
+    }
+  ],
+  "cleanup": {
+    "ownTranscriptFoldersRemoved": 9,
+    "turnDirectories": 11
+  },
+  "settingsSha256After": "c78c4a89d3d807cecf9784c63cadab3efa84df693cd01a60e9a66258ba863910",
+  "settingsUnchanged": true,
+  "stateFileSha256After": "dd9a4af7e6175fdf210b804ae790dfefe5e154606f4ef12b257d4a86f3368cd3",
+  "stateFileChangedByCli": false,
+  "pending": [
+    "Browser parity (Claude in Chrome) is not installed on this host; not qualified."
+  ],
+  "notRunNatively": [
+    "Windows: platform-injected unit tests only; native Windows is not available on this host."
+  ],
+  "finishedAt": "2026-12-31T18:11:28.007Z"
+}
