@@ -84,7 +84,7 @@ export function toolEvidence(access: {
 }
 
 export function unknownServerMessage(id: string): string {
-  return `MCP server "${id}" is not declared in Settings. Declare it under Settings, Tools, or remove it from the selection.`;
+  return `MCP server "${id}" is not declared in Settings. Declare it under Settings, Tool access, or remove it from the selection.`;
 }
 
 /**
