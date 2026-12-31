@@ -81,7 +81,7 @@ describe('Claude launch arguments for tool access (#715)', () => {
       name: 'inherit read-only',
       launch: claudeLaunch(options('read-only'), { configured: 'inherit', mcpServers: [] }),
       inputs: {},
-      args: '--tools Read,Glob,Grep --permission-mode bypassPermissions --permission-prompts none',
+      args: '--tools Read,Glob,Grep,Skill,Task --permission-mode bypassPermissions --permission-prompts none',
     },
     {
       name: 'inherit full access with web search, a declared server, plugin exclusion and instructions',
@@ -90,7 +90,7 @@ describe('Claude launch arguments for tool access (#715)', () => {
         mcpServers: [echo],
       }),
       inputs: { mcpConfig: 'M', settings: 'S', instructions: 'I' },
-      args: '--mcp-config M --settings S --tools Read,Glob,Grep,Edit,Write,Bash,WebSearch,WebFetch --permission-mode bypassPermissions --permission-prompts none --append-system-prompt I',
+      args: '--mcp-config M --settings S --tools Read,Glob,Grep,Edit,Write,Bash,Skill,Task,WebSearch,WebFetch --permission-mode bypassPermissions --permission-prompts none --append-system-prompt I',
     },
   ];
   it.each(cases)('$name', ({ launch, inputs, args }) => {

@@ -278,6 +278,8 @@ export function mcpToolPrefix(server: string): string {
 const MAX_REPORTED_SERVERS = 256;
 /** Most tools one init may advertise. */
 const MAX_ADVERTISED_TOOLS = 4096;
+/** Most models one inherited result may report, the requested model and sub-agents' models. */
+const MAX_REPORTED_MODELS = 16;
 /**
  * Validated provider MCP status: name and status only. Server configuration, environment,
  * arguments, URLs, tool lists and errors are never read or retained.
@@ -822,10 +824,14 @@ export class ClaudeAccumulator {
       this.completed = { finalText: '', usage, items: this.items };
       return [];
     }
+    // Inherited sub-agents may run on their own configured model (Claude's Explore agent defaults
+    // to Haiku), so `inherit` admits further models beside the requested one, which must be there.
+    const models = object(record.modelUsage) ? Object.keys(record.modelUsage) : undefined;
     if (
-      !object(record.modelUsage) ||
-      Object.keys(record.modelUsage).length !== 1 ||
-      !Object.hasOwn(record.modelUsage, this.options.model)
+      !models ||
+      models.length > MAX_REPORTED_MODELS ||
+      !Object.hasOwn(record.modelUsage as ObjectValue, this.options.model) ||
+      (models.length !== 1 && !this.inherit)
     )
       throw policyError('Claude actual model differs from the requested model');
     const finalText = outputText(record.result),

@@ -205,7 +205,7 @@ describe('inherited Claude turns (#715)', () => {
     const call = turnCall(seen);
     expect(call.args.slice(0, 6)).toEqual([
       '--tools',
-      'Read,Glob,Grep',
+      'Read,Glob,Grep,Skill,Task',
       '--permission-mode',
       'bypassPermissions',
       '--permission-prompts',
@@ -464,7 +464,11 @@ describe('instructions and web search (#715)', () => {
         }),
         new AbortController().signal,
       ).result;
-      expect(arg(turnCall(seen), '--tools')).toBe('Read,Glob,Grep,WebSearch,WebFetch');
+      expect(arg(turnCall(seen), '--tools')).toBe(
+        configured === 'inherit'
+          ? 'Read,Glob,Grep,Skill,Task,WebSearch,WebFetch'
+          : 'Read,Glob,Grep,WebSearch,WebFetch',
+      );
     }
   });
 });

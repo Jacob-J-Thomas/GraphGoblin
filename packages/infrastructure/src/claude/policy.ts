@@ -54,11 +54,18 @@ export const SUPPRESSION_ARGS = [
 /** Built-in web tools that `webSearch: true` adds to either sandbox (#715). */
 export const WEB_TOOLS = ['WebSearch', 'WebFetch'] as const;
 /**
+ * Built-ins `inherit` adds to either sandbox so configured skills and delegation stay usable
+ * (ADR-0096 §1). The names are the ones Claude Code 2.1.358 advertises: `--tools Agent` and
+ * `--tools Task` both advertise `Task`. Natively qualified: a sub-agent of a read-only turn gets
+ * no write or command tool, because `--tools` bounds child agents too.
+ */
+export const DELEGATION_TOOLS = ['Skill', 'Task'] as const;
+/**
  * One turn's effective launch (#715, ADR-0096). `isolated` loads nothing the owner configured:
  * the sandbox's built-in tools, web tools when asked, and only the declared gateway servers.
  * `inherit` loads the owner's effective Claude configuration (settings, MCP servers, plugins,
- * skills, claude.ai connectors, instructions and hooks) while `--tools` still bounds the
- * built-in tools to the sandbox.
+ * skills, claude.ai connectors, instructions and hooks) and adds `Skill` and `Task` so skills and
+ * sub-agents can run, while `--tools` still bounds every other built-in to the sandbox.
  */
 export interface ClaudeLaunch {
   policy: ClaudePolicy;
@@ -93,7 +100,11 @@ export function claudeLaunch(
   return {
     policy,
     configured: tools.configured,
-    builtins: options.webSearch === true ? [...policy.tools, ...WEB_TOOLS] : [...policy.tools],
+    builtins: [
+      ...policy.tools,
+      ...(tools.configured === 'inherit' ? DELEGATION_TOOLS : []),
+      ...(options.webSearch === true ? WEB_TOOLS : []),
+    ],
     permissionMode: tools.configured === 'inherit' ? 'bypassPermissions' : 'dontAsk',
     declared,
   };

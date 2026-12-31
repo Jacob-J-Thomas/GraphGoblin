@@ -314,7 +314,7 @@ describe('web search (#715)', () => {
 
 describe('inherited access (#715)', () => {
   const access = launch('inherit', [echo], 'danger-full-access');
-  const builtins = ['Bash', 'Edit', 'Glob', 'Grep', 'Read', 'Write'];
+  const builtins = ['Bash', 'Edit', 'Glob', 'Grep', 'Read', 'Skill', 'Task', 'Write'];
   const connectors = [
     server('gg-echo'),
     server('claude.ai Gmail', 'connected', 'claudeai'),
@@ -402,6 +402,7 @@ describe('inherited access (#715)', () => {
     const events = acc.push(
       init({
         permissionMode: 'bypassPermissions',
+        tools: ['Task', 'Glob', 'Grep', 'Read', 'Skill'],
         mcp_servers: [server('claude.ai Gmail', 'pending', 'claudeai')],
       }),
     );
@@ -417,6 +418,9 @@ describe('inherited access (#715)', () => {
     expect(() => started().push(inheritInit({ tools: [...builtins, 'Agent'] }))).toThrow(
       /unexpected tool: Agent/,
     );
+    expect(() =>
+      started().push(inheritInit({ tools: builtins.filter((tool) => tool !== 'Task') })),
+    ).toThrow(/advertised tool set differs/);
     expect(() =>
       started().push(inheritInit({ tools: [...builtins, 'mcp__unreported__x'] })),
     ).toThrow(/unexpected tool: mcp__unreported__x/);
@@ -471,5 +475,88 @@ describe('inherited access (#715)', () => {
     expect(() => hooks.push({ type: 'system', subtype: 'hook_started', session_id: id })).toThrow(
       /hooks and plugin installation cannot run/,
     );
+  });
+});
+
+describe('inherited skills and sub-agents (#715 follow-up)', () => {
+  const readOnly = launch('inherit');
+  const delegating = () => {
+    const acc = accumulator(readOnly);
+    acc.push(initialize([command('verify'), command('gg715-skill', false)]));
+    acc.push(
+      init({
+        permissionMode: 'bypassPermissions',
+        tools: ['Task', 'Glob', 'Grep', 'Read', 'Skill'],
+        skills: ['verify', 'gg715-skill'],
+      }),
+    );
+    return acc;
+  };
+  const subagent = (content: unknown[], type: 'assistant' | 'user' = 'assistant') => ({
+    type,
+    parent_tool_use_id: 'task-1',
+    message: { content },
+  });
+  it('admits Skill and Task calls and a sub-agent’s advertised tools', () => {
+    const acc = delegating();
+    expect(acc.push(toolUse('Skill', 'skill-1'))).toContainEqual(
+      expect.objectContaining({
+        item: expect.objectContaining({ type: 'tool-call', summary: 'Skill' }),
+      }),
+    );
+    acc.push(toolResult('skill-1', 'Launching skill: gg715-skill'));
+    acc.push(toolUse('Task', 'task-1'));
+    acc.push(
+      subagent([{ type: 'tool_use', id: 'read-1', name: 'Read', input: { file_path: 'a' } }]),
+    );
+    acc.push(subagent([{ type: 'tool_result', tool_use_id: 'read-1', content: 'x' }], 'user'));
+    acc.push(toolResult('task-1', [{ type: 'text', text: 'done' }]));
+    acc.push(result);
+    expect(acc.finish().items.map((item) => item.summary)).toEqual(
+      expect.arrayContaining(['Skill completed', 'Read a', 'Read completed', 'Task completed']),
+    );
+  });
+  it.each(['Write', 'Edit', 'Bash'])('fails closed on a read-only sub-agent calling %s', (tool) => {
+    const acc = delegating();
+    acc.push(toolUse('Task', 'task-1'));
+    expect(() =>
+      acc.push(subagent([{ type: 'tool_use', id: 'child-1', name: tool, input: {} }])),
+    ).toThrow(new RegExp(`attempted an unavailable tool: ${tool}`));
+  });
+  it('admits sub-agent models beside the requested one, which must be present', () => {
+    const extra = delegating();
+    extra.push({
+      ...result,
+      modelUsage: { 'claude-haiku-5-5': {}, 'claude-sonnet-5-5': {} },
+    });
+    expect(extra.finish().finalText).toBe('done');
+    for (const modelUsage of [
+      { 'claude-sonnet-5-5': {} },
+      Object.fromEntries(
+        Array.from({ length: 17 }, (_, i) => [i ? `m${i}` : 'claude-haiku-5-5', {}]),
+      ),
+      [],
+      null,
+    ]) {
+      const acc = delegating();
+      expect(() => acc.push({ ...result, modelUsage })).toThrow(
+        /actual model differs from the requested model/,
+      );
+    }
+  });
+  it('keeps isolated access free of Skill and Task and to the single requested model', () => {
+    for (const tool of ['Skill', 'Task']) {
+      const acc = accumulator(launch('isolated'));
+      acc.push(initialize());
+      expect(() => acc.push(init({ tools: ['Glob', 'Grep', 'Read', tool] }))).toThrow(
+        new RegExp(`unexpected tool: ${tool}`),
+      );
+    }
+    const acc = accumulator(launch('isolated'));
+    acc.push(initialize());
+    acc.push(init());
+    expect(() =>
+      acc.push({ ...result, modelUsage: { 'claude-haiku-5-5': {}, 'claude-sonnet-5-5': {} } }),
+    ).toThrow(/actual model differs/);
   });
 });
