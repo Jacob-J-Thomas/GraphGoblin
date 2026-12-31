@@ -524,6 +524,33 @@ describe('refusals before the turn starts', () => {
     30_000,
   );
 
+  it.each([undefined, 'thread-123'])(
+    'refuses a launch the operating system would not start, before spawning it (resume %s)',
+    async (resumeId) => {
+      // Four servers of 64 long arguments: one `args` value is over Linux's per-argument limit,
+      // and all four together over the byte bound elsewhere (#906 review round 2, N2).
+      const servers = Array.from({ length: 4 }, (_, index) => ({
+        ...HOME_ASSISTANT,
+        id: `big-${index}`,
+        args: Array.from({ length: 64 }, () => 'a'.repeat(4_000)),
+      }));
+      const { files, session, log } = await fakeTurn({ servers }, {}, resumeId);
+      const refusal = {
+        code: 'HARNESS_INVALID_CONFIGURATION',
+        retriable: false,
+        submission: 'definitely-not-submitted',
+        message: expect.stringMatching(
+          /^The Codex (?:command line|launch argument "mcp_servers\.big-0\.args"|launch arguments and environment) would be too long .*, so the turn did not start: select fewer MCP servers or shorten their definitions, the step instructions or the Codex configOverrides\.$/,
+        ),
+      };
+      await expect(session.result).rejects.toMatchObject(refusal);
+      expect(await drain(session.events)).toEqual([{ type: 'error', ...refusal }]);
+      expect(existsSync(files.argv)).toBe(false);
+      expect(JSON.stringify(log.warn.mock.calls)).not.toContain('never-reported-token');
+    },
+    30_000,
+  );
+
   it('refuses a turn whose enabled GraphGoblin plugin it cannot address', async () => {
     const { files, session } = await fakeTurn(
       {},

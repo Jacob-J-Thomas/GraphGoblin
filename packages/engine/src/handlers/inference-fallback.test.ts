@@ -1065,3 +1065,150 @@ describe('pinned server definitions (#906 review P2-1)', () => {
     expect(kid?.pinned.tools).toEqual({ byHarness: {}, mcpServers: ['files'], servers: [files] });
   });
 });
+
+describe('a recovered turn after a fresh-session choice (#906 review round 2, P2-A)', () => {
+  const CONTINUE =
+    'The previous turn was interrupted before GraphGoblin recorded its result. Continue the task from where you left off and finish it.';
+  const numberSchema = {
+    output: { schema: { jsonSchema: { type: 'number' }, repair: { maxAttempts: 1 } } },
+  };
+  const missing = () => failing('HARNESS_SESSION_MISSING', { submission: 'session-missing' });
+  /** Accepted, ran a command, then the stream dropped: the work may have taken effect. */
+  const interrupted = () =>
+    failing('HARNESS_TRANSPORT_FAILED', {
+      error: { code: 'HARNESS_TRANSPORT_FAILED', message: 'stream dropped', retriable: true },
+      accepted: true,
+      submission: 'delivery-uncertain',
+      items: [{ id: 'c1', type: 'command', summary: 'touch effect', exitCode: 0 }],
+    });
+  class RefusesFirstResume extends FakeHarness {
+    refusals = 1;
+    override resume(
+      sessionId: string,
+      request: Parameters<FakeHarness['resume']>[1],
+      signal: AbortSignal,
+    ) {
+      if (this.refusals-- > 0)
+        throw Object.assign(new Error('Transport failed'), {
+          code: 'HARNESS_TRANSPORT_FAILED',
+          retriable: true,
+          submission: 'definitely-not-submitted',
+        });
+      return super.resume(sessionId, request, signal);
+    }
+  }
+  async function recoverFresh(engine: TestEngine, runId: string) {
+    const failureSeq = engine.events(runId).findLast((event) => event.type === 'run.failed')!.seq;
+    await engine.manager.recoverSession(runId, 'infer', failureSeq);
+    return engine.settle(runId);
+  }
+
+  it('continues an interrupted fallback turn on its own harness and session after a fresh choice on the primary', async () => {
+    const engine = await createTestEngine();
+    // Visit: the primary answers badly, its repair finds the conversation gone.
+    engine.ports.harness.script([
+      { finalText: 'nope' },
+      missing(),
+      failing('HARNESS_QUOTA_EXHAUSTED'),
+    ]);
+    const claude = withClaude(engine, [interrupted(), { finalText: '5' }]);
+    const version = engine.publish(inference({ ...chain(), ...numberSchema }));
+    const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(failed.failure).toMatchObject({
+      code: 'HARNESS_SESSION_MISSING',
+      missingSession: { harness: 'codex' },
+    });
+    // Fresh visit on the primary: quota, so Claude runs a command and is interrupted.
+    const dropped = await recoverFresh(engine, failed.id);
+    expect(dropped.failure).toMatchObject({ code: 'HARNESS_TRANSPORT_FAILED', resumable: true });
+    const claudeSession = ofType(engine.events(failed.id), 'harness.session').at(-1)!.sessionId;
+    const codexResumes = engine.ports.harness.resumed.length;
+    await engine.manager.resume(failed.id);
+    expect((await engine.settle(failed.id)).status).toBe('succeeded');
+    expect(claude.resumed).toMatchObject([
+      { sessionId: claudeSession, request: { turn: { prompt: CONTINUE } } },
+    ]);
+    // Never codex.resume(<claude session>), never a fresh authored re-run on Claude.
+    expect(engine.ports.harness.resumed).toHaveLength(codexResumes);
+    expect(claude.started).toHaveLength(1);
+  });
+
+  it('retries a refused repair on its own later entry, not the fresh entry', async () => {
+    const engine = await createTestEngine();
+    withClaude(engine);
+    const claude = engine.ports.harnesses.claude as FakeHarness;
+    // Claude (entry 0): answers badly, its repair loses the conversation, then quota after the fresh choice.
+    claude.script([{ finalText: 'nope' }, missing(), failing('HARNESS_QUOTA_EXHAUSTED')]);
+    const codex = new RefusesFirstResume(
+      [failing('HARNESS_QUOTA_EXHAUSTED'), { finalText: 'nope' }, { finalText: '9' }],
+      'codex',
+    );
+    engine.ports.harnesses.codex = codex;
+    const version = engine.publish(
+      inference({
+        ...chain(),
+        ...numberSchema,
+        fallback: [
+          { harness: 'claude', model: 'claude-sonnet-5-5', effort: 'low' },
+          { harness: 'codex', model: 'gpt-6-sol' },
+        ],
+      }),
+    );
+    const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(failed.failure).toMatchObject({
+      code: 'HARNESS_SESSION_MISSING',
+      missingSession: { harness: 'claude', fallbackIndex: 0 },
+    });
+    // Fresh visit on entry 0: quota, so entry 1 answers badly and its repair is refused.
+    const refused = await recoverFresh(engine, failed.id);
+    expect(refused.failure).toMatchObject({
+      resumable: true,
+      inference: { promptKind: 'repair', submission: 'definitely-not-submitted' },
+    });
+    const repair = ofType(engine.events(failed.id), 'harness.turn').at(-1)!;
+    expect(repair).toMatchObject({ harness: 'codex', fallbackIndex: 1, promptKind: 'repair' });
+    const claudeCalls = claude.started.length + claude.resumed.length;
+    await engine.manager.resume(failed.id);
+    expect((await engine.settle(failed.id)).status).toBe('succeeded');
+    expect(codex.resumed.at(-1)).toMatchObject({
+      sessionId: repair.resumeSessionId,
+      request: { model: 'gpt-6-sol', turn: { prompt: repair.prompt } },
+    });
+    expect(claude.started.length + claude.resumed.length).toBe(claudeCalls);
+    expect(ofType(engine.events(failed.id), 'harness.turn').at(-1)).toMatchObject({
+      turnId: repair.turnId,
+      harness: 'codex',
+      fallbackIndex: 1,
+    });
+  });
+
+  it('keeps the fallback entry model when the fresh choice was on the same harness', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([
+      { finalText: 'nope' },
+      missing(),
+      failing('HARNESS_QUOTA_EXHAUSTED'),
+      interrupted(),
+      { finalText: '3' },
+    ]);
+    const version = engine.publish(
+      inference({
+        model: 'gpt-6-luna',
+        harnessOptions: readOnly,
+        fallback: [{ harness: 'codex', model: 'gpt-6-sol' }],
+        ...numberSchema,
+      }),
+    );
+    const failed = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(failed.failure?.missingSession).toMatchObject({ model: 'gpt-6-luna' });
+    await recoverFresh(engine, failed.id);
+    const solSession = ofType(engine.events(failed.id), 'harness.session').at(-1)!;
+    expect(solSession).toMatchObject({ model: 'gpt-6-sol' });
+    await engine.manager.resume(failed.id);
+    expect((await engine.settle(failed.id)).status).toBe('succeeded');
+    expect(engine.ports.harness.resumed.at(-1)).toMatchObject({
+      sessionId: solSession.sessionId,
+      request: { model: 'gpt-6-sol', turn: { prompt: CONTINUE } },
+    });
+  });
+});

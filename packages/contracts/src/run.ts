@@ -30,14 +30,27 @@ import {
  * and never returned by a run API (`publicRunPin`). A run admitted before tool access existed pins
  * the empty default.
  */
-export const RunToolPinSchema = z.strictObject({
+const RunToolPinObject = z.strictObject({
   byHarness: ToolsByHarnessSchema.prefault({}),
   mcpServers: z.array(McpServerIdSchema).max(MAX_MCP_SERVERS).default([]),
   servers: z.array(GatewayMcpServerSchema).max(MAX_MCP_SERVERS).optional(),
 });
+/** A stored pin whose ids disagree with its definitions is damaged and fails here, not later. */
+export const RunToolPinSchema = RunToolPinObject.superRefine((pin, context) => {
+  if (
+    pin.servers &&
+    (pin.servers.length !== pin.mcpServers.length ||
+      pin.servers.some((server, index) => server.id !== pin.mcpServers[index]))
+  )
+    context.addIssue({
+      code: 'custom',
+      path: ['mcpServers'],
+      message: 'mcpServers must name exactly the pinned servers, in their order',
+    });
+});
 export type RunToolPin = z.infer<typeof RunToolPinSchema>;
 /** The tool pin as run APIs and the event log carry it: configured access and server ids only. */
-export const PublicRunToolPinSchema = RunToolPinSchema.omit({ servers: true });
+export const PublicRunToolPinSchema = RunToolPinObject.omit({ servers: true });
 export type PublicRunToolPin = z.infer<typeof PublicRunToolPinSchema>;
 
 export const RunStatusSchema = z.enum([

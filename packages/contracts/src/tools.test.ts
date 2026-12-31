@@ -495,3 +495,39 @@ describe('instruction template bound (#906 review P3-8)', () => {
     expect(issuePaths(step('x'.repeat(16_001)))).toEqual(['instructions.template']);
   });
 });
+
+describe('stored tool pin consistency (#906 review round 2, N4)', () => {
+  const pinned = (mcpServers: string[], servers: { id: string }[]) =>
+    RunPinSchema.safeParse(
+      samplePin({
+        tools: {
+          byHarness: {},
+          mcpServers,
+          servers: servers.map((entry) => ({ ...server, ...entry, args: [] })),
+        },
+      }),
+    );
+
+  it('accepts ids that name exactly the pinned servers, in order', () => {
+    expect(
+      pinned(['home-assistant', 'files'], [{ id: 'home-assistant' }, { id: 'files' }]).success,
+    ).toBe(true);
+    expect(pinned([], []).success).toBe(true);
+    // The public pin carries ids only.
+    expect(
+      RunPinSchema.safeParse(samplePin({ tools: { byHarness: {}, mcpServers: ['files'] } }))
+        .success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a missing id', ['home-assistant'], [{ id: 'home-assistant' }, { id: 'files' }]],
+    ['an extra id', ['home-assistant', 'files'], [{ id: 'home-assistant' }]],
+    ['a different id', ['files'], [{ id: 'home-assistant' }]],
+    ['another order', ['files', 'home-assistant'], [{ id: 'home-assistant' }, { id: 'files' }]],
+  ])('refuses a damaged pin with %s', (_, ids, servers) => {
+    const result = pinned(ids, servers);
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toEqual(['tools.mcpServers']);
+  });
+});

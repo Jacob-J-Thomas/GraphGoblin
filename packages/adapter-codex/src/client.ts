@@ -12,6 +12,7 @@ import {
   type MachineTools,
   type ToolPlan,
 } from './tools.js';
+import { launchArgs, oversizedLaunch } from './launch.js';
 
 /** The slice of the SDK's `Thread` the harness uses. Tests substitute a fixture replayer. */
 export interface CodexThreadLike {
@@ -44,8 +45,9 @@ export type MachineInspector = (
  * The SDK client for real turns (ADR-0096). Before each turn it reads what the tool plan needs
  * from the machine's Codex configuration and completes the configuration with it (`turnConfig`):
  * standalone servers switched off for an isolated turn, declared server names checked, and
- * GraphGoblin's own plugin switched off. Constructing it, or a thread, spawns nothing; a turn's
- * start follows the listings.
+ * GraphGoblin's own plugin switched off. A launch the operating system would refuse is refused
+ * before the SDK spawns it (`oversizedLaunch`). Constructing it, or a thread, spawns nothing; a
+ * turn's start follows the listings.
  */
 export function toolClient(
   options: CodexOptions,
@@ -54,6 +56,7 @@ export function toolClient(
 ): CodexClientLike {
   const thread = (
     threadOptions: ThreadOptions | undefined,
+    resumeId: string | undefined,
     open: (client: Codex) => CodexThreadLike,
   ): CodexThreadLike => ({
     async runStreamed(input, turnOptions) {
@@ -61,12 +64,26 @@ export function toolClient(
       const machine = await inspect(threadOptions?.workingDirectory, signal, machineNeeds(plan));
       signal?.throwIfAborted();
       const config = turnConfig(plan, machine);
+      const args = launchArgs(
+        config,
+        threadOptions ?? {},
+        resumeId,
+        turnOptions?.outputSchema !== undefined,
+      );
+      const refusal = oversizedLaunch(
+        options.codexPathOverride,
+        args,
+        options.env ?? process.env,
+        process.platform,
+      );
+      if (refusal) throw refusal;
       return open(new Codex({ ...options, config })).runStreamed(input, turnOptions);
     },
   });
   return {
-    startThread: (threadOptions) => thread(threadOptions, (c) => c.startThread(threadOptions)),
+    startThread: (threadOptions) =>
+      thread(threadOptions, undefined, (c) => c.startThread(threadOptions)),
     resumeThread: (id, threadOptions) =>
-      thread(threadOptions, (c) => c.resumeThread(id, threadOptions)),
+      thread(threadOptions, id, (c) => c.resumeThread(id, threadOptions)),
   };
 }

@@ -508,22 +508,24 @@ export const inferenceHandler: NodeHandler<'inference'> = {
         );
       return index;
     };
-    let first = 0;
-    if (fresh) {
-      // An explicit fresh-session choice names the entry whose conversation went missing, with
-      // the model and effort it was given; it never changes another entry's selection.
-      first = entryIndex(fresh.fallbackIndex, 'The fresh-session choice');
-      chain[first] = { ...chain[first]!, model: fresh.model, effort: fresh.effort };
-    } else if (recovered?.turn.fallbackIndex !== undefined) {
-      // A recovered turn stays on its entry: a repair or continuation is retried or continued
-      // there, exactly as on the step's own harness, never re-run as a new authored task. Only
-      // an authored task that never reached the provider restarts the chain from the beginning.
+    // An explicit fresh-session choice names the entry whose conversation went missing, with the
+    // model and effort it was given; it applies to that entry only, and the visit starts there.
+    const restartAt = fresh ? entryIndex(fresh.fallbackIndex, 'The fresh-session choice') : 0;
+    if (fresh)
+      chain[restartAt] = { ...chain[restartAt]!, model: fresh.model, effort: fresh.effort };
+    let first = restartAt;
+    if (recovered) {
+      // A recovered turn always postdates any fresh choice, so its own entry decides. A repair or
+      // continuation is retried or continued there, exactly as on the step's own harness, never
+      // re-run as a new authored task. An authored task that never reached its provider restarts
+      // where the visit starts, keeping its recorded identity only when it belongs to that entry.
+      const recoveredAt = entryIndex(recovered.turn.fallbackIndex, 'The recovered turn');
       if (
         recovered.turn.promptKind === 'authored' &&
         recovered.submission === 'definitely-not-submitted'
-      )
-        recovered = undefined;
-      else first = entryIndex(recovered.turn.fallbackIndex, 'The recovered turn');
+      ) {
+        if (recoveredAt !== restartAt) recovered = undefined;
+      } else first = recoveredAt;
     }
     // Only an authored task that may not have reached the provider can move to another harness.
     const fallbackAllowed =

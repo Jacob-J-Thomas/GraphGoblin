@@ -96,7 +96,7 @@ export interface ToolPlan {
 }
 
 /** A pinned refusal: the run's pinned definition cannot run as sent, so it is not resumable. */
-function invalidConfiguration(message: string): Error {
+export function invalidConfiguration(message: string): Error {
   return Object.assign(new Error(message), {
     code: 'HARNESS_INVALID_CONFIGURATION',
     retriable: false,
