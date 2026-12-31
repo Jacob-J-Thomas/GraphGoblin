@@ -132,30 +132,25 @@ export class CodexHarness implements HarnessPort {
   }
 
   start(request: HarnessStartRequest, signal: AbortSignal): HarnessSession {
+    const refusal = unsupportedRequest(request);
+    if (refusal) return refusedSession(refusal);
     return this.run(this.resolve(request), request.turn, signal, undefined);
   }
 
   /** Resumed turns carry the node's full settings, so `resumeThread` gets the same options as `startThread`. */
   resume(sessionId: string, request: HarnessStartRequest, signal: AbortSignal): HarnessSession {
+    const refusal = unsupportedRequest(request);
+    if (refusal) return refusedSession(refusal);
     return this.run(this.resolve(request), request.turn, signal, sessionId);
   }
 
   private resolve(request: HarnessStartRequest): ResolvedSettings {
-    const settings: ResolvedSettings = {
+    return {
       model: request.model ?? this.model,
       effort: request.effort ?? this.effort,
       options: request.options,
       workingDirectory: request.workingDirectory,
     };
-    if (request.capabilities) {
-      // Capability profiles (MCP servers, plugins, skills) have no resolver yet; they arrive as
-      // slugs only. Pass them through `harnessOptions.configOverrides` until M5 adds profiles.
-      this.options.logger?.debug(
-        { capabilities: request.capabilities },
-        'codex: capability slugs ignored; no capability profile resolver is configured',
-      );
-    }
-    return settings;
   }
 
   private run(
@@ -355,6 +350,33 @@ export class CodexHarness implements HarnessPort {
       },
     };
   }
+}
+
+/**
+ * #714: tool access this adapter does not apply yet. `inherit` keeps today's launch; `isolated`,
+ * declared servers and instructions are refused before any CLI work rather than ignored.
+ */
+function unsupportedRequest(request: HarnessStartRequest): string | undefined {
+  if (request.tools.configured === 'isolated')
+    return 'Codex isolated tool access is not supported yet';
+  if (request.tools.mcpServers.length) return 'Codex declared MCP servers are not supported yet';
+  if (request.instructions !== undefined) return 'Codex step instructions are not supported yet';
+  return undefined;
+}
+
+/** A turn refused before the CLI starts: nothing was submitted, and nothing needs cancelling. */
+function refusedSession(message: string): HarnessSession {
+  const code = 'HARNESS_UNSUPPORTED_POLICY';
+  const submission = 'definitely-not-submitted' as const;
+  const error = Object.assign(new Error(message), { code, retriable: false, submission });
+  const queue = new EventQueue<HarnessEvent>();
+  queue.push({ type: 'error', code, message, retriable: false, submission });
+  queue.close();
+  const result = Promise.reject(error);
+  result.catch(() => undefined);
+  const sessionId = Promise.reject(error);
+  sessionId.catch(() => undefined);
+  return { sessionId, events: queue, result, cancel: () => Promise.resolve() };
 }
 
 /** With an output schema, Codex's final message is the JSON document. Validation is the engine's. */

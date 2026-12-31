@@ -28,7 +28,7 @@ const incompatible = {
     webSearch: true,
     configOverrides: { region: 'kept' },
   },
-  capabilities: { mcpServers: ['files'], plugins: ['custom'] },
+  tools: { mcpServers: ['files'] },
   contextFiles: [{ path: 'context.txt', template: 'Keep in undo.' }],
   output: {
     toMessages: 'final',
@@ -90,7 +90,7 @@ describe('Ollama inference capability presentation', () => {
       screen.getByText('Ollama can’t resume a session. Choose Fresh, or switch harness.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Turn off same-session repair for Ollama.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit as JSON: Capabilities' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit as JSON: Tools' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /^Context/ }));
     expect(
       screen.getByText('Ollama can’t use context files. Remove it, or switch harness.'),
@@ -109,15 +109,13 @@ describe('Ollama inference capability presentation', () => {
       output: { schema: { repair: { enabled: false, maxAttempts: 2 } } },
     });
     expect(values).not.toHaveProperty('contextFiles');
-    expect(values).not.toHaveProperty('capabilities');
+    expect(values).not.toHaveProperty('tools');
     expect(edit).toMatchObject({ path: 'harness', kind: 'commit' });
     expect(
       screen.getByText('Changed 9 settings for Ollama. Undo restores them.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use Ollama limits' })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Edit as JSON: Capabilities' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit as JSON: Tools' })).not.toBeInTheDocument();
     expect(screen.getByText('Session: fresh (required for Ollama)')).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -131,9 +129,7 @@ describe('Ollama inference capability presentation', () => {
     const { change, user } = form(withOllamaLimits(incompatible));
     openAdvanced();
     expect(screen.queryByLabelText('Network access')).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Edit as JSON: Capabilities' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit as JSON: Tools' })).not.toBeInTheDocument();
     expect(screen.getByText(/Ollama starts every run fresh/)).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /^Context/ }));
     expect(screen.getByRole('button', { name: 'Edit as JSON: Input' })).toBeInTheDocument();
@@ -156,7 +152,7 @@ describe('Ollama inference capability presentation', () => {
   it('leaves other providers’ structured and JSON controls available', () => {
     form({ ...incompatible, harness: 'codex' });
     openAdvanced();
-    expect(screen.getByRole('button', { name: 'Edit as JSON: Capabilities' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit as JSON: Tools' })).toBeInTheDocument();
     expect(screen.getByText('Config overrides')).toBeInTheDocument();
     expect(screen.queryByText(/Ollama starts every run fresh/)).not.toBeInTheDocument();
   });
@@ -223,7 +219,7 @@ describe('Ollama policy correction', () => {
       ollamaPolicyProblems({
         session: null,
         harnessOptions: [],
-        capabilities: { wrong: false },
+        tools: { wrong: false },
         contextFiles: false,
         output: { schema: null },
       }),
@@ -238,7 +234,8 @@ describe('Ollama policy correction', () => {
           webSearch: false,
           networkAccess: false,
         },
-        capabilities: { plugins: [] },
+        tools: { mcpServers: [], configured: UNSET },
+        instructions: UNSET,
         contextFiles: [],
         output: { schema: { jsonSchema: {}, repair: { enabled: false } } },
       }),
@@ -249,6 +246,19 @@ describe('Ollama policy correction', () => {
         output: { schema: { jsonSchema: {} } },
       }),
     ).toEqual(['output.schema.repair']);
+    expect(
+      ollamaPolicyProblems({
+        harnessOptions: { sandbox: 'read-only' },
+        tools: { configured: 'isolated' },
+        instructions: { template: 'Be brief.' },
+      }),
+    ).toEqual(['tools', 'instructions']);
+    expect(
+      withOllamaLimits({
+        tools: { configured: 'inherit' },
+        instructions: { template: 'Be brief.' },
+      }),
+    ).not.toHaveProperty('instructions');
     expect(
       withOllamaLimits({ model: 'exact:model', effort: 'none', prompt: { template: 'Keep' } }),
     ).toEqual({

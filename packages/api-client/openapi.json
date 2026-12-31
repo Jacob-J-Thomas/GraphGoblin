@@ -1171,6 +1171,52 @@
                 },
                 "additionalProperties": false
               },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
               "maxNodeVisits": {
                 "default": 10,
                 "anyOf": [
@@ -3585,6 +3631,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "template": {
+                              "type": "string",
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "template"
+                          ],
+                          "additionalProperties": false
+                        },
                         "harnessOptions": {
                           "default": {},
                           "type": "object",
@@ -3627,32 +3686,64 @@
                           },
                           "additionalProperties": false
                         },
-                        "capabilities": {
+                        "tools": {
                           "type": "object",
                           "properties": {
+                            "configured": {
+                              "type": "string",
+                              "enum": [
+                                "inherit",
+                                "isolated"
+                              ]
+                            },
                             "mcpServers": {
+                              "maxItems": 32,
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "plugins": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "skills": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                                "pattern": "^[a-z][a-z0-9-]{0,62}$"
                               }
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "fallback": {
+                          "minItems": 1,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "harness": {
+                                "type": "string",
+                                "enum": [
+                                  "codex",
+                                  "claude",
+                                  "ollama"
+                                ]
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "effort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "harness"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "output": {
                           "default": {},
@@ -12751,6 +12842,52 @@
                 ],
                 "additionalProperties": false
               },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
               "maxNodeVisits": {
                 "default": 10,
                 "anyOf": [
@@ -15240,6 +15377,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "template": {
+                              "type": "string",
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "template"
+                          ],
+                          "additionalProperties": false
+                        },
                         "harnessOptions": {
                           "type": "object",
                           "properties": {
@@ -15285,32 +15435,64 @@
                           ],
                           "additionalProperties": false
                         },
-                        "capabilities": {
+                        "tools": {
                           "type": "object",
                           "properties": {
+                            "configured": {
+                              "type": "string",
+                              "enum": [
+                                "inherit",
+                                "isolated"
+                              ]
+                            },
                             "mcpServers": {
+                              "maxItems": 32,
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "plugins": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "skills": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                                "pattern": "^[a-z][a-z0-9-]{0,62}$"
                               }
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "fallback": {
+                          "minItems": 1,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "harness": {
+                                "type": "string",
+                                "enum": [
+                                  "codex",
+                                  "claude",
+                                  "ollama"
+                                ]
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "effort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "harness"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "output": {
                           "type": "object",

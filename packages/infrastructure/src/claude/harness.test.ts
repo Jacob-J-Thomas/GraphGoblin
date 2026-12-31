@@ -86,6 +86,7 @@ const request: HarnessStartRequest = {
   workingDirectory: 'synthetic-workspace',
   model: 'claude-opus-5-5',
   effort: 'xhigh',
+  tools: { configured: 'inherit', mcpServers: [] },
   options: HarnessOptionsSchema.parse({ sandbox: 'read-only', approval: 'never' }),
   turn: { prompt: 'synthetic prompt' },
 };
@@ -456,12 +457,11 @@ describe('Claude existing harness contract', () => {
       await expect(session.sessionId).rejects.toThrow();
     },
   );
-  it('fails unsupported request/capabilities/session IDs before any CLI launch', async () => {
+  it('fails unsupported request/tool access/session IDs before any CLI launch', async () => {
     for (const req of [
       { ...request, options: HarnessOptionsSchema.parse({ sandbox: 'workspace-write' }) },
       { ...request, model: 'gpt-6-luna' },
       { ...request, effort: 'none' as const },
-      { ...request, capabilities: { plugins: ['plugin'] } },
     ]) {
       const { harness, calls } = fixture();
       await expect(harness.start(req, new AbortController().signal).result).rejects.toBeInstanceOf(
@@ -469,6 +469,38 @@ describe('Claude existing harness contract', () => {
       );
       expect(calls).toHaveLength(0);
     }
+    // #715: declared servers, instructions and web search are refused until the launch maps them.
+    const refused: [HarnessStartRequest, string][] = [
+      [
+        {
+          ...request,
+          tools: {
+            configured: 'inherit',
+            mcpServers: [{ id: 'home-assistant', command: '/usr/bin/ha-mcp', args: [] }],
+          },
+        },
+        'Claude declared MCP servers are not supported yet',
+      ],
+      [{ ...request, instructions: 'Be brief.' }, 'Claude step instructions are not supported yet'],
+      [
+        { ...request, options: { ...request.options, webSearch: true } },
+        'Claude web search is not supported yet',
+      ],
+    ];
+    for (const [req, message] of refused) {
+      const { harness, calls } = fixture();
+      await expect(harness.start(req, new AbortController().signal).result).rejects.toMatchObject({
+        code: 'HARNESS_UNSUPPORTED_POLICY',
+        message,
+      });
+      expect(calls).toHaveLength(0);
+    }
+    const isolated = fixture();
+    await isolated.harness.start(
+      { ...request, tools: { configured: 'isolated', mcpServers: [] } },
+      new AbortController().signal,
+    ).result;
+    expect(isolated.calls.at(-1)?.args).toEqual(expect.arrayContaining(['--strict-mcp-config']));
     const { harness, calls } = fixture();
     await expect(
       harness.resume('bad', request, new AbortController().signal).result,
@@ -890,6 +922,7 @@ describe('Claude preflight and transport failure matrix', () => {
     expect(configuredCalls.at(-1)?.args).not.toContain('--max-budget-usd');
     const withoutSettings = {
       workingDirectory: request.workingDirectory,
+      tools: { configured: 'inherit' as const, mcpServers: [] },
       options: request.options,
       turn: request.turn,
     };

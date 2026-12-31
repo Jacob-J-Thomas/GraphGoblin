@@ -273,7 +273,7 @@ export class ClaudeHarness implements HarnessPort {
   }
   private supportedPolicies(): ClaudePolicy[] {
     return (['read-only', 'danger-full-access'] as const).map((sandbox) =>
-      claudePolicy({ sandbox, approval: 'never' }, undefined, this.platform),
+      claudePolicy({ sandbox, approval: 'never' }, this.platform),
     );
   }
   private async inspect(
@@ -528,7 +528,19 @@ export class ClaudeHarness implements HarnessPort {
             'HARNESS_INVALID_CONFIGURATION',
             'Claude resume requires a valid native session id',
           );
-        const policy = claudePolicy(request.options, request.capabilities, this.platform);
+        // #715: the launch stays isolated whatever `tools.configured` asks; declared servers
+        // and instructions are refused before any CLI work rather than ignored.
+        if (request.tools.mcpServers.length)
+          throw new ClaudeHarnessError(
+            'HARNESS_UNSUPPORTED_POLICY',
+            'Claude declared MCP servers are not supported yet',
+          );
+        if (request.instructions !== undefined)
+          throw new ClaudeHarnessError(
+            'HARNESS_UNSUPPORTED_POLICY',
+            'Claude step instructions are not supported yet',
+          );
+        const policy = claudePolicy(request.options, this.platform);
         const settings = resolvedClaudeSettings(request);
         const inspection = await this.inspect(controller.signal);
         if (!inspection.facts.ok) throw inspection.failures[0];

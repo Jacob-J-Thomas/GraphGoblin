@@ -24,7 +24,8 @@ const MESSAGES: Record<string, string> = {
   'harnessOptions.configOverrides':
     'Ollama can’t use config overrides. Remove it, or switch harness.',
   contextFiles: 'Ollama can’t use context files. Remove it, or switch harness.',
-  capabilities: 'Ollama can’t use capabilities. Remove it, or switch harness.',
+  tools: 'Ollama can’t use tools. Remove them, or switch harness.',
+  instructions: 'Ollama can’t use instructions. Put them in the prompt, or switch harness.',
   'output.schema.repair': 'Turn off same-session repair for Ollama.',
 };
 

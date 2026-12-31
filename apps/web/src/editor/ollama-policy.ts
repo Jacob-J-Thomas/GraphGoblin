@@ -23,12 +23,14 @@ export function ollamaPolicyProblems(values: Record<string, unknown>): string[] 
     problems.push('harnessOptions.configOverrides');
   if (Array.isArray(values['contextFiles']) && values['contextFiles'].length)
     problems.push('contextFiles');
+  const tools = object(values['tools']);
   if (
-    Object.values(object(values['capabilities'])).some(
-      (value) => Array.isArray(value) && value.length,
-    )
+    (tools['configured'] !== undefined && !isUnset(tools['configured'])) ||
+    (Array.isArray(tools['mcpServers']) && tools['mcpServers'].length)
   )
-    problems.push('capabilities');
+    problems.push('tools');
+  if (values['instructions'] !== undefined && !isUnset(values['instructions']))
+    problems.push('instructions');
   const schema = object(object(values['output'])['schema']);
   if (Object.keys(schema).length && object(schema['repair'])['enabled'] !== false)
     problems.push('output.schema.repair');
@@ -43,7 +45,8 @@ export function withOllamaLimits(values: Record<string, unknown>): Record<string
     harnessOptions: { sandbox: 'read-only', approval: 'never' },
   };
   delete next['contextFiles'];
-  delete next['capabilities'];
+  delete next['tools'];
+  delete next['instructions'];
   const output = object(values['output']);
   const schema = object(output['schema']);
   if (Object.keys(schema).length)

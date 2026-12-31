@@ -1,8 +1,6 @@
 import {
   claudePolicyIssues,
   HarnessOptionsSchema,
-  CapabilitiesSchema,
-  type Capabilities,
   type Effort,
   type HarnessOptions,
   type ClaudePolicy as ContractClaudePolicy,
@@ -20,23 +18,22 @@ export function isQualifiedClaudePlatform(platform: NodeJS.Platform): boolean {
   return QUALIFIED_PLATFORMS.includes(platform);
 }
 /**
- * Native Windows and macOS policy: no filesystem/OS sandbox, no prompt approvals or custom
- * capabilities. Both platforms launch with identical arguments; only executable discovery and
- * the child environment differ.
+ * Native Windows and macOS policy: no filesystem/OS sandbox and no prompt approvals. Both
+ * platforms launch with identical arguments; only executable discovery and the child environment
+ * differ.
  */
 export function claudePolicy(
   options: HarnessOptions,
-  capabilities?: Capabilities,
   platform: NodeJS.Platform = process.platform,
 ): ClaudePolicy {
   if (!isQualifiedClaudePlatform(platform))
     unsupported('Claude policy is verified only on native Windows and macOS');
   const parsedOptions = HarnessOptionsSchema.safeParse(options);
-  const parsedCapabilities = CapabilitiesSchema.optional().safeParse(capabilities);
   if (!parsedOptions.success) return unsupported('Claude policy configuration is invalid');
-  if (!parsedCapabilities.success) return unsupported('Claude policy configuration is invalid');
-  const issue = claudePolicyIssues(parsedOptions.data, parsedCapabilities.data)[0];
+  const issue = claudePolicyIssues(parsedOptions.data)[0];
   if (issue) unsupported(issue.message);
+  // #715: the contract admits web search; this launch has no WebSearch/WebFetch mapping yet.
+  if (parsedOptions.data.webSearch === true) unsupported('Claude web search is not supported yet');
   const readOnly = options.sandbox === 'read-only';
   return {
     sandbox: readOnly ? 'read-only' : 'danger-full-access',

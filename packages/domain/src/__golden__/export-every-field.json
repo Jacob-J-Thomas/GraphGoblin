@@ -19,6 +19,20 @@
           }
         }
       },
+      "tools": {
+        "byHarness": {
+          "codex": {
+            "configured": "inherit"
+          },
+          "claude": {
+            "configured": "isolated"
+          }
+        },
+        "mcpServers": [
+          "github",
+          "home-assistant"
+        ]
+      },
       "maxNodeVisits": 7,
       "runDeadlineSeconds": null,
       "structuredTimeoutMs": null,
@@ -355,6 +369,9 @@
               "template": "# {{ vars.topic }}"
             }
           ],
+          "instructions": {
+            "template": "You write about {{ vars.topic }} for engineers."
+          },
           "harnessOptions": {
             "sandbox": "read-only",
             "approval": "on-request",
@@ -364,15 +381,10 @@
               "model_verbosity": "low"
             }
           },
-          "capabilities": {
+          "tools": {
+            "configured": "isolated",
             "mcpServers": [
               "github"
-            ],
-            "plugins": [
-              "lint"
-            ],
-            "skills": [
-              "review"
             ]
           },
           "output": {
@@ -402,6 +414,45 @@
             }
           },
           "timeoutSeconds": 900
+        }
+      },
+      {
+        "id": "infer-fallback",
+        "label": "Infer with fallback",
+        "ui": {
+          "x": 0,
+          "y": 0
+        },
+        "kind": "inference",
+        "config": {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "session": {
+            "policy": "fresh"
+          },
+          "prompt": {
+            "template": "Summarize {{ vars.topic }}."
+          },
+          "input": [],
+          "harnessOptions": {
+            "sandbox": "read-only",
+            "approval": "never"
+          },
+          "fallback": [
+            {
+              "harness": "claude",
+              "model": "claude-sonnet-5-5",
+              "effort": "medium"
+            },
+            {
+              "harness": "codex"
+            }
+          ],
+          "output": {
+            "captureTranscript": "artifact",
+            "toMessages": "final",
+            "transforms": []
+          }
         }
       },
       {

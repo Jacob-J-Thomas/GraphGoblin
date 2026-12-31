@@ -62,6 +62,7 @@ async function turn(claude: ClaudeHarness, workingDirectory: string) {
       workingDirectory,
       model: 'claude-opus-5-5',
       effort: 'high',
+      tools: { configured: 'inherit', mcpServers: [] },
       options: { sandbox: 'read-only', approval: 'never' },
       turn: { prompt: `${CANARY} prompt` },
     },

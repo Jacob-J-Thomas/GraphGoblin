@@ -4834,6 +4834,19 @@ export interface components {
                         };
                     } | undefined;
                 } | undefined;
+                tools?: {
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    mcpServers?: string[] | undefined;
+                } | undefined;
                 /** @default 10 */
                 maxNodeVisits?: (number | null) | undefined;
                 /** @default null */
@@ -5452,6 +5465,9 @@ export interface components {
                         path: string;
                         template: string;
                     }[] | undefined;
+                    instructions?: {
+                        template: string;
+                    } | undefined;
                     /** @default {} */
                     harnessOptions?: {
                         /**
@@ -5470,11 +5486,18 @@ export interface components {
                             [key: string]: unknown;
                         } & unknown) | undefined;
                     } | undefined;
-                    capabilities?: {
+                    tools?: {
+                        /** @enum {string} */
+                        configured?: ("inherit" | "isolated") | undefined;
                         mcpServers?: string[] | undefined;
-                        plugins?: string[] | undefined;
-                        skills?: string[] | undefined;
                     } | undefined;
+                    fallback?: {
+                        /** @enum {string} */
+                        harness: "codex" | "claude" | "ollama";
+                        model?: string | undefined;
+                        /** @enum {string} */
+                        effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+                    }[] | undefined;
                     /** @default {} */
                     output?: {
                         /** @enum {string} */
@@ -7598,6 +7621,19 @@ export interface components {
                         };
                     };
                 };
+                tools?: {
+                    byHarness?: {
+                        codex?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                        claude?: {
+                            /** @enum {string} */
+                            configured?: ("inherit" | "isolated") | undefined;
+                        } | undefined;
+                    } | undefined;
+                    mcpServers?: string[] | undefined;
+                } | undefined;
                 /** @default 10 */
                 maxNodeVisits: number | null;
                 /** @default null */
@@ -8209,6 +8245,9 @@ export interface components {
                         path: string;
                         template: string;
                     }[] | undefined;
+                    instructions?: {
+                        template: string;
+                    } | undefined;
                     harnessOptions: {
                         /**
                          * @default workspace-write
@@ -8226,11 +8265,18 @@ export interface components {
                             [key: string]: unknown;
                         } & unknown) | undefined;
                     };
-                    capabilities?: {
+                    tools?: {
+                        /** @enum {string} */
+                        configured?: ("inherit" | "isolated") | undefined;
                         mcpServers?: string[] | undefined;
-                        plugins?: string[] | undefined;
-                        skills?: string[] | undefined;
                     } | undefined;
+                    fallback?: {
+                        /** @enum {string} */
+                        harness: "codex" | "claude" | "ollama";
+                        model?: string | undefined;
+                        /** @enum {string} */
+                        effort?: ("none" | "low" | "medium" | "high" | "xhigh" | "max") | undefined;
+                    }[] | undefined;
                     output: {
                         /** @enum {string} */
                         capture?: ("auto" | "text") | undefined;

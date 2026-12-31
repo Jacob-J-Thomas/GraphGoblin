@@ -5,6 +5,7 @@ import {
   EffortSchema,
   ExpressionSchema,
   HarnessIdSchema,
+  type HarnessId,
   ModelNameSchema,
   JsonSchemaSchema,
   RepairPolicySchema,
@@ -28,6 +29,7 @@ import {
   WebhookConfigSchema,
 } from './trigger-integrations.js';
 import { ScheduledTaskInvocationSchema } from './scheduled-task.js';
+import { StepToolAccessSchema, type StepToolAccess } from './tools.js';
 
 export const NodeKindSchema = z.enum([
   'trigger',
@@ -257,19 +259,47 @@ export const HarnessOptionsSchema = z.strictObject({
 });
 export type HarnessOptions = z.infer<typeof HarnessOptionsSchema>;
 
-export const CapabilitiesSchema = z.strictObject({
-  mcpServers: z.array(SlugSchema.meta({ control: 'capability-mcpServers' })).optional(),
-  plugins: z.array(SlugSchema.meta({ control: 'capability-plugins' })).optional(),
-  skills: z.array(SlugSchema.meta({ control: 'capability-skills' })).optional(),
-});
-export type Capabilities = z.infer<typeof CapabilitiesSchema>;
+/** Harness-neutral system or developer instructions for one inference step. */
+export const StepInstructionsSchema = z.strictObject({ template: TemplateSchema });
+export type StepInstructions = z.infer<typeof StepInstructionsSchema>;
 
-/** Static native Claude policy validation, shared by authored contracts and the adapter boundary. */
-export function claudePolicyIssues(
-  options: HarnessOptions,
-  capabilities?: Capabilities,
-): { path: string[]; message: string }[] {
-  const issues: { path: string[]; message: string }[] = [];
+/**
+ * One harness to try when the primary cannot start the turn. Model and effort inherit within the
+ * entry's harness from loop, owner, then process defaults, exactly as the step's own would.
+ */
+export const FallbackEntrySchema = z.strictObject({
+  harness: HarnessIdSchema.meta(field('Harness to try next.')),
+  model: ModelNameSchema.optional().meta(
+    field('Model; inherits within this harness from loop, owner, then process defaults.'),
+  ),
+  effort: EffortSchema.optional().meta(
+    field('Reasoning effort; inherits within this harness like the model.'),
+  ),
+});
+export type FallbackEntry = z.infer<typeof FallbackEntrySchema>;
+
+/** One static policy refusal, at the path of the field it concerns. */
+export interface PolicyIssue {
+  path: (string | number)[];
+  message: string;
+}
+
+/** The parts of an inference step that the harnesses' static policies read. */
+export interface StepPolicyInput {
+  session: SessionPolicy;
+  harnessOptions: HarnessOptions;
+  tools?: StepToolAccess | undefined;
+  instructions?: StepInstructions | undefined;
+  contextFiles?: { path: string; template: string }[] | undefined;
+  output: { schema?: { repair: { enabled: boolean } } | undefined };
+}
+
+/**
+ * Static native Claude policy validation, shared by authored contracts and the adapter boundary.
+ * Tool access, instructions and web search are all admitted.
+ */
+export function claudePolicyIssues(options: HarnessOptions): PolicyIssue[] {
+  const issues: PolicyIssue[] = [];
   const add = (name: string, message: string) =>
     issues.push({ path: ['harnessOptions', name], message });
   if (options.approval !== 'never') add('approval', 'Claude on-request approval is unsupported');
@@ -280,28 +310,18 @@ export function claudePolicyIssues(
     );
   if (options.networkAccess === false)
     add('networkAccess', 'Claude command network isolation is unsupported');
-  if (options.webSearch === true) add('webSearch', 'Claude web search is unsupported');
   if (options.configOverrides && Object.keys(options.configOverrides).length)
     add('configOverrides', 'Claude raw configuration overrides are unsupported');
-  if (capabilities)
-    for (const [name, values] of Object.entries(capabilities))
-      if (values?.length)
-        issues.push({
-          path: ['capabilities', name],
-          message: 'Claude custom capabilities are unsupported',
-        });
   return issues;
 }
 
-/** Ollama v1 is a fresh, tool-free text turn; labels do not claim OS confinement. */
-export function ollamaPolicyIssues(config: {
-  session: SessionPolicy;
-  harnessOptions: HarnessOptions;
-  capabilities?: Capabilities | undefined;
-  contextFiles?: { path: string; template: string }[] | undefined;
-  output: { schema?: { repair: { enabled: boolean } } | undefined };
-}): { path: string[]; message: string }[] {
-  const issues: { path: string[]; message: string }[] = [];
+/**
+ * Ollama v1 is a fresh, tool-free text turn with only the rendered prompt; labels do not claim OS
+ * confinement. Instructions are refused rather than sent as a system message: Ollama context
+ * admission is qualified for the prompt alone.
+ */
+export function ollamaPolicyIssues(config: StepPolicyInput): PolicyIssue[] {
+  const issues: PolicyIssue[] = [];
   const add = (path: string[], message: string) => issues.push({ path, message });
   if (config.session.policy !== 'fresh')
     add(['session', 'policy'], 'Ollama supports fresh sessions only');
@@ -322,13 +342,70 @@ export function ollamaPolicyIssues(config: {
     );
   if (config.contextFiles?.length)
     add(['contextFiles'], 'Ollama context files are unsupported; include text in the prompt');
-  for (const [name, values] of Object.entries(config.capabilities ?? {}))
-    if (values?.length) add(['capabilities', name], 'Ollama custom capabilities are unsupported');
+  if (config.tools?.configured !== undefined)
+    add(['tools', 'configured'], 'Ollama has no configured tools; remove tool access');
+  if (config.tools?.mcpServers?.length)
+    add(['tools', 'mcpServers'], 'Ollama MCP servers are unsupported');
+  if (config.instructions !== undefined)
+    add(['instructions'], 'Ollama instructions are unsupported; include them in the prompt');
   if (config.output.schema?.repair.enabled)
     add(
       ['output', 'schema', 'repair', 'enabled'],
       'Ollama same-session schema repair is unsupported',
     );
+  return issues;
+}
+
+/** The static policy of `harness` for this step. Codex admits every authored option. */
+export function harnessPolicyIssues(harness: HarnessId, config: StepPolicyInput): PolicyIssue[] {
+  if (harness === 'claude') return claudePolicyIssues(config.harnessOptions);
+  if (harness === 'ollama') return ollamaPolicyIssues(config);
+  return [];
+}
+
+/**
+ * Static fallback rules. The step must start fresh; no entry may repeat the primary's or an
+ * earlier entry's harness and model; and each entry on another harness must pass that harness's
+ * policy for this step's options, tools and instructions. Codex raw configuration overrides
+ * therefore stay valid only when every harness in the chain is Codex.
+ */
+export function fallbackPolicyIssues(
+  config: StepPolicyInput & {
+    harness: HarnessId;
+    model?: string | undefined;
+    fallback?: FallbackEntry[] | undefined;
+  },
+): PolicyIssue[] {
+  if (!config.fallback) return [];
+  const issues: PolicyIssue[] = [];
+  if (config.session.policy !== 'fresh')
+    issues.push({
+      path: ['fallback'],
+      message:
+        'Fallback needs a fresh session; a resumed conversation cannot move to another model',
+    });
+  const key = (harness: HarnessId, model: string | undefined) => `${harness}\0${model ?? ''}`;
+  const primary = key(config.harness, config.model);
+  const seen = new Set([primary]);
+  for (const [index, entry] of config.fallback.entries()) {
+    const position = `Fallback ${index + 1}`;
+    const entryKey = key(entry.harness, entry.model);
+    if (seen.has(entryKey))
+      issues.push({
+        path: ['fallback', index],
+        message:
+          entryKey === primary
+            ? `${position} repeats the primary harness and model`
+            : `${position} repeats an earlier fallback harness and model`,
+      });
+    seen.add(entryKey);
+    if (entry.harness !== config.harness)
+      for (const issue of harnessPolicyIssues(entry.harness, config))
+        issues.push({
+          path: ['fallback', index, 'harness'],
+          message: `${position} cannot run this step: ${issue.message}`,
+        });
+  }
   return issues;
 }
 
@@ -376,21 +453,34 @@ export const InferenceConfigSchema = z
           jsonEditor: true,
         }),
       ),
+    instructions: StepInstructionsSchema.optional().meta(
+      field(
+        'System or developer instructions, a Liquid template rendered against the thread like the prompt. Codex receives them as developer instructions and Claude as an appended system prompt. Not available for Ollama.',
+        { advanced: true, context: true, group: 'Instructions' },
+      ),
+    ),
     harnessOptions: HarnessOptionsSchema.prefault({}).meta(
       field('Sandbox, approval, network, web search, and raw config overrides.', {
         group: 'Harness options',
       }),
     ),
-    capabilities: CapabilitiesSchema.optional().meta(
+    tools: StepToolAccessSchema.optional().meta(
       field(
-        'MCP server, plugin, and skill slugs are recorded but not yet resolved; use raw harness config overrides to configure tools.',
-        {
-          advanced: true,
-          group: 'Harness options',
-          jsonEditor: true,
-        },
+        'Configured tools (inherit or isolated) and the gateway MCP servers from Settings this step uses. Blank fields inherit from the loop, then owner Settings. Not available for Ollama.',
+        { advanced: true, group: 'Tool access', jsonEditor: true },
       ),
     ),
+    fallback: z
+      .array(FallbackEntrySchema)
+      .min(1)
+      .max(3)
+      .optional()
+      .meta(
+        field(
+          'Harnesses tried in order when this one is out of quota, signed out, not installed or not ready, and the turn ran no tool, command or file change. Each must support this step’s options; the session must be fresh.',
+          { advanced: true, group: 'Harness fallback', jsonEditor: true },
+        ),
+      ),
     output: z
       .strictObject({
         capture: z
@@ -453,11 +543,11 @@ export const InferenceConfigSchema = z
         path: ['output', 'schema'],
         message: 'Text capture cannot also require a structured output schema',
       });
-    if (config.harness === 'ollama')
-      for (const issue of ollamaPolicyIssues(config)) ctx.addIssue({ code: 'custom', ...issue });
-    if (config.harness === 'claude')
-      for (const issue of claudePolicyIssues(config.harnessOptions, config.capabilities))
-        ctx.addIssue({ code: 'custom', ...issue });
+    for (const issue of [
+      ...harnessPolicyIssues(config.harness, config),
+      ...fallbackPolicyIssues(config),
+    ])
+      ctx.addIssue({ code: 'custom', ...issue });
   });
 export type InferenceConfig = z.infer<typeof InferenceConfigSchema>;
 

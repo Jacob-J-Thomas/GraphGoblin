@@ -18,9 +18,7 @@ for (const harness of ['codex', 'claude'] as const) {
       authenticated: true,
       problems: [],
       models: claudeModelCapabilities(),
-      supportedPolicies: [
-        claudePolicy({ sandbox: 'read-only', approval: 'never' }, undefined, 'win32'),
-      ],
+      supportedPolicies: [claudePolicy({ sandbox: 'read-only', approval: 'never' }, 'win32')],
     };
     t = await createTestApp({ harnesses: { codex, claude } });
     const from = harness === 'codex' ? 'claude' : 'codex';

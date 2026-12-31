@@ -227,7 +227,7 @@ export class ChatService {
                   model: resolved.model,
                   ...(resolved.effort ? { effort: resolved.effort } : {}),
                   options: node.config.harnessOptions,
-                  ...(node.config.capabilities ? { capabilities: node.config.capabilities } : {}),
+                  tools: { configured: 'isolated', mcpServers: [] },
                   turn: {
                     prompt: '',
                     ...(node.config.output.schema?.native

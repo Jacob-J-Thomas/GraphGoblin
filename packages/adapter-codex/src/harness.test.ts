@@ -7,6 +7,7 @@ import { CodexHarness, createCodexHarness, type CodexClientFactory } from './har
 
 const request = (overrides: Partial<HarnessStartRequest> = {}): HarnessStartRequest => ({
   workingDirectory: '/work',
+  tools: { configured: 'inherit', mcpServers: [] },
   options: { sandbox: 'workspace-write', approval: 'never' },
   turn: { prompt: 'Reply with OK.' },
   ...overrides,
@@ -293,24 +294,47 @@ describe('CodexHarness.start', () => {
     });
   });
 
-  it('logs and ignores capability slugs it cannot resolve yet', async () => {
-    const codex = ReplayCodex.fromFixtures('message');
-    const log = logger();
-    const harness = new CodexHarness({ clientFactory: codex.factory, logger: log });
-    await harness.start(
-      request({ capabilities: { skills: ['review'] } }),
-      new AbortController().signal,
-    ).result;
-    expect(
-      log.debug.mock.calls.filter(([, message]) =>
-        /capability slugs ignored/.test(String(message)),
-      ),
-    ).toEqual([
-      [
-        { capabilities: { skills: ['review'] } },
-        'codex: capability slugs ignored; no capability profile resolver is configured',
-      ],
-    ]);
+  // #714: until the adapter applies them, these selections are refused, never ignored.
+  it.each([
+    [
+      'isolated tool access',
+      { tools: { configured: 'isolated' as const, mcpServers: [] } },
+      'Codex isolated tool access is not supported yet',
+    ],
+    [
+      'declared MCP servers',
+      {
+        tools: {
+          configured: 'inherit' as const,
+          mcpServers: [{ id: 'home-assistant', command: '/usr/bin/ha-mcp', args: [] }],
+        },
+      },
+      'Codex declared MCP servers are not supported yet',
+    ],
+    [
+      'step instructions',
+      { instructions: 'Be brief.' },
+      'Codex step instructions are not supported yet',
+    ],
+  ])('refuses %s before starting the CLI', async (_, overrides, message) => {
+    const factory = vi.fn<CodexClientFactory>();
+    const harness = new CodexHarness({ clientFactory: factory });
+    for (const session of [
+      harness.start(request(overrides), new AbortController().signal),
+      harness.resume('thread-1', request(overrides), new AbortController().signal),
+    ]) {
+      const refusal = {
+        code: 'HARNESS_UNSUPPORTED_POLICY',
+        message,
+        retriable: false,
+        submission: 'definitely-not-submitted',
+      };
+      expect(await drain(session)).toEqual([{ type: 'error', ...refusal }]);
+      await expect(session.result).rejects.toMatchObject(refusal);
+      await expect(session.sessionId).rejects.toMatchObject(refusal);
+      await expect(session.cancel()).resolves.toBeUndefined();
+    }
+    expect(factory).not.toHaveBeenCalled();
   });
 
   it('logs the canonical effort beside the name the CLI receives, at debug level', async () => {
@@ -341,6 +365,7 @@ describe('CodexHarness.resume', () => {
       model: 'gpt-6-astra',
       effort: 'high',
       workingDirectory: '/proj',
+      tools: { configured: 'inherit', mcpServers: [] },
       options: {
         sandbox: 'read-only',
         approval: 'on-request',
@@ -400,6 +425,7 @@ describe('CodexHarness.resume', () => {
       'abc',
       {
         workingDirectory: '/w',
+        tools: { configured: 'inherit', mcpServers: [] },
         options: { sandbox: 'read-only', approval: 'never' },
         turn: { prompt: 'go' },
       },

@@ -5,6 +5,7 @@ import { CodexHarness } from './harness.js';
 
 const request: HarnessStartRequest = {
   workingDirectory: '/work',
+  tools: { configured: 'inherit', mcpServers: [] },
   options: { sandbox: 'read-only', approval: 'never' },
   turn: { prompt: 'Exact repair' },
 };

@@ -144,6 +144,10 @@ export function everyFieldLoop(): LoopDefinitionInput {
     settings: {
       workingDirectory: { kind: 'template', template: '/work/{{ trigger.payload.repo }}' },
       defaults: { byHarness: { codex: { model: 'gpt-6-luna', effort: 'medium' } } },
+      tools: {
+        byHarness: { codex: { configured: 'inherit' }, claude: { configured: 'isolated' } },
+        mcpServers: ['github', 'home-assistant'],
+      },
       maxNodeVisits: 7,
       subloopDepthLimit: 4,
     },
@@ -321,6 +325,7 @@ export function everyFieldLoop(): LoopDefinitionInput {
           prompt: { template: 'Write about {{ vars.topic }}.' },
           input: [{ op: 'truncate', keep: { last: 4 } }],
           contextFiles: [{ path: 'notes/context.md', template: '# {{ vars.topic }}' }],
+          instructions: { template: 'You write about {{ vars.topic }} for engineers.' },
           harnessOptions: {
             sandbox: 'read-only',
             approval: 'on-request',
@@ -328,7 +333,7 @@ export function everyFieldLoop(): LoopDefinitionInput {
             webSearch: false,
             configOverrides: { model_verbosity: 'low' },
           },
-          capabilities: { mcpServers: ['github'], plugins: ['lint'], skills: ['review'] },
+          tools: { configured: 'isolated', mcpServers: ['github'] },
           output: {
             captureTranscript: 'none',
             toMessages: 'final-and-notes',
@@ -336,6 +341,21 @@ export function everyFieldLoop(): LoopDefinitionInput {
             schema: { jsonSchema: { type: 'object' }, native: false, repair },
           },
           timeoutSeconds: 900,
+        },
+      },
+      {
+        id: 'infer-fallback',
+        kind: 'inference',
+        label: 'Infer with fallback',
+        config: {
+          harness: 'codex',
+          model: 'gpt-6-luna',
+          prompt: { template: 'Summarize {{ vars.topic }}.' },
+          harnessOptions: { sandbox: 'read-only', approval: 'never' },
+          fallback: [
+            { harness: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' },
+            { harness: 'codex' },
+          ],
         },
       },
       {

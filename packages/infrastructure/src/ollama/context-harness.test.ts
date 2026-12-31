@@ -11,6 +11,7 @@ const model = discoveredModel('qwen:fixture', 'digest-1', 1, '2026-11-07T00:00:0
 const request: HarnessStartRequest = {
   model: model.model,
   effort: 'none',
+  tools: { configured: 'isolated', mcpServers: [] },
   options: { sandbox: 'read-only', approval: 'never' },
   workingDirectory: '/unused',
   turn: { prompt: 'Hello' },

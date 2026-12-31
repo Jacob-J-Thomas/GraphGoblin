@@ -615,6 +615,7 @@ describe('lost check output through the runner and harness (#364)', () => {
           workingDirectory: 'synthetic-workspace',
           model: 'claude-opus-5-5',
           effort: 'xhigh',
+          tools: { configured: 'inherit', mcpServers: [] },
           options: HarnessOptionsSchema.parse({ sandbox: 'read-only', approval: 'never' }),
           turn: { prompt: 'PRIVATE_PROMPT' },
         },

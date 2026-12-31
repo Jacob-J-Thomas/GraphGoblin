@@ -39,6 +39,7 @@ import type {
   HarnessSessionRecord,
   HarnessStartRequest,
   HarnessTurnRequest,
+  ResolvedToolAccess,
 } from '../ports.js';
 import {
   visitTurn,
@@ -258,6 +259,9 @@ async function consume(
           harnessFailureSubmission(state.evidence!, pending.submission, pending.accepted),
         );
         break;
+      case 'tools':
+        // #713: recorded as the turn's TurnToolEvidence once the engine pins tool access.
+        break;
       case 'turn-complete':
         break;
     }
@@ -303,6 +307,30 @@ export const inferenceHandler: NodeHandler<'inference'> = {
     let pending = visit.pending;
     if (pending?.submission === 'delivery-uncertain' && !canContinueTurn(pending))
       throw recoveryFailure(pending, ctx.node.id);
+    // #713: server resolution and instruction rendering are not wired yet. Refuse a step that
+    // selects either before any provider work rather than silently dropping it.
+    const unwired = config.tools?.mcpServers?.length
+      ? 'declared MCP servers'
+      : config.instructions
+        ? 'step instructions'
+        : undefined;
+    if (unwired)
+      throw new RunFailureError(
+        'HARNESS_TURN_FAILED',
+        `harness turn failed: this build cannot apply ${unwired} yet`,
+        {
+          nodeId: ctx.node.id,
+          resumable: false,
+          details: { adapterCode: 'HARNESS_UNSUPPORTED_POLICY' },
+        },
+      );
+    // #713: the run-pinned owner, loop and step resolution replaces this step-only reading.
+    const tools: ResolvedToolAccess = {
+      configured:
+        config.harness === 'ollama' ? 'isolated' : (config.tools?.configured ?? 'inherit'),
+      mcpServers: [],
+    };
+    // #906: config.fallback entries are not tried yet.
     const harness: HarnessPort | undefined = ctx.ports.harnesses[config.harness];
     const { model, effort } = await ctx.services.resolveModel(
       config.harness,
@@ -429,7 +457,7 @@ export const inferenceHandler: NodeHandler<'inference'> = {
             model,
             effort,
             options: config.harnessOptions,
-            ...(config.capabilities ? { capabilities: config.capabilities } : {}),
+            tools,
             turn: {
               prompt,
               ...(config.output.schema?.native
@@ -534,7 +562,7 @@ export const inferenceHandler: NodeHandler<'inference'> = {
       model,
       effort,
       options: config.harnessOptions,
-      ...(config.capabilities ? { capabilities: config.capabilities } : {}),
+      tools,
       turn: next,
     });
 

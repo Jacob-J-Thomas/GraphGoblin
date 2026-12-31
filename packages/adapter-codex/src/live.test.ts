@@ -62,6 +62,7 @@ describe.skipIf(!live)('Codex live smoke', () => {
     const first = harness.start(
       {
         workingDirectory: dir,
+        tools: { configured: 'inherit', mcpServers: [] },
         options,
         turn: { prompt: 'Remember the word PUMPKIN. Reply with exactly OK and nothing else.' },
       },
@@ -88,6 +89,7 @@ describe.skipIf(!live)('Codex live smoke', () => {
       sessionId,
       {
         workingDirectory: dir,
+        tools: { configured: 'inherit', mcpServers: [] },
         options,
         turn: { prompt: 'What word did I ask you to remember? Reply with the word only.' },
       },
@@ -116,6 +118,7 @@ describe.skipIf(!live)('Codex live smoke', () => {
       const session = harness.start(
         {
           workingDirectory: dir,
+          tools: { configured: 'inherit', mcpServers: [] },
           options: { sandbox: 'workspace-write', approval: 'never' },
           turn: {
             prompt: `Run exactly this shell command and wait for it to finish: powershell -NoProfile -Command "Start-Sleep -Seconds 120; Write-Output ${marker}"`,

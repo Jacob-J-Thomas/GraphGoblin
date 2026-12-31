@@ -73,6 +73,8 @@ export class CodexStructured implements StructuredPort {
             networkAccess: false,
             webSearch: false,
           },
+          // #714: structured completions keep today's launch; their tool scope is decided there.
+          tools: { configured: 'inherit', mcpServers: [] },
           turn: { prompt: request.prompt, outputSchema: request.schema },
         },
         signal,

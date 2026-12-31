@@ -15,8 +15,10 @@ import type {
   Effort,
   HarnessId,
   HarnessOptions,
-  Capabilities,
+  GatewayMcpServer,
   JsonSchema,
+  ReportedMcpServer,
+  ToolConfigured,
   SystemChatBinding,
   JsonValue,
   LoopVersionRecord,
@@ -211,6 +213,12 @@ export interface HarnessItem {
 
 export type HarnessEvent =
   | { type: 'session'; sessionId: string; mode: 'fresh' | 'resumed' }
+  /**
+   * The MCP servers the provider reported for this turn, in its own names and status words, when
+   * the harness reports them. The engine joins them with the selection it pinned into the turn's
+   * `TurnToolEvidence`; an adapter never echoes the selection back.
+   */
+  | { type: 'tools'; reported: ReportedMcpServer[] }
   | { type: 'item'; item: HarnessItem }
   | { type: 'usage'; usage: Usage }
   | { type: 'turn-complete' }
@@ -236,12 +244,26 @@ export interface HarnessTurnRequest {
   outputSchema?: JsonSchema;
 }
 
+/**
+ * The tool access one turn runs with, resolved by the engine from owner Settings, the loop and the
+ * step, and pinned for the run at admission (ADR-0096). `mcpServers` carries the pinned gateway
+ * definitions of the selected servers, never ids for the adapter to look up. Ollama turns always
+ * receive `isolated` with no servers.
+ */
+export interface ResolvedToolAccess {
+  configured: ToolConfigured;
+  mcpServers: readonly GatewayMcpServer[];
+}
+
 export interface HarnessStartRequest {
   workingDirectory: string;
   model?: string;
   effort?: Effort;
   options: HarnessOptions;
-  capabilities?: Capabilities;
+  /** Required: resolved and pinned by the engine. An adapter refuses what it cannot apply. */
+  tools: ResolvedToolAccess;
+  /** The step's harness-neutral instructions, already rendered; absent when the step has none. */
+  instructions?: string;
   turn: HarnessTurnRequest;
 }
 

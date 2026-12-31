@@ -85,6 +85,7 @@ describe('CodexStructured', () => {
       model: 'gpt-6-luna',
       effort: 'low',
       options: { sandbox: 'read-only', approval: 'never', networkAccess: false, webSearch: false },
+      tools: { configured: 'inherit', mcpServers: [] },
       turn: { prompt: 'p', outputSchema: schema },
     });
   });

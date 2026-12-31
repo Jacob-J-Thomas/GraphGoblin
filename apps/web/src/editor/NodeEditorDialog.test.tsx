@@ -1031,10 +1031,14 @@ describe('NodeEditorDialog inference harness changes', () => {
       harnessOptions: { ...otherOptions, sandbox: 'read-only', approval: 'never' },
     });
     const issues = validateDraft(store().definition!).issues;
-    for (const option of Object.keys(otherOptions))
+    // Web search is a supported Claude option; the other two remain unsupported.
+    for (const option of ['networkAccess', 'configOverrides'])
       expect(issues).toContainEqual(
         expect.objectContaining({ nodeId: 'infer', path: `config.harnessOptions.${option}` }),
       );
+    expect(issues).not.toContainEqual(
+      expect.objectContaining({ path: 'config.harnessOptions.webSearch' }),
+    );
   });
 
   it.each([true, false])(

@@ -82,6 +82,7 @@ async function outcome(cli: ReturnType<typeof spec>) {
       workingDirectory: directory,
       model: 'gpt-6-luna',
       effort: 'low',
+      tools: { configured: 'inherit', mcpServers: [] },
       options: { sandbox: 'read-only', approval: 'never' },
       turn: { prompt: 'Controlled fixture; no provider call' },
     },

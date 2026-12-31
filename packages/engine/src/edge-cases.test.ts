@@ -534,7 +534,7 @@ describe('run manager edge cases', () => {
       id: 'infer',
       kind: 'inference',
       label: 'I',
-      config: { prompt: { template: 'go' }, capabilities: { mcpServers: ['gh'] } },
+      config: { prompt: { template: 'go' }, tools: { configured: 'isolated' } },
     });
     loop.settings = { workingDirectory: { kind: 'fixed', path: '/repo' } };
     const version = engine.publish(loop);
@@ -548,7 +548,66 @@ describe('run manager edge cases', () => {
     expect(done.status).toBe('cancelled');
     expect(engine.ports.harness.started[0]).toMatchObject({
       workingDirectory: '/repo',
-      capabilities: { mcpServers: ['gh'] },
+      tools: { configured: 'isolated', mcpServers: [] },
+    });
+    expect(engine.ports.harness.started[0]).not.toHaveProperty('instructions');
+  });
+
+  it.each([
+    ['declared MCP servers', { tools: { mcpServers: ['home-assistant'] } }],
+    ['step instructions', { instructions: { template: 'Be brief.' } }],
+  ])('refuses %s it cannot apply yet before starting the harness', async (what, extra) => {
+    const engine = await createTestEngine();
+    const version = engine.publish(
+      singleNodeLoop('unwired', {
+        id: 'infer',
+        kind: 'inference',
+        label: 'I',
+        config: { prompt: { template: 'go' }, ...extra },
+      }),
+    );
+    const run = await engine.start(version.loopId);
+    const done = await engine.settle(run.id);
+    expect(done.status).toBe('failed');
+    expect(done.failure).toMatchObject({
+      code: 'HARNESS_TURN_FAILED',
+      message: `harness turn failed: this build cannot apply ${what} yet`,
+      resumable: false,
+    });
+    expect(engine.ports.harness.started).toEqual([]);
+  });
+
+  it('starts Ollama turns isolated with no servers', async () => {
+    const engine = await createTestEngine();
+    engine.ports.harnesses.ollama = engine.ports.harness;
+    engine.ports.modelCatalog.entries.push({
+      harness: 'ollama',
+      model: 'qwen:tag',
+      source: 'harness',
+      displayName: 'qwen:tag',
+      efforts: ['none'],
+      defaultEffort: 'none',
+      enabled: true,
+    });
+    const version = engine.publish(
+      singleNodeLoop('ollama', {
+        id: 'infer',
+        kind: 'inference',
+        label: 'I',
+        config: {
+          harness: 'ollama',
+          model: 'qwen:tag',
+          effort: 'none',
+          prompt: { template: 'go' },
+          harnessOptions: { sandbox: 'read-only', approval: 'never' },
+        },
+      }),
+    );
+    const run = await engine.start(version.loopId);
+    expect((await engine.settle(run.id)).status).toBe('succeeded');
+    expect(engine.ports.harness.started[0]?.tools).toEqual({
+      configured: 'isolated',
+      mcpServers: [],
     });
   });
 

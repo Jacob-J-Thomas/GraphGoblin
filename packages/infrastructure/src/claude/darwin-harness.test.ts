@@ -128,6 +128,7 @@ const request = (model = 'claude-haiku-5-5'): HarnessStartRequest => ({
   workingDirectory: 'synthetic-workspace',
   model,
   effort: 'low',
+  tools: { configured: 'inherit', mcpServers: [] },
   options: HarnessOptionsSchema.parse({ sandbox: 'read-only', approval: 'never' }),
   turn: { prompt: 'synthetic prompt' },
 });

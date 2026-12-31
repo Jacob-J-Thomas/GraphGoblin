@@ -697,6 +697,7 @@ describe('Codex live suite fixture lifecycle (#511)', () => {
       });
       const request = {
         workingDirectory: root,
+        tools: { configured: 'inherit' as const, mcpServers: [] },
         options: { sandbox: 'read-only', approval: 'never' } as const,
         turn: { prompt: 'Controlled fixture; no provider call' },
       };

@@ -259,7 +259,7 @@ test('inference section JSON validates before autosave, cancels, and round trips
   await expect.poll(() => config(request, id)).toMatchObject({ timeoutSeconds: 30 });
   for (const [label, value] of [
     ['Config overrides', { nested: [1, true] }],
-    ['Capabilities', { mcpServers: ['server'], plugins: [], skills: [] }],
+    ['Tools', { configured: 'isolated', mcpServers: ['server'] }],
     ['Transforms', []],
   ] as const) {
     await dialog.getByRole('button', { name: `Edit as JSON: ${label}` }).click();
@@ -275,10 +275,9 @@ test('inference section JSON validates before autosave, cancels, and round trips
     .poll(() => config(request, id))
     .toMatchObject({
       harnessOptions: { configOverrides: { nested: [1, true] } },
-      capabilities: { mcpServers: ['server'], plugins: [], skills: [] },
+      tools: { configured: 'isolated', mcpServers: ['server'] },
       output: { transforms: [] },
     });
-  await expect(dialog.getByText(/No resolved capability identifiers/).first()).toBeVisible();
   await page.reload();
   expect((await config(request, id))['input']).toEqual(input);
 });

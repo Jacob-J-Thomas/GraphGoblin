@@ -34,6 +34,7 @@ it('keeps no consumed stream step reachable, so a long progress stream holds bou
   }).start(
     {
       workingDirectory: '/work',
+      tools: { configured: 'inherit', mcpServers: [] },
       options: { sandbox: 'read-only', approval: 'never' },
       turn: { prompt: 'Controlled progress stream; no provider call' },
     },

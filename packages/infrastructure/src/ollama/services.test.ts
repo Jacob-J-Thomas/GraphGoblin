@@ -249,6 +249,7 @@ describe('Ollama discovery services', () => {
       model: 'namespace/qwen:tag',
       effort: 'none',
       workingDirectory: '/ignored',
+      tools: { configured: 'isolated', mcpServers: [] },
       options: { sandbox: 'read-only', approval: 'never' },
       turn: { prompt: 'harmless fixture' },
     };
@@ -323,6 +324,7 @@ describe('Ollama discovery services', () => {
             model: 'namespace/qwen:tag',
             effort: 'none',
             workingDirectory: '/ignored',
+            tools: { configured: 'isolated', mcpServers: [] },
             options: { sandbox: 'read-only', approval: 'never' },
             turn: { prompt: 'harmless' },
           },
@@ -376,6 +378,7 @@ describe('Ollama discovery services', () => {
           model: 'namespace/qwen:tag',
           effort: 'none',
           workingDirectory: '/ignored',
+          tools: { configured: 'isolated', mcpServers: [] },
           options: { sandbox: 'read-only', approval: 'never' },
           turn: { prompt: 'harmless' },
         },

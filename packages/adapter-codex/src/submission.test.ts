@@ -40,6 +40,7 @@ describe('Codex submission markers through the public SDK client seam and fake C
       const harness = new CodexHarness({ clientFactory: factory });
       const request = {
         workingDirectory: tmpdir(),
+        tools: { configured: 'inherit' as const, mcpServers: [] },
         options: { sandbox: 'read-only' as const, approval: 'never' as const },
         turn: { prompt: 'synthetic authored task' },
       };

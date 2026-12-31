@@ -36,10 +36,11 @@ describe('Claude inference contract', () => {
             sandbox,
             approval: 'never',
             networkAccess: true,
-            webSearch: false,
+            webSearch: true,
             configOverrides: {},
           },
-          capabilities: { mcpServers: [], plugins: [], skills: [] },
+          instructions: { template: 'You are terse.' },
+          tools: { configured: 'inherit', mcpServers: ['home-assistant'] },
         }).harnessOptions.sandbox,
       ).toBe(sandbox);
     },
@@ -59,22 +60,9 @@ describe('Claude inference contract', () => {
       { harnessOptions: { sandbox: 'read-only', networkAccess: false } },
       'harnessOptions.networkAccess',
     ],
-    [{ harnessOptions: { sandbox: 'read-only', webSearch: true } }, 'harnessOptions.webSearch'],
     [
       { harnessOptions: { sandbox: 'read-only', configOverrides: { tools: 'Bash' } } },
       'harnessOptions.configOverrides',
-    ],
-    [
-      { harnessOptions: { sandbox: 'read-only' }, capabilities: { mcpServers: ['server'] } },
-      'capabilities.mcpServers',
-    ],
-    [
-      { harnessOptions: { sandbox: 'read-only' }, capabilities: { plugins: ['plugin'] } },
-      'capabilities.plugins',
-    ],
-    [
-      { harnessOptions: { sandbox: 'read-only' }, capabilities: { skills: ['skill'] } },
-      'capabilities.skills',
     ],
   ])('refuses unsupported policy at %s', (extra, path) => {
     const parsed = InferenceConfigSchema.safeParse({ ...config, ...extra });

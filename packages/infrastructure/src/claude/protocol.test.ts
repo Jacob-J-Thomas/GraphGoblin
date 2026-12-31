@@ -11,11 +11,7 @@ import {
   verifyInstalledCapabilities,
 } from './protocol.js';
 const id = '11111111-1111-4111-8111-111111111111';
-const policy = claudePolicy(
-  HarnessOptionsSchema.parse({ sandbox: 'read-only' }),
-  undefined,
-  'win32',
-);
+const policy = claudePolicy(HarnessOptionsSchema.parse({ sandbox: 'read-only' }), 'win32');
 const init = (extra: Record<string, unknown> = {}) => ({
   type: 'system',
   subtype: 'init',
@@ -658,7 +654,6 @@ describe('Claude transcript and error evidence limits', () => {
   it('maps actual full-access command/file events with bounded detail and no invented exit code', () => {
     const full = claudePolicy(
       HarnessOptionsSchema.parse({ sandbox: 'danger-full-access' }),
-      undefined,
       'win32',
     );
     const acc = new ClaudeAccumulator({ policy: full, model: 'claude-opus-5-5', mode: 'fresh' });
@@ -1197,7 +1192,7 @@ describe('Claude-owned customization provenance (#619)', () => {
     });
     expect(JSON.stringify(acc.finish())).not.toContain('PRIVATE_DESCRIPTION');
   });
-  it.each([false, undefined, 'true', 1])(
+  it.each([false, 'true', 1])(
     'refuses familiar skill names with marker %s and names the row',
     (builtin) => {
       expect(() => fresh().push(initialize([{ ...native('verify'), builtin }]))).toThrow(

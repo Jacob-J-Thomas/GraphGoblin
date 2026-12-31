@@ -137,8 +137,23 @@
       },
       {
         "kind": "template",
+        "source": "You write about {{ vars.topic }} for engineers.",
+        "path": "instructions.template"
+      },
+      {
+        "kind": "template",
         "source": "Fix it.",
         "path": "output.schema.repair.prompt"
+      }
+    ]
+  },
+  {
+    "node": "infer-fallback",
+    "sources": [
+      {
+        "kind": "template",
+        "source": "Summarize {{ vars.topic }}.",
+        "path": "prompt.template"
       }
     ]
   },

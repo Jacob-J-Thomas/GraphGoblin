@@ -77,6 +77,7 @@ function request(workingDirectory: string, configOverrides?: Record<string, unkn
     workingDirectory,
     model: 'gpt-6-luna',
     effort: 'low' as const,
+    tools: { configured: 'inherit' as const, mcpServers: [] },
     options: {
       sandbox: 'read-only' as const,
       approval: 'never' as const,
