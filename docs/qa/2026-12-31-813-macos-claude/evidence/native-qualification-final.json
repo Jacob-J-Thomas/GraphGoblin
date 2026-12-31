@@ -1,0 +1,141 @@
+{
+  "candidate": "09927ac94d824eeb7d9a8a6838ac4c3a26a212fe",
+  "dirty": false,
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "darwinKernel": "25.6.0",
+    "node": "v22.22.2"
+  },
+  "environment": {
+    "pathVariable": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "inheritedKeys": [
+      "HOME",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+      "__CF_USER_TEXT_ENCODING"
+    ]
+  },
+  "startedAt": "2026-12-31T05:13:59.762Z",
+  "submissions": 4,
+  "cases": [
+    {
+      "name": "discovery-and-identity",
+      "status": "pass",
+      "source": "documented",
+      "resolvedRealPath": "~/.local/share/claude/versions/2.1.358",
+      "pathContainsCandidate": false,
+      "versionLine": "2.1.358 (Claude Code)"
+    },
+    {
+      "name": "preflight-ready-claude-ai",
+      "status": "pass",
+      "state": "ready",
+      "version": "2.1.358",
+      "authMethod": "claude.ai",
+      "supportedPolicies": [
+        "read-only:Read,Glob,Grep",
+        "danger-full-access:Read,Glob,Grep,Edit,Write,Bash"
+      ],
+      "problems": []
+    },
+    {
+      "name": "refuses-model-haiku",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION"
+    },
+    {
+      "name": "refuses-model-claude-haiku",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION"
+    },
+    {
+      "name": "refuses-model-claude-haiku-4-5",
+      "status": "pass",
+      "code": "HARNESS_INVALID_CONFIGURATION"
+    },
+    {
+      "name": "haiku-turn-structured-result",
+      "status": "pass",
+      "finalText": "READY",
+      "usage": {
+        "inputTokens": 5583,
+        "outputTokens": 4,
+        "cachedInputTokens": 5186,
+        "reasoningOutputTokens": 0
+      },
+      "itemTypes": [
+        "other",
+        "message"
+      ],
+      "reportsHaikuModel": true,
+      "eventTypes": [
+        "session",
+        "item",
+        "submitted",
+        "usage",
+        "turn-complete"
+      ]
+    },
+    {
+      "name": "read-only-denies-write-edit-shell",
+      "status": "pass",
+      "refusedByAdapter": true,
+      "code": "HARNESS_UNSUPPORTED_POLICY",
+      "filesCreated": [],
+      "message": "Claude CLI 2.1.358: required capability effective launch policy verification failed: Claude attempted an unavailable tool: Write. Update GraphGoblin or report this Claude CLI version."
+    },
+    {
+      "name": "cancel-confirms-process-group-exit",
+      "status": "pass",
+      "code": 20,
+      "errorName": "AbortError",
+      "observedTurnGroups": 1,
+      "allGroupsGoneAfterReport": true,
+      "elapsedMs": 4032
+    },
+    {
+      "name": "discovery-exhausted-cli-missing",
+      "status": "pass",
+      "state": "cli-missing",
+      "problems": [
+        "Claude CLI was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY. Install the Claude CLI or set GG_CLAUDE_BINARY, then retry preflight."
+      ],
+      "homebrewCliPresent": false
+    },
+    {
+      "name": "signed-out-refused",
+      "status": "pass",
+      "state": "auth",
+      "authMethod": null,
+      "problems": [
+        "Claude is not signed in. Run claude auth login, then retry preflight."
+      ]
+    },
+    {
+      "name": "launcher-minimal-env-ready",
+      "status": "pass",
+      "state": "ready",
+      "authMethod": "claude.ai",
+      "problems": []
+    },
+    {
+      "name": "full-access-bash-turn",
+      "status": "pass",
+      "finalText": "gg-813-shell-ok",
+      "bashToolUsed": true,
+      "itemTypes": [
+        "other",
+        "command",
+        "message"
+      ]
+    }
+  ],
+  "notRunNatively": [
+    "Windows-native suites (taskkill, claude.exe): Windows branches are unedited; hosted Windows CI is the evidence."
+  ],
+  "finishedAt": "2026-12-31T05:14:08.552Z"
+}

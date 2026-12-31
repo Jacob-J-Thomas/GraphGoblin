@@ -1,0 +1,69 @@
+# Review of PR #905 "Run the Claude Code harness on native macOS gateways" (#813) - round 2 of 3
+
+Head reviewed: `f72ee2d0001548d652f44f66f800ee673abbe10d` (delta `0fce16cb..f72ee2d0`: `09927ac9` repairs, `f72ee2d0` QA packet, which touches only `docs/qa/` - 12 files, 1086 insertions, 0 deletions). Independent Claude review under the owner's #813-only routing waiver.
+
+**Recommendation: approve.** Every round-1 finding is repaired as described in the dispositions; the three items below are P3 nits that do not need another round.
+
+## Round-1 dispositions verified
+
+| Round 1 | Repair verified | Breakage looked for |
+| --- | --- | --- |
+| 1 (P1) container regression | `scripts.ts:117`: after the group `SIGKILL`, `platform === 'darwin' ? waitForProcessGroupExit(pid) : Promise.resolve(true)`. The non-darwin path is now identical to `origin/main` (signal, `true`; catch -> root kill, `false`). New test `keeps Linux reporting delivery without waiting` (`scripts.test.ts:576-591`) proves no `kill(-pgid, 0)` probe on `linux`. | `killTree(child)` call sites pass the host platform by default (`scripts.ts:196` uses `this.platform`; `claude/process.ts:177` uses the default `process.platform`), so a darwin host still gets the wait and Linux does not. The real-tree test is now `skipIf(!darwin)` (`:553`), so Linux CI exercises the darwin polling path only through fake probes; acceptable because the Linux branch is unchanged from main. |
+| 2 (P2) `ESRCH` -> `false` | `scripts.ts:120-121`: on darwin an `ESRCH` from the group `SIGKILL` resolves `true`; other errors keep the root-kill/`false` fallback. Real test `reports a macOS group that already exited as released` (`:567-575`) spawns detached `sh -c 'exit 0'`, awaits `exit`, expects `true`; it runs on Linux too (same `ESRCH` semantics) with `platform: 'darwin'` injected. The old pinned `999_999_999 -> false` case now covers Linux only. | PID/pgid reuse would need a new process to acquire the dead leader's pgid inside the microsecond window; not a realistic concern. |
+| 3 (P2) missing packet | `docs/qa/2026-12-31-813-macos-claude/` exists; `pnpm check:qa --base origin/main` passes (2 formatted pages, 10 retained originals). | See packet checks below. |
+| 4 (P3) empty/relative HOME, A4 | `harness.ts:271` `env.HOME \|\| homedir()`; `discovery.ts:40` `macosDefaultClaude` returns `/opt/homebrew/bin/claude` for a non-absolute home, and `macosClaudeCandidates` de-duplicates it, so the candidate list stays absolute. Tests: `discovery.test.ts:135-142` (`''` and `relative-home`), `darwin-harness.test.ts:188-200` (every observed path starts with `/`). ADR-0099:61-70 and `:140-142` record the A4 disposition. | See nit 1: the doc sentence about `os.homedir()` is not what happens in production, though the second guard makes the outcome correct. |
+| 5 (P3) test gaps | Added: `launches every check and the turn of one start with the same discovery result` (`darwin-harness.test.ts:202-221`, flipping seam; checks + turn of one start use `claude-1`, the next start `claude-2`); `reports both policies from the macOS preflight failure path` (`:223-239`, seam throws, `supportedPolicies` populated, message not leaked); `environment.test.ts:122-132` compares against the host's own `userInfo()` result or `undefined`. | See nit 3: the darwin turn-path `HARNESS_NOT_INSTALLED` wording has no test. |
+| 6 (P3) `cli-missing` wording | `harness.ts:140-144`: darwin probe/turn messages name `PATH`, the documented locations and `GG_CLAUDE_BINARY`; Windows text unchanged. Test `darwin-harness.test.ts:182-184`. 06, ADR-0099, troubleshooting row and the 06 refusal table updated to the new text. | Message is also used when `GG_CLAUDE_BINARY` *is* set and points at a missing file ("not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY") although nothing was searched; literally true, slightly over-broad. Not worth another round. |
+| 7 (P3) full access unverified | Final run case `full-access-bash-turn`: `finalText: gg-813-shell-ok`, `bashToolUsed: true`, `itemTypes` include `command`. Probe `native-qualification.mjs:217-242` requires no error, the echo text and a Bash item. | - |
+
+Suites: `pnpm exec vitest run src/claude src/process` -> 560 passed, 18 skipped (Windows-native), matching the dispositions.
+
+## Findings (all P3)
+
+### 1. P3 - Docs say an empty `HOME` "falls back to the account's home directory (`os.homedir()`)"; in production it falls to the Homebrew stand-in instead
+
+- `docs/06-harness-integration.md:1112`, `docs/decisions/ADR-0099-native-macos-claude-code.md:61-62`; code `harness.ts:271`, `discovery.ts:40`.
+- Scenario: the gateway is constructed without `options.env` (`apps/api/src/container.ts:399`), so `env` is `process.env`. With `HOME=` set empty in the gateway's environment, `'' || homedir()` calls `os.homedir()`, which returns the `HOME` variable when it is *set* (verified here: `HOME= node -e '...homedir()'` prints `""`; only an *unset* `HOME` falls back to the passwd entry). Discovery then gets `''`, and the `isAbsolute(home)` guard substitutes `/opt/homebrew/bin/claude`. The behaviour is safe and absolute, but the documented fallback to the account's home does not occur on that path; it occurs only for an injected `env` with empty `HOME` (the unit test's case). Also: `~/.local/bin` is then not searched at all, which the docs do not say.
+- Fix: either reword both sentences ("an empty or relative `HOME` is never searched; the Homebrew location stands in"), or use `env.HOME || userInfo().homedir` to make the sentence true. Docs-only change is enough.
+
+### 2. P3 - The native "exhausted discovery" probe case cannot fail when a Homebrew CLI is present
+
+- `docs/qa/2026-12-31-813-macos-claude/evidence/native-qualification.mjs:188`: `record(..., homebrew || (facts.state === 'cli-missing' && ...))`.
+- Scenario: on a host with `/opt/homebrew/bin/claude` or `/usr/local/bin/claude` installed the case records `pass` whatever preflight returned. On the owner's Mac mini `homebrewCliPresent: false` is recorded in the final JSON, so this run's pass is genuine; the criterion is a vacuous-pass design that a future rerun could trip over. The README's "With an empty home" (`README.md:35`) means an empty *directory* as `HOME` (`mkdtemp`), not `HOME=`; worth one clarifying word so it is not read as the finding-1 case.
+- Fix (packet is sealed; no change required): note the limitation in the README's boundaries, or mark the case `skipped` rather than `pass` when a Homebrew CLI is present in a future probe version.
+
+### 3. P3 - The darwin turn-path `HARNESS_NOT_INSTALLED` message is documented but untested
+
+- `harness.ts:143` (non-probe darwin text), documented in `docs/06-harness-integration.md:1123-1125`. The only darwin missing-CLI test is a preflight (`probe = true`). The turn path reaches this text only when the binary vanishes between the turn's own inspection and its spawn (an upgrade removing the old versions file), so coverage thresholds are unaffected; the sentence in 06 is otherwise unverified. `harness.test.ts:1205-1218` shows the Windows pattern to copy with a runner that returns `executable-missing` for the turn only.
+
+## QA packet checks
+
+- `manifest.json`: all 11 `sha256` and `bytes` values match the files on disk (recomputed with `shasum -a 256` and `stat`). `excludedSources[0].sha256` (`5cf54344...`) matches my original `review-905-round1.md`.
+- Redaction: `grep -i` for `/Users/`, the account name, `@gmail`, `orgId`, the scratchpad and worktree paths finds nothing in either `.md.txt` copy, the JSON files, the probe or the pages. Diffing my original against `review-905-round1-redacted.md.txt` shows exactly one changed line (the finding-2 scenario line that carried the scratchpad probe path); the rest is byte-identical.
+- `native-qualification-final.json`: `candidate: 09927ac9...`, `dirty: false` (`packages/` only), 12/12 pass, 4 submissions, LaunchAgent-style `PATH` without `~/.local/bin`, discovery `source: documented` resolved to `~/.local/share/claude/versions/2.1.358`, cancellation `elapsedMs: 4032` with abort at 4000 ms and `allGroupsGoneAfterReport: true`, signed-out case via a bogus `USER`/`LOGNAME` (`state: auth`, `authMethod: null`), launcher-minimal-env `ready`. The probe imports `packages/infrastructure/dist` by path; whether `dist` was rebuilt from `09927ac9` before the run is not recorded (only the source tree's cleanliness is), which is the one gap in its provenance.
+- `README.md` matches the JSON (case table, submissions, earlier-run narrative including the two probe-fault failures in run 1 and the deliberate read-only criterion change). `pnpm check:qa` passes; `prettier --check` passes on every changed doc; `pnpm check:decisions` OK (94 ADRs).
+- `review-round-1-dispositions.md` statements checked against code and tests: accurate.
+
+## Doc delta accuracy (CHANGELOG, 05, 06, ADR-0099, troubleshooting, decisions README)
+
+- CHANGELOG: "On macOS only ... (or already was)", Linux/container unchanged, PID-1 reason, "up to 4 seconds longer" - matches `scripts.ts:117-121`.
+- 05 cancellation paragraph: macOS-only confirmation, `ESRCH` on the group signal counts as confirmed, Linux keeps delivery-as-release, "a group signal that fails on Linux still leaves termination unconfirmed" - matches (`catch` without the darwin guard -> `false`).
+- 06 Native macOS: discovery order, absolute-only candidates, trusted absolute `PATH` entries, new wording quoted exactly as in `harness.ts:140-144`, refusal table row, process-tree paragraph - match, except the `HOME` sentence in finding 1.
+- ADR-0099: context, decision, A4 disposition, "Applying the wait on every POSIX host" alternative, consequences - match the code; same `HOME` caveat.
+- Troubleshooting: only the `CLI not found` row changed (plus table re-alignment); quotes the exact new text.
+- Decisions README row and note: consistent with the ADR.
+
+## What I checked
+
+- `git diff 0fce16cb..f72ee2d0` in full for source, tests and docs; `git diff --stat 09927ac9..f72ee2d0` to confirm the packet commit is `docs/qa` only.
+- Ran the Claude and process suites, `pnpm check:qa --base origin/main`, `prettier --check` on every changed doc, `pnpm check:decisions`.
+- Recomputed all manifest hashes and sizes; diffed the redacted review copy against my original; scanned the packet for private identifiers.
+- Read the probe program end to end and matched each recorded case to its pass criterion.
+- Verified `os.homedir()` behaviour with `HOME=` empty versus unset on this host.
+
+## What I did not check
+
+- Linux execution of any kind (no Docker daemon here); the Linux branch is now textually the main-branch behaviour, so no new Linux evidence is needed for this PR.
+- CI for `f72ee2d0` (all jobs still in progress at review time; CodeQL partial results green).
+- That `packages/infrastructure/dist` used by the final native run was built from `09927ac9` (not recorded in the evidence).
+- No real Claude prompt was issued by me, per the constraints; the four submissions in the final run are the orchestrator's.

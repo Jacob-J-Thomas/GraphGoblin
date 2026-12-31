@@ -1,0 +1,66 @@
+# Review of PR #905 "Run the Claude Code harness on native macOS gateways" (#813) - round 1 of 3
+
+Head reviewed: `0fce16cba5abd81433c1dcb916a5fa5608549002` (branch `claude/813-macos-claude-harness`), base `origin/main` 841e7c85. Independent Claude review under the owner's #813-only routing waiver.
+
+**Recommendation: request changes.** One regression outside macOS (P1) and two must-fix items (P2); the macOS adapter changes themselves are sound.
+
+## Findings
+
+### 1. P1 - The POSIX `killTree` wait regresses the Linux container image: zombie grandchildren keep the group "alive" for 4 s, turning every cancelled or timed-out script with a child process into `SCRIPT_TERMINATION_UNCONFIRMED` (nonresumable)
+
+- `packages/infrastructure/src/process/scripts.ts:111-114` (`process.kill(-pid, 'SIGKILL')` followed by `waitForProcessGroupExit`), `:30-52` (only `ESRCH` confirms), `Dockerfile:59` (`CMD ["node", "apps/api/dist/main.js"]`, no init), `docs/guide/01-install-and-first-run.md:300` (`docker run ...` without `--init`), `packages/engine/src/handlers/script.ts:92-100` (`resumable: false`).
+- Scenario: gateway runs in the container via the documented `docker run` line (compose has `init: true`, `docker run` does not), so Node is PID 1. A script node runs `sh -c 'npm test'`; the run is cancelled or hits `timeoutMs`. `SIGKILL` goes to the group: `sh` dies and is reaped by Node (its own child); `npm`/`node` grandchildren die and are reparented to PID 1 = Node, which only `waitpid`s its own children, so they stay zombies. On Linux a zombie keeps its `PIDTYPE_PGID` link until `release_task()` (reap), and `kill(-pgid, 0)` succeeds for it, so `waitForProcessGroupExit` never sees `ESRCH`, returns `false` at 4 s, `ProcessScripts` finishes `outcome-uncertain` + `terminationUnconfirmed`, and the engine throws `SCRIPT_TERMINATION_UNCONFIRMED` with `resumable: false`. Before this PR the same case returned `true` immediately and the normal `close` produced an ordinary timed-out/cancelled result. The same applies to script heartbeat probes and voice helpers in the container (all go through `ProcessScripts`, confirmed at `packages/engine/src/handlers/heartbeat.ts:93`, `packages/infrastructure/src/process/voice.ts:182`). Zombie accumulation under Node-as-PID-1 is pre-existing; the behavioural change is new.
+- Verified: Dockerfile/compose/guide read; engine error path read; Linux semantics reasoned from kernel source (`__kill_pgrp_info`/`release_task`) and libuv's per-handle `waitpid`. Not executed on Linux (no Docker daemon available on this host) - the implementer should reproduce with `docker run` (no `--init`) and a script `sh -c 'sleep 30 & wait'` cancelled mid-run.
+- Fix (either; (a) is smallest and keeps #813 inside its own scope): (a) apply the group-exit wait on `darwin` only and keep the previous POSIX behaviour on Linux, recording in ADR-0099 that Linux is unqualified and left as before (needs an owner note since the approved plan says "On POSIX"); or (b) keep the POSIX wait and make the container reap orphans - add an init to the image (`tini` in the runtime stage or an `ENTRYPOINT` equivalent), add `--init` to the `docker run` line in guide 01, and state the PID-1 requirement in 11-security and the CHANGELOG upgrade note. In both cases add a test or Template-image smoke check that cancels a script with a grandchild inside the image.
+
+### 2. P2 - `killTree` reports `false` when the group is already gone (`ESRCH` from the group `SIGKILL`), contradicting the new definition of release
+
+- `packages/infrastructure/src/process/scripts.ts:115-122` (catch: root-only `child.kill`, `resolve(false)`), plan #819 ("reported only after the group is confirmed gone (`kill(-pgid, 0)` -> `ESRCH`)"), `scripts.test.ts:514-517` pins this wrong outcome with pid 999_999_999.
+- Scenario: a script or Claude check finishes and Node has emitted `exit` (child reaped, group empty) but `close` has not fired yet (pipes still draining); the request timeout or an abort lands in that window. `process.kill(-pid, 'SIGKILL')` throws `ESRCH`, `killTree` resolves `false`, and a process that completed is reported `terminationUnconfirmed` (script: nonresumable failure; Claude: `HARNESS_TERMINATION_UNCONFIRMED`). Windows guards this with `hasExited` (`:75`); POSIX has no equivalent. Verified on this Mac: a detached `sh -c 'exit 0'` awaited to `exit`, then `process.kill(-pid, 'SIGKILL')` -> `ESRCH` and `kill(-pid, 0)` -> `ESRCH` (probe `<scratchpad>/review-905/pgrp-probe.mjs`, case A). Pre-existing window, but this PR redefines what `true` means and documents the `ESRCH` rule, so it should be consistent.
+- Fix: in the catch, `if (code === 'ESRCH') return Promise.resolve(true)` (no member has that pgid, which is exactly the release condition); keep `false` for other errors. Replace or complement the `scripts.test.ts:514` case with a real one: spawn detached `sh -c 'exit 0'`, await `exit`, expect `killTree(child)` to be `true`.
+
+### 3. P2 - Docs link to a QA packet directory that does not exist at this head and assert evidence "is recorded"
+
+- `docs/06-harness-integration.md:1145-1146`, `docs/decisions/ADR-0099-native-macos-claude-code.md:132-133` -> `docs/qa/2026-12-31-813-macos-claude/`; `ls` shows no such directory on the branch. The PR body says the packet "will be added at the final head".
+- Scenario: merged as is, two docs carry dangling links and a false statement; `pnpm check:decisions` and `check:diagrams` do not validate Markdown links, so nothing catches it.
+- Fix: land the sealed packet (with `pnpm check:qa --base origin/main` passing) before round 2 so the reviewer can check the evidence against the code, or change both sentences to say where it will be recorded and drop the links until it exists.
+
+### 4. P3 - "The working directory never supplies the CLI" has a hole when `HOME` is empty, and plan criterion A4 was dropped without a recorded disposition
+
+- `packages/infrastructure/src/claude/discovery.ts:34,58` (`join(home, '.local', 'bin', 'claude')`), `harness.ts:265` (`env.HOME ?? homedir()` - `??` passes an empty string through).
+- Scenario: gateway environment has `HOME=` (empty). The documented candidate becomes the relative `.local/bin/claude`, `isExecutableFile` resolves it against the gateway's cwd, `realpath` returns an absolute path, and the file is launched. Phase-3 A4 (no executable from the workspace or checkout even when an absolute `PATH` entry points there) is not implemented and R4 does not state that it was dropped.
+- Fix: `env.HOME || homedir()`, and skip a documented candidate whose `home` is not absolute (`isAbsolute(home)`); add one sentence to ADR-0099 recording that only relative `PATH` entries are excluded and why workspace exclusion was not carried over.
+
+### 5. P3 - Test gaps
+
+- `harness.ts:588` (`binary: inspection.binary`): no test changes discovery between the inspection and the turn, so the "every check and the turn launch the same file" claim is proved only for static seams. Add a seam that flips after N calls and assert the turn still uses the inspection's path.
+- `environment.test.ts:121-125` ("uses the real process account by default") asserts `typeof filled.USER === 'string'`, which fails wherever `os.userInfo()` throws (passwd-less containers). Fine on `ubuntu-latest`, fragile elsewhere; inject or skip when `userInfo()` throws.
+- `scripts.test.ts:514-517` pins the `ESRCH -> false` behaviour from finding 2.
+- `darwin-harness.test.ts` does not exercise `preflight()`'s catch path on darwin (`harness.ts:481-486`, `isQualifiedClaudePlatform` branch).
+
+### 6. P3 - macOS `cli-missing` wording names a "configured path" when nothing was configured
+
+- `harness.ts:140-141`; the docs (`06:1114-1116`) acknowledge the wording. On macOS the user configured nothing and three documented locations plus `PATH` were searched. Consider a platform-neutral sentence ("Claude CLI was not found") or listing the searched locations, which was plan A2's intent.
+
+### 7. P3 - Native evidence does not cover a danger-full-access turn under the stripped macOS environment
+
+- `environment.ts:20` passes no `SHELL`; the PR's native qualification ran a read-only Haiku turn and only the zero-query launch-policy probe for `danger-full-access`. Whether Claude Code's Bash tool starts correctly without `SHELL` is unverified. Include one full-access turn that runs a trivial `Bash` command in the QA packet, or record it as unverified.
+
+## What I checked
+
+- Read the full diff (`git diff origin/main...HEAD`), AGENTS.md, docs/15, the R4 plan comment, the PR body, and the whole of `discovery.ts`, `harness.ts`, `environment.ts`, `policy.ts`, `process.ts`, `scripts.ts`, and the new/changed tests.
+- Ran `pnpm exec vitest run src/claude src/process` in `packages/infrastructure`: 554 passed, 18 skipped (Windows-native), 21 files.
+- Discovery: PATH ordering, relative/empty entries, de-duplication, `stat`+`access(X_OK)` then `realpath`, the `default` fallback, the real-filesystem test (non-executable, directory, symlink). The same resolved string is used for all three checks, both launch-policy probes and the turn (`inspection.binary`). Discovery runs per `inspect()`, so an upgrade between turns is picked up; a file replaced between inspection and turn is same-user, inside the accepted trust boundary.
+- Environment: allowlist is case-sensitive and excludes `ANTHROPIC_API_KEY`/`CLAUDE_CODE_OAUTH_TOKEN`; the `USER`/`LOGNAME` fallback uses `os.userInfo()` (the gateway's own euid) and only fills missing names. Empirically confirmed the claim behind it on this Mac with CLI 2.1.358: `env -i PATH HOME TMPDIR ... claude auth status --json` reports `loggedIn: false, authMethod: "none"`; adding `USER`/`LOGNAME` reports `loggedIn: true, authMethod: "claude.ai"`. The Finder/Dock launcher (`apps/macos-launcher/Engine/LaunchInputs.swift:66-82`) passes `HOME`, `PATH` (node dir + system dirs), `LANG`, `TMPDIR` and no `USER`/`LOGNAME`, so the fallback is needed and `~/.local/bin` is indeed off that `PATH`.
+- Windows unchanged: the `win32` branches of `binary()`, `subscriptionEnvironment`, `startFailure` (`long` only on win32), `checkOutcome` call sites (explicit `probe` replaces the default), `preflight()` catch, `claudePolicy`, and `killTree` are logically identical to main; the only shared text change is the unsupported-platform message, reachable only on non-qualified platforms. `apps/api/src/container.ts:399` constructs `ClaudeHarness` with only `binary`, so `process.env`/`process.platform` drive it as before.
+- Policy/platform threading: `supportedPolicies()` runs before `binary()` in `inspect`, so Linux still throws before any discovery; darwin and win32 policies/args are equal (policy.test.ts); `isQualifiedClaudePlatform` used in the preflight catch.
+- `killTree` callers: `process/scripts.ts` (script nodes, heartbeat probes via `ScriptPort`, voice via `ScriptPort`) and `claude/process.ts`; both have a 5 s deadline above the 4 s bound, so the bound resolves first and clears the caller's timer; no leaked timers after resolution. `EPERM` treated as "still populated" is sane for same-uid children.
+- Docs: anchors `#native-macos-813`, `#cancellation-decided`, `#optional-macos-finder-and-dock-launcher` resolve; `--claude-binary` exists in `InstallerOptions.swift`; `claude auth login/status` exist in CLI 2.1.358; model ids in ADR-0099 match `models.ts`; `.com/.exe` Windows-only statement matches `process.ts:84`; diagram label changes ("Windows, macOS", "claude(.exe)", "macOS search") match the code; ADR index row present; no stale "Windows-only" Claude claims remain outside historical ADR-0023 text.
+- Commits carry no assistant attribution (AGENTS.md rule).
+
+## What I did not check
+
+- Linux execution of finding 1 (no Docker daemon on this host); reasoning is from kernel and libuv semantics.
+- Windows CI results for this head (jobs were still in progress; Template image and macOS launcher had passed).
+- Any real Claude model turn, per the review constraints; the native qualification JSON under `work/` was not audited since the sealed packet is not in the branch.
+- `pnpm check` / coverage thresholds at the repo level (the PR reports 97.92%/93.62% for infrastructure; not reproduced here).

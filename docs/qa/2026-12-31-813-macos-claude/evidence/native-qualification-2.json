@@ -1,0 +1,47 @@
+{
+  "candidate": "841e7c85e1b4c3effb3cdced8c406d3483257ab6",
+  "dirty": true,
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "darwinKernel": "25.6.0",
+    "node": "v22.22.2"
+  },
+  "environment": {
+    "pathVariable": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "inheritedKeys": [
+      "GG_813_CASES",
+      "HOME",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+      "__CF_USER_TEXT_ENCODING"
+    ]
+  },
+  "startedAt": "2026-12-31T04:33:30.430Z",
+  "submissions": 2,
+  "cases": [
+    {
+      "name": "read-only-denies-write-edit-shell",
+      "status": "fail",
+      "code": "HARNESS_UNSUPPORTED_POLICY",
+      "filesCreated": [],
+      "message": "Claude CLI 2.1.358: required capability effective launch policy verification failed: Claude attempted an unavailable tool: Write. Update GraphGoblin or report this Claude CLI version."
+    },
+    {
+      "name": "AbortError",
+      "status": "pass",
+      "code": 20,
+      "observedTurnGroups": 1,
+      "allGroupsGoneAfterReport": true,
+      "elapsedMs": 4039
+    }
+  ],
+  "unverifiedNatively": [
+    "Discovery exhaustion (no CLI anywhere) needs the CLI uninstalled; covered by injected-seam unit tests.",
+    "Signed-out refusal needs the owner logged out of Claude.ai; macOS Keychain ignores HOME, so no isolated signed-out profile exists. Covered by unit tests."
+  ],
+  "finishedAt": "2026-12-31T04:33:35.775Z"
+}

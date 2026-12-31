@@ -22,6 +22,7 @@ import { subscriptionEnvironment } from './environment.js';
 import { ClaudeHarnessError, abortError } from './errors.js';
 import {
   claudePolicy,
+  isQualifiedClaudePlatform,
   policyArgs,
   resolvedClaudeSettings,
   CLAUDE_MODEL,
@@ -45,6 +46,7 @@ import {
 } from './process.js';
 import { EventQueue } from './queue.js';
 import { claudeModelCapabilities } from './models.js';
+import { discoverMacosClaude, type ClaudeDiscoverySeams } from './discovery.js';
 export interface ClaudeHarnessOptions {
   /** User-installed native executable; never installed, downloaded, or substituted by this adapter. */
   binary?: string;
@@ -54,6 +56,8 @@ export interface ClaudeHarnessOptions {
   maxOutputBytes?: number;
   /** Deterministic process transport injection; no provider call is needed for unit tests. */
   runner?: ClaudeCliRunner;
+  /** macOS discovery observations; injected in tests. */
+  discovery?: ClaudeDiscoverySeams;
 }
 export interface ClaudeHarnessPreflight extends HarnessPreflight {
   authMethod: 'claude.ai' | null;
@@ -127,13 +131,19 @@ function startFailure(
   refusal: ClaudeStartRefusal | undefined,
   cwd: string,
   probe: boolean,
+  platform: NodeJS.Platform,
 ): ClaudeHarnessError {
   if (refusal === 'executable-missing')
     return new ClaudeHarnessError(
       'HARNESS_NOT_INSTALLED',
-      probe
-        ? 'Claude CLI was not found at the configured path.'
-        : 'The Claude executable was not found at its configured path; install the Claude CLI or correct its path',
+      // macOS searches PATH and the documented locations unless GG_CLAUDE_BINARY names a file.
+      platform === 'darwin'
+        ? probe
+          ? 'Claude CLI was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY.'
+          : 'The Claude executable was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY; install the Claude CLI or set GG_CLAUDE_BINARY'
+        : probe
+          ? 'Claude CLI was not found at the configured path.'
+          : 'The Claude executable was not found at its configured path; install the Claude CLI or correct its path',
     );
   if (refusal) {
     const state = refusal === 'working-directory-missing' ? 'does not exist' : 'is not a folder';
@@ -147,7 +157,8 @@ function startFailure(
         );
   }
   const limit = WINDOWS_WORKING_DIRECTORY_LIMIT;
-  const long = resolve(cwd).length > limit;
+  // Only Windows refuses a start for the working directory's length.
+  const long = platform === 'win32' && resolve(cwd).length > limit;
   if (probe)
     return new CheckProcessFailure(
       long
@@ -169,7 +180,8 @@ function checkOutcome(
   result: ClaudeProcessResult,
   signal: AbortSignal,
   cwd: string,
-  probe = false,
+  probe: boolean,
+  platform: NodeJS.Platform,
 ): void {
   if (result.terminationUnconfirmed)
     throw new ClaudeHarnessError(
@@ -179,7 +191,8 @@ function checkOutcome(
         : 'Claude process termination was not confirmed; stop the installed CLI before retrying',
     );
   if (signal.aborted || result.aborted) throw abortError();
-  if (result.spawnCode) throw startFailure(result.spawnCode, result.startRefusal, cwd, probe);
+  if (result.spawnCode)
+    throw startFailure(result.spawnCode, result.startRefusal, cwd, probe, platform);
   if (result.timedOut)
     throw new ClaudeHarnessError(
       'HARNESS_TIMEOUT',
@@ -225,28 +238,38 @@ function checkOutcome(
 /** Structural current HarnessPort implementation; additive HarnessId integration follows the issue 98 cutover. */
 export class ClaudeHarness implements HarnessPort {
   readonly id = 'claude' as const;
-  private readonly binary: string;
   private readonly runner: ClaudeCliRunner;
   private readonly platform: NodeJS.Platform;
   private readonly environment: NodeJS.ProcessEnv;
   constructor(private readonly options: ClaudeHarnessOptions = {}) {
-    this.binary =
-      options.binary ??
-      join(
-        options.env?.USERPROFILE ?? process.env.USERPROFILE ?? homedir(),
-        '.local',
-        'bin',
-        'claude.exe',
-      );
     this.runner = options.runner ?? runClaudeProcess;
     this.platform = options.platform ?? process.platform;
-    this.environment = subscriptionEnvironment(options.env ?? process.env);
+    this.environment = subscriptionEnvironment(options.env ?? process.env, this.platform);
     for (const value of [options.preflightTimeoutMs, options.maxOutputBytes])
       if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0))
         throw new ClaudeHarnessError(
           'HARNESS_INVALID_CONFIGURATION',
           'Claude process bounds must be positive integers',
         );
+  }
+  /**
+   * The configured executable, else the platform's discovery. Windows keeps its fixed native
+   * installer path. macOS searches on every check and turn, so an install or upgrade after the
+   * gateway started is picked up without a restart (#813).
+   */
+  private binary(): string {
+    if (this.options.binary) return this.options.binary;
+    if (this.platform === 'win32')
+      return join(
+        this.options.env?.USERPROFILE ?? process.env.USERPROFILE ?? homedir(),
+        '.local',
+        'bin',
+        'claude.exe',
+      );
+    const env = this.options.env ?? process.env;
+    // An unset HOME asks os.homedir() for the account's home; a set but empty HOME stays empty
+    // there too. Discovery never searches a home that is not absolute.
+    return discoverMacosClaude(env.PATH, env.HOME || homedir(), this.options.discovery).binary;
   }
   private supportedPolicies(): ClaudePolicy[] {
     return (['read-only', 'danger-full-access'] as const).map((sandbox) =>
@@ -259,6 +282,8 @@ export class ClaudeHarness implements HarnessPort {
   ): Promise<{
     facts: ClaudeHarnessPreflight;
     failures: unknown[];
+    /** The executable every check used; a turn launches this same file. */
+    binary: string;
   }> {
     const facts: ClaudeHarnessPreflight = {
       state: 'unknown',
@@ -269,13 +294,14 @@ export class ClaudeHarness implements HarnessPort {
       supportedPolicies: [],
     };
     const failures: unknown[] = [];
-    // Unsupported platforms cannot execute this native Windows adapter.
+    // Platforms without a qualified launch policy cannot execute this native adapter.
     facts.supportedPolicies = this.supportedPolicies();
+    const binary = this.binary();
     const cwd = await probeDirectory();
     const run = async (args: string[], authStatus = false): Promise<string> => {
       if (signal.aborted) throw abortError();
       const result = await this.runner({
-        binary: this.binary,
+        binary,
         args,
         cwd,
         env: this.environment,
@@ -316,7 +342,7 @@ export class ClaudeHarness implements HarnessPort {
           /\bnot logged in\b/i.test(withoutDiagnosticLogRecords(result.stdout)) ||
           result.notLoggedIn)
       ) {
-        checkOutcome({ ...result, exitCode: 0 }, signal, cwd, true);
+        checkOutcome({ ...result, exitCode: 0 }, signal, cwd, true, this.platform);
         facts.authenticated = false;
         throw new ClaudeHarnessError(
           'HARNESS_NOT_AUTHENTICATED',
@@ -337,6 +363,7 @@ export class ClaudeHarness implements HarnessPort {
         signal,
         cwd,
         true,
+        this.platform,
       );
       return result.stdout;
     };
@@ -392,7 +419,7 @@ export class ClaudeHarness implements HarnessPort {
           });
           const parser = new JsonLines();
           const result = await this.runner({
-            binary: this.binary,
+            binary,
             args: [
               ...policyArgs(policy),
               '--model',
@@ -415,7 +442,7 @@ export class ClaudeHarness implements HarnessPort {
             maxOutputBytes: 1024 * 1024,
             classifyDiagnostics: true,
           });
-          checkOutcome(result, signal, cwd, true);
+          checkOutcome(result, signal, cwd, true, this.platform);
           for (const record of parser.push(Buffer.from(result.stdout))) accumulator.push(record);
           for (const record of parser.finish()) accumulator.push(record);
           accumulator.finish();
@@ -452,7 +479,7 @@ export class ClaudeHarness implements HarnessPort {
         ),
       ),
     ];
-    return { facts, failures };
+    return { facts, failures, binary };
   }
   async preflight(): Promise<ClaudeHarnessPreflight> {
     try {
@@ -462,7 +489,7 @@ export class ClaudeHarness implements HarnessPort {
         ...readinessFailure('claude', failureState(error)),
         authMethod: null,
         models: claudeModelCapabilities(),
-        supportedPolicies: this.platform === 'win32' ? this.supportedPolicies() : [],
+        supportedPolicies: isQualifiedClaudePlatform(this.platform) ? this.supportedPolicies() : [],
       };
     }
   }
@@ -565,7 +592,7 @@ export class ClaudeHarness implements HarnessPort {
         delivery = 'delivery-uncertain';
         const result = await this.runner(
           {
-            binary: this.binary,
+            binary: inspection.binary,
             args,
             cwd: request.workingDirectory,
             env: this.environment,
@@ -588,7 +615,7 @@ export class ClaudeHarness implements HarnessPort {
           result.outputFailed ||
           result.callbackError
         )
-          checkOutcome(result, controller.signal, request.workingDirectory);
+          checkOutcome(result, controller.signal, request.workingDirectory, false, this.platform);
         if (!accepted && result.turnRejection) {
           delivery =
             result.turnRejection === 'session-missing'
@@ -605,7 +632,7 @@ export class ClaudeHarness implements HarnessPort {
               'Claude requires authentication before submitting this turn',
             );
         }
-        checkOutcome(result, controller.signal, request.workingDirectory);
+        checkOutcome(result, controller.signal, request.workingDirectory, false, this.platform);
         for (const record of parser.finish()) accept(record);
         const completed = accumulator.finish();
         for (const event of completionEvents) queue.push(event);

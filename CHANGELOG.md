@@ -4,6 +4,27 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- The Claude Code harness now runs on native macOS gateways as well as Windows (#813,
+  ADR-0099). Policies, launch arguments, the CLI 2.1.326 minimum, required options, the
+  Claude.ai-only sign-in check and the exact model list are the same on both; read-only is still a
+  built-in-tool restriction, not an OS sandbox. Without `GG_CLAUDE_BINARY`, macOS looks for
+  `claude` in each absolute `PATH` entry, then in `~/.local/bin`, `/opt/homebrew/bin` and
+  `/usr/local/bin`, at every check and turn. The CLI gets only `PATH`, `HOME`, `TMPDIR`, `USER`,
+  `LOGNAME` and `LANG` from the gateway's environment, never provider credentials; a missing
+  `USER` or `LOGNAME` is filled with the gateway's own account so the Keychain login is found.
+  Linux and the container image still refuse Claude. On macOS only, killing a script, heartbeat
+  probe, voice helper or Claude CLI now reports termination as confirmed only once its process
+  group is empty (or already was), waiting up to 4 seconds, and otherwise reports it unconfirmed.
+  Linux and the container keep reporting release once the group signal is delivered, because
+  the container's Node runs as PID 1 and never reaps orphaned grandchildren.
+  **Upgrade:** to use Claude on a Mac, install Claude Code 2.1.326 or newer and run
+  `claude auth login` as the gateway's user in that user's GUI login session. The login lives in
+  the macOS Keychain, so start the gateway in that session (Terminal, the Finder and Dock launcher
+  or a LaunchAgent), not over SSH or as a LaunchDaemon. Set `GG_CLAUDE_BINARY` if the CLI is
+  installed elsewhere. On macOS, ending a script, heartbeat probe, voice helper or Claude CLI can
+  take up to 4 seconds longer. No store reset, migration, Windows, Linux or container change is
+  needed. See [Claude Code on macOS](docs/06-harness-integration.md#native-macos-813).
+
 - Paired Goblin adds opt-in device-local “Hey Goblin” hands-free requests (#902). A local wake
   recognizer and VAD detect request-only audio, with adjustable 2.5-second silence before Send,
   manual Send/Cancel and persistent mute. The bounded clip uses the existing voice upload,
