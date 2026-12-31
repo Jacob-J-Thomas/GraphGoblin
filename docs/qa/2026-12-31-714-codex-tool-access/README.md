@@ -128,11 +128,6 @@ servers, apps, memories, hooks, sub-agents and goals, as ADR-0096 §1 intends.
 - **An unknown plugin id** in `plugins.<id>.enabled=false` is accepted silently, so the switch is
   added only for a plugin the listing actually reports.
 
-During probe development, one exploratory scratch probe (not part of this packet) wrote its
-provider keys after a TOML table header, so the CLI used its default provider; with a dummy
-non-credential key it reached the OpenAI API and was refused with HTTP 401. No owner credential or
-quota was involved. The packet script passes root keys first and supplies no key.
-
 ## Deferred until Codex quota returns
 
 - A live turn on a real model that chooses and calls a tool through a declared gateway server.
@@ -146,10 +141,56 @@ quota was involved. The packet script passes root keys first and supplies no key
 - No real turn was used to record the current quota failure (0 of the 2 allowed): it would write a
   session under `~/.codex`, and existing adapter tests already classify the usage-limit failure.
 
-Also outside this packet: Windows and Linux, and CLIs older than 0.179.0. The adapter's
-compatibility floor for a user-supplied CLI is 0.160.0; whether `plugin list --json` and
-`features.remote_plugin` behave the same there is unverified, and a failing listing refuses
-`inherit` turns before dispatch rather than starting them.
+## Boundaries
+
+- Outside this packet: Windows and Linux, and CLIs older than 0.179.0. The adapter's compatibility
+  floor for a user-supplied CLI is 0.160.0. Whether `plugin list --json` behaves the same there is
+  unverified, and a failing listing refuses `inherit` turns before dispatch rather than starting
+  them. Since the follow-up below, `features.remote_plugin` and `features.multi_agent_v2` are only
+  passed to a CLI that lists them.
+- **Stray request during probe development.** One exploratory scratch probe (not part of this
+  packet) wrote its provider keys after a TOML table header, so the CLI used its default provider.
+  It sent one request with a dummy, non-credential key to the OpenAI API, which refused it with
+  HTTP 401. No owner credential, login or quota was involved. The packet scripts pass root keys
+  first and supply no key.
+
+## Follow-up: `multi_agent_v2` (candidate `3b7f733`)
+
+Appended after the coordinator's follow-up; the evidence above is unchanged and belongs to
+candidate `2ceebec75`. Candidate `3b7f73386304850d30263a5b67466478a992ba2b` (adapter source clean,
+`dist` rebuilt from it) makes `isolated` also switch off `multi_agent_v2`, the stable successor of
+`multi_agent` in CLI 0.179.0, but only when the CLI's own `codex features list` names it. Before an
+isolated turn, or any turn that lists plugins, the adapter now reads that listing (names only), and
+passes `features.remote_plugin=false` to the plugin listing only when `remote_plugin` is listed. A
+feature listing that fails, or names no `plugins` feature, refuses the turn before dispatch. A raw
+override can still turn `multi_agent_v2` back on.
+
+[multi-agent-v2.json](evidence/multi-agent-v2.json), from the
+[follow-up script](scripts/multi-agent-v2.mjs), records with a disposable home whose configuration
+turns `multi_agent_v2` on, and no turn:
+
+- **Why it must be conditional.** CLI 0.179.0 refuses a key for a feature it does not know:
+  `--config features.gg714_unknown_feature=false` exits 1 with "unknown configuration field". An
+  unconditional `multi_agent_v2` or `remote_plugin` key would break every isolated or `inherit`
+  turn on a CLI without those features.
+- **CLI that lists it (0.179.0).** The generated isolated arguments add
+  `features.multi_agent_v2=false` after `features.goals=false`. The installed CLI's
+  `features list` with those arguments reports `multi_agent_v2` `false`, overriding the home's
+  `true`, and plugins, apps, memories, hooks, multi_agent and goals `false`. The adapter's own
+  pre-dispatch inspection with the real CLI produces the same `features` table.
+- **CLI that does not list it.** With the fake CLI reporting only the floor's features, the
+  generated isolated arguments carry no `multi_agent_v2` key, and the plugin listing carries no
+  `remote_plugin` key.
+- **Listings.** An isolated turn now runs the standalone listing, then `features list`; an
+  `inherit` turn runs `features list`, then the plugin listing.
+- **The owner's CLI** lists `plugins`, `multi_agent_v2` and `remote_plugin` (read-only
+  `features list`, names only), so both keys apply on this machine.
+
+The feature table parser reads plain names; on 0.179.0 it skips only two dotted names
+(`guardianv2.thread_context`, `guardianv3.shadow_enabled`), which no switch here uses. Unit tests
+cover both cases: the CLI listing `multi_agent_v2` or not, the remote-catalog key with and without
+`remote_plugin`, a raw override turning it back on, and a feature listing that fails or cannot be
+read.
 
 ## Reproduce
 
@@ -157,9 +198,12 @@ compatibility floor for a user-supplied CLI is 0.160.0; whether `plugin list --j
 pnpm --filter @graphgoblin/adapter-codex... build
 node docs/qa/2026-12-31-714-codex-tool-access/scripts/native-tool-access.mjs            # part 1
 node docs/qa/2026-12-31-714-codex-tool-access/scripts/native-tool-access.mjs --owner    # parts 1 and 2
+node docs/qa/2026-12-31-714-codex-tool-access/scripts/multi-agent-v2.mjs --owner        # follow-up
 ```
 
-Part 1 needs no Codex login or network. Part 2 reads the current user's Codex configuration.
+Part 1 needs no Codex login or network. Part 2 and the follow-up's `--owner` read the current
+user's Codex configuration. Rerunning a script overwrites its evidence file; compare against the
+manifest hashes rather than replacing the recorded originals.
 
 ## Files
 

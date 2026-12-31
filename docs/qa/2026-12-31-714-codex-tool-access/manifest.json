@@ -3,13 +3,13 @@
   "issue": "https://github.com/Jacob-J-Thomas/GraphGoblin/issues/714",
   "base": "ffe531dc5801befe5b717183a94d7584a797eb60",
   "qualifiedCandidate": "2ceebec7590a22a714dad2a2659c08a498fff120",
-  "note": "Both evidence files were produced by one run of the script at the qualified candidate with the adapter source clean and its dist rebuilt from it.",
+  "note": "native-tool-access.json and owner-readonly.json were produced by one run of native-tool-access.mjs at the qualified candidate with the adapter source clean and its dist rebuilt from it. They are unchanged by the follow-up.",
   "files": [
     {
       "path": "README.md",
       "kind": "formatted-reader-page",
-      "bytes": 15621,
-      "sha256": "aff4c1be68d7a9a69ff539c4a52938beab66ccb657dd16ed01ac0a3fb6d39295"
+      "bytes": 18698,
+      "sha256": "1a09b6d4f0962dd9e27bdfd53b103ece90884c424328dd890fe3851347d2ef3b"
     },
     {
       "path": "evidence/native-tool-access.json",
@@ -28,6 +28,23 @@
       "kind": "evidence-script",
       "bytes": 26861,
       "sha256": "6aefef3a52546de93d0cbcb78ebe7e2b19136b927ec19298bc93b0753060a403"
+    },
+    {
+      "path": "evidence/multi-agent-v2.json",
+      "kind": "unchanged-original",
+      "bytes": 2840,
+      "sha256": "3282733ea12824718d23de84772f7a772666de973f45c171eb088e611a4fd87b"
+    },
+    {
+      "path": "scripts/multi-agent-v2.mjs",
+      "kind": "evidence-script",
+      "bytes": 8086,
+      "sha256": "63fea0b08823b44cd535fc5113b5e9dfcf299f4f8089f543847fc3d23c850d38"
     }
-  ]
+  ],
+  "followUp": {
+    "candidate": "3b7f73386304850d30263a5b67466478a992ba2b",
+    "scope": "isolated switches multi_agent_v2 off, and the plugin listing leaves the remote catalog out, only when the CLI lists those features",
+    "evidence": "evidence/multi-agent-v2.json, produced by scripts/multi-agent-v2.mjs --owner at the follow-up candidate with the adapter source clean and its dist rebuilt from it"
+  }
 }
