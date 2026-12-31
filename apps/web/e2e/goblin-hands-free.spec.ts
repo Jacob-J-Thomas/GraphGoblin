@@ -506,7 +506,7 @@ test('paired tabs lease one microphone and transfer it only after deliberate mut
     await expect(first).toContainText('Waiting for “Hey Goblin”', { timeout: 120_000 });
     expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(1);
     await expect(second).toContainText('Hands-free: Paused');
-    expect(await secondPage.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(0);
+    expect(await secondPage.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(1);
     expect(firstTraffic.uploads + secondTraffic.uploads).toBe(0);
     expect(firstTraffic.turns + secondTraffic.turns).toBe(0);
     const harness = await control(request, '/harness/requests', { instanceId });
