@@ -185,9 +185,9 @@ events. No cross-request transaction or global synchronization is implied.
 
 A run executes one immutable definition record for its whole life: the record its `versionId` names. Every executor start (the first, a wake after a wait, a resume, crash recovery) and every replay fork loads that record, never the loop's live draft. A published start pins the published version. A draft start (`allowDraft`, a test run) freezes the draft it read and validated into a `snapshot` record with its own id and the draft's number; the admission port commits the snapshot, the run, its initial thread and its `run.queued` event in one transaction. Editing, saving or publishing the draft afterwards never reaches the run. A snapshot cannot be started directly (`VERSION_NOT_PUBLISHED`), is not part of the version history, and storage triggers refuse its change, or its deletion while a run pins it.
 
-`run.pinned` (on the run record and on `run.queued`, with `versionId`) describes the pin: `source`, version number, the loop name in the pinned definition, a readable `label` and the inherited defaults. Model and effort resolve node, loop (in the pinned definition), `pinned.defaults.owner` (the owner's Settings when the run was created), then `pinned.defaults.process` (`GG_DEFAULTS` when the run was created). Changing Settings, restarting with other process defaults, or editing a model selection in the loop therefore reaches new runs only. The model catalog stays live: a model disabled or removed meanwhile fails the node explicitly and is never substituted. Classifier decisions call `pinned.classifiers[<id>]`, the catalog entry's provider, model, endpoint, primitives and secret name as they were at start; the entry's existence, enabled switch and secret value are checked when the decision runs, so editing the entry reaches new runs only, and a removed or disabled classifier fails explicitly. A classifier that had no entry at start fails non-resumably without a catalog lookup. Subloop children get their own pins, inherit the parent's pinned defaults and keep the parent's binding for shared classifier ids; replay forks keep the source's `versionId` and `pinned`.
+`run.pinned` (on the run record and on `run.queued`, with `versionId`) describes the pin: `source`, version number, the loop name in the pinned definition, a readable `label` and the inherited defaults. Model and effort resolve node, loop (in the pinned definition), `pinned.defaults.owner` (the owner's Settings when the run was created), then `pinned.defaults.process` (`GG_DEFAULTS` when the run was created). Changing Settings, restarting with other process defaults, or editing a model selection in the loop therefore reaches new runs only. The model catalog stays live: a model disabled or removed meanwhile fails the node explicitly and is never substituted. Classifier decisions call `pinned.classifiers[<id>]`, the catalog entry's provider, model, endpoint, primitives and secret name as they were at start; the entry's existence, enabled switch and secret value are checked when the decision runs, so editing the entry reaches new runs only, and a removed or disabled classifier fails explicitly. A classifier that had no entry at start fails non-resumably without a catalog lookup. `pinned.tools` is the owner's Settings `tools` when the run was created: configured tool availability per harness and the declared MCP server definitions the run's inference steps resolve against ([tool access](#tool-access-adr-0096)), so a Settings change, including removing or editing a server, never reaches a running, resumed or retried turn. A run stored before this field existed reads it as empty settings. Subloop children get their own pins, inherit the parent's pinned defaults and tool settings and keep the parent's binding for shared classifier ids; replay forks keep the source's `versionId` and `pinned`.
 
-A pinned definition stored before [ADR-0044](decisions/ADR-0044-awaited-subloops.md) can still hold an exit that publishes an Event, which the current contract refuses. It is refused before anything executes: admission and replay throw `LoopUpgradeRequiredError` (API 409 `LOOP_UPGRADE_REQUIRED`, 07), every executor start of a run pinned to it fails the run with the non-resumable failure `LOOP_UPGRADE_REQUIRED` before its next node (an awaiting parent then fails with it), and a subloop whose child loop holds one fails its parent at the subloop node. Its `details` name the loop, the version and the destination paths.
+A pinned definition stored before [ADR-0044](decisions/ADR-0044-awaited-subloops.md) can still hold an exit that publishes an Event, which the current contract refuses. It is refused before anything executes: admission and replay throw `LoopUpgradeRequiredError` (API 409 `LOOP_UPGRADE_REQUIRED`, 07), every executor start of a run pinned to it fails the run with the non-resumable failure `LOOP_UPGRADE_REQUIRED` before its next node (an awaiting parent then fails with it), and a subloop whose child loop holds one fails its parent at the subloop node. Its `details` name the loop, the version and the destination paths. A stored definition whose inference node still carries the retired `capabilities` field (MCP server, plugin and skill slugs that were recorded but never resolved, replaced by `tools` in #713) is refused the same way, with the JSON Pointer `/nodes/<n>/config/capabilities` among the paths; it is never rewritten or silently dropped.
 
 ## Decision gates, passes and terminal exits
 
@@ -403,7 +403,8 @@ One logical visit begins at the first `node.started` after that node last finish
 is `<runId>:<first-start-seq>`, retained across retries and restarts until `node.finished`.
 Each initial, repair or continuation turn records `harness.turn` before adapter invocation,
 including its exact rendered `prompt`, `promptKind`, `turnId`, harness and selected
-`resumeSessionId`. Refused retries retain the saved prompt and policy selection, even if init
+`resumeSessionId`, with the rendered `instructions`, the effective `tools` selection and, on a
+fallback attempt, `fallbackIndex`. A retry, continuation or repair reuses that binding exactly. Refused retries retain the saved prompt and policy selection, even if init
 announced a different ID. They do not rerender against a changed thread. Repair refusals retain
 the repair task, including a synchronous refusal before the repair invocation returns a session
 handle. Launch exceptions, streamed errors and rejected results share the same failure and
@@ -508,6 +509,85 @@ transport failure can retry once in-process without creating another visit. Expl
 proven refused tasks, continue accepted/otherwise usable unfinished sessions, and fail
 uncertain work without a usable session. Recovery can therefore invoke the provider again.
 
+## Tool access (ADR-0096)
+
+The inference handler resolves each turn's tool access with `resolveToolAccess`
+(`packages/domain/src/tool-access.ts`) from the step, the pinned definition's loop settings and
+`pinned.tools`, never from live Settings:
+
+- **Configured availability** is the step's `tools.configured`, else the loop's
+  `settings.tools.byHarness.<harness>.configured`, else the pinned owner value for that harness,
+  else the process default `inherit`.
+- **Servers** are the step's `tools.mcpServers` when it has a list (an empty list selects none),
+  else the loop's, else none. Each id resolves to its pinned definition, which the adapter receives
+  whole.
+- **Ollama** always resolves to `isolated` with no servers.
+
+A selected id the pin does not declare fails the step before any provider work with
+`EVALUATION_INVALID_CONFIGURATION` (`details.code: MCP_SERVER_UNKNOWN`, `details.path`), not
+resumable: the definition and the pin are both fixed for the run. Manual starts check this at
+admission (07), so the failure reaches only runs started another way, for example by a schedule
+after the server was removed from Settings.
+
+Instructions render once per visit against the same thread view as the prompt; a recovered turn
+keeps its recorded text instead of rendering again. The adapter may report the provider's MCP
+server status, which the handler records as `harness.tools` with the visit and turn identities.
+
+Structured judgments do not use this resolution. The LLM decision evaluator and the
+output-transform and coerce repairs pass `TOOL_FREE` (`isolated`, no servers) to the decider and
+the structured port.
+
+## Harness fallback (#906)
+
+An inference step's chain is its own harness followed by its `fallback` entries in order
+([ADR-0100](decisions/ADR-0100-harness-fallback-for-inference-steps.md)). Each entry's model and
+effort resolve within its own harness through the same resolver as the step's, and its tool access
+is resolved for its harness as above. An attempt moves to the next entry only when:
+
+1. it failed with `HARNESS_QUOTA_EXHAUSTED`, `HARNESS_NOT_AUTHENTICATED` or `HARNESS_NOT_INSTALLED`
+   (including a harness the gateway has not configured), `HARNESS_TURN_FAILED` with
+   `details.adapterCode` `HARNESS_CLI_INCOMPATIBLE` or `HARNESS_MODEL_UNAVAILABLE`, or a model
+   resolution failure `EVALUATION_UNAVAILABLE` with `details.code` `MODEL_UNAVAILABLE`;
+2. the turn reported no item other than message, reasoning or error items: a command, file change,
+   tool call, search or any other item keeps the failure on that harness;
+3. it was the authored task, and the turn had not answered: a schema repair, a continuation, and
+   anything that fails after the result arrived (schema mismatch, repair, output transform) stay on
+   that harness;
+4. nothing timed out or was cancelled, and no recording or acceptance fault occurred.
+
+A refusal for quota or sign-in after the provider accepted the turn still qualifies when no effect
+item appeared. A Claude attempt reports its launch-policy evidence as an `other` item when its
+session initializes, so in practice only Claude refusals raised before launch (sign-in,
+installation, an incompatible CLI, an unavailable model) move a Claude attempt on; a quota failure
+Claude reports during the turn does not. `HARNESS_DELIVERY_UNCERTAIN`, transport failures, `INFERENCE_TIMEOUT`, cancellation,
+unsupported policy, invalid configuration and argument refusals never do.
+
+Each attempt runs in the same node attempt and logical visit on a fresh session, with the same
+rendered prompt and instructions, and records its own `harness.turn` (with `fallbackIndex`) and
+`harness.session`. Before each switch the handler records `harness.fallback`: the visit, the
+reason, `from` (the failed attempt's harness, model and effort), `to` (the next entry's resolved
+harness, model and effort) and `fallbackIndex`. When the next entry's model or effort does not
+resolve, the switch is recorded with the entry's authored values, and the resolution failure ends
+the chain unless it qualifies itself. `harness.usage` names the harness and model of each report.
+A chain that switched and still failed fails with the last attempt's failure, whose
+`details.fallback` lists every attempt in order with its harness, model, effort and code. The
+step's `timeoutSeconds` is one watchdog over the whole chain.
+
+Recovery:
+
+- A recorded `harness.fallback` settles the refused attempt: `visitTurn` drops it as pending, so
+  recovery never continues it.
+- A resumed or recovered visit whose last turn definitely did not reach the provider starts again
+  from the step's own harness, retrying that turn's identity when it was the primary's, so a
+  primary whose quota has returned is used again.
+- A turn that may have reached the provider (delivery uncertain or accepted) continues only on the
+  entry that ran it, with the continuation prompt, and falls back no further.
+- The `harness_sessions` row for the node attempt is overwritten by each attempt's session; the
+  event log keeps them all.
+- The explicit missing-session recovery below applies only to the step's own harness. A missing
+  session on a fallback entry, which can arise only when continuing or repairing that entry's turn,
+  refuses with `INVALID_STATE`; Replay from the node is the deliberate new attempt.
+
 ## Resiliency model (Decided)
 
 Resiliency is built into the engine. Users do not model it. The executor distinguishes the following failure classes.
@@ -516,7 +596,7 @@ Resiliency is built into the engine. Users do not model it. The executor disting
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Transient infrastructure | SQLite busy, Jev network blip, outbound webhook 503                                                                                                                     | Internal retry with backoff, bounded, logged. Invisible to the loop.                                                                                                                                                                                                           |
 | Harness-internal         | Model errors, tool failures inside a Codex turn                                                                                                                         | Handled inside the harness turn. GraphGoblin stops on a reported failure; explicit resume and startup recovery follow submission provenance above.                                                                                                                             |
-| Unavoidable              | Subscription exhausted, login expired, harness not installed, working directory missing, script exits non-zero without a route, schema repair exhausted with `fail-run` | Run moves to `failed` with a typed, human-readable reason. Resume eligibility follows the cause and, for inference, the submission evidence above.                                                                                                                             |
+| Unavoidable              | Subscription exhausted, login expired, harness not installed, working directory missing, script exits non-zero without a route, schema repair exhausted with `fail-run` | Run moves to `failed` with a typed, human-readable reason. Resume eligibility follows the cause and, for inference, the submission evidence above. An inference step first tries its authored [fallback entries](#harness-fallback-906) where they qualify.                    |
 | Authored field           | Liquid templates, JSONata fields, selectors, inference transforms and parent subloop mappings                                                                           | The run records a bounded field, cause and correction. Resume is unavailable for these pinned fields. At these newly typed JSONata sites the evaluator's message is neither published nor logged.                                                                              |
 | Bug                      | A handler throws anything else                                                                                                                                          | Run moves to `failed` with the safe `INTERNAL_ERROR` message, node when known, and existing resumability. Raw diagnostics go to server logs correlated by run and node when available; historical rows and events retain their earlier content. Fix the defect in GraphGoblin. |
 
@@ -549,6 +629,7 @@ API and MCP clients read an authored failure's field from `failure.details.bound
 | `inference.input`                                                 | Inference                      | `operationIndex`, `operationKind`, `itemIndex` when an item failed                   |
 | `inference.contextFiles.template`                                 | Inference                      | `fileIndex`                                                                          |
 | `inference.prompt.template`                                       | Inference                      | none                                                                                 |
+| `inference.instructions.template`                                 | Inference                      | none                                                                                 |
 | `inference.output.schema.repair.prompt`                           | Inference                      | `attempt`, `phase: "after-result"`                                                   |
 | `inference.output.transforms`                                     | Inference                      | `operationIndex`, `operationKind`, `itemIndex` when an item failed, `phase` as above |
 | `decision.instructions`, `decision.question`                      | Decision                       | none                                                                                 |

@@ -125,6 +125,54 @@ See [readiness lookup behavior](../09-frontend-and-pwa.md#claude-readiness-and-s
 for first load, background rechecks, offline pauses, completed lookup failures, transport wording
 and which operations probe readiness.
 
+## Declare tools on the gateway
+
+Codex and Claude steps can use MCP servers declared once on the gateway, so every Goblin client
+reaches the same tools through the gateway's loops; GraphGoblin never edits your personal Codex or
+Claude configuration. The owner's `tools` setting also sets the default tool access for loops that
+choose none ([tool access](../06-harness-integration.md#tool-access-adr-0096)). **Settings** has no
+tool controls yet ([#716](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/716) adds them), so
+set the value through the API with `settings:write` (add `-H "authorization: Bearer $GG_API_KEY"`
+when the gateway requires keys):
+
+```sh
+curl -sS -X PUT 'http://127.0.0.1:4747/settings' -H 'content-type: application/json' -d '{
+  "tools": {
+    "byHarness": { "claude": { "configured": "isolated" } },
+    "mcpServers": [
+      {
+        "id": "notes",
+        "command": "/usr/local/bin/notes-mcp",
+        "args": ["--stdio"],
+        "env": { "NOTES_DIR": "/Users/me/Notes" },
+        "startupTimeoutSeconds": 30,
+        "toolTimeoutSeconds": 120
+      }
+    ]
+  }
+}'
+```
+
+- `byHarness.codex.configured` and `byHarness.claude.configured` are `inherit` or `isolated`, used
+  by every loop and step that sets nothing; blank means `inherit`, which loads the tools the
+  harness is configured with.
+- `mcpServers` holds up to 32 stdio servers. An `id` starts with a lowercase letter and uses
+  lowercase letters, digits or `-` (at most 63 characters); it must not match an MCP server in your
+  Codex or Claude configuration, or the turns that select it are refused. `command` is an absolute
+  path on the gateway host, and `args` (up to 64) are passed in order.
+- `env` (up to 32 variables) is plain Settings: anyone who can read Settings or a run's pin sees
+  it. Never put secrets in it. Codex starts the server with its own small default environment
+  (on macOS `HOME`, `LANG`, `PATH` and `TMPDIR`) plus `env`, not the gateway's whole environment.
+- `startupTimeoutSeconds` (1 to 600) and `toolTimeoutSeconds` (1 to 3,600) use the harness default
+  when absent. On Claude the startup timeout is process-wide: the longest declared value applies to
+  every MCP server of the turn, your own included.
+
+`PUT /settings` replaces the whole `tools` value, so send every server you want to keep; an
+invalid value answers 400 `VALIDATION_FAILED` with its paths and saves nothing.
+`DELETE /settings/tools` removes the setting: no servers, and `inherit` for both harnesses. A
+declared server runs only for steps that select it ([select it in a loop or step](02-build-a-loop.md)),
+as the gateway's user. Each run pins the setting when it starts, so changes reach new runs only.
+
 ## Configure classifier models
 
 **Settings → Classifier models**, below the model catalog, lists the models an explicit Classifier decision can use to choose an option: the built-in **Jev** first, then the ones you register. Each row shows the provider and the model name it sends, what it can answer (**Choice / classification**, **Noul**, **Score**), whether it is configured, and an **Enabled** switch. Configured and enabled are separate: **Needs a key** means the secret the classifier sends is missing, blank, or unreadable, with the reason and an **Open Secrets** link that takes you to [Store secrets](#store-secrets); **Configured** only means its settings are complete, not that the endpoint answers.
