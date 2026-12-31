@@ -47,14 +47,16 @@ describe('approved native Windows Claude policy', () => {
         /approval/,
       ),
   );
-  it('rejects workspace-write, non-Windows assumptions, explicit network isolation and web search', () => {
+  it('rejects workspace-write, non-Windows assumptions and explicit network isolation, and admits web search', () => {
     expect(() => claudePolicy(options('workspace-write'), 'win32')).toThrow(/workspace-write/);
     expect(() => claudePolicy(options(), 'linux')).toThrow(/Windows and macOS/);
     expect(() => claudePolicy({ ...options(), networkAccess: false }, 'win32')).toThrow(/network/);
-    // #715: refused by this launch until WebSearch/WebFetch are mapped; the contract admits it.
-    expect(() => claudePolicy({ ...options(), webSearch: true }, 'win32')).toThrow(
-      /web search is not supported yet/,
-    );
+    // #715: web search widens a turn's launch (claudeLaunch), never the probed base policy.
+    expect(claudePolicy({ ...options(), webSearch: true }, 'win32').tools).toEqual([
+      'Read',
+      'Glob',
+      'Grep',
+    ]);
     expect(
       claudePolicy({ ...options(), networkAccess: true, webSearch: false }, 'win32').tools,
     ).toHaveLength(3);
@@ -112,7 +114,7 @@ describe('native macOS Claude policy (#813)', () => {
   });
   it('applies the same option refusals on darwin', () => {
     expect(() => claudePolicy(options('workspace-write'), 'darwin')).toThrow(/workspace-write/);
-    expect(() => claudePolicy({ ...options(), webSearch: true }, 'darwin')).toThrow(/web search/);
+    expect(claudePolicy({ ...options(), webSearch: true }, 'darwin').tools).toHaveLength(3);
     expect(() => claudePolicy({ ...options(), approval: 'on-request' }, 'darwin')).toThrow(
       /approval/,
     );

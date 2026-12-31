@@ -5,7 +5,7 @@ const print = (value) => process.stdout.write(JSON.stringify(value) + '\n');
 if (args.includes('--version')) log('2.1.327');
 else if (args.includes('--help'))
   log(
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume',
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt',
   );
 else if (args.includes('auth')) print({ authMethod: 'claude.ai' });
 else {

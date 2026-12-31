@@ -6,7 +6,7 @@ const [scenario, ...args] = process.argv.slice(2);
 if (args.includes('--version')) print(scenario === 'old' ? '2.1.325' : '2.1.327');
 else if (args.includes('--help')) {
   const flags =
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume';
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt';
   print(
     scenario === 'missing-model'
       ? flags.replace('--model', '')
