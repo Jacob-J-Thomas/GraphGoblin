@@ -54,6 +54,19 @@ describe('CodexDecider.route', () => {
     });
     expect(complete).toHaveBeenCalledTimes(1);
   });
+  it('forwards the tool-free access the engine sends and adds none of its own', async () => {
+    const answer = { route: 'ship', confidence: 1, reasoning: 'ok' };
+    const toolFree = { configured: 'isolated' as const, mcpServers: [] };
+    const sent = structuredReturning(answer);
+    await createCodexDecider(sent.port).route(
+      { ...choice, tools: toolFree },
+      new AbortController().signal,
+    );
+    expect(sent.complete.mock.calls[0]?.[0].tools).toEqual(toolFree);
+    const omitted = structuredReturning(answer);
+    await createCodexDecider(omitted.port).route(choice, new AbortController().signal);
+    expect(omitted.complete.mock.calls[0]?.[0]).not.toHaveProperty('tools');
+  });
   it('passes the required resolved model and effort', async () => {
     const { port, complete } = structuredReturning({
       route: 'ship',
