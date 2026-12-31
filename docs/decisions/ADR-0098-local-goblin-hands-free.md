@@ -71,13 +71,24 @@ including when the request has no pause. Missing, contradictory, stale or out-of
 is discarded locally. A partial text callback, callback arrival time or VAD hangover is never a
 phrase boundary or proof of a request. Wake-only and no-speech timeout send nothing.
 
+Only the constrained recognizer hears standby audio. When it reports a candidate, the engine
+replays the preceding two seconds from a bounded volatile buffer to the full-vocabulary recognizer
+and then streams live audio to it until the capture is reset. The constrained recognizer hears half a second more,
+is finalized and rests until that reset. The conjunctive proof above is unchanged. One
+full-vocabulary recognizer is kept for the engine's lifetime, because its search graph is composed
+lazily and a new instance is slowest exactly when a wake must be verified. Reset ends its current
+utterance and displaces the decoded audio with silence; earlier words never reach a later capture.
+Recognition may lag live audio by at most ten seconds before the client stops and reports that the
+device cannot keep up.
+
 ### Speech endpoint and one handoff
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
 without detected speech abandons the wake; the shorter request-silence setting never ends a
 wake-only candidate. Measure that inactivity in canonical PCM from the later of candidate
-observation or the most recent VAD-positive frame end. Ongoing unrecognized voice or noise
+observation or the most recent VAD-positive frame end, and only through audio that recognition has
+finished processing, so slow verification is never mistaken for silence. Ongoing unrecognized voice or noise
 classified as speech can extend the wait within the overall bounded capture. Final ASR has a
 ten-second deadline. After request speech, show pending send. Speech
 resuming during automatic silence finalization cancels it and continues the same clip. Send
@@ -124,3 +135,13 @@ only their measured browser behavior and cannot qualify Raspberry Pi CPU, memory
 wake accuracy, noise rejection or background continuity. If supported PWA remedies cannot meet
 the requirement, measured evidence and owner agreement precede a different runtime or reduced
 scope. See the [acceptance matrix](../10-testing-and-quality.md#local-goblin-hands-free-902).
+
+## Amendment, 2026-12-31: Raspberry Pi 4 throughput
+
+The first merged version ran both recognizers over all standby audio and recreated both at every
+reset. On a Raspberry Pi 4 Model B with Chromium 152 that needed 1.95 s of processing per second of
+speech, so its 3.2-second input queue overflowed during the first spoken request. The full
+recognizer alone needed 1.69 s per second when newly created and 0.63 s when the same instance
+decoded the same clip again; the constrained recognizer needed 0.46 s. Lowering the model's search
+limits from 3000 to 300 active states saved only about 12% and is not used. These are single synthetic-clip
+measurements under the device's normal background load, not microphone or wake-accuracy evidence.

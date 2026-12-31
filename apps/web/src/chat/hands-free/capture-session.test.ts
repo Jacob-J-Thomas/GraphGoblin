@@ -259,6 +259,40 @@ describe('frame-indexed hands-free request capture', () => {
     expect(f.session.snapshot().retainedSamples).toBe(0);
   });
 
+  it('does not count audio the recognizer has not finished with as wake inactivity', () => {
+    const f = fixture({ wakeTimeoutMs: 1000 });
+    const behind = (count: number, recognizedThroughSample: number) =>
+      f.session.append({
+        generation: f.generation,
+        startSample: f.session.snapshot().nextSample,
+        samples: new Float32Array(count),
+        speech: false,
+        recognizedThroughSample,
+      });
+    f.append(160);
+    f.session.candidateWake({ generation: f.generation, observedAtSample: 160 });
+    // Four seconds of silence arrive while verification is still working on the wake itself.
+    expect(behind(64_000, 160)).toEqual([]);
+    expect(behind(160, 16_159)).toEqual([]);
+    expect(f.session.snapshot().state).toBe('verifying-wake');
+    expect(behind(160, 16_160)).toEqual([
+      expect.objectContaining({ type: 'discarded', reason: 'wake-timeout' }),
+    ]);
+  });
+
+  it.each([-1, 0.5, NaN])('refuses an invalid recognized position: %s', (value) => {
+    const f = fixture();
+    expect(
+      f.session.append({
+        generation: f.generation,
+        startSample: 0,
+        samples: new Float32Array(160),
+        speech: false,
+        recognizedThroughSample: value,
+      }),
+    ).toEqual([expect.objectContaining({ type: 'discarded', reason: 'invalid-audio' })]);
+  });
+
   it('times out a candidate with no speech without requesting a send', () => {
     const f = fixture({ wakeTimeoutMs: 1000 });
     f.append(160);

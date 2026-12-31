@@ -18,6 +18,8 @@ export interface CaptureFrame {
   samples: Float32Array;
   /** An injected VAD decision for this frame; this alone never proves a request. */
   speech: boolean;
+  /** Input the recognizer has finished with. Unrecognized audio is not wake inactivity. */
+  recognizedThroughSample?: number;
 }
 
 export interface WakeBoundary {
@@ -137,6 +139,7 @@ export class HandsFreeCaptureSession {
   private mode: 'inactive' | 'armed' | 'ready' = 'inactive';
   private identity: string | undefined;
   private nextSample = 0;
+  private recognizedSample = 0;
   private retainedStart = 0;
   private retainedEnd = 0;
   private lastSpeechEnd: number | undefined;
@@ -196,12 +199,18 @@ export class HandsFreeCaptureSession {
       !(frame.samples instanceof Float32Array) ||
       frame.samples.length === 0 ||
       typeof frame.speech !== 'boolean' ||
+      (frame.recognizedThroughSample !== undefined &&
+        !sampleIndex(frame.recognizedThroughSample)) ||
       !sampleIndex(frame.startSample + frame.samples.length) ||
       frame.samples.some((value) => !Number.isFinite(value))
     ) {
       return this.discard('invalid-audio', true);
     }
     this.nextSample += frame.samples.length;
+    this.recognizedSample = Math.min(
+      this.nextSample,
+      frame.recognizedThroughSample ?? this.nextSample,
+    );
     const candidate = this.candidate;
     const events: CaptureEvent[] = [];
     if (candidate?.finalization?.reason === 'silence' && frame.speech) {
@@ -384,7 +393,7 @@ export class HandsFreeCaptureSession {
     const speechEnd = this.speechEnd();
     if (
       !candidate.requestSpeech &&
-      this.nextSample - Math.max(candidate.observedAtSample, speechEnd ?? 0) >=
+      this.recognizedSample - Math.max(candidate.observedAtSample, speechEnd ?? 0) >=
         this.wakeTimeoutSamples
     ) {
       return this.discard('wake-timeout');

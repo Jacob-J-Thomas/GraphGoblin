@@ -4,6 +4,14 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Fixed “Hey Goblin” stopping during the first spoken request on a Raspberry Pi 4 (#902). Standby
+  audio now goes only to the small wake recognizer; the full recognizer that confirms the phrase
+  runs from shortly before a wake and stays loaded between requests. The confirmation rules, the
+  request boundary and what is sent are unchanged. If a device still falls more than ten seconds
+  behind, Goblin says it could not keep up instead of asking for speech files that did load.
+  **Upgrade:** rebuild and serve the Goblin client, then update the paired `/goblin/` app when its
+  drafts are safe. No pairing, store, model or loop change.
+
 - The Claude Code harness now runs on native macOS gateways as well as Windows (#813,
   ADR-0099). Policies, launch arguments, the CLI 2.1.326 minimum, required options, the
   Claude.ai-only sign-in check and the exact model list are the same on both; read-only is still a

@@ -3,6 +3,7 @@ import { BrowserHandsFree } from './runtime.js';
 import { MicrophoneCaptureBusyError } from '../../microphone.js';
 import type * as MicrophoneModule from '../../microphone.js';
 import {
+  LocalEngineOverloadError,
   verifiedWake,
   type LocalEngineCallbacks,
   type LocalSpeechEngine,
@@ -123,6 +124,7 @@ function fixture(
   const engine: LocalSpeechEngine = {
     speech: vi.fn((samples: Float32Array) => samples.some((value) => Math.abs(value) > 0.01)),
     push: vi.fn(),
+    recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
     flush: vi.fn(async () => {
       if (holdFinal)
         await new Promise<void>((resolve) => {
@@ -1018,6 +1020,35 @@ describe('explicit browser hands-free lifecycle', () => {
     g.callbacks().failure();
     expect(g.runtime.getSnapshot().error).toBe('engine');
     expect(g.track.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [new LocalEngineOverloadError(), 'overloaded'],
+    [new Error('local-engine'), 'engine'],
+  ] as const)('distinguishes a slow device from failed recognition: %s', async (thrown, error) => {
+    const f = fixture();
+    await f.start();
+    vi.mocked(f.engine.push).mockImplementation(() => {
+      throw thrown;
+    });
+    f.node().emit(new Float32Array(1600));
+    expect(f.runtime.getSnapshot()).toMatchObject({ status: 'unavailable', error });
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.onReady).not.toHaveBeenCalled();
+  });
+
+  it('keeps a wake while its verification is behind live audio', async () => {
+    const f = fixture();
+    await f.start();
+    vi.mocked(f.engine.recognizedSample).mockReturnValue(640);
+    f.node().emit(new Float32Array(640).fill(0.25));
+    f.callbacks().candidate(640);
+    f.silence(96_000);
+    expect(f.runtime.getSnapshot().status).toBe('recording');
+    vi.mocked(f.engine.recognizedSample).mockReturnValue(96_640);
+    f.silence(1600);
+    expect(f.runtime.getSnapshot().status).toBe('standby');
+    expect(f.onReady).not.toHaveBeenCalled();
   });
 
   it('releases capture when observed microphone permission is revoked', async () => {

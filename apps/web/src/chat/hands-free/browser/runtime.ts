@@ -14,6 +14,7 @@ import {
 } from '../capture-session.js';
 import {
   createLocalSpeechEngine,
+  LocalEngineOverloadError,
   type LocalEngineFactory,
   type LocalSpeechEngine,
   type LocalWakeBoundary,
@@ -36,6 +37,7 @@ export type HandsFreeError =
   | 'busy'
   | 'microphone'
   | 'engine'
+  | 'overloaded'
   | 'interrupted'
   | 'identity'
   | 'timeout'
@@ -488,6 +490,7 @@ export class BrowserHandsFree {
               startSample: startSample + offset,
               samples: frame,
               speech,
+              recognizedThroughSample: capture.warm.engine!.recognizedSample(),
             }),
           );
           if (this.capture !== capture) return;
@@ -513,8 +516,8 @@ export class BrowserHandsFree {
       }
       capture.node!.port.postMessage({ type: 'ack', sequence: capture.sequence });
       this.sync(capture);
-    } catch {
-      this.fail('engine');
+    } catch (error) {
+      this.fail(error instanceof LocalEngineOverloadError ? 'overloaded' : 'engine');
     } finally {
       samples.fill(0);
     }

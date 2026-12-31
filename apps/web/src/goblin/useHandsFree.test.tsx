@@ -127,6 +127,7 @@ describe('hands-free playback lifecycle with the real browser runtime', () => {
   it('returns an unmuted runtime to standby when the playing preview’s subtree is removed', async () => {
     const engine: LocalSpeechEngine = {
       speech: vi.fn(() => false),
+      recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
       push: vi.fn(),
       flush: vi.fn(() => Promise.resolve(undefined)),
       reset: vi.fn(),
@@ -191,6 +192,7 @@ describe('hands-free playback lifecycle with the real browser runtime', () => {
   it('requires a new local Resume when the paired device is replaced without unmounting', async () => {
     const engine: LocalSpeechEngine = {
       speech: vi.fn(() => false),
+      recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
       push: vi.fn(),
       flush: vi.fn(() => Promise.resolve(undefined)),
       reset: vi.fn(),

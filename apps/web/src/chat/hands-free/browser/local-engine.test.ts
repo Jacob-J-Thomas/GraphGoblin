@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createLocalSpeechEngine,
+  LocalEngineOverloadError,
   verifiedWake,
   type LocalSpeechEngine,
   type RecognizedWord,
@@ -139,9 +140,30 @@ async function fixture() {
     engine,
     callbacks,
     abort,
-    wake: model.recognizers[0]!,
-    full: model.recognizers[1]!,
+    wake: model.recognizers.find(({ grammar }) => grammar)!,
+    full: model.recognizers.find(({ grammar }) => !grammar)!,
   };
+}
+/** Loading expands the full recognizer's search graph with one second of silence. */
+const PREPARED = 1;
+async function prepared() {
+  const f = await fixture();
+  acknowledge(f.full, f.full.acceptWaveformFloat.mock.calls.length);
+  f.full.acceptWaveformFloat.mockClear();
+  return f;
+}
+function acknowledge(recognizer: FakeRecognizer, count: number) {
+  for (let i = 0; i < count; i++) recognizer.emit('partialresult', { partial: '' });
+}
+/** The persistent recognizer counts time over all the audio it has accepted, not the stream. */
+const later = (words: RecognizedWord[], seconds: number) =>
+  words.map((item) => word(item.word, item.start + seconds, item.end + seconds));
+/** One acknowledged chunk whose constrained partial starts verification from sample zero. */
+async function candidate() {
+  const f = await prepared();
+  f.engine.push(new Float32Array(1600), 0);
+  f.wake.emit('partialresult', { partial: 'hey goblin' });
+  return f;
 }
 const shortWake = [word('hey', 0.01, 0.03), word('goblin', 0.03, 0.07)];
 const shortFull = [...shortWake, word('question', 0.07, 0.09)];
@@ -171,18 +193,59 @@ describe('local speech worker protocol', () => {
     expect(dependencies.model).toHaveBeenCalledWith('/goblin/hands-free/v1/model.tar.gz', -2);
     expect(f.wake.rate).toBe(16000);
     expect(JSON.parse(f.wake.grammar!)).toEqual(['hey goblin', '[unk]']);
+    expect(f.full.rate).toBe(16000);
     expect(f.full.grammar).toBeUndefined();
     expect(f.wake.setWords).toHaveBeenCalledWith(true);
     expect(f.full.setWords).toHaveBeenCalledWith(true);
   });
 
-  it('retains an early wake candidate after preceding speech, but verifies finals before boundaries', async () => {
-    const f = await fixture();
+  it('keeps standby audio away from the full recognizer, which cannot run in real time cold', async () => {
+    const f = await prepared();
+    for (let i = 0; i < 50; i++) {
+      f.engine.push(new Float32Array(1600).fill(0.1), i * 1600);
+      f.wake.emit('partialresult', { partial: '[unk]' });
+    }
+    expect(f.wake.acceptWaveformFloat).toHaveBeenCalledTimes(50);
+    expect(f.full.acceptWaveformFloat).not.toHaveBeenCalled();
+    expect(f.engine.recognizedSample()).toBe(80_000);
+  });
+
+  it('replays exactly the two seconds before the acknowledged wake, then live audio', async () => {
+    const f = await prepared();
+    const chunk = (i: number) => new Float32Array(1600).fill((i + 1) / 100);
+    for (let i = 0; i < 40; i++) f.engine.push(chunk(i), i * 1600);
+    for (let i = 0; i < 37; i++) f.wake.emit('partialresult', { partial: '' });
+    expect(f.full.acceptWaveformFloat).not.toHaveBeenCalled();
+    f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
+    // Acknowledged through chunk 38 of 40, so the replay covers chunks 18 to 39.
+    expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(64_000);
+    f.engine.push(chunk(40), 64_000);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => Math.round((samples as Float32Array)[0]! * 100) - 1,
+    );
+    expect(heard).toEqual(Array.from({ length: 23 }, (_, i) => i + 18));
+    expect(f.engine.recognizedSample()).toBe(18 * 1600);
+    acknowledge(f.full, 1);
+    expect(f.engine.recognizedSample()).toBe(19 * 1600);
+    // Full word times count from the audio that recognizer accepted, not the stream.
+    f.wake.emit('partialresult', { partial: '' });
+    f.wake.emit('result', { result: [word('hey', 3, 3.2), word('goblin', 3.2, 3.6)] });
+    f.full.emit('result', {
+      result: later([word('goblin', 1.4, 1.8), word('question', 1.8, 2)], PREPARED),
+    });
+    expect(f.callbacks.boundary).toHaveBeenCalledExactlyOnceWith({
+      phraseStartSample: 48_000,
+      phraseEndSample: 57_600,
+      requestSpeech: { startSample: 57_600, endSample: 60_800 },
+    });
+  });
+
+  it('verifies finals before boundaries after an early wake candidate', async () => {
+    const f = await prepared();
     f.engine.push(new Float32Array(1600), 0);
     f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
     expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(1600);
-    expect(f.callbacks.boundary).not.toHaveBeenCalled();
-    f.full.emit('result', { result: shortFull });
+    f.full.emit('result', { result: later(shortFull, PREPARED) });
     expect(f.callbacks.boundary).not.toHaveBeenCalled();
     f.engine.push(new Float32Array(160), 1600);
     f.wake.emit('result', { result: [word('[unk]', 0, 0.01), ...shortWake] });
@@ -191,32 +254,42 @@ describe('local speech worker protocol', () => {
     expect(f.callbacks.boundary).toHaveBeenCalledExactlyOnceWith(shortBoundary);
   });
 
+  it('finalizes the constrained recognizer half a second after a candidate, then rests it', async () => {
+    const f = await candidate();
+    for (let i = 1; i < 5; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    expect(f.wake.retrieveFinalResult).not.toHaveBeenCalled();
+    f.engine.push(new Float32Array(1600), 8000);
+    expect(f.wake.retrieveFinalResult).toHaveBeenCalledOnce();
+    f.engine.push(new Float32Array(1600), 9600);
+    expect(f.wake.acceptWaveformFloat).toHaveBeenCalledTimes(6);
+    expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(7);
+  });
+
   it.each(['hey gobbling', 'they goblin', 'nothey goblin', 'hey goblin [unk]', '[unk] hey'])(
     'does not start a candidate from partial %s',
     async (partial) => {
-      const f = await fixture();
+      const f = await prepared();
       f.engine.push(new Float32Array(1600), 0);
       f.wake.emit('partialresult', { partial });
-      f.full.emit('partialresult', { partial: 'hey goblin' });
       expect(f.callbacks.candidate).not.toHaveBeenCalled();
       expect(f.callbacks.boundary).not.toHaveBeenCalled();
+      expect(f.full.acceptWaveformFloat).not.toHaveBeenCalled();
     },
   );
 
   it('vetoes a candidate when the full recognizer reports a near phrase', async () => {
-    const f = await fixture();
-    f.engine.push(new Float32Array(1600), 0);
-    f.wake.emit('partialresult', { partial: 'hey goblin' });
-    f.full.emit('result', { result: [word('gobbling', 0.03, 0.07)] });
+    const f = await candidate();
+    f.full.emit('result', { result: later([word('gobbling', 0.03, 0.07)], PREPARED) });
     const final = f.engine.flush();
     f.wake.emit('result', { result: shortWake });
+    await settle();
     f.full.emit('result', {});
     await expect(final).resolves.toBeUndefined();
     expect(f.callbacks.boundary).not.toHaveBeenCalled();
   });
 
-  it('waits for every preceding input and both final replies, independent of recognizer arrival order', async () => {
-    const f = await fixture();
+  it('verifies a wake first revealed by the constrained final of a flush', async () => {
+    const f = await prepared();
     f.engine.push(new Float32Array(800), 0);
     f.engine.push(new Float32Array(800), 800);
     const final = f.engine.flush();
@@ -224,21 +297,60 @@ describe('local speech worker protocol', () => {
     void final.then(() => {
       done = true;
     });
-    expect(f.wake.retrieveFinalResult).toHaveBeenCalledOnce();
-    f.full.emit('partialresult', { partial: 'request' });
-    f.full.emit('result', { result: shortFull });
-    f.full.emit('result', {});
-    f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
+    acknowledge(f.wake, 2);
     f.wake.emit('result', { result: shortWake });
+    expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(1600);
+    await settle();
+    expect(f.full.retrieveFinalResult).toHaveBeenCalledOnce();
+    f.full.emit('result', { result: later(shortFull, PREPARED) });
     await settle();
     expect(done).toBe(false);
-    f.wake.emit('result', {});
+    f.full.emit('result', {});
     await expect(final).resolves.toEqual(shortBoundary);
     expect(f.callbacks.failure).not.toHaveBeenCalled();
   });
 
+  it('settles a flush without a candidate and without waking the full recognizer', async () => {
+    const f = await prepared();
+    const final = f.engine.flush();
+    f.wake.emit('result', { result: [word('[unk]', 0, 0.1)] });
+    await expect(final).resolves.toBeUndefined();
+    expect(f.full.retrieveFinalResult).not.toHaveBeenCalled();
+  });
+
+  it('settles every flush that overlaps or follows the scheduled constrained final', async () => {
+    const f = await candidate();
+    for (let i = 1; i < 6; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    const first = f.engine.flush();
+    const second = f.engine.flush();
+    acknowledge(f.wake, 5);
+    f.wake.emit('result', { result: shortWake });
+    await settle();
+    acknowledge(f.full, 6);
+    f.full.emit('result', { result: later(shortFull, PREPARED) });
+    f.full.emit('result', {});
+    await expect(first).resolves.toEqual(shortBoundary);
+    await expect(second).resolves.toEqual(shortBoundary);
+    const third = f.engine.flush();
+    await settle();
+    f.full.emit('result', {});
+    await expect(third).resolves.toEqual(shortBoundary);
+    expect(f.wake.retrieveFinalResult).toHaveBeenCalledOnce();
+  });
+
+  it('rejects every overlapping flush when recognition is reset', async () => {
+    const f = await candidate();
+    for (let i = 1; i < 6; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    const rejected = [f.engine.flush(), f.engine.flush()].map((final) =>
+      expect(final).rejects.toThrow('local-engine'),
+    );
+    f.engine.reset(9600);
+    await Promise.all(rejected);
+    expect(f.callbacks.failure).not.toHaveBeenCalled();
+  });
+
   it('fails a partial reply to an explicit final request', async () => {
-    const f = await fixture();
+    const f = await prepared();
     const final = f.engine.flush();
     const rejected = expect(final).rejects.toThrow('local-engine');
     f.wake.emit('partialresult', { partial: 'hey goblin' });
@@ -247,14 +359,14 @@ describe('local speech worker protocol', () => {
     expect(f.callbacks.candidate).not.toHaveBeenCalled();
   });
 
-  it.each([0, 1])(
-    'rejects pending finalization on recognizer %i error and ignores late replies',
-    async (index) => {
-      const f = await fixture();
+  it.each(['wake', 'full'] as const)(
+    'rejects pending finalization on %s recognizer error and ignores late replies',
+    async (which) => {
+      const f = await prepared();
       f.engine.push(new Float32Array(1600), 0);
       const final = f.engine.flush();
       const rejected = expect(final).rejects.toThrow('local-engine');
-      model.recognizers[index]!.emit('error');
+      f[which].emit('error');
       await rejected;
       f.wake.emit('result', { result: shortWake });
       f.full.emit('result', { result: shortFull });
@@ -265,25 +377,56 @@ describe('local speech worker protocol', () => {
     },
   );
 
-  it('fails closed on an unsolicited worker acknowledgement', async () => {
-    const f = await fixture();
-    f.full.emit('result', { result: shortFull });
-    f.full.emit('result', { result: shortFull });
+  it.each(['wake', 'full'] as const)(
+    'fails closed on an unsolicited %s acknowledgement',
+    async (which) => {
+      const f = await prepared();
+      f[which].emit('result', { result: shortFull });
+      f[which].emit('result', { result: shortFull });
+      expect(f.callbacks.failure).toHaveBeenCalledOnce();
+      expect(() => f.engine.push(new Float32Array(160), 0)).toThrow('local-engine');
+    },
+  );
+
+  it.each(['wake', 'full'] as const)('bounds retained %s words', async (which) => {
+    const f = await candidate();
+    const final = f.engine.flush();
+    const rejected = expect(final).rejects.toThrow('local-engine');
+    f[which].emit('result', {
+      result: Array.from({ length: 1025 }, (_, i) => word('x', i + 1, i + 2)),
+    });
+    await rejected;
     expect(f.callbacks.failure).toHaveBeenCalledOnce();
-    expect(() => f.engine.push(new Float32Array(160), 0)).toThrow('local-engine');
+    expect(f.callbacks.boundary).not.toHaveBeenCalled();
   });
 
-  it('bounds queued work and rejects discontinuous or oversized input', async () => {
-    const f = await fixture();
+  it('rejects discontinuous or oversized input', async () => {
+    const f = await prepared();
     expect(() => f.engine.push(new Float32Array(1601), 0)).toThrow('local-engine');
     expect(() => f.engine.push(new Float32Array(160), 1)).toThrow('local-engine');
-    for (let i = 0; i < 32; i++) f.engine.push(new Float32Array(160), i * 160);
-    expect(() => f.engine.push(new Float32Array(160), 5120)).toThrow('local-engine');
-    expect(f.wake.acceptWaveformFloat).toHaveBeenCalledTimes(32);
+    expect(f.wake.acceptWaveformFloat).not.toHaveBeenCalled();
   });
 
-  it('cancels pending operations on reset and ignores old recognizer callbacks', async () => {
-    const f = await fixture();
+  it('absorbs ten seconds of recognition lag, then reports overload instead of growing', async () => {
+    const f = await prepared();
+    for (let i = 0; i < 100; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    expect(() => f.engine.push(new Float32Array(1600), 160_000)).toThrow(LocalEngineOverloadError);
+    expect(f.wake.acceptWaveformFloat).toHaveBeenCalledTimes(100);
+    acknowledge(f.wake, 1);
+    expect(() => f.engine.push(new Float32Array(1600), 160_000)).not.toThrow();
+  });
+
+  it('counts unfinished verification toward the same bound', async () => {
+    const f = await candidate();
+    for (let i = 1; i < 100; i++) {
+      f.engine.push(new Float32Array(1600), i * 1600);
+      if (i < 6) acknowledge(f.wake, 1);
+    }
+    expect(() => f.engine.push(new Float32Array(1600), 160_000)).toThrow(LocalEngineOverloadError);
+  });
+
+  it('cancels pending operations on reset and ignores old wake callbacks', async () => {
+    const f = await prepared();
     f.engine.push(new Float32Array(1600), 0);
     const final = f.engine.flush();
     const rejected = expect(final).rejects.toThrow('local-engine');
@@ -292,36 +435,81 @@ describe('local speech worker protocol', () => {
     expect(f.wake.remove).toHaveBeenCalledOnce();
     f.wake.emit('partialresult', { partial: 'hey goblin' });
     f.wake.emit('result', { result: shortWake });
-    f.full.emit('error');
+    f.wake.emit('error');
     expect(f.callbacks.candidate).not.toHaveBeenCalled();
     expect(f.callbacks.failure).not.toHaveBeenCalled();
+  });
+
+  it('keeps the warm full recognizer across captures without leaking earlier words', async () => {
+    const f = await candidate();
+    f.engine.push(new Float32Array(1600), 1600);
+    f.engine.reset(3200);
+    // The abandoned utterance is finalized and its decoder state displaced by silence.
+    expect(f.full.remove).not.toHaveBeenCalled();
+    expect(f.full.retrieveFinalResult).toHaveBeenCalledOnce();
+    expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(3);
+    expect(model.recognizers.filter(({ grammar }) => !grammar)).toEqual([f.full]);
+    acknowledge(f.full, 2);
+    f.full.emit('result', { result: later(shortFull, PREPARED) });
+    acknowledge(f.full, 1);
+    expect(f.callbacks.boundary).not.toHaveBeenCalled();
+    expect(f.callbacks.failure).not.toHaveBeenCalled();
+  });
+
+  it('maps a second capture to stream time after stale full replies drain', async () => {
+    const f = await candidate();
+    f.engine.reset(3200);
+    const second = model.recognizers[2]!;
     f.engine.push(new Float32Array(1600), 3200);
-    model.recognizers[2]!.emit('result', { result: shortWake });
-    model.recognizers[3]!.emit('result', { result: shortFull });
-    expect(f.callbacks.boundary).toHaveBeenCalledWith({
+    second.emit('partialresult', { partial: 'hey goblin' });
+    // Stale: the first capture's chunk, its final and the displacing silence.
+    f.full.emit('partialresult', { partial: '' });
+    f.full.emit('result', { result: later(shortFull, PREPARED) });
+    f.full.emit('partialresult', { partial: '' });
+    const final = f.engine.flush();
+    second.emit('result', { result: shortWake });
+    await settle();
+    expect(f.callbacks.boundary).not.toHaveBeenCalled();
+    f.full.emit('result', { result: later(shortFull, PREPARED + 0.2) });
+    f.full.emit('result', {});
+    await expect(final).resolves.toEqual({
       phraseStartSample: 3360,
       phraseEndSample: 4320,
       requestSpeech: { startSample: 4320, endSample: 4640 },
     });
+    expect(model.recognizers).toHaveLength(3);
   });
 
-  it('resets standby only after both input queues drain and never discards an acknowledged candidate', async () => {
-    const f = await fixture();
+  it('resets standby only after its queue drains and never discards an acknowledged candidate', async () => {
+    const f = await prepared();
     expect(f.engine.resetWhenIdle?.(1)).toBe(false);
     f.engine.push(new Float32Array(1600), 0);
     expect(f.engine.resetWhenIdle?.(1600)).toBe(false);
-    f.full.emit('partialresult', { partial: '' });
-    expect(f.engine.resetWhenIdle?.(1600)).toBe(false);
     f.wake.emit('partialresult', { partial: '' });
     expect(f.engine.resetWhenIdle?.(1600)).toBe(true);
+    // No verification ran, so an idle reset costs the full recognizer nothing.
+    expect(f.full.retrieveFinalResult).not.toHaveBeenCalled();
     f.engine.push(new Float32Array(1600), 1600);
     model.recognizers[2]!.emit('partialresult', { partial: '[unk] hey goblin' });
-    model.recognizers[3]!.emit('partialresult', { partial: '' });
     expect(f.engine.resetWhenIdle?.(3200)).toBe(false);
-    expect(model.recognizers).toHaveLength(4);
+    expect(model.recognizers).toHaveLength(3);
     f.engine.dispose();
     expect(f.engine.resetWhenIdle?.(3200)).toBe(false);
   });
+
+  it.each(['partial', 'final'] as const)(
+    'stops cleanly when the %s candidate callback disposes the engine',
+    async (kind) => {
+      const f = await prepared();
+      f.callbacks.candidate.mockImplementation(() => f.engine.dispose());
+      f.engine.push(new Float32Array(1600), 0);
+      if (kind === 'partial') f.wake.emit('partialresult', { partial: 'hey goblin' });
+      else f.wake.emit('result', { result: shortWake });
+      expect(f.callbacks.boundary).not.toHaveBeenCalled();
+      expect(f.callbacks.failure).not.toHaveBeenCalled();
+      expect(f.full.remove).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe('local speech engine resources and failures', () => {
