@@ -1,0 +1,99 @@
+{
+  "description": "Only final lexical word end changes: exact cap versus 30ms beyond cap inside flushed worklet chunk.",
+  "cappedWord": {
+    "tailEndSeconds": 120.63,
+    "next": 1931200,
+    "finalize": {
+      "type": "finalize",
+      "generation": 1,
+      "candidateId": 1,
+      "token": 1,
+      "reason": "limit",
+      "endSample": 1930080
+    },
+    "beforeFlush": {
+      "state": "finalizing",
+      "generation": 1,
+      "identity": "review-only",
+      "candidateId": 1,
+      "nextSample": 1931200,
+      "retainedStartSample": 10080,
+      "retainedSamples": 1920000
+    },
+    "boundary": {
+      "phraseStartSample": 1600,
+      "phraseEndSample": 10080,
+      "requestSpeech": {
+        "startSample": 10080,
+        "endSample": 1930080
+      }
+    },
+    "boundaryEvents": [],
+    "completeEvents": [
+      {
+        "type": "ready",
+        "generation": 1,
+        "candidateId": 1,
+        "identity": "review-only",
+        "startSample": 10080,
+        "endSample": 1930080,
+        "sampleRate": 16000,
+        "reason": "limit",
+        "bytes": 3840000
+      }
+    ],
+    "after": {
+      "state": "ready",
+      "generation": 1,
+      "identity": "review-only",
+      "nextSample": 1931200,
+      "retainedStartSample": 1931200,
+      "retainedSamples": 0
+    }
+  },
+  "flushedTailWord": {
+    "tailEndSeconds": 120.66,
+    "next": 1931200,
+    "finalize": {
+      "type": "finalize",
+      "generation": 1,
+      "candidateId": 1,
+      "token": 1,
+      "reason": "limit",
+      "endSample": 1930080
+    },
+    "beforeFlush": {
+      "state": "finalizing",
+      "generation": 1,
+      "identity": "review-only",
+      "candidateId": 1,
+      "nextSample": 1931200,
+      "retainedStartSample": 10080,
+      "retainedSamples": 1920000
+    },
+    "boundary": {
+      "phraseStartSample": 1600,
+      "phraseEndSample": 10080,
+      "requestSpeech": {
+        "startSample": 10080,
+        "endSample": 1930560
+      }
+    },
+    "boundaryEvents": [
+      {
+        "type": "discarded",
+        "generation": 1,
+        "reason": "invalid-boundary"
+      }
+    ],
+    "completeEvents": [],
+    "after": {
+      "state": "standby",
+      "generation": 1,
+      "identity": "review-only",
+      "nextSample": 1931200,
+      "retainedStartSample": 1931200,
+      "retainedSamples": 0
+    }
+  }
+}

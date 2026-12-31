@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserHandsFree } from './runtime.js';
 import { MicrophoneCaptureBusyError } from '../../microphone.js';
 import type * as MicrophoneModule from '../../microphone.js';
-import type { LocalEngineCallbacks, LocalSpeechEngine, LocalWakeBoundary } from './local-engine.js';
+import {
+  verifiedWake,
+  type LocalEngineCallbacks,
+  type LocalSpeechEngine,
+  type LocalWakeBoundary,
+} from './local-engine.js';
 
 const mocks = vi.hoisted(() => ({
   claim: vi.fn<(...args: unknown[]) => unknown>(),
@@ -490,6 +495,84 @@ describe('explicit browser hands-free lifecycle', () => {
       expect(Context.all).toHaveLength(2);
       expect(Worklet.all).toHaveLength(2);
       expect(f.createEngine).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([
+    { priorProof: true, earlyFinalWord: false, completion: 'ready' },
+    { priorProof: false, earlyFinalWord: true, completion: 'ready' },
+    { priorProof: false, earlyFinalWord: false, completion: 'no-proof' },
+    { priorProof: true, earlyFinalWord: true, completion: 'timeout' },
+    { priorProof: true, earlyFinalWord: true, completion: 'cancel' },
+    { priorProof: true, earlyFinalWord: true, completion: 'playback' },
+  ])(
+    'keeps the runtime cap and final lexical proof aligned: %j',
+    async ({ priorProof, earlyFinalWord, completion }) => {
+      const f = fixture();
+      let edgeSamples: number[] = [];
+      f.onReady.mockImplementation((pcm: ArrayBuffer) => {
+        const view = new DataView(pcm);
+        edgeSamples = [view.getInt16(0, true), view.getInt16(pcm.byteLength - 2, true)];
+        return true;
+      });
+      await f.start();
+      f.node().hold = true;
+      f.node().emit(new Float32Array(320).fill(0.25));
+      f.node().emit(new Float32Array(320).fill(0.5));
+      f.callbacks().candidate(640);
+      const wake = [
+        { word: 'hey', start: 0, end: 0.01 },
+        { word: 'goblin', start: 0.01, end: 0.02 },
+      ];
+      const goblin = { word: 'goblin', start: 0.01, end: 0.02 };
+      const early = { word: 'first', start: 0.02, end: 0.04 };
+      if (priorProof) f.callbacks().boundary(verifiedWake(wake, [goblin, early], 0, 640)!);
+      while (f.node().frames < (priorProof ? 1_920_640 : 2_080_640))
+        f.node().emit(new Float32Array(1600).fill(0.5));
+      f.node().emit(new Float32Array(160).fill(0.5));
+      const through = f.node().frames;
+      const final = verifiedWake(
+        wake,
+        [goblin, ...(earlyFinalWord ? [early] : []), { word: 'tail', start: 120.01, end: 120.05 }],
+        0,
+        through,
+      )!;
+      f.setProof(final);
+      f.holdFinal();
+      f.node().flush();
+      await settle();
+      expect(f.engine.flush).toHaveBeenCalledOnce();
+      expect(f.track.stop).toHaveBeenCalledOnce();
+      expect(f.lease.release).toHaveBeenCalledOnce();
+      expect(f.runtime.getSnapshot().status).toBe('finalizing');
+      f.node().emit(new Float32Array(160).fill(-0.5));
+      if (completion === 'timeout') {
+        await vi.advanceTimersByTimeAsync(9999);
+        expect(f.runtime.getSnapshot().status).toBe('finalizing');
+        await vi.advanceTimersByTimeAsync(1);
+        expect(f.runtime.getSnapshot().status).toBe('unavailable');
+      } else if (completion === 'cancel') f.runtime.cancel();
+      else if (completion === 'playback') {
+        f.runtime.setPlaybackActive(true);
+        f.runtime.setPlaybackActive(false);
+      } else f.callbacks().boundary(final);
+      f.finishFinal();
+      await settle();
+      if (completion === 'ready') {
+        expect(f.onReady).toHaveBeenCalledOnce();
+        expect(f.onReady.mock.calls[0]![0].byteLength).toBe(3_840_000);
+        expect(f.onReady.mock.calls[0]![1]).toBe('fixed');
+        expect(f.onReady.mock.calls[0]![2]).toBe('limit');
+        expect(edgeSamples).toEqual([16_384, 16_384]);
+      } else expect(f.onReady).not.toHaveBeenCalled();
+      expect(f.runtime.getSnapshot()).toMatchObject({ active: false, dirty: false });
+      f.callbacks().boundary(final);
+      f.finishFinal();
+      f.runtime.manualSend();
+      await settle();
+      expect(f.onReady).toHaveBeenCalledTimes(completion === 'ready' ? 1 : 0);
+      expect(f.track.stop).toHaveBeenCalledOnce();
+      expect(f.lease.release).toHaveBeenCalledOnce();
     },
   );
 

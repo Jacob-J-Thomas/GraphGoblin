@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { verifiedWake } from './browser/local-engine.js';
 import {
   HandsFreeCaptureSession,
   type CaptureEvent,
@@ -570,6 +571,71 @@ describe('frame-indexed hands-free request capture', () => {
     expect(clip).toMatchObject({ startSample: 160, endSample: 1760, reason: 'limit' });
     expect(clip.pcm.byteLength).toBe(3200);
   });
+
+  it.each([
+    { priorProof: true, finalWords: 'straddling', expectedReady: true },
+    { priorProof: true, finalWords: 'later-only', expectedReady: true },
+    { priorProof: false, finalWords: 'early-and-straddling', expectedReady: true },
+    { priorProof: false, finalWords: 'straddling', expectedReady: false },
+    { priorProof: false, finalWords: 'later-only', expectedReady: false },
+    { priorProof: false, finalWords: 'wake-only', expectedReady: false },
+  ])(
+    'selects real in-bound words at the configured cap: %j',
+    ({ priorProof, finalWords, expectedReady }) => {
+      const f = fixture({ preRollMs: 100, maxRequestMs: 100, silenceMs: 100, wakeTimeoutMs: 100 });
+      f.append(320, true, 0.25);
+      f.append(320, true, 0.5);
+      const candidateId = f.session.candidateWake({
+        generation: f.generation,
+        observedAtSample: 640,
+      })!;
+      const wake = [
+        { word: 'hey', start: 0, end: 0.01 },
+        { word: 'goblin', start: 0.01, end: 0.02 },
+      ];
+      const goblin = { word: 'goblin', start: 0.01, end: 0.02 };
+      const early = { word: 'request', start: 0.02, end: 0.04 };
+      if (priorProof)
+        f.session.verifyWakeBoundary({
+          ...verifiedWake(wake, [goblin, early], 0, 640, 1600)!,
+          generation: f.generation,
+          candidateId,
+        });
+      const events: CaptureEvent[] = [];
+      while (f.session.snapshot().nextSample < (priorProof ? 2240 : 4800))
+        events.push(...f.append(160, true, 0.5));
+      events.push(...f.append(320, true, 0.5));
+      const event = finalization(events);
+      const final = [
+        goblin,
+        ...(finalWords === 'early-and-straddling' ? [early] : []),
+        ...(finalWords === 'straddling' || finalWords === 'early-and-straddling'
+          ? [{ word: 'tail', start: 0.11, end: 0.15 }]
+          : []),
+        ...(finalWords === 'later-only' ? [{ word: 'later', start: 0.13, end: 0.15 }] : []),
+      ];
+      const proof = verifiedWake(wake, final, 0, f.session.snapshot().nextSample, 1600)!;
+      expect(proof.requestSpeech).toEqual(
+        finalWords === 'early-and-straddling' ? { startSample: 320, endSample: 640 } : undefined,
+      );
+      expect(
+        f.session.verifyWakeBoundary({ ...proof, generation: f.generation, candidateId }),
+      ).toEqual([]);
+      const complete = finish(f.session, event);
+      if (expectedReady) {
+        const clip = ready(complete);
+        expect(clip).toMatchObject({ startSample: 320, endSample: 1920, reason: 'limit' });
+        expect(clip.pcm.byteLength).toBe(3200);
+        expect(new Int16Array(clip.pcm)[0]).toBe(16_384);
+        expect(new Int16Array(clip.pcm).at(-1)).toBe(16_384);
+      } else
+        expect(complete).toEqual([
+          expect.objectContaining({ type: 'discarded', reason: 'no-request-speech' }),
+        ]);
+      expect(finish(f.session, event)).toEqual([]);
+      expect(f.session.snapshot().retainedSamples).toBe(0);
+    },
+  );
 
   it('caps the default request at exactly 120 seconds of canonical mono PCM16', () => {
     const f = fixture();

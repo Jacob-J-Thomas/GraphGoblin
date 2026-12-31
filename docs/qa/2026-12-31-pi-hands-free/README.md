@@ -8,6 +8,18 @@ snapshot to the candidate. Final independent Astra review and current-head hoste
 recorded separately on [PR #903](https://github.com/Jacob-J-Thomas/GraphGoblin/pull/903).
 This packet does not establish merge, deployment or Raspberry Pi hardware acceptance.
 
+## Final review and recording-limit repair
+
+The final independent Astra review (round 3 of 3) of `ebe10c27600283476aa6ddc34d3cbc608e3beeeb`
+found one issue, F1: a final recognized word ending beyond the 120-second recording cap could
+discard the whole valid request. The [unchanged response](evidence/final-astra-review.md.txt)
+and its [numeric reproduction](evidence/final-recording-limit-repro.json) are retained. The
+prescribed repair, the orchestrator's assessment of the final delta and its evidence are in the
+[final disposition](final-cap-disposition.md). The repaired build passed the unchanged 14-case
+hands-free suite and the Settings guard, 15/15 with zero retries
+([original log](evidence/final-cap-browser-15.log.txt)). The sections below record the earlier
+candidate and remain unchanged evidence for it.
+
 ## Final combined browser artifact
 
 The final compact-controls build passed **14/14 hands-free browser cases**, zero retries,

@@ -1,3 +1,5 @@
+import { HANDS_FREE_MAX_REQUEST_MS } from '../capture-session.js';
+
 /** Local-only numeric boundary; recognition text never crosses this adapter. */
 export interface LocalWakeBoundary {
   phraseStartSample: number;
@@ -42,13 +44,25 @@ function validWord(value: unknown): value is RecognizedWord {
   );
 }
 
-/** Constrained finals alone can hallucinate near phrases. Full vocabulary must agree in time. */
+/**
+ * Constrained finals alone can hallucinate near phrases. Full vocabulary must agree in time.
+ * Select whole lexical words inside the same retained request bound as the capture core;
+ * a word ending in an acknowledged tail cannot supply an invented clipped word endpoint.
+ * Custom consumers must pass their actual configured cap; the browser uses the shared default.
+ */
 export function verifiedWake(
   wake: readonly RecognizedWord[],
   full: readonly RecognizedWord[],
   baseSample: number,
   throughSample: number,
+  maxRequestSamples = HANDS_FREE_MAX_REQUEST_MS * 16,
 ): LocalWakeBoundary | undefined {
+  if (
+    !Number.isSafeInteger(maxRequestSamples) ||
+    maxRequestSamples <= 0 ||
+    maxRequestSamples > HANDS_FREE_MAX_REQUEST_MS * 16
+  )
+    return undefined;
   for (let i = 0; i + 1 < wake.length; i++) {
     const hey = wake[i]!;
     const constrained = wake[i + 1]!;
@@ -72,11 +86,12 @@ export function verifiedWake(
     const phraseStartSample = baseSample + Math.round(hey.start * 16_000);
     const phraseEndSample = baseSample + Math.round(goblin.end * 16_000);
     if (phraseStartSample >= phraseEndSample || phraseEndSample > throughSample) continue;
+    const requestEndSample = Math.min(throughSample, phraseEndSample + maxRequestSamples);
     const later = full.filter(
       (word) =>
         validWord(word) &&
         word.start >= goblin.end &&
-        baseSample + Math.round(word.end * 16_000) <= throughSample,
+        baseSample + Math.round(word.end * 16_000) <= requestEndSample,
     );
     return {
       phraseStartSample,

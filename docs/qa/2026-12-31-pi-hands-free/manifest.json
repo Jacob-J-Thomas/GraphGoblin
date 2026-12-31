@@ -1,8 +1,8 @@
 {
   "packetFormat": "graphgoblin.qa.v1",
-  "status": "Bounded review-2 repair and browser qualification; final Astra/current-head hosted CI/deployment/Pi remain separate PR and issue gates.",
+  "status": "Final prescribed recording-limit repair; exact reviewed head, final delta and fresh local QA retained. Current-head hosted CI, merge, deployment and Pi acceptance are separate PR and issue gates.",
   "intendedRepositoryPath": "docs/qa/2026-12-31-pi-hands-free",
-  "sourceHead": "Bound by enclosing commit; previous reviewed head and changed-file hashes in evidence/review2-source-snapshot.json",
+  "sourceHead": "Bound by enclosing commit; final delta hashes in evidence/final-cap-source-snapshot.json; earlier reviewed-head evidence preserved unchanged.",
   "base": "08e4937dea65291a920f499096d0c747ad927cce",
   "sourceEvidencePolicy": "Names and hashes identify private source evidence without exposing local filesystem locations. Derived receipts are not immutable originals.",
   "excludedSources": [
@@ -25,22 +25,22 @@
       "sha256": "c5c8e15f17725b009dbf0c9ccc138726269875d673490b325cb4543c600427c5",
       "bytes": 10117,
       "retainedInPacket": false,
-      "reason": "Original review response and file mapping await orchestrator disposition and final Astra; not published."
+      "reason": "Raw CLI envelope retained privately; its exact original review result is published as claude-round-2-report.md.txt."
     },
     {
       "sourceName": "review-round-1-auto.json",
       "sha256": "cbf89700b9d38a6aee32f205fed50ce6a0a0443eff8ed6921637e78d4a894490",
       "bytes": 3019,
       "retainedInPacket": false,
-      "reason": "Original automated review response awaits orchestrator disposition; not published."
+      "reason": "Raw automated-review envelope retained privately; actual review identity, response link and disposition remain on PR #903."
     }
   ],
   "files": [
     {
       "path": "README.md",
       "kind": "formatted-reader-page",
-      "bytes": 10423,
-      "sha256": "6c6fc2a2b764fb15865d109087bd1a4a573efcfc54784574e2e61e309f3ccfb7"
+      "bytes": 11243,
+      "sha256": "308614dc694e70758af9f72ee8497769c3102b410aaf8afea5cb7ba6e3526522"
     },
     {
       "path": "evidence/acceptance-run-7.log.txt",
@@ -65,6 +65,36 @@
       "kind": "unchanged-original",
       "bytes": 8029,
       "sha256": "3d6fe0029a8d74382b8b1173767378312fab388855852022d293d6cafeed1ccc"
+    },
+    {
+      "path": "evidence/final-astra-review.md.txt",
+      "kind": "unchanged-original",
+      "bytes": 10947,
+      "sha256": "b7eb3bba9706a98c8203125b3a95941bff2b83406e4a2b269c97a2dfa61c0dc5"
+    },
+    {
+      "path": "evidence/final-cap-adapter-core-run.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 6637,
+      "sha256": "bd638f1e6dc9050b962d64c25e5bfacf73553bca5438c796ff7670aa16a68190"
+    },
+    {
+      "path": "evidence/final-cap-browser-15.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 2208,
+      "sha256": "3a3e4d3b07421fb0d5783276bf32de371d8876c0aa26b91bc3ffc2ca937c8b20"
+    },
+    {
+      "path": "evidence/final-cap-source-snapshot.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 1316,
+      "sha256": "146a9d29dc503cacca9de96fa08dcd455e2a123c7e974f78fb0649fa735dcf75"
+    },
+    {
+      "path": "evidence/final-recording-limit-repro.json",
+      "kind": "unchanged-original",
+      "bytes": 2327,
+      "sha256": "b42837b8d5784466d805c787777e6c2063053ed5c55f24349f554309f0532bc2"
     },
     {
       "path": "evidence/final-two-request-whisper-assessment.json",
@@ -163,6 +193,12 @@
       "sha256": "d6afdd828391a874efe6424c9e40df5b36c983b2da6bb58449dba81d8bfc6a8f"
     },
     {
+      "path": "final-cap-disposition.md",
+      "kind": "formatted-reader-page",
+      "bytes": 4950,
+      "sha256": "62ca6160a6f7d47de0bcec6222804638e7195553e4a3a90048471b21457cb00d"
+    },
+    {
       "path": "review-round-2-dispositions.md",
       "kind": "formatted-reader-page",
       "bytes": 9847,
@@ -171,11 +207,12 @@
   ],
   "selfHashPolicy": "Manifest excludes its own digest.",
   "reviewStatus": {
-    "recommendationAtPreviousHead": "changes_requested",
-    "roundsCompleted": 2,
+    "roundsCompleted": 3,
     "maximumRounds": 3,
     "oppositeFamilyModel": "claude-opus-5-6",
-    "finalAstra": "reserved at packet assembly; actual result tracked on PR #903",
-    "findingsDisposition": "Bounded repairs recorded in review-round-2-dispositions.md"
+    "finalAstra": "Actual round-3 response retained in evidence/final-astra-review.md.txt",
+    "lastIndependentlyReviewedHead": "ebe10c27600283476aa6ddc34d3cbc608e3beeeb",
+    "recommendationAtReviewedHead": "request-changes: F1 (P2)",
+    "findingsDisposition": "Finite F1 repair and root assessment in final-cap-disposition.md; repaired head is not independently reviewed."
   }
 }

@@ -466,3 +466,42 @@ describe('local speech engine resources and failures', () => {
     await expect(f.engine.flush()).rejects.toThrow('local-engine');
   });
 });
+
+describe('bounded lexical request proof', () => {
+  it('uses the last complete in-bound word rather than inventing an endpoint for a crossing word', () => {
+    const wake = [word('hey', 0, 0.01), word('goblin', 0.01, 0.02)];
+    const full = [word('goblin', 0.01, 0.02), word('first', 0.02, 0.04), word('tail', 0.11, 0.15)];
+    expect(verifiedWake(wake, full, 0, 2560, 1600)).toEqual({
+      phraseStartSample: 0,
+      phraseEndSample: 320,
+      requestSpeech: { startSample: 320, endSample: 640 },
+    });
+    expect(verifiedWake(wake, full.slice(0, 1).concat(full.slice(2)), 0, 2560, 1600)).toEqual({
+      phraseStartSample: 0,
+      phraseEndSample: 320,
+    });
+  });
+  it('keeps exact-cap words but excludes future words and words wholly after the cap', () => {
+    const wake = [word('hey', 0, 0.01), word('goblin', 0.01, 0.02)];
+    expect(
+      verifiedWake(
+        wake,
+        [
+          word('goblin', 0.01, 0.02),
+          word('exact', 0.1, 0.12),
+          word('later', 0.13, 0.15),
+          word('future', 0.16, 0.2),
+        ],
+        0,
+        2560,
+        1600,
+      )?.requestSpeech,
+    ).toEqual({ startSample: 1600, endSample: 1920 });
+  });
+  it.each([0, -1, 0.5, NaN, 1_920_001])(
+    'refuses an invalid configured request proof bound: %s',
+    (maxRequestSamples) => {
+      expect(verifiedWake(wake, full, 0, 32_000, maxRequestSamples)).toBeUndefined();
+    },
+  );
+});

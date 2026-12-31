@@ -1,5 +1,8 @@
 import { signed16, VOICE_SAMPLE_RATE } from '../pcm.js';
 
+/** Shared runtime default and hard ceiling for retained requests and lexical proof. */
+export const HANDS_FREE_MAX_REQUEST_MS = 120_000;
+
 export interface CaptureOptions {
   /** Measured in input samples, never callback or wall-clock time. */
   silenceMs?: number;
@@ -143,7 +146,10 @@ export class HandsFreeCaptureSession {
     this.silenceSamples = samplesForMs(options.silenceMs ?? 2500, 60_000);
     this.preRollSamples = samplesForMs(options.preRollMs ?? 5000, 30_000);
     this.wakeTimeoutSamples = samplesForMs(options.wakeTimeoutMs ?? 5000, 60_000);
-    this.maxRequestSamples = samplesForMs(options.maxRequestMs ?? 120_000, 120_000);
+    this.maxRequestSamples = samplesForMs(
+      options.maxRequestMs ?? HANDS_FREE_MAX_REQUEST_MS,
+      HANDS_FREE_MAX_REQUEST_MS,
+    );
     // Fixed allocation bounds both standby and late-alignment capture memory.
     this.buffer = new Float32Array(
       this.preRollSamples +
