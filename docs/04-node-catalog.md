@@ -75,7 +75,7 @@ adapter detail is in 06 and the accepted Claude architecture is in ADR-0023.
 
 ```ts
 type InferenceConfig = {
-  harness: 'codex' | 'claude';
+  harness: 'codex' | 'claude' | 'ollama';
   model?: string;
   effort?: Effort;
   session:
@@ -86,14 +86,19 @@ type InferenceConfig = {
   prompt: { template: string }; // Liquid, rendered against the thread
   input: InputTransform[]; // applied to the thread view the template sees
   contextFiles?: { path: string; template: string }[]; // written under the working directory before the session starts
+  instructions?: { template: string }; // Liquid system/developer instructions; refused for Ollama
   harnessOptions: {
     sandbox: 'read-only' | 'workspace-write' | 'danger-full-access'; // Claude supports only explicit read-only or danger-full-access
     approval: 'never' | 'on-request';
     networkAccess?: boolean;
     webSearch?: boolean;
-    configOverrides?: Record<string, unknown>; // Codex only; Claude rejects nonempty overrides
+    configOverrides?: Record<string, unknown>; // Codex only; Claude and Ollama reject nonempty overrides
   };
-  capabilities?: { mcpServers?: string[]; plugins?: string[]; skills?: string[] }; // Claude rejects nonempty capabilities
+  tools?: {
+    configured?: 'inherit' | 'isolated'; // inherits from the loop, then owner Settings, then 'inherit'
+    mcpServers?: string[]; // gateway server ids from Settings; replaces the loop's selection
+  }; // refused for Ollama
+  fallback?: { harness: 'codex' | 'claude' | 'ollama'; model?: string; effort?: Effort }[]; // 1 to 3, fresh sessions only
   output: {
     captureTranscript: 'artifact' | 'none';
     toMessages: 'final' | 'final-and-notes' | 'none';
@@ -111,7 +116,7 @@ type RepairPolicy = {
 };
 ```
 
-Behaviour: the engine renders the prompt and context files, persists the pending turn and harness session row, starts or resumes the session, streams events into `node.progress`, stores the transcript as an artifact, applies output transforms, validates against the schema if present, runs the configurable repair turns on the same session if validation fails, then patches `messages`, `lastOutput`, and `counters.usage`.
+Behaviour: the engine renders the prompt, instructions and context files, resolves the step's tool access, persists the pending turn and harness session row, starts or resumes the session, streams events into `node.progress`, stores the transcript as an artifact, applies output transforms, validates against the schema if present, runs the configurable repair turns on the same session if validation fails, then patches `messages`, `lastOutput`, and `counters.usage`.
 
 `fresh` remains the default. Supply main-loop context deliberately through the prompt,
 input transforms or context files. Opt-in `resume-own` preserves only this node's provider
@@ -122,7 +127,8 @@ repairs stay in their visit. Reset never clears shared context or another node's
 Previous/named selection remains unchanged. See [ADR-0052](decisions/ADR-0052-node-own-session-continuity.md).
 
 Before invoking the harness, the engine durably records `harness.turn`: the exact rendered
-prompt, selected resume ID, prompt kind and logical visit/turn identities. `harness.submission`
+prompt, selected resume ID, prompt kind, logical visit/turn identities, the rendered instructions,
+the effective tool selection and, on a fallback attempt, its `fallbackIndex`. `harness.submission`
 records refusal, uncertainty, missing-session status and any positive acceptance marker.
 A definitely-not-submitted turn retries that saved task with its original session-policy
 selection when the cause is resumable. Uncertain authored work cannot continue a previous/named/own
@@ -133,10 +139,42 @@ is the available deliberate new attempt. Named-session lookup still applies on r
 See [submission recovery](05-execution-engine.md#inference-submission-and-recovery).
 
 Claude Code accepts only the explicit `read-only`/`never` or `danger-full-access`/`never` policy
-pairs. `workspace-write`, `on-request`, explicit `networkAccess: false`, `webSearch: true`,
-nonempty `capabilities`, and nonempty raw overrides are rejected during validation and again at
-runtime. Its read-only policy limits built-in tools; it does not confine filesystem reads or the
-operating system. See [Claude Code](06-harness-integration.md#claude-code-adapter-26).
+pairs. `workspace-write`, `on-request`, explicit `networkAccess: false` and nonempty raw overrides
+are rejected during validation and again at runtime; `webSearch: true` adds Claude's web tools. Its
+read-only policy limits built-in tools; it does not confine filesystem reads or the operating
+system. See [Claude Code](06-harness-integration.md#claude-code-adapter-26).
+
+**Tool access (ADR-0096).** `tools.configured` chooses what a Codex or Claude step loads from the
+harness's own configuration: `inherit` loads its configured plugins, skills, MCP servers, apps,
+hooks and the like, and `isolated` loads none of them, only built-in tools and selected gateway
+servers (Codex still reads what no switch covers, such as the skills under `CODEX_HOME` and the
+personal `AGENTS.md`). A blank value inherits from the loop's `settings.tools.byHarness.<harness>.configured`,
+then the owner's Settings `tools.byHarness.<harness>.configured`, then `inherit`.
+`tools.mcpServers` selects servers declared once in the owner's Settings (`tools.mcpServers`) by
+id; it replaces the loop's `settings.tools.mcpServers`, and an empty list selects none. An id
+Settings do not declare is an `MCP_SERVER_UNKNOWN` error that blocks publication. The run pins the
+owner's tool settings at creation. See [Tool access](06-harness-integration.md#tool-access-adr-0096).
+
+**Instructions.** `instructions.template` renders against the thread like the prompt and reaches
+Codex as developer instructions and Claude as an appended system prompt. Every turn of the visit,
+retries, continuations and repairs included, sends the same rendered text.
+
+**Fallback (#906).** `fallback` lists one to three harnesses tried in order when the step's
+harness refuses the authored turn as out of quota, signed out, not installed, incompatible or
+without its model, and the turn showed no command, file change, tool call or search. Each entry's
+model and effort inherit within its own harness. The step must use `session.policy: 'fresh'`, no
+entry may repeat the primary's or an earlier entry's harness and model, and each entry must
+support the step's harness options, tools and instructions, so raw `configOverrides` need an
+all-Codex chain. See [ADR-0100](decisions/ADR-0100-harness-fallback-for-inference-steps.md) and
+[harness fallback](05-execution-engine.md#harness-fallback-906).
+
+**Ollama** steps run fresh and tool-free: they refuse resumed sessions, any sandbox other than
+`read-only`, approval prompts, context files, raw overrides, web search and network flags,
+same-session schema repair, `tools` (configured availability or MCP servers) and `instructions`
+("Ollama instructions are unsupported; include them in the prompt"). The same rules decide whether
+an Ollama fallback entry can run a step, except that the step's `tools.configured` does not
+concern it. Because Claude also refuses `workspace-write` and `on-request`, a Codex step that keeps
+the default `workspace-write` sandbox cannot fall back to Claude or Ollama.
 
 Ports: `out`.
 

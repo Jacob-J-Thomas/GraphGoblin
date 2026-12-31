@@ -290,6 +290,18 @@ JSON event pages and SSE carry the same strict `RunEvent` contract, also adverti
 | `exit.evaluated` | Terminal `{nodeId,outcome}`; no criteria or routing result. Appended atomically with completion.                                                                                                                                                                                                     |
 | `decision.made`  | Stable `portId`, resolved `provenance`, evaluator-specific `observation`, and at most three factual `diagnostics`. Fresh route/classifier decisions have empty diagnostics. Gates additionally record `gate` with previous/current passes, repeat route, limits, elapsed seconds and stopping limit. |
 
+Inference turns add harness evidence on the same stream:
+
+| Event              | Evidence                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `harness.turn`     | Besides the prompt and identities, optional `instructions` (the rendered text), `tools` (`configured` and the selected MCP server ids) and `fallbackIndex` (the fallback entry the turn runs on), recorded before the harness is invoked.                                                                                                                                                  |
+| `harness.tools`    | `nodeId`, `visitId`, `turnId` and `reported`: the MCP servers the provider reported for that turn, each as `{ name, status }` in the provider's words. Claude reports them when its launch can load MCP servers; Codex reports none.                                                                                                                                                       |
+| `harness.fallback` | `nodeId`, `visitId`, `reason` (`HARNESS_QUOTA_EXHAUSTED`, `HARNESS_NOT_AUTHENTICATED`, `HARNESS_NOT_INSTALLED`, `HARNESS_CLI_INCOMPATIBLE`, `HARNESS_MODEL_UNAVAILABLE` or `MODEL_UNAVAILABLE`), `from` and `to` (`harness`, optional `model` and `effort`) and `fallbackIndex` (0 to 2) of the entry tried next ([ADR-0100](decisions/ADR-0100-harness-fallback-for-inference-steps.md)). |
+| `harness.usage`    | Optional `harness` and `model` name who consumed the usage, so a step that fell back attributes each attempt.                                                                                                                                                                                                                                                                              |
+
+A run failure after at least one switch carries `failure.details.fallback`, every attempt in order
+as `{ harness, model?, effort?, code }`.
+
 Skip messages and failure diagnostics use fixed summaries and allowlisted codes; provider
 error bodies, credential values, and raw response payloads are excluded. Codex reasoning
 is its returned short justification, capped at 2,048 characters. Clients consuming the
@@ -569,6 +581,25 @@ Known node-reference errors are reported at their authored fields. Draft saves a
 
 The API validates explicit and inherited model/effort selections within the selected harness. Unknown or wrong-harness models and unsupported effective effort are errors. Disabled or unconfigured models block publication. Loop and owner defaults use `defaults.byHarness`; process defaults use the same shape through `GG_DEFAULTS`. Precise node-relative paths identify decision `evaluation` selections and inference fields; loop diagnostics identify the selected harness entry. Draft creation, import and saving allow unresolved inherited model or effort defaults, returning catalog/configuration issues for later repair. They never probe harness readiness. Explicit validate, publish and manual API/MCP trigger start probe once per referenced harness per request, concurrently across harnesses; `/harness/preflight` supplies editor readiness separately. Manual trigger start returns 422 `HARNESS_NOT_READY` with typed readiness issues before a turn starts when prerequisites fail. Replay (`POST /runs/{id}/replay`) has a separate admission policy and does not perform this preflight: it can return 202, execute preceding mutations and then fail at an unready harness. Scheduled/webhook starts, internal subloops and resumes also retain their existing execution checks; see [no-turn readiness](06-harness-integration.md#no-turn-readiness-179). Explicit invalid node or loop selections still fail admission. Publication and runtime keep enforcing the full resolution policy.
 
+Tool access joins the same issue collection (`toolAccessIssues`, checked against the owner's
+current Settings `tools`). A selected MCP server id the Settings do not declare is
+`MCP_SERVER_UNKNOWN` at `settings.tools.mcpServers.<n>` or, on the inference node,
+`config.tools.mcpServers.<n>`. An Ollama fallback entry of a step that selects servers, directly or
+through the loop, is `TOOL_ACCESS_UNSUPPORTED` at `config.fallback.<n>.harness`. Both are errors:
+draft saves return them, `publishable` is false and publish answers 422 `LOOP_INVALID`. A manual
+trigger start checks every definition it pins, subloop targets included, against the tool settings
+the run would pin, before readiness, and refuses with 422 `TOOL_ACCESS_INVALID` and the typed issues
+(nested loops name their loop and node in the message). Native Chat admission applies the same
+check and answers 409 `CHAT_NOT_READY`. Static contract rules (an Ollama step with `tools` or
+`instructions`, a fallback on a non-fresh session, a repeated fallback entry, a fallback harness
+whose policy refuses the step) fail the definition's schema validation like other inference rules.
+
+A step with `fallback` entries is checked as a chain: each entry's own model and effort must
+resolve, and readiness passes when any harness in the chain is ready. The readiness warnings of
+unready entries are then omitted; a resolution error on a ready entry, such as an unsupported Claude
+effort, still applies. Manual starts return `HARNESS_NOT_READY` only when no harness of some step's
+chain is ready.
+
 Known limitation: loop-default model warnings always check the Codex catalog, the only supported
 inference harness. Revisit this check when a second harness exists so a model inherited by nodes
 using different harnesses can be checked against each relevant catalog.
@@ -580,6 +611,15 @@ A draft has a version token, `draftToken`: a hash of the definition the next dra
 `PUT /loops/{id}/draft` with `If-Match: "<draftToken>"` saves only when the server copy still has that token; otherwise it answers 409 `DRAFT_CONFLICT` with the server's current token as the problem's `draftToken` extension member, and saves nothing. `*`, weak tags (`W/"…"`), and lists are accepted. Draft saves and publishes of one loop are serialized in the API process, so of two different saves with the same token exactly one wins; a stale save whose definition already equals the server draft is a no-op 200 rather than a conflict. Storage also refuses to modify a version row that is no longer a draft: a save racing a publish creates a new draft, and a published version never changes. A save without `If-Match` stays unconditional (last write wins), for scripts and the MCP `design-loop` flow. In the client, `loops.saveDraft(client, loopId, definition, { ifMatch })` sends the header and a conflict surfaces as `GraphGoblinApiError` with `code: 'DRAFT_CONFLICT'` and `problem.draftToken`.
 
 `PUT /settings` validates the shared `defaults` value (`{byHarness:{codex:{model?,effort?}}}`). Catalog metadata default effort remains guidance, not a hidden resolver layer. Old owner `defaultModel` and `defaultEffort` values are converted offline. Deleting the `defaults` setting restores process defaults.
+
+It also validates the `tools` value,
+`{byHarness?:{codex?:{configured?},claude?:{configured?}},mcpServers?:[...]}`, where `configured`
+is `inherit` or `isolated` and each server is
+`{id, command, args?, env?, startupTimeoutSeconds?, toolTimeoutSeconds?}` (up to 32, unique ids, an
+absolute `command`; see [tool access](06-harness-integration.md#tool-access-adr-0096)). An invalid
+`tools` value answers 400 `VALIDATION_FAILED` with the issue paths and saves nothing; a valid one
+replaces the whole stored value. Deleting the `tools` setting leaves no declared servers and the
+process default `inherit`; runs already created keep their pinned copy.
 
 ## Template catalogue and ordinary drafts (#165)
 
@@ -678,9 +718,11 @@ reloads the newest page within the same filters. See [09](09-frontend-and-pwa.md
 
 Every run, draft runs included, executes one immutable definition record for its whole life.
 `RunRecord.versionId` names it and `RunRecord.pinned` describes it:
-`{ source: 'published' | 'draft', version, name, label, defaults: { owner, process }, classifiers }`,
+`{ source: 'published' | 'draft', version, name, label, defaults: { owner, process }, classifiers, tools }`,
 where `classifiers` maps each classifier id the definition uses to the catalog binding it calls
-(`provider`, `providerModel`, `endpoint`, `primitives`, `secretRef?`; never the secret value).
+(`provider`, `providerModel`, `endpoint`, `primitives`, `secretRef?`; never the secret value), and
+`tools` is the owner's Settings `tools` when the run was created (`byHarness` and the declared
+`mcpServers` definitions, their `env` included, which is plain Settings and never a secret).
 The start responses (`POST /loops/{id}/runs`, `POST /runs/{id}/replay`, MCP `start_run`) return it,
 and the first event of every run, `run.queued`, carries the same `versionId` and `pinned`, so the
 SSE stream identifies the definition before anything runs. A draft start
@@ -720,6 +762,16 @@ departure from the current contract is such a destination (in the former channel
 `{ kind: "event", eventType: <slug> }`), so the API starts and the refusal stays per loop. The
 offline format cutover (`inspect`/`apply`) still converts every definition strictly: a store
 holding such a destination needs explicit repair, loop deletion or a reset before a cutover.
+
+**Stored definitions with the retired `capabilities` field (#713).** An inference node saved
+before tool access replaced its capability slugs can still hold `config.capabilities`. Such a
+version, draft or draft-run snapshot is refused exactly like a retired Event destination: the same
+reads, publish, run starts and replays answer 409 `LOOP_UPGRADE_REQUIRED`, `paths` includes
+`/nodes/<n>/config/capabilities`, and a run already pinned to it fails `LOOP_UPGRADE_REQUIRED`
+before its next node. Repair: remove the field (and choose `tools` instead if the node needs tool
+access) and publish; with GraphGoblin stopped, remove it from a stored version or draft by hand.
+A draft-run snapshot cannot be edited, so delete its loop or reset the store. Imports and draft
+saves that carry the field fail ordinary validation as an unknown field.
 
 Run-list items and `GET /runs/{id}` return the canonical `RunRecord`, without
 `templateSubject` or a template-store lookup. Regenerate strict clients for these
