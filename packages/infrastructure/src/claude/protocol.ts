@@ -278,6 +278,12 @@ export function mcpToolPrefix(server: string): string {
 const MAX_REPORTED_SERVERS = 256;
 /** Most tools one init may advertise. */
 const MAX_ADVERTISED_TOOLS = 4096;
+/**
+ * Call names that stand for an advertised tool under another name. Claude Code 2.1.358 advertises
+ * its delegation tool as `Task` in init (also for `--tools Agent`), while the model calls it
+ * `Agent` (natively observed). Only an advertised `Task` admits an `Agent` call.
+ */
+const TOOL_CALL_ALIASES: Readonly<Record<string, string>> = Object.freeze({ Agent: 'Task' });
 /** Most models one inherited result may report, the requested model and sub-agents' models. */
 const MAX_REPORTED_MODELS = 16;
 /**
@@ -687,7 +693,7 @@ export class ClaudeAccumulator {
         // Exactly the tools this session advertised; the carrier is advertised only with a schema.
         if (
           typeof content.name !== 'string' ||
-          !this.advertised.has(content.name) ||
+          !this.advertised.has(TOOL_CALL_ALIASES[content.name] ?? content.name) ||
           (content.name === 'StructuredOutput' && !this.isOutputCarrier(content.name))
         )
           throw policyError(

@@ -516,6 +516,25 @@ describe('inherited skills and sub-agents (#715 follow-up)', () => {
       expect.arrayContaining(['Skill completed', 'Read a', 'Read completed', 'Task completed']),
     );
   });
+  it('admits the model’s Agent call for an advertised Task, and nothing else under that alias', () => {
+    const acc = delegating();
+    expect(acc.push(toolUse('Agent', 'task-1'))).toContainEqual(
+      expect.objectContaining({
+        item: expect.objectContaining({ type: 'tool-call', summary: 'Agent' }),
+      }),
+    );
+    acc.push(subagent([{ type: 'tool_use', id: 'glob-1', name: 'Glob', input: {} }]));
+    acc.push(subagent([{ type: 'tool_result', tool_use_id: 'glob-1', content: 'x' }], 'user'));
+    acc.push(toolResult('task-1', [{ type: 'text', text: 'NO-WRITE-TOOLS' }]));
+    acc.push(result);
+    expect(acc.finish().items.map((item) => item.summary)).toContain('Agent completed');
+    const isolated = accumulator(launch('isolated'));
+    isolated.push(initialize());
+    isolated.push(init());
+    expect(() => isolated.push(toolUse('Agent'))).toThrow(/unavailable tool: Agent/);
+    const other = delegating();
+    expect(() => other.push(toolUse('Task2'))).toThrow(/unavailable tool: Task2/);
+  });
   it.each(['Write', 'Edit', 'Bash'])('fails closed on a read-only sub-agent calling %s', (tool) => {
     const acc = delegating();
     acc.push(toolUse('Task', 'task-1'));

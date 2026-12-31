@@ -56,8 +56,7 @@ export const WEB_TOOLS = ['WebSearch', 'WebFetch'] as const;
 /**
  * Built-ins `inherit` adds to either sandbox so configured skills and delegation stay usable
  * (ADR-0096 §1). The names are the ones Claude Code 2.1.358 advertises: `--tools Agent` and
- * `--tools Task` both advertise `Task`. Natively qualified: a sub-agent of a read-only turn gets
- * no write or command tool, because `--tools` bounds child agents too.
+ * `--tools Task` both advertise `Task`, which the model then calls as `Agent`.
  */
 export const DELEGATION_TOOLS = ['Skill', 'Task'] as const;
 /**
