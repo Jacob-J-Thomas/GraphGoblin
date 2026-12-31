@@ -185,6 +185,21 @@ describe('native macOS Claude adapter (#813)', () => {
     expect(calls[0]?.binary).toBe('/Users/owner/.local/bin/claude');
   });
 
+  it('names the places searched when the CLI vanishes between the checks of a turn and its launch', async () => {
+    const cli = fakeCli();
+    const runner: ClaudeCliRunner = async (command, onStdout) =>
+      command.args.includes('--input-format') && !command.args.includes('--no-session-persistence')
+        ? outcome('', { exitCode: null, spawnCode: 'ENOENT', startRefusal: 'executable-missing' })
+        : cli.runner(command, onStdout);
+    const session = harness('darwin', runner).start(request(), new AbortController().signal);
+    await expect(session.result).rejects.toMatchObject({
+      code: 'HARNESS_NOT_INSTALLED',
+      message:
+        'The Claude executable was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY; install the Claude CLI or set GG_CLAUDE_BINARY',
+    });
+    await drain(session.events);
+  });
+
   it('never searches a relative home when HOME is empty', async () => {
     const observed: string[] = [];
     const { runner } = fakeCli({ missing: true });

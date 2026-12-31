@@ -1,0 +1,79 @@
+# Independent QA recheck: PR #905 (issue #813), round 2
+
+## Summary verdict
+
+**PASS. All requested rechecks pass. No regression was found, and no relative path is ever launched.**
+
+One new finding (F1) is a documentation and comment claim that does not hold natively. It is low severity and not a safety issue:
+
+- **The claim:** docs, ADR-0099 and a harness code comment say an empty `HOME` falls back to the account's home directory through `os.homedir()`.
+- **What happens:** on this host, `os.homedir()` returns `""` when `HOME` is set but empty. Discovery therefore uses the `/opt/homebrew/bin/claude` stand-in, and preflight reports `cli-missing` even though the CLI is installed at `~/.local/bin/claude`.
+
+Round-1 O1 is resolved, because `docs/qa/2026-12-31-813-macos-claude/` now exists at `f72ee2d0`. Round-1 O3 is fixed on darwin.
+
+| Item | Value |
+| --- | --- |
+| Branch head | `f72ee2d0001548d652f44f66f800ee673abbe10d`, matching `gh pr view 905 --json headRefOid`. |
+| Code commit | `09927ac9`. `git diff --name-only 09927ac9..f72ee2d0` lists only `docs/qa/` files (0 under `packages`). |
+| Worktree | Clean before and after (`git status --porcelain`: 0 lines). Nothing in the repository was edited, committed or pushed. |
+| Built code | `packages/infrastructure/dist` was rebuilt at 23:13. I recompiled the HEAD sources with `tsc -p tsconfig.build.json --outDir <scratch>` and compared every emitted file: **74 of 74 JS files identical to dist**. The fix markers are present: `platform === 'darwin' ? waitForProcessGroupExit` in `dist/process/scripts.js`, `HOMEBREW_CLAUDE` in `dist/claude/discovery.js`, and the new wording in `dist/claude/harness.js`. |
+| Prompt submissions | **0.** The `~/.claude/projects` qa-905 transcript count is unchanged at 4, all from round 1. |
+| Production gateway | Untouched. |
+| Probes | Under `$QA` = `<scratchpad>/qa-905`. New this round: `probes/r2-discovery.sh` and `probes/killtree-linux.mjs`. Rerun unchanged: `probes/killtree.mjs`, `probes/killtree-exited.mjs`, `probes/preflight.mjs`. Outputs are in `$QA/logs/r2/`. All probes ran under `env -i`. Output is redacted (`~`, `<account>`). |
+
+## Recheck matrix
+
+| # | Expected | Observed | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| 7a | darwin: killTree on a detached `sh -c 'sleep 30 & echo $!; wait'` tree reports `true` only once the grandchild and group are gone. | `released: true` after 27 ms; at report the grandchild and group were `ESRCH`, with 0 group rows. Control 7.0: right after a raw group SIGKILL the group still answers `EPERM` with a `Z` member. | PASS (unchanged from round 1) | `logs/r2/7-killtree.json` |
+| 7b | darwin: ProcessScripts abort and timeout. | Abort gave `completed`, no `terminationUnconfirmed`, 27 ms from abort to result, grandchild and group `ESRCH`. Timeout of 400 ms gave `timedOut: true`, grandchild `ESRCH`, 431 ms in total. | PASS | `logs/r2/7-killtree.json` |
+| 7c | darwin: a group that cannot be confirmed reports `false` within about 4 s. | The zombie-member construction from round 1 again kept the group populated. killTree returned `false` after 4012 ms (group `EPERM`, `M Z` at report). ProcessScripts gave `outcome-uncertain` with `terminationUnconfirmed: true`, 4013 ms after abort. Cleanup left G, G2, M and P all `ESRCH`, with 0 leftovers. | PASS | `logs/r2/7-killtree.json` |
+| O3 | darwin: a root that already exited, with its group gone, now gives `true`. | `{"exitCode":0,"groupBeforeKillTree":"ESRCH","killTreeReturned":true,"latencyMs":0}`. In round 1 this returned `false`. | PASS (fixed) | `killtree-exited.mjs`, `logs/r2/7d-killtree-exited.json` |
+| 7e | Explicit `'linux'`: true immediately after signalling, never waits. | **L1** (sh→sleep tree): `true` in 0.12 ms, while the group still answered `EPERM` with a `Z` member at report. It did not wait; the group was `ESRCH` 500 ms later. **L2** (unconfirmable group): `true` in 0.03 ms, where darwin waits 4 s. 100 ms later the group was still `EPERM` with `M` as a zombie. **L3** (exited root, group gone): `false`, which is main's behaviour, intentionally kept for non-darwin. **L4** (`ProcessScripts({platform:'linux'})` abort): `completed`, 2 ms. | PASS | `killtree-linux.mjs`, `logs/r2/7e-killtree-linux.json` |
+| 1g | Exhausted discovery gives `cli-missing` with the new macOS wording. | `HOME=$QA/fakehome`, `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: `cli-missing`, attempted binary `$QA/fakehome/.local/bin/claude`. Problem text: "Claude CLI was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY. Install the Claude CLI or set GG_CLAUDE_BINARY, then retry preflight." An explicit nonexistent `binary` on darwin shows the same text. | PASS | `logs/r2/R-1g-exhausted.json`, `logs/r2/R-1d-explicit-missing.json` |
+| HOME-empty | Empty `HOME` never launches a relative path. | The working directory was `$QA/decoy/relhome-cwd`, holding logging decoys at `./claude`, `./.local/bin/claude` and `./relhome/.local/bin/claude`. `HOME=''` with the system `PATH` and with the LaunchAgent `PATH` both gave `cli-missing`, with only `/opt/homebrew/bin/claude` launched. `HOME=''` plus an executable on `PATH` launched `$QA/decoy/exec/claude` (absolute), with state `auth`, because the CLI is not signed in with an empty `HOME`. **The decoys were invoked 0 times.** The documented fallback to the account home did **not** happen (F1). | PASS for "no relative path"; F1 for the docs claim | `logs/r2/R-home-empty-*.json`, `logs/r2/decoy-relhome.log` (empty) |
+| HOME-relative | Relative `HOME` never launches a relative path. | `HOME=relhome` (system and LaunchAgent `PATH`) and `HOME=./relhome` (LaunchAgent `PATH`) all gave `cli-missing`, launching only `/opt/homebrew/bin/claude`. Decoys invoked 0 times. | PASS | `logs/r2/R-home-rel-*.json`, `logs/r2/R-home-dotrel-la.json` |
+| HOME-unset (extra) | Unset `HOME` uses the account home. | No `HOME` with the LaunchAgent `PATH`: `ready` / `claude.ai`, binary `~/.local/share/claude/versions/2.1.358`. The child env had no `HOME` and the CLI was still signed in. | PASS | `logs/r2/R-home-unset-la.json` |
+| 1a | LaunchAgent preflight with zero prompts: no regression. | `ready` / `claude.ai` / 2.1.358. 5 launches, all of the realpath `~/.local/share/claude/versions/2.1.358`. Leak scan clean. | PASS | `logs/r2/R-1a-launchagent.json` |
+| 2b | Finder/Dock minimal env (HOME, PATH, LANG, TMPDIR only) with zero prompts: no regression. | Default runner: `ready` / `claude.ai`, leak scan clean. Recorded run: `ready`. The CLI env was the 8 allowlisted keys, with USER and LOGNAME filled with `<account>`. | PASS | `logs/r2/R-2b-finder-default.json`, `logs/r2/R-2b-finder-minimal.json` |
+| 8 | `cd packages/infrastructure && pnpm exec vitest run src/claude src/process` | **21 files passed. Tests: 560 passed, 18 skipped (578)**, 4.37 s, exit 0. Round 1 had 554 passed; 6 tests were added. | PASS | `logs/r2/vitest.log` |
+
+All of the above left no probe processes running (system-wide `ps` scan after the run).
+
+## Finding F1 (low, docs and comment; not a safety issue)
+
+**Claim.**
+
+- `docs/06-harness-integration.md`: "`~` is the API's `HOME`; an empty `HOME` falls back to the account's home directory."
+- ADR-0099: "An empty `HOME` falls back to the account's home directory (`os.homedir()`)."
+- `harness.ts:270`: "An empty HOME falls back to the account's home directory, never to a relative path."
+
+**Observed.**
+
+- With `HOME` set but empty, Node 22's `os.homedir()` returns `""`. libuv reads `HOME` first and consults the passwd entry only when `HOME` is unset.
+- So `env.HOME || homedir()` is still `""`. `macosDefaultClaude("")` substitutes `/opt/homebrew/bin/claude`, and `~/.local/bin/claude` is never searched.
+
+**Repro.**
+
+1. `env -i HOME= /opt/homebrew/Cellar/node@22/22.22.2_2/bin/node -e 'console.log(JSON.stringify(require("os").homedir()))'` prints `""`. With `HOME` unset it prints the real home.
+2. `cd $QA/decoy/relhome-cwd && env -i HOME= USER=<account> LOGNAME=<account> PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 TMPDIR=<tmp> node $QA/probes/preflight.mjs '{"record":true}'` gives `state: cli-missing`, with launched binary `/opt/homebrew/bin/claude`, although the CLI is installed at `~/.local/bin/claude`.
+
+**Why the unit test does not catch it.** The test "never searches a relative home when HOME is empty" passes `HOME: ''` only through the `env` option, while the vitest process's own `HOME` is set. In that setup `homedir()` happens to return the real home. The test also asserts only that candidates are absolute. The gateway passes no `env` option, so natively both readings come from the same empty `HOME`.
+
+**Impact.**
+
+- Safe: every candidate stays absolute.
+- Practically negligible: with `HOME=''` the CLI also reports "not signed in" even when it is found (`R-home-empty-pathcli` gives `auth`). The gateway cannot become ready with an empty `HOME` either way; only the problem text differs (`cli-missing` rather than `auth`).
+
+**Suggested fix, pick one:**
+
+- Correct the three texts, for example: "an empty `HOME` is treated as not absolute, so `/opt/homebrew/bin/claude` takes the native installer's place".
+- Or, if the fallback is wanted, use `os.userInfo().homedir`, which reads the passwd entry.
+
+## Round-1 observation status
+
+| Observation | Status |
+| --- | --- |
+| O1 (dangling `docs/qa` link) | Resolved. The directory exists with `README.md`, `manifest.json`, `evidence/` and `review-round-1-dispositions.md`. |
+| O3 (exited root reported `false`) | Fixed on darwin. Unchanged on `'linux'` by design (L3). |
+| O2, O4–O8 | Not in the fix's scope and not rechecked. O6's 4 transcript directories remain; this round added none. |

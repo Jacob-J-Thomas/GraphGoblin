@@ -267,7 +267,8 @@ export class ClaudeHarness implements HarnessPort {
         'claude.exe',
       );
     const env = this.options.env ?? process.env;
-    // An empty HOME falls back to the account's home directory, never to a relative path.
+    // An unset HOME asks os.homedir() for the account's home; a set but empty HOME stays empty
+    // there too. Discovery never searches a home that is not absolute.
     return discoverMacosClaude(env.PATH, env.HOME || homedir(), this.options.discovery).binary;
   }
   private supportedPolicies(): ClaudePolicy[] {

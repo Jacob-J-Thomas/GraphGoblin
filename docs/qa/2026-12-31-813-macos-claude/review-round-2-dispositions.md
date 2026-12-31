@@ -1,0 +1,14 @@
+# Review round 2 dispositions
+
+Reviewed head: `f72ee2d0001548d652f44f66f800ee673abbe10d` (repairs `09927ac9`, packet `f72ee2d0`).
+Round 2 of 3 approved; QA's recheck at `09927ac9` passed with one finding equal to nit 1. No
+further independent review round is planned. Repairs below change no production behaviour: the
+only production-source change after the qualified candidate `09927ac9` is a code comment.
+
+| Finding                                                                              | Disposition                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nit 1 / QA F1: an empty `HOME` does not fall back to the account home in production  | FIX-IN-PR, wording only. docs/06, ADR-0099 and the `harness.ts` comment now say an unset `HOME` uses the account's home, a set but empty one stays empty, and a non-absolute home is never searched (so `~/.local/bin` is skipped). Behaviour unchanged and safe. |
+| Nit 2: the exhausted-discovery probe case cannot fail on a host with a Homebrew CLI  | FIX-IN-PR, packet text. The README now says the case used an empty directory as `HOME`, and states the limitation; this host has no Homebrew copy (`homebrewCliPresent: false`). The sealed probe and its outputs are unchanged.                                  |
+| Nit 3: the macOS turn-path missing-CLI wording is untested                           | FIX-IN-PR. New test: the CLI vanishes between a turn's checks and its launch; the turn fails `HARNESS_NOT_INSTALLED` with the macOS wording. Claude and process suites: 561 passed, 18 Windows-native skipped.                                                    |
+| Over-broad wording when `GG_CLAUDE_BINARY` names a missing file (noted in the table) | Accepted as is: the sentence remains true and names the variable to check.                                                                                                                                                                                        |
+| Provenance gap: the dist rebuild before the final run is not in the evidence JSON    | Recorded in the README: `dist` was force-rebuilt from the clean candidate immediately before the final run.                                                                                                                                                       |

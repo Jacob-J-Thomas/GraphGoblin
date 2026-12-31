@@ -58,8 +58,9 @@ check and every turn, so an install or upgrade after the gateway started needs n
 3. `/opt/homebrew/bin/claude`;
 4. `/usr/local/bin/claude`.
 
-`~` is the API's `HOME`. An empty `HOME` falls back to the account's home directory
-(`os.homedir()`). A home that is not absolute is never searched, because it would resolve against
+`~` is the API's `HOME`; when `HOME` is unset, `os.homedir()` supplies the account's home. A set
+but empty `HOME` stays empty, because `os.homedir()` returns it as given (review round 2 and QA
+found this natively). A home that is not absolute, including an empty one, is never searched, because it would resolve against
 the working directory: `/opt/homebrew/bin/claude` stands in for the native-installer candidate
 and for the missing-CLI report, so every candidate is absolute.
 

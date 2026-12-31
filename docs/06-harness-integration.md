@@ -1109,8 +1109,9 @@ gateway started is found without a restart. It tries, in order:
 3. `/opt/homebrew/bin/claude` (Homebrew on Apple silicon).
 4. `/usr/local/bin/claude` (Homebrew on Intel, and other manual installs).
 
-`~` is the API's `HOME`; an empty `HOME` falls back to the account's home directory. A home that
-is not absolute is never searched: `/opt/homebrew/bin/claude` takes the native installer's place,
+`~` is the API's `HOME`; when `HOME` is unset, the account's home directory is used. A set but
+empty `HOME` stays empty, because Node returns it as given. A home that is not absolute, including
+an empty one, is never searched, so `~/.local/bin` is skipped: `/opt/homebrew/bin/claude` takes the native installer's place,
 both as a candidate and in the missing-CLI report, so every candidate is an absolute path. Only
 relative `PATH` entries and a non-absolute home are excluded. An absolute `PATH` entry is the
 operator's own configuration and is trusted, even when it points into a checkout or workspace.
