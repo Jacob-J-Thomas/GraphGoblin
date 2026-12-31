@@ -4,7 +4,7 @@ For an overview of every install and launch path, and where each keeps its data,
 
 ## Check prerequisites
 
-Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.10.0 and the Codex SDK to 0.179.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows only; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
+Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.10.0 and the Codex SDK to 0.179.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows and macOS; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
 
 ```powershell
 git --version
@@ -21,10 +21,23 @@ Select Node 22.22.2 or later on PATH for the whole shell before installing, buil
 
 Run the API as the same operating-system user who logged into Codex. GraphGoblin uses that login and stores no Codex credentials.
 
-To use Claude Code, install and sign in to the native Windows CLI as the same operating-system
-user who runs the API. The adapter accepts version `2.1.326` or newer with the required capabilities and fails closed on
-older versions, missing capabilities or unsupported platforms. It looks for `%USERPROFILE%\.local\bin\claude.exe`; set `GG_CLAUDE_BINARY`
-to the owner-installed executable when it is elsewhere. Run `claude auth login`, then confirm
+To use Claude Code, install and sign in to the native Windows or macOS CLI as the same
+operating-system user who runs the API. The adapter accepts version `2.1.326` or newer with the
+required capabilities and fails closed on older versions, missing capabilities or other platforms,
+including Linux and the container image. Both platforms use the same launch policy, sign-in check
+and models.
+
+- **Windows:** the API looks for `%USERPROFILE%\.local\bin\claude.exe`.
+- **macOS:** the API looks for `claude` in each absolute `PATH` entry, then in
+  `~/.local/bin/claude` (the native installer), `/opt/homebrew/bin/claude` and
+  `/usr/local/bin/claude`, and uses the first executable it finds. A LaunchAgent's `PATH` usually
+  leaves out `~/.local/bin`, which is why those locations are also searched. The Claude.ai login
+  lives in your login Keychain, so start the API in your own GUI login session: from Terminal, the
+  [Finder and Dock launcher](#optional-macos-finder-and-dock-launcher), or a LaunchAgent in that
+  session. An API started over SSH or as a LaunchDaemon cannot reach the login.
+
+On either platform, set `GG_CLAUDE_BINARY` to the owner-installed executable when it is
+elsewhere. Run `claude auth login` (on macOS, in your GUI login session), then confirm
 **Harness preflight** in Settings. GraphGoblin reports the safe authentication category only; do
 not share raw CLI authentication output. CLI capability and login checks are reported independently.
 All supported Claude models, including Fable 5.1 and 5.2, follow the same readiness checks. See [Claude Code in harness integration](../06-harness-integration.md#claude-code-adapter-26).
@@ -224,7 +237,10 @@ requiring access to those personal folders.
 Optional flags are `--data-dir ABS_PATH`, `--port N`, `--require-api-key`, `--disable-ollama`,
 `--codex-binary ABS_PATH` and `--claude-binary ABS_PATH`. Use separate flag/value tokens, with
 each flag at most once. `--help` lists the options. Provider installation and login remain
-separate prerequisites; this launcher does not add harness support on a new platform.
+separate prerequisites; this launcher does not add harness support on a new platform. Without
+`--claude-binary`, the gateway finds Claude Code through the macOS search described in
+[Check prerequisites](#check-prerequisites). The app starts the gateway in your GUI login session,
+which Claude Code's Keychain login requires.
 
 An independent installation can use `--app-name 'GraphGoblin QA.app'` with its own
 `--data-dir` and `--port`. Alternate names start with `GraphGoblin ` and end in `.app`.
@@ -268,7 +284,7 @@ The image holds the API, the web app, and the Codex CLI, for one user on a trust
 docker compose up -d --build
 ```
 
-The compose file publishes port 4747 on the host's loopback only, keeps the data directory in the `graphgoblin-data` volume (`/data` in the container), and mounts your Codex login (`~/.codex`) into the container, so run `codex login` on the host first. The image does not contain Claude Code; its native-Windows adapter refuses the container platform. To use an OpenAI API key instead, set `OPENAI_API_KEY` in the compose file's `environment`. Check readiness while the server runs; stop it before creating a key with a one-off container using the same volume, then restart:
+The compose file publishes port 4747 on the host's loopback only, keeps the data directory in the `graphgoblin-data` volume (`/data` in the container), and mounts your Codex login (`~/.codex`) into the container, so run `codex login` on the host first. The image does not contain Claude Code; its adapter admits only native Windows and macOS, so it refuses the Linux container. To use an OpenAI API key instead, set `OPENAI_API_KEY` in the compose file's `environment`. Check readiness while the server runs; stop it before creating a key with a one-off container using the same volume, then restart:
 
 ```bash
 docker compose exec graphgoblin node apps/api/dist/main.js --preflight

@@ -495,8 +495,9 @@ Only user-disabled models (`MODEL_DISABLED`) or identities absent from GraphGobl
 A failed catalog fetch is unknown, not removal. An effort or wrong-harness configuration error
 is reported separately. This change adds no retirement, substitution or usage-recovery behavior.
 
-Claude probes its configured executable (default `%USERPROFILE%\.local\bin\claude.exe`) in a
-fresh empty directory: version (minimum 2.1.326), help with the hidden `--max-turns` parser check,
+Claude probes its configured executable (`GG_CLAUDE_BINARY`; otherwise
+`%USERPROFILE%\.local\bin\claude.exe` on Windows, or the
+[macOS discovery](#native-macos-813) result on macOS) in a fresh empty directory: version (minimum 2.1.326), help with the hidden `--max-turns` parser check,
 and local auth status. After those prerequisites pass, it initializes each supported launch
 policy with `--no-session-persistence` and native `shouldQuery: false`. The same accumulator
 that checks a real turn verifies the probe's model, account source, permission mode, tools, MCP
@@ -710,7 +711,7 @@ A loop turn still inherits from the machine:
 
 `HarnessPort.resume` receives the same `HarnessStartRequest` as `start`: the node's model, effort, harness options, capabilities, and working directory, plus the turn. The engine sends it for `resume-previous`, `resume-named` and `resume-own` turns, schema-repair turns, and crash-recovery continuations, so `resumeThread(id, options)` gets exactly the thread options `startThread` would, including after a restart. The adapter keeps no per-session memory.
 
-Composition: `apps/api` builds the Codex adapters from the Codex entry of the harness-keyed process defaults (`GG_DEFAULTS`) and `GG_CODEX_BINARY`, and registers the harness, structured port, Codex structured evaluator and primitive-aware classifier registry. It also registers the Claude harness on supported native Windows hosts using `GG_CLAUDE_BINARY` or the owner-installed CLI path described below. `GG_CODEX_BINARY` remains an optional executable or JavaScript launcher; otherwise the SDK bundled CLI is used. Constructing adapters starts no model session. Old process-default variables are rejected with migration guidance.
+Composition: `apps/api` builds the Codex adapters from the Codex entry of the harness-keyed process defaults (`GG_DEFAULTS`) and `GG_CODEX_BINARY`, and registers the harness, structured port, Codex structured evaluator and primitive-aware classifier registry. It also registers the Claude harness, with `GG_CLAUDE_BINARY` when set or otherwise the platform's owner-installed CLI location described below; the adapter admits only native Windows and macOS hosts and fails closed elsewhere. `GG_CODEX_BINARY` remains an optional executable or JavaScript launcher; otherwise the SDK bundled CLI is used. Constructing adapters starts no model session. Old process-default variables are rejected with migration guidance.
 
 ### Event normalisation (Decided)
 
@@ -971,20 +972,27 @@ Kev-4B's owner recommends `kev.serve` on CUDA or Apple Silicon MLX; the protocol
 
 GraphGoblin calls the owner's installed Claude Code CLI directly. It adds no Anthropic SDK or
 other Anthropic runtime dependency and never installs, downloads, or bundles the CLI. This
-adapter currently supports native Windows only and requires CLI `2.1.326` or newer with all required policy and protocol flags;
-older versions, missing capabilities and other operating systems fail closed. `GG_CLAUDE_BINARY` selects an explicit
-executable. Otherwise the adapter uses `%USERPROFILE%\.local\bin\claude.exe`.
+adapter supports native Windows and native macOS (#813) and requires CLI `2.1.326` or newer with
+all required policy and protocol flags; older versions, missing capabilities and other operating
+systems, including Linux and the container image, fail closed. `GG_CLAUDE_BINARY` selects an
+explicit executable on either platform. Otherwise Windows uses
+`%USERPROFILE%\.local\bin\claude.exe`, and macOS searches for the CLI as described in
+[Native macOS](#native-macos-813). Both platforms launch with the same policy and arguments and
+apply the same authentication, version, capability and model checks; only executable discovery
+and the child environment differ
+([ADR-0099](decisions/ADR-0099-native-macos-claude-code.md)).
 
 ### Authentication and supported models
 
 Preflight and each new or resumed CLI turn run `claude auth status --json` with the adapter's
-restricted child environment. Only the `claude.ai` authentication category is accepted. The
+restricted child environment. Only the `claude.ai` authentication category is accepted, with the
+same classification on Windows and macOS. The
 response exposes that category, never raw login output, account identity, or credentials. No
 GraphGoblin secret stores Claude credentials. Preflight reports the detected CLI version and
 missing capabilities, and checks authentication independently even if those checks fail.
 
-The adapter requires exact model ids and refuses CLI aliases such as `sonnet` or `haiku`.
-Each model starts enabled and uses the same technical readiness, model identity, effort and
+The adapter requires exact model ids, on both platforms, and refuses CLI aliases such as `sonnet`
+or `haiku`. Each model starts enabled and uses the same technical readiness, model identity, effort and
 owner catalog enablement checks (ADR-0029).
 
 | Model id            | Catalog name      | Requested efforts                       | Verification                                                                                           |
@@ -1039,13 +1047,17 @@ registry entry has no effort capability, so the CLI drops any requested effort (
 `max` ran without error, which shows only that the flag is ignored); and `claude-sonnet-5`, the
 previous Sonnet.
 
-### Native Windows policy
+### Launch policy (native Windows and macOS)
 
-The supported pairs are `read-only`/`never` and `danger-full-access`/`never`. Read-only enables
-the built-in `Read`, `Glob`, and `Grep` tools under the CLI's restricted mode. This is a tool
-restriction, not filesystem-read-path or operating-system confinement. Danger-full-access adds
-`Edit`, `Write`, and `Bash`; commands and network access are unconfined under the API user's
-Windows account. The adapter never promotes another policy to this pair.
+The supported pairs are `read-only`/`never` and `danger-full-access`/`never`, with the same
+policy and launch arguments on Windows and macOS. Read-only enables the built-in `Read`, `Glob`,
+and `Grep` tools under the CLI's restricted mode (`--safe-mode --setting-sources ""
+--strict-mcp-config --restricted --tools Read,Glob,Grep --permission-mode dontAsk
+--permission-prompts none`). This is a tool restriction, not filesystem-read-path or
+operating-system confinement: no OS sandbox applies on either platform, and file reads and
+network access remain unconfined. Danger-full-access drops `--restricted` and adds `Edit`,
+`Write`, and `Bash` to `--tools` and `--allowedTools`; commands and network access are
+unconfined under the API user's account. The adapter never promotes another policy to this pair.
 
 `workspace-write`, `on-request`, explicit `networkAccess: false`, `webSearch: true`, nonempty
 custom capabilities, and nonempty `configOverrides` are refused during validation and again at
@@ -1079,6 +1091,56 @@ input or final text cannot replace it. This exact carrier name/set was observed 
 [CLI reference](https://code.claude.com/docs/en/cli-reference) documents `--json-schema`, and
 [structured-output documentation](https://code.claude.com/docs/en/agent-sdk/structured-outputs)
 describes the final `structured_output` field; neither establishes this internal carrier name.
+
+### Native macOS (#813)
+
+macOS uses the policy, version (2.1.326 or newer), required-option, `claude.ai` authentication
+and exact-model checks above unchanged. Two things differ from Windows: how the executable is
+found and which variables reach the CLI. See
+[ADR-0099](decisions/ADR-0099-native-macos-claude-code.md).
+
+**Executable discovery.** `GG_CLAUDE_BINARY`, when set, is used as given. Otherwise the adapter
+searches on every preflight check and every turn, so a CLI installed or upgraded after the
+gateway started is found without a restart. It tries, in order:
+
+1. `claude` in each absolute `PATH` entry, in `PATH` order. Relative entries are skipped, so the
+   working directory never supplies the CLI.
+2. `~/.local/bin/claude` (the native installer's location).
+3. `/opt/homebrew/bin/claude` (Homebrew on Apple silicon).
+4. `/usr/local/bin/claude` (Homebrew on Intel, and other manual installs).
+
+The first candidate that is a regular executable file, after following links, wins and is
+resolved to its real path; every check and the turn that follows launch that same file. A
+LaunchAgent's `PATH` usually omits `~/.local/bin`, which is why the documented locations follow
+`PATH`. When nothing is found, `~/.local/bin/claude` is reported, so preflight says `cli-missing`
+("Claude CLI was not found at the configured path.") and a turn fails `HARNESS_NOT_INSTALLED`.
+Discovery establishes only a file to run: its identity is the same version and required-option
+check as on Windows. The executable-missing start refusal checks only the path itself; the `.com`
+and `.exe` forms are Windows-only.
+
+**Child environment.** The CLI receives exactly `PATH`, `HOME`, `TMPDIR`, `USER`, `LOGNAME` and
+`LANG` (matched case-sensitively) from the API's environment, plus `DISABLE_AUTOUPDATER=1` and
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. Provider credentials such as `ANTHROPIC_API_KEY`
+are never inherited. Windows keeps its own case-insensitive allowlist of runtime and profile
+variables.
+
+**Login session.** Claude Code keeps the Claude.ai login in the user's macOS login Keychain,
+which only processes in that user's GUI login session can reach. Run the gateway as the owner, in
+the owner's GUI login session: from a terminal in that session, the
+[Finder and Dock launcher](guide/01-install-and-first-run.md#optional-macos-finder-and-dock-launcher),
+or a LaunchAgent loaded in that session. Run `claude auth login` as the same user in that
+session. A gateway started over SSH or as a LaunchDaemon cannot reach that login, so Claude does
+not become ready there.
+
+**Process tree.** The CLI starts as the leader of its own process group. Cancellation sends
+`SIGKILL` to that group and confirms termination only once the group has no members left
+(checked for up to 4 seconds); otherwise the turn fails `HARNESS_TERMINATION_UNCONFIRMED`. A
+descendant that left the group with `setsid` is outside this check. The same confirmation
+applies to script nodes on macOS and Linux
+([execution engine](05-execution-engine.md#cancellation-decided)).
+
+Native qualification evidence on a macOS host is recorded under
+[`qa/2026-12-31-813-macos-claude/`](qa/2026-12-31-813-macos-claude/).
 
 ### Turns, defaults, and failures
 

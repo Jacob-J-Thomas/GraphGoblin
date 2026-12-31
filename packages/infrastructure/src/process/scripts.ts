@@ -18,6 +18,39 @@ const TASKKILL_NOT_FOUND = 128;
 const hasExited = (child: ChildProcess): boolean =>
   child.exitCode !== null || child.signalCode !== null;
 
+const GROUP_EXIT_POLL_MS = 25;
+/** Below every caller's own kill deadline (the Claude runner allows 5 seconds). */
+const GROUP_EXIT_LIMIT_MS = 4000;
+
+/**
+ * POSIX: wait until a signalled process group has no members. Only `ESRCH` proves absence; any
+ * other answer (including `EPERM`) keeps waiting until the bound, which then reports `false`. A
+ * descendant that left the group with `setsid` is outside this guarantee.
+ */
+export function waitForProcessGroupExit(
+  groupId: number,
+  probe: (groupId: number) => void = (id) => process.kill(-id, 0),
+  limitMs = GROUP_EXIT_LIMIT_MS,
+  intervalMs = GROUP_EXIT_POLL_MS,
+): Promise<boolean> {
+  const deadline = performance.now() + limitMs;
+  return new Promise((resolve) => {
+    const check = (): void => {
+      try {
+        probe(groupId);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ESRCH') {
+          resolve(true);
+          return;
+        }
+      }
+      if (performance.now() >= deadline) resolve(false);
+      else setTimeout(check, intervalMs);
+    };
+    check();
+  });
+}
+
 /**
  * Kill a process and everything it started. Windows has no process groups or POSIX signals, so
  * `taskkill /T /F` is used there; elsewhere the child was started detached as a group leader and
@@ -28,6 +61,9 @@ const hasExited = (child: ChildProcess): boolean =>
  * never signalled, because Node has closed its handle and Windows may already have reused the PID.
  * Any other taskkill failure leaves the state undetermined and reports `false`. A descendant that
  * inherited the root's output keeps it open; callers confirm release only when it closes.
+ *
+ * On POSIX the group is reported released only after it has no members left, matching the
+ * Windows meaning of `true`; a group still populated at the bound reports `false`.
  */
 export function killTree(
   child: ChildProcess,
@@ -74,7 +110,8 @@ export function killTree(
   }
   try {
     process.kill(-child.pid, 'SIGKILL');
-    return Promise.resolve(true);
+    // A delivered signal is not an exit: report release only once the group is empty (#813).
+    return waitForProcessGroupExit(child.pid);
   } catch {
     try {
       child.kill('SIGKILL');

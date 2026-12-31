@@ -3,19 +3,22 @@ import { subscriptionEnvironment } from './environment.js';
 describe('Claude subscription child environment', () => {
   it('copies only explicitly allowlisted Windows runtime/auth-location variables case insensitively', () => {
     expect(
-      subscriptionEnvironment({
-        Path: 'trusted-path',
-        SystemRoot: 'system',
-        USERPROFILE: 'profile',
-        APPDATA: 'appdata',
-        LOCALAPPDATA: 'local',
-        HOME: 'home',
-        TEMP: 'temp',
-        TMP: 'tmp',
-        COMSPEC: 'cmd',
-        PATHEXT: '.EXE',
-        WINDIR: 'windows',
-      }),
+      subscriptionEnvironment(
+        {
+          Path: 'trusted-path',
+          SystemRoot: 'system',
+          USERPROFILE: 'profile',
+          APPDATA: 'appdata',
+          LOCALAPPDATA: 'local',
+          HOME: 'home',
+          TEMP: 'temp',
+          TMP: 'tmp',
+          COMSPEC: 'cmd',
+          PATHEXT: '.EXE',
+          WINDIR: 'windows',
+        },
+        'win32',
+      ),
     ).toEqual({
       PATH: 'trusted-path',
       SystemRoot: 'system',
@@ -50,10 +53,42 @@ describe('Claude subscription child environment', () => {
       DISABLE_AUTOUPDATER: '0',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '0',
     };
-    expect(subscriptionEnvironment(input)).toEqual({
+    for (const platform of ['win32', 'darwin'] as const)
+      expect(subscriptionEnvironment(input, platform)).toEqual({
+        DISABLE_AUTOUPDATER: '1',
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      });
+    expect(input.ANTHROPIC_API_KEY).toBe('SECRET');
+  });
+  it('passes only the macOS runtime and locale basics, case sensitively (#813)', () => {
+    expect(
+      subscriptionEnvironment(
+        {
+          PATH: '/usr/bin:/bin',
+          HOME: '/Users/owner',
+          TMPDIR: '/private/tmp/owner',
+          USER: 'owner',
+          LOGNAME: 'owner',
+          LANG: 'en_US.UTF-8',
+          Path: 'wrong-case',
+          home: 'wrong-case',
+          USERPROFILE: 'windows-only',
+          APPDATA: 'windows-only',
+          SHELL: '/bin/zsh',
+          SSH_AUTH_SOCK: 'SECRET',
+          ANTHROPIC_API_KEY: 'SECRET',
+        },
+        'darwin',
+      ),
+    ).toEqual({
+      PATH: '/usr/bin:/bin',
+      HOME: '/Users/owner',
+      TMPDIR: '/private/tmp/owner',
+      USER: 'owner',
+      LOGNAME: 'owner',
+      LANG: 'en_US.UTF-8',
       DISABLE_AUTOUPDATER: '1',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });
-    expect(input.ANTHROPIC_API_KEY).toBe('SECRET');
   });
 });

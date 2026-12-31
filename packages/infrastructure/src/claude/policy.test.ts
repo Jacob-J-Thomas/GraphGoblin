@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { HarnessOptionsSchema } from '@graphgoblin/contracts';
-import { claudePolicy, policyArgs, resolvedClaudeSettings } from './policy.js';
+import {
+  claudePolicy,
+  isQualifiedClaudePlatform,
+  policyArgs,
+  resolvedClaudeSettings,
+} from './policy.js';
 const options = (sandbox: 'read-only' | 'workspace-write' | 'danger-full-access' = 'read-only') =>
   HarnessOptionsSchema.parse({ sandbox, approval: 'never' });
 describe('approved native Windows Claude policy', () => {
@@ -50,7 +55,7 @@ describe('approved native Windows Claude policy', () => {
     expect(() => claudePolicy(options('workspace-write'), undefined, 'win32')).toThrow(
       /workspace-write/,
     );
-    expect(() => claudePolicy(options(), undefined, 'linux')).toThrow(/Windows/);
+    expect(() => claudePolicy(options(), undefined, 'linux')).toThrow(/Windows and macOS/);
     expect(() => claudePolicy({ ...options(), networkAccess: false }, undefined, 'win32')).toThrow(
       /network/,
     );
@@ -116,4 +121,29 @@ it('refuses invalid runtime option shapes before selecting a policy', () => {
       'win32',
     ),
   ).toThrow(/configuration/);
+});
+describe('native macOS Claude policy (#813)', () => {
+  it('admits darwin with exactly the Windows policy and launch arguments, and nothing else', () => {
+    expect(isQualifiedClaudePlatform('darwin')).toBe(true);
+    expect(isQualifiedClaudePlatform('win32')).toBe(true);
+    for (const platform of ['linux', 'freebsd', 'openbsd', 'sunos', 'aix'] as const)
+      expect(isQualifiedClaudePlatform(platform)).toBe(false);
+    for (const sandbox of ['read-only', 'danger-full-access'] as const) {
+      const mac = claudePolicy(options(sandbox), undefined, 'darwin');
+      const windows = claudePolicy(options(sandbox), undefined, 'win32');
+      expect(mac).toEqual(windows);
+      expect(policyArgs(mac)).toEqual(policyArgs(windows));
+    }
+  });
+  it('applies the same option refusals on darwin', () => {
+    expect(() => claudePolicy(options('workspace-write'), undefined, 'darwin')).toThrow(
+      /workspace-write/,
+    );
+    expect(() => claudePolicy({ ...options(), webSearch: true }, undefined, 'darwin')).toThrow(
+      /web search/,
+    );
+    expect(() =>
+      claudePolicy({ ...options(), approval: 'on-request' }, undefined, 'darwin'),
+    ).toThrow(/approval/);
+  });
 });

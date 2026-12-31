@@ -4,6 +4,8 @@ Date: 2026-10-07. Status: **Accepted architecture; implementation and product re
 
 Billing metadata and the Fable block below are superseded by [ADR-0029](ADR-0029-no-billing-in-the-product.md). The exact version pin is also superseded: CLI 2.1.285 is now the minimum; newer versions must advertise all required capabilities and still pass strict runtime protocol checks. The original bounded runtime observations remain historical evidence. The admitted exact models now also include `claude-sonnet-5-5` and `claude-haiku-5-5` (#206), under the same checks; the current list and its verification evidence are in [06 - Harness integration](../06-harness-integration.md#authentication-and-supported-models).
 
+The native-Windows-only platform restriction below, and the consequence that Claude Code is unavailable on non-Windows hosts, are superseded by [ADR-0099](ADR-0099-native-macos-claude-code.md): native macOS is also admitted with the same policy, checks and models. The Windows default path is unchanged, and containers and other platforms still fail closed.
+
 ## Context
 
 The owner selected Claude.ai account authentication for a local Claude Code harness, with API-provider support deferred to [#100](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/100). The first implementation must not add a Claude Agent SDK, vendor a CLI, or imply that an account subscription includes any particular model. It must remain isolated from Codex evaluator and session state.

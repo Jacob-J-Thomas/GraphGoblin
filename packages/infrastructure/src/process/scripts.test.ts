@@ -4,7 +4,7 @@ import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ProcessScripts, killTree } from './scripts.js';
+import { ProcessScripts, killTree, waitForProcessGroupExit } from './scripts.js';
 
 const node = process.execPath;
 
@@ -516,4 +516,41 @@ describe('killTree', () => {
     expect(await killTree(child, 'linux')).toBe(false);
     expect(child.killed_).toBe(true);
   });
+});
+
+describe('POSIX process-group exit confirmation (#813)', () => {
+  const errno = (code: string) => Object.assign(new Error(code), { code });
+  it('confirms only on ESRCH and keeps waiting through EPERM or a live group', async () => {
+    const answers = [undefined, errno('EPERM'), errno('ESRCH')];
+    const probed: number[] = [];
+    const confirmed = await waitForProcessGroupExit(
+      4321,
+      (groupId) => {
+        probed.push(groupId);
+        const answer = answers.shift();
+        if (answer) throw answer;
+      },
+      1000,
+      1,
+    );
+    expect(confirmed).toBe(true);
+    expect(probed).toEqual([4321, 4321, 4321]);
+  });
+  it('reports a group still populated at the bound as unconfirmed', async () => {
+    expect(await waitForProcessGroupExit(4321, () => undefined, 20, 5)).toBe(false);
+  });
+  it.skipIf(process.platform === 'win32')(
+    'kills a real detached group including a backgrounded grandchild before reporting release',
+    async () => {
+      const child = spawn('/bin/sh', ['-c', 'sleep 30 & echo $!; wait'], {
+        detached: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const [chunk] = (await once(child.stdout, 'data')) as [Buffer];
+      const grandchild = Number(chunk.toString('utf8').trim());
+      expect(Number.isSafeInteger(grandchild)).toBe(true);
+      expect(await killTree(child)).toBe(true);
+      expect(() => process.kill(grandchild, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+    },
+  );
 });
