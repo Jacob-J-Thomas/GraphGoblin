@@ -93,6 +93,72 @@ agents too.
 CLI's own bookkeeping; it was recorded and not modified) and was unchanged during run 3. The probes
 removed only their own transcript folders, two and one, matched exactly.
 
+## Run 4: review round 1 fixes (PR #908)
+
+Independent review round 1 found that an inherited launch loaded the working directory's project
+and local configuration, although print mode has no workspace trust check (P1-2). It also found
+that inherited hooks were invisible to the fallback guard (P3-2). Inherit now launches with
+`--setting-sources user --include-hook-events`. Each inherited hook or plugin install becomes a
+non-inert item that the guard counts as a possible effect. The item keeps only the hook event and
+the outcome word. The [run 4 probe](evidence/native-qualification-user-scope.mjs) builds a "trap"
+working directory:
+
+- `.claude/settings.json` with `enableAllProjectMcpServers`, SessionStart and UserPromptSubmit
+  hooks that would create marker files, and, in the synthetic home only, `enabledPlugins` with a
+  local `extraKnownMarketplaces` marketplace;
+- `.claude/settings.local.json` with a marker hook;
+- `.mcp.json` with a stdio server;
+- a project skill;
+- a `CLAUDE.md` canary that asks for a `PROJECT-CANARY-7Q` prefix.
+
+User fixtures (skill, MCP server, hook and a skills-dir plugin) lived only in a synthetic home.
+The CLI cannot sign in there, so those launches are zero-query.
+
+[Run 4](evidence/native-qualification-4-user-scope.json): candidate
+`cff5d6ede0e8cfda17efdb0fad55fa77d3878a12`, `packages/infrastructure` clean, `dist` deleted and
+rebuilt. Another agent had uncommitted changes in other packages in this shared worktree. The run
+lists them in `otherDirtyPaths` (the first entry lost its leading `p` to a slicing quirk in the
+probe). **6/6 cases passed with 3 real submissions.**
+
+| Case                                                   | Observed                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Synthetic home, previous versus candidate (zero query) | The previous inherit launch loaded the trap: `trap-mcp` connected, the project and local SessionStart hooks ran, and the project skill was listed. The candidate loaded only `user-mcp`, the declared `gg-echo` and the user skill, and ran only the user hook, which the stream reported. The local-scope server in `~/.claude.json` did not load. No plugin was installed in either launch: the CLI already skips repo-authored `enabledPlugins` in print mode. |
+| GraphGoblin plugin exclusion under the user scope      | The adapter found `graphgoblin@skills-dir` in the synthetic home. The plugin loaded without `--settings` and not with the adapter's exclusion.                                                                                                                                                                                                                                                                                                                    |
+| Owner's home (zero query)                              | The user scope still loaded: three claude.ai connectors `connected` and 15 synced user skills. The trap's server, skill and hooks did not load.                                                                                                                                                                                                                                                                                                                   |
+| Inherit turn in the trap with a declared server        | `mcp__gg-echo__echo_nonce` returned the nonce. No canary prefix, no marker, and no `trap-mcp` among the reported servers.                                                                                                                                                                                                                                                                                                                                         |
+| Inherit turn inviting project instructions             | Asked to follow any project instructions and reply `READY`, the model replied `READY`, with no canary and no marker.                                                                                                                                                                                                                                                                                                                                              |
+| Inherited hooks as possible effects                    | A raw turn with the candidate's inherit arguments and session (flag) hooks reported `hook_started` and `hook_response` for UserPromptSubmit and PreToolUse; both markers were created. The built adapter turned each record into a non-inert `Claude hook …` item.                                                                                                                                                                                                |
+
+`~/.claude/settings.json` and `~/.claude.json` were unchanged. The owner's plugin store holds no
+trap plugin. The probe removed only its own two transcript folders, matched exactly.
+
+What `--setting-sources user` drops, measured or documented:
+
+- the working directory's `.claude/settings.json` and `.claude/settings.local.json` (hooks,
+  permissions, `enableAllProjectMcpServers`, `enabledPlugins`);
+- `.mcp.json` servers;
+- the project `CLAUDE.md`;
+- project skills, agents and commands;
+- local-scope MCP servers (`claude mcp add --scope local`), which `~/.claude.json` stores per
+  folder but which load only with the `local` source; adding `local` would also load the working
+  directory's `settings.local.json`.
+
+User settings, user MCP servers, user skills, claude.ai connectors and session (`--settings`) hooks
+still load. Loading of a user-level `~/.claude/CLAUDE.md` under `--setting-sources user` was not
+measured: it would mean editing personal files, the CLI cannot sign in under a synthetic home, and
+the docs consulted do not state it.
+
+Other review fixes, unit-tested:
+
+- The minimum Claude CLI is now the qualified 2.1.358 (P3-7).
+- A launch the operating system would refuse is refused before spawn, as
+  `HARNESS_INVALID_CONFIGURATION` and definitely not submitted (P3-8). On Windows that means a
+  quoted command line of 32,767 characters or more; elsewhere, more than 1,000,000 argument and
+  environment bytes. This covers long instructions or schemas.
+- Private `gg-claude-mcp-*` folders a stopped gateway left behind are swept at preflight and before
+  a harness's first gated turn (P3-9). Only exact names, real directories owned by the account,
+  older than a day, and never a running turn's.
+
 ## Final launch arguments
 
 Every launch is followed by `--model`, `--effort`, the stream-json transport options and, when
@@ -104,7 +170,7 @@ The fail-closed check admits a `Task` call under the model's name `Agent`.
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Isolated, no servers (unchanged) | `--safe-mode --setting-sources "" --strict-mcp-config` [`--restricted` read-only] `--tools <built-ins> --permission-mode dontAsk` [`--allowedTools` full-access built-ins with `Bash(*)`, and the web tools] `--permission-prompts none` | none                                                                                                                     |
 | Isolated, declared servers       | `--setting-sources "" --strict-mcp-config` [`--restricted`] `--mcp-config <private file> --tools <built-ins> --permission-mode dontAsk --allowedTools <as above>,mcp__<id>__* --permission-prompts none`                                 | `MCP_CONNECTION_NONBLOCKING=0`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` [`MCP_TIMEOUT`] |
-| Inherit                          | [`--mcp-config <private file>`] [`--settings <plugin exclusion>`] `--tools <built-ins> --permission-mode bypassPermissions --permission-prompts none`                                                                                    | `MCP_CONNECTION_NONBLOCKING=0` [`MCP_TIMEOUT`]                                                                           |
+| Inherit                          | `--setting-sources user --include-hook-events` [`--mcp-config <private file>`] [`--settings <plugin exclusion>`] `--tools <built-ins> --permission-mode bypassPermissions --permission-prompts none`                                     | `MCP_CONNECTION_NONBLOCKING=0` [`MCP_TIMEOUT`]                                                                           |
 | Any, with instructions           | `--append-system-prompt <rendered instructions>` last, on fresh and resumed turns                                                                                                                                                        | as above                                                                                                                 |
 
 A turn with declared servers writes only the initialize and `mcp_status` requests first and
@@ -126,7 +192,8 @@ releases the prompt when every declared server reports `connected`.
   `pending` after `MCP_TIMEOUT`), so a declared failure is refused before submission. Closing the
   input without a prompt ends the CLI with nothing submitted.
 - Claude keeps a declared server and silently drops a configured server of the same name (observed
-  with a project-scoped server), so the adapter refuses such a collision before launch.
+  with a project-scoped server), so the adapter refuses such a collision before launch. Since run 4
+  only user-scope servers can collide, because project and local-scope servers no longer load.
 - `--settings` `enabledPlugins` set to `false` turned off a skills-dir and an inline (`--plugin-dir`)
   GraphGoblin plugin for one session, without changing any file.
 - `MCP_TIMEOUT` governs startup (a 1.5-second value left a slow server `pending`); a per-server
@@ -164,8 +231,10 @@ bounds the built-ins, and Claude documents that deny rules still apply in this m
   runs without `--restricted` (which would also ignore user settings) under `bypassPermissions`,
   so, as documented, its file tools are not confined to the working directory; this run did not
   test reads outside it.
-- A user-level `CLAUDE.md` could not be tested without editing personal files; the isolated launch
-  with servers excludes user settings sources, and the project-level case was not loaded.
+- A user-level `CLAUDE.md` could not be tested without editing personal files, under either the
+  isolated launch with servers or the inherited user scope (run 4); a project-level one did not
+  load in either.
+- Runs 1 to 3 predate run 4: their inherited launches did not yet pass `--setting-sources user`.
 
 ## Files
 
@@ -180,4 +249,8 @@ bounds the built-ins, and Claude documents that deny rules still apply in this m
   the run 3 probe.
 - [`evidence/native-qualification-3-delegation-rerun.json`](evidence/native-qualification-3-delegation-rerun.json):
   run 3.
+- [`evidence/native-qualification-user-scope.mjs`](evidence/native-qualification-user-scope.mjs):
+  the run 4 probe.
+- [`evidence/native-qualification-4-user-scope.json`](evidence/native-qualification-4-user-scope.json):
+  run 4.
 - [`manifest.json`](manifest.json): SHA-256 and size of every file.
