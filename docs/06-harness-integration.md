@@ -1109,14 +1109,23 @@ gateway started is found without a restart. It tries, in order:
 3. `/opt/homebrew/bin/claude` (Homebrew on Apple silicon).
 4. `/usr/local/bin/claude` (Homebrew on Intel, and other manual installs).
 
+`~` is the API's `HOME`; an empty `HOME` falls back to the account's home directory. A home that
+is not absolute is never searched: `/opt/homebrew/bin/claude` takes the native installer's place,
+both as a candidate and in the missing-CLI report, so every candidate is an absolute path. Only
+relative `PATH` entries and a non-absolute home are excluded. An absolute `PATH` entry is the
+operator's own configuration and is trusted, even when it points into a checkout or workspace.
+
 The first candidate that is a regular executable file, after following links, wins and is
 resolved to its real path; every check and the turn that follows launch that same file. A
 LaunchAgent's `PATH` usually omits `~/.local/bin`, which is why the documented locations follow
 `PATH`. When nothing is found, `~/.local/bin/claude` is reported, so preflight says `cli-missing`
-("Claude CLI was not found at the configured path.") and a turn fails `HARNESS_NOT_INSTALLED`.
-Discovery establishes only a file to run: its identity is the same version and required-option
-check as on Windows. The executable-missing start refusal checks only the path itself; the `.com`
-and `.exe` forms are Windows-only.
+("Claude CLI was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY.")
+and a turn fails `HARNESS_NOT_INSTALLED` ("The Claude executable was not found on PATH, in the
+documented install locations or at GG_CLAUDE_BINARY; install the Claude CLI or set
+GG_CLAUDE_BINARY"). Windows keeps its "…at the configured path" wording. Discovery establishes
+only a file to run: its identity is the same version and required-option check as on Windows.
+The executable-missing start refusal checks only the path itself; the `.com` and `.exe` forms are
+Windows-only.
 
 **Child environment.** The CLI receives exactly `PATH`, `HOME`, `TMPDIR`, `USER`, `LOGNAME` and
 `LANG` (matched case-sensitively) from the API's environment, plus `DISABLE_AUTOUPDATER=1` and
@@ -1137,10 +1146,12 @@ not become ready there.
 
 **Process tree.** The CLI starts as the leader of its own process group. Cancellation sends
 `SIGKILL` to that group and confirms termination only once the group has no members left
-(checked for up to 4 seconds); otherwise the turn fails `HARNESS_TERMINATION_UNCONFIRMED`. A
-descendant that left the group with `setsid` is outside this check. The same confirmation
-applies to script nodes on macOS and Linux
-([execution engine](05-execution-engine.md#cancellation-decided)).
+(checked for up to 4 seconds); otherwise the turn fails `HARNESS_TERMINATION_UNCONFIRMED`. If the
+group signal itself fails with `ESRCH`, the group is already empty (for example, the CLI exited
+and was reaped before its output closed), and that counts as confirmed. A descendant that left
+the group with `setsid` is outside this check. The same confirmation applies to script nodes on
+macOS only; Linux, including the container, still reports release once the group signal is
+delivered ([execution engine](05-execution-engine.md#cancellation-decided)).
 
 Native qualification evidence on a macOS host is recorded under
 [`qa/2026-12-31-813-macos-claude/`](qa/2026-12-31-813-macos-claude/).
@@ -1167,13 +1178,13 @@ metadata. An existing folder establishes nothing, because it can still be unstar
 that fails for any other reason leaves the cause unknown. The adapter reports only what was
 established, in fixed text without paths:
 
-| Established                              | Preflight                                                                                                                                                 | Turn                                                                                                                                                      |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Executable missing                       | `cli-missing`: "Claude CLI was not found at the configured path."                                                                                         | `HARNESS_NOT_INSTALLED` (restorable), raised by the turn's own readiness check                                                                            |
-| Turn working directory missing or a file | Not applicable                                                                                                                                            | `HARNESS_INVALID_CONFIGURATION`: "Claude could not be started because the working directory does not exist" (or "is not a folder"); pinned, not resumable |
-| Check folder missing or a file           | `unknown`: "Claude CLI could not be started because its temporary check folder does not exist." (or "is not a folder")                                    | The same detail as `HARNESS_TURN_FAILED`; the check folder is never configuration                                                                         |
-| Nothing, path over 258 characters        | `unknown`: "... from its temporary check folder, whose path (from TEMP or TMP) is longer than the 258 characters Windows allows for a working directory." | `HARNESS_TURN_FAILED`: "Claude could not be started (ENOENT); the working directory path is longer than the 258 characters Windows allows"                |
-| Nothing                                  | `unknown`: "Claude CLI could not be started (ENOENT)." (or the `EACCES`/`UNKNOWN` code)                                                                   | `HARNESS_TURN_FAILED`: "Claude could not be started (ENOENT); check the Claude executable's path and permissions and the working directory"               |
+| Established                              | Preflight                                                                                                                                                       | Turn                                                                                                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Executable missing                       | `cli-missing`: "Claude CLI was not found at the configured path." (on macOS: "…not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY.") | `HARNESS_NOT_INSTALLED` (restorable), raised by the turn's own readiness check                                                                            |
+| Turn working directory missing or a file | Not applicable                                                                                                                                                  | `HARNESS_INVALID_CONFIGURATION`: "Claude could not be started because the working directory does not exist" (or "is not a folder"); pinned, not resumable |
+| Check folder missing or a file           | `unknown`: "Claude CLI could not be started because its temporary check folder does not exist." (or "is not a folder")                                          | The same detail as `HARNESS_TURN_FAILED`; the check folder is never configuration                                                                         |
+| Nothing, path over 258 characters        | `unknown`: "... from its temporary check folder, whose path (from TEMP or TMP) is longer than the 258 characters Windows allows for a working directory."       | `HARNESS_TURN_FAILED`: "Claude could not be started (ENOENT); the working directory path is longer than the 258 characters Windows allows"                |
+| Nothing                                  | `unknown`: "Claude CLI could not be started (ENOENT)." (or the `EACCES`/`UNKNOWN` code)                                                                         | `HARNESS_TURN_FAILED`: "Claude could not be started (ENOENT); check the Claude executable's path and permissions and the working directory"               |
 
 Every refusal stays `definitely-not-submitted`, and the turn uses the working directory exactly as
 given. Unconfirmed termination and cancellation keep their precedence; an abort or deadline that

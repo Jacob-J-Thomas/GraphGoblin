@@ -29,16 +29,24 @@ const nodeSeams: ClaudeDiscoverySeams = {
   realpath: (path) => realpathSync(path),
 };
 
-/** The native installer's location; also the reported path when nothing is found. */
+const HOMEBREW_CLAUDE = '/opt/homebrew/bin/claude';
+
+/**
+ * The native installer's location; also the reported path when nothing is found. A home that is
+ * not absolute (an empty or relative `HOME`) would resolve against the working directory, so the
+ * Homebrew location stands in for it and every candidate stays absolute.
+ */
 export function macosDefaultClaude(home: string): string {
-  return join(home, '.local', 'bin', 'claude');
+  return isAbsolute(home) ? join(home, '.local', 'bin', 'claude') : HOMEBREW_CLAUDE;
 }
 
 /**
  * macOS search order when no executable is configured (#813): each absolute `PATH` entry in
  * order, then the documented install locations (native installer, Apple-silicon and Intel
- * Homebrew). Relative `PATH` entries are skipped so the working directory never supplies the CLI.
- * A LaunchAgent's `PATH` usually omits `~/.local/bin`, which is why the documented locations follow.
+ * Homebrew). Relative `PATH` entries and a non-absolute home are skipped so the working directory
+ * never supplies the CLI. An absolute `PATH` entry is the operator's own configuration and is
+ * trusted even when it points into a checkout. A LaunchAgent's `PATH` usually omits
+ * `~/.local/bin`, which is why the documented locations follow.
  */
 export function macosClaudeCandidates(
   pathVariable: string | undefined,
@@ -53,11 +61,7 @@ export function macosClaudeCandidates(
   };
   for (const directory of (pathVariable ?? '').split(':'))
     if (directory && isAbsolute(directory)) add(join(directory, 'claude'), 'path');
-  for (const path of [
-    macosDefaultClaude(home),
-    '/opt/homebrew/bin/claude',
-    '/usr/local/bin/claude',
-  ])
+  for (const path of [macosDefaultClaude(home), HOMEBREW_CLAUDE, '/usr/local/bin/claude'])
     add(path, 'documented');
   return candidates;
 }

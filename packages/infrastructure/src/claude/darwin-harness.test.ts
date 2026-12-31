@@ -179,7 +179,63 @@ describe('native macOS Claude adapter (#813)', () => {
       discovery: { isExecutableFile: () => false, realpath: () => '' },
     }).preflight();
     expect(facts).toMatchObject({ ok: false, state: 'cli-missing' });
+    expect(facts.problems.join(' ')).toMatch(
+      /not found on PATH, in the documented install locations/,
+    );
     expect(calls[0]?.binary).toBe('/Users/owner/.local/bin/claude');
+  });
+
+  it('never searches a relative home when HOME is empty', async () => {
+    const observed: string[] = [];
+    const { runner } = fakeCli({ missing: true });
+    await harness('darwin', runner, {
+      env: { ...macEnv, HOME: '', PATH: '' },
+      discovery: {
+        isExecutableFile: (path) => (observed.push(path), false),
+        realpath: () => '',
+      },
+    }).preflight();
+    expect(observed.length).toBeGreaterThan(0);
+    expect(observed.every((path) => path.startsWith('/'))).toBe(true);
+  });
+
+  it('launches every check and the turn of one start with the same discovery result', async () => {
+    let discoveries = 0;
+    const flipping: ClaudeDiscoverySeams = {
+      isExecutableFile: () => true,
+      realpath: () => `/versions/claude-${++discoveries}`,
+    };
+    const { calls, runner } = fakeCli();
+    const subject = harness('darwin', runner, { discovery: flipping });
+    await subject.preflight();
+    const before = calls.length;
+    const session = subject.start(request(), new AbortController().signal);
+    await session.result;
+    await drain(session.events);
+    expect(new Set(calls.slice(0, before).map((call) => call.binary))).toEqual(
+      new Set(['/versions/claude-1']),
+    );
+    expect(new Set(calls.slice(before).map((call) => call.binary))).toEqual(
+      new Set(['/versions/claude-2']),
+    );
+  });
+
+  it('reports both policies from the macOS preflight failure path', async () => {
+    const { runner } = fakeCli();
+    const facts = await harness('darwin', runner, {
+      discovery: {
+        isExecutableFile: () => {
+          throw new Error('PRIVATE');
+        },
+        realpath: () => '',
+      },
+    }).preflight();
+    expect(facts.ok).toBe(false);
+    expect(facts.supportedPolicies.map((policy) => policy.sandbox)).toEqual([
+      'read-only',
+      'danger-full-access',
+    ]);
+    expect(JSON.stringify(facts)).not.toContain('PRIVATE');
   });
 
   it.each([

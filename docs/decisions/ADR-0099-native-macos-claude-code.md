@@ -3,8 +3,8 @@
 Date: 2026-12-31. Status: Accepted under the owner-approved plan on
 [#813](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/813). It supersedes the
 native-Windows-only platform restriction of [ADR-0023](ADR-0023-installed-claude-code.md); the
-rest of ADR-0023, as amended by [ADR-0029](ADR-0029-no-billing-in-the-product.md), stands. It
-refines the POSIX process-group cleanup of [ADR-0049](ADR-0049-deliberate-shutdown.md). Native
+rest of ADR-0023, as amended by [ADR-0029](ADR-0029-no-billing-in-the-product.md), stands. On
+macOS it refines the POSIX process-group cleanup of [ADR-0049](ADR-0049-deliberate-shutdown.md). Native
 macOS qualification, independent review, CI and merge are separate evidence; this ADR claims
 none of them complete.
 
@@ -21,9 +21,9 @@ same CLI installs natively with the same options. Three things differ from Windo
   omits `~/.local/bin`.
 - Claude Code keeps the Claude.ai login in the user's macOS login Keychain, not in a file or an
   environment variable. Only processes in that user's GUI login session can reach it.
-- The shared `killTree` reported a POSIX process group as released as soon as `SIGKILL` was
-  delivered. A delivered signal is not an exit, so `true` meant less than it does on Windows,
-  where it means the tree is gone.
+- The shared `killTree` reported a POSIX process group, on macOS as on Linux, as released as
+  soon as `SIGKILL` was delivered. A delivered signal is not an exit, so on macOS `true` meant
+  less than it does on Windows, where it means the tree is gone.
 
 ## Decision
 
@@ -58,11 +58,24 @@ check and every turn, so an install or upgrade after the gateway started needs n
 3. `/opt/homebrew/bin/claude`;
 4. `/usr/local/bin/claude`.
 
+`~` is the API's `HOME`. An empty `HOME` falls back to the account's home directory
+(`os.homedir()`). A home that is not absolute is never searched, because it would resolve against
+the working directory: `/opt/homebrew/bin/claude` stands in for the native-installer candidate
+and for the missing-CLI report, so every candidate is absolute.
+
+Only relative `PATH` entries and a non-absolute home are excluded. An absolute `PATH` entry is the
+operator's own configuration and is trusted even when it points into a checkout. The earlier
+plan's workspace exclusion (phase-3 A4) is not carried over, because the gateway cannot reliably
+tell a workspace from an install directory.
+
 The first candidate that is a regular executable file, after following links, wins and is
 resolved to its real path. Every check of one readiness inspection, and the turn that follows
 it, launches that same file. When nothing is found, `~/.local/bin/claude` is reported so the
-ordinary start refusal reports `cli-missing`. Discovery only chooses a file to run; its identity
-is the same version and required-option check as on Windows.
+ordinary start refusal reports `cli-missing`, worded for macOS: "Claude CLI was not found on
+PATH, in the documented install locations or at GG_CLAUDE_BINARY." (the turn's
+`HARNESS_NOT_INSTALLED` message names the same places). Windows keeps "…at the configured path".
+Discovery only chooses a file to run; its identity is the same version and required-option check
+as on Windows.
 
 ### Child environment
 
@@ -84,14 +97,23 @@ GraphGoblin does not read, copy or unlock the Keychain and stores no Claude cred
 
 ### Process-group exit confirmation
 
-On POSIX, after `SIGKILL` to the child's process group, `killTree` reports release only once
-`kill(-pgid, 0)` answers `ESRCH`, polling every 25 ms for at most 4 seconds, below the 5-second
-kill deadline of the Claude and script runners. Any other answer, including `EPERM`, keeps
-waiting; at the bound it reports `false`, and callers report `HARNESS_TERMINATION_UNCONFIRMED` or
-`SCRIPT_TERMINATION_UNCONFIRMED`. The function is shared, so this also changes every process the
-script runner starts on macOS and Linux: script nodes, script heartbeat probes and local voice
-helpers. A descendant that left the group with `setsid` is outside the group and outside this
-guarantee. Windows `taskkill` behaviour is unchanged.
+On macOS only, after `SIGKILL` to the child's process group, `killTree` reports release only
+once `kill(-pgid, 0)` answers `ESRCH`, polling every 25 ms for at most 4 seconds, below the
+5-second kill deadline of the Claude and script runners. Any other answer, including `EPERM`,
+keeps waiting; at the bound it reports `false`, and callers report
+`HARNESS_TERMINATION_UNCONFIRMED` or `SCRIPT_TERMINATION_UNCONFIRMED`. If the group `SIGKILL`
+itself fails with `ESRCH`, the group is already empty (for example, the root exited and was reaped
+before its output closed), which is exactly the release condition, so it reports `true`; another
+failure still falls back to the root and reports `false`. The function is shared, so this also
+changes every process the script runner starts on macOS: script nodes, script heartbeat probes and
+local voice helpers. A descendant that left the group with `setsid` is outside the group and
+outside this guarantee.
+
+Linux, including the container image, keeps the previous behaviour: release is reported once the
+group `SIGKILL` is delivered. In the container, started with the documented `docker run` without
+`--init`, Node runs as PID 1 and never reaps orphaned grandchildren, so their zombies would keep the
+group populated. Linux is not a qualified Claude platform. Windows `taskkill` behaviour is
+unchanged.
 
 ## Alternatives
 
@@ -109,8 +131,15 @@ guarantee. Windows `taskkill` behaviour is unchanged.
 - **Darwin-specific error mappings from the earlier plan:** rejected to keep readiness and turn
   classification identical on both platforms. A login the gateway's session cannot reach is
   classified by the same rules as on Windows.
-- **Keeping signal delivery as release:** rejected, because a delivered `SIGKILL` does not prove
-  the group has exited, and callers treat `true` as proof.
+- **Keeping signal delivery as release on macOS:** rejected, because a delivered `SIGKILL` does
+  not prove the group has exited, and callers treat `true` as proof.
+- **Applying the wait on every POSIX host:** rejected after review found the container case. Node
+  runs as PID 1 there without an init and never reaps orphaned grandchildren; their zombies keep
+  the group populated, so every cancelled script with a child would become a non-resumable
+  `SCRIPT_TERMINATION_UNCONFIRMED`.
+- **Excluding workspace directories from discovery (earlier plan, phase-3 A4):** not carried
+  over, because the gateway cannot reliably tell a workspace from an install directory. Absolute
+  `PATH` entries are the operator's configuration and are trusted.
 
 ## Consequences
 
@@ -123,9 +152,9 @@ Because discovery repeats at every check and turn, the executable can change bet
 installs or `PATH` change; each turn still launches the file its own readiness checks verified.
 Setting `GG_CLAUDE_BINARY` pins one executable.
 
-On macOS and Linux, ending a script, heartbeat probe, voice helper or Claude CLI can take up to
-4 seconds longer and now reports unconfirmed termination when the group outlives that bound,
-where it previously reported release. Windows behaviour is unchanged.
+On macOS, ending a script, heartbeat probe, voice helper or Claude CLI can take up to 4 seconds
+longer and now reports unconfirmed termination when the group outlives that bound, where it
+previously reported release. Linux, the container image and Windows behave as before.
 
 No schema, stored-data, API, configuration-variable or dependency change is required, and
 `GG_CLAUDE_BINARY` keeps its meaning. Unit tests cover discovery, the macOS adapter, policy

@@ -62,8 +62,9 @@ export function waitForProcessGroupExit(
  * Any other taskkill failure leaves the state undetermined and reports `false`. A descendant that
  * inherited the root's output keeps it open; callers confirm release only when it closes.
  *
- * On POSIX the group is reported released only after it has no members left, matching the
- * Windows meaning of `true`; a group still populated at the bound reports `false`.
+ * On macOS the group is reported released only once it has no members left (or already had none),
+ * matching the Windows meaning of `true`; a group still populated at the bound reports `false`.
+ * Other POSIX hosts report release once the group signal is delivered, as before.
  */
 export function killTree(
   child: ChildProcess,
@@ -110,9 +111,14 @@ export function killTree(
   }
   try {
     process.kill(-child.pid, 'SIGKILL');
-    // A delivered signal is not an exit: report release only once the group is empty (#813).
-    return waitForProcessGroupExit(child.pid);
-  } catch {
+    // macOS: a delivered signal is not an exit, so release waits until the group is empty (#813).
+    // Linux keeps reporting delivery: in the container, Node runs as PID 1 without an init and
+    // never reaps orphaned grandchildren, whose zombies would keep the group populated.
+    return platform === 'darwin' ? waitForProcessGroupExit(child.pid) : Promise.resolve(true);
+  } catch (error) {
+    // macOS: no process has this group id, which is exactly the release condition.
+    if (platform === 'darwin' && (error as NodeJS.ErrnoException).code === 'ESRCH')
+      return Promise.resolve(true);
     try {
       child.kill('SIGKILL');
     } catch {

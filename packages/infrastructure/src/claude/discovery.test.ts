@@ -131,4 +131,13 @@ describe('macOS Claude CLI discovery (#813)', () => {
       }
     },
   );
+
+  it('keeps every candidate absolute when HOME is empty or relative', () => {
+    for (const home of ['', 'relative-home'])
+      expect(
+        macosClaudeCandidates('/usr/bin', home).every((entry) => entry.path.startsWith('/')),
+      ).toBe(true);
+    expect(macosDefaultClaude('')).toBe('/opt/homebrew/bin/claude');
+    expect(discoverMacosClaude('', '', seams({}).injected).binary).toBe('/opt/homebrew/bin/claude');
+  });
 });

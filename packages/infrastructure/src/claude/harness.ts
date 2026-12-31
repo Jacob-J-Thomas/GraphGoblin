@@ -136,9 +136,14 @@ function startFailure(
   if (refusal === 'executable-missing')
     return new ClaudeHarnessError(
       'HARNESS_NOT_INSTALLED',
-      probe
-        ? 'Claude CLI was not found at the configured path.'
-        : 'The Claude executable was not found at its configured path; install the Claude CLI or correct its path',
+      // macOS searches PATH and the documented locations unless GG_CLAUDE_BINARY names a file.
+      platform === 'darwin'
+        ? probe
+          ? 'Claude CLI was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY.'
+          : 'The Claude executable was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY; install the Claude CLI or set GG_CLAUDE_BINARY'
+        : probe
+          ? 'Claude CLI was not found at the configured path.'
+          : 'The Claude executable was not found at its configured path; install the Claude CLI or correct its path',
     );
   if (refusal) {
     const state = refusal === 'working-directory-missing' ? 'does not exist' : 'is not a folder';
@@ -262,7 +267,8 @@ export class ClaudeHarness implements HarnessPort {
         'claude.exe',
       );
     const env = this.options.env ?? process.env;
-    return discoverMacosClaude(env.PATH, env.HOME ?? homedir(), this.options.discovery).binary;
+    // An empty HOME falls back to the account's home directory, never to a relative path.
+    return discoverMacosClaude(env.PATH, env.HOME || homedir(), this.options.discovery).binary;
   }
   private supportedPolicies(): ClaudePolicy[] {
     return (['read-only', 'danger-full-access'] as const).map((sandbox) =>

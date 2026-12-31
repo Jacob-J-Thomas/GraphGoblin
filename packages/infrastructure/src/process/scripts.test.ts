@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ProcessScripts, killTree, waitForProcessGroupExit } from './scripts.js';
 
 const node = process.execPath;
@@ -520,6 +520,17 @@ describe('killTree', () => {
 
 describe('POSIX process-group exit confirmation (#813)', () => {
   const errno = (code: string) => Object.assign(new Error(code), { code });
+  const fakeChild = (pid: number): ChildProcess & { killed_: boolean } => {
+    const child = new EventEmitter() as ChildProcess & { killed_: boolean };
+    Object.assign(child, {
+      pid,
+      exitCode: null,
+      signalCode: null,
+      killed_: false,
+      kill: () => ((child.killed_ = true), true),
+    });
+    return child;
+  };
   it('confirms only on ESRCH and keeps waiting through EPERM or a live group', async () => {
     const answers = [undefined, errno('EPERM'), errno('ESRCH')];
     const probed: number[] = [];
@@ -539,8 +550,8 @@ describe('POSIX process-group exit confirmation (#813)', () => {
   it('reports a group still populated at the bound as unconfirmed', async () => {
     expect(await waitForProcessGroupExit(4321, () => undefined, 20, 5)).toBe(false);
   });
-  it.skipIf(process.platform === 'win32')(
-    'kills a real detached group including a backgrounded grandchild before reporting release',
+  it.skipIf(process.platform !== 'darwin')(
+    'kills a real detached macOS group including a backgrounded grandchild before reporting release',
     async () => {
       const child = spawn('/bin/sh', ['-c', 'sleep 30 & echo $!; wait'], {
         detached: true,
@@ -553,4 +564,29 @@ describe('POSIX process-group exit confirmation (#813)', () => {
       expect(() => process.kill(grandchild, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
     },
   );
+  it.skipIf(process.platform === 'win32')(
+    'reports a macOS group that already exited as released, never as unconfirmed',
+    async () => {
+      const child = spawn('/bin/sh', ['-c', 'exit 0'], { detached: true, stdio: 'ignore' });
+      await once(child, 'exit');
+      // The leader has been reaped, so the group signal finds no member (ESRCH).
+      expect(await killTree(child, 'darwin')).toBe(true);
+    },
+  );
+  it('keeps Linux reporting delivery without waiting for the group to empty', async () => {
+    let probed = false;
+    const child = fakeChild(4321);
+    const spy = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      if (signal === 0) probed = true;
+      return true;
+    });
+    try {
+      expect(await killTree(child, 'linux')).toBe(true);
+      expect(spy).toHaveBeenCalledWith(-4321, 'SIGKILL');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(probed).toBe(false);
+    expect(child.killed_).toBe(false);
+  });
 });

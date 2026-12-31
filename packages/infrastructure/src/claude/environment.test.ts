@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { userInfo } from 'node:os';
 import { subscriptionEnvironment } from './environment.js';
 describe('Claude subscription child environment', () => {
   it('copies only explicitly allowlisted Windows runtime/auth-location variables case insensitively', () => {
@@ -118,9 +119,15 @@ describe('Claude subscription child environment', () => {
     // Windows never gains these names.
     expect(subscriptionEnvironment({}, 'win32', () => 'gateway-account')).toEqual(flags);
   });
-  it('uses the real process account by default on macOS', () => {
+  it('uses the real process account by default on macOS, and nothing where none exists', () => {
+    let account: string | undefined;
+    try {
+      account = userInfo().username || undefined;
+    } catch {
+      account = undefined;
+    }
     const filled = subscriptionEnvironment({ HOME: '/h' }, 'darwin');
-    expect(filled.USER).toBe(filled.LOGNAME);
-    expect(typeof filled.USER).toBe('string');
+    expect(filled.USER).toBe(account);
+    expect(filled.LOGNAME).toBe(account);
   });
 });
