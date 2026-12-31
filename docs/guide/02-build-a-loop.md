@@ -118,9 +118,11 @@ and instructions, and its model and effort inherit within its own harness. The s
 `session.policy: "fresh"`, and every entry must accept the step's options: Claude and Ollama refuse
 `workspace-write`, approval prompts and raw overrides, so a Codex step with a Claude fallback needs
 `read-only` or `danger-full-access` with approval `never`, and an Ollama fallback also needs
-`read-only` and no tool access. A Claude step falls back only when Claude is refused before its
-session starts (signed out, not installed, incompatible or missing its model); a Claude quota
-refusal during the turn does not fall back. The run records each switch as `harness.fallback`, the timeline
+`read-only` and no tool access. An entry that inherits the same harness and model as the step or
+an earlier entry is reported as `FALLBACK_DUPLICATE` and blocks publication. A refusal during the
+turn still falls back as long as nothing but text, reasoning, a plan update or the harness's own
+evidence appeared; once a command, file change, tool call or search has started, the failure stays
+on that harness. The run records each switch as `harness.fallback`, the timeline
 shows it, and a run that still fails lists every attempt in `failure.details.fallback`. Readiness
 passes when any harness in the chain is ready. See
 [ADR-0100](../decisions/ADR-0100-harness-fallback-for-inference-steps.md).
@@ -130,7 +132,8 @@ apply after the tool-access defaults. In an `isolated` step, `{"features": {"plu
 your plugins back on, `{"features": {"multi_agent": true}}` lets the turn spawn sub-agents and
 `{"mcp_servers": {"<name>": {"enabled": true}}}` turns one of your standalone servers back on. In
 either mode `{"features": {"plugins": false}}` removes every plugin. Do not set
-`developer_instructions` in overrides when the step has instructions: the turn is refused. Write
+`developer_instructions` in overrides when the step has instructions: validation refuses the
+pair, because Codex would receive two sets of instructions. Write
 every override key as plain segments of letters, digits, `_` and `-`. A key with any other
 character, or a segment named `__proto__`, `constructor` or `prototype`, makes the run fail before
 the turn starts. Individual plugin IDs contain `@`, so they cannot be used in node overrides.

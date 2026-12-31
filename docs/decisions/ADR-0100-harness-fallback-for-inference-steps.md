@@ -3,10 +3,9 @@
 Date: 2026-12-31. Status: Accepted. The owner approved the harness fallback bolt
 ([#906](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/906)) with the rest of the tool access
 delivery planned on [#654](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/654) on
-2026-12-31. Claude implemented it. Under the owner's direction for this delivery, an independent
-Claude review and a separately named QA agent replace the OpenAI-family review and final audit,
-because Codex is usage-limited until 2027-01-05. Review, QA, CI and merge are separate evidence;
-this ADR claims none of them complete.
+2026-12-31. The delivery's review route is recorded in its
+[delivery note](../delivery/2026-12-31-654-tool-access-review-route.md). Review, QA, CI and merge
+are separate evidence; this ADR claims none of them complete.
 
 ## Context
 
@@ -38,6 +37,11 @@ requires:
 - **A fresh session.** `session.policy` must be `fresh`; a resumed conversation cannot move to
   another model.
 - **No repeats.** No entry may repeat the harness and model of the primary or of an earlier entry.
+  The contract compares the authored values; the API also compares them after model inheritance
+  (`fallbackDuplicateIssues` in `packages/domain/src/model-resolution.ts`). An entry such as
+  `{ harness: 'codex' }` that inherits the model the step names explicitly is the authoring issue
+  `FALLBACK_DUPLICATE`, an error that blocks publication, and a manual or Chat start checks it
+  against the defaults the run would pin (422 `FALLBACK_INVALID`, or 409 `CHAT_NOT_READY`).
 - **The same policy checks.** Each entry on another harness must pass that harness's static policy
   for the step's harness options, tool access and instructions. Claude and Ollama refuse raw
   `configOverrides`, so Codex raw overrides stay valid only when every harness in the chain is
@@ -61,17 +65,25 @@ An attempt moves to the next entry only when all of these hold:
    `HARNESS_TURN_FAILED` whose `details.adapterCode` is `HARNESS_CLI_INCOMPATIBLE` or
    `HARNESS_MODEL_UNAVAILABLE`; or a model resolution that fails `EVALUATION_UNAVAILABLE` with
    `details.code` `MODEL_UNAVAILABLE`. A disabled model (`MODEL_DISABLED`) does not qualify.
-2. The turn showed no item that could be an effect: only message, reasoning and error items. A
-   command, file change, tool call, search or any other item keeps the failure on that harness.
+2. The turn showed no item that could be an effect. Message, reasoning and error items cannot
+   act, and neither can an item its adapter marks `inert` (`HarnessItem.inert`): the adapter
+   asserts it performs no action. The inert items today are Claude's launch and policy evidence,
+   Claude's `StructuredOutput` carrier and Codex plan updates (`todo_list`). A command, file
+   change, tool call, search or any other item keeps the failure on that harness, including a
+   Codex item that started (`item.started` or `item.updated`) and never completed: the Codex
+   adapter reports such an item once, with status `running`, as soon as Codex first reports it.
 3. The turn is the step's authored task. Schema repairs and continuations never fall back, and
    once the turn has answered, anything that fails afterwards (schema mismatch, repair, output
    transform) stays on that harness.
 4. Nothing timed out or was cancelled, and no recording or acceptance fault occurred.
 
 A provider that accepted the turn and then refused it for quota or sign-in, with no effect item,
-qualifies: it did no work (but see the Claude limitation below). A generic failure whose delivery is uncertain
-(`HARNESS_DELIVERY_UNCERTAIN`), a transport failure, a timeout, a cancel, an unsupported policy or
-invalid configuration, and an argument refusal never fall back.
+qualifies: it did no work. The failure code decides, not the submission record. A real Codex quota
+refusal arrives after `turn.started`, so the turn is journalled `submitted` and the failure
+`delivery-uncertain`; its code stays `HARNESS_QUOTA_EXHAUSTED`, so it falls back. A Claude quota
+or sign-in refusal reported during the turn falls back the same way. Only a generic failure that
+is classified `HARNESS_DELIVERY_UNCERTAIN` stays on its harness, as do a transport failure, a
+timeout, a cancel, an unsupported policy or invalid configuration, and an argument refusal.
 
 ### Execution and evidence
 
@@ -120,12 +132,6 @@ resolve, and an unsupported effort on a ready Claude entry is still an error.
   missing session on the step's own harness. A `HARNESS_SESSION_MISSING` on a fallback entry's
   session, which can arise only when continuing or repairing that entry's own turn, answers 409
   `INVALID_STATE`; Replay from the node is the deliberate new attempt.
-- **A Claude attempt falls back only before its session starts.** The Claude adapter reports its
-  launch-policy evidence as an `other` item as soon as the session initializes, and the handler
-  counts every item other than message, reasoning and error items as a possible effect. A Claude
-  refusal raised before launch (sign-in, installation, an incompatible CLI, an unavailable model)
-  falls back; a quota or sign-in failure the provider reports during the turn does not. Codex
-  reports no item before its quota refusal, so a Codex primary falls back as described.
 - Structured judgments (LLM routes, output-transform and coerce repairs) have no fallback; they
   remain one completion on their own provider.
 

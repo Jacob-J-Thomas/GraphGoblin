@@ -590,12 +590,30 @@ draft saves return them, `publishable` is false and publish answers 422 `LOOP_IN
 trigger start checks every definition it pins, subloop targets included, against the tool settings
 the run would pin, before readiness, and refuses with 422 `TOOL_ACCESS_INVALID` and the typed issues
 (nested loops name their loop and node in the message). Native Chat admission applies the same
-check and answers 409 `CHAT_NOT_READY`. Static contract rules (an Ollama step with `tools` or
-`instructions`, a fallback on a non-fresh session, a repeated fallback entry, a fallback harness
-whose policy refuses the step) fail the definition's schema validation like other inference rules.
+check and answers 409 `CHAT_NOT_READY`. Static contract rules fail the definition's schema
+validation like other inference rules, at their field paths: an Ollama step with `tools` or
+`instructions`; a Codex step that sets `instructions` while its raw overrides also set
+`developer_instructions` (at `config.harnessOptions.configOverrides`), because Codex receives the
+step instructions as `developer_instructions`; a fallback on a non-fresh session; an authored
+repeated fallback entry; and a fallback harness whose policy refuses the step.
+
+A stored `tools` setting the contract refuses (saved before the key was validated, or edited by
+hand) never becomes a server error. Draft saves and validation report it as `SETTINGS_INVALID` at
+`owner.tools`, an error that keeps the draft saveable and blocks publication. A manual start
+answers 422 `SETTINGS_INVALID`, with `errors[0].path` `/tools` and a detail naming the first schema
+problem and the repair: save a valid value with `PUT /settings`, or remove it with
+`DELETE /settings/tools` to use the defaults. A new run started any other way cannot pin the
+setting either; runs that already pinned their settings are unaffected. The gateway deliberately does not refuse to start
+over it, so an upgrade never stops a gateway; `GET /settings` still returns the stored value.
 
 A step with `fallback` entries is checked as a chain: each entry's own model and effort must
-resolve, and readiness passes when any harness in the chain is ready. The readiness warnings of
+resolve, and readiness passes when any harness in the chain is ready. An entry that resolves,
+after model inheritance within its harness, to the same harness and model as the step or an
+earlier entry (for example `{ harness: 'codex' }` beside a step that names the Codex default model)
+is the error `FALLBACK_DUPLICATE` at `config.fallback.<n>`: draft saves return it and publication
+blocks on it, checked against the owner's current defaults. A manual start checks it against the
+defaults the run would pin and refuses with 422 `FALLBACK_INVALID` and the typed issues; native
+Chat admission answers 409 `CHAT_NOT_READY`. The readiness warnings of
 unready entries are then omitted; a resolution error on a ready entry, such as an unsupported Claude
 effort, still applies. Manual starts return `HARNESS_NOT_READY` only when no harness of some step's
 chain is ready.

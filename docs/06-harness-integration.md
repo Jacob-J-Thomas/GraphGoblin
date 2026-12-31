@@ -304,7 +304,7 @@ interface HarnessSession {
 type HarnessEvent =
   | { type: 'session'; sessionId: string; mode: 'fresh' | 'resumed' }
   | { type: 'tools'; reported: { name: string; status: string }[] } // provider MCP status, when reported
-  | { type: 'item'; item: HarnessItem } // message, reasoning summary, command, file change, tool call, search
+  | { type: 'item'; item: HarnessItem } // message, reasoning summary, command, file change, tool call, search; `inert: true` marks evidence that performs no action
   | { type: 'usage'; inputTokens: number; outputTokens: number; cached?: number }
   | {
       type: 'submitted';
@@ -404,8 +404,14 @@ say how each harness excludes it. An independently configured MCP server that po
 gateway, such as one added with `codex mcp add` or `claude mcp add`, is not the plugin: `inherit`
 loads it with its service authority ([security](11-security-and-distribution.md#execution-posture-decided)).
 
-**Validation and admission.** A draft save reports a selected id the owner's Settings do not
-declare as `MCP_SERVER_UNKNOWN` at `settings.tools.mcpServers.<n>` (the loop's list) or
+**Validation and admission.** A stored `tools` setting the contract refuses, saved before the key
+was validated or edited by hand, is reported as `SETTINGS_INVALID` at `owner.tools` on draft saves
+and validation and blocks publication; a manual start answers 422 `SETTINGS_INVALID`. The gateway
+still starts. Repair it with `PUT /settings` or `DELETE /settings/tools`. A Codex step that sets
+`instructions` while its raw overrides also set `developer_instructions` breaks a static rule,
+because Codex would receive two sets of instructions; it is refused at
+`config.harnessOptions.configOverrides` like the other static harness rules. A draft save reports
+a selected id the owner's Settings do not declare as `MCP_SERVER_UNKNOWN` at `settings.tools.mcpServers.<n>` (the loop's list) or
 `config.tools.mcpServers.<n>` (a step's). Validation and publication block on it, and a manual start
 checks every definition it pins against the tool settings it would pin and refuses with 422
 `TOOL_ACCESS_INVALID`. Scheduled, webhook and other starts do not run that check: a run whose step
@@ -422,9 +428,12 @@ search. Each entry starts a fresh session with the same rendered prompt and inst
 and effort inherit within its own harness, and its tool access is resolved for its harness. The
 step must use a fresh session, and every entry must pass its harness's policy for the step's
 options, tools and instructions, so Codex raw `configOverrides` stay valid only in an all-Codex
-chain. A Claude attempt moves on only for refusals raised before its session starts, because its
-launch-policy evidence item counts as a possible effect. Readiness passes when any harness in the
-chain is ready. The execution and recovery rules
+chain, and an entry that resolves, after model inheritance, to the same harness and model as the
+step or an earlier entry is the error `FALLBACK_DUPLICATE`. Adapters mark items that perform no
+action `inert` (`HarnessItem.inert`): Claude's launch and policy evidence, its `StructuredOutput`
+carrier and Codex plan updates. Those, like message, reasoning and error items, never stop the
+chain; every other item is a possible effect. Readiness passes when any harness in the chain is
+ready. The execution and recovery rules
 are in [the execution engine](05-execution-engine.md#harness-fallback-906) and
 [ADR-0100](decisions/ADR-0100-harness-fallback-for-inference-steps.md).
 
@@ -880,14 +889,14 @@ turn emits no `harness.tools` event and GraphGoblin cannot tell whether a declar
 
 **Refusals before dispatch.** Each is definitely not submitted.
 
-| Cause                                                                                                                      | Adapter code                                                  | Run record                                                       |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
-| A declared id that is also a configured server name, standalone or plugin-owned                                            | `HARNESS_INVALID_CONFIGURATION`                               | `HARNESS_TURN_FAILED` with that adapter code, not resumable      |
-| Instructions while the node's raw overrides also set `developer_instructions`                                              | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
-| Instructions, or a declared command, argument or env value, containing an unpaired UTF-16 surrogate (TOML cannot carry it) | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
-| A declared id or env variable name that is not one plain key                                                               | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
-| A listing that fails or cannot be read                                                                                     | `HARNESS_TURN_FAILED` (`HARNESS_NOT_INSTALLED` without a CLI) | Resumable once the machine's configuration is fixed              |
-| An enabled GraphGoblin plugin whose id one dotted key cannot address                                                       | `HARNESS_TURN_FAILED`                                         | Resumable once the plugin is disabled in the Codex configuration |
+| Cause                                                                                                                                           | Adapter code                                                  | Run record                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
+| A declared id that is also a configured server name, standalone or plugin-owned                                                                 | `HARNESS_INVALID_CONFIGURATION`                               | `HARNESS_TURN_FAILED` with that adapter code, not resumable      |
+| Instructions while the node's raw overrides also set `developer_instructions` (authoring refuses this first; the adapter check is the backstop) | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
+| Instructions, or a declared command, argument or env value, containing an unpaired UTF-16 surrogate (TOML cannot carry it)                      | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
+| A declared id or env variable name that is not one plain key                                                                                    | `HARNESS_INVALID_CONFIGURATION`                               | The same                                                         |
+| A listing that fails or cannot be read                                                                                                          | `HARNESS_TURN_FAILED` (`HARNESS_NOT_INSTALLED` without a CLI) | Resumable once the machine's configuration is fixed              |
+| An enabled GraphGoblin plugin whose id one dotted key cannot address                                                                            | `HARNESS_TURN_FAILED`                                         | Resumable once the plugin is disabled in the Codex configuration |
 
 **Structured calls.** `CodexStructured` runs each call through the harness with the access its
 caller passes. The engine always passes `isolated` with no servers, so LLM decisions and
@@ -897,15 +906,15 @@ with no servers.
 
 ### Event normalisation (Decided)
 
-| Codex event                                                       | `HarnessEvent`                                                                                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `thread.started`                                                  | `session` with `mode: 'fresh'`, as soon as it arrives. On resume, emit resumed mode only after the native ID matches and the turn succeeds.                                                                                                                                                             |
-| `item.completed`                                                  | `item`; `agent_message` → `message`, `reasoning`, `command_execution` → `command`, `file_change` → `file-change`, `mcp_tool_call` → `tool-call`, `web_search` → `search`, `error`, anything else → `other`, each with a one-line summary and the raw item (command output capped at 16 KiB) as `detail` |
-| `item.started`, `item.updated`                                    | not emitted                                                                                                                                                                                                                                                                                             |
-| SDK item `status`                                                 | Explicit `completed`, `failed`, and in-progress/running states normalize to `ok`, `failed`, and `running`. Command items also derive status from integer `exit_code` when present; every command has a status. Other item types include status only when the SDK reports one.                           |
-| `command_execution` fields                                        | Normalized command items carry a one-line `commandPreview` (max `COMMAND_PREVIEW_MAX`, currently 160 chars), an optional integer `exitCode`, and a required status. The bounded summary is independent of these fields, so a long command cannot hide its exit code.                                    |
-| `turn.completed`                                                  | `usage` (`input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_output_tokens`), then `turn-complete`                                                                                                                                                                                       |
-| `turn.failed`, thrown SDK error, stream ending without completion | `error { code, message, retriable }`, and `result` rejects with the same `code`                                                                                                                                                                                                                         |
+| Codex event                                                       | `HarnessEvent`                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `thread.started`                                                  | `session` with `mode: 'fresh'`, as soon as it arrives. On resume, emit resumed mode only after the native ID matches and the turn succeeds.                                                                                                                                                                                                                                                                                          |
+| `item.completed`                                                  | `item`; `agent_message` → `message`, `reasoning`, `command_execution` → `command`, `file_change` → `file-change`, `mcp_tool_call` → `tool-call`, `web_search` → `search`, `error`, anything else → `other` (a plan update, `todo_list`, is an `inert` `other` item), each with a one-line summary and the raw item (command output capped at 16 KiB) as `detail`                                                                     |
+| `item.started`, `item.updated`                                    | not emitted for a message, reasoning, plan (`todo_list`) or error item. Any other item (a command, file change, MCP tool call, web search or other type that could act) is emitted once, with status `running`, the first time Codex reports it, so a turn that fails before the item completes still shows it to the fallback guard. The early report is not added to the turn's items, so the transcript keeps one entry per item. |
+| SDK item `status`                                                 | Explicit `completed`, `failed`, and in-progress/running states normalize to `ok`, `failed`, and `running`. Command items also derive status from integer `exit_code` when present; every command has a status. Other item types include status only when the SDK reports one.                                                                                                                                                        |
+| `command_execution` fields                                        | Normalized command items carry a one-line `commandPreview` (max `COMMAND_PREVIEW_MAX`, currently 160 chars), an optional integer `exitCode`, and a required status. The bounded summary is independent of these fields, so a long command cannot hide its exit code.                                                                                                                                                                 |
+| `turn.completed`                                                  | `usage` (`input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_output_tokens`), then `turn-complete`                                                                                                                                                                                                                                                                                                                    |
+| `turn.failed`, thrown SDK error, stream ending without completion | `error { code, message, retriable }`, and `result` rejects with the same `code`                                                                                                                                                                                                                                                                                                                                                      |
 
 An `error` item, such as a configuration deprecation warning, is an ordinary item and never fails a turn. A top-level `error` event only counts if the turn then fails. Codes: `HARNESS_QUOTA_EXHAUSTED` (HTTP 429, usage limit, quota; retriable only for plain rate limits), `HARNESS_NOT_AUTHENTICATED` (401, 403, not logged in), `HARNESS_NOT_INSTALLED` (binary not found), `HARNESS_TRANSPORT_FAILED` (5xx and stream disconnects), `HARNESS_ARGUMENTS_REJECTED` (the CLI rejected its arguments, or the provider refused the turn's request itself with HTTP 400 `invalid_request_error`, for example an effort the model does not accept; the message keeps the provider's text and names the refused parameter), and `HARNESS_TURN_FAILED` (other failures). The engine preserves quota and transport causes at run level; submission provenance separately controls whether any retry is safe.
 
@@ -1345,7 +1354,9 @@ definitely not submitted:
 record's servers are reported as a `tools` event with each name and status and recorded as
 `harness.tools`; their configuration, environment, arguments, URLs, tool lists and errors are
 never read. In `isolated` access only declared servers may be reported. The policy evidence item
-adds `configuredTools` and `advertisedMcpToolCount`.
+adds `configuredTools` and `advertisedMcpToolCount`. It and the `StructuredOutput` carrier items
+are marked `inert`, so they never stop a [fallback](#harness-fallback-906): a Claude refusal for
+quota or sign-in during the turn still moves to the next entry when nothing else happened.
 
 **Fail-closed tool check.** Init must advertise exactly the launch's built-ins (plus the
 `StructuredOutput` carrier when the turn requests a schema) and MCP tools only under a reported

@@ -156,14 +156,16 @@ Settings do not declare is an `MCP_SERVER_UNKNOWN` error that blocks publication
 owner's tool settings at creation. See [Tool access](06-harness-integration.md#tool-access-adr-0096).
 
 **Instructions.** `instructions.template` renders against the thread like the prompt and reaches
-Codex as developer instructions and Claude as an appended system prompt. Every turn of the visit,
+Codex as developer instructions and Claude as an appended system prompt. A Codex step cannot also
+set `developer_instructions` in its raw overrides: validation refuses the pair. Every turn of the visit,
 retries, continuations and repairs included, sends the same rendered text.
 
 **Fallback (#906).** `fallback` lists one to three harnesses tried in order when the step's
 harness refuses the authored turn as out of quota, signed out, not installed, incompatible or
 without its model, and the turn showed no command, file change, tool call or search. Each entry's
 model and effort inherit within its own harness. The step must use `session.policy: 'fresh'`, no
-entry may repeat the primary's or an earlier entry's harness and model, and each entry must
+entry may repeat the primary's or an earlier entry's harness and model (also after model
+inheritance, reported as `FALLBACK_DUPLICATE`), and each entry must
 support the step's harness options, tools and instructions, so raw `configOverrides` need an
 all-Codex chain. See [ADR-0100](decisions/ADR-0100-harness-fallback-for-inference-steps.md) and
 [harness fallback](05-execution-engine.md#harness-fallback-906).

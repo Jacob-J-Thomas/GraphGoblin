@@ -25,9 +25,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
     session, when its harness refuses the authored turn for quota, sign-in, installation, an
     incompatible CLI or an unavailable model and the turn showed no command, file change, tool call
     or search. The step must be `fresh` and every entry must accept its options, tools and
-    instructions. A Claude attempt moves on only for refusals raised before its session starts,
-    not for a quota failure Claude reports during the turn. Readiness passes when any harness in
-    the chain is ready; the step's `timeoutSeconds` covers the whole chain.
+    instructions, also after model inheritance (`FALLBACK_DUPLICATE`). Items an adapter marks
+    `inert` (Claude's launch and policy evidence and `StructuredOutput` carrier, Codex plan
+    updates) never block a fallback, so a Claude or Codex quota or sign-in refusal during the turn
+    moves on when nothing else happened; a Codex command, file change, tool call or search counts
+    as soon as it starts. Readiness passes when any harness in the chain is ready; the step's
+    `timeoutSeconds` covers the whole chain.
   - **Codex.** `isolated` switches plugins off along with apps, memories, hooks, sub-agents
     (`multi_agent`, and `multi_agent_v2` when the CLI lists it), goals, `notify` and the machine's
     standalone servers. Declared servers become `mcp_servers.<id>.*`. GraphGoblin's own plugin is
@@ -49,7 +52,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   - **API and events.** `PUT /settings` validates `tools` (400 `VALIDATION_FAILED`). Unknown server
     ids are `MCP_SERVER_UNKNOWN` issues and Ollama fallbacks that would lose selected servers are
     `TOOL_ACCESS_UNSUPPORTED` issues; both block publication, and a manual start refuses them with
-    422 `TOOL_ACCESS_INVALID`. `harness.turn` records `instructions`, `tools` and `fallbackIndex`;
+    422 `TOOL_ACCESS_INVALID`. A fallback entry that resolves to a harness and model the chain
+    already tries is a `FALLBACK_DUPLICATE` issue, refused at a manual start with 422
+    `FALLBACK_INVALID`. A Codex step with `instructions` and a raw `developer_instructions` override
+    fails validation. A stored `tools` setting that does not parse is a `SETTINGS_INVALID` issue at
+    `owner.tools` and refuses manual starts with 422 `SETTINGS_INVALID`, never a server error. `harness.turn` records `instructions`, `tools` and `fallbackIndex`;
     new events `harness.tools` (provider-reported MCP server status) and `harness.fallback` record
     the evidence; `harness.usage` names its harness and model; a failed chain lists every attempt
     in `failure.details.fallback`; `run.pinned` gains `tools`. The editor shows the new fields
@@ -63,8 +70,9 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   host, turns that ran fully isolated now load the gateway account's Claude settings, MCP servers,
   plugins, skills, claude.ai connectors (including tools that can send or delete mail and
   calendar events), `CLAUDE.md` instructions and hooks, all without per-call prompts. Runs created
-  before the upgrade have no pinned tool settings and resolve the same way on their remaining
-  turns; cancel paused or waiting runs first if that is unwanted. To keep the old behaviour, choose
+  before the upgrade have no `tools` in their pin, which reads as `{}`: when they resume, their
+  remaining Codex and Claude turns run with `inherit` and no servers, whatever the owner's
+  Settings say later. Cancel paused or waiting runs first if that is unwanted. To keep the old behaviour, choose
   `configured: "isolated"` in the owner's Settings, for example
   `PUT /settings` with `{"tools":{"byHarness":{"codex":{"configured":"isolated"},"claude":{"configured":"isolated"}}}}`,
   or in a loop's `settings.tools` or a step's `tools`. Codex `isolated` also switches plugins off;
@@ -93,7 +101,10 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   then run the query again and expect no rows; add `tools` afterwards if a step needs tool access.
   A draft-run snapshot cannot be edited: delete its loop with `DELETE /loops/{id}` once its runs
   are terminal, or reset the store. An export that still carries the field fails import validation;
-  delete the field first. No database migration or store reset is needed. Clients of the strict
+  delete the field first. A `tools` setting stored by an earlier build, which accepted any value
+  for unknown keys, is checked only when used: if it does not parse, the gateway still starts,
+  drafts report `SETTINGS_INVALID` and manual starts answer 422 until `PUT /settings` saves a valid
+  value or `DELETE /settings/tools` removes it. No database migration or store reset is needed. Clients of the strict
   `RunEvent` contract must upgrade with the server for the new event types and fields. See
   [tool access](docs/06-harness-integration.md#tool-access-adr-0096),
   [declaring gateway tools](docs/guide/06-settings-and-secrets.md#declare-tools-on-the-gateway) and

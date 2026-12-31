@@ -529,6 +529,12 @@ resumable: the definition and the pin are both fixed for the run. Manual starts 
 admission (07), so the failure reaches only runs started another way, for example by a schedule
 after the server was removed from Settings.
 
+A new top-level run reads the owner's `tools` setting when it is created. A stored value the
+contract refuses (saved before the key was validated, or edited by hand) cannot be pinned, so the
+start is refused with `SETTINGS_INVALID` (07) until the owner saves a valid value or deletes the
+key. Runs that already pinned their settings, their children and their resumes are unaffected, and
+the gateway still starts.
+
 Instructions render once per visit against the same thread view as the prompt; a recovered turn
 keeps its recorded text instead of rendering again. The adapter may report the provider's MCP
 server status, which the handler records as `harness.tools` with the visit and turn identities.
@@ -548,19 +554,24 @@ is resolved for its harness as above. An attempt moves to the next entry only wh
    (including a harness the gateway has not configured), `HARNESS_TURN_FAILED` with
    `details.adapterCode` `HARNESS_CLI_INCOMPATIBLE` or `HARNESS_MODEL_UNAVAILABLE`, or a model
    resolution failure `EVALUATION_UNAVAILABLE` with `details.code` `MODEL_UNAVAILABLE`;
-2. the turn reported no item other than message, reasoning or error items: a command, file change,
-   tool call, search or any other item keeps the failure on that harness;
+2. the turn reported no item that could be an effect. Message, reasoning and error items cannot
+   act, nor can an item its adapter marks `inert` (`HarnessItem.inert`, the adapter's assertion that
+   the item performs no action): Claude's launch and policy evidence, Claude's `StructuredOutput`
+   carrier and Codex plan updates (`todo_list`). A command, file change, tool call, search or any
+   other item keeps the failure on that harness, including a Codex item that started and never
+   completed, which the adapter reports once, as `running`, when Codex first reports it;
 3. it was the authored task, and the turn had not answered: a schema repair, a continuation, and
    anything that fails after the result arrived (schema mismatch, repair, output transform) stay on
    that harness;
 4. nothing timed out or was cancelled, and no recording or acceptance fault occurred.
 
 A refusal for quota or sign-in after the provider accepted the turn still qualifies when no effect
-item appeared. A Claude attempt reports its launch-policy evidence as an `other` item when its
-session initializes, so in practice only Claude refusals raised before launch (sign-in,
-installation, an incompatible CLI, an unavailable model) move a Claude attempt on; a quota failure
-Claude reports during the turn does not. `HARNESS_DELIVERY_UNCERTAIN`, transport failures, `INFERENCE_TIMEOUT`, cancellation,
-unsupported policy, invalid configuration and argument refusals never do.
+item appeared: the failure code decides, not the submission record. A real Codex quota refusal
+arrives after `turn.started`, so `harness.submission` records `submitted` and the failure is
+`delivery-uncertain`, yet its code stays `HARNESS_QUOTA_EXHAUSTED` and the chain moves on. A Claude
+quota or sign-in refusal reported during the turn moves on the same way. Only a generic failure
+classified `HARNESS_DELIVERY_UNCERTAIN` stays, as do transport failures, `INFERENCE_TIMEOUT`,
+cancellation, unsupported policy, invalid configuration and argument refusals.
 
 Each attempt runs in the same node attempt and logical visit on a fresh session, with the same
 rendered prompt and instructions, and records its own `harness.turn` (with `fallbackIndex`) and
