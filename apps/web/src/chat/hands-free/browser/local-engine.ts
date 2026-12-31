@@ -9,6 +9,11 @@ export interface LocalWakeBoundary {
 export interface LocalEngineCallbacks {
   candidate(observedAtSample: number): void;
   boundary(boundary: LocalWakeBoundary): void;
+  /**
+   * Final recognition disproved the current candidate. Return true to resume standby from just
+   * after it, or false when the consumer still needs this capture's evidence.
+   */
+  rejected(): boolean;
   failure(): void;
 }
 export interface LocalSpeechEngine {
@@ -31,6 +36,9 @@ export interface RecognizedWord {
   start: number;
   end: number;
 }
+
+/** How closely both recognizers must place the same “goblin”. */
+const WAKE_ALIGNMENT_SECONDS = 0.18;
 
 function validWord(value: unknown): value is RecognizedWord {
   if (!value || typeof value !== 'object') return false;
@@ -80,8 +88,8 @@ export function verifiedWake(
       (word) =>
         validWord(word) &&
         word.word === 'goblin' &&
-        Math.abs(word.start - constrained.start) <= 0.18 &&
-        Math.abs(word.end - constrained.end) <= 0.18,
+        Math.abs(word.start - constrained.start) <= WAKE_ALIGNMENT_SECONDS &&
+        Math.abs(word.end - constrained.end) <= WAKE_ALIGNMENT_SECONDS,
     );
     if (matches.length !== 1) continue;
     const goblin = matches[0]!;
@@ -149,9 +157,14 @@ export const LOCAL_VOICE_ASSET_BASE = '/goblin/hands-free/v1/';
 const VERIFY_PRE_ROLL_SAMPLES = 2 * 16_000;
 /** Right context the constrained recognizer hears after a wake before its final is requested. */
 const WAKE_TAIL_SAMPLES = 8_000;
-/** Ten seconds of 100 ms chunks: enough to absorb verification, never an unbounded backlog. */
+/** Ten seconds of live 100 ms chunks: absorbs verification, never an unbounded backlog. */
 const MAX_QUEUED_OPERATIONS = 100;
+/** Speech heard after a phrase before a full-vocabulary partial may dismiss it. */
+const DISMISSAL_CONTEXT_SAMPLES = 16_000;
 const CHUNK_SAMPLES = 1600;
+/** Silence the full recognizer decodes while loading. */
+const PREPARATION_SAMPLES = 16_000;
+const MAX_WORDS = 1024;
 
 /** Thrown by push when recognition falls too far behind live audio on this device. */
 export class LocalEngineOverloadError extends Error {
@@ -163,7 +176,11 @@ export class LocalEngineOverloadError extends Error {
 
 interface Operation {
   final: boolean;
-  epoch: number;
+  /**
+   * Only live input is lag: replay is bounded by its buffer. Idle work is silence or belongs to an
+   * abandoned capture, so its reply is counted and its words are discarded.
+   */
+  kind: 'idle' | 'replay' | 'live';
   endSample: number;
   resolve?: () => void;
   reject?: () => void;
@@ -172,9 +189,10 @@ interface Operation {
 /**
  * Both recognizers share a single model worker. Each queued input has an ordered acknowledgement.
  *
- * Only the constrained recognizer hears standby audio. The full vocabulary costs more than real
- * time on a Raspberry Pi 4 while its lazily composed search graph is cold, so one instance is kept
- * for the engine's lifetime and hears audio only from shortly before a candidate until its reset.
+ * Only the constrained recognizer hears standby audio: running both costs a Raspberry Pi 4 about
+ * twice real time. The full vocabulary hears audio only from shortly before a candidate. One
+ * instance serves every capture: its search graph is composed lazily, and a new one decodes speech
+ * about three times slower. A final result ends its utterance and rebuilds its acoustic state.
  */
 export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, signal) => {
   const { Model } = await import('vosk-browser');
@@ -196,13 +214,14 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   let wakeWords: RecognizedWord[] = [];
   let fullWords: RecognizedWord[] = [];
   let wakeQueue: Operation[] = [];
-  /** Survives resets: work already posted for an earlier capture still acknowledges in order. */
   let fullQueue: Operation[] = [];
-  /** Every sample the persistent recognizer has accepted; its word times count from zero here. */
+  /** All samples the full recognizer has accepted; its word times count from the first one. */
   let fullAccepted = 0;
-  /** Add to a full-recognizer sample time to get a time relative to baseSample. */
-  let fullShift: number | undefined;
+  /** Stream position of the full recognizer's time zero for the current capture. */
+  let fullOrigin = 0;
   let fullRecognized = 0;
+  /** Input covered by full-vocabulary finals; words before it can no longer change. */
+  let fullFinalized = 0;
   const recent = new Float32Array(VERIFY_PRE_ROLL_SAMPLES + MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES);
   let rejectLoading: (() => void) | undefined;
   const destroy = () => {
@@ -271,152 +290,219 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       vad._fvad_set_mode(vadPointer, 2) !== 0
     )
       throw new Error('local-vad');
+    const feed = (
+      recognizer: Recognizer,
+      queue: Operation[],
+      kind: Operation['kind'],
+      samples: Float32Array,
+      endSample: number,
+    ) => {
+      queue.push({ final: false, kind, endSample });
+      if (recognizer === full) fullAccepted += samples.length;
+      recognizer.acceptWaveformFloat(samples, 16000);
+    };
+    const replay = (recognizer: Recognizer, queue: Operation[], start: number) => {
+      for (let from = start; from < throughSample; from += CHUNK_SAMPLES) {
+        const samples = new Float32Array(Math.min(CHUNK_SAMPLES, throughSample - from));
+        for (let i = 0; i < samples.length; i++) samples[i] = recent[(from + i) % recent.length]!;
+        feed(recognizer, queue, 'replay', samples, from + samples.length);
+      }
+    };
+    const requestFinal = (
+      recognizer: Recognizer,
+      queue: Operation[],
+      settlement: Partial<Operation> = {},
+    ) => {
+      queue.push({ final: true, kind: 'live', endSample: throughSample, ...settlement });
+      recognizer.retrieveFinalResult();
+    };
+    /** The last adjacent constrained pair, in seconds from baseSample. */
+    const wakePair = (words: readonly RecognizedWord[]) => {
+      for (let i = words.length - 1; i > 0; i--)
+        if (words[i - 1]!.word === 'hey' && words[i]!.word === 'goblin')
+          return { start: words[i - 1]!.start, end: words[i]!.end };
+      return undefined;
+    };
     const verified = () => verifiedWake(wakeWords, fullWords, baseSample, throughSample);
+    const phraseEnd = () => {
+      const pair = wakePair(wakeWords);
+      return pair && baseSample + Math.round(pair.end * 16_000);
+    };
+    /** Resume from the disproved phrase, so a real wake spoken meanwhile is still heard. */
+    const reject = (resumeSample: number) => {
+      const current = epoch;
+      if (callbacks.rejected() && !disposed && current === epoch) listen(resumeSample);
+    };
     const notify = () => {
       const boundary = verified();
-      if (boundary) callbacks.boundary(boundary);
+      if (boundary) {
+        callbacks.boundary(boundary);
+        return;
+      }
+      const end = phraseEnd();
+      if (
+        candidate &&
+        end !== undefined &&
+        fullFinalized >= end + Math.round(WAKE_ALIGNMENT_SECONDS * 16_000)
+      )
+        reject(end);
     };
-    const feedFull = (samples: Float32Array, operationEpoch: number, endSample = 0) => {
-      fullQueue.push({ final: false, epoch: operationEpoch, endSample });
-      fullAccepted += samples.length;
-      full!.acceptWaveformFloat(samples, 16000);
-    };
-    const finalizeFull = (operation: Partial<Operation> = {}) => {
-      fullQueue.push({ final: true, epoch, endSample: throughSample, ...operation });
-      full!.retrieveFinalResult();
-    };
-    /** Drop decoded audio now: a final ends the utterance, the next input frees its state. */
-    const clearFull = () => {
-      finalizeFull({ epoch: -1 });
-      feedFull(new Float32Array(CHUNK_SAMPLES), -1);
-    };
-    const observeCandidate = (acknowledgedSample: number) => {
+    const observeCandidate = (acknowledgedSample: number, phraseStartSample = Infinity) => {
       candidate = true;
       wakeStopSample = acknowledgedSample + WAKE_TAIL_SAMPLES;
       const start = Math.max(
         baseSample,
         throughSample - recent.length,
-        acknowledgedSample - VERIFY_PRE_ROLL_SAMPLES,
+        Math.min(acknowledgedSample, phraseStartSample) - VERIFY_PRE_ROLL_SAMPLES,
       );
-      fullShift = start - baseSample - fullAccepted;
-      fullRecognized = start;
-      for (let from = start; from < throughSample; from += CHUNK_SAMPLES) {
-        const samples = new Float32Array(Math.min(CHUNK_SAMPLES, throughSample - from));
-        for (let i = 0; i < samples.length; i++) samples[i] = recent[(from + i) % recent.length]!;
-        feedFull(samples, epoch, from + samples.length);
-      }
+      fullOrigin = start - fullAccepted;
+      fullRecognized = fullFinalized = start;
+      replay(full!, fullQueue, start);
       callbacks.candidate(throughSample);
     };
-    const finalWords = (message: RecognitionMessage, words: RecognizedWord[]) => {
-      const result = message.result?.result;
-      if (!Array.isArray(result)) return [];
-      if (result.length + words.length > 1024) {
-        fail();
-        return undefined;
-      }
-      return result.filter(validWord);
-    };
-    /** Take the acknowledged operation, or undefined when it is stale or a protocol failure. */
-    const acknowledge = (queue: Operation[], final: boolean) => {
-      const operation = queue.shift();
-      if (!operation || (operation.final && !final)) {
-        operation?.reject?.();
-        fail();
-        return undefined;
-      }
-      return operation;
-    };
-    const settle = (operation: Operation) => {
-      if (disposed || operation.epoch !== epoch) operation.reject?.();
-      else operation.resolve?.();
-    };
-    const createWake = () => {
-      const recognizer = new model.KaldiRecognizer(16000, JSON.stringify(['hey goblin', '[unk]']));
+    /**
+     * Connect a recognizer to its own operation queue. Replies from a replaced one are ignored.
+     * Audio still queued in the worker for it is decoded there and its words are discarded.
+     */
+    const createRecognizer = (
+      queue: Operation[],
+      current: () => Recognizer | undefined,
+      receive: (
+        operation: Operation,
+        message: RecognitionMessage,
+        words?: RecognizedWord[],
+      ) => void,
+      grammar?: string,
+    ) => {
+      const recognizer = new model.KaldiRecognizer(16000, ...(grammar ? [grammar] : []));
       recognizer.setWords(true);
-      const current = epoch;
-      const receive = (message: RecognitionMessage, final: boolean) => {
-        if (disposed || current !== epoch) return;
-        const operation = acknowledge(wakeQueue, final);
-        if (!operation) return;
-        if (final) {
-          const words = finalWords(message, wakeWords);
-          if (!words) {
-            operation.reject?.();
-            return;
-          }
-          wakeWords.push(...words);
-          if (
-            !candidate &&
-            words.some((word, i) => word.word === 'hey' && words[i + 1]?.word === 'goblin')
-          )
-            observeCandidate(operation.endSample);
-          if (!disposed && current === epoch) notify();
-        } else if (!candidate && /(?:^|\s)hey goblin\s*$/.test(message.result?.partial ?? ''))
-          observeCandidate(operation.endSample);
-        settle(operation);
+      const live = () => !disposed && current() === recognizer;
+      const reply = (message: RecognitionMessage, final: boolean) => {
+        if (!live()) return;
+        const operation = queue.shift();
+        const result = final ? (message.result?.result ?? []) : undefined;
+        if (!operation || (operation.final && !final) || (result && result.length > MAX_WORDS)) {
+          operation?.reject?.();
+          fail();
+          return;
+        }
+        receive(operation, message, result?.filter(validWord));
+        if (live()) operation.resolve?.();
+        else operation.reject?.();
       };
-      recognizer.on('partialresult', (message) => receive(message, false));
-      recognizer.on('result', (message) => receive(message, true));
+      recognizer.on('partialresult', (message) => reply(message, false));
+      recognizer.on('result', (message) => reply(message, true));
       // Worker failures are routed to their recognizer, rather than the model's error event.
       recognizer.on('error', () => {
-        if (current === epoch) fail();
+        if (live()) fail();
       });
       return recognizer;
     };
-    full = new model.KaldiRecognizer(16000);
-    full.setWords(true);
-    const receiveFull = (message: RecognitionMessage, final: boolean) => {
-      if (disposed) return;
-      const operation = acknowledge(fullQueue, final);
-      if (!operation) return;
-      if (operation.epoch === epoch) fullRecognized = operation.endSample;
-      if (final && operation.epoch === epoch && fullShift !== undefined) {
-        const words = finalWords(message, fullWords);
-        if (!words) {
-          operation.reject?.();
-          return;
-        }
-        const shift = fullShift / 16_000;
-        fullWords.push(
-          ...words.map(({ word, start, end }) => ({
-            word,
-            start: start + shift,
-            end: end + shift,
-          })),
-        );
-        notify();
-      }
-      settle(operation);
+    const createWake = () => {
+      wakeQueue = [];
+      wake = createRecognizer(
+        wakeQueue,
+        () => wake,
+        (operation, message, words) => {
+          if (!words) {
+            if (!candidate && /(?:^|\s)hey goblin\s*$/.test(message.result?.partial ?? ''))
+              observeCandidate(operation.endSample);
+            return;
+          }
+          if (wakeWords.length + words.length > MAX_WORDS) {
+            fail();
+            return;
+          }
+          wakeWords.push(...words);
+          const current = epoch;
+          const pair = wakePair(wakeWords);
+          // A request without a pause can reveal its wake only here, long after the phrase.
+          if (!candidate && pair)
+            observeCandidate(operation.endSample, baseSample + Math.round(pair.start * 16_000));
+          if (disposed || current !== epoch) return;
+          // Unrelated standby speech is neither kept nor counted toward the word limit.
+          if (!candidate) wakeWords = [];
+          if (candidate && !pair) reject(operation.endSample);
+          else notify();
+        },
+        JSON.stringify(['hey goblin', '[unk]']),
+      );
     };
-    full.on('partialresult', (message) => receiveFull(message, false));
-    full.on('result', (message) => receiveFull(message, true));
-    full.on('error', fail);
-    const reset = (startSample: number) => {
-      if (disposed) return;
-      epoch++;
-      for (const operation of [...wakeQueue, ...fullQueue]) {
-        operation.reject?.();
+    const createFull = () => {
+      full = createRecognizer(
+        fullQueue,
+        () => full,
+        (operation, message, words) => {
+          if (operation.kind === 'idle') return;
+          fullRecognized = operation.endSample;
+          if (!words) {
+            // Only a final can accept a wake, but a partial that heard a further second of speech
+            // without "goblin" can dismiss one, instead of decoding the rest of a conversation.
+            const end = phraseEnd();
+            if (
+              end !== undefined &&
+              fullRecognized >= end + DISMISSAL_CONTEXT_SAMPLES &&
+              !/(?:^|\s)goblin(?:\s|$)/.test(message.result?.partial ?? '') &&
+              !verified()
+            )
+              reject(end);
+            return;
+          }
+          if (fullWords.length + words.length > MAX_WORDS) {
+            fail();
+            return;
+          }
+          fullFinalized = operation.endSample;
+          const shift = (fullOrigin - baseSample) / 16_000;
+          fullWords.push(
+            ...words.map(({ word, start, end }) => ({
+              word,
+              start: start + shift,
+              end: end + shift,
+            })),
+          );
+          notify();
+        },
+      );
+      // Search the silent part of the graph now, while no wake is waiting for it.
+      for (let i = 0; i < PREPARATION_SAMPLES; i += CHUNK_SAMPLES)
+        feed(full, fullQueue, 'idle', new Float32Array(CHUNK_SAMPLES), 0);
+    };
+    /** Detach the full recognizer from this capture and displace its decoded audio with silence. */
+    const idleFull = () => {
+      for (const operation of fullQueue) {
+        operation.kind = 'idle';
         delete operation.resolve;
         delete operation.reject;
       }
+      requestFinal(full!, fullQueue, { kind: 'idle' });
+      feed(full!, fullQueue, 'idle', new Float32Array(CHUNK_SAMPLES), 0);
+    };
+    /** Return to standby at a retained position, replaying what was heard since. */
+    const listen = (startSample: number) => {
+      epoch++;
+      for (const operation of [...wakeQueue, ...fullQueue]) operation.reject?.();
       wake?.remove();
-      wakeQueue = [];
+      if (candidate) idleFull();
       wakeWords = [];
       fullWords = [];
-      if (candidate) clearFull();
-      fullShift = undefined;
       candidate = false;
       wakeListening = true;
       wakeStopSample = Infinity;
+      baseSample = Math.max(startSample, throughSample - recent.length);
+      createWake();
+      replay(wake!, wakeQueue, baseSample);
+    };
+    const reset = (startSample: number) => {
+      if (disposed) return;
       recent.fill(0);
-      baseSample = throughSample = startSample;
+      throughSample = startSample;
       vad!._fvad_reset(vadPointer);
       vad!._fvad_set_sample_rate(vadPointer, 16000);
       vad!._fvad_set_mode(vadPointer, 2);
-      wake = createWake();
+      listen(startSample);
     };
-    // Expand the silence and word-start part of the search graph before the first wake needs it.
-    for (let i = 0; i < 10; i++) feedFull(new Float32Array(CHUNK_SAMPLES), -1);
+    createFull();
     reset(0);
     return {
       speech: (samples) => {
@@ -439,19 +525,18 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       push: (samples, startSample) => {
         if (disposed || startSample !== throughSample || samples.length > CHUNK_SAMPLES)
           throw new Error('local-engine');
-        if (Math.max(wakeQueue.length, fullQueue.length) >= MAX_QUEUED_OPERATIONS)
+        const lag = (queue: Operation[]) => queue.filter(({ kind }) => kind === 'live').length;
+        if (Math.max(lag(wakeQueue), lag(fullQueue)) >= MAX_QUEUED_OPERATIONS)
           throw new LocalEngineOverloadError();
         for (let i = 0; i < samples.length; i++)
           recent[(startSample + i) % recent.length] = samples[i]!;
         throughSample += samples.length;
-        if (candidate) feedFull(samples, epoch, throughSample);
+        if (candidate) feed(full!, fullQueue, 'live', samples, throughSample);
         if (!wakeListening) return;
-        wakeQueue.push({ final: false, epoch, endSample: throughSample });
-        wake!.acceptWaveformFloat(samples, 16000);
+        feed(wake!, wakeQueue, 'live', samples, throughSample);
         if (throughSample < wakeStopSample) return;
         wakeListening = false;
-        wakeQueue.push({ final: true, epoch, endSample: throughSample });
-        wake!.retrieveFinalResult();
+        requestFinal(wake!, wakeQueue);
       },
       recognizedSample: () => (candidate ? fullRecognized : throughSample),
       flush: async () => {
@@ -467,8 +552,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         await settled((operation) => {
           const pending = wakeQueue.at(-1);
           if (wakeListening) {
-            wakeQueue.push({ final: true, epoch, endSample: throughSample, ...operation });
-            wake!.retrieveFinalResult();
+            requestFinal(wake!, wakeQueue, operation);
           } else if (pending) {
             // Its last final is already queued; an earlier flush may be waiting on it too.
             const { resolve, reject } = pending;
@@ -483,7 +567,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           } else operation.resolve();
         });
         if (disposed || epoch !== current) throw new Error('local-engine');
-        if (candidate) await settled(finalizeFull);
+        if (candidate) await settled((operation) => requestFinal(full!, fullQueue, operation));
         if (disposed || epoch !== current) throw new Error('local-engine');
         return verified();
       },

@@ -72,14 +72,24 @@ is discarded locally. A partial text callback, callback arrival time or VAD hang
 phrase boundary or proof of a request. Wake-only and no-speech timeout send nothing.
 
 Only the constrained recognizer hears standby audio. When it reports a candidate, the engine
-replays the preceding two seconds from a bounded volatile buffer to the full-vocabulary recognizer
-and then streams live audio to it until the capture is reset. The constrained recognizer hears half a second more,
-is finalized and rests until that reset. The conjunctive proof above is unchanged. One
-full-vocabulary recognizer is kept for the engine's lifetime, because its search graph is composed
-lazily and a new instance is slowest exactly when a wake must be verified. Reset ends its current
-utterance and displaces the decoded audio with silence; earlier words never reach a later capture.
-Recognition may lag live audio by at most ten seconds before the client stops and reports that the
-device cannot keep up.
+replays audio from a bounded volatile buffer to the full-vocabulary recognizer, starting two seconds
+before the wake was recognized, or before the phrase itself when only a final result revealed it. It
+then streams live audio there until the capture is reset. The constrained recognizer hears half a
+second more, is finalized and rests until that reset. The conjunctive proof above is unchanged.
+
+A candidate is rejected when its constrained final contains no wake phrase, when a full-vocabulary
+final covers the phrase without agreeing, or when a full-vocabulary partial has heard a further
+second of speech without “goblin”. Only finals can accept a wake; a partial can only dismiss one.
+Rejection returns to standby from the end of the disproved phrase and replays the retained audio,
+so a real wake spoken meanwhile is still heard.
+
+One full-vocabulary recognizer is kept for the engine's lifetime, because its search graph is
+composed lazily and a new instance decodes speech about three times slower. Ending a capture
+finalizes its utterance and displaces the decoded audio with silence; its words never reach a later
+capture. Recognition may lag live audio by at most ten seconds before the client stops and reports
+that the device cannot keep up. Volatile pre-roll is twelve seconds so that a wake reported that
+late still has its audio. A final recognition that misses its ten-second deadline is reported the
+same way.
 
 ### Speech endpoint and one handoff
 
@@ -91,7 +101,9 @@ observation or the most recent VAD-positive frame end, and only through audio th
 finished processing, so slow verification is never mistaken for silence. Ongoing unrecognized voice or noise
 classified as speech can extend the wait within the overall bounded capture. Final ASR has a
 ten-second deadline. After request speech, show pending send. Speech
-resuming during automatic silence finalization cancels it and continues the same clip. Send
+resuming during automatic silence finalization cancels it and continues the same clip, but only
+within half a second of audio past the silence limit. A longer silence fixes the request's end
+even when recognition proves the wake later, so a slow device never adds what is said afterwards. Send
 request now and Cancel request recording remain explicit controls. Manual Send fixes its
 endpoint at the acknowledged worklet flush, preserves the final frames through that boundary
 and releases the microphone while final aligned recognition finishes. Speech arriving after
@@ -145,3 +157,8 @@ recognizer alone needed 1.69 s per second when newly created and 0.63 s when the
 decoded the same clip again; the constrained recognizer needed 0.46 s. Lowering the model's search
 limits from 3000 to 300 active states saved only about 12% and is not used. These are single synthetic-clip
 measurements under the device's normal background load, not microphone or wake-accuracy evidence.
+
+Reuse does not weaken phrase verification. A synthetic “Hey gobbling” clip decoded at ten start
+offsets gave the same words from a new recognizer and from one reused after a real request. Both
+accepted it at one offset of the ten: this small model separates that phrase from the wake
+imperfectly, and it did so before this change.

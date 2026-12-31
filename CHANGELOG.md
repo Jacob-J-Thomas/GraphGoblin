@@ -6,7 +6,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 - Fixed “Hey Goblin” stopping during the first spoken request on a Raspberry Pi 4 (#902). Standby
   audio now goes only to the small wake recognizer; the full recognizer that confirms the phrase
-  runs from shortly before a wake and stays loaded between requests. The confirmation rules, the
+  runs from shortly before a wake and stays loaded between requests. A phrase that only sounds like
+  the wake no longer blocks the next real one until the room goes quiet. The confirmation rules, the
   request boundary and what is sent are unchanged. If a device still falls more than ten seconds
   behind, Goblin says it could not keep up instead of asking for speech files that did load.
   **Upgrade:** rebuild and serve the Goblin client, then update the paired `/goblin/` app when its

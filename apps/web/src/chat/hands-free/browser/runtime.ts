@@ -92,6 +92,14 @@ interface Capture {
   cleanup: (() => void)[];
 }
 
+/**
+ * A wake can be reported ten seconds late before the engine declares an overload, and its phrase
+ * must still be in volatile memory then.
+ */
+const PRE_ROLL_MS = 12_000;
+
+class FinalizationDeadlineError extends Error {}
+
 /** Constructing/subscribing never captures. Only explicit start may ask for local microphone use. */
 export class BrowserHandsFree {
   private state: BrowserHandsFreeSnapshot = {
@@ -250,6 +258,7 @@ export class BrowserHandsFree {
           {
             candidate: this.candidate,
             boundary: this.boundary,
+            rejected: this.rejected,
             failure: () => this.fail('engine'),
           },
           signal,
@@ -281,7 +290,10 @@ export class BrowserHandsFree {
       problem = 'busy';
       const lease = claimMicrophoneCapture({ requireCrossTab: true });
       if (!lease) throw new Error('busy');
-      const core = new HandsFreeCaptureSession({ silenceMs: this.silenceMs });
+      const core = new HandsFreeCaptureSession({
+        silenceMs: this.silenceMs,
+        preRollMs: PRE_ROLL_MS,
+      });
       const capture: Capture = {
         version,
         identity,
@@ -421,6 +433,16 @@ export class BrowserHandsFree {
       capture.core.verifyWakeBoundary({ ...boundary, generation: capture.generation, candidateId }),
     );
     this.sync(capture);
+  };
+  private rejected = (): boolean => {
+    const capture = this.capture;
+    if (!capture || this.playback || !this.valid(capture)) return false;
+    const candidateId = capture.core.snapshot().candidateId;
+    // A pending finalization reads the same evidence from its own flush.
+    if (candidateId === undefined || capture.activeToken !== undefined) return false;
+    capture.core.releaseWake(capture.generation, candidateId);
+    this.sync(capture);
+    return true;
   };
 
   private receive(capture: Capture, data: unknown): void {
@@ -565,7 +587,7 @@ export class BrowserHandsFree {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const deadline = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('timeout')), 10_000);
+        timer = setTimeout(() => reject(new FinalizationDeadlineError()), 10_000);
       });
       const result = await Promise.race([
         (async () => {
@@ -604,8 +626,9 @@ export class BrowserHandsFree {
       ]);
       void result;
       if (this.capture === capture) this.sync(capture);
-    } catch {
-      if (this.capture === capture && capture.activeToken === event.token) this.fail('engine');
+    } catch (error) {
+      if (this.capture === capture && capture.activeToken === event.token)
+        this.fail(error instanceof FinalizationDeadlineError ? 'overloaded' : 'engine');
     } finally {
       clearTimeout(timer);
     }

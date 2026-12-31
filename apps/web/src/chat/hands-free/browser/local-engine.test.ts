@@ -133,7 +133,12 @@ async function settle() {
 async function fixture() {
   const abort = new AbortController();
   aborts.push(abort);
-  const callbacks = { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() };
+  const callbacks = {
+    candidate: vi.fn(),
+    boundary: vi.fn(),
+    rejected: vi.fn(() => false),
+    failure: vi.fn(),
+  };
   const engine = await createLocalSpeechEngine(callbacks, abort.signal);
   engines.push(engine);
   return {
@@ -155,7 +160,7 @@ async function prepared() {
 function acknowledge(recognizer: FakeRecognizer, count: number) {
   for (let i = 0; i < count; i++) recognizer.emit('partialresult', { partial: '' });
 }
-/** The persistent recognizer counts time over all the audio it has accepted, not the stream. */
+/** The full recognizer's clock counts all audio it has accepted, not the stream. */
 const later = (words: RecognizedWord[], seconds: number) =>
   words.map((item) => word(item.word, item.start + seconds, item.end + seconds));
 /** One acknowledged chunk whose constrained partial starts verification from sample zero. */
@@ -227,7 +232,6 @@ describe('local speech worker protocol', () => {
     expect(f.engine.recognizedSample()).toBe(18 * 1600);
     acknowledge(f.full, 1);
     expect(f.engine.recognizedSample()).toBe(19 * 1600);
-    // Full word times count from the audio that recognizer accepted, not the stream.
     f.wake.emit('partialresult', { partial: '' });
     f.wake.emit('result', { result: [word('hey', 3, 3.2), word('goblin', 3.2, 3.6)] });
     f.full.emit('result', {
@@ -418,11 +422,11 @@ describe('local speech worker protocol', () => {
 
   it('counts unfinished verification toward the same bound', async () => {
     const f = await candidate();
-    for (let i = 1; i < 100; i++) {
+    for (let i = 1; i <= 100; i++) {
       f.engine.push(new Float32Array(1600), i * 1600);
       if (i < 6) acknowledge(f.wake, 1);
     }
-    expect(() => f.engine.push(new Float32Array(1600), 160_000)).toThrow(LocalEngineOverloadError);
+    expect(() => f.engine.push(new Float32Array(1600), 161_600)).toThrow(LocalEngineOverloadError);
   });
 
   it('cancels pending operations on reset and ignores old wake callbacks', async () => {
@@ -440,44 +444,163 @@ describe('local speech worker protocol', () => {
     expect(f.callbacks.failure).not.toHaveBeenCalled();
   });
 
-  it('keeps the warm full recognizer across captures without leaking earlier words', async () => {
+  it('keeps one warm full recognizer and ends its utterance between captures', async () => {
     const f = await candidate();
-    f.engine.push(new Float32Array(1600), 1600);
+    f.engine.push(new Float32Array(1600).fill(0.5), 1600);
     f.engine.reset(3200);
-    // The abandoned utterance is finalized and its decoder state displaced by silence.
     expect(f.full.remove).not.toHaveBeenCalled();
     expect(f.full.retrieveFinalResult).toHaveBeenCalledOnce();
-    expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(3);
+    const last = f.full.acceptWaveformFloat.mock.calls.at(-1)![0] as Float32Array;
+    expect(last.every((value) => value === 0)).toBe(true);
+    // Without a candidate it has heard nothing new.
+    f.engine.reset(3200);
+    expect(f.full.retrieveFinalResult).toHaveBeenCalledOnce();
     expect(model.recognizers.filter(({ grammar }) => !grammar)).toEqual([f.full]);
-    acknowledge(f.full, 2);
-    f.full.emit('result', { result: later(shortFull, PREPARED) });
-    acknowledge(f.full, 1);
-    expect(f.callbacks.boundary).not.toHaveBeenCalled();
-    expect(f.callbacks.failure).not.toHaveBeenCalled();
   });
 
-  it('maps a second capture to stream time after stale full replies drain', async () => {
+  it('never lets words from an abandoned capture verify a later one', async () => {
     const f = await candidate();
     f.engine.reset(3200);
     const second = model.recognizers[2]!;
-    f.engine.push(new Float32Array(1600), 3200);
-    second.emit('partialresult', { partial: 'hey goblin' });
-    // Stale: the first capture's chunk, its final and the displacing silence.
+    // The later phrase sits a second into its stream, so stale words map to plausible times.
+    for (let i = 0; i < 12; i++) f.engine.push(new Float32Array(1600), 3200 + i * 1600);
+    acknowledge(second, 11);
+    second.emit('partialresult', { partial: '[unk] hey goblin' });
+    const position = f.engine.recognizedSample();
+    const phrase = later(shortWake, 1);
+    // Prepared silence, the first capture's chunk and the displacing silence.
+    const accepted = PREPARED + 0.2;
+    f.full.emit('partialresult', { partial: 'hey goblin question' });
+    f.full.emit('result', { result: later(shortFull, 1 + accepted) });
     f.full.emit('partialresult', { partial: '' });
-    f.full.emit('result', { result: later(shortFull, PREPARED) });
-    f.full.emit('partialresult', { partial: '' });
+    expect(f.engine.recognizedSample()).toBe(position);
     const final = f.engine.flush();
-    second.emit('result', { result: shortWake });
+    second.emit('result', { result: phrase });
     await settle();
     expect(f.callbacks.boundary).not.toHaveBeenCalled();
-    f.full.emit('result', { result: later(shortFull, PREPARED + 0.2) });
-    f.full.emit('result', {});
+    acknowledge(f.full, 12);
+    f.full.emit('result', { result: later(shortFull, 1 + accepted) });
     await expect(final).resolves.toEqual({
-      phraseStartSample: 3360,
-      phraseEndSample: 4320,
-      requestSpeech: { startSample: 4320, endSample: 4640 },
+      phraseStartSample: 3200 + 16_160,
+      phraseEndSample: 3200 + 17_120,
+      requestSpeech: { startSample: 3200 + 17_120, endSample: 3200 + 17_440 },
     });
-    expect(model.recognizers).toHaveLength(3);
+    expect(f.callbacks.boundary).toHaveBeenCalledOnce();
+    expect(f.callbacks.failure).not.toHaveBeenCalled();
+  });
+
+  it('rejects a candidate as soon as its constrained final has no wake phrase', async () => {
+    const f = await candidate();
+    f.engine.push(new Float32Array(1600), 1600);
+    f.wake.emit('result', { result: [word('[unk]', 0, 0.2)] });
+    expect(f.callbacks.rejected).toHaveBeenCalledOnce();
+    expect(f.callbacks.boundary).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'rejects a near phrase once a full final covers it, constrained final first: %s',
+    async (wakeFirst) => {
+      const f = await candidate();
+      for (let i = 1; i < 6; i++) f.engine.push(new Float32Array(1600), i * 1600);
+      const near = () => {
+        // An early endpoint before the phrase ends proves nothing yet.
+        f.full.emit('result', { result: later([word('hey', 0.01, 0.03)], PREPARED) });
+        expect(f.callbacks.rejected).not.toHaveBeenCalled();
+        acknowledge(f.full, 2);
+        f.full.emit('result', { result: later([word('gobbling', 0.03, 0.07)], PREPARED) });
+      };
+      const constrained = () => f.wake.emit('result', { result: shortWake });
+      if (wakeFirst) {
+        constrained();
+        near();
+      } else {
+        near();
+        expect(f.callbacks.rejected).not.toHaveBeenCalled();
+        constrained();
+      }
+      expect(f.callbacks.rejected).toHaveBeenCalledOnce();
+      expect(f.callbacks.boundary).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['hey googling how many', true],
+    ['hey goblin how many', false],
+  ])(
+    'dismisses a wake early only when the partial "%s" lacks goblin: %s',
+    async (partial, gone) => {
+      const f = await candidate();
+      for (let i = 1; i < 14; i++) f.engine.push(new Float32Array(1600), i * 1600);
+      acknowledge(f.wake, 5);
+      f.wake.emit('result', { result: shortWake });
+      // The phrase ends at 70 ms; ten chunks are 1 s of input, one more passes a further second.
+      for (let i = 0; i < 10; i++) f.full.emit('partialresult', { partial });
+      expect(f.callbacks.rejected).not.toHaveBeenCalled();
+      f.full.emit('partialresult', { partial });
+      expect(f.callbacks.rejected).toHaveBeenCalledTimes(gone ? 1 : 0);
+      expect(f.callbacks.boundary).not.toHaveBeenCalled();
+    },
+  );
+
+  it('hears a real wake spoken while a near phrase was still being disproved', async () => {
+    const f = await prepared();
+    f.callbacks.rejected.mockReturnValue(true);
+    const chunk = (i: number) => new Float32Array(1600).fill((i + 1) / 100);
+    f.engine.push(chunk(0), 0);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 1; i < 8; i++) f.engine.push(chunk(i), i * 1600);
+    acknowledge(f.wake, 5);
+    f.wake.emit('result', { result: shortWake });
+    acknowledge(f.full, 7);
+    f.full.emit('result', { result: later([word('gobbling', 0.03, 0.07)], PREPARED) });
+    expect(f.callbacks.rejected).toHaveBeenCalledOnce();
+    const second = model.recognizers[2]!;
+    // Everything after the near phrase, which ended at 70 ms, goes back to the wake recognizer.
+    const heard = second.acceptWaveformFloat.mock.calls.flatMap(([samples]) =>
+      Array.from(samples as Float32Array),
+    );
+    expect(heard).toHaveLength(8 * 1600 - 1120);
+    expect(Math.round(heard[0]! * 100)).toBe(1);
+    expect(Math.round(heard.at(-1)! * 100)).toBe(8);
+    second.emit('partialresult', { partial: '[unk] hey goblin' });
+    expect(f.callbacks.candidate).toHaveBeenCalledTimes(2);
+    expect(f.callbacks.failure).not.toHaveBeenCalled();
+    expect(() => f.engine.push(chunk(8), 12_800)).not.toThrow();
+  });
+
+  it('replays from before a phrase that only a late constrained final reveals', async () => {
+    const f = await prepared();
+    for (let i = 0; i < 70; i++) f.engine.push(new Float32Array(1600).fill(i / 100), i * 1600);
+    for (let i = 0; i < 69; i++) f.wake.emit('partialresult', { partial: 'hey goblin [unk]' });
+    f.wake.emit('result', {
+      result: [word('hey', 3, 3.2), word('goblin', 3.2, 3.6), word('[unk]', 3.6, 6.4)],
+    });
+    expect(f.callbacks.candidate).toHaveBeenCalledOnce();
+    const first = f.full.acceptWaveformFloat.mock.calls[0]![0] as Float32Array;
+    // Two seconds before "hey" at 3 s, not two seconds before the final at 7 s.
+    expect(Math.round(first[0]! * 100)).toBe(10);
+    expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(60);
+  });
+
+  it('does not count unrelated standby speech toward the word limit', async () => {
+    const f = await prepared();
+    for (let i = 0; i < 3; i++) {
+      f.engine.push(new Float32Array(1600), i * 1600);
+      f.wake.emit('result', {
+        result: Array.from({ length: 1000 }, (_, n) => word('[unk]', n, n + 1)),
+      });
+    }
+    expect(f.callbacks.failure).not.toHaveBeenCalled();
+  });
+
+  it('does not count replayed or abandoned work as live lag', async () => {
+    const f = await prepared();
+    for (let i = 0; i < 90; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    acknowledge(f.wake, 89);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 90; i < 140; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    f.engine.reset(224_000);
+    expect(() => f.engine.push(new Float32Array(1600), 224_000)).not.toThrow();
   });
 
   it('resets standby only after its queue drains and never discards an acknowledged candidate', async () => {
@@ -519,7 +642,12 @@ describe('local speech engine resources and failures', () => {
       loadAutomatically = false;
       const abort = new AbortController();
       aborts.push(abort);
-      const callbacks = { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() };
+      const callbacks = {
+        candidate: vi.fn(),
+        boundary: vi.fn(),
+        rejected: vi.fn(),
+        failure: vi.fn(),
+      };
       const pending = createLocalSpeechEngine(callbacks, abort.signal);
       const rejected = expect(pending).rejects.toThrow('local-engine');
       await vi.waitFor(() => expect(dependencies.model).toHaveBeenCalledOnce());
@@ -535,7 +663,7 @@ describe('local speech engine resources and failures', () => {
   it('rejects a failed model load without initializing VAD', async () => {
     loadAutomatically = false;
     const pending = createLocalSpeechEngine(
-      { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() },
+      { candidate: vi.fn(), boundary: vi.fn(), rejected: vi.fn(() => false), failure: vi.fn() },
       new AbortController().signal,
     );
     const rejected = expect(pending).rejects.toThrow('local-engine');
@@ -551,7 +679,7 @@ describe('local speech engine resources and failures', () => {
     abort.abort();
     await expect(
       createLocalSpeechEngine(
-        { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() },
+        { candidate: vi.fn(), boundary: vi.fn(), rejected: vi.fn(() => false), failure: vi.fn() },
         abort.signal,
       ),
     ).rejects.toThrow();
@@ -561,7 +689,12 @@ describe('local speech engine resources and failures', () => {
   it('rejects a pending model load on abort without reporting failure', async () => {
     loadAutomatically = false;
     const abort = new AbortController();
-    const callbacks = { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() };
+    const callbacks = {
+      candidate: vi.fn(),
+      boundary: vi.fn(),
+      rejected: vi.fn(),
+      failure: vi.fn(),
+    };
     const pending = createLocalSpeechEngine(callbacks, abort.signal);
     const rejected = expect(pending).rejects.toThrow('local-engine');
     await vi.waitFor(() => expect(dependencies.model).toHaveBeenCalledOnce());
@@ -582,7 +715,7 @@ describe('local speech engine resources and failures', () => {
     );
     const abort = new AbortController();
     const pending = createLocalSpeechEngine(
-      { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() },
+      { candidate: vi.fn(), boundary: vi.fn(), rejected: vi.fn(() => false), failure: vi.fn() },
       abort.signal,
     );
     const rejected = expect(pending).rejects.toThrow('local-engine');
@@ -603,7 +736,7 @@ describe('local speech engine resources and failures', () => {
       if (failure === 'mode') vad._fvad_set_mode.mockReturnValue(-1);
       await expect(
         createLocalSpeechEngine(
-          { candidate: vi.fn(), boundary: vi.fn(), failure: vi.fn() },
+          { candidate: vi.fn(), boundary: vi.fn(), rejected: vi.fn(() => false), failure: vi.fn() },
           new AbortController().signal,
         ),
       ).rejects.toThrow('local-engine');
