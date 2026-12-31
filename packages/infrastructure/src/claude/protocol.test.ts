@@ -227,6 +227,9 @@ describe('Claude stream contract and honest execution evidence', () => {
       items: expect.arrayContaining([
         expect.objectContaining({
           id: 'claude-policy',
+          // Launch and policy evidence is declared inert, so it never blocks a fallback (#906).
+          type: 'other',
+          inert: true,
           detail: expect.objectContaining({
             inputTransport: 'stream-json',
             promptDeliveryProof: 'assistant-or-result',
@@ -383,6 +386,7 @@ describe('conditional native structured-output carrier', () => {
             type: 'other',
             summary: 'Claude structured output',
             status: 'running',
+            inert: true,
             detail: { carrier: 'StructuredOutput', kind: 'schema-output' },
           },
         },
@@ -399,6 +403,7 @@ describe('conditional native structured-output carrier', () => {
                 ? 'Claude structured output failed'
                 : 'Claude structured output completed',
             status,
+            inert: true,
             detail: { carrier: 'StructuredOutput', kind: 'schema-output' },
           },
         },
@@ -687,6 +692,8 @@ describe('Claude transcript and error evidence limits', () => {
       { type: 'item', item: { type: 'command', commandPreview: expect.any(String) } },
       { type: 'item', item: { type: 'file-change' } },
     ]);
+    // Real tool calls stay possible effects for the fallback guard; only evidence is inert.
+    expect(events.filter((event) => event.type === 'item' && event.item.inert)).toEqual([]);
     expect(JSON.stringify(events)).not.toContain('PRIVATE');
     const ended = acc.push({
       type: 'user',

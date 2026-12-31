@@ -38,8 +38,10 @@ import { loopPublicationIssues } from '../loop-issues.js';
 import { modelIssues } from '../model-issues.js';
 import { readinessOperation } from '../readiness-operation.js';
 import {
+  assertRunFallbacks,
   assertRunReadiness,
   assertRunToolAccess,
+  RunFallbackError,
   RunReadinessError,
   RunToolAccessError,
 } from '../run-readiness.js';
@@ -621,6 +623,7 @@ export class ChatService {
                 if (issue) throw new ChatError('CHAT_NOT_READY', 409, issue.message.slice(0, 1000));
               }
               assertRunToolAccess(plan);
+              assertRunFallbacks(plan);
               await assertRunReadiness(
                 plan,
                 readiness,
@@ -648,7 +651,11 @@ export class ChatService {
               );
             return this.project(admitted);
           }
-          if (error instanceof RunReadinessError || error instanceof RunToolAccessError)
+          if (
+            error instanceof RunReadinessError ||
+            error instanceof RunToolAccessError ||
+            error instanceof RunFallbackError
+          )
             throw new ChatError(
               'CHAT_NOT_READY',
               409,

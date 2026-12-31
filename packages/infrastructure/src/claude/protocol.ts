@@ -615,9 +615,11 @@ export class ClaudeAccumulator {
       builtinSkills,
     };
     const mcpTools = tools.length - builtinCount;
+    // Launch and policy evidence the adapter reports about itself: never an action.
     const item: HarnessItem = {
       id: 'claude-policy',
       type: 'other',
+      inert: true,
       summary:
         'Claude account login; ' +
         (this.options.policy.boundary === 'builtin-tools'
@@ -714,6 +716,8 @@ export class ClaudeAccumulator {
                 type: 'other',
                 summary: 'Claude structured output',
                 status: 'running',
+                // The answer's carrier, not an action.
+                inert: true,
                 detail: { carrier: 'StructuredOutput', kind: 'schema-output' },
               },
               content.id,
@@ -774,6 +778,7 @@ export class ClaudeAccumulator {
               type: 'other',
               summary: 'Claude structured output' + (failed ? ' failed' : ' completed'),
               status: failed ? 'failed' : 'ok',
+              inert: true,
               detail: { carrier: 'StructuredOutput', kind: 'schema-output' },
             },
             content.tool_use_id,

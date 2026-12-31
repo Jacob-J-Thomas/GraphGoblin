@@ -356,11 +356,30 @@ export function ollamaPolicyIssues(config: StepPolicyInput): PolicyIssue[] {
   return issues;
 }
 
-/** The static policy of `harness` for this step. Codex admits every authored option. */
+/**
+ * Static Codex policy. Codex receives step instructions as `developer_instructions`, so raw
+ * overrides that also set that key would give the turn two sets of instructions; the adapter
+ * refuses such a turn, and authoring reports it first.
+ */
+export function codexPolicyIssues(config: StepPolicyInput): PolicyIssue[] {
+  const overrides = Object.keys(config.harnessOptions.configOverrides ?? {});
+  return config.instructions !== undefined &&
+    overrides.some((key) => key.split('.')[0] === 'developer_instructions')
+    ? [
+        {
+          path: ['harnessOptions', 'configOverrides'],
+          message:
+            'Codex receives the step instructions as developer_instructions; remove developer_instructions from the raw overrides or remove the step instructions',
+        },
+      ]
+    : [];
+}
+
+/** The static policy of `harness` for this step. */
 export function harnessPolicyIssues(harness: HarnessId, config: StepPolicyInput): PolicyIssue[] {
   if (harness === 'claude') return claudePolicyIssues(config.harnessOptions);
   if (harness === 'ollama') return ollamaPolicyIssues(config);
-  return [];
+  return codexPolicyIssues(config);
 }
 
 /**

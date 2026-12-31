@@ -2,6 +2,7 @@ import type { LoopDefinition, LoopIssue } from '@graphgoblin/contracts';
 import { toolAccessIssues } from '@graphgoblin/domain';
 import type { Container } from './container.js';
 import { readOwnerTools } from './container.js';
+import { OwnerSettingsInvalidError } from './owner-settings.js';
 
 /**
  * Tool access problems against the owner's current Settings: selected MCP server ids the gateway
@@ -14,5 +15,11 @@ export async function toolIssues(
   ownerId: string,
   definition: LoopDefinition,
 ): Promise<LoopIssue[]> {
-  return toolAccessIssues(definition, await readOwnerTools(container.repos.settings, ownerId));
+  try {
+    return toolAccessIssues(definition, await readOwnerTools(container.repos.settings, ownerId));
+  } catch (error) {
+    if (!(error instanceof OwnerSettingsInvalidError)) throw error;
+    // Reported, not thrown: a draft still saves, and publication waits for the repair.
+    return [{ code: error.code, severity: 'error', path: 'owner.tools', message: error.message }];
+  }
 }

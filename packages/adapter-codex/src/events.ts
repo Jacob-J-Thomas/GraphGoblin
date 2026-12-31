@@ -47,6 +47,9 @@ const ITEM_TYPES: Record<string, HarnessItemType> = {
   error: 'error',
 };
 
+/** Codex items that only report: text, thinking, a plan, an error. Any other type could act. */
+const REPORT_ONLY = new Set(['agent_message', 'reasoning', 'error', 'todo_list']);
+
 /** Collapse whitespace to one line and cap the length. */
 export function oneLine(text: string, max = SUMMARY_MAX): string {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -136,6 +139,8 @@ export function normalizeItem(item: LooseItem): HarnessItem {
     type: ITEM_TYPES[item.type] ?? 'other',
     summary: summarize(item),
     ...itemMetadata(item),
+    // A plan update is the model's own note, never an action.
+    ...(item.type === 'todo_list' ? { inert: true as const } : {}),
     detail: toJson(raw),
   };
 }
@@ -409,8 +414,11 @@ export interface TurnOutcome {
  * each Codex event; `finish` closes the turn and reports the outcome.
  *
  * - `thread.started` becomes a `session` event, immediately, so the engine can persist the id.
- * - Items are emitted on `item.completed` only; `item.started` and `item.updated` are progress
- *   noise for a node-level view and would duplicate entries.
+ * - Items are recorded on `item.completed`. An item that could act (a command, file change, MCP
+ *   tool call, web search or any type that is not a message, reasoning, plan or error) is also emitted
+ *   once, still running, when Codex first reports it on `item.started` or `item.updated`, so a turn
+ *   that fails before the item completes still shows it to the engine's fallback guard. That early
+ *   report is not added to the turn's items, so transcripts keep one entry per item.
  * - An `error` item (for example a configuration deprecation warning) is a normal item, not a
  *   failure. `turn.failed` is the failure signal. Top-level errors, `turn.failed` and thrown failures share the evidence precedence;
  *   successful turns tolerate nonfatal top-level diagnostics.
@@ -438,6 +446,8 @@ export class TurnAccumulator {
   private finalText = '';
   private usage: Usage = ZERO_USAGE;
   private readonly items: HarnessItem[] = [];
+  /** Ids of effect-capable items already reported while running. */
+  private readonly started = new Set<string>();
   private failure: ClassifiedError | undefined;
   private fatal = false;
   private completed = false;
@@ -461,6 +471,14 @@ export class TurnAccumulator {
         if (this.submitted) return [];
         this.submitted = true;
         return [{ type: 'submitted', marker: 'codex.turn.started' }];
+      case 'item.started':
+      case 'item.updated': {
+        const raw = (ev as { item?: unknown }).item as LooseItem | undefined;
+        if (!raw || typeof raw.id !== 'string' || this.started.has(raw.id)) return [];
+        if (REPORT_ONLY.has(String(raw.type))) return [];
+        this.started.add(raw.id);
+        return [{ type: 'item', item: { ...normalizeItem(raw), status: 'running' } }];
+      }
       case 'item.completed': {
         const item = normalizeItem(ev.item);
         this.items.push(item);

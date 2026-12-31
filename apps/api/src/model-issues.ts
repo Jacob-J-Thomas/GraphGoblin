@@ -1,6 +1,7 @@
 import { readinessOperation, type ReadinessOperation } from './readiness-operation.js';
 import type { Effort, HarnessId, LoopDefinition, LoopIssue } from '@graphgoblin/contracts';
 import {
+  fallbackDuplicateIssues,
   readinessMessage,
   resolveHarnessModel,
   validateHarnessDefaults,
@@ -139,7 +140,14 @@ export async function modelIssues(
       );
     }
   }
-  return [...issues, ...(await Promise.all(selections)).flat()];
+  return [
+    ...issues,
+    ...(await Promise.all(selections)).flat(),
+    ...fallbackDuplicateIssues(definition, {
+      owner: ownerDefaults,
+      process: container.config.defaults,
+    }),
+  ];
 }
 export function blocksPublication(issue: LoopIssue): boolean {
   return (

@@ -24,8 +24,10 @@ import type { Container } from '../container.js';
 import { problem } from '../plugins/errors.js';
 import { readinessOperation } from '../readiness-operation.js';
 import {
+  assertRunFallbacks,
   assertRunReadiness,
   assertRunToolAccess,
+  RunFallbackError,
   RunReadinessError,
   RunToolAccessError,
 } from '../run-readiness.js';
@@ -121,6 +123,7 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
                 'the pinned system chat boundary must be valid before execution',
               );
             assertRunToolAccess(plan);
+            assertRunFallbacks(plan);
             await assertRunReadiness(plan, readiness, await ports.modelCatalog.list());
           },
         );
@@ -131,6 +134,8 @@ export function registerRunRoutes(app: ApiInstance, container: Container): void 
           return problem(reply, 422, 'HARNESS_NOT_READY', error.message, error.issues);
         if (error instanceof RunToolAccessError)
           return problem(reply, 422, 'TOOL_ACCESS_INVALID', error.message, error.issues);
+        if (error instanceof RunFallbackError)
+          return problem(reply, 422, 'FALLBACK_INVALID', error.message, error.issues);
         throw error;
       }
     },

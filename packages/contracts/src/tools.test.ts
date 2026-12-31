@@ -338,6 +338,34 @@ describe('inference tools, instructions and fallback', () => {
     expect(fallbackPolicyIssues(step)).toEqual([]);
   });
 
+  it('refuses Codex instructions set twice, through the step or a Codex-only chain', () => {
+    const twice = {
+      ...codex,
+      instructions: { template: 'Be brief.' },
+      harnessOptions: { configOverrides: { developer_instructions: 'Be verbose.' } },
+    };
+    expect(issuePaths(InferenceConfigSchema.safeParse(twice))).toEqual([
+      'harnessOptions.configOverrides',
+    ]);
+    expect(
+      issuePaths(
+        InferenceConfigSchema.safeParse({
+          ...twice,
+          harnessOptions: { configOverrides: { 'developer_instructions.extra': 'x' } },
+        }),
+      ),
+    ).toEqual(['harnessOptions.configOverrides']);
+    // Either one alone is fine.
+    const { instructions: _instructions, ...overridesOnly } = twice;
+    expect(InferenceConfigSchema.safeParse(overridesOnly).success).toBe(true);
+    expect(
+      InferenceConfigSchema.safeParse({
+        ...twice,
+        harnessOptions: { configOverrides: { model_verbosity: 'low' } },
+      }).success,
+    ).toBe(true);
+  });
+
   it('shares each harness policy for reuse by admission', () => {
     const step = InferenceConfigSchema.parse({ ...codex, instructions: { template: 'x' } });
     expect(harnessPolicyIssues('codex', step)).toEqual([]);

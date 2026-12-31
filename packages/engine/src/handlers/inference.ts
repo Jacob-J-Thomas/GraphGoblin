@@ -247,7 +247,7 @@ async function consume(
         await recordSubmission(ctx, pending, state, 'submitted', event.marker);
         break;
       case 'item':
-        if (!INERT_ITEMS.has(event.item.type)) state.effect = true;
+        if (possibleEffect(event.item)) state.effect = true;
         await ctx.services.record({
           type: 'node.progress',
           nodeId: ctx.node.id,
@@ -320,6 +320,11 @@ function noteFor(item: HarnessItem): string | undefined {
 
 /** Items that report text or thinking only; any other item could be an effect. */
 const INERT_ITEMS = new Set<HarnessItem['type']>(['message', 'reasoning', 'error']);
+
+/** An item that could have acted: anything but text, thinking or adapter-declared inert evidence. */
+function possibleEffect(item: HarnessItem): boolean {
+  return item.inert !== true && !INERT_ITEMS.has(item.type);
+}
 
 /** One entry of a step's harness chain: its own harness, or a fallback entry. */
 interface Attempt {

@@ -8,6 +8,7 @@ import {
   LoopNotFoundError,
 } from '@graphgoblin/infrastructure/sqlite';
 import { ChatError, CHAT_ERROR_STATUS } from '../chat/errors.js';
+import { OwnerSettingsInvalidError } from '../owner-settings.js';
 import { DomainError } from '@graphgoblin/domain';
 import { TemplateError } from '../templates/errors.js';
 import {
@@ -151,6 +152,10 @@ export function registerErrorHandler(app: FastifyInstance): void {
           'the server produced a response that does not match its schema',
         );
       }
+      if (error instanceof OwnerSettingsInvalidError)
+        return problem(reply, 422, error.code, error.message, [
+          { path: `/${error.key}`, message: error.message },
+        ]);
       if (error instanceof RecoveryRefusedError) {
         return problem(
           reply,

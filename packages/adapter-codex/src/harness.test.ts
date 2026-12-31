@@ -201,12 +201,21 @@ describe('CodexHarness.start', () => {
       'error',
       'submitted',
       'command',
+      'command',
+      'file-change',
       'file-change',
       'message',
       'usage',
       'turn-complete',
     ]);
-    expect((await session.result).finalText).toBe('DONE');
+    const result = await session.result;
+    expect(result.finalText).toBe('DONE');
+    expect(result.items.map((item) => item.type)).toEqual([
+      'error',
+      'command',
+      'file-change',
+      'message',
+    ]);
   });
 
   it('parses the final message as structured output when a schema was given', async () => {

@@ -3,6 +3,7 @@ import { LoopDefinitionSchema, type OwnerToolSettings } from '@graphgoblin/contr
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import {
   PROCESS_TOOL_CONFIGURED,
+  fallbackDuplicateIssues,
   resolveToolAccess,
   retiredCapabilities,
   selectedServers,
@@ -197,5 +198,59 @@ describe('retired capability fields', () => {
       expect(retiredCapabilities(shape)).toEqual([]);
       expect(withoutRetiredCapabilities(shape)).toBe(shape);
     }
+  });
+});
+
+describe('resolved fallback duplicates (#906 QA-5)', () => {
+  const defaults = {
+    owner: { byHarness: { claude: { model: 'claude-sonnet-5-5' } } },
+    process: { byHarness: { codex: { model: 'gpt-6-luna' } } },
+  };
+  const harnessOptions = { sandbox: 'read-only', approval: 'never' };
+
+  it('finds entries that inheritance resolves to the step or an earlier entry', () => {
+    const definition = loopWith({}, [
+      {
+        id: 'a',
+        config: { fallback: [{ harness: 'codex', model: 'gpt-6-luna' }] },
+      },
+      {
+        id: 'b',
+        config: {
+          model: 'gpt-6-sol',
+          harnessOptions,
+          fallback: [
+            { harness: 'claude' },
+            { harness: 'claude', model: 'claude-sonnet-5-5' },
+            { harness: 'codex' },
+          ],
+        },
+      },
+    ]);
+    expect(fallbackDuplicateIssues(definition, defaults)).toEqual([
+      expect.objectContaining({
+        code: 'FALLBACK_DUPLICATE',
+        severity: 'error',
+        nodeId: 'a',
+        path: 'config.fallback.0',
+        message: expect.stringMatching(/codex gpt-6-luna, the same harness and model as the step/),
+      }),
+      expect.objectContaining({
+        nodeId: 'b',
+        path: 'config.fallback.1',
+        message: expect.stringMatching(/as fallback 1/),
+      }),
+    ]);
+  });
+
+  it('ignores unresolved models, steps without fallbacks and loop overrides that differ', () => {
+    const definition = loopWith({ defaults: { byHarness: { codex: { model: 'gpt-6-astra' } } } }, [
+      { id: 'a', config: { fallback: [{ harness: 'codex', model: 'gpt-6-luna' }] } },
+      { id: 'b', config: { harnessOptions, fallback: [{ harness: 'claude' }] } },
+      { id: 'c', config: {} },
+    ]);
+    expect(
+      fallbackDuplicateIssues(definition, { owner: { byHarness: {} }, process: { byHarness: {} } }),
+    ).toEqual([]);
   });
 });

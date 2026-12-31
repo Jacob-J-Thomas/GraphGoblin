@@ -764,3 +764,71 @@ describe('repair turns keep their transport classification with the attempt chai
         expect(harness.resumed).toHaveLength(boundary === 'sync' ? 1 : 2);
       });
 });
+
+describe('adapter evidence and the fallback guard (#906 QA-1, QA-2)', () => {
+  const policyItem = {
+    id: 'claude-policy',
+    type: 'other' as const,
+    summary: 'Claude account login; read-only built-in tools; no OS sandbox',
+    inert: true as const,
+  };
+
+  it.each([
+    ['HARNESS_QUOTA_EXHAUSTED', 'HARNESS_QUOTA_EXHAUSTED'],
+    ['HARNESS_NOT_AUTHENTICATED', 'HARNESS_NOT_AUTHENTICATED'],
+  ])(
+    'lets a Claude primary fall back after its launch evidence and a %s refusal',
+    async (code, reason) => {
+      const engine = await createTestEngine();
+      const claude = withClaude(engine, [
+        failing(code, { accepted: true, submission: 'delivery-uncertain', items: [policyItem] }),
+      ]);
+      engine.ports.harness.script([{ finalText: 'from codex' }]);
+      const version = engine.publish(
+        inference({
+          harness: 'claude',
+          model: 'claude-sonnet-5-5',
+          effort: 'low',
+          harnessOptions: readOnly,
+          fallback: [{ harness: 'codex', model: 'gpt-6-luna' }],
+        }),
+      );
+      const run = await engine.runToIdle(version.loopId, { task: 'x' });
+      expect(run.status).toBe('succeeded');
+      expect(claude.started).toHaveLength(1);
+      expect(ofType(engine.events(run.id), 'harness.fallback')).toMatchObject([
+        { reason, from: { harness: 'claude' }, to: { harness: 'codex' } },
+      ]);
+      // The evidence still reaches the journal as progress.
+      expect(ofType(engine.events(run.id), 'node.progress')[0]).toMatchObject({
+        progress: { item: { id: 'claude-policy', type: 'other' } },
+      });
+    },
+  );
+
+  it.each([
+    ['an undeclared other item', { id: 'o1', type: 'other' as const, summary: 'something' }],
+    [
+      'a running command',
+      { id: 'c1', type: 'command' as const, summary: 'rm x', status: 'running' as const },
+    ],
+    [
+      'a running search',
+      { id: 's1', type: 'search' as const, summary: 'weather', status: 'running' as const },
+    ],
+  ])('still never falls back after %s', async (_, item) => {
+    const engine = await createTestEngine();
+    engine.ports.harness.script([
+      failing('HARNESS_QUOTA_EXHAUSTED', {
+        accepted: true,
+        submission: 'delivery-uncertain',
+        items: [item],
+      }),
+    ]);
+    const claude = withClaude(engine);
+    const version = engine.publish(inference(chain()));
+    const run = await engine.runToIdle(version.loopId, { task: 'x' });
+    expect(run.failure?.code).toBe('HARNESS_QUOTA_EXHAUSTED');
+    expect(claude.started).toEqual([]);
+  });
+});

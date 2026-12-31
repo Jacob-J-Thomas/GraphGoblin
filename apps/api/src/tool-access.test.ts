@@ -287,3 +287,82 @@ describe('fallback evidence through the run API', () => {
     expect(claude.started[0]?.instructions).toBe('Be brief.');
   });
 });
+
+describe('invalid stored tool settings (#906 QA-3)', () => {
+  it('reports a value stored outside validation and refuses starts with 422 until it is fixed', async () => {
+    const { codex } = await open();
+    // A value saved before the key was validated, or by hand: never a server error.
+    await t!.container.repos.settings.set('local', 'tools', { mcpServers: 'not a list' });
+    const created = await createDraft(loop({}));
+    expect(created.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'SETTINGS_INVALID',
+        severity: 'error',
+        path: 'owner.tools',
+        message: expect.stringMatching(
+          /Settings key "tools" .*mcpServers.*DELETE \/settings\/tools/,
+        ),
+      }),
+    );
+    const published = await t!.app.inject({
+      method: 'POST',
+      url: `/loops/${created.loop.id}/publish`,
+    });
+    expect(published.statusCode).toBe(422);
+    const started = await t!.app.inject({
+      method: 'POST',
+      url: `/loops/${created.loop.id}/runs`,
+      payload: { allowDraft: true, versionId: created.draft.id },
+    });
+    expect(started.statusCode, started.body).toBe(422);
+    expect(started.json()).toMatchObject({
+      code: 'SETTINGS_INVALID',
+      errors: [{ path: '/tools' }],
+    });
+    expect((await t!.app.inject({ method: 'GET', url: '/settings' })).statusCode).toBe(200);
+    expect((await t!.app.inject({ method: 'DELETE', url: '/settings/tools' })).statusCode).toBe(
+      204,
+    );
+    const recovered = await t!.app.inject({
+      method: 'POST',
+      url: `/loops/${created.loop.id}/runs`,
+      payload: { allowDraft: true, versionId: created.draft.id },
+    });
+    expect(recovered.statusCode, recovered.body).toBe(202);
+    await t!.idle();
+    expect(codex.started).toHaveLength(1);
+  });
+});
+
+describe('resolved fallback duplicates through the API (#906 QA-5)', () => {
+  it('reports an entry that resolves to the step model and refuses a manual start', async () => {
+    await open();
+    // The process default for Codex is gpt-6-luna; the step names it explicitly.
+    const definition = loop({ fallback: [{ harness: 'codex' }] });
+    const created = await createDraft(definition);
+    expect(created.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'FALLBACK_DUPLICATE',
+        severity: 'error',
+        nodeId: 'think',
+        path: 'config.fallback.0',
+      }),
+    );
+    const validated = await t!.app.inject({
+      method: 'POST',
+      url: `/loops/${created.loop.id}/validate`,
+      payload: { definition },
+    });
+    expect(validated.json()).toMatchObject({ publishable: false });
+    const started = await t!.app.inject({
+      method: 'POST',
+      url: `/loops/${created.loop.id}/runs`,
+      payload: { allowDraft: true, versionId: created.draft.id },
+    });
+    expect(started.statusCode, started.body).toBe(422);
+    expect(started.json()).toMatchObject({
+      code: 'FALLBACK_INVALID',
+      errors: [expect.objectContaining({ code: 'FALLBACK_DUPLICATE', path: 'config.fallback.0' })],
+    });
+  });
+});

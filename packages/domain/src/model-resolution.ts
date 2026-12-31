@@ -4,6 +4,7 @@ import type {
   HarnessDefaults,
   HarnessId,
   HarnessModelDefaults,
+  LoopDefinition,
   ModelCatalogEntry,
 } from '@graphgoblin/contracts';
 
@@ -185,6 +186,57 @@ export function validateHarnessDefaults(
         };
       }
       if (resolution) issues.push({ level, harness, resolution });
+    }
+  }
+  return issues;
+}
+
+/**
+ * Fallback entries that resolve to the same harness and model as the step itself or an earlier
+ * entry, after inheritance within each harness (#906). The contract refuses an authored repeat; a
+ * repeat that only inheritance produces, such as `{ harness: 'codex' }` beside an explicit Codex
+ * model equal to the default, is found here against the defaults a run would pin. A repeated
+ * attempt would meet the same refusal, so it is an error.
+ */
+export function fallbackDuplicateIssues(
+  definition: Pick<LoopDefinition, 'settings' | 'nodes'>,
+  defaults: { owner: HarnessDefaults; process: HarnessDefaults },
+): {
+  code: 'FALLBACK_DUPLICATE';
+  severity: 'error';
+  message: string;
+  nodeId: string;
+  path: string;
+}[] {
+  const issues: ReturnType<typeof fallbackDuplicateIssues> = [];
+  const resolve = (harness: HarnessId, model: string | undefined) =>
+    model ??
+    inheritedHarnessDefaults({
+      harness,
+      loopDefaults: definition.settings.defaults,
+      ownerDefaults: defaults.owner,
+      processDefaults: defaults.process,
+    }).model;
+  for (const node of definition.nodes) {
+    if (node.kind !== 'inference' || !node.config.fallback?.length) continue;
+    const seen = new Map<string, string>();
+    const remember = (harness: HarnessId, model: string | undefined, label: string) => {
+      const key = `${harness}\0${model}`;
+      if (model !== undefined && !seen.has(key)) seen.set(key, label);
+    };
+    remember(node.config.harness, resolve(node.config.harness, node.config.model), 'the step');
+    for (const [index, entry] of node.config.fallback.entries()) {
+      const model = resolve(entry.harness, entry.model);
+      const earlier = model === undefined ? undefined : seen.get(`${entry.harness}\0${model}`);
+      if (earlier !== undefined)
+        issues.push({
+          code: 'FALLBACK_DUPLICATE',
+          severity: 'error',
+          message: `Fallback ${index + 1} resolves to ${entry.harness} ${model}, the same harness and model as ${earlier}. Choose another model or remove the entry.`,
+          nodeId: node.id,
+          path: `config.fallback.${index}`,
+        });
+      remember(entry.harness, model, `fallback ${index + 1}`);
     }
   }
   return issues;

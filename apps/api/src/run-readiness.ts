@@ -5,7 +5,12 @@ import type {
   LoopVersionRecord,
   ModelCatalogEntry,
 } from '@graphgoblin/contracts';
-import { readinessMessage, resolveHarnessModel, toolAccessIssues } from '@graphgoblin/domain';
+import {
+  fallbackDuplicateIssues,
+  readinessMessage,
+  resolveHarnessModel,
+  toolAccessIssues,
+} from '@graphgoblin/domain';
 import type { RunStartPlan } from '@graphgoblin/engine';
 import type { ReadinessOperation } from './readiness-operation.js';
 
@@ -70,6 +75,24 @@ function nested(
 
 function located(version: LoopVersionRecord, issue: LoopIssue): RunReadinessIssue {
   return { ...issue, loopId: version.loopId, versionId: version.id };
+}
+
+export class RunFallbackError extends Error {
+  constructor(readonly issues: RunReadinessIssue[]) {
+    super(
+      'A fallback repeats a harness and model the chain already tries, with the defaults this run would pin. Fix the listed entries, then start the run again.',
+    );
+  }
+}
+
+/** Fallback chains are checked against the defaults the run pins: no resolved repeat. */
+export function assertRunFallbacks(plan: RunStartPlan): void {
+  const issues = pinnedVersions(plan).flatMap((version) =>
+    fallbackDuplicateIssues(version.definition, plan.defaults).map((issue) =>
+      located(version, { ...issue, message: nested(plan, version, issue.nodeId, issue.message) }),
+    ),
+  );
+  if (issues.length) throw new RunFallbackError(issues);
 }
 
 /** Selected servers resolve against the tool settings the run pins, never later Settings. */

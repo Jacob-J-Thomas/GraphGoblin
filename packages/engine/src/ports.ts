@@ -209,6 +209,12 @@ export interface HarnessItem {
   exitCode?: number;
   /** Allowlisted harness item state when the SDK reports one. */
   status?: ProgressItemStatus;
+  /**
+   * The adapter asserts the item performs no action: its own launch or policy evidence, or the
+   * carrier of the structured answer. Only an inert item is exempt from the fallback guard, which
+   * otherwise treats every item but a message, reasoning or error as a possible effect.
+   */
+  inert?: true;
   detail?: JsonValue;
 }
 
