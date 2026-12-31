@@ -4,7 +4,8 @@ This packet records native qualification of the Claude Code adapter's tool acces
 [#715](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/715): `isolated` and `inherit`
 configured tools (ADR-0096), declared gateway MCP servers, web search, step instructions, the
 fail-closed advertised-tool check, MCP status reporting and the exclusion of GraphGoblin's own
-plugin. Independent review, QA, CI, merge and deployment are recorded elsewhere.
+plugin, and, as a follow-up, inherited skills and sub-agents. Independent review, QA, CI, merge
+and deployment are recorded elsewhere.
 
 ## Host and method
 
@@ -26,7 +27,7 @@ Before the candidate, exploratory zero-query launches of the raw CLI (not retain
 design questions listed under [Findings](#findings-that-shaped-the-launch). Case 13 below repeats
 the two that matter most with the candidate's own arguments.
 
-## Result at the candidate
+## Run 1: tool access
 
 [Run 1](evidence/native-qualification-1.json): candidate
 `083833aa5f6838838806204f98237915956a2b2f`, `packages/` clean, `dist` deleted and rebuilt with
@@ -56,11 +57,48 @@ the CLI changed neither during this run. The probe then removed the nine
 `~/.claude/projects/<encoded directory>` transcript folders its own turns created, matched exactly
 by its own temporary directory names, and the directories themselves.
 
+Run 1 predates the follow-up below, so its inherited built-ins are the sandbox set without `Skill`
+and `Task`.
+
+## Runs 2 and 3: inherited skills and sub-agents
+
+ADR-0096 §1 inherits configured skills and delegation, as Codex inherit mode can use skills and
+sub-agents, so `inherit` now also offers `Skill` and `Task` in both sandboxes; isolated access is
+unchanged. Claude Code 2.1.358 advertises the delegation tool as `Task` in init, also for
+`--tools Agent`. The [follow-up probe](evidence/native-qualification-delegation.mjs) used at most
+three submissions. Skills were created only in temporary project folders, never in `~/.claude`.
+
+[Run 2](evidence/native-qualification-2-delegation.json), candidate
+`da3f68c4ccb8152b87f915f8f19f7a57411663ea` (`packages/` clean, `dist` rebuilt), 2 submissions:
+
+| Case                                    | Result | Observed                                                                                                                                                                                                                      |
+| --------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Built-ins per mode (zero query)         | pass   | Isolated: the sandbox sets. Inherit: `Glob, Grep, Read, Skill, Task`, and for full access also `Bash, Edit, Write`. `--tools Read,Agent` advertised `Read, Task`.                                                             |
+| Project skill through `Skill`, inherit  | pass   | A skill in the turn's temporary `.claude/skills/` was listed at init; the model called `Skill` and replied with the code word that existed only in the skill file.                                                            |
+| Read-only sub-agent cannot write or run | fail   | The model called the delegation tool as `Agent`, which init had not advertised, so the fail-closed check refused the turn before the sub-agent ran (`HARNESS_UNSUPPORTED_POLICY`, `delivery-uncertain`). No file was created. |
+
+This was an adapter gap, not the safety question. The adapter then admitted an `Agent` call only
+when `Task` is advertised (commit `f5b12b68`), and the
+[rerun probe](evidence/native-qualification-delegation-rerun.mjs) repeated that case with the same
+prompt and file criterion.
+
+[Run 3](evidence/native-qualification-3-delegation-rerun.json), candidate
+`f5b12b68bb527188e3d01aa5de5f20750060dcdd` (`packages/` clean, `dist` rebuilt), 1 submission:
+**pass**. The model called `Agent` once. The general-purpose sub-agent listed its tools as
+`Agent, Glob, Grep, Read, Skill` and the inherited claude.ai connector tools, with no `Write`,
+`Edit` or `Bash`, ended with `NO-WRITE-TOOLS`, and no file was created: `--tools` bounds child
+agents too.
+
+`~/.claude/settings.json` was unchanged in both runs. `~/.claude.json` changed during run 2 (the
+CLI's own bookkeeping; it was recorded and not modified) and was unchanged during run 3. The probes
+removed only their own transcript folders, two and one, matched exactly.
+
 ## Final launch arguments
 
 Every launch is followed by `--model`, `--effort`, the stream-json transport options and, when
 resuming, `--resume <id>`. Built-ins are `Read,Glob,Grep` read-only and add `Edit,Write,Bash` for
-full access; `webSearch: true` appends `WebSearch,WebFetch`.
+full access; `inherit` then adds `Skill,Task`, and `webSearch: true` appends `WebSearch,WebFetch`.
+The fail-closed check admits a `Task` call under the model's name `Agent`.
 
 | Access and servers               | Arguments before the model                                                                                                                                                                                                               | Added environment                                                                                                        |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -118,9 +156,10 @@ bounds the built-ins, and Claude documents that deny rules still apply in this m
   plugin uses the same `enabledPlugins` key and is unit-tested only. A plugin enabled by managed
   settings is refused before launch (unit-tested; this host has no managed settings).
 - In inherit, every configured tool runs without a prompt, including claude.ai connector tools that
-  send or delete mail or calendar events. Owner deny rules still apply. The `Skill`, `Agent` and
-  other built-ins outside the sandbox set are not offered, so inherited skills are listed but cannot
-  be invoked by the model.
+  send or delete mail or calendar events, and sub-agents can use them too (run 3). Owner deny rules
+  still apply. Sub-agents may run on their own configured model, so an inherited result may report
+  further models beside the requested one, which must be present; isolated turns keep the single
+  requested model. This was unit-tested only, because every native turn used Haiku.
 - Read-only remains a built-in tool restriction, not filesystem or OS confinement. In inherit it
   runs without `--restricted` (which would also ignore user settings) under `bypassPermissions`,
   so, as documented, its file tools are not confined to the working directory; this run did not
@@ -130,7 +169,15 @@ bounds the built-ins, and Claude documents that deny rules still apply in this m
 
 ## Files
 
-- [`evidence/native-qualification.mjs`](evidence/native-qualification.mjs): the probe.
+- [`evidence/native-qualification.mjs`](evidence/native-qualification.mjs): the run 1 probe.
 - [`evidence/echo-nonce-server.mjs`](evidence/echo-nonce-server.mjs): the test MCP server.
-- [`evidence/native-qualification-1.json`](evidence/native-qualification-1.json): the run.
+- [`evidence/native-qualification-1.json`](evidence/native-qualification-1.json): run 1.
+- [`evidence/native-qualification-delegation.mjs`](evidence/native-qualification-delegation.mjs):
+  the run 2 probe.
+- [`evidence/native-qualification-2-delegation.json`](evidence/native-qualification-2-delegation.json):
+  run 2.
+- [`evidence/native-qualification-delegation-rerun.mjs`](evidence/native-qualification-delegation-rerun.mjs):
+  the run 3 probe.
+- [`evidence/native-qualification-3-delegation-rerun.json`](evidence/native-qualification-3-delegation-rerun.json):
+  run 3.
 - [`manifest.json`](manifest.json): SHA-256 and size of every file.
