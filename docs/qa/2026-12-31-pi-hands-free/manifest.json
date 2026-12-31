@@ -1,0 +1,218 @@
+{
+  "packetFormat": "graphgoblin.qa.v1",
+  "status": "Final prescribed recording-limit repair; exact reviewed head, final delta and fresh local QA retained. Current-head hosted CI, merge, deployment and Pi acceptance are separate PR and issue gates.",
+  "intendedRepositoryPath": "docs/qa/2026-12-31-pi-hands-free",
+  "sourceHead": "Bound by enclosing commit; final delta hashes in evidence/final-cap-source-snapshot.json; earlier reviewed-head evidence preserved unchanged.",
+  "base": "08e4937dea65291a920f499096d0c747ad927cce",
+  "sourceEvidencePolicy": "Names and hashes identify private source evidence without exposing local filesystem locations. Derived receipts are not immutable originals.",
+  "excludedSources": [
+    {
+      "sourceName": "acceptance.md",
+      "sha256": "fb85781664cbe292b8263c9150c9f50ab1f9ab5e09af5501f1ea8fc1ba263a88",
+      "bytes": 5834,
+      "retainedInPacket": false,
+      "reason": "Historical QA Markdown contains local work-path references; summarized, not copied."
+    },
+    {
+      "sourceName": "review-round1-rearm-qa.md",
+      "sha256": "ba3102c055cdb794b841a79c938e1cc27471624a10b168efd5d5e3088b3db556",
+      "bytes": 5240,
+      "retainedInPacket": false,
+      "reason": "Current QA Markdown contains local work-path references; summarized, not copied."
+    },
+    {
+      "sourceName": "claude-round-2-response.json",
+      "sha256": "c5c8e15f17725b009dbf0c9ccc138726269875d673490b325cb4543c600427c5",
+      "bytes": 10117,
+      "retainedInPacket": false,
+      "reason": "Raw CLI envelope retained privately; its exact original review result is published as claude-round-2-report.md.txt."
+    },
+    {
+      "sourceName": "review-round-1-auto.json",
+      "sha256": "cbf89700b9d38a6aee32f205fed50ce6a0a0443eff8ed6921637e78d4a894490",
+      "bytes": 3019,
+      "retainedInPacket": false,
+      "reason": "Raw automated-review envelope retained privately; actual review identity, response link and disposition remain on PR #903."
+    }
+  ],
+  "files": [
+    {
+      "path": "README.md",
+      "kind": "formatted-reader-page",
+      "bytes": 11243,
+      "sha256": "308614dc694e70758af9f72ee8497769c3102b410aaf8afea5cb7ba6e3526522"
+    },
+    {
+      "path": "evidence/acceptance-run-7.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 1206,
+      "sha256": "6cf4a0975b8a11889fd70da0eb596c32b783b9a02e9b6c6ff0fbcb2b13fe12ee"
+    },
+    {
+      "path": "evidence/browser-acceptance-receipt.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 5375,
+      "sha256": "ec9537f2cdc7cd150c0fe85a725e5aa604022a96e472833d1997edf95525b61d"
+    },
+    {
+      "path": "evidence/ci-0e86565d-coverage.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 1934,
+      "sha256": "deb1e35b700138b1ac60f785d7e4058bab95882064cb15a13dc04c1b603cbaa4"
+    },
+    {
+      "path": "evidence/claude-round-2-report.md.txt",
+      "kind": "unchanged-original",
+      "bytes": 8029,
+      "sha256": "3d6fe0029a8d74382b8b1173767378312fab388855852022d293d6cafeed1ccc"
+    },
+    {
+      "path": "evidence/final-astra-review.md.txt",
+      "kind": "unchanged-original",
+      "bytes": 10947,
+      "sha256": "b7eb3bba9706a98c8203125b3a95941bff2b83406e4a2b269c97a2dfa61c0dc5"
+    },
+    {
+      "path": "evidence/final-cap-adapter-core-run.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 6637,
+      "sha256": "bd638f1e6dc9050b962d64c25e5bfacf73553bca5438c796ff7670aa16a68190"
+    },
+    {
+      "path": "evidence/final-cap-browser-15.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 2208,
+      "sha256": "3a3e4d3b07421fb0d5783276bf32de371d8876c0aa26b91bc3ffc2ca937c8b20"
+    },
+    {
+      "path": "evidence/final-cap-source-snapshot.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 1316,
+      "sha256": "146a9d29dc503cacca9de96fa08dcd455e2a123c7e974f78fb0649fa735dcf75"
+    },
+    {
+      "path": "evidence/final-recording-limit-repro.json",
+      "kind": "unchanged-original",
+      "bytes": 2327,
+      "sha256": "b42837b8d5784466d805c787777e6c2063053ed5c55f24349f554309f0532bc2"
+    },
+    {
+      "path": "evidence/final-two-request-whisper-assessment.json",
+      "kind": "unchanged-original",
+      "bytes": 904,
+      "sha256": "b2bbce90b3ce1291adf40c57c0ba1265d4aa80446ad893f94064794f3efbce6e"
+    },
+    {
+      "path": "evidence/final-two-request-whisper-receipt.json",
+      "kind": "unchanged-original",
+      "bytes": 992,
+      "sha256": "6d04e3a7171a868a6a60cf2856de529ded52ea386ce00d6b5e5857024bdc6726"
+    },
+    {
+      "path": "evidence/local-gates-receipt.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 5505,
+      "sha256": "3875dc7f830999297d4d317e4aa65eb60701d94fc4930a8da5b3a7433100ba85"
+    },
+    {
+      "path": "evidence/rearm-regression-receipt.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 2669,
+      "sha256": "87a38b2a4e5cd8b998e4420fd3029bda5502d8d94ec6f8f29b6633fb0ae0ecec"
+    },
+    {
+      "path": "evidence/review-round2-browser-qa.md.txt",
+      "kind": "unchanged-original",
+      "bytes": 7095,
+      "sha256": "f5c85ea25cdf10fbfb67a281edaad0cd159714ff400f4ab8a2c1ba9783867487"
+    },
+    {
+      "path": "evidence/review-status-receipt.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 1185,
+      "sha256": "accbe85a138eddb8f8ab08730dba80deb8691b20d5be4b5f82d60b701144e7fc"
+    },
+    {
+      "path": "evidence/review2-boundary-whisper-assessment.json",
+      "kind": "unchanged-original",
+      "bytes": 544,
+      "sha256": "0b66b4579ec79db2c9eebb10ca27aefa07bc9407bc7947cf8e87ec424750f260"
+    },
+    {
+      "path": "evidence/review2-boundary-whisper-receipt.json",
+      "kind": "unchanged-original",
+      "bytes": 987,
+      "sha256": "62a34022de7f639a2532d0c67306b247beb125d457f868b3a69835c76e807dd3"
+    },
+    {
+      "path": "evidence/review2-final-browser-14.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 2208,
+      "sha256": "799b5528f53e62c644db35309f747be4d83e19306afaf5a6fb63cb789c397bc1"
+    },
+    {
+      "path": "evidence/review2-final-browser-qa.md.txt",
+      "kind": "unchanged-original",
+      "bytes": 5910,
+      "sha256": "0711d48cbf814aab2e646cbda58ee85990150a13ec5690ca5fd2f578b5e7baea"
+    },
+    {
+      "path": "evidence/review2-settings-focused.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 531,
+      "sha256": "3e60ef2061824abead0cd377394189ecee3e2a6235545c66a7d2bccf17c4c4ab"
+    },
+    {
+      "path": "evidence/review2-source-snapshot.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 5809,
+      "sha256": "8c0df69fea499bc554508be7f3504cb84e7cdc9268f7933bf14417402a2f58c8"
+    },
+    {
+      "path": "evidence/review2-validation.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 4680,
+      "sha256": "9be2f506f6b9dc83cbd75b3c266aeb4597def8bc01d73a37ab860e661f965ca8"
+    },
+    {
+      "path": "evidence/review2-web-coverage-source.json",
+      "kind": "derived-public-safe-summary",
+      "bytes": 2791,
+      "sha256": "f0222ca308f89fdf8152a5b8f4308e71ef9cbb838a02aa8e634e57672c684a84"
+    },
+    {
+      "path": "evidence/round2-long-late-anchor-focused.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 362,
+      "sha256": "4a45627a381ac16fbf0ef656e0ce9181b9617d010e381239e824c11cb1700c53"
+    },
+    {
+      "path": "evidence/round2-repaired-browser-2.log.txt",
+      "kind": "unchanged-original",
+      "bytes": 2055,
+      "sha256": "d6afdd828391a874efe6424c9e40df5b36c983b2da6bb58449dba81d8bfc6a8f"
+    },
+    {
+      "path": "final-cap-disposition.md",
+      "kind": "formatted-reader-page",
+      "bytes": 4950,
+      "sha256": "62ca6160a6f7d47de0bcec6222804638e7195553e4a3a90048471b21457cb00d"
+    },
+    {
+      "path": "review-round-2-dispositions.md",
+      "kind": "formatted-reader-page",
+      "bytes": 9847,
+      "sha256": "3abc00fa6414548dff50c5d7606bdcafb11cf0ed1e69494f2d6b34fe446195bc"
+    }
+  ],
+  "selfHashPolicy": "Manifest excludes its own digest.",
+  "reviewStatus": {
+    "roundsCompleted": 3,
+    "maximumRounds": 3,
+    "oppositeFamilyModel": "claude-opus-5-6",
+    "finalAstra": "Actual round-3 response retained in evidence/final-astra-review.md.txt",
+    "lastIndependentlyReviewedHead": "ebe10c27600283476aa6ddc34d3cbc608e3beeeb",
+    "recommendationAtReviewedHead": "request-changes: F1 (P2)",
+    "findingsDisposition": "Finite F1 repair and root assessment in final-cap-disposition.md; repaired head is not independently reviewed."
+  }
+}

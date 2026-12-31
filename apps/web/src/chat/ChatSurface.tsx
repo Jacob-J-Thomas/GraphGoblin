@@ -40,6 +40,9 @@ import {
 } from './recorder.js';
 import { currentCompositionMode, useCompositionMode } from '../lib/composition-mode.js';
 import { useDictation } from './useDictation.js';
+import { useHandsFree } from '../goblin/useHandsFree.js';
+import { HandsFreeControls } from '../goblin/HandsFreeControls.js';
+import { randomRequestId } from '../lib/request-id.js';
 
 export interface ChatSurfaceProps {
   client: ChatClient;
@@ -50,6 +53,8 @@ export interface ChatSurfaceProps {
   ownerSummary?: (systemLoopId: string) => ReactNode;
   onSetupVoice?: () => void;
   sessionRefreshKey?: number;
+  /** Actual paired device identity. Owner Chat never enables hands-free. */
+  deviceId?: string;
 }
 /** Keep approved composer/status JSX owned by ChatSurface while choosing its audience layout. */
 function ChatSurfaceFrame({
@@ -329,6 +334,7 @@ export function ChatSurface({
   ownerSummary,
   onSetupVoice,
   sessionRefreshKey,
+  deviceId,
 }: ChatSurfaceProps) {
   const authRef = useRef(onAuthenticationError);
   authRef.current = onAuthenticationError;
@@ -498,6 +504,42 @@ export function ChatSurface({
     onInterrupted: () => setAnnouncement('Dictation stopped. Nothing was added to your message.'),
   });
   const dictationActive = dictation.phase !== 'idle';
+  const dictationRef = useRef(dictation);
+  dictationRef.current = dictation;
+  // This captures actual domain owners and the credential-bound client, never credential text.
+  const captureContext = useMemo(
+    () => ({
+      identity: randomRequestId(),
+      client,
+      storageKey,
+      deviceId,
+      controller,
+      recorder,
+      uploadController,
+      conversationId: state.conversationId,
+    }),
+    [client, storageKey, deviceId, controller, recorder, uploadController, state.conversationId],
+  );
+  const currentContextRef = useRef(captureContext);
+  currentContextRef.current = captureContext;
+  const handsFreeReadyRef = useRef<(pcm: ArrayBuffer, identity: string) => Promise<boolean>>(() =>
+    Promise.resolve(false),
+  );
+  const handsFreeWaitersRef = useRef(new Set<() => void>());
+  const handsFreeStopGenerationRef = useRef(0);
+  const [handsFreeWaitingReply, setHandsFreeWaitingReply] = useState(false);
+  useEffect(() => {
+    for (const check of handsFreeWaitersRef.current) check();
+  }, [captureContext]);
+  const handsFreeMountedRef = useRef(true);
+  useEffect(() => {
+    handsFreeMountedRef.current = true;
+    const waiters = handsFreeWaitersRef.current;
+    return () => {
+      handsFreeMountedRef.current = false;
+      for (const check of waiters) check();
+    };
+  }, []);
   const revealTail = useCallback(
     () => endRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' }),
     [],
@@ -614,12 +656,14 @@ export function ChatSurface({
   const newConversation = () => {
     const current = controller.getSnapshot();
     if (current.pending || current.sending || current.retryBlocked) return;
+    handsFree.pause();
     resetConversationAnnouncement();
     void controller.newConversation();
   };
   const selectConversation = (conversationId: string) => {
     const current = controller.getSnapshot();
     if (current.pending || current.sending || current.retryBlocked) return;
+    handsFree.pause();
     resetConversationAnnouncement();
     void chatErrors.run(() => controller.selectConversation(conversationId));
   };
@@ -696,12 +740,119 @@ export function ChatSurface({
     recording.status !== 'requesting' &&
     !preparing &&
     sendable;
-  const send = async () => {
-    if (!canSend || busyRef.current) return;
+  const handsFreeEligible = (identity: string) => {
+    const context = currentContextRef.current;
+    if (
+      owner ||
+      !deviceId ||
+      identity !== context.identity ||
+      context !== captureContext ||
+      busyRef.current ||
+      getChatUpdateLocked()
+    )
+      return false;
+    const current = context.controller.getSnapshot();
+    const voice = context.recorder.getSnapshot();
+    const upload = context.uploadController.getSnapshot();
+    const dictationRecording = getConversationRecorder(
+      `${storageKey}/dictation`,
+      current.session?.limits.maxAudioBytes ?? 10 * 1024 * 1024,
+    ).getSnapshot();
+    return (
+      current.conversationId === context.conversationId &&
+      current.online &&
+      !current.authenticationFailed &&
+      !current.loading &&
+      !current.checking &&
+      !current.sending &&
+      !current.pending &&
+      !current.retryBlocked &&
+      Boolean(current.session?.readiness.audio.ready) &&
+      !current.draft.trim() &&
+      !current.turns.some(
+        (turn) => isActiveTurn(turn) && !current.retiredRequestIds.includes(turn.requestId),
+      ) &&
+      !voice.dirty &&
+      voice.status === 'idle' &&
+      !upload.saved &&
+      upload.phase === 'idle' &&
+      dictationRef.current.phase === 'idle' &&
+      !dictationRecording.dirty
+    );
+  };
+  const handsFree = useHandsFree({
+    deviceId: owner ? undefined : deviceId,
+    storageKey,
+    identity: captureContext.identity,
+    eligible: handsFreeEligible(captureContext.identity),
+    isEligible: handsFreeEligible,
+    onReady: (pcm, identity) => handsFreeReadyRef.current(pcm, identity),
+    onStop: () => {
+      handsFreeStopGenerationRef.current++;
+      for (const check of handsFreeWaitersRef.current) check();
+    },
+  });
+  const send = async (
+    expected?: typeof captureContext,
+  ): Promise<boolean | Pick<ChatTurn, 'requestId' | 'conversationId'>> => {
+    // Asynchronous capture callbacks must never use a previous render's hasVoice/canSend.
+    const current = controller.getSnapshot();
+    const voice = recorder.getSnapshot();
+    const uploadAtStart = uploadController.getSnapshot();
+    const voiceBusy = ['requesting', 'recording', 'finalizing'].includes(voice.status);
+    const withVoice = voice.segments.length > 0 || voiceBusy || Boolean(uploadAtStart.saved?.audio);
+    const fixed = currentContextRef.current;
+    if (
+      busyRef.current ||
+      fixed.controller !== controller ||
+      fixed.recorder !== recorder ||
+      (expected && (fixed !== expected || current.conversationId !== expected.conversationId)) ||
+      !current.online ||
+      current.authenticationFailed ||
+      current.loading ||
+      current.checking ||
+      current.pending ||
+      current.sending ||
+      current.retryBlocked ||
+      current.turns.some(
+        (turn) => isActiveTurn(turn) && !current.retiredRequestIds.includes(turn.requestId),
+      ) ||
+      dictationRef.current.phase !== 'idle' ||
+      voice.status === 'requesting' ||
+      ['uploading', 'checking', 'uncertain', 'retired'].includes(uploadAtStart.phase) ||
+      !(withVoice
+        ? current.session?.readiness.audio.ready
+        : current.session?.readiness.text.ready) ||
+      !(withVoice || current.draft.trim())
+    )
+      return false;
     if (getChatUpdateLocked()) {
       showAudioError('The app is updating. Try sending again in a moment.');
-      return;
+      return false;
     }
+    // Manual text/voice Send takes local microphone ownership before finalizing its own draft.
+    if (!expected) handsFree.pause();
+    const captionAtSend = current.draft;
+    const stopGeneration = handsFreeStopGenerationRef.current;
+    const stillOwned = () => {
+      const latest = controller.getSnapshot();
+      return (
+        currentContextRef.current === fixed &&
+        latest.conversationId === fixed.conversationId &&
+        latest.online &&
+        !latest.authenticationFailed &&
+        !latest.retryBlocked &&
+        !latest.pending &&
+        !latest.sending &&
+        Boolean(latest.session?.readiness.audio.ready) &&
+        !getChatUpdateLocked() &&
+        !latest.turns.some(
+          (turn) => isActiveTurn(turn) && !latest.retiredRequestIds.includes(turn.requestId),
+        ) &&
+        (!expected ||
+          (latest.draft === captionAtSend && handsFreeStopGenerationRef.current === stopGeneration))
+      );
+    };
     setPreparing(true);
     setChatSubmissionUnresolved(storageKey, true);
     busyRef.current = true;
@@ -711,19 +862,25 @@ export function ChatSurface({
     dictation.clearError();
     let finalizingRecording = false;
     try {
-      if (hasVoice) {
-        let upload = uploadState.saved?.audio;
+      if (withVoice) {
+        let upload = uploadAtStart.saved?.audio;
         if (!upload) {
           finalizingRecording = true;
           const frozen = await recordingErrors.run(() => recorder.freeze());
           finalizingRecording = false;
-          if (!frozen) return;
+          if (!frozen) return false;
+          if (!stillOwned()) {
+            recorder.thaw();
+            return false;
+          }
           setUploading(true);
-          upload = await uploadErrors.run(() => uploadController.upload(frozen.blob, state.draft));
+          upload = await uploadErrors.run(() =>
+            uploadController.upload(frozen.blob, captionAtSend),
+          );
         }
-        if (!upload) {
+        if (!upload || !stillOwned()) {
           recorder.thaw();
-          return;
+          return false;
         }
         submittedRef.current = { recorder };
         const uploadedAudioId = upload.id;
@@ -732,7 +889,7 @@ export function ChatSurface({
             {
               kind: 'audio',
               audioId: uploadedAudioId,
-              ...(state.draft.trim() ? { caption: state.draft } : {}),
+              ...(captionAtSend.trim() ? { caption: captionAtSend } : {}),
             },
             {
               ...(uploadController.getSnapshot().saved?.pending
@@ -745,22 +902,32 @@ export function ChatSurface({
         const snapshot = controller.getSnapshot();
         const pendingId = snapshot.pending?.request.requestId;
         const admitted = snapshot.turns.find(
-          (turn) => turn.input.kind === 'audio' && turn.input.audioId === upload.id,
+          (turn) => turn.input.kind === 'audio' && turn.input.audioId === uploadedAudioId,
         );
         if (admitted) {
+          // The send may itself assign a new conversation. Retire its captured recorder, not a
+          // newly selected owner's content, and never treat that assignment as cancellation.
           recorder.discard();
           uploadController.clear();
           submittedRef.current = undefined;
+          textareaRef.current?.focus();
+          revealTail();
+          return expected
+            ? { requestId: admitted.requestId, conversationId: admitted.conversationId }
+            : true;
         } else if (pendingId) submittedRef.current = { recorder, requestId: pendingId };
         else {
           recorder.thaw();
           submittedRef.current = undefined;
         }
-      } else await chatErrors.run(() => controller.send({ kind: 'text', text: state.draft }));
+        return false;
+      }
+      await chatErrors.run(() => controller.send({ kind: 'text', text: captionAtSend }));
       textareaRef.current?.focus();
       revealTail();
+      return true;
     } catch (error) {
-      // No replay after ambiguous upload acknowledgement: the operation identity is recovered separately.
+      // No replay after ambiguous upload acknowledgement: recover its existing identity by GET.
       if (error instanceof ChatApiError && error.status === 410)
         await controller.unavailable(error);
       recorder.thaw();
@@ -768,17 +935,68 @@ export function ChatSurface({
         error instanceof Error
           ? error.message
           : 'Couldn’t send this recording. Your draft is kept.',
-        // freeze rethrows a recorder failure: its alternate presentation is the same event.
         finalizingRecording && recorder.getSnapshot().error
           ? recordingErrors.getSnapshot()
           : undefined,
       );
+      return false;
     } finally {
       busyRef.current = false;
       setPreparing(false);
       setUploading(false);
       setChatSubmissionUnresolved(storageKey, false);
     }
+  };
+  handsFreeReadyRef.current = async (pcm, identity) => {
+    // Validate immediately before synchronous import, which marks the draft dirty for updates.
+    const expected = currentContextRef.current;
+    if (identity !== expected.identity || !handsFreeEligible(identity)) return false;
+    const stopGeneration = handsFreeStopGenerationRef.current;
+    try {
+      expected.recorder.importPcm(pcm);
+    } catch (error) {
+      recordingFailed(error);
+      return false;
+    } finally {
+      new Uint8Array(pcm).fill(0);
+    }
+    const admitted = await send(expected);
+    if (!admitted || typeof admitted === 'boolean') return false;
+    // Admission alone is insufficient to arm another request. Wait through the existing
+    // controller's read-only polling for this exact turn's successful reply, never replay it.
+    setHandsFreeWaitingReply(true);
+    return new Promise<boolean>((resolve) => {
+      let unsubscribe = () => {};
+      const finish = (success: boolean) => {
+        unsubscribe();
+        handsFreeWaitersRef.current.delete(check);
+        resolve(success);
+      };
+      const check = () => {
+        const context = currentContextRef.current;
+        const current = expected.controller.getSnapshot();
+        if (
+          !handsFreeMountedRef.current ||
+          handsFreeStopGenerationRef.current !== stopGeneration ||
+          context.client !== expected.client ||
+          context.controller !== expected.controller ||
+          context.storageKey !== expected.storageKey ||
+          context.deviceId !== expected.deviceId ||
+          current.authenticationFailed ||
+          current.retiredRequestIds.includes(admitted.requestId) ||
+          current.conversationId !== admitted.conversationId
+        ) {
+          finish(false);
+          return;
+        }
+        const result = current.turns.find((turn) => turn.requestId === admitted.requestId);
+        if (result && !isActiveTurn(result))
+          finish(result.runStatus === 'succeeded' && Boolean(result.response) && !result.error);
+      };
+      handsFreeWaitersRef.current.add(check);
+      unsubscribe = expected.controller.subscribe(check);
+      check();
+    }).finally(() => setHandsFreeWaitingReply(false));
   };
   const invalidateUploadedDraft = () => {
     const audio = uploadController.getSnapshot().saved?.audio;
@@ -794,6 +1012,7 @@ export function ChatSurface({
   // default (#672). Voice messages and dictation both start the microphone on this one surface.
   const recordingSurface: RecordingSurface = owner ? 'owner' : 'goblin';
   const toggleRecording = async () => {
+    handsFree.pause();
     if (captureBusy) {
       setAudioError(undefined);
       await recordingErrors.run(() => recorder.stop());
@@ -827,6 +1046,7 @@ export function ChatSurface({
     );
   /** Dictation's microphone: recording's guards, plus its own guided-voice and readiness reason. */
   const startDictation = async () => {
+    handsFree.pause();
     if (captureBusy || dictationActive || activeTurn || unresolved) return;
     if (unavailableVoice) {
       if (owner && voiceOff && onSetupVoice) onSetupVoice();
@@ -1267,6 +1487,26 @@ export function ChatSurface({
               }}
             />
           </div>
+        ) : null}
+        {!owner && deviceId ? (
+          <HandsFreeControls
+            controls={handsFree}
+            waitingForReply={handsFreeWaitingReply}
+            onStatus={setAnnouncement}
+            reason={
+              state.authenticationFailed
+                ? 'Pair this device again to use hands-free.'
+                : !state.online
+                  ? 'Reconnect before resuming hands-free.'
+                  : unavailableVoice
+                    ? audioReason
+                    : !handsFree.snapshot.active &&
+                        !handsFreeEligible(captureContext.identity) &&
+                        !handsFree.snapshot.dirty
+                      ? 'Finish or discard the current draft or request before resuming hands-free.'
+                      : undefined
+            }
+          />
         ) : null}
         {blocked ? (
           <div

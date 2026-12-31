@@ -93,6 +93,8 @@ export default defineConfig({
         // The fonts are part of the shell, every face Settings offers included (public/fonts), so
         // the offline app keeps whichever typeface was chosen.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+        // Local wake assets belong to the separate Goblin client cache.
+        globIgnores: ['hands-free/**'],
         navigateFallback: `${APP_BASE}index.html`,
         navigateFallbackAllowlist: [/^\/app\//],
         runtimeCaching: [],

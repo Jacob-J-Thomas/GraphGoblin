@@ -19,6 +19,8 @@ export default tseslint.config(
       'apps/web/test-results/.playwright-artifacts-*/traces/**',
       // Generated code (for example the OpenAPI types in packages/api-client) is not linted.
       '**/src/generated/**',
+      // Unmodified upstream WASM loader, pinned and verified by the Goblin build.
+      'apps/web/public/hands-free/v1/fvad.js',
     ],
   },
   js.configs.recommended,

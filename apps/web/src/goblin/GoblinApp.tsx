@@ -422,6 +422,7 @@ export function GoblinApp({ initialCode }: { initialCode: string }) {
       <ChatSurface
         client={client}
         storageKey={GOBLIN_CHAT_STORAGE_KEY}
+        deviceId={device.deviceId}
         onAuthenticationError={loseAccess}
         sessionRefreshKey={checkCount}
       />

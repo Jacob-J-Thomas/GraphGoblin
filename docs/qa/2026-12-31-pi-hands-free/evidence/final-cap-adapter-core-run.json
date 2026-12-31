@@ -1,0 +1,266 @@
+{
+  "description": "Actual adapter/core, synthetic numeric words and PCM only; not real Vosk or hardware. Source path redacted; product source is bound by evidence/final-cap-source-snapshot.json.",
+  "fixedAssertions": true,
+  "constants": {
+    "wakeEndSample": 10080,
+    "capEndSample": 1930080,
+    "flushedThroughSample": 1931200
+  },
+  "cases": [
+    {
+      "name": "word-before-cap",
+      "delayed": false,
+      "inputWordEnds": [
+        0.99,
+        120.6
+      ],
+      "firstProofEnd": 15840,
+      "finalProofEnd": 1929600,
+      "finalProofStart": 10080,
+      "nextSample": 1931200,
+      "finalizationEnd": 1930080,
+      "completion": [
+        {
+          "type": "ready",
+          "reason": "limit",
+          "startSample": 10080,
+          "endSample": 1930080,
+          "bytes": 3840000
+        }
+      ],
+      "after": {
+        "state": "ready",
+        "generation": 1,
+        "identity": "word-before-cap",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "word-at-cap",
+      "delayed": false,
+      "inputWordEnds": [
+        0.99,
+        120.63
+      ],
+      "firstProofEnd": 15840,
+      "finalProofEnd": 1930080,
+      "finalProofStart": 10080,
+      "nextSample": 1931200,
+      "finalizationEnd": 1930080,
+      "completion": [
+        {
+          "type": "ready",
+          "reason": "limit",
+          "startSample": 10080,
+          "endSample": 1930080,
+          "bytes": 3840000
+        }
+      ],
+      "after": {
+        "state": "ready",
+        "generation": 1,
+        "identity": "word-at-cap",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "earlier-word-then-straddling-tail",
+      "delayed": false,
+      "inputWordEnds": [
+        0.99,
+        120.66
+      ],
+      "firstProofEnd": 15840,
+      "finalProofEnd": 15840,
+      "finalProofStart": 10080,
+      "nextSample": 1931200,
+      "finalizationEnd": 1930080,
+      "completion": [
+        {
+          "type": "ready",
+          "reason": "limit",
+          "startSample": 10080,
+          "endSample": 1930080,
+          "bytes": 3840000
+        }
+      ],
+      "after": {
+        "state": "ready",
+        "generation": 1,
+        "identity": "earlier-word-then-straddling-tail",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "earlier-word-then-flushed-endpoint-tail",
+      "delayed": false,
+      "inputWordEnds": [
+        0.99,
+        120.7
+      ],
+      "firstProofEnd": 15840,
+      "finalProofEnd": 15840,
+      "finalProofStart": 10080,
+      "nextSample": 1931200,
+      "finalizationEnd": 1930080,
+      "completion": [
+        {
+          "type": "ready",
+          "reason": "limit",
+          "startSample": 10080,
+          "endSample": 1930080,
+          "bytes": 3840000
+        }
+      ],
+      "after": {
+        "state": "ready",
+        "generation": 1,
+        "identity": "earlier-word-then-flushed-endpoint-tail",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "delayed-first-alignment-with-early-word-and-late-tail",
+      "delayed": true,
+      "inputWordEnds": [
+        0.99,
+        120.66
+      ],
+      "firstProofEnd": null,
+      "finalProofEnd": 15840,
+      "finalProofStart": 10080,
+      "nextSample": 1931200,
+      "finalizationEnd": 1931200,
+      "completion": [
+        {
+          "type": "ready",
+          "reason": "limit",
+          "startSample": 10080,
+          "endSample": 1930080,
+          "bytes": 3840000
+        }
+      ],
+      "after": {
+        "state": "ready",
+        "generation": 1,
+        "identity": "delayed-first-alignment-with-early-word-and-late-tail",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "prior-in-bound-proof-survives-final-with-only-late-tail",
+      "delayed": false,
+      "inputWordEnds": [
+        120.66
+      ],
+      "firstProofEnd": 15840,
+      "finalProofEnd": null,
+      "finalProofStart": null,
+      "nextSample": 1931200,
+      "finalizationEnd": 1930080,
+      "completion": [
+        {
+          "type": "ready",
+          "reason": "limit",
+          "startSample": 10080,
+          "endSample": 1930080,
+          "bytes": 3840000
+        }
+      ],
+      "after": {
+        "state": "ready",
+        "generation": 1,
+        "identity": "prior-in-bound-proof-survives-final-with-only-late-tail",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "delayed-wake-only",
+      "delayed": true,
+      "inputWordEnds": [],
+      "firstProofEnd": null,
+      "finalProofEnd": null,
+      "finalProofStart": null,
+      "nextSample": 1931200,
+      "finalizationEnd": 1931200,
+      "completion": [
+        {
+          "type": "discarded",
+          "reason": "no-request-speech"
+        }
+      ],
+      "after": {
+        "state": "standby",
+        "generation": 1,
+        "identity": "delayed-wake-only",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "delayed-only-straddling-word",
+      "delayed": true,
+      "inputWordEnds": [
+        120.66
+      ],
+      "firstProofEnd": null,
+      "finalProofEnd": null,
+      "finalProofStart": null,
+      "nextSample": 1931200,
+      "finalizationEnd": 1931200,
+      "completion": [
+        {
+          "type": "discarded",
+          "reason": "no-request-speech"
+        }
+      ],
+      "after": {
+        "state": "standby",
+        "generation": 1,
+        "identity": "delayed-only-straddling-word",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    },
+    {
+      "name": "delayed-only-post-cap-word",
+      "delayed": true,
+      "inputWordEnds": [
+        120.69
+      ],
+      "firstProofEnd": null,
+      "finalProofEnd": null,
+      "finalProofStart": null,
+      "nextSample": 1931200,
+      "finalizationEnd": 1931200,
+      "completion": [
+        {
+          "type": "discarded",
+          "reason": "no-request-speech"
+        }
+      ],
+      "after": {
+        "state": "standby",
+        "generation": 1,
+        "identity": "delayed-only-post-cap-word",
+        "nextSample": 1931200,
+        "retainedStartSample": 1931200,
+        "retainedSamples": 0
+      }
+    }
+  ]
+}

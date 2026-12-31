@@ -6,6 +6,8 @@ packages:
 # Drizzle Kit does not import this deprecated loader; remove its unused esbuild chain.
 overrides:
   '@esbuild-kit/esm-loader': '-'
+  # Redocly pins the affected patch; retain its API while fixing GHSA-2xrw-5p2q-h55j.
+  'js-yaml@4.3.2': 4.3.3
 
 # Dependency lifecycle scripts allowed to run (pnpm blocks all others). esbuild only validates its binary.
 allowBuilds:

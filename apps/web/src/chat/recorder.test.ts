@@ -16,7 +16,11 @@ import {
   supportedChatAudioType,
 } from './recorder.js';
 import { lockChatUpdate, unlockChatUpdate } from '../pwa/chat-update-guard.js';
-import { MicrophoneController, MICROPHONE_DEVICE_KEY } from './microphone.js';
+import {
+  MicrophoneController,
+  MICROPHONE_DEVICE_KEY,
+  claimMicrophoneCapture,
+} from './microphone.js';
 
 class Track extends EventTarget {
   readyState = 'live';
@@ -193,6 +197,7 @@ beforeEach(() => {
   localStorage.removeItem(MICROPHONE_DEVICE_KEY);
 });
 afterEach(() => {
+  unlockChatUpdate('import-test');
   for (const value of recorders) value.discard();
   recorders.length = 0;
   for (const check of microphoneChecks) {
@@ -1268,5 +1273,187 @@ describe('bounded PCM voice drafts', () => {
     expect(owner.getSnapshot().error).not.toMatch(/Settings|microphone check|choose/);
     expect(owner.getSnapshot().segments).toHaveLength(1);
     expect(localStorage.getItem(MICROPHONE_DEVICE_KEY)).toBe('unplugged-headset');
+  });
+});
+
+describe('manual microphone handoff from hands-free', () => {
+  it('creates and resumes audio during the gesture, then records after the local lock finishes releasing', async () => {
+    let held = false;
+    const request = vi.fn(
+      async (
+        _name: string,
+        _options: LockOptions,
+        callback: (lock: Lock | null) => Promise<void>,
+      ) => {
+        if (held) return callback(null);
+        held = true;
+        try {
+          return await callback({ name: 'capture', mode: 'exclusive' });
+        } finally {
+          held = false;
+        }
+      },
+    );
+    Object.assign(navigator, { locks: { request } });
+    const handsFree = claimMicrophoneCapture({ requireCrossTab: true })!;
+    try {
+      await handsFree.request({ audio: true });
+      handsFree.release();
+      expect(held).toBe(true);
+      const value = recorder();
+      const starting = value.start('goblin');
+      expect(Context.instances).toHaveLength(1);
+      expect(Context.resumeAudio).toHaveBeenCalledOnce();
+      expect(getUserMedia).toHaveBeenCalledOnce();
+      await starting;
+      expect(value.getSnapshot()).toMatchObject({ status: 'recording', error: undefined });
+      expect(getUserMedia).toHaveBeenCalledTimes(2);
+    } finally {
+      handsFree.release();
+    }
+  });
+
+  it('reports actual foreign-tab contention as waiting and releases setup without claiming permission denial', async () => {
+    const request = vi.fn(
+      (_name: string, _options: LockOptions, callback: (lock: Lock | null) => Promise<void>) =>
+        callback(null),
+    );
+    Object.assign(navigator, { locks: { request } });
+    const value = recorder();
+    await value.start('goblin');
+    expect(value.getSnapshot()).toMatchObject({
+      status: 'idle',
+      dirty: false,
+      permission: 'unknown',
+      errorRecovery: 'wait',
+      error:
+        'The microphone is in use in another tab. Stop the microphone in the other tab, then try again.',
+    });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(Context.instances[0]!.close).toHaveBeenCalledOnce();
+    Object.assign(navigator, { locks: undefined });
+    await value.start('goblin');
+    expect(value.getSnapshot()).toMatchObject({ status: 'recording', error: undefined });
+  });
+});
+
+describe('canonical hands-free PCM draft import', () => {
+  it('publishes a dirty ready draft synchronously and freezes exact PCM beneath one canonical WAV header', async () => {
+    const value = recorder();
+    const input = new Uint8Array([0, 128, 255, 127, 52, 18]).buffer;
+    const dirty = vi.fn();
+    const unsubscribe = subscribeVoiceDrafts(dirty);
+    value.importPcm(input);
+    expect(value.getSnapshot()).toMatchObject({
+      status: 'ready',
+      dirty: true,
+      level: 0,
+      totalDurationMs: 0.1875,
+      permission: 'unknown',
+      blob: undefined,
+      error: undefined,
+    });
+    expect(dirty).toHaveBeenCalledOnce();
+    expect(anyVoiceDraftDirty()).toBe(true);
+    expect(lockChatUpdate('import-test')).toBe(false);
+    unlockChatUpdate('import-test');
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(Context.instances).toHaveLength(0);
+    // The draft owns immutable bytes even if its producer reuses the original buffer.
+    new Uint8Array(input).fill(0);
+    const frozen = (await value.freeze())!;
+    const wav = await bytes(frozen.blob);
+    const header = new DataView(wav);
+    expect(frozen.segments).toHaveLength(1);
+    expect(frozen.blob.type).toBe('audio/wav');
+    expect(frozen.blob.size).toBe(50);
+    expect(header.getUint16(22, true)).toBe(1);
+    expect(header.getUint32(24, true)).toBe(16_000);
+    expect(header.getUint16(34, true)).toBe(16);
+    expect(header.getUint32(40, true)).toBe(6);
+    expect([...new Uint8Array(wav, 44)]).toEqual([0, 128, 255, 127, 52, 18]);
+    value.thaw();
+    value.removeSegment(frozen.segments[0]!.id);
+    expect(value.getSnapshot()).toMatchObject({ status: 'idle', dirty: false });
+    value.importPcm(new ArrayBuffer(2));
+    value.cancel();
+    expect(value.getSnapshot()).toMatchObject({ status: 'idle', dirty: false, segments: [] });
+    unsubscribe();
+  });
+
+  it('rejects empty, partial, non-PCM-container and oversized payloads without creating a draft', () => {
+    const value = recorder(48);
+    for (const input of [new ArrayBuffer(0), new ArrayBuffer(1), new ArrayBuffer(6)]) {
+      expect(() => value.importPcm(input)).toThrow();
+      expect(value.getSnapshot()).toMatchObject({ status: 'idle', dirty: false, segments: [] });
+    }
+    expect(() =>
+      value.importPcm(new Blob(['arbitrary'], { type: 'audio/wav' }) as unknown as ArrayBuffer),
+    ).toThrow();
+    value.importPcm(new ArrayBuffer(4));
+    expect(value.getSnapshot().segments[0]!.byteLength).toBe(48);
+  });
+
+  it('accepts the exact 120-second bound and refuses even one extra frame', () => {
+    const value = recorder();
+    const maximum = ((16_000 * RECORDING_LIMIT_MS) / 1000) * 2;
+    expect(() => value.importPcm(new ArrayBuffer(maximum + 2))).toThrow(/limit/i);
+    expect(value.getSnapshot().dirty).toBe(false);
+    value.importPcm(new ArrayBuffer(maximum));
+    expect(value.getSnapshot().totalDurationMs).toBe(RECORDING_LIMIT_MS);
+  });
+
+  it('does not overwrite a manual draft or a frozen draft, and refuses an empty pending freeze', async () => {
+    const value = recorder();
+    await segment(value);
+    const original = value.getSnapshot();
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/draft/i);
+    expect(value.getSnapshot()).toBe(original);
+    await value.freeze();
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/draft/i);
+    value.discard();
+    const freezing = value.freeze();
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/draft/i);
+    await freezing;
+    value.importPcm(new ArrayBuffer(2));
+    expect(value.getSnapshot().dirty).toBe(true);
+  });
+
+  it('refuses requesting, recording and finalizing capture without disrupting its owner', async () => {
+    let resolve!: (stream: MediaStream) => void;
+    getUserMedia.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const value = recorder();
+    const starting = value.start();
+    expect(value.getSnapshot().status).toBe('requesting');
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/draft/i);
+    resolve({ getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream);
+    await starting;
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/draft/i);
+    latest().chunk([0.5]);
+    Node.automatic = false;
+    const stopped = value.stop();
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/draft/i);
+    await settleSetup();
+    latest().emit({ type: 'stopped', sequence: 1, frames: 1 });
+    await stopped;
+    expect(value.getSnapshot().segments).toHaveLength(1);
+  });
+
+  it('refuses an update lock and session draft capacity without publishing dirty state', () => {
+    const value = recorder();
+    expect(lockChatUpdate('import-test')).toBe(true);
+    try {
+      expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/updating/i);
+      expect(value.getSnapshot().dirty).toBe(false);
+    } finally {
+      unlockChatUpdate('import-test');
+    }
+    for (let i = 0; i < VOICE_MAX_DRAFTS; i++) recorder().importPcm(new ArrayBuffer(2));
+    expect(() => value.importPcm(new ArrayBuffer(2))).toThrow(/full/i);
+    expect(value.getSnapshot().dirty).toBe(false);
   });
 });

@@ -4,6 +4,27 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Paired Goblin adds opt-in device-local “Hey Goblin” hands-free requests (#902). A local wake
+  recognizer and VAD detect request-only audio, with adjustable 2.5-second silence before Send,
+  manual Send/Cancel and persistent mute. The bounded clip uses the existing voice upload,
+  workflow and uncertain-send recovery. Standby audio stays on the client. Hands-free defaults
+  off; microphone setup does not enable it. Each new or reloaded page starts Paused when saved
+  preferences are enabled and unmuted: Resume starts listening in that tab. A saved mute stays
+  muted; successful requests rearm automatically within the same page after their replies.
+  Runtime and actual Raspberry Pi microphone, background and performance qualification are
+  separate acceptance evidence.
+  **Upgrade:** rebuild and serve the matching Goblin client plus versioned local model/worker
+  assets, then update the existing paired `/goblin/` PWA after drafts are safe. Keep site data and
+  pairing; no store reset or loop change. Enable hands-free explicitly on the intended device,
+  or choose Resume in the updated/reopened tab if it was already enabled and unmuted.
+  See [the behavior and update steps](docs/09-frontend-and-pwa.md#local-goblin-hands-free-902) and
+  [hardware acceptance](docs/10-testing-and-quality.md#local-goblin-hands-free-902).
+
+- The delivery dependency audit updates transitive `ws` to 8.23.4 and `js-yaml` to 4.3.3,
+  resolving GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr and GHSA-2xrw-5p2q-h55j. A narrow
+  override replaces Redocly's exact affected `js-yaml` patch. Install the frozen lockfile and
+  rebuild; no data migration or configuration change is needed.
+
 - The note a signal wait adds to a run's messages when it wakes now names the signal, so a loop
   with several signal waits shows which one woke: `Signal "deploy" received: {"env":"prod"}`. A
   text payload shows without JSON quotes (`Signal "deploy" received: ship it`), and a signal sent

@@ -1,0 +1,126 @@
+# ADR-0098 - Device-local Goblin hands-free requests
+
+Date: 2026-12-30. Status: Accepted product direction under the owner's approved delivery handoff
+for [#902](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/902). This records the selected
+implementation boundary. Runtime qualification, independent QA, review, CI, merge, deployment and
+actual Raspberry Pi acceptance remain separate evidence; this ADR claims none of them complete.
+It extends [ADR-0065](ADR-0065-native-chat-system-loops-and-device-pairing.md) and preserves
+[ADR-0094](ADR-0094-configured-off-turn-dictation.md).
+
+## Context
+
+The kitchen Goblin must accept a spoken question while a recipe remains visible, without Record,
+Done or Send. After an explicit local opt-in, the client listens for “Hey Goblin”, finds the
+request's speech boundaries, sends one request-only voice message through the current paired
+chat workflow, shows its reply and returns to local standby. A wake phrase alone creates no
+upload, turn or run. Local Whisper on the gateway remains the request transcription route where
+configured; local wake recognition does not replace it.
+
+The existing manual recorder already creates bounded canonical WAV, protects unsent drafts from
+PWA updates, and shares upload/admission identities with read-only recovery after an unknown
+acknowledgement. Starting a second recorder after a wake would lose immediate request speech.
+Submitting a detector's partial text or filtering wake words after gateway transcription would
+send standby audio across the privacy boundary.
+
+## Decision
+
+### Consent and microphone ownership
+
+Hands-free is available only to a paired Goblin client. It is off and muted by default. Enable
+and Resume are explicit actions, separate from microphone setup. Persist only device-local
+`enabled`, deliberate `muted` and silence interval preferences, keyed to the paired device ID;
+store no credential, conversation, samples or recognition text in that preference. Deliberate
+mute survives restart. Each new or reloaded page starts locally paused even when saved
+preferences are enabled and unmuted, with an immediately available Resume action explaining
+that it starts listening in this tab. No AudioContext, recognizer/model instance or microphone
+capture starts before this local gesture. Saved mute remains muted and default-off remains off.
+Within the same page, an exact successful request and reply may rearm automatically without a
+new gesture. Unavailable preference storage fails closed.
+
+Setup, manual recording, dictation and hands-free share the microphone lease. An exclusive Web
+Lock extends ownership across tabs on the same origin, including a pending permission request;
+hands-free requires this arbitration. Never steal another capture. Disable, mute, sign-out,
+revocation, device or track loss, audio interruption, page termination and capture-identity change
+stop capture, release resources and invalidate stale work. Media playback in Goblin suppresses
+wake capture so the client cannot answer its own output.
+
+### Local recognition and request boundaries
+
+Keep the recognizer and voice activity detector in the client: `vosk-browser` 0.0.8 with the
+Vosk small English `vosk-model-small-en-us-0.15` model, and WebRTC VAD through
+`@echogarden/fvad-wasm` 0.2.0. Serve versioned static assets from the gateway's Goblin build and precache the complete public
+model (about 40 MiB) and runtime files in the Goblin service-worker scope;
+there is no CDN, cloud detector, browser SpeechRecognition fallback, new companion service or
+new gateway speech endpoint. The [layers diagram](../diagrams/02-layers.drawio.svg) shows the
+AudioWorklet and recognition worker boundary. The runtime, model provenance, complete bundled
+notices, integrity and any narrowly reviewed licence exception belong in the
+[licence ledger](../research/licenses.md).
+
+An ongoing AudioWorklet supplies ordered mono PCM to a bounded capture core and the local
+engine. The core uses sample indexes, generation and candidate IDs. It retains bounded standby
+pre-roll in volatile memory, erases unused samples and fixes device, credential and conversation
+identity for each capture. Recognition text is transient within the local engine and is neither
+persisted nor logged; the core receives numeric boundaries only. Origin-local extracted-model
+storage is a model cache, not a recording or transcript store.
+
+A constrained “Hey Goblin” candidate is tentative. Require aligned final `hey`/`goblin` in the
+constrained recognizer, a corresponding full-vocabulary `goblin`, and a distinct positive-duration
+request word after its end before a clip can leave the core. The two recognizers share one model
+and are correlated views, not independent detectors. Cut PCM at the verified full `goblin` end,
+including when the request has no pause. Missing, contradictory, stale or out-of-buffer alignment
+is discarded locally. A partial text callback, callback arrival time or VAD hangover is never a
+phrase boundary or proof of a request. Wake-only and no-speech timeout send nothing.
+
+### Speech endpoint and one handoff
+
+The default silence interval is 2.5 seconds and is adjustable independently of any future
+follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
+without detected speech abandons the wake; the shorter request-silence setting never ends a
+wake-only candidate. Measure that inactivity in canonical PCM from the later of candidate
+observation or the most recent VAD-positive frame end. Ongoing unrecognized voice or noise
+classified as speech can extend the wait within the overall bounded capture. Final ASR has a
+ten-second deadline. After request speech, show pending send. Speech
+resuming during automatic silence finalization cancels it and continues the same clip. Send
+request now and Cancel request recording remain explicit controls. Manual Send fixes its
+endpoint at the acknowledged worklet flush, preserves the final frames through that boundary
+and releases the microphone while final aligned recognition finishes. Speech arriving after
+that endpoint cannot extend the manual clip or leave it waiting indefinitely. Finalization
+requires the flush acknowledgement and final aligned request evidence before releasing one
+trimmed PCM16 payload. Respect the existing 120-second and byte bounds; never send empty or
+unverified PCM.
+
+Import that payload into the current canonical recorder before using the existing
+`AudioDraftUpload` and `ChatController` submission path. Publish the dirty draft before an
+update can activate. Read current readiness, draft, recorder, upload, recovery and chat state at
+handoff; recheck the fixed identity. A timer racing manual Send can produce only one handoff.
+Changed identity or eligibility never silently redirects a recording to another chat. The
+ordinary upload ID, body digest and request ID remain the network identities. Unknown
+acknowledgements use read-only status recovery and never automatic replay. A confirmed handoff
+may return to standby after the successful turn and reply; uncertain or failed work requires
+explicit recovery.
+
+### Existing client and gateway behavior
+
+Keep text, manual voice, editable dictation with explicit Send, pairing, recipe content, local
+microphone choice and room defaults. Request audio follows the existing configured transcription,
+normalizer, retention, admission and workflow rules. This change adds no API, controller or queue
+contract and no loop rewrite. Browser tab and installed Goblin PWA use the same capture core.
+Kiosk delivery [#899](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/899), native packaging,
+new speech synthesis and broader voice tickets remain outside #902.
+
+## Consequences and qualification limits
+
+Local model assets add a substantial first download and model memory cost. Static-asset caching
+and extracted-model reuse require separate cold, warm and offline checks; cached model success
+does not establish an installed PWA can start offline. Disconnected chat cannot submit a request.
+A recognizer word end is an acoustic estimate. Immediate “Goblin how…” and “Goblin turn…” trials
+must inspect submitted PCM and local Whisper output for both wake exclusion and clipped words.
+
+Hands-free does not deliberately stop on a hidden document; it keeps local standby while the
+browser permits ongoing audio. Browser or OS suspension, microphone permission and device
+behavior can interrupt it, requiring Resume. Actual Pi foreground, recipe-visible, background,
+visibility-change and timed-soak evidence are mandatory. Mac synthetic browser fixtures establish
+only their measured browser behavior and cannot qualify Raspberry Pi CPU, memory, microphone,
+wake accuracy, noise rejection or background continuity. If supported PWA remedies cannot meet
+the requirement, measured evidence and owner agreement precede a different runtime or reduced
+scope. See the [acceptance matrix](../10-testing-and-quality.md#local-goblin-hands-free-902).

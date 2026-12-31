@@ -1,0 +1,63 @@
+# Final independent review — PR #903 / issue #902
+
+**Recommendation: request changes for F1 (P2).** The current source must not be merged as approved by this review. The bounded repair below can be assessed by the delivery owner under the three-round review cap; this is the third and final independent review, not authorization for a fourth. Required CI, guarded merge, deployment and real Pi acceptance are separate gates.
+
+## Reviewed identity and scope
+
+- Head: `ebe10c27600283476aa6ddc34d3cbc608e3beeeb`.
+- Tree: `bfd93f7b2a78d187c419228f334e0cf2c742d092`.
+- Base: `08e4937dea65291a920f499096d0c747ad927cce`.
+- Previous independently reviewed head used for repair comparison: `0e86565d9ec75d5e38756c08acde37be87e3382c`.
+- PR: <https://github.com/Jacob-J-Thomas/GraphGoblin/pull/903>; issue: <https://github.com/Jacob-J-Thomas/GraphGoblin/issues/902>.
+
+I independently inspected the full effective source patch and meaningful repair delta, retained upload/admission/controller/update-guard interactions, changed tests and documentation, asset/package/build configuration, original earlier review responses, their dispositions, and independent QA evidence. The source remained clean at the reviewed identity after my checks. I changed no product or deployment files and initiated no further review.
+
+## F1 — P2: final recognition beyond the recording cap discards the entire valid request
+
+Primary location: `apps/web/src/chat/hands-free/capture-session.ts:268–276`.
+
+When a valid request reaches its 120-second bound during continued speech, the core retains only through `phraseEndSample + maxRequestSamples` and requests limit finalization (`capture-session.ts:211–230`). The runtime nevertheless feeds the whole crossing worklet chunk to the recognizer (`browser/runtime.ts:475–511`) and flushes its final frames before awaiting recognition (`runtime.ts:569–587`). That is legitimate input to the local engine: its `throughSample` covers those extra samples. `verifiedWake` reports the last valid recognized request word through that complete input (`browser/local-engine.ts:75–88`).
+
+If that word ends past the retained PCM cap, the quoted validation rejects the entire boundary and clears all retained audio, including the already verified request prefix. No `ready` event follows. During the final flush, the runtime has already released the microphone for a limit endpoint, so its discarded-event handling stops the session (`runtime.ts:533–541`). This loses the long request and produces no upload instead of finalizing its bounded prefix. It is not an unverified wake, malformed word timestamp, out-of-order input, or missing flush acknowledgement.
+
+**Independent reproduction, unchanged source:** I ran a reviewer-only deterministic harness that loads the actual `HandsFreeCaptureSession` and actual `verifiedWake` implementation. It uses 160-sample VAD frames grouped into 1,600-sample worklet-sized chunks, verified wake end at sample 10,080, an earlier valid request word, continuous speech, a 120-second retained request, and an acknowledgement through sample 1,931,200. Only the final recognized word endpoint changes:
+
+| Final request-word end | Retained endpoint | Observed result |
+| --- | --- | --- |
+| 1,930,080 (exact cap) | 1,930,080 | One `ready`, reason `limit`, 3,840,000 PCM16 bytes |
+| 1,930,560 (30 ms beyond cap, inside acknowledged input) | 1,930,080 | `discarded: invalid-boundary`, zero `ready`, retained audio cleared |
+
+The numeric receipt is `final-recording-limit-repro.json`, SHA256 `b42837b8d5784466d805c787777e6c2063053ed5c55f24349f554309f0532bc2`. The original harness is retained privately, SHA256 `4c9dd526a3d7fbd6900ce553cb759961eaa7be8222b6ecc20aafb91b4fb9d48a`; its local source path must be redacted before publication. This is a deterministic source-level reproduction, not a microphone, real Vosk inference, or Pi trial. The runtime continuation above was established by source inspection.
+
+The existing cap tests (`capture-session.test.ts:428` and `:574`) retain an early in-bound lexical proof and complete the barrier without replacing it with the final decoder result. They therefore pass while missing this cross-layer condition.
+
+**Finite required repair:** Make final request-word proof selection and retained PCM use the same endpoint at the recording limit. Additional properly acknowledged decoder input must not erase an already verified bounded request. Use genuine in-bound lexical evidence and preserve prior valid request proof; do not remove upper-bound validation globally, treat VAD alone as proof, or invent a word endpoint beyond the retained samples. Preserve the final-frame barrier, one handoff, fixed identity, manual/limit microphone release, ASR deadline, cancellation and stale-callback behavior.
+
+**Required regression evidence:** Exercise the actual adapter/core boundary with a recognized word straddling or following the cap, including an earlier in-bound request word; assert one wake-free PCM prefix of exactly the configured maximum and no duplicate completion. Cover delayed first alignment whose final result contains both an in-bound request word and later words, and reject a wake-only/result-with-no-in-bound-request case. Add a runtime limit/flush test with the beyond-cap final result, verify stream release before delayed recognition resolves, and retain cancellation/deadline assertions. Re-run the affected existing units and applicable current-head gates. This is a finite endpoint/proof repair, not a request to redesign the feature.
+
+## Earlier review dispositions and integration assessment
+
+- Round 1's predicted repeated-request failure was not observed in actual Chromium. The retained evidence does establish redundant worklet initialization, and the repaired warm-context module promise removes it. I did not convert the original prediction into an observed failure.
+- Round 2's manual endpoint, same-tab lease handoff/busy classification, wake pause, preface partial matching, detached playback, and cold-reload gesture repairs are present and causally address the reported paths. The added watchdog, decoder idle reset guard, worklet stop lifetime and adapter tests also match their stated purpose. F1 identifies a remaining limit/recognizer interaction, not a reversal of the manual endpoint repair.
+- Opt-in remains per device and off by default; cold/reloaded pages require a local Resume gesture. Playback, identity changes, mute and interruption cancel retained samples. The request import binds device/conversation/controller state, protects drafts, and reuses the existing upload and admission identity rather than replaying uncertain commands. Same-page rearm waits for the exact successful request/reply. No new gateway wake filter or cloud wake path was introduced.
+- The strengthened long-clip and no-pause checks inspect submitted waveform samples as well as file-only local Whisper output. Their request/response provider fixtures are explicitly distinguished from real gateway transcription. The compact layout checks retain the existing reading-space requirement and assert before and after screenshot capture. I inspected the three final narrow/200%-text captures and retained geometry; no additional layout finding was established.
+- Asset manifests, pinned dependencies, model provenance/repack, license notices, Goblin-only precaching and worker lifecycle were inspected. I verified seven shipped asset hashes, fourteen model files against the retained original archive, and exact vendored fvad bytes. I also inspected the pinned Vosk worker protocol: one acknowledgement per queued chunk, explicit final response, recognizer-scoped errors, and copying of input before transfer. I did not audit the model's statistical quality or every third-party binary instruction.
+
+No other actionable source finding was established in this review. That does not waive F1 or imply hardware qualification.
+
+## Checks actually performed and evidence limits
+
+- Focused unchanged-source unit run: **10 files, 447 tests passed**, Node `22.22.2`, repository-pinned pnpm `12.10.0`. Included capture core, local engine, worklet, runtime, microphone, recorder, hands-free hook/preferences/controls and ChatSurface. Original receipt SHA256 `7bacc8411ed1d55f20ddf36cf2876def42dcb3495ca2f6c94add0fd5b10468c4`.
+- Independent F1 two-case deterministic reproduction described above; no source modifications.
+- Verified all **22** QA-manifest entries and **27** repair source-snapshot entries, and exact equality between the retained round-2 raw response's result and the published original report. Integrity receipt SHA256 `623443d6d673ad0d55b7673f87a7438e74c91644ea064921b2749c12a95a9e69`.
+- Read the original independent browser QA, original 14/14 zero-retry browser log, unchanged Settings case evidence, local build/type/lint/format/check:qa receipts, boundary assessments, historical failed layout evidence, and coverage limitations. These are retained evidence, not tests I personally reran. The 4084-pass/one-editor-failure local web coverage run is not a passing full-suite or coverage gate, even though its failure was reproduced in the stated control.
+- The first local unit invocation correctly refused an incompatible Node runtime; a subsequent invocation was blocked by the workspace sandbox before tests ran. The successful run used the correct pinned toolchain and approved execution. These preliminary refusals were not test failures or skipped checks.
+- I separately inspected the private prepared deployment/rollback plan and ran seven temporary-path safety tests; that assessment is in the private appendix. No deployment, live config/database read, provider/model call, microphone access, home action or browser acceptance run was performed by me.
+
+## Outstanding gates
+
+At review completion, the delivery owner reported current-head CI `52887287244` and CodeQL `52887283706` still being collected, with Windows job `163730474976` failing **Atomic owner publication and native contention**. I did not independently fetch that live status. This is an unresolved required gate, not a source-review waiver; root must use the actual provider result and current-head evidence before merge. Earlier-head success and the focused tests above cannot substitute for it.
+
+After the prescribed repair, root must record every final delta and its disposition under the capped-review rule, refresh mandatory checks and ownership, and verify the signed guarded merge and exact resulting tree before deployment. The prepared plan is not proof that anything has been staged or installed.
+
+Real Raspberry Pi microphone, recipe-visible interaction, noise/near/far performance, background continuity, CPU/memory/latency soak, client asset revision and explicit owner opt-in remain unverified here. Keep #902 open for those human acceptance steps and any required delivery evidence. No approval to enable ambient listening is implied.

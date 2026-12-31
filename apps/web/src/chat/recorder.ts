@@ -4,6 +4,7 @@ import { getChatUpdateLocked } from '../pwa/chat-update-lock.js';
 import {
   claimMicrophoneCapture,
   microphoneConstraints,
+  MicrophoneCaptureBusyError,
   selectedMicrophoneDevice,
   type MicrophoneCaptureLease,
 } from './microphone.js';
@@ -404,8 +405,8 @@ export class ChatRecorder {
       if (this.opening?.generation === generation) this.opening = undefined;
     };
     try {
-      // Keep creation and the first resume call inside the initiating gesture.
-      // Permission is requested immediately; a pending resume never delays its prompt.
+      // Keep creation and the first resume call inside the initiating gesture. Waiting for
+      // the previous local microphone lock to release never delays this audio activation.
       context = openAudioContext();
       this.opening = {
         generation,
@@ -558,6 +559,7 @@ export class ChatRecorder {
       cleanup();
       if (generation !== this.generation) return;
       this.unlock();
+      const busy = error instanceof MicrophoneCaptureBusyError;
       const denied =
         error instanceof DOMException &&
         (error.name === 'NotAllowedError' || error.name === 'SecurityError');
@@ -567,20 +569,22 @@ export class ChatRecorder {
         totalDurationMs: this.duration(),
         permission: denied ? 'denied' : this.state.permission === 'granted' ? 'granted' : 'unknown',
         unsupported,
-        errorRecovery: unsupported ? 'unsupported' : 'retry',
-        error: denied
-          ? 'Microphone access was blocked. Check browser site settings and operating-system microphone privacy settings, then try again.'
-          : error instanceof DOMException && error.name === 'NotFoundError'
-            ? 'No microphone found.'
-            : goblin && error instanceof DOMException && error.name === 'OverconstrainedError'
-              ? 'The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.'
-              : unsupported
-                ? "Voice recording isn't supported in this browser; text still works."
-                : error instanceof Error && error.message === 'setup-timeout'
-                  ? 'The microphone took too long to start. Check browser access and try again.'
-                  : error instanceof Error && error.message === 'audio-start-failed'
-                    ? 'Audio recording could not start. Tap the microphone and try again.'
-                    : 'The microphone could not be opened. Check your device and try again.',
+        errorRecovery: busy ? 'wait' : unsupported ? 'unsupported' : 'retry',
+        error: busy
+          ? 'The microphone is in use in another tab. Stop the microphone in the other tab, then try again.'
+          : denied
+            ? 'Microphone access was blocked. Check browser site settings and operating-system microphone privacy settings, then try again.'
+            : error instanceof DOMException && error.name === 'NotFoundError'
+              ? 'No microphone found.'
+              : goblin && error instanceof DOMException && error.name === 'OverconstrainedError'
+                ? 'The selected microphone is unavailable. Reconnect it or choose a microphone in Settings, then try again.'
+                : unsupported
+                  ? "Voice recording isn't supported in this browser; text still works."
+                  : error instanceof Error && error.message === 'setup-timeout'
+                    ? 'The microphone took too long to start. Check browser access and try again.'
+                    : error instanceof Error && error.message === 'audio-start-failed'
+                      ? 'Audio recording could not start. Tap the microphone and try again.'
+                      : 'The microphone could not be opened. Check your device and try again.',
       });
     }
   };
@@ -693,6 +697,62 @@ export class ChatRecorder {
         });
     }
   }
+  /**
+   * Import one completed request as raw little-endian, mono 16-kHz PCM16 frames. The caller
+   * owns capture identity and format conversion; arbitrary WAV/Blob containers are not input.
+   * Refusal throws without changing a draft. Success publishes dirty state synchronously.
+   */
+  importPcm = (pcm: ArrayBuffer): void => {
+    if (
+      this.state.status !== 'idle' ||
+      this.state.dirty ||
+      this.state.segments.length ||
+      this.frozen ||
+      this.freezePromise ||
+      this.stopPromise ||
+      this.capture ||
+      this.opening
+    )
+      throw new Error(
+        'A voice draft is already active. Send or discard it before importing audio.',
+      );
+    if (getChatUpdateLocked()) throw new Error('The app is updating. Try again in a moment.');
+    if (nativeProcessing)
+      throw new Error('Voice processing is still finishing. Try again shortly.');
+    if (!(pcm instanceof ArrayBuffer) || !pcm.byteLength || pcm.byteLength % 2)
+      throw new Error('Voice audio must contain complete, nonempty PCM16 frames.');
+    if (
+      pcm.byteLength + WAV_HEADER_BYTES > this.maxBytes ||
+      pcm.byteLength > (VOICE_SAMPLE_RATE * RECORDING_LIMIT_MS * 2) / 1000
+    )
+      throw new Error('That is the limit for one voice message.');
+    if (dirtyRecorders.size >= VOICE_MAX_DRAFTS)
+      throw new Error('Voice drafts are full. Send or discard another recording first.');
+    const sessionBytes = [...dirtyRecorders].reduce(
+      (bytes, recorder) =>
+        bytes + recorder.state.segments.reduce((sum, segment) => sum + segment.byteLength, 0),
+      0,
+    );
+    if (sessionBytes + pcm.byteLength + WAV_HEADER_BYTES > VOICE_SESSION_MAX_BYTES)
+      throw new Error('Voice drafts are full. Send or discard another recording first.');
+    // Blob snapshots the producer's buffer so later reuse cannot alter a pending request.
+    const blob = pcmWav([pcm], pcm.byteLength);
+    const durationMs = (pcm.byteLength / 2 / VOICE_SAMPLE_RATE) * 1000;
+    const segment: VoiceSegment = {
+      id: `voice-${++this.segmentId}`,
+      blob,
+      durationMs,
+      byteLength: blob.size,
+    };
+    this.failedFinalization = false;
+    this.set({
+      status: 'ready',
+      segments: [segment],
+      totalDurationMs: durationMs,
+      blob: undefined,
+      error: undefined,
+    });
+  };
   freeze = (): Promise<FrozenVoiceDraft | undefined> => {
     if (this.frozen) return Promise.resolve(this.frozen);
     if (this.freezePromise) return this.freezePromise;

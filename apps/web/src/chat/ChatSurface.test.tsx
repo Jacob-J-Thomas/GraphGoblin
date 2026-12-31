@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordingState, RecordingSurface, VoiceSegment } from './recorder.js';
 import type * as RecorderModule from './recorder.js';
+import { handsFreePreferenceKey } from '../goblin/hands-free-preferences.js';
 import { NoticeAnnouncer } from '../components/ui/index.js';
 import { setChatSubmissionUnresolved } from '../pwa/chat-update-guard.js';
 import { ChatSurface } from './ChatSurface.js';
@@ -100,6 +101,24 @@ const media = vi.hoisted(() => {
       });
       return work;
     });
+    importPcm = vi.fn((pcm: ArrayBuffer) => {
+      if (this.state.dirty || this.frozen || !pcm.byteLength) throw new Error('Draft unavailable.');
+      const payload = pcm.slice(0);
+      const blob = Object.assign(new Blob([payload], { type: 'audio/wav' }), {
+        arrayBuffer: () => Promise.resolve(payload),
+      });
+      this.set({
+        status: 'ready',
+        segments: [
+          {
+            id: crypto.randomUUID(),
+            blob,
+            durationMs: pcm.byteLength / 32,
+            byteLength: pcm.byteLength,
+          },
+        ],
+      });
+    });
     freeze = vi.fn(async () => {
       const generation = this.generation;
       await this.stop();
@@ -175,6 +194,71 @@ vi.mock('../pwa/chat-update-guard.js', () => ({
   getChatUpdateLocked: () => media.updateLocked,
   setChatSubmissionUnresolved: vi.fn(),
 }));
+const handsFreeRuntime = vi.hoisted(() => {
+  type State = {
+    status:
+      | 'muted'
+      | 'paused'
+      | 'loading'
+      | 'standby'
+      | 'waiting-speech'
+      | 'recording'
+      | 'pending-send'
+      | 'finalizing'
+      | 'sending'
+      | 'unavailable';
+    identity?: string;
+    dirty: boolean;
+    active: boolean;
+    error?: 'engine';
+  };
+  type Options = {
+    onReady: (
+      pcm: ArrayBuffer,
+      identity: string,
+      reason: 'silence' | 'manual' | 'limit',
+    ) => Promise<boolean | void>;
+    isEligible: (identity: string) => boolean;
+    silenceMs?: number;
+  };
+  class Runtime {
+    state: State = { status: 'muted', dirty: false, active: false };
+    listeners = new Set<() => void>();
+    constructor(readonly options: Options) {
+      handsFreeRuntime.instances.push(this);
+    }
+    getSnapshot = () => this.state;
+    subscribe = (listener: () => void) => {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    };
+    set = (patch: Partial<State>) => {
+      this.state = { ...this.state, ...patch };
+      for (const listener of this.listeners) listener();
+    };
+    start = vi.fn((identity: string) => {
+      if (this.options.isEligible(identity))
+        this.set({ status: 'standby', identity, active: true });
+      return Promise.resolve();
+    });
+    retry = this.start;
+    stop = vi.fn(() => this.set({ status: 'muted', active: false, dirty: false }));
+    mute = this.stop;
+    manualSend = vi.fn();
+    cancel = vi.fn(() => this.set({ status: 'standby', dirty: false }));
+    setPlaybackActive = vi.fn();
+    setSilenceMs = vi.fn();
+    dispose = this.stop;
+    deliver = async (pcm: ArrayBuffer, identity = this.state.identity!) => {
+      this.set({ status: 'sending', active: true });
+      const result = await this.options.onReady(pcm, identity, 'silence');
+      this.set({ status: 'muted', active: false, dirty: false });
+      return result;
+    };
+  }
+  return { Runtime, instances: [] as Runtime[] };
+});
+vi.mock('./hands-free/browser/runtime.js', () => ({ BrowserHandsFree: handsFreeRuntime.Runtime }));
 const key = 'surface-chat';
 const audioReady = { ...session, readiness: { text: { ready: true }, audio: { ready: true } } };
 async function load(
@@ -228,6 +312,7 @@ function layoutCallbacks() {
 }
 beforeEach(() => {
   media.drafts.clear();
+  handsFreeRuntime.instances.length = 0;
   media.stopGate = undefined;
   media.stopFailure = undefined;
   media.updateLocked = false;
@@ -2868,5 +2953,368 @@ describe('Goblin navigation through the shared controller', () => {
     expect(client.discardAudio).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
     expect(JSON.parse(sessionStorage.getItem(`${key}.voice-upload`)!)).toMatchObject({ audio });
+  });
+});
+
+describe('Goblin hands-free submission bridge', () => {
+  const deviceId = 'paired-kitchen-device';
+  const setup = async () => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    const view = await load(client, { deviceId });
+    const runtime = handsFreeRuntime.instances.at(-1)!;
+    return { ...view, runtime, recorder: media.drafts.get(`${key}/new`)! };
+  };
+  const enable = () => fireEvent.click(screen.getByRole('button', { name: 'Enable hands-free' }));
+  const pcm = () => new Int16Array([11, 22, 33, 44]).buffer;
+
+  it('stays off without media, upload or turn, then persists deliberate mute across restart', async () => {
+    const { runtime, client, unmount } = await setup();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Off');
+    expect(runtime.start).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    enable();
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Mute hands-free' }));
+    expect(JSON.parse(localStorage.getItem(handsFreePreferenceKey(deviceId))!)).toMatchObject({
+      enabled: true,
+      muted: true,
+    });
+    unmount();
+    const restarted = await setup();
+    expect(restarted.runtime.start).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Muted');
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('imports one request and uses one existing upload and admission despite repeated callbacks', async () => {
+    const { runtime, client, recorder } = await setup();
+    enable();
+    const identity = runtime.state.identity!;
+    await act(async () => {
+      await Promise.all([
+        runtime.deliver(pcm(), identity),
+        runtime.options.onReady(pcm(), identity, 'silence'),
+      ]);
+    });
+    expect(recorder.importPcm).toHaveBeenCalledTimes(1);
+    expect(client.upload).toHaveBeenCalledTimes(1);
+    expect(client.send).toHaveBeenCalledTimes(1);
+    expect(client.send.mock.calls[0]?.[1].input).toMatchObject({ kind: 'audio' });
+    expect(recorder.getSnapshot().dirty).toBe(false);
+    expect(client.createConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks current composer and update lock before importing a delayed request', async () => {
+    const { runtime, client, recorder } = await setup();
+    enable();
+    const identity = runtime.state.identity!;
+    fireEvent.change(messageBox(), { target: { value: 'Keep my text' } });
+    await act(async () => {
+      await runtime.deliver(pcm(), identity);
+    });
+    expect(recorder.importPcm).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(messageBox()).toHaveValue('Keep my text');
+    fireEvent.change(messageBox(), { target: { value: '' } });
+    media.updateLocked = true;
+    await act(async () => {
+      await runtime.deliver(pcm(), identity);
+    });
+    expect(recorder.importPcm).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('drops old credential and conversation callbacks without importing or posting', async () => {
+    const { runtime, client, recorder, rerender } = await setup();
+    enable();
+    const oldIdentity = runtime.state.identity!;
+    const replacement = mockChatClient();
+    replacement.session.mockResolvedValue(audioReady);
+    rerender(<ChatSurface client={replacement} storageKey={key} deviceId={deviceId} />);
+    await waitFor(() => expect(replacement.session).toHaveBeenCalled());
+    await act(async () => {
+      await runtime.deliver(pcm(), oldIdentity);
+    });
+    expect(recorder.importPcm).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(replacement.upload).not.toHaveBeenCalled();
+  });
+
+  it('preserves manual voice and dictation ownership and publishes provisional capture to the update guard', async () => {
+    const { runtime, recorder } = await setup();
+    enable();
+    act(() => runtime.set({ status: 'recording', dirty: true }));
+    expect(setChatSubmissionUnresolved).toHaveBeenCalledWith(`${key}.hands-free`, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Record voice message' }));
+    expect(runtime.stop).toHaveBeenCalled();
+    expect(recorder.start).toHaveBeenCalledWith('goblin');
+    await act(async () => {
+      await runtime.deliver(pcm());
+    });
+    expect(recorder.importPcm).not.toHaveBeenCalled();
+  });
+
+  it('keeps uncertain upload recovery read-only and never auto-replays the command', async () => {
+    const { runtime, client, recorder } = await setup();
+    client.upload.mockRejectedValue(new Error('Lost response'));
+    enable();
+    await act(async () => {
+      await runtime.deliver(pcm());
+    });
+    expect(client.upload).toHaveBeenCalledTimes(1);
+    expect(client.send).not.toHaveBeenCalled();
+    expect(recorder.getSnapshot().dirty).toBe(true);
+    expect(JSON.parse(sessionStorage.getItem(`${key}.voice-upload`)!)).toHaveProperty('uploadId');
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await Promise.resolve();
+    });
+    expect(client.upload).toHaveBeenCalledTimes(1);
+    expect(client.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+  });
+
+  it('announces capture state, exposes pending Send/Cancel, and applies the selected next-capture silence', async () => {
+    const { runtime, client } = await setup();
+    enable();
+    act(() => runtime.set({ status: 'pending-send', dirty: true }));
+    expect(screen.getByText('Hands-free: Silence detected. Sending shortly…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send request now' }));
+    expect(runtime.manualSend).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel request recording' }));
+    expect(runtime.cancel).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Hands-free options' }));
+    fireEvent.change(screen.getByLabelText('Silence before Send'), { target: { value: '3500' } });
+    expect(runtime.setSilenceMs).toHaveBeenCalledWith(3500);
+    expect(JSON.parse(localStorage.getItem(handsFreePreferenceKey(deviceId))!)).toHaveProperty(
+      'silenceMs',
+      3500,
+    );
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps imported audio as a manual draft when connection changes during finalization', async () => {
+    const { runtime, client, recorder } = await setup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const freeze = recorder.freeze.getMockImplementation()!;
+    recorder.freeze.mockImplementationOnce(async () => {
+      await gate;
+      return freeze();
+    });
+    enable();
+    let delivery!: Promise<unknown>;
+    act(() => {
+      delivery = runtime.deliver(pcm());
+    });
+    await waitFor(() => expect(recorder.freeze).toHaveBeenCalled());
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    await act(async () => {
+      release();
+      await delivery;
+    });
+    expect(recorder.importPcm).toHaveBeenCalledTimes(1);
+    expect(recorder.getSnapshot().dirty).toBe(true);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Voice recordings')).toBeInTheDocument();
+  });
+
+  it('stops before admission if mute races a completed upload', async () => {
+    const { runtime, client, recorder } = await setup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const upload = client.upload.getMockImplementation()!;
+    client.upload.mockImplementationOnce(async (...args) => {
+      await gate;
+      return upload(...args);
+    });
+    enable();
+    let delivery!: Promise<unknown>;
+    act(() => {
+      delivery = runtime.deliver(pcm());
+    });
+    await waitFor(() => expect(client.upload).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Mute hands-free' }));
+    await act(async () => {
+      release();
+      await delivery;
+    });
+    expect(client.send).not.toHaveBeenCalled();
+    expect(recorder.getSnapshot().dirty).toBe(true);
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Muted');
+  });
+
+  it('waits for this exact successful reply before rearming and releases request PCM immediately', async () => {
+    const { runtime, client } = await setup();
+    let submitted: ChatTurn | undefined;
+    client.send.mockImplementation((conversationId, request) => {
+      submitted = {
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        runStatus: 'running',
+        response: undefined,
+      };
+      return Promise.resolve(submitted);
+    });
+    client.turns.mockImplementation(() => Promise.resolve(submitted ? [submitted] : []));
+    enable();
+    const requestPcm = pcm();
+    let delivery!: Promise<unknown>;
+    act(() => {
+      delivery = runtime.deliver(requestPcm);
+    });
+    await screen.findByText('Waiting for your reply…');
+    expect(new Int16Array(requestPcm)).toEqual(new Int16Array(4));
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    submitted = { ...submitted!, runStatus: 'succeeded', response: turn.response };
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await delivery;
+    });
+    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(2));
+    expect(client.upload).toHaveBeenCalledTimes(1);
+    expect(client.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('never rearms after a terminal failure and ends a pending reply wait when muted', async () => {
+    const first = await setup();
+    first.client.send.mockImplementation((conversationId, request) =>
+      Promise.resolve({
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        runStatus: 'failed',
+        response: undefined,
+      }),
+    );
+    enable();
+    await act(async () => {
+      await first.runtime.deliver(pcm());
+    });
+    expect(first.runtime.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    first.unmount();
+    localStorage.clear();
+    sessionStorage.clear();
+    media.drafts.clear();
+    const second = await setup();
+    second.client.send.mockImplementation((conversationId, request) =>
+      Promise.resolve({
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        runStatus: 'running',
+        response: undefined,
+      }),
+    );
+    enable();
+    let delivery!: Promise<unknown>;
+    act(() => {
+      delivery = second.runtime.deliver(pcm());
+    });
+    await screen.findByText('Waiting for your reply…');
+    fireEvent.click(screen.getByRole('button', { name: 'Mute hands-free' }));
+    await act(async () => {
+      await delivery;
+    });
+    expect(second.runtime.start).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Waiting for your reply…')).not.toBeInTheDocument();
+  });
+
+  it('stops for another tab mute and truthfully suppresses wake during playback', async () => {
+    const { runtime, client } = await setup();
+    enable();
+    const audio = document.createElement('audio');
+    Object.defineProperty(audio, 'paused', { configurable: true, value: false });
+    document.body.append(audio);
+    fireEvent.play(audio);
+    expect(runtime.setPlaybackActive).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent(
+      'Paused during playback',
+    );
+    audio.remove();
+    fireEvent.ended(audio);
+    localStorage.setItem(
+      handsFreePreferenceKey(deviceId),
+      JSON.stringify({ enabled: true, muted: true, silenceMs: 2500 }),
+    );
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: handsFreePreferenceKey(deviceId) }));
+    });
+    expect(runtime.stop).toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Muted');
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+
+  it('requires this tab’s Resume after peer consent or unmute while preserving the active owner', async () => {
+    const { runtime, client } = await setup();
+    const peerPreference = (muted: boolean) => {
+      localStorage.setItem(
+        handsFreePreferenceKey(deviceId),
+        JSON.stringify({ enabled: true, muted, silenceMs: 2500 }),
+      );
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent('storage', { key: handsFreePreferenceKey(deviceId) }),
+        );
+      });
+    };
+    // This tab opened with default-off. Another tab’s Enable cannot select this conversation.
+    peerPreference(false);
+    expect(runtime.start).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume hands-free' }));
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    const ownedIdentity = runtime.state.identity;
+    // An already active owner keeps listening to its chosen conversation on a peer update.
+    peerPreference(false);
+    expect(runtime.state).toMatchObject({
+      status: 'standby',
+      active: true,
+      identity: ownedIdentity,
+    });
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    peerPreference(true);
+    expect(runtime.state.active).toBe(false);
+    peerPreference(false);
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume hands-free' }));
+    expect(runtime.start).toHaveBeenCalledTimes(2);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps unmuted consent after reload but waits for this tab’s explicit Resume', async () => {
+    localStorage.setItem(
+      handsFreePreferenceKey(deviceId),
+      JSON.stringify({ enabled: true, muted: false, silenceMs: 2500 }),
+    );
+    const { runtime, client } = await setup();
+    expect(runtime.start).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    expect(screen.queryByText('Loading local speech recognition…')).not.toBeInTheDocument();
+    expect(screen.getByText('Resume starts listening in this tab.')).toBeVisible();
+    expect(JSON.parse(localStorage.getItem(handsFreePreferenceKey(deviceId))!)).toMatchObject({
+      enabled: true,
+      muted: false,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Resume hands-free' }));
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
   });
 });

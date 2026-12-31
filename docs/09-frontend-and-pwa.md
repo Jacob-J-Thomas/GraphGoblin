@@ -597,11 +597,12 @@ sign-out controls in its **Gateway** section.
 Only an explicit **Check microphone** or **Retry microphone** action requests capture and audio
 activation. Mount, focus, permission observation, device changes and selection never do. The
 browser's normal prompt is used when needed. A granted permission is reused, and an unsupported
-permission query remains unknown. No completed-setup or listening flag is stored. The origin-local
+permission query remains unknown. Microphone setup stores no completed-setup or hands-free opt-in
+flag. The origin-local
 `graphgoblin.microphone.device.v1` preference stores only the next input choice: empty means system
 default, and a physical choice uses exact device constraints. A missing saved choice is retained,
-with reconnect/select/retry guidance. It never silently becomes another physical input. Only
-Goblin's manual recorder applies this choice. Owner Chat (`/app/chat`) shares the gateway origin
+with reconnect/select/retry guidance. It never silently becomes another physical input. Goblin's
+manual recorder and hands-free capture apply this choice. Owner Chat (`/app/chat`) shares the gateway origin
 but has no picker: `ChatSurface` passes its surface to `ChatRecorder.start`, so owner recording
 always uses the system default and never reads, changes or clears the Goblin choice. Its busy and
 failure text names no microphone choice, Settings picker or microphone check. `chat/recorder.test.ts`
@@ -626,6 +627,73 @@ request or loop start. Component and browser scenarios use controlled media/perm
 fixtures. They do not establish physical microphone continuity, OS privacy behavior, installed
 PWA lifecycle, Windows acceptance or macOS qualification. Those remain separately evidenced
 platform checks under #720 and the existing Mac owner boundary.
+
+### Local Goblin hands-free (#902)
+
+Paired Goblin has a compact **Hands-free** state/actions row beside the existing composer, so
+status and direct controls remain available while reading recipe content. It starts **Off**.
+Before **Enable hands-free**, the row says “Wake detection is local. Only your request is sent.”
+Enable is the local opt-in; microphone setup alone never arms it. **Hands-free options** opens
+the shared modal dialog with full privacy information, blocked/startup explanations, recovery
+guidance, **Allow hands-free on this paired device** and **Silence before Send**, initially
+**2.5 seconds**. Closing returns focus to the options trigger. The compact row points to that
+dialog when recovery is needed. The preference is local to the paired device ID.
+**Mute hands-free** stops capture and stays muted after restart.
+Every new or reloaded page with enabled, unmuted preferences starts **Paused**, with immediately
+available **Resume hands-free** and an explanation that it starts listening in this tab. No audio
+context, recognizer/model instance or microphone capture starts before that local action. Saved
+mute remains **Muted**, and the default remains **Off**. If the preference cannot be saved,
+listening stops and the state says unavailable. Sign-out and a different pairing never inherit
+another device's active capture.
+
+The visible states distinguish loading, waiting for “Hey Goblin”, waiting for request speech,
+recording, pending send, finalizing, sending, waiting for the reply, muted, paused and unavailable.
+During a request, **Send request now** ends it deliberately and **Cancel request recording**
+discards it. If no request is verified, five seconds without detected speech abandons the wake;
+the shorter request-silence setting never ends a wake-only candidate. Audio detected as speech
+can extend that wait within the bounded capture. The selected silence interval starts after
+request speech. During automatic pending Send, resumed speech continues the same request. Manual Send preserves its final captured frames and
+releases the microphone at its acknowledged endpoint while local recognition finishes; later
+speech does not extend that clip. A wake phrase alone, a rejected similar phrase or a wake with
+no request sends nothing. The client cuts at the locally verified wake-word end and trims
+post-speech silence, then submits one canonical voice message through the ordinary chat route.
+It keeps the current paired identity and conversation throughout. Within the same page, the
+exact request's proven successful turn and reply automatically return to standby without another
+click; an unknown acknowledgement remains in the existing explicit recovery flow.
+
+Wake recognition and VAD run locally from versioned same-origin Goblin assets, with no CDN.
+Goblin's service worker precaches the complete public model (about 40 MiB) and its runtime files;
+allow for that download and local cache space when updating. Standby PCM stays in bounded
+volatile memory; temporary recognition text is not persisted, logged or sent. Only the request
+clip crosses the existing audio-upload boundary. The extracted model may be cached locally;
+that is separate from audio and transcript storage. The gateway still transcribes the deliberate
+voice message through this chat's configured route, including local Whisper where configured,
+and keeps its existing submitted-audio retention policy. See
+[ADR-0098](decisions/ADR-0098-local-goblin-hands-free.md) and the
+[layers diagram](diagrams/02-layers.drawio.svg).
+
+Hands-free requires a secure context, microphone permission, AudioWorklet, local speech assets
+and cross-tab Web Locks. It shares the microphone with setup, manual voice and dictation. Finish
+or discard another draft or unresolved request before resuming it. Playback, mute, disable,
+identity change, revocation, device loss or audio interruption stops or suppresses capture;
+a late callback cannot send to a different chat. Manual controls and explicit dictation Send
+remain available through their existing paths.
+
+The client does not deliberately stop hands-free because the document becomes hidden. Continuing
+audio depends on the browser and OS; after an interruption the user resumes it explicitly.
+Raspberry Pi Chromium microphone, recipe-visible and background continuity, performance and a
+timed soak require actual hardware evidence. Synthetic Mac browser checks do not establish
+those results. [Testing and quality](10-testing-and-quality.md#local-goblin-hands-free-902) lists
+the required evidence and safe dry runs.
+
+**Upgrade:** the existing paired Chromium profile must load the new `/goblin/` client and its
+separate service worker. Preserve drafts, bring Goblin online and into focus, then use **Update**
+when offered; safely close and reopen if needed. Verify the running client revision and the
+versioned local model/worker assets. Keep site data and pairing. This update neither grants
+microphone consent nor enables hands-free. Enable it on the intended device only after local
+permission and the hardware checks are ready. If it was already enabled and unmuted, the updated
+or reopened page starts **Paused**: choose **Resume hands-free** in that tab to begin listening.
+A saved deliberate mute stays **Muted**.
 
 ### Goblin Settings and the device's chat loop (#680)
 
