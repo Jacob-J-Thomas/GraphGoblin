@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HarnessOptionsSchema } from '@graphgoblin/contracts';
-import { claudeLaunch, launchArgs, policyArgs, claudePolicy } from './policy.js';
+import { claudeLaunch as launchOn, launchArgs, policyArgs, claudePolicy } from './policy.js';
 import {
   declaredCollisions,
   exclusionSettings,
@@ -21,6 +21,15 @@ import {
   writeMcpConfig,
 } from './tool-access.js';
 vi.mock('node:fs/promises', { spy: true });
+
+// Launch policy is qualified only on native Windows and macOS. Default to macOS so these
+// cases do not depend on the host running them (CI runs on Linux); cases that are about a
+// particular platform still name it.
+const claudeLaunch = (
+  options: Parameters<typeof launchOn>[0],
+  tools: Parameters<typeof launchOn>[1],
+  platform: NodeJS.Platform = 'darwin',
+) => launchOn(options, tools, platform);
 
 const folders: string[] = [];
 afterEach(async () => {
