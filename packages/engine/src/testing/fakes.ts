@@ -6,6 +6,7 @@ import { InMemoryEventAdmission } from './event-admission.js';
 import type {
   SystemChatBinding,
   PromptSubmission,
+  ReportedMcpServer,
   ContextThread,
   ClassifierBinding,
   ClassifierPrimitive,
@@ -71,6 +72,7 @@ import type {
   StructuredPort,
   TimerPort,
   WorkspacePort,
+  ResolvedToolAccess,
 } from '../ports.js';
 import { AppendConflictError, RecoveryRefusedError } from '../errors.js';
 import { EngineRequestError } from '../run-manager.js';
@@ -517,6 +519,8 @@ export interface ScriptedTurn {
   accepted?: boolean;
   /** Delay before completing, in fake-clock-independent real milliseconds; lets tests cancel mid-turn. */
   delayMs?: number;
+  /** The provider's MCP server report for this turn, emitted after the session. */
+  tools?: ReportedMcpServer[];
 }
 
 const ZERO_USAGE: Usage = {
@@ -586,6 +590,7 @@ export class FakeHarness implements HarnessPort {
     const items = turn.items ?? [{ id: 'i1', type: 'message', summary: turn.finalText ?? 'OK' }];
     const events: HarnessEvent[] = [
       ...(turn.announceSession === false ? [] : [{ type: 'session' as const, sessionId, mode }]),
+      ...(turn.tools ? [{ type: 'tools' as const, reported: turn.tools }] : []),
       ...((turn.accepted ?? !turn.error)
         ? [{ type: 'submitted' as const, marker: 'fake.accepted' as const }]
         : []),
@@ -721,16 +726,16 @@ export class FakeDecider implements DeciderPort {
 }
 
 export class FakeStructured implements StructuredPort {
-  readonly requests: { prompt: string; schema: unknown }[] = [];
+  readonly requests: { prompt: string; schema: unknown; tools: ResolvedToolAccess }[] = [];
   constructor(private responder: (prompt: string, schema: unknown) => unknown = () => ({})) {}
   respondWith(responder: (prompt: string, schema: unknown) => unknown): void {
     this.responder = responder;
   }
   complete(
-    request: { prompt: string; schema: unknown },
+    request: { prompt: string; schema: unknown; tools: ResolvedToolAccess },
     _signal?: AbortSignal,
   ): Promise<{ value: unknown }> {
-    this.requests.push({ prompt: request.prompt, schema: request.schema });
+    this.requests.push({ prompt: request.prompt, schema: request.schema, tools: request.tools });
     return Promise.resolve({ value: this.responder(request.prompt, request.schema) });
   }
 }

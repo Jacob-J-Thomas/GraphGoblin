@@ -12,6 +12,7 @@ import { CodexHarness, type CodexClientFactory } from './harness.js';
 const treeCli = fileURLToPath(new URL('./fixtures/tree-cli.mjs', import.meta.url));
 const request = {
   workingDirectory: tmpdir(),
+  tools: { configured: 'inherit' as const, mcpServers: [] },
   options: { sandbox: 'read-only' as const, approval: 'never' as const },
   turn: { prompt: 'Controlled fixture; no provider call' },
 };

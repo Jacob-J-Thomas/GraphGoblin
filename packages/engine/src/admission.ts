@@ -7,6 +7,7 @@ import {
   RunRecordSchema,
   RunEventSchema,
   ReplayIntentSchema,
+  publicRunPin,
   ChatSendInputSchema,
   ChatSendRequestSchema,
   type ChatSendInput,
@@ -200,7 +201,8 @@ export function parseRunAdmission(value: unknown): RunAdmission {
     !event.success ||
     event.data.type !== 'run.queued' ||
     event.data.versionId !== run.data.versionId ||
-    stableStringify(event.data.pinned) !== stableStringify(run.data.pinned) ||
+    // The log carries the public pin: the run's own minus its pinned server definitions.
+    stableStringify(event.data.pinned) !== stableStringify(publicRunPin(run.data.pinned)) ||
     (event.data.initialThread &&
       stableStringify(event.data.initialThread) !== stableStringify(initialThread.data))
   )

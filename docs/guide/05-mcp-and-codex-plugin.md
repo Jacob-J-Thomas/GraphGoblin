@@ -115,13 +115,27 @@ Rebuilding an existing output requires Windows PowerShell with `Add-Type` on Win
 
 Set `GG_API_URL` and, when required, `GG_API_KEY` before starting Codex. The plugin passes those variables to MCP. Its MCP tool timeout is 660 seconds to accommodate the longest wait call.
 
-Codex turns inside a loop inherit your enabled configured plugins, including this plugin's tools ([ADR-0067](../decisions/ADR-0067-codex-inherits-configured-plugins.md)). An inference node excludes all plugins from its sessions, including same-session output-schema repair, by adding `"features":{"plugins":false}` to its existing **Config overrides**. Separate LLM decision and coerce/output-transform repair calls have no node override and run in a fresh temporary directory; they inherit user/global configuration, not the caller's override or trusted-project layer. Exclude plugins from those calls in effective user/global Codex configuration, which also affects ordinary sessions. Node override keys cannot contain `@`, so they cannot target an individual plugin ID. An explicit inference feature enable can override a user feature disable; individually disabled plugins remain disabled.
+Loop turns never load this plugin. Codex and Claude steps that inherit your configured tools
+([tool access](../06-harness-integration.md#tool-access-adr-0096)) load your other enabled
+plugins, but GraphGoblin switches its own plugin off for each turn: on Codex with
+`plugins.graphgoblin@<marketplace>.enabled=false`, on Claude with session settings. If Codex cannot
+switch an enabled copy off, or Claude's managed settings enable it, the turn is refused before it
+starts; disable the plugin there, or give the step `isolated` tool access. Isolated steps load no
+plugin unless a Codex override turns plugins back on, and LLM decisions and coerce/output-transform repairs always run isolated.
 
-**Gateway authority.** The inherited GraphGoblin plugin can reach `http://127.0.0.1:4747` by default. When that gateway does not require API keys, a keyless request has local-owner authority. Its tools can read and control runs, subject to the CLI's tool policy and the gateway's authentication/scopes. This makes effects on other runs and recursive run starts possible. A read-only command sandbox is not service authorization and does not guarantee side-effect-free decisions or repairs. This is a source-reachable possibility: the native inheritance fixture called only a harmless read-only-annotated echo tool, and did not test GraphGoblin mutations, recursion or the owner's gateway.
+**Gateway authority.** A standalone MCP server that points at the gateway, such as one added with
+`codex mcp add graphgoblin …` or `claude mcp add --scope user`, is not the plugin and is not excluded: a step that
+inherits configured tools loads it. The server reaches `http://127.0.0.1:4747` by default, and when
+that gateway does not require API keys, a keyless request has local-owner authority. Its tools can
+read and control runs, subject to the harness's tool policy and the gateway's
+authentication/scopes, so effects on other runs and recursive run starts are possible, and tools
+run without per-call prompts. A read-only command sandbox is not service authorization.
 
-To restrict that authority, disable `graphgoblin@graphgoblin-local` in effective user/global Codex plugin configuration, or deliberately require gateway API keys and supply suitably scoped plugin credentials through `GG_API_KEY` ([API key setup and scopes](06-settings-and-secrets.md#create-api-keys)). Requiring keys does not reduce the authority of a valid inherited wildcard key. These are configuration choices; this change does not configure them for you.
-
-Independently configured `codex mcp add` servers remain off by default ([ADR-0063](../decisions/ADR-0063-loop-turns-without-personal-extensions.md)); an inference node that needs the standalone `graphgoblin` server adds `{"mcp_servers": {"graphgoblin": {"enabled": true}}}` to its existing overrides.
+To restrict that authority, remove the standalone server from the harness configuration, give the
+steps `isolated` tool access, or deliberately require gateway API keys and supply suitably scoped
+credentials through `GG_API_KEY` ([API key setup and scopes](06-settings-and-secrets.md#create-api-keys)).
+Requiring keys does not reduce the authority of a valid inherited wildcard key. These are
+configuration choices; GraphGoblin does not make them for you.
 
 To remove the plugin and its marketplace:
 
@@ -167,5 +181,7 @@ The plugin inherits `GG_API_URL` and, when needed, `GG_API_KEY`. In an authentic
 Rebuilding the Claude artifact follows the same output rules. Its build stops if `apps/plugin-claude/plugin` or the shared skills folder contains a file, folder or link it does not package, or if the shared run-loop skill loses text that the Claude adaptation replaces.
 
 Claude uses the existing stdio MCP server for all three commands, including its opt-in draft tools. See [local installation and refresh](../../apps/plugin-claude/README.md) for a persistent copy, alternate Node selection, and troubleshooting.
+
+Claude loop turns never load this plugin either. A Claude step that inherits configured tools turns off, for that session, a persistent copy found in `~/.claude/skills` or enabled in your user Claude settings (project and local settings do not load in loop turns). If managed settings enable it, the turn is refused before launch: disable it there or give the step `isolated` tool access.
 
 Continue with [Settings and secrets](06-settings-and-secrets.md).

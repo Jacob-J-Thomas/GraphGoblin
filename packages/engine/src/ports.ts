@@ -15,8 +15,11 @@ import type {
   Effort,
   HarnessId,
   HarnessOptions,
-  Capabilities,
+  GatewayMcpServer,
+  OwnerToolSettings,
   JsonSchema,
+  ReportedMcpServer,
+  ToolConfigured,
   SystemChatBinding,
   JsonValue,
   LoopVersionRecord,
@@ -206,11 +209,23 @@ export interface HarnessItem {
   exitCode?: number;
   /** Allowlisted harness item state when the SDK reports one. */
   status?: ProgressItemStatus;
+  /**
+   * The adapter asserts the item performs no action: its own launch or policy evidence, or the
+   * carrier of the structured answer. Only an inert item is exempt from the fallback guard, which
+   * otherwise treats every item but a message, reasoning or error as a possible effect.
+   */
+  inert?: true;
   detail?: JsonValue;
 }
 
 export type HarnessEvent =
   | { type: 'session'; sessionId: string; mode: 'fresh' | 'resumed' }
+  /**
+   * The MCP servers the provider reported for this turn, in its own names and status words, when
+   * the harness reports them. The engine joins them with the selection it pinned into the turn's
+   * `TurnToolEvidence`; an adapter never echoes the selection back.
+   */
+  | { type: 'tools'; reported: ReportedMcpServer[] }
   | { type: 'item'; item: HarnessItem }
   | { type: 'usage'; usage: Usage }
   | { type: 'turn-complete' }
@@ -236,12 +251,26 @@ export interface HarnessTurnRequest {
   outputSchema?: JsonSchema;
 }
 
+/**
+ * The tool access one turn runs with, resolved by the engine from owner Settings, the loop and the
+ * step, and pinned for the run at admission (ADR-0096). `mcpServers` carries the pinned gateway
+ * definitions of the selected servers, never ids for the adapter to look up. Ollama turns always
+ * receive `isolated` with no servers.
+ */
+export interface ResolvedToolAccess {
+  configured: ToolConfigured;
+  mcpServers: readonly GatewayMcpServer[];
+}
+
 export interface HarnessStartRequest {
   workingDirectory: string;
   model?: string;
   effort?: Effort;
   options: HarnessOptions;
-  capabilities?: Capabilities;
+  /** Required: resolved and pinned by the engine. An adapter refuses what it cannot apply. */
+  tools: ResolvedToolAccess;
+  /** The step's harness-neutral instructions, already rendered; absent when the step has none. */
+  instructions?: string;
   turn: HarnessTurnRequest;
 }
 
@@ -321,6 +350,8 @@ export interface LlmRouteRequest {
   context: JsonValue;
   model: string;
   effort: Effort;
+  /** The tool access the judgment runs with; required, and the engine always sends `TOOL_FREE`. */
+  tools: ResolvedToolAccess;
 }
 export interface LlmRouteResult {
   route: string;
@@ -379,6 +410,16 @@ export interface ClassifierRegistryPort {
   ): Promise<ClassifierResolution>;
 }
 
+/**
+ * Structured judgments (LLM routes, output-transform and coerce repairs) are tool-free: they never
+ * load configured plugins, apps, memories or hooks, which would add latency to every call and give
+ * a classification step authority it does not need. The engine sends this with every such call.
+ */
+export const TOOL_FREE: ResolvedToolAccess = Object.freeze({
+  configured: 'isolated',
+  mcpServers: Object.freeze([]),
+});
+
 /** A single structured completion. Honour abort by cancelling provider work and cleaning resources.
  * The engine owns the deadline; adapters must not add a hidden completion cutoff.
  */
@@ -390,6 +431,13 @@ export interface StructuredPort {
       model?: string;
       effort?: Effort;
       workingDirectory?: string;
+      /**
+       * The tool access the completion runs with. Required, so no caller or adapter can fall back
+       * to inheriting configured extensions; the engine always sends `TOOL_FREE`.
+       */
+      tools: ResolvedToolAccess;
+      /** Harness-neutral system or developer instructions, already rendered. */
+      instructions?: string;
     },
     signal: AbortSignal,
   ): Promise<{ value: unknown; usage?: Usage }>;
@@ -516,6 +564,11 @@ export interface EngineSettings {
    * be absent; the configured defaults above then apply.
    */
   ownerDefaults?: (ownerId: string) => Promise<HarnessDefaults>;
+  /**
+   * The owner's Settings `tools` (configured availability and the declared MCP servers), read when
+   * a top-level run starts and pinned for its whole life. Absent means none are declared.
+   */
+  ownerTools?: (ownerId: string) => Promise<OwnerToolSettings>;
   maxConcurrentRuns: number;
 }
 

@@ -44,7 +44,7 @@ function HarnessField({ schema, name, label }: FieldProps) {
   const requestRef = useRef(0);
   const [policyResult, setPolicyResult] = useState<PolicyResult>();
   useWatch({
-    name: ['session', 'harnessOptions', 'capabilities', 'contextFiles', 'output.schema'],
+    name: ['session', 'harnessOptions', 'tools', 'instructions', 'contextFiles', 'output.schema'],
   });
   const policyProblems = field.value === 'ollama' ? ollamaPolicyProblems(getValues()) : [];
   useEffect(

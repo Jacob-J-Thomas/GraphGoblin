@@ -37,7 +37,14 @@ import type { AuthContext } from '../plugins/auth.js';
 import { loopPublicationIssues } from '../loop-issues.js';
 import { modelIssues } from '../model-issues.js';
 import { readinessOperation } from '../readiness-operation.js';
-import { assertRunReadiness, RunReadinessError } from '../run-readiness.js';
+import {
+  assertRunFallbacks,
+  assertRunReadiness,
+  assertRunToolAccess,
+  RunFallbackError,
+  RunReadinessError,
+  RunToolAccessError,
+} from '../run-readiness.js';
 import { ChatError } from './errors.js';
 
 export function chatScope(auth: AuthContext): { ownerId: string; audienceKey: string } {
@@ -227,7 +234,7 @@ export class ChatService {
                   model: resolved.model,
                   ...(resolved.effort ? { effort: resolved.effort } : {}),
                   options: node.config.harnessOptions,
-                  ...(node.config.capabilities ? { capabilities: node.config.capabilities } : {}),
+                  tools: { configured: 'isolated', mcpServers: [] },
                   turn: {
                     prompt: '',
                     ...(node.config.output.schema?.native
@@ -615,6 +622,8 @@ export class ChatService {
                 const issue = issues.find(blocksChat);
                 if (issue) throw new ChatError('CHAT_NOT_READY', 409, issue.message.slice(0, 1000));
               }
+              assertRunToolAccess(plan);
+              assertRunFallbacks(plan);
               await assertRunReadiness(
                 plan,
                 readiness,
@@ -642,7 +651,11 @@ export class ChatService {
               );
             return this.project(admitted);
           }
-          if (error instanceof RunReadinessError)
+          if (
+            error instanceof RunReadinessError ||
+            error instanceof RunToolAccessError ||
+            error instanceof RunFallbackError
+          )
             throw new ChatError(
               'CHAT_NOT_READY',
               409,

@@ -10,6 +10,11 @@ import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from './testing/test-app.js';
 
+// The #429 discovery query: the CHANGELOG has other `SELECT v.id` recipes, so select it by the
+// column only it returns, without crossing a code fence.
+const DISCOVERY_429 =
+  /```sql\s+(SELECT v\.id(?:(?!```)[\s\S])*?AS harness_path(?:(?!```)[\s\S])*?)```/;
+
 let t: TestApp;
 beforeEach(async () => {
   t = await createTestApp();
@@ -83,7 +88,7 @@ describe('Codex override keys through ordinary authoring routes (#429)', () => {
       });
     // Execute the exact SQL shipped in the upgrade note, rather than a test-only approximation.
     const changelog = await readFile(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
-    const discovery = changelog.match(/```sql\s+(SELECT v\.id[\s\S]*?)```/)?.[1];
+    const discovery = changelog.match(DISCOVERY_429)?.[1];
     const correction = changelog.match(
       /```sql\s+(UPDATE loop_versions\s+SET definition = json_remove[\s\S]*?)```/,
     )?.[1];

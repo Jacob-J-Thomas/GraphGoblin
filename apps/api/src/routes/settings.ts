@@ -1,4 +1,4 @@
-import { HarnessDefaultsSchema } from '@graphgoblin/contracts';
+import { HarnessDefaultsSchema, OwnerToolSettingsSchema } from '@graphgoblin/contracts';
 import { CODEX_DEFAULT_MODEL } from '@graphgoblin/adapter-codex';
 import { CLAUDE_MODEL } from '@graphgoblin/infrastructure/claude';
 import { validateHarnessDefaults } from '@graphgoblin/domain';
@@ -24,9 +24,10 @@ const SecretSummarySchema = z.object({
 });
 const ModelEntrySchema = ModelCatalogEntrySchema;
 
-/** Settings the engine reads (the run defaults); other keys are stored as given. */
+/** Settings the engine reads (the run defaults and tool access); other keys are stored as given. */
 const KnownSettingsSchema = z.looseObject({
   defaults: HarnessDefaultsSchema.optional(),
+  tools: OwnerToolSettingsSchema.optional(),
 });
 
 export function registerSettingsRoutes(app: ApiInstance, container: Container): void {

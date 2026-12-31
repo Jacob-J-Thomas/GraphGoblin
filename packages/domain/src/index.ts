@@ -38,3 +38,4 @@ export * from './poll-items.js';
 export * from './json-value.js';
 export * from './retired-destinations.js';
 export * from './reconcile-thread.js';
+export * from './tool-access.js';

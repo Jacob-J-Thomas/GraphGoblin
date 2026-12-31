@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HarnessDefaults, LoopDefinitionInput, RunRecord } from '@graphgoblin/contracts';
-import { CURRENT_DEFINITION_FORMAT, LoopDefinitionSchema } from '@graphgoblin/contracts';
+import {
+  CURRENT_DEFINITION_FORMAT,
+  LoopDefinitionSchema,
+  publicRunPin,
+} from '@graphgoblin/contracts';
 import { minimalLoop } from '@graphgoblin/contracts/testing';
 import { RunManager } from './run-manager.js';
 import { pinLabel } from './definition-pin.js';
@@ -123,14 +127,17 @@ describe('draft runs pin a snapshot of the draft', () => {
       defaults: { owner: { byHarness: {} }, process: engine.settings.defaults },
       classifiers: {},
       limits: { structuredTimeoutMs: null, maxNodeVisits: 10, runDeadlineSeconds: null },
+      tools: { byHarness: {}, mcpServers: [], servers: [] },
     });
     const thread = await engine.manager.getThread(run.id);
     expect(thread?.run.versionId).toBe(run.versionId);
+    // The log carries the public pin: no server definitions.
     expect(engine.events(run.id)[0]).toMatchObject({
       type: 'run.queued',
       versionId: run.versionId,
-      pinned: run.pinned,
+      pinned: publicRunPin(run.pinned),
     });
+    expect(engine.events(run.id)[0]).not.toHaveProperty('pinned.tools.servers');
 
     editDraft(engine, draft.id, waitThenMark('new'));
     const done = await answer(engine, run);
@@ -180,7 +187,7 @@ describe('draft runs pin a snapshot of the draft', () => {
     expect(engine.events(fork.id)[0]).toMatchObject({
       type: 'run.queued',
       versionId: run.versionId,
-      pinned: run.pinned,
+      pinned: publicRunPin(run.pinned),
     });
     await restarted.waitForIdle();
     expect((await engine.ports.runs.get(fork.id))?.result).toBe('old');
@@ -407,7 +414,7 @@ describe('triggered starts pin like manual ones', () => {
     expect(item?.pinned).toMatchObject({ label: 'Polled v1', defaults: { owner: sol() } });
     expect(engine.events(item!.id)[0]).toMatchObject({
       versionId: polled.id,
-      pinned: item!.pinned,
+      pinned: publicRunPin(item!.pinned),
     });
   });
 });

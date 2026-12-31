@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "issue": 714,
+  "followUp": "multi_agent_v2 and remote_plugin, switched only when the CLI lists them",
+  "candidate": {
+    "commit": "3b7f73386304850d30263a5b67466478a992ba2b",
+    "adapterSourceDirty": false
+  },
+  "codexCli": "codex-cli 0.179.0",
+  "node": "v22.22.2",
+  "platform": "darwin-arm64",
+  "turnsStarted": 0,
+  "installedCli": {
+    "listsMultiAgentV2": true,
+    "listsRemotePlugin": true,
+    "multiAgentV2FromHomeConfig": "true",
+    "unknownFeatureKeyControl": {
+      "exit": 1,
+      "refusedAsUnknownField": true
+    },
+    "withIsolatedArguments": {
+      "plugins": "false",
+      "apps": "false",
+      "memories": "false",
+      "hooks": "false",
+      "multi_agent": "false",
+      "goals": "false",
+      "multi_agent_v2": "false"
+    }
+  },
+  "generated": {
+    "isolatedNewerCli": {
+      "multiAgentV2Off": true,
+      "listings": [
+        [
+          "mcp",
+          "list",
+          "--json",
+          "--config",
+          "features.plugins=false",
+          "--config",
+          "features.apps=false",
+          "--config",
+          "features.memories=false",
+          "--config",
+          "features.hooks=false",
+          "--config",
+          "features.multi_agent=false",
+          "--config",
+          "features.goals=false"
+        ],
+        [
+          "features",
+          "list"
+        ]
+      ]
+    },
+    "isolatedOlderCli": {
+      "multiAgentV2Key": false,
+      "listings": [
+        [
+          "mcp",
+          "list",
+          "--json",
+          "--config",
+          "features.plugins=false",
+          "--config",
+          "features.apps=false",
+          "--config",
+          "features.memories=false",
+          "--config",
+          "features.hooks=false",
+          "--config",
+          "features.multi_agent=false",
+          "--config",
+          "features.goals=false"
+        ],
+        [
+          "features",
+          "list"
+        ]
+      ]
+    },
+    "inheritNewerCli": {
+      "listings": [
+        [
+          "features",
+          "list"
+        ],
+        [
+          "plugin",
+          "list",
+          "--json",
+          "--config",
+          "features.remote_plugin=false"
+        ]
+      ]
+    },
+    "inheritOlderCli": {
+      "listings": [
+        [
+          "features",
+          "list"
+        ],
+        [
+          "plugin",
+          "list",
+          "--json"
+        ]
+      ]
+    }
+  },
+  "predispatch": {
+    "featureNamesListed": 252,
+    "turnFeatures": {
+      "plugins": false,
+      "apps": false,
+      "memories": false,
+      "hooks": false,
+      "multi_agent": false,
+      "goals": false,
+      "multi_agent_v2": false
+    }
+  },
+  "owner": {
+    "codexHome": "~/.codex",
+    "featureNamesListed": 252,
+    "listsPlugins": true,
+    "listsMultiAgentV2": true,
+    "listsRemotePlugin": true
+  }
+}

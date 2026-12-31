@@ -21,8 +21,10 @@ import type {
 import { subscriptionEnvironment } from './environment.js';
 import { ClaudeHarnessError, abortError } from './errors.js';
 import {
+  claudeLaunch,
   claudePolicy,
   isQualifiedClaudePlatform,
+  launchArgs,
   policyArgs,
   resolvedClaudeSettings,
   CLAUDE_MODEL,
@@ -36,8 +38,22 @@ import {
   validClaudeSessionId,
   installedClaudeVersion,
   verifyInstalledCapabilities,
+  claudeGateInput,
   claudeInput,
+  claudePromptRecord,
 } from './protocol.js';
+import {
+  declaredCollisions,
+  exclusionSettings,
+  launchEnvironment,
+  managedSettingsFiles,
+  mcpStartupMs,
+  oversizedLaunch,
+  ownPluginExclusions,
+  sweepStaleMcpConfigs,
+  writeMcpConfig,
+  type McpConfigFile,
+} from './tool-access.js';
 import {
   runClaudeProcess,
   type ClaudeCliRunner,
@@ -58,7 +74,15 @@ export interface ClaudeHarnessOptions {
   runner?: ClaudeCliRunner;
   /** macOS discovery observations; injected in tests. */
   discovery?: ClaudeDiscoverySeams;
+  /** Admin-managed Claude settings files read for plugin exclusion; injected in tests. */
+  managedSettings?: readonly string[];
+  /** Extra wait beyond the MCP startup timeout before a gated turn gives up; injected in tests. */
+  mcpGateSlackMs?: number;
+  /** Folder for private MCP configuration and the stale-folder sweep; injected in tests. */
+  temporaryDirectory?: string;
 }
+/** Slack beyond the MCP startup timeout for the CLI to report MCP status before the prompt. */
+const MCP_GATE_SLACK_MS = 30_000;
 export interface ClaudeHarnessPreflight extends HarnessPreflight {
   authMethod: 'claude.ai' | null;
   supportedPolicies: ClaudePolicy[];
@@ -273,7 +297,7 @@ export class ClaudeHarness implements HarnessPort {
   }
   private supportedPolicies(): ClaudePolicy[] {
     return (['read-only', 'danger-full-access'] as const).map((sandbox) =>
-      claudePolicy({ sandbox, approval: 'never' }, undefined, this.platform),
+      claudePolicy({ sandbox, approval: 'never' }, this.platform),
     );
   }
   private async inspect(
@@ -481,7 +505,14 @@ export class ClaudeHarness implements HarnessPort {
     ];
     return { facts, failures, binary };
   }
+  /** Private MCP folders a stopped gateway left behind, swept once per harness and per preflight. */
+  private swept: Promise<unknown> | undefined;
+  private sweep(): Promise<unknown> {
+    return sweepStaleMcpConfigs(this.options.temporaryDirectory).catch(() => 0);
+  }
   async preflight(): Promise<ClaudeHarnessPreflight> {
+    this.swept = this.sweep();
+    await this.swept;
     try {
       return (await this.inspect(new AbortController().signal, true)).facts;
     } catch (error) {
@@ -521,6 +552,8 @@ export class ClaudeHarness implements HarnessPort {
       let delivery: PromptSubmission = 'definitely-not-submitted';
       let accepted = false;
       let initialized = false;
+      let mcpConfig: McpConfigFile | undefined;
+      let gateTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         if (controller.signal.aborted) throw abortError();
         if (resumeId !== undefined && !validClaudeSessionId(resumeId))
@@ -528,19 +561,60 @@ export class ClaudeHarness implements HarnessPort {
             'HARNESS_INVALID_CONFIGURATION',
             'Claude resume requires a valid native session id',
           );
-        const policy = claudePolicy(request.options, request.capabilities, this.platform);
+        // #715: the turn's tool access, web tools and instructions; anything this launch cannot
+        // apply is refused here, before any CLI work.
+        const launch = claudeLaunch(request.options, request.tools, this.platform);
+        const policy = launch.policy;
+        if (request.instructions?.includes('\0'))
+          throw new ClaudeHarnessError(
+            'HARNESS_INVALID_CONFIGURATION',
+            'Claude step instructions must not contain a NUL character',
+          );
         const settings = resolvedClaudeSettings(request);
+        // GraphGoblin's own plugin stays off inside inherited loop turns (ADR-0096 §2), and a
+        // declared server may not silently replace a configured one of the same name. Both read
+        // only the user scope and managed policy, the configuration an inherited launch loads.
+        let excluded: string[] = [];
+        if (launch.configured === 'inherit') {
+          const sources = {
+            home: this.platform === 'win32' ? this.environment.USERPROFILE : this.environment.HOME,
+            managed: this.options.managedSettings ?? managedSettingsFiles(this.platform),
+          };
+          excluded = await ownPluginExclusions(sources);
+          const collisions = await declaredCollisions(sources, launch.declared);
+          if (collisions.length)
+            throw new ClaudeHarnessError(
+              'HARNESS_INVALID_CONFIGURATION',
+              `Claude declared MCP server ${collisions[0]} collides with a configured MCP server of the same name; rename the gateway server`,
+            );
+        }
+        if (controller.signal.aborted) throw abortError();
         const inspection = await this.inspect(controller.signal);
         if (!inspection.facts.ok) throw inspection.failures[0];
         detectedVersion = inspection.facts.version;
+        const servers = request.tools.mcpServers;
+        // Declared servers gate the prompt: it is written only after they all report connected.
+        const gated = servers.length > 0;
         const accumulator = new ClaudeAccumulator({
           policy,
+          access: launch,
+          ...(gated ? { gate: true as const } : {}),
           model: settings.model,
           effort: settings.effort,
           mode: resumeId ? 'resumed' : 'fresh',
           ...(resumeId ? { resumeId } : {}),
           ...(request.turn.outputSchema ? { schema: request.turn.outputSchema } : {}),
         });
+        let releasePrompt: ((text: string | undefined) => void) | undefined;
+        let refusePrompt: ((error: ClaudeHarnessError) => void) | undefined;
+        const heldPrompt = gated
+          ? new Promise<string | undefined>((resolve, reject) => {
+              releasePrompt = resolve;
+              refusePrompt = reject;
+            })
+          : undefined;
+        heldPrompt?.catch(() => undefined);
+        let released = !gated;
         const parser = new JsonLines();
         let completionEvents: HarnessEvent[] = [];
         const accept = (record: Record<string, unknown>): void => {
@@ -555,6 +629,12 @@ export class ClaudeHarness implements HarnessPort {
           )
             return;
           const events = accumulator.push(record);
+          if (!released && accumulator.gateOpen) {
+            released = true;
+            clearTimeout(gateTimer);
+            delivery = 'delivery-uncertain';
+            releasePrompt!(claudePromptRecord(request.turn.prompt));
+          }
           if (events.some((event) => event.type === 'session')) initialized = true;
           if (events.some((event) => event.type === 'submitted')) accepted = true;
           if (record.type === 'result') {
@@ -572,8 +652,18 @@ export class ClaudeHarness implements HarnessPort {
             queue.push(event);
           }
         };
+        if (gated) {
+          this.swept ??= this.sweep();
+          await this.swept;
+          mcpConfig = await writeMcpConfig(servers, this.options.temporaryDirectory);
+        }
+        if (controller.signal.aborted) throw abortError();
         const args = [
-          ...policyArgs(policy),
+          ...launchArgs(launch, {
+            ...(mcpConfig ? { mcpConfig: mcpConfig.path } : {}),
+            ...(excluded.length ? { settings: exclusionSettings(excluded) } : {}),
+            ...(request.instructions === undefined ? {} : { instructions: request.instructions }),
+          }),
           '--model',
           settings.model,
           '--effort',
@@ -589,14 +679,32 @@ export class ClaudeHarness implements HarnessPort {
           'stream-json',
           '--print',
         ];
-        delivery = 'delivery-uncertain';
+        const env = { ...this.environment, ...launchEnvironment(launch, servers) };
+        // A launch the operating system would refuse is a clear refusal, before any process.
+        const oversized = oversizedLaunch(inspection.binary, args, env, this.platform);
+        if (oversized) throw oversized;
+        if (gated)
+          gateTimer = setTimeout(
+            () =>
+              refusePrompt!(
+                new ClaudeHarnessError(
+                  'HARNESS_TIMEOUT',
+                  'Claude declared MCP servers did not report their status before the startup deadline',
+                  true,
+                ),
+              ),
+            mcpStartupMs(servers) + (this.options.mcpGateSlackMs ?? MCP_GATE_SLACK_MS),
+          );
+        else delivery = 'delivery-uncertain';
         const result = await this.runner(
           {
             binary: inspection.binary,
             args,
             cwd: request.workingDirectory,
-            env: this.environment,
-            stdin: claudeInput(request.turn.prompt),
+            env,
+            ...(gated
+              ? { stdin: claudeGateInput(), heldStdin: heldPrompt! }
+              : { stdin: claudeInput(request.turn.prompt) }),
             signal: controller.signal,
             timeoutMs: null,
             maxOutputBytes: this.options.maxOutputBytes ?? 4 * 1024 * 1024,
@@ -605,7 +713,8 @@ export class ClaudeHarness implements HarnessPort {
             for (const record of parser.push(chunk)) accept(record);
           },
         );
-        if (result.spawnCode) delivery = 'definitely-not-submitted';
+        clearTimeout(gateTimer);
+        if (result.spawnCode || !released) delivery = 'definitely-not-submitted';
         // Refusal diagnostics must never conceal an unconfirmed process or a transport cutoff.
         if (
           result.terminationUnconfirmed ||
@@ -633,6 +742,11 @@ export class ClaudeHarness implements HarnessPort {
             );
         }
         checkOutcome(result, controller.signal, request.workingDirectory, false, this.platform);
+        if (!released)
+          throw new ClaudeHarnessError(
+            'HARNESS_TURN_FAILED',
+            'Claude stopped before reporting the status of its declared MCP servers',
+          );
         for (const record of parser.finish()) accept(record);
         const completed = accumulator.finish();
         for (const event of completionEvents) queue.push(event);
@@ -669,6 +783,9 @@ export class ClaudeHarness implements HarnessPort {
           });
         throw failure;
       } finally {
+        clearTimeout(gateTimer);
+        // The private server configuration never outlives the turn, whatever its outcome.
+        await mcpConfig?.dispose();
         closed = true;
         signal.removeEventListener('abort', abort);
         queue.close();

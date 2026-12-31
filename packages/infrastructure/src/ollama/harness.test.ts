@@ -17,6 +17,7 @@ const request: HarnessStartRequest = {
   model: model.model,
   effort: 'none',
   workingDirectory: '/ignored',
+  tools: { configured: 'isolated', mcpServers: [] },
   options: { sandbox: 'read-only', approval: 'never' },
   turn: { prompt: 'Hello' },
 };
@@ -264,6 +265,27 @@ describe('native Ollama harness', () => {
       await expect(
         native.start(changed, new AbortController().signal).result,
       ).rejects.toBeDefined();
+    // Ollama is tool-free: servers or instructions that reach it are refused, never dropped.
+    const toolful: [HarnessStartRequest, string][] = [
+      [
+        {
+          ...request,
+          tools: {
+            configured: 'isolated',
+            mcpServers: [{ id: 'files', command: '/usr/bin/files-mcp', args: [] }],
+          },
+        },
+        'Ollama MCP servers are unsupported',
+      ],
+      [
+        { ...request, instructions: 'Be brief.' },
+        'Ollama instructions are unsupported; include them in the prompt',
+      ],
+    ];
+    for (const [changed, message] of toolful)
+      await expect(
+        native.start(changed, new AbortController().signal).result,
+      ).rejects.toMatchObject({ code: 'HARNESS_UNSUPPORTED_POLICY', message });
     for (const changedModel of [
       { ...model, thinkingByEffort: { none: 'none' } },
       { ...model, efforts: ['high' as const], thinkingByEffort: {} },

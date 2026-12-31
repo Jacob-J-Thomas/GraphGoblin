@@ -71,3 +71,34 @@ export function retiredEventDestinations(definition: unknown): string[] {
   });
   return paths;
 }
+
+/**
+ * Stored definitions from before #713 can hold an inference `capabilities` field (MCP server,
+ * plugin and skill slugs that were recorded but never resolved). The current contract replaced it
+ * with `tools`. Like a retired Event destination, such a definition is refused per loop
+ * (`LOOP_UPGRADE_REQUIRED`) wherever it is served or run, and never rewritten.
+ */
+export function retiredCapabilities(definition: unknown): string[] {
+  const nodes = isRecord(definition) ? definition['nodes'] : undefined;
+  if (!Array.isArray(nodes)) return [];
+  const paths: string[] = [];
+  nodes.forEach((node: unknown, nodeIndex) => {
+    if (isRecord(node) && node['kind'] === 'inference' && isRecord(node['config']))
+      if (Object.hasOwn(node['config'], 'capabilities'))
+        paths.push(`/nodes/${nodeIndex}/config/capabilities`);
+  });
+  return paths;
+}
+
+/** A copy without inference `capabilities` fields, for the store-level validation only. */
+export function withoutRetiredCapabilities(definition: unknown): unknown {
+  if (!isRecord(definition) || !Array.isArray(definition['nodes'])) return definition;
+  return {
+    ...definition,
+    nodes: definition['nodes'].map((node: unknown) => {
+      if (!isRecord(node) || node['kind'] !== 'inference' || !isRecord(node['config'])) return node;
+      const { capabilities: _retired, ...config } = node['config'];
+      return { ...node, config };
+    }),
+  };
+}

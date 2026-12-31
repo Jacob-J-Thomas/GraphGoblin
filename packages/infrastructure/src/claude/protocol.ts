@@ -2,13 +2,14 @@ import { StringDecoder } from 'node:string_decoder';
 import type { Effort, JsonSchema, Usage } from '@graphgoblin/contracts';
 import { COMMAND_PREVIEW_MAX } from '@graphgoblin/contracts';
 import type { HarnessEvent, HarnessItem, HarnessResult } from '@graphgoblin/engine';
+import type { ReportedMcpServer } from '@graphgoblin/contracts';
 import {
   CLAUDE_RECOVERY_HINT,
   ClaudeHarnessError,
   claudeDiagnosticName,
   protocolError,
 } from './errors.js';
-import type { ClaudePolicy } from './policy.js';
+import type { ClaudeLaunch, ClaudePolicy } from './policy.js';
 type ObjectValue = Record<string, unknown>;
 const object = (value: unknown): value is ObjectValue =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,10 +43,21 @@ const REQUIRED_FLAGS = [
   '--print',
   '--no-session-persistence',
   '--resume',
+  // #715: declared servers, GraphGoblin plugin exclusion and step instructions.
+  '--mcp-config',
+  '--settings',
+  '--append-system-prompt',
+  '--include-hook-events',
 ];
-/** First source-qualified release for marker metadata and the non-inferencing shouldQuery probe. */
-export const MINIMUM_CLAUDE_VERSION = '2.1.326';
+/**
+ * The release every launch path was natively qualified on: marker metadata and the
+ * non-inferencing shouldQuery probe since 2.1.326, tool access, the MCP status gate and the
+ * inherited user scope since 2.1.358 (#715).
+ */
+export const MINIMUM_CLAUDE_VERSION = '2.1.358';
 export const CLAUDE_INITIALIZE_ID = 'graphgoblin-initialize';
+/** Asks the CLI for MCP server status before the prompt is released (#715). */
+export const CLAUDE_MCP_STATUS_ID = 'graphgoblin-mcp-status';
 /** Both turns and probes ask the same native process for Claude-authored command provenance. */
 export function claudeInput(prompt: string, probe = false): string {
   return (
@@ -68,6 +80,34 @@ export function claudeInput(prompt: string, probe = false): string {
       .map((record) => JSON.stringify(record))
       .join('\n') + '\n'
   );
+}
+/**
+ * Gated input for a turn with declared servers (#715): the initialize and MCP status requests go
+ * first, and the prompt record ({@link claudePromptRecord}) is written only after every declared
+ * server reported `connected`. A refused turn closes the input without it, so nothing is
+ * submitted.
+ */
+export function claudeGateInput(): string {
+  return (
+    [
+      {
+        type: 'control_request',
+        request_id: CLAUDE_INITIALIZE_ID,
+        request: { subtype: 'initialize' },
+      },
+      {
+        type: 'control_request',
+        request_id: CLAUDE_MCP_STATUS_ID,
+        request: { subtype: 'mcp_status' },
+      },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join('\n') + '\n'
+  );
+}
+/** The prompt record released after the gate; the same record {@link claudeInput} sends. */
+export function claudePromptRecord(prompt: string): string {
+  return claudeInput(prompt).split('\n')[1]! + '\n';
 }
 /** Only retain the numeric identity, never arbitrary executable output in public diagnostics. */
 export function installedClaudeVersion(text: string): string | undefined {
@@ -208,8 +248,17 @@ export interface ClaudePolicyEvidence extends ClaudePolicy {
   builtinPlugins: string[];
   builtinSkills: string[];
 }
+/** The tool access a launch requested; defaults to the isolated base policy. */
+export type ClaudeAccess = Pick<
+  ClaudeLaunch,
+  'configured' | 'builtins' | 'permissionMode' | 'declared'
+>;
 export interface ClaudeAccumulatorOptions {
   policy: ClaudePolicy;
+  /** #715: the turn's launch; absent means the isolated base policy (readiness probes). */
+  access?: ClaudeAccess;
+  /** #715: the prompt waits for an MCP status reply that shows every declared server connected. */
+  gate?: true;
   model: string;
   effort?: Effort;
   mode: 'fresh' | 'resumed';
@@ -217,6 +266,63 @@ export interface ClaudeAccumulatorOptions {
   schema?: JsonSchema;
   /** Native shouldQuery:false initialization: no assistant content or nonzero usage is allowed. */
   probe?: true;
+}
+/** GraphGoblin's own Claude plugin (apps/plugin-claude), excluded inside loop turns (ADR-0096 §2). */
+export const GRAPHGOBLIN_PLUGIN = 'graphgoblin';
+const ownPluginPrefix = GRAPHGOBLIN_PLUGIN + ':';
+const ownPluginError = (where: string): ClaudeHarnessError =>
+  new ClaudeHarnessError(
+    'HARNESS_UNSUPPORTED_POLICY',
+    `GraphGoblin's own Claude plugin loaded inside a loop turn (${where}); disable it for the gateway's account or use isolated tool access`,
+  );
+/** Claude's MCP tool prefix for a server name: characters outside [A-Za-z0-9_-] become `_`. */
+export function mcpToolPrefix(server: string): string {
+  return `mcp__${server.replace(/[^A-Za-z0-9_-]/g, '_')}__`;
+}
+/** Most MCP servers one turn may report, as the turn tool evidence admits. */
+const MAX_REPORTED_SERVERS = 256;
+/** Most tools one init may advertise. */
+const MAX_ADVERTISED_TOOLS = 4096;
+/**
+ * Call names that stand for an advertised tool under another name. Claude Code 2.1.358 advertises
+ * its delegation tool as `Task` in init (also for `--tools Agent`), while the model calls it
+ * `Agent` (natively observed). Only an advertised `Task` admits an `Agent` call.
+ */
+const TOOL_CALL_ALIASES: Readonly<Record<string, string>> = Object.freeze({ Agent: 'Task' });
+/** Most models one inherited result may report, the requested model and sub-agents' models. */
+const MAX_REPORTED_MODELS = 16;
+/**
+ * Validated provider MCP status: name and status only. Server configuration, environment,
+ * arguments, URLs, tool lists and errors are never read or retained.
+ */
+function reportedServers(value: unknown, invalid: () => ClaudeHarnessError): ReportedMcpServer[] {
+  if (!Array.isArray(value) || value.length > MAX_REPORTED_SERVERS) throw invalid();
+  const servers: ReportedMcpServer[] = [];
+  const names = new Set<string>();
+  for (const entry of value) {
+    if (
+      !object(entry) ||
+      typeof entry.name !== 'string' ||
+      !entry.name ||
+      entry.name.length > 256 ||
+      typeof entry.status !== 'string' ||
+      !entry.status ||
+      entry.status.length > 64 ||
+      names.has(entry.name)
+    )
+      throw invalid();
+    names.add(entry.name);
+    servers.push({ name: entry.name, status: entry.status });
+  }
+  return servers;
+}
+/** A hook lifecycle or plugin installation record. */
+function inheritedActionRecord(record: ObjectValue): boolean {
+  return (
+    record.type === 'system' &&
+    typeof record.subtype === 'string' &&
+    ['hook_started', 'hook_response', 'hook_progress', 'plugin_install'].includes(record.subtype)
+  );
 }
 /** Init identifies the session; only assistant content or a successful result proves consumption. */
 export class ClaudeAccumulator {
@@ -230,23 +336,57 @@ export class ClaudeAccumulator {
   private evidence: ClaudePolicyEvidence | undefined;
   private builtinCommands = new Set<string>();
   private initializedCommands = false;
-  constructor(private readonly options: ClaudeAccumulatorOptions) {}
+  /** Exactly the tools init advertised for this session (#715). */
+  private advertised = new Set<string>();
+  private readonly access: ClaudeAccess;
+  private gateReported = false;
+  /** Inherited hook ids and the item each reports under. */
+  private readonly hookItems = new Map<string, string>();
+  constructor(private readonly options: ClaudeAccumulatorOptions) {
+    this.access = options.access ?? {
+      configured: 'isolated',
+      builtins: options.policy.tools,
+      permissionMode: 'dontAsk',
+      declared: [],
+    };
+  }
+  /** True once the MCP status reply showed every declared server connected (#715). */
+  get gateOpen(): boolean {
+    return this.gateReported;
+  }
+  private get inherit(): boolean {
+    return this.access.configured === 'inherit';
+  }
   get policyEvidence(): ClaudePolicyEvidence {
     if (!this.evidence) throw protocolError();
     return this.evidence;
   }
   push(record: ObjectValue): HarnessEvent[] {
-    if (this.completed) throw protocolError(record);
+    if (this.completed) {
+      // An inherited hook can report after the result: a SessionEnd hook runs at teardown and an
+      // async hook's response lands late (review P2-B). It is still reported as a non-inert
+      // progress item, but the completed outcome (text, usage, structured output and transcript)
+      // stays as it was. Any other record after the result is still a protocol failure.
+      if (this.inherit && inheritedActionRecord(record)) return this.inheritedAction(record);
+      throw protocolError(record);
+    }
+    if (
+      record.type === 'control_response' &&
+      this.options.gate &&
+      object(record.response) &&
+      record.response.request_id === CLAUDE_MCP_STATUS_ID
+    )
+      return this.mcpStatus(record);
     if (record.type === 'control_response') return this.initializeCommands(record);
     if (record.type === 'system' && record.subtype === 'init') return this.initialize(record);
-    if (
-      record.type === 'system' &&
-      typeof record.subtype === 'string' &&
-      ['hook_started', 'hook_response', 'hook_progress', 'plugin_install'].includes(record.subtype)
-    )
+    if (inheritedActionRecord(record)) {
+      // Inherited hooks and plugin installs are the owner's configuration, and they can act: each
+      // becomes a non-inert item, so the fallback guard counts it as a possible effect.
+      if (this.inherit) return this.inheritedAction(record);
       throw policyError(
         `Claude hooks and plugin installation cannot run under this launch policy (record system/${claudeDiagnosticName(record.subtype)})`,
       );
+    }
     if (record.type === 'system' && record.subtype === 'commands_changed')
       return this.commandsChanged(record);
     if (record.type === 'system' && record.subtype === 'ui_invalidate')
@@ -268,6 +408,45 @@ export class ClaudeAccumulator {
   finish(): HarnessResult {
     if (!this.completed) throw protocolError();
     return this.completed;
+  }
+  /**
+   * An inherited hook or plugin install, as a possible effect (#715). Only the hook event and the
+   * outcome word are kept, never the hook's name, command, output or exit details.
+   */
+  private inheritedAction(record: ObjectValue): HarnessEvent[] {
+    if (record.subtype === 'plugin_install')
+      return [
+        this.item({
+          type: 'other',
+          summary: 'Claude plugin installation',
+          detail: { kind: 'plugin-install' },
+        }),
+      ];
+    const hookId =
+      typeof record.hook_id === 'string' && record.hook_id && record.hook_id.length <= 128
+        ? record.hook_id
+        : undefined;
+    const known = hookId === undefined ? undefined : this.hookItems.get(hookId);
+    if (record.subtype === 'hook_progress' && known !== undefined) return [];
+    const event = claudeDiagnosticName(record.hook_event);
+    const response = record.subtype === 'hook_response';
+    const outcome = response ? claudeDiagnosticName(record.outcome) : undefined;
+    const id = known ?? 'claude-hook-' + String(++this.serial);
+    if (hookId !== undefined && known === undefined) {
+      if (this.hookItems.size >= 1000) throw protocolError(record);
+      this.hookItems.set(hookId, id);
+    }
+    return [
+      this.item(
+        {
+          type: 'other',
+          summary: `Claude hook ${event}` + (response ? ` ${outcome}` : ''),
+          status: response ? (record.outcome === 'success' ? 'ok' : 'failed') : 'running',
+          detail: { kind: 'hook', event, ...(outcome === undefined ? {} : { outcome }) },
+        },
+        id,
+      ),
+    ];
   }
   /** UI cache invalidation is metadata, never session, prompt-delivery or execution evidence. */
   private uiInvalidate(record: ObjectValue): HarnessEvent[] {
@@ -316,10 +495,14 @@ export class ClaudeAccumulator {
             command.aliases.some((alias) => typeof alias !== 'string' || alias.length > 100)))
       )
         throw protocolError();
-      if (command.builtin !== true)
+      if (command.name.startsWith(ownPluginPrefix)) throw ownPluginError('command metadata');
+      if (command.builtin !== true) {
+        // Inherited skills and commands are the owner's configuration, not built-ins.
+        if (this.inherit) continue;
         throw policyError(
           `Claude command metadata includes an unverified customization: ${claudeDiagnosticName(command.name)}`,
         );
+      }
       names.add(command.name);
     }
     return names;
@@ -340,10 +523,60 @@ export class ClaudeAccumulator {
     this.initializedCommands = true;
     return [];
   }
+  /**
+   * Declared servers must be connected, and must be the ones GraphGoblin declared: a reported
+   * server of that name from another source (a configured server) is a collision. `where` names
+   * the record for diagnostics.
+   */
+  private checkDeclared(entries: unknown[], reported: ReportedMcpServer[], where: string): void {
+    for (const id of this.access.declared) {
+      const index = reported.findIndex((server) => server.name === id);
+      const source = index === -1 ? undefined : (entries[index] as ObjectValue).source;
+      if (typeof source === 'string' && source !== 'dynamic')
+        throw new ClaudeHarnessError(
+          'HARNESS_INVALID_CONFIGURATION',
+          `Claude declared MCP server ${id} collides with a configured MCP server of the same name; rename the gateway server`,
+        );
+      const status = index === -1 ? 'missing' : reported[index]!.status;
+      if (status !== 'connected')
+        throw new ClaudeHarnessError(
+          'HARNESS_INVALID_CONFIGURATION',
+          `Claude declared MCP server ${id} did not connect (${where} status ${claudeDiagnosticName(status)}); check the server's command, arguments and startup time`,
+        );
+    }
+  }
+  /** Reported servers must be declared (isolated) and must never be GraphGoblin's own plugin. */
+  private checkReported(reported: ReportedMcpServer[]): void {
+    for (const server of reported) {
+      if (server.name.startsWith(`plugin:${GRAPHGOBLIN_PLUGIN}:`))
+        throw ownPluginError('MCP server');
+      if (!this.inherit && !this.access.declared.includes(server.name))
+        throw policyError('Claude reported an MCP server that was not declared');
+    }
+  }
+  /** The pre-prompt MCP status reply of a gated turn (#715). */
+  private mcpStatus(record: ObjectValue): HarnessEvent[] {
+    const response = record.response as ObjectValue;
+    if (this.gateReported || this.id) throw protocolError(record);
+    if (response.subtype !== 'success')
+      throw new ClaudeHarnessError(
+        'HARNESS_CLI_INCOMPATIBLE',
+        `Claude CLI did not report MCP server status before the turn. ${CLAUDE_RECOVERY_HINT}`,
+      );
+    const body = response.response;
+    const entries = object(body) ? body.mcpServers : undefined;
+    const invalid = () => policyError('Claude MCP server status metadata is invalid');
+    const reported = reportedServers(entries, invalid);
+    this.checkReported(reported);
+    this.checkDeclared(entries as unknown[], reported, 'startup');
+    this.gateReported = true;
+    return [];
+  }
   private initialize(record: ObjectValue): HarnessEvent[] {
     if (this.id) throw protocolError(record);
     if (!this.initializedCommands)
       throw policyError('Claude built-in command provenance is missing');
+    if (this.options.gate && !this.gateReported) throw protocolError(record);
     if (!validClaudeSessionId(record.session_id)) throw protocolError(record);
     if (this.bootstrapId !== undefined && this.bootstrapId !== record.session_id)
       throw protocolError(record);
@@ -352,30 +585,47 @@ export class ClaudeAccumulator {
         'HARNESS_PROTOCOL_ERROR',
         `Claude resumed session does not match the requested session. ${CLAUDE_RECOVERY_HINT}`,
       );
-    const expectedTools =
+    const expectedBuiltins =
       this.options.schema === undefined
-        ? this.options.policy.tools
-        : [...this.options.policy.tools, 'StructuredOutput'];
+        ? this.access.builtins
+        : [...this.access.builtins, 'StructuredOutput'];
     const tools = record.tools,
       plugins = record.plugins,
       skills = record.skills,
       mcp = record.mcp_servers;
     if (
       record.model !== this.options.model ||
-      record.permissionMode !== 'dontAsk' ||
+      record.permissionMode !== this.access.permissionMode ||
       record.apiKeySource !== 'none' ||
-      !Array.isArray(mcp) ||
-      mcp.length
+      !Array.isArray(mcp)
     )
       throw policyError(
         'Claude effective model/auth/tool/customization policy differs from the requested policy',
       );
-    if (!Array.isArray(tools) || !tools.every((tool): tool is string => typeof tool === 'string'))
+    const reported = reportedServers(mcp, () =>
+      policyError('Claude MCP server policy metadata is invalid'),
+    );
+    this.checkReported(reported);
+    this.checkDeclared(mcp, reported, 'init');
+    if (
+      !Array.isArray(tools) ||
+      tools.length > MAX_ADVERTISED_TOOLS ||
+      !tools.every((tool): tool is string => typeof tool === 'string')
+    )
       throw policyError('Claude tool policy metadata is invalid');
-    for (const tool of tools)
-      if (!expectedTools.includes(tool))
+    const prefixes = reported.map((server) => mcpToolPrefix(server.name));
+    let builtinCount = 0;
+    for (const tool of tools) {
+      // MCP tools are admitted only under a reported server's prefix; every other advertised
+      // tool is a built-in and must be one the launch named.
+      const admitted = tool.startsWith('mcp__')
+        ? prefixes.some((prefix) => tool.startsWith(prefix) && tool.length > prefix.length)
+        : expectedBuiltins.includes(tool);
+      if (!admitted)
         throw policyError(`Claude advertised an unexpected tool: ${claudeDiagnosticName(tool)}`);
-    if (tools.length !== expectedTools.length || new Set(tools).size !== tools.length)
+      if (!tool.startsWith('mcp__')) builtinCount += 1;
+    }
+    if (builtinCount !== expectedBuiltins.length || new Set(tools).size !== tools.length)
       throw policyError('Claude advertised tool set differs from the requested policy');
     if (!Array.isArray(plugins) || plugins.length > 1000)
       throw policyError('Claude plugin policy metadata is invalid');
@@ -389,10 +639,14 @@ export class ClaudeAccumulator {
         /\s/.test(plugin.name)
       )
         throw policyError('Claude plugin policy metadata is invalid');
-      if (plugin.path !== 'builtin' || plugin.source !== plugin.name + '@builtin')
+      if (plugin.name === GRAPHGOBLIN_PLUGIN) throw ownPluginError('plugin');
+      if (plugin.path !== 'builtin' || plugin.source !== plugin.name + '@builtin') {
+        // Inherited plugins are the owner's configuration; their paths are never retained.
+        if (this.inherit) continue;
         throw policyError(
           `Claude advertised a plugin without built-in provenance: ${claudeDiagnosticName(plugin.name)}`,
         );
+      }
       builtinPlugins.push(plugin.name);
     }
     if (!Array.isArray(skills) || skills.length > 1000)
@@ -400,13 +654,17 @@ export class ClaudeAccumulator {
     const builtinSkills: string[] = [];
     for (const skill of skills) {
       if (typeof skill !== 'string') throw policyError('Claude skill policy metadata is invalid');
-      if (!this.builtinCommands.has(skill))
+      if (skill.startsWith(ownPluginPrefix)) throw ownPluginError('skill');
+      if (!this.builtinCommands.has(skill)) {
+        if (this.inherit) continue;
         throw policyError(
           `Claude advertised a skill without built-in provenance: ${claudeDiagnosticName(skill)}`,
         );
+      }
       builtinSkills.push(skill);
     }
     this.id = record.session_id;
+    this.advertised = new Set(tools);
     this.evidence = {
       ...this.options.policy,
       advertisedPluginCount: plugins.length,
@@ -414,19 +672,23 @@ export class ClaudeAccumulator {
       builtinPlugins,
       builtinSkills,
     };
+    const mcpTools = tools.length - builtinCount;
+    // Launch and policy evidence the adapter reports about itself: never an action.
     const item: HarnessItem = {
       id: 'claude-policy',
       type: 'other',
+      inert: true,
       summary:
         'Claude account login; ' +
         (this.options.policy.boundary === 'builtin-tools'
           ? 'read-only built-in tools; no OS sandbox'
-          : 'full access; commands unconfined'),
+          : 'full access; commands unconfined') +
+        (this.inherit ? '; configured tools inherited' : ''),
       detail: {
         sandbox: this.evidence.sandbox,
         approval: this.evidence.approval,
-        permissionMode: this.evidence.permissionMode,
-        tools: [...this.evidence.tools],
+        permissionMode: this.access.permissionMode,
+        tools: [...this.access.builtins],
         structuredOutputCarrier: this.options.schema === undefined ? null : 'StructuredOutput',
         authMethod: this.evidence.authMethod,
         inputTransport: 'stream-json',
@@ -436,6 +698,8 @@ export class ClaudeAccumulator {
         effectiveEffort: null,
         boundary: this.evidence.boundary,
         network: this.evidence.network,
+        configuredTools: this.access.configured,
+        advertisedMcpToolCount: mcpTools,
         advertisedPluginCount: this.evidence.advertisedPluginCount,
         advertisedSkillCount: this.evidence.advertisedSkillCount,
         builtinPlugins: [...this.evidence.builtinPlugins],
@@ -443,8 +707,12 @@ export class ClaudeAccumulator {
       },
     };
     this.items.push(item);
+    // MCP status is reported whenever this launch can load MCP servers; the safe-mode isolated
+    // launch cannot, so it reports nothing.
+    const canLoadMcp = this.inherit || this.access.declared.length > 0;
     return [
       { type: 'session', sessionId: this.id, mode: this.options.mode },
+      ...(canLoadMcp ? [{ type: 'tools' as const, reported }] : []),
       { type: 'item', item },
     ];
   }
@@ -482,9 +750,11 @@ export class ClaudeAccumulator {
           }),
         );
       } else if (content.type === 'tool_use') {
+        // Exactly the tools this session advertised; the carrier is advertised only with a schema.
         if (
           typeof content.name !== 'string' ||
-          (!this.options.policy.tools.includes(content.name) && !this.isOutputCarrier(content.name))
+          !this.advertised.has(TOOL_CALL_ALIASES[content.name] ?? content.name) ||
+          (content.name === 'StructuredOutput' && !this.isOutputCarrier(content.name))
         )
           throw policyError(
             `Claude attempted an unavailable tool: ${claudeDiagnosticName(content.name)}`,
@@ -504,6 +774,8 @@ export class ClaudeAccumulator {
                 type: 'other',
                 summary: 'Claude structured output',
                 status: 'running',
+                // The answer's carrier, not an action.
+                inert: true,
                 detail: { carrier: 'StructuredOutput', kind: 'schema-output' },
               },
               content.id,
@@ -564,6 +836,7 @@ export class ClaudeAccumulator {
               type: 'other',
               summary: 'Claude structured output' + (failed ? ' failed' : ' completed'),
               status: failed ? 'failed' : 'ok',
+              inert: true,
               detail: { carrier: 'StructuredOutput', kind: 'schema-output' },
             },
             content.tool_use_id,
@@ -620,10 +893,14 @@ export class ClaudeAccumulator {
       this.completed = { finalText: '', usage, items: this.items };
       return [];
     }
+    // Inherited sub-agents may run on their own configured model (Claude's Explore agent defaults
+    // to Haiku), so `inherit` admits further models beside the requested one, which must be there.
+    const models = object(record.modelUsage) ? Object.keys(record.modelUsage) : undefined;
     if (
-      !object(record.modelUsage) ||
-      Object.keys(record.modelUsage).length !== 1 ||
-      !Object.hasOwn(record.modelUsage, this.options.model)
+      !models ||
+      models.length > MAX_REPORTED_MODELS ||
+      !Object.hasOwn(record.modelUsage as ObjectValue, this.options.model) ||
+      (models.length !== 1 && !this.inherit)
     )
       throw policyError('Claude actual model differs from the requested model');
     const finalText = outputText(record.result),
@@ -634,7 +911,8 @@ export class ClaudeAccumulator {
     this.completed = {
       finalText,
       usage,
-      items: this.items,
+      // The transcript as of the result: a late inherited hook never changes the outcome.
+      items: [...this.items],
       ...(this.options.schema ? { structured } : {}),
     };
     return [...this.accepted('claude.result'), { type: 'usage', usage }, { type: 'turn-complete' }];

@@ -20,11 +20,11 @@ import {
   type CliCommand,
   type CliRunner,
 } from './cli.js';
-import { isolatedClient, type CodexClientFactory } from './client.js';
+import { toolClient, type CodexClientFactory } from './client.js';
 import { TurnAccumulator } from './events.js';
-import { configuredServers } from './isolation.js';
 import { clientOptions, threadOptions, type ResolvedSettings } from './options.js';
 import { EventQueue } from './queue.js';
+import { inspectMachine, planTools, redact, type ToolPlan } from './tools.js';
 
 export type { CodexClientFactory, CodexClientLike, CodexThreadLike } from './client.js';
 
@@ -38,7 +38,7 @@ export interface CodexHarnessOptions {
   effort?: Effort;
   /** Environment for the CLI. Default: inherit this process's environment. */
   env?: Record<string, string>;
-  /** Timeout for each direct CLI call: preflight checks and the MCP listing before a turn. Default 15 s. */
+  /** Timeout for each direct CLI call: preflight checks and the listings before a turn. Default 15 s. */
   preflightTimeoutMs?: number;
   /**
    * Acknowledgement bound after a turn is aborted: the CLI's output must end within it, or the
@@ -46,11 +46,11 @@ export interface CodexHarnessOptions {
    */
   cancelGraceMs?: number;
   /**
-   * Injected for tests. Default: the SDK's `Codex`, started after listing the machine's MCP
-   * servers so each turn runs with them switched off (ADR-0063).
+   * Injected for tests. Default: the SDK's `Codex`, started after the read-only listings the
+   * turn's tool access needs (`tools.ts`, ADR-0096).
    */
   clientFactory?: CodexClientFactory;
-  /** Injected for tests. Default: spawn the CLI (preflight and the per-turn MCP listing). */
+  /** Injected for tests. Default: spawn the CLI (preflight and the per-turn listings). */
   cliRunner?: CliRunner;
 }
 
@@ -80,6 +80,10 @@ function isTerminationUnconfirmed(error: unknown): boolean {
 /**
  * `HarnessPort` over `@openai/codex-sdk`.
  *
+ * Tool access: each turn's `--config` follows its resolved access, instructions and raw overrides
+ * as `tools.ts` describes (ADR-0096), on fresh and resumed turns alike. Codex's event stream
+ * reports no MCP server status, so no `tools` event is emitted.
+ *
  * Cancellation: the SDK accepts an `AbortSignal` per turn and passes it to `child_process.spawn`,
  * which kills the CLI process when it fires. The SDK keeps the child private, so no pid is
  * reachable and a GraphGoblin-side tree kill is not possible. The SDK's event stream ends only when
@@ -103,14 +107,15 @@ export class CodexHarness implements HarnessPort {
     this.cliRunner = options.cliRunner ?? runCli;
     this.clientFactory =
       options.clientFactory ??
-      ((o) =>
-        isolatedClient(o, (workingDirectory, signal) =>
-          configuredServers(
+      ((o, plan) =>
+        toolClient(o, plan, (workingDirectory, signal, needs) =>
+          inspectMachine(
             this.cli(),
             this.cliRunner,
             this.cliTimeoutMs,
             workingDirectory,
             signal,
+            needs,
           ),
         ));
   }
@@ -119,7 +124,7 @@ export class CodexHarness implements HarnessPort {
     return this.options.preflightTimeoutMs ?? 15_000;
   }
 
-  /** The CLI sessions use, with the sessions' environment: preflight and the MCP listing run it. */
+  /** The CLI sessions use, with the sessions' environment: preflight and the listings run it. */
   private cli(): CliCommand | undefined {
     const cli = this.options.codexBinary ? cliFor(this.options.codexBinary) : bundledCli();
     return cli && this.options.env ? { ...cli, env: this.options.env } : cli;
@@ -132,41 +137,52 @@ export class CodexHarness implements HarnessPort {
   }
 
   start(request: HarnessStartRequest, signal: AbortSignal): HarnessSession {
-    return this.run(this.resolve(request), request.turn, signal, undefined);
+    return this.open(request, signal, undefined);
   }
 
-  /** Resumed turns carry the node's full settings, so `resumeThread` gets the same options as `startThread`. */
+  /**
+   * Resumed turns carry the node's full settings, tool access and instructions included, so
+   * `resumeThread` gets the same options and configuration as `startThread`.
+   */
   resume(sessionId: string, request: HarnessStartRequest, signal: AbortSignal): HarnessSession {
-    return this.run(this.resolve(request), request.turn, signal, sessionId);
+    return this.open(request, signal, sessionId);
+  }
+
+  /** A configuration the CLI cannot be given is refused before any CLI work. */
+  private open(
+    request: HarnessStartRequest,
+    signal: AbortSignal,
+    resumeId: string | undefined,
+  ): HarnessSession {
+    let plan: ToolPlan;
+    try {
+      plan = planTools(request);
+    } catch (error) {
+      return refusedSession(error as RefusalError, this.options.logger);
+    }
+    return this.run(this.resolve(request), plan, request.turn, signal, resumeId);
   }
 
   private resolve(request: HarnessStartRequest): ResolvedSettings {
-    const settings: ResolvedSettings = {
+    return {
       model: request.model ?? this.model,
       effort: request.effort ?? this.effort,
       options: request.options,
       workingDirectory: request.workingDirectory,
     };
-    if (request.capabilities) {
-      // Capability profiles (MCP servers, plugins, skills) have no resolver yet; they arrive as
-      // slugs only. Pass them through `harnessOptions.configOverrides` until M5 adds profiles.
-      this.options.logger?.debug(
-        { capabilities: request.capabilities },
-        'codex: capability slugs ignored; no capability profile resolver is configured',
-      );
-    }
-    return settings;
   }
 
   private run(
     settings: ResolvedSettings,
+    plan: ToolPlan,
     turn: HarnessTurnRequest,
     signal: AbortSignal,
     resumeId: string | undefined,
   ): HarnessSession {
     const logger = this.options.logger;
     const client = this.clientFactory(
-      clientOptions(settings.options, this.options.codexBinary, this.options.env),
+      clientOptions(plan.config, this.options.codexBinary, this.options.env),
+      plan,
     );
     const perThread = threadOptions(settings);
     logger?.debug(
@@ -306,7 +322,9 @@ export class CodexHarness implements HarnessPort {
         throw error;
       }
       if (outcome.failure) {
-        const { code, message, retriable } = outcome.failure;
+        const { code, retriable } = outcome.failure;
+        // A declared server's env value never reaches a report, whatever the CLI printed.
+        const message = redact(outcome.failure.message, plan.secrets);
         logger?.warn({ code, retriable, sessionId: announced }, `codex turn failed: ${message}`);
         const fallback =
           !accepted &&
@@ -355,6 +373,27 @@ export class CodexHarness implements HarnessPort {
       },
     };
   }
+}
+
+/** A refusal `planTools` raised: a pinned configuration refusal, definitely not submitted. */
+type RefusalError = Error & {
+  code: string;
+  retriable: boolean;
+  submission: 'definitely-not-submitted';
+};
+
+/** A turn refused before the CLI starts: nothing was submitted, and nothing needs cancelling. */
+function refusedSession(refusal: RefusalError, logger: Logger | undefined): HarnessSession {
+  const { code, message, retriable, submission } = refusal;
+  logger?.warn({ code, retriable }, `codex turn failed: ${message}`);
+  const queue = new EventQueue<HarnessEvent>();
+  queue.push({ type: 'error', code, message, retriable, submission });
+  queue.close();
+  const result = Promise.reject(refusal);
+  result.catch(() => undefined);
+  const sessionId = Promise.reject(refusal);
+  sessionId.catch(() => undefined);
+  return { sessionId, events: queue, result, cancel: () => Promise.resolve() };
 }
 
 /** With an output schema, Codex's final message is the JSON document. Validation is the engine's. */

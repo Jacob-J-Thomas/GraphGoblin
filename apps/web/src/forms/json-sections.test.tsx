@@ -85,9 +85,15 @@ const sections: { name: string; schema: Schema; sample: unknown; empty: unknown 
     empty: undefined,
   },
   {
-    name: 'capabilities',
-    schema: inference.capabilities,
-    sample: { mcpServers: ['server'], plugins: ['plugin'], skills: ['skill'] },
+    name: 'tools',
+    schema: inference.tools,
+    sample: { configured: 'isolated', mcpServers: ['server'] },
+    empty: undefined,
+  },
+  {
+    name: 'fallback',
+    schema: inference.fallback,
+    sample: [{ harness: 'claude', model: 'claude-sonnet-5-5', effort: 'low' }],
     empty: undefined,
   },
   {
@@ -311,16 +317,20 @@ describe('section JSON mode', () => {
       'harnessOptions.configOverrides',
       '{"raw":true}',
       'Claude raw configuration overrides are unsupported',
+      '{}',
+      {},
     ],
     [
-      'Capabilities',
-      'capabilities',
-      '{"skills":["authored"]}',
-      'skills: Claude custom capabilities are unsupported',
+      'Fallback',
+      'fallback',
+      '[{"harness":"claude"}]',
+      'Fallback 1 repeats the primary harness and model',
+      '[{"harness":"codex"}]',
+      [{ harness: 'codex' }],
     ],
   ])(
     'validates %s against the complete inference config before writing',
-    async (label, path, text, message) => {
+    async (label, path, text, message, validText, validValue) => {
       const spy = vi.fn();
       const original = InferenceConfigSchema.parse({
         harness: 'claude',
@@ -339,15 +349,15 @@ describe('section JSON mode', () => {
       expect(getCode(`${label} JSON`)).toBe(text);
       await user.click(screen.getByRole('button', { name: 'Cancel JSON' }));
       expect(spy).not.toHaveBeenCalled();
-      setCode(`${label} JSON`, '{}');
+      setCode(`${label} JSON`, validText);
       await user.click(screen.getByRole('button', { name: 'Apply JSON' }));
       const last = spy.mock.calls.at(-1)![0] as Record<string, unknown>;
       expect(InferenceConfigSchema.safeParse(last).success).toBe(true);
       expect(
-        path === 'capabilities'
-          ? last['capabilities']
+        path === 'fallback'
+          ? last['fallback']
           : (last['harnessOptions'] as Record<string, unknown>)['configOverrides'],
-      ).toEqual({});
+      ).toEqual(validValue);
     },
   );
 
@@ -1027,41 +1037,6 @@ describe('typed inputs', () => {
     expect(report).toHaveBeenLastCalledWith('amount', undefined);
     expect(spy).toHaveBeenLastCalledWith({});
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-  it('shows capability availability once per section and never renders empty capability datalists', async () => {
-    render(
-      <SchemaForm
-        schema={z.object({ capabilities: inference.capabilities.meta({ advanced: false }) })}
-        value={{ capabilities: { mcpServers: ['server', 'another'], skills: ['skill', 'other'] } }}
-        controls={NODE_FIELD_CONTROLS}
-        onChange={vi.fn()}
-        label="form"
-      />,
-    );
-    expect(screen.getAllByText(/No resolved capability identifiers/)).toHaveLength(1);
-    expect(document.querySelectorAll('datalist')).toHaveLength(0);
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Edit as JSON: Capabilities' }));
-    expect(screen.getAllByText(/No resolved capability identifiers/)).toHaveLength(1);
-    expect(document.querySelectorAll('datalist')).toHaveLength(0);
-  });
-  it('keeps authored capability slugs editable and rejects malformed identifiers through the schema', async () => {
-    render(
-      <SchemaForm
-        schema={z.object({ skills: z.array(SlugSchema.meta({ control: 'capability-skills' })) })}
-        value={{ skills: ['authored'] }}
-        controls={NODE_FIELD_CONTROLS}
-        onChange={vi.fn()}
-        label="form"
-      />,
-    );
-    expect(screen.getByLabelText('Skills 1')).toHaveValue('authored');
-    expect(screen.getByLabelText('Skills 1')).not.toHaveAttribute('list');
-    fireEvent.change(screen.getByLabelText('Skills 1'), { target: { value: 'invalid slug!' } });
-    expect(screen.getByRole('alert')).toHaveTextContent('must start with a letter');
-    fireEvent.change(screen.getByLabelText('Skills 1'), { target: { value: 'another-authored' } });
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
   it.each([z.number().int().min(1).max(10), z.number().min(0).max(1).multipleOf(0.25)])(
     'keeps invalid numbers out of saved values',

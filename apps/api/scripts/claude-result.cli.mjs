@@ -2,12 +2,14 @@ import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 const [mode, ...args] = process.argv.slice(2);
 const print = (value) => process.stdout.write(JSON.stringify(value) + '\n');
+// The value after a flag, as the real CLI would read it; undefined when the flag is absent.
+const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 // The fake is owned by the disposable API. Its IPC channel closes even on a hard API kill.
 process.on('disconnect', () => process.exit(0));
-if (args.includes('--version')) process.stdout.write('2.1.326\n');
+if (args.includes('--version')) process.stdout.write('2.1.358\n');
 else if (args.includes('--help'))
   process.stdout.write(
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume\n',
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --mcp-config --settings --append-system-prompt --include-hook-events --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume\n',
   );
 else if (args.includes('auth')) print({ authMethod: 'claude.ai' });
 else {
@@ -28,8 +30,9 @@ else {
     type: 'system',
     subtype: 'init',
     session_id: id,
-    tools: args[args.indexOf('--tools') + 1].split(','),
-    permissionMode: 'dontAsk',
+    tools: flag('--tools').split(','),
+    // The real CLI reports the mode it was launched with (dontAsk, or bypassPermissions for inherit).
+    permissionMode: flag('--permission-mode') ?? 'default',
     model: 'claude-opus-5-5',
     apiKeySource: 'none',
     mcp_servers: [],

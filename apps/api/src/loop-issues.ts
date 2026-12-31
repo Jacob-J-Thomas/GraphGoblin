@@ -9,6 +9,7 @@ import type { LoopDefinition, LoopIssue } from '@graphgoblin/contracts';
 import type { Container } from './container.js';
 import { classifierIssues } from './classifier-issues.js';
 import { modelIssues } from './model-issues.js';
+import { toolIssues } from './tool-issues.js';
 
 /** The same authoring and publication checks for normal and template-created loop drafts. */
 export async function loopPublicationIssues(
@@ -69,6 +70,7 @@ export async function loopPublicationIssues(
     ...container.triggers.checkDefinition(definition),
     ...issues,
     ...(await modelIssues(container, ownerId, definition, readiness)),
+    ...(await toolIssues(container, ownerId, definition)),
     ...(await classifierIssues(container, ownerId, definition)),
   ];
 }

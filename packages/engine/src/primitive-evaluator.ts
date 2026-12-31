@@ -16,7 +16,7 @@ import { summarizeDeciderError } from './decider-errors.js';
 import { completeWithDeadline } from './completion-deadline.js';
 import { isAbortError, RunFailureError } from './errors.js';
 import type { HandlerServices } from './handler.js';
-import type { ClassifierUnavailableReason, EnginePorts } from './ports.js';
+import { TOOL_FREE, type ClassifierUnavailableReason, type EnginePorts } from './ports.js';
 interface EvaluationRequest {
   structuredTimeoutMs: number | null;
   runId: string;
@@ -313,7 +313,7 @@ async function evaluateLlm(
   try {
     const prepared = { instructions, context, ...resolved };
     raw = await completeWithDeadline(
-      (signal) => decider.route({ ...prepared, routes: config.routes }, signal),
+      (signal) => decider.route({ ...prepared, routes: config.routes, tools: TOOL_FREE }, signal),
       request.signal,
       request.structuredTimeoutMs,
       request.ports.logger,

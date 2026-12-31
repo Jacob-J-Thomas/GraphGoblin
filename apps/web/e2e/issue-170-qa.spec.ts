@@ -278,9 +278,19 @@ test('I1: current golden bytes and main inference survive placement and edited s
   );
   const current = LoopDefinitionSchema.parse(everyFieldLoop());
   expect(JSON.stringify(current)).toBe(JSON.stringify(currentGolden));
-  const original = golden.nodes.find((n) => n.kind === 'inference')!;
-  if (original.kind !== 'inference') throw new Error('Missing golden inference');
-  expect(current.nodes.find((node) => node.kind === 'inference')).toEqual(original);
+  const baselineInference = golden.nodes.find((n) => n.kind === 'inference')!;
+  if (baselineInference.kind !== 'inference') throw new Error('Missing golden inference');
+  const currentInference = current.nodes.find((node) => node.kind === 'inference')!;
+  if (currentInference.kind !== 'inference') throw new Error('Missing current inference');
+  // #713 removed the unused capability slugs and added tools and instructions. The shared fields
+  // are unchanged and form the edited config, which the baseline schema still parses.
+  const { capabilities: _capabilities, ...baselineConfig } = baselineInference.config as Record<
+    string,
+    unknown
+  >;
+  const { tools: _tools, instructions: _instructions, ...sharedConfig } = currentInference.config;
+  expect(sharedConfig).toEqual(baselineConfig);
+  const original = { ...currentInference, config: sharedConfig };
   const id = await create(request, 'inference', original.config);
   await page.goto(`/app/loops/${id}/edit`);
   const dialog = await openNode(page, 'approve');
@@ -294,7 +304,8 @@ test('I1: current golden bytes and main inference survive placement and edited s
     'harnessOptions.networkAccess',
     'harnessOptions.webSearch',
     'harnessOptions.configOverrides',
-    'capabilities',
+    'tools',
+    'fallback',
     'output.captureTranscript',
     'output.toMessages',
     'output.transforms',
@@ -439,16 +450,15 @@ const sections = [
     invalid: [],
   },
   {
-    label: 'Capabilities',
-    path: 'capabilities',
+    label: 'Tools',
+    path: 'tools',
     tab: 'Settings',
     value: {
-      mcpServers: Array.from({ length: 200 }, (_, n) => `server-${n}`),
-      plugins: [],
-      skills: ['authored'],
+      configured: 'isolated',
+      mcpServers: Array.from({ length: 32 }, (_, n) => `server-${n}`),
     },
     empty: {},
-    invalid: { plugins: ['bad slug'] },
+    invalid: { mcpServers: ['bad slug'] },
   },
 ] as const;
 for (const entry of sections) {
@@ -488,7 +498,7 @@ for (const entry of sections) {
     await replace(page, editor, JSON.stringify(entry.empty));
     await apply(editor);
     await expect.poll(async () => at(await config(request, id), entry.path)).toEqual(entry.empty);
-    if (['Context files', 'Config overrides', 'Capabilities'].includes(entry.label)) {
+    if (['Context files', 'Config overrides', 'Tools'].includes(entry.label)) {
       await replace(page, editor, '');
       await apply(editor);
       await expect.poll(async () => at(await config(request, id), entry.path)).toBeUndefined();
@@ -872,7 +882,7 @@ for (const theme of ['dark', 'light']) {
       const sections =
         kind === 'inference'
           ? ([
-              ['Settings', ['Config overrides', 'Capabilities', 'Transforms']],
+              ['Settings', ['Config overrides', 'Tools', 'Transforms']],
               ['Context', ['Input', 'Context files']],
             ] as const)
           : ([
@@ -1357,7 +1367,7 @@ for (const kind of ['expression', 'classifier', 'llm']) {
 
 for (const [label, value] of [
   ['Config overrides', { raw: true }],
-  ['Capabilities', { skills: ['authored'] }],
+  ['Fallback', [{ harness: 'claude' }]],
 ] as const) {
   test(`I4 parent validation ${label}: invalid Claude JSON must not apply or reach the device draft`, async ({
     page,
@@ -1394,7 +1404,7 @@ for (const [label, value] of [
       'Field input kept in this window only',
     );
     const local = (await mirror(page, id))?.nodes.find((n) => n.id === 'approve')?.config;
-    const rawPath = label === 'Capabilities' ? 'capabilities' : 'harnessOptions.configOverrides';
+    const rawPath = label === 'Fallback' ? 'fallback' : 'harnessOptions.configOverrides';
     console.log(
       `D3 ${label}: Apply enabled=${enabled}; device=${JSON.stringify(at(local, rawPath))}; server=${JSON.stringify(at(await config(request, id, url), rawPath))}`,
     );
@@ -1415,12 +1425,12 @@ test('I4 valid unapplied JSON is pending, survives reopening, blocks Publish and
   page,
   request,
 }) => {
-  const id = await create(request, 'inference', { prompt: { template: 'Hi' }, capabilities: {} });
+  const id = await create(request, 'inference', { prompt: { template: 'Hi' }, tools: {} });
   await page.goto(`/app/loops/${id}/edit`);
   let dialog = await openNode(page, 'approve');
   await expandAll(dialog);
-  const editor = await jsonEditor(dialog, 'Capabilities');
-  const pending = '{ "skills": ["authored"] }';
+  const editor = await jsonEditor(dialog, 'Tools');
+  const pending = '{ "mcpServers": ["authored"] }';
   await replace(page, editor, pending);
   await expect(editor).not.toHaveAttribute('aria-invalid', 'true');
   await expect(editor).toHaveAccessibleDescription(/Choose Apply JSON or Cancel JSON/);
@@ -1431,7 +1441,7 @@ test('I4 valid unapplied JSON is pending, survives reopening, blocks Publish and
   await expect(
     publishFailed(page).getByText(/JSON not applied yet; apply or cancel it first/),
   ).toBeVisible();
-  expect((await config(request, id))['capabilities']).toEqual({});
+  expect((await config(request, id))['tools']).toEqual({});
   dialog = await openNode(page, 'approve');
   await expandAll(dialog);
   expect(await editorText(page, editor)).toBe(pending);

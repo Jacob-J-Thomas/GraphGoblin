@@ -303,7 +303,7 @@ describe('catalog field controls', () => {
         value={{
           harness: 'claude',
           prompt: { template: 'hello' },
-          capabilities: { skills: ['keep'] },
+          tools: { mcpServers: ['keep'] },
           harnessOptions: {
             sandbox: 'workspace-write',
             approval: 'on-request',
@@ -343,7 +343,7 @@ describe('catalog field controls', () => {
     await waitFor(() =>
       expect(latest).toMatchObject({
         harness: 'claude',
-        capabilities: { skills: ['keep'] },
+        tools: { mcpServers: ['keep'] },
         harnessOptions: {
           sandbox: 'read-only',
           approval: 'never',

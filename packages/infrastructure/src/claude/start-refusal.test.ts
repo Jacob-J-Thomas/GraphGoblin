@@ -62,6 +62,7 @@ async function turn(claude: ClaudeHarness, workingDirectory: string) {
       workingDirectory,
       model: 'claude-opus-5-5',
       effort: 'high',
+      tools: { configured: 'isolated', mcpServers: [] },
       options: { sandbox: 'read-only', approval: 'never' },
       turn: { prompt: `${CANARY} prompt` },
     },
@@ -339,7 +340,7 @@ describe('native Claude help-only check refusal (#364)', () => {
     expect(facts).toMatchObject({
       state: 'unknown',
       ok: false,
-      version: '2.1.327',
+      version: '2.1.359',
       authenticated: true,
       authMethod: 'claude.ai',
       problems: [`${detail} ${CHECK}`],

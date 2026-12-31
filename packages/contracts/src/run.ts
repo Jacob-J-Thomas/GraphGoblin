@@ -15,6 +15,43 @@ import { HarnessDefaultsSchema } from './evaluation.js';
 import { OutcomeSchema, WaitKindSchema } from './nodes.js';
 import { WebhookDeliverySchema } from './delivery.js';
 import { DeletionApprovalSchema } from './deletion.js';
+import {
+  GatewayMcpServerSchema,
+  MAX_MCP_SERVERS,
+  McpServerIdSchema,
+  ToolsByHarnessSchema,
+  TurnToolEvidenceSchema,
+} from './tools.js';
+
+/**
+ * The tool access a run pins at admission (ADR-0096): the owner's configured availability per
+ * harness, and the gateway servers the run's steps select across its subloop graph. `mcpServers`
+ * names those servers; `servers` holds their pinned definitions, kept in storage for the engine
+ * and never returned by a run API (`publicRunPin`). A run admitted before tool access existed pins
+ * the empty default.
+ */
+const RunToolPinObject = z.strictObject({
+  byHarness: ToolsByHarnessSchema.prefault({}),
+  mcpServers: z.array(McpServerIdSchema).max(MAX_MCP_SERVERS).default([]),
+  servers: z.array(GatewayMcpServerSchema).max(MAX_MCP_SERVERS).optional(),
+});
+/** A stored pin whose ids disagree with its definitions is damaged and fails here, not later. */
+export const RunToolPinSchema = RunToolPinObject.superRefine((pin, context) => {
+  if (
+    pin.servers &&
+    (pin.servers.length !== pin.mcpServers.length ||
+      pin.servers.some((server, index) => server.id !== pin.mcpServers[index]))
+  )
+    context.addIssue({
+      code: 'custom',
+      path: ['mcpServers'],
+      message: 'mcpServers must name exactly the pinned servers, in their order',
+    });
+});
+export type RunToolPin = z.infer<typeof RunToolPinSchema>;
+/** The tool pin as run APIs and the event log carry it: configured access and server ids only. */
+export const PublicRunToolPinSchema = RunToolPinObject.omit({ servers: true });
+export type PublicRunToolPin = z.infer<typeof PublicRunToolPinSchema>;
 
 export const RunStatusSchema = z.enum([
   'queued',
@@ -119,6 +156,32 @@ export type PromptSubmission = z.infer<typeof PromptSubmissionSchema>;
 /** Current turn evidence, including positively observed submission before an outcome is known. */
 export const TurnSubmissionSchema = z.enum([...PromptSubmissionSchema.options, 'submitted']);
 export type TurnSubmission = z.infer<typeof TurnSubmissionSchema>;
+/**
+ * What one inference turn is bound to besides its prompt, recorded with the turn so a retry,
+ * continuation or repair reuses it exactly: the fallback entry it runs on (absent for the step's
+ * own harness), the rendered instructions, and the tool selection the run pinned.
+ */
+export const TurnBindingShape = {
+  fallbackIndex: z.number().int().min(0).max(2).optional(),
+  instructions: z.string().optional(),
+  tools: TurnToolEvidenceSchema.optional(),
+};
+
+/**
+ * Why a step moved to its next fallback harness: the provider refused the turn for quota, sign-in
+ * or installation, or was not ready (an incompatible CLI, an unavailable model), and the turn showed
+ * no tool, command or file item.
+ */
+export const FallbackReasonSchema = z.enum([
+  'HARNESS_QUOTA_EXHAUSTED',
+  'HARNESS_NOT_AUTHENTICATED',
+  'HARNESS_NOT_INSTALLED',
+  'HARNESS_CLI_INCOMPATIBLE',
+  'HARNESS_MODEL_UNAVAILABLE',
+  'MODEL_UNAVAILABLE',
+]);
+export type FallbackReason = z.infer<typeof FallbackReasonSchema>;
+
 export const PromptProvenanceSchema = z.strictObject({
   visitId: z.string().min(1).max(64),
   turnId: UlidSchema,
@@ -132,6 +195,7 @@ export const PromptProvenanceSchema = z.strictObject({
       prompt: z.string(),
       context: InferenceContextSchema.optional(),
       resumeSessionId: z.string().min(1).max(256).optional(),
+      ...TurnBindingShape,
     })
     .optional(),
 });
@@ -145,6 +209,8 @@ export const MissingSessionSchema = z.strictObject({
   origin: z.enum(['resume-previous', 'resume-named', 'resume-own', 'current-visit']),
   model: z.string().min(1),
   effort: EffortSchema,
+  /** The fallback entry whose conversation is missing; absent for the step's own harness. */
+  fallbackIndex: z.number().int().min(0).max(2).optional(),
 });
 export type MissingSession = z.infer<typeof MissingSessionSchema>;
 
@@ -225,8 +291,26 @@ export const RunPinSchema = z.strictObject({
    * start has no binding, and its decision fails without consulting the current catalog.
    */
   classifiers: z.record(ClassifierModelIdSchema, ClassifierBindingSchema),
+  /**
+   * The tool access pinned when the run was created (`RunToolPinSchema`), so a later Settings
+   * change never reaches a running, resumed or retried turn. A child inherits its parent's; a
+   * replay fork keeps its source's.
+   */
+  tools: RunToolPinSchema.prefault({}),
 });
 export type RunPin = z.infer<typeof RunPinSchema>;
+
+/** A run pin as run APIs and the `run.queued` event carry it: no server definitions. */
+export const PublicRunPinSchema = RunPinSchema.extend({
+  tools: PublicRunToolPinSchema.prefault({}),
+});
+export type PublicRunPin = z.infer<typeof PublicRunPinSchema>;
+
+/** Strip the pinned server definitions, which never leave storage. */
+export function publicRunPin(pin: RunPin): PublicRunPin {
+  const { servers: _servers, ...tools } = pin.tools;
+  return { ...pin, tools };
+}
 
 export const RunRecordSchema = z.strictObject({
   id: UlidSchema,
@@ -264,6 +348,15 @@ export const RunRecordSchema = z.strictObject({
   lastEventSeq: z.number().int().nonnegative(),
 });
 export type RunRecord = z.infer<typeof RunRecordSchema>;
+
+/** A run record as run APIs return it: its pin carries no server definitions. */
+export const PublicRunRecordSchema = RunRecordSchema.extend({ pinned: PublicRunPinSchema });
+export type PublicRunRecord = z.infer<typeof PublicRunRecordSchema>;
+
+/** The run record every run API returns. */
+export function publicRun(run: RunRecord): PublicRunRecord {
+  return { ...run, pinned: publicRunPin(run.pinned) };
+}
 
 /** Present-tense recovery decisions; computed on reads, never stored in the run row. */
 export const RecoveryRefusalCodeSchema = z.enum([
@@ -327,5 +420,6 @@ export const RunRecoverySchema = z.strictObject({
   replayOf: z.strictObject({ runId: UlidSchema, nodeId: SlugSchema }).optional(),
 });
 export type RunRecovery = z.infer<typeof RunRecoverySchema>;
-export const RunSnapshotSchema = RunRecordSchema.extend({ recovery: RunRecoverySchema });
+/** A run as `GET /runs/{id}` returns it: the public record plus its recovery options. */
+export const RunSnapshotSchema = PublicRunRecordSchema.extend({ recovery: RunRecoverySchema });
 export type RunSnapshot = z.infer<typeof RunSnapshotSchema>;

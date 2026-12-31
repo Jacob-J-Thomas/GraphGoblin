@@ -176,3 +176,45 @@ describe('stored definitions with an Event destination (#242)', () => {
     expect(await e.ports.runs.listChildren(parent.id)).toEqual([]);
   });
 });
+
+describe('stored definitions with an inference capabilities field (#713)', () => {
+  it('names every retired field and refuses admission without rewriting the definition', async () => {
+    const e = await createTestEngine();
+    const record = e.publish(
+      singleNodeLoop('capable', {
+        id: 'infer',
+        kind: 'inference',
+        label: 'Infer',
+        config: { prompt: { template: 'Go' } },
+      }),
+    );
+    const definition = structuredClone(record.definition) as unknown as {
+      nodes: { kind: string; config: Record<string, unknown> }[];
+    };
+    for (const node of definition.nodes)
+      if (node.kind === 'inference') node.config['capabilities'] = { skills: ['review'] };
+      else if (node.kind === 'exit')
+        node.config['destinations'] = [{ kind: 'event', eventType: 'loop-done' }];
+    const old = { ...record, definition: definition as unknown as LoopDefinition };
+    e.ports.loops.add(old);
+    const refused = definitionUpgradeRequired(old)!;
+    expect(refused.toFailure()).toMatchObject({
+      code: 'LOOP_UPGRADE_REQUIRED',
+      resumable: false,
+      details: { paths: ['/nodes/2/config/destinations/0', '/nodes/1/config/capabilities'] },
+    });
+    expect(refused.message).toMatch(
+      /publishes an Event at \/nodes\/2.* It also has an inference capabilities field at \/nodes\/1\/config\/capabilities/,
+    );
+    const capabilitiesOnly = structuredClone(definition);
+    capabilitiesOnly.nodes[2]!.config['destinations'] = [];
+    expect(
+      definitionUpgradeRequired({
+        ...record,
+        definition: capabilitiesOnly as unknown as LoopDefinition,
+      })?.message,
+    ).toMatch(/^Loop .*: published version 1 \(.*\) has an inference capabilities field/);
+    await expect(e.start(old.loopId)).rejects.toBeInstanceOf(LoopUpgradeRequiredError);
+    expect(await e.ports.loops.getVersion(old.id)).toEqual(old);
+  });
+});

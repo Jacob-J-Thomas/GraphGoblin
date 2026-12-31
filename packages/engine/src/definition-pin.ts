@@ -1,4 +1,4 @@
-import { LoopDefinitionSchema, RunPinSchema } from '@graphgoblin/contracts';
+import { LoopDefinitionSchema, RunPinSchema, publicRunPin } from '@graphgoblin/contracts';
 import type {
   ClassifierBinding,
   ContextThread,
@@ -24,8 +24,11 @@ import type { ClassifierRegistryPort } from './ports.js';
  * `run.pinned`.
  */
 
-/** What a start pins besides the definition record: inherited defaults and classifier bindings. */
-export type PinnedSelections = Pick<RunPin, 'defaults' | 'classifiers'>;
+/**
+ * What a start pins besides the definition record: inherited defaults, classifier bindings and the
+ * owner's tool settings.
+ */
+export type PinnedSelections = Pick<RunPin, 'defaults' | 'classifiers' | 'tools'>;
 
 /** `<name> v<n>` for a published version, `<name> draft v<n>` for a draft snapshot. */
 export function pinLabel(source: RunPin['source'], name: string, version: number): string {
@@ -48,6 +51,7 @@ export function pinOf(record: LoopVersionRecord, selections: PinnedSelections): 
       runDeadlineSeconds: record.definition.settings.runDeadlineSeconds,
     },
     classifiers: selections.classifiers,
+    tools: selections.tools,
   };
 }
 
@@ -163,7 +167,7 @@ export function pinMatches(
     !versionMatches(run, version, initial) ||
     queued?.type !== 'run.queued' ||
     queued.versionId !== run.versionId ||
-    !samePin(queued.pinned, run.pinned)
+    !samePin(queued.pinned, publicRunPin(run.pinned))
   )
     return false;
   // SQLite can return a syntactically valid JSON value with invalid fields. Hold a graph the

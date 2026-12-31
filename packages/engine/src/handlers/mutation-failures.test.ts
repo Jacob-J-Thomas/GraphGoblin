@@ -171,8 +171,13 @@ describe('authored mutation failure boundaries', () => {
         details: { errors: [expect.stringMatching(/^invalid schema: /)], value: 1 },
       });
       expect(run.failure?.details).not.toHaveProperty('boundary');
+      // Repairs are tool-free judgments: they never load configured extensions.
       expect(engine.ports.structuredFake.requests).toEqual([
-        { prompt: expect.stringContaining('invalid schema: '), schema: invalid.jsonSchema },
+        {
+          prompt: expect.stringContaining('invalid schema: '),
+          schema: invalid.jsonSchema,
+          tools: { configured: 'isolated', mcpServers: [] },
+        },
       ]);
       expect(engine.ports.harness.started).toHaveLength(0);
     },

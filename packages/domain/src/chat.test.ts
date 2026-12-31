@@ -120,7 +120,9 @@ describe('system chat seed', () => {
       expect(inference.config.session).toEqual({ policy: 'fresh' });
       expect(inference.config.model).toBeUndefined();
       expect(inference.config.effort).toBeUndefined();
-      expect(inference.config.capabilities).toBeUndefined();
+      expect(inference.config.tools).toBeUndefined();
+      expect(inference.config.instructions).toBeUndefined();
+      expect(inference.config.fallback).toBeUndefined();
       expect(inference.config.output.capture).toBe('text');
       expect(inference.config.output.schema).toBeUndefined();
       expect(inference.config.timeoutSeconds).toBe(300);

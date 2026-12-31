@@ -59,6 +59,8 @@ import {
 } from '@graphgoblin/infrastructure/sqlite';
 import {
   HarnessDefaultsSchema,
+  OwnerToolSettingsSchema,
+  type OwnerToolSettings,
   type HarnessDefaults,
   type HarnessId,
 } from '@graphgoblin/contracts';
@@ -91,6 +93,7 @@ import {
   type StartupCleanupFailure,
 } from './startup-cleanup.js';
 import { explainStoreRefusal } from './store-refusal.js';
+import { firstIssue, OwnerSettingsInvalidError } from './owner-settings.js';
 import { PollTriggers } from './triggers/poll.js';
 import { TriggerService } from './triggers/trigger-service.js';
 import { TemplateCatalog } from './templates/catalog.js';
@@ -188,6 +191,20 @@ export async function readOwnerDefaults(
 ): Promise<HarnessDefaults> {
   const value = await settings.get(ownerId, 'defaults');
   return HarnessDefaultsSchema.parse(value ?? { byHarness: {} });
+}
+
+/**
+ * The owner's Settings `tools`: configured availability per harness and declared MCP servers. A
+ * stored value the contract refuses throws `OwnerSettingsInvalidError` (422), never a server error.
+ */
+export async function readOwnerTools(
+  settings: Pick<SqliteSettings, 'get'>,
+  ownerId: string,
+): Promise<OwnerToolSettings> {
+  const parsed = OwnerToolSettingsSchema.safeParse((await settings.get(ownerId, 'tools')) ?? {});
+  if (!parsed.success)
+    throw new OwnerSettingsInvalidError('tools', firstIssue(parsed.error.issues));
+  return parsed.data;
 }
 
 const silentLogger: Logger = {
@@ -439,6 +456,7 @@ export async function createContainer(
       maxConcurrentRuns: config.maxConcurrentRuns,
       // Harness-scoped Settings defaults are read at run start; GG_DEFAULTS are the fallback.
       ownerDefaults: (ownerId) => readOwnerDefaults(settingsRepo, ownerId),
+      ownerTools: (ownerId) => readOwnerTools(settingsRepo, ownerId),
     };
     const manager = new RunManager(ports, settings);
     const polls = new PollTriggers({

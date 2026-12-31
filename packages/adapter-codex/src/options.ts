@@ -1,18 +1,14 @@
-import {
-  invalidCodexConfigKeyPath,
-  type Effort,
-  type HarnessOptions,
-} from '@graphgoblin/contracts';
+import type { Effort, HarnessOptions } from '@graphgoblin/contracts';
 import type { CodexOptions, ModelReasoningEffort, ThreadOptions } from '@openai/codex-sdk';
 import { codexEffortName } from './effort-names.js';
-import { isolationDefaults, layerConfig, overrideRefusal, table } from './isolation.js';
+import { table } from './isolation.js';
 
 /**
  * Building the SDK's client and thread options. The thread settings listed below override their
  * machine defaults. The Windows sandbox backend (`windows.sandbox`) remains inherited unless
  * explicitly configured through an override; it is distinct from the authored `--sandbox`
- * permission level. Configured plugins are inherited while other extensions have isolation
- * defaults (ADR-0067).
+ * permission level. What the turn inherits from the machine's configuration is decided by its
+ * tool access (`tools.ts`, ADR-0096).
  *
  * Verified against `@openai/codex-sdk` 0.179.0 (`dist/index.js`, `CodexExec.run`): the per-thread
  * options are turned into these CLI arguments, which come after any `config` overrides and so win
@@ -85,26 +81,19 @@ export function sanitizeConfig(value: unknown): ConfigValue | undefined {
 }
 
 /**
- * Client options: the SDK's `config` (dotted `--config` keys) is the isolation defaults of
- * ADR-0063/ADR-0067 with `harnessOptions.configOverrides` layered over them, so a node can opt
- * out of inherited plugins or turn another extension back on. The thread options are emitted
- * after them, so the corresponding thread settings win over same-key overrides. This precedence
- * does not establish the enforcement effect of other sandbox-related keys.
+ * Client options: the SDK's `config` (dotted `--config` keys) is the turn's tool-access
+ * configuration (`tools.ts`), raw node overrides included. The thread options are emitted after
+ * it, so the corresponding thread settings win over same-key overrides. This precedence does not
+ * establish the enforcement effect of other sandbox-related keys.
  */
 export function clientOptions(
-  options: HarnessOptions,
+  config: NonNullable<CodexOptions['config']>,
   codexBinary: string | undefined,
   env: Record<string, string> | undefined,
 ): CodexOptions {
-  // A key the loop cannot pass as plain `--config` segments refuses the turn (review round 1).
-  const unplain = invalidCodexConfigKeyPath(options.configOverrides);
-  if (unplain !== undefined) throw overrideRefusal(unplain.join('.'));
-  const overrides = sanitizeConfig(options.configOverrides ?? {}) as NonNullable<
-    CodexOptions['config']
-  >;
   return {
     ...(codexBinary ? { codexPathOverride: codexBinary } : {}),
     ...(env ? { env } : {}),
-    config: layerConfig(isolationDefaults(), overrides),
+    config,
   };
 }

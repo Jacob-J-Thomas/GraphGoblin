@@ -3,10 +3,10 @@ import { setInterval } from 'node:timers';
 const print = (text) => process.stdout.write(text + '\n');
 // Controlled executable boundary. This fixture never accepts a prompt or starts a model turn.
 const [scenario, ...args] = process.argv.slice(2);
-if (args.includes('--version')) print(scenario === 'old' ? '2.1.325' : '2.1.327');
+if (args.includes('--version')) print(scenario === 'old' ? '2.1.357' : '2.1.359');
 else if (args.includes('--help')) {
   const flags =
-    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume';
+    '--safe-mode --restricted --setting-sources --strict-mcp-config --tools --allowedTools --permission-mode --permission-prompts --effort --json-schema --output-format --input-format --model --verbose --print --no-session-persistence --resume --mcp-config --settings --append-system-prompt --include-hook-events';
   print(
     scenario === 'missing-model'
       ? flags.replace('--model', '')

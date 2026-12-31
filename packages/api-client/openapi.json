@@ -1171,6 +1171,52 @@
                 },
                 "additionalProperties": false
               },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
               "maxNodeVisits": {
                 "default": 10,
                 "anyOf": [
@@ -3585,6 +3631,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "template": {
+                              "type": "string",
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "template"
+                          ],
+                          "additionalProperties": false
+                        },
                         "harnessOptions": {
                           "default": {},
                           "type": "object",
@@ -3627,32 +3686,64 @@
                           },
                           "additionalProperties": false
                         },
-                        "capabilities": {
+                        "tools": {
                           "type": "object",
                           "properties": {
+                            "configured": {
+                              "type": "string",
+                              "enum": [
+                                "inherit",
+                                "isolated"
+                              ]
+                            },
                             "mcpServers": {
+                              "maxItems": 32,
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "plugins": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "skills": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                                "pattern": "^[a-z][a-z0-9-]{0,62}$"
                               }
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "fallback": {
+                          "minItems": 1,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "harness": {
+                                "type": "string",
+                                "enum": [
+                                  "codex",
+                                  "claude",
+                                  "ollama"
+                                ]
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "effort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "harness"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "output": {
                           "default": {},
@@ -6103,6 +6194,39 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256
+                  },
+                  "fallbackIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "tools": {
+                    "type": "object",
+                    "properties": {
+                      "configured": {
+                        "type": "string",
+                        "enum": [
+                          "inherit",
+                          "isolated"
+                        ]
+                      },
+                      "mcpServers": {
+                        "maxItems": 32,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "configured",
+                      "mcpServers"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -6164,6 +6288,11 @@
                   "xhigh",
                   "max"
                 ]
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
               }
             },
             "required": [
@@ -6485,6 +6614,55 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "tools": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "default": [],
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
@@ -6990,6 +7168,55 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "tools": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "default": [],
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
@@ -8432,6 +8659,55 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "tools": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "byHarness": {
+                        "default": {},
+                        "type": "object",
+                        "properties": {
+                          "codex": {
+                            "type": "object",
+                            "properties": {
+                              "configured": {
+                                "type": "string",
+                                "enum": [
+                                  "inherit",
+                                  "isolated"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "claude": {
+                            "type": "object",
+                            "properties": {
+                              "configured": {
+                                "type": "string",
+                                "enum": [
+                                  "inherit",
+                                  "isolated"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "mcpServers": {
+                        "default": [],
+                        "maxItems": 32,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -8787,6 +9063,11 @@
                       "xhigh",
                       "max"
                     ]
+                  },
+                  "fallbackIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
                   },
                   "nodeId": {
                     "type": "string",
@@ -9767,6 +10048,39 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 256
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "configured": {
+                    "type": "string",
+                    "enum": [
+                      "inherit",
+                      "isolated"
+                    ]
+                  },
+                  "mcpServers": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "required": [
+                  "configured",
+                  "mcpServers"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -9780,6 +10094,204 @@
               "harness",
               "promptKind",
               "prompt"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ts": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "type": {
+                "type": "string",
+                "const": "harness.tools"
+              },
+              "nodeId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "visitId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "turnId": {
+                "type": "string",
+                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              "reported": {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "status": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "runId",
+              "seq",
+              "ts",
+              "type",
+              "nodeId",
+              "visitId",
+              "turnId",
+              "reported"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ts": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "type": {
+                "type": "string",
+                "const": "harness.fallback"
+              },
+              "nodeId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "visitId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "HARNESS_QUOTA_EXHAUSTED",
+                  "HARNESS_NOT_AUTHENTICATED",
+                  "HARNESS_NOT_INSTALLED",
+                  "HARNESS_CLI_INCOMPATIBLE",
+                  "HARNESS_MODEL_UNAVAILABLE",
+                  "MODEL_UNAVAILABLE"
+                ]
+              },
+              "from": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string",
+                    "enum": [
+                      "codex",
+                      "claude",
+                      "ollama"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "effort": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  }
+                },
+                "required": [
+                  "harness"
+                ],
+                "additionalProperties": false
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string",
+                    "enum": [
+                      "codex",
+                      "claude",
+                      "ollama"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "effort": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  }
+                },
+                "required": [
+                  "harness"
+                ],
+                "additionalProperties": false
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "runId",
+              "seq",
+              "ts",
+              "type",
+              "nodeId",
+              "visitId",
+              "reason",
+              "from",
+              "to",
+              "fallbackIndex"
             ],
             "additionalProperties": false
           },
@@ -9975,6 +10487,19 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "harness": {
+                "type": "string",
+                "enum": [
+                  "codex",
+                  "claude",
+                  "ollama"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
               }
             },
             "required": [
@@ -12751,6 +13276,52 @@
                 ],
                 "additionalProperties": false
               },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
               "maxNodeVisits": {
                 "default": 10,
                 "anyOf": [
@@ -15240,6 +15811,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "template": {
+                              "type": "string",
+                              "maxLength": 100000
+                            }
+                          },
+                          "required": [
+                            "template"
+                          ],
+                          "additionalProperties": false
+                        },
                         "harnessOptions": {
                           "type": "object",
                           "properties": {
@@ -15285,32 +15869,64 @@
                           ],
                           "additionalProperties": false
                         },
-                        "capabilities": {
+                        "tools": {
                           "type": "object",
                           "properties": {
+                            "configured": {
+                              "type": "string",
+                              "enum": [
+                                "inherit",
+                                "isolated"
+                              ]
+                            },
                             "mcpServers": {
+                              "maxItems": 32,
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "plugins": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-                              }
-                            },
-                            "skills": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                                "pattern": "^[a-z][a-z0-9-]{0,62}$"
                               }
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "fallback": {
+                          "minItems": 1,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "harness": {
+                                "type": "string",
+                                "enum": [
+                                  "codex",
+                                  "claude",
+                                  "ollama"
+                                ]
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "effort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "harness"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "output": {
                           "type": "object",
@@ -17842,6 +18458,39 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256
+                  },
+                  "fallbackIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "tools": {
+                    "type": "object",
+                    "properties": {
+                      "configured": {
+                        "type": "string",
+                        "enum": [
+                          "inherit",
+                          "isolated"
+                        ]
+                      },
+                      "mcpServers": {
+                        "maxItems": 32,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "configured",
+                      "mcpServers"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -17903,6 +18552,11 @@
                   "xhigh",
                   "max"
                 ]
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
               }
             },
             "required": [
@@ -18235,6 +18889,57 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "default": [],
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "required": [
+                  "byHarness",
+                  "mcpServers"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -18244,7 +18949,8 @@
               "label",
               "defaults",
               "limits",
-              "classifiers"
+              "classifiers",
+              "tools"
             ],
             "additionalProperties": false
           },
@@ -18751,6 +19457,57 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "byHarness": {
+                    "type": "object",
+                    "properties": {
+                      "codex": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "claude": {
+                        "type": "object",
+                        "properties": {
+                          "configured": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "isolated"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "mcpServers": {
+                    "default": [],
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "required": [
+                  "byHarness",
+                  "mcpServers"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -18760,7 +19517,8 @@
               "label",
               "defaults",
               "limits",
-              "classifiers"
+              "classifiers",
+              "tools"
             ],
             "additionalProperties": false
           },
@@ -20204,6 +20962,57 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "tools": {
+                    "type": "object",
+                    "properties": {
+                      "byHarness": {
+                        "type": "object",
+                        "properties": {
+                          "codex": {
+                            "type": "object",
+                            "properties": {
+                              "configured": {
+                                "type": "string",
+                                "enum": [
+                                  "inherit",
+                                  "isolated"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "claude": {
+                            "type": "object",
+                            "properties": {
+                              "configured": {
+                                "type": "string",
+                                "enum": [
+                                  "inherit",
+                                  "isolated"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "mcpServers": {
+                        "default": [],
+                        "maxItems": 32,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "byHarness",
+                      "mcpServers"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -20213,7 +21022,8 @@
                   "label",
                   "defaults",
                   "limits",
-                  "classifiers"
+                  "classifiers",
+                  "tools"
                 ],
                 "additionalProperties": false
               },
@@ -20559,6 +21369,11 @@
                       "xhigh",
                       "max"
                     ]
+                  },
+                  "fallbackIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
                   },
                   "nodeId": {
                     "type": "string",
@@ -21539,6 +22354,39 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 256
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "tools": {
+                "type": "object",
+                "properties": {
+                  "configured": {
+                    "type": "string",
+                    "enum": [
+                      "inherit",
+                      "isolated"
+                    ]
+                  },
+                  "mcpServers": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                    }
+                  }
+                },
+                "required": [
+                  "configured",
+                  "mcpServers"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -21552,6 +22400,204 @@
               "harness",
               "promptKind",
               "prompt"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ts": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "type": {
+                "type": "string",
+                "const": "harness.tools"
+              },
+              "nodeId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "visitId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "turnId": {
+                "type": "string",
+                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              "reported": {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "status": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "runId",
+              "seq",
+              "ts",
+              "type",
+              "nodeId",
+              "visitId",
+              "turnId",
+              "reported"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ts": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "type": {
+                "type": "string",
+                "const": "harness.fallback"
+              },
+              "nodeId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "visitId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "HARNESS_QUOTA_EXHAUSTED",
+                  "HARNESS_NOT_AUTHENTICATED",
+                  "HARNESS_NOT_INSTALLED",
+                  "HARNESS_CLI_INCOMPATIBLE",
+                  "HARNESS_MODEL_UNAVAILABLE",
+                  "MODEL_UNAVAILABLE"
+                ]
+              },
+              "from": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string",
+                    "enum": [
+                      "codex",
+                      "claude",
+                      "ollama"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "effort": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  }
+                },
+                "required": [
+                  "harness"
+                ],
+                "additionalProperties": false
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string",
+                    "enum": [
+                      "codex",
+                      "claude",
+                      "ollama"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "effort": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  }
+                },
+                "required": [
+                  "harness"
+                ],
+                "additionalProperties": false
+              },
+              "fallbackIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "runId",
+              "seq",
+              "ts",
+              "type",
+              "nodeId",
+              "visitId",
+              "reason",
+              "from",
+              "to",
+              "fallbackIndex"
             ],
             "additionalProperties": false
           },
@@ -21753,6 +22799,19 @@
                   "reasoningOutputTokens"
                 ],
                 "additionalProperties": false
+              },
+              "harness": {
+                "type": "string",
+                "enum": [
+                  "codex",
+                  "claude",
+                  "ollama"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
               }
             },
             "required": [

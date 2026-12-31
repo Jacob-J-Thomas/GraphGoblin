@@ -113,3 +113,25 @@ describe('store guard and retired Event destinations (#242, ADR-0042)', () => {
     await expect(guardCurrentStore(handle.client)).rejects.toMatchObject(unsupported);
   });
 });
+
+describe('store guard and retired inference capabilities (#713)', () => {
+  const inference = (config: Record<string, unknown>) => ({
+    id: 'done',
+    kind: 'inference',
+    label: 'Infer',
+    config: { prompt: { template: 'Go' }, ...config },
+  });
+
+  it('lets a store start when a definition departs only by an inference capabilities field', async () => {
+    const { handle, stored, read } = await storeWithExit(
+      inference({ capabilities: { mcpServers: ['github'], plugins: [], skills: ['review'] } }),
+    );
+    expect(await guardCurrentStore(handle.client)).toBe('current');
+    expect(await read()).toBe(stored);
+  });
+
+  it('still refuses the store for another departure beside it', async () => {
+    const { handle } = await storeWithExit(inference({ capabilities: {}, bogus: 1 }));
+    await expect(guardCurrentStore(handle.client)).rejects.toMatchObject(unsupported);
+  });
+});

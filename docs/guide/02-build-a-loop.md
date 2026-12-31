@@ -29,7 +29,7 @@ Inference and provider decision forms have **Settings** and **Context** tabs. Us
 
 An incomplete number such as `-` says **Enter a complete number**, keeps the last valid saved value and blocks **Publish**. Correct it or deliberately empty the field; an empty required field still needs a value. Held numeric input survives tab changes, undo/redo and closing/reopening in this editing session.
 
-Use **Edit as JSON** for a substantial mutation list, context files, raw config overrides, capabilities, decision routes/rubric, or provider context. It starts with the section's current value; absent optional values start blank. Decision **Answer JSON** includes all routes and the rubric together, so related constraints can be checked; change the answer type with the structured picker. Edit the complete JSON, then choose **Apply JSON** to validate it as part of the complete current node config and save it, or **Cancel JSON** to return to the last applied value. An error names its path and keeps the old section saved, including parent rules such as Claude restrictions on raw overrides and custom capabilities. Fix other config errors before applying a section. If a field inside the section already holds unfinished input, entering JSON mode is refused: finish or discard the named fields, using **Focus first held field** to reach the first one. Switching back to the structured editor requires Apply or Cancel for a changed value or invalid JSON first, so unfinished JSON is never silently replaced. Whitespace and object-key ordering alone do not need Apply or block Publish. Changed values, including valid JSON waiting for Apply (described as JSON not applied yet), block **Publish** and survive tab changes, Advanced collapse, undo/redo, and closing/reopening the dialog in this editing session. Reloading the page has the existing held-text lifetime; it does not persist unfinished JSON. Capability slugs remain authored text because no resolved capability catalog is available yet; its notice appears once for the section.
+Use **Edit as JSON** for a substantial mutation list, context files, raw config overrides, tool access, fallback entries, decision routes/rubric, or provider context. It starts with the section's current value; absent optional values start blank. Decision **Answer JSON** includes all routes and the rubric together, so related constraints can be checked; change the answer type with the structured picker. Edit the complete JSON, then choose **Apply JSON** to validate it as part of the complete current node config and save it, or **Cancel JSON** to return to the last applied value. An error names its path and keeps the old section saved, including parent rules such as Claude restrictions on raw overrides and the fallback rules. Fix other config errors before applying a section. If a field inside the section already holds unfinished input, entering JSON mode is refused: finish or discard the named fields, using **Focus first held field** to reach the first one. Switching back to the structured editor requires Apply or Cancel for a changed value or invalid JSON first, so unfinished JSON is never silently replaced. Whitespace and object-key ordering alone do not need Apply or block Publish. Changed values, including valid JSON waiting for Apply (described as JSON not applied yet), block **Publish** and survive tab changes, Advanced collapse, undo/redo, and closing/reopening the dialog in this editing session. Reloading the page has the existing held-text lifetime; it does not persist unfinished JSON.
 
 For Answer JSON, retained route IDs keep their connections through reordering or ID swaps. An ID removed from the JSON loses its connections, including when you replace it with a new ID at the same route count. Apply first lists those connections by route ID and target node; choose **Confirm Apply JSON** to remove them and apply, or **Keep editing JSON** to reconsider. With nothing to remove, Apply saves at once. To rename a route and keep its connection, change the ID in the structured editor instead. Undo restores an applied Answer and its removed connections together.
 
@@ -83,17 +83,79 @@ Only classifiers choose **Choice**, **Noul** or **Score**. Choice keeps criteria
 
 The selected port is `lastOutput.value.portId`, provider details are `lastOutput.value.provenance`, and evidence is `lastOutput.value.observation`. Route observations expose `routeId`; classifier observations expose typed `answer`. Questions/instructions render against the full thread; provider context selection does not restrict Liquid exposure. Invalid configurations have precise diagnostics and no evaluator fallback. Current definitions/exports use format 4; old exports/stores require the integrated cutover.
 
-**Inference (`inference`).** Set `prompt.template` for a Codex or Claude turn. Choose `model`, `effort`, and `session.policy`: `fresh` (default), `resume-previous`, `resume-named` with a `key`, or opt-in `resume-own`. Codex supports `read-only`, `workspace-write` (default), and `danger-full-access`. Claude requires the native Windows or macOS CLI 2.1.326 or newer with required capabilities and an explicit supported `read-only`/`never` or `danger-full-access`/`never` policy. Read-only restricts built-in tools but does not confine filesystem reads or the operating system; full access leaves commands and network unconfined under the API user's account. Claude refuses unsupported pairs, `networkAccess: false`, `webSearch: true`, custom capabilities, and nonempty raw configuration overrides. Use `input` transformations, `contextFiles`, and `output.transforms` to shape context. Set `output.schema.jsonSchema` for structured output and configure its `repair` policy. `output.captureTranscript` defaults to `artifact`, `output.toMessages` to `final`; `timeoutSeconds` is optional. The output goes to `lastOutput.value` and the node follows `out`.
+**Inference (`inference`).** Set `prompt.template` for a Codex, Claude or Ollama turn. Choose `model`, `effort`, and `session.policy`: `fresh` (default), `resume-previous`, `resume-named` with a `key`, or opt-in `resume-own`. Codex supports `read-only`, `workspace-write` (default), and `danger-full-access`. Claude requires the native Windows or macOS CLI 2.1.358 or newer with required capabilities and an explicit supported `read-only`/`never` or `danger-full-access`/`never` policy. Read-only restricts built-in tools but does not confine filesystem reads or the operating system; full access leaves commands and network unconfined under the API user's account. Claude refuses unsupported pairs, `networkAccess: false` and nonempty raw configuration overrides; `webSearch: true` gives it web search and web fetch. Use `input` transformations, `contextFiles`, and `output.transforms` to shape context. Set `output.schema.jsonSchema` for structured output and configure its `repair` policy. `output.captureTranscript` defaults to `artifact`, `output.toMessages` to `final`; `timeoutSeconds` is optional. The output goes to `lastOutput.value` and the node follows `out`.
 
-> Capability profiles for `capabilities.mcpServers`, `capabilities.plugins`, and `capabilities.skills` remain unresolved for Codex; its adapter accepts `harnessOptions.configOverrides`. Claude refuses nonempty capabilities and nonempty raw overrides under its launch policy.
+**Tool access.** A Codex or Claude step either loads the tools its harness is configured with
+(`inherit`, the default) or runs `isolated`. With `inherit`, Codex loads your configured plugins,
+standalone MCP servers, ChatGPT apps, memories, hooks, sub-agents, goals and `notify` program, and
+Claude loads your user-scope configuration only: your user settings, user MCP servers, plugins,
+user skills, claude.ai connectors and user hooks. Nothing in the step's working directory loads on
+Claude (no project or local settings, `.mcp.json`, project `CLAUDE.md`, skills, agents or
+commands), and neither do local-scope MCP servers (`claude mcp add --scope local`); whether your
+user `~/.claude/CLAUDE.md` loads is not established. They run without asking: a connector that can send mail or delete calendar
+events can do so in an unattended turn, and sub-agents get the same tools. With `isolated`, the
+step gets only the built-in tools its sandbox allows and the gateway servers it selects. Choose in
+the step's **Tool access** JSON (Settings tab, Advanced), for example `{"configured": "isolated"}`.
+Leave it blank to use the loop's choice (loop panel, Advanced, **Tool access**, for example
+`{"byHarness": {"claude": {"configured": "isolated"}}}`), then the owner's Settings, then `inherit`.
+GraphGoblin's own plugin never loads inside a loop turn. See
+[tool access](../06-harness-integration.md#tool-access-adr-0096).
 
-Codex turns inherit your configured plugins and their tools/services ([ADR-0067](../decisions/ADR-0067-codex-inherits-configured-plugins.md)). Your ordinary settings that GraphGoblin does not control, skills and personal instructions also remain inherited (the owner's accepted D2 policy). To exclude all plugins from an **inference** node's sessions, add `"features":{"plugins":false}` to its existing **Config overrides** (Settings tab, Advanced). This includes resumes and same-session output-schema repair. An explicit `true` can override a user feature disable while keeping individually disabled plugins disabled. Individual plugin IDs contain `@`, so they cannot be used in node overrides.
+**Gateway MCP servers.** To give steps a tool that every Goblin client shares, declare its MCP
+server once on the gateway ([Declare tools on the gateway](06-settings-and-secrets.md#declare-tools-on-the-gateway))
+and select it by id. `{"mcpServers": ["home-assistant"]}` in the loop's **Tool access** selects it
+for every Codex and Claude step; a step's own `mcpServers` list replaces the loop's, and `[]`
+selects none. A selected server runs in both modes. An id that Settings do not declare blocks
+publication with `MCP_SERVER_UNKNOWN`, and an id that matches a server your Codex or Claude
+configuration already has refuses the turn. Ollama steps cannot use tool access.
 
-LLM decisions and `coerce`/output-transform repairs start separate structured calls in a fresh temporary directory. They inherit user/global Codex configuration, without the caller's inference-node override or trusted-project layer. To exclude plugins from those calls, disable the feature or individual plugin in effective user/global Codex configuration; this also affects your ordinary Codex sessions. These calls have no per-node plugin opt-out. Plugin tools retain their service authority even when local commands use a read-only sandbox; see the [GraphGoblin plugin authority notes](05-mcp-and-codex-plugin.md#install-the-built-codex-plugin).
+**Instructions.** Context tab, Advanced, **Instructions**: a Liquid template rendered like the
+prompt, sent to Codex as developer instructions and to Claude as an appended system prompt. It is
+limited to 16,000 characters (UTF-16 code units), as written and as rendered, because harnesses
+receive it on the command line: a longer template cannot be saved, and a rendering that grows past
+the limit fails the run with `TEMPLATE_ERROR`, which Resume cannot fix. Ollama refuses
+instructions; put them in the prompt.
+
+**Fallback harnesses.** Settings tab, Advanced, **Harness fallback**: up to three entries such as
+`[{"harness": "claude", "model": "claude-sonnet-5-5"}]`, tried in order when the step's harness is
+out of quota, signed out, not installed, incompatible or missing its model, and the turn ran no
+command, file change, tool call or search. Each entry starts a fresh session with the same prompt
+and instructions, and its model and effort inherit within its own harness. The step must use
+`session.policy: "fresh"`, and every entry must accept the step's options: Claude and Ollama refuse
+`workspace-write`, approval prompts and raw overrides, so a Codex step with a Claude fallback needs
+`read-only` or `danger-full-access` with approval `never`, and an Ollama fallback also needs
+`read-only` and no tool access. An entry that inherits the same harness and model as the step or
+an earlier entry is reported as `FALLBACK_DUPLICATE` and blocks publication. A refusal during the
+turn still falls back as long as nothing but text, reasoning, a plan update or the harness's own
+evidence appeared; once a command, file change, tool call, search or inherited Claude hook has started, the failure stays
+on that harness. If your Claude configuration has a `SessionStart` or `UserPromptSubmit` hook, its
+record comes before the model call, so a Claude quota or sign-in refusal during the turn never
+falls back. The guard cannot see
+what it is not told: a Codex hook reports nothing to GraphGoblin, and a Claude `SessionEnd` hook runs
+at shutdown, after the outcome is decided, without reporting anything. The run records each switch as `harness.fallback`, the timeline
+shows it, and a run that still fails lists every attempt in `failure.details.fallback`. A run can
+start when some harness in the chain is ready and every harness tried before it is unready only
+because it is missing, incompatible, signed out or out of quota; a harness ahead of it with a
+connection problem or an unknown state still blocks the start. See
+[ADR-0100](../decisions/ADR-0100-harness-fallback-for-inference-steps.md).
+
+**Codex configuration overrides.** A node's raw **Config overrides** (Settings tab, Advanced) still
+apply after the tool-access defaults. In an `isolated` step, `{"features": {"plugins": true}}` turns
+your plugins back on, `{"features": {"multi_agent": true}}` lets the turn spawn sub-agents and
+`{"mcp_servers": {"<name>": {"enabled": true}}}` turns one of your standalone servers back on. In
+either mode `{"features": {"plugins": false}}` removes every plugin. Do not set
+`developer_instructions` in overrides when the step has instructions: validation refuses the
+pair, because Codex would receive two sets of instructions. Write
+every override key as plain segments of letters, digits, `_` and `-`. A key with any other
+character, or a segment named `__proto__`, `constructor` or `prototype`, makes the run fail before
+the turn starts. Individual plugin IDs contain `@`, so they cannot be used in node overrides.
+`isolated` does not remove what no switch covers, such as your skills under `CODEX_HOME` and your
+personal `AGENTS.md`.
+
+LLM decisions and `coerce`/output-transform repairs always run isolated with no servers, so they
+load none of your plugins, apps, memories, hooks or MCP servers.
 
 The CLI reports invalid configuration as a turn failure, but version 0.160.0 can silently skip an unknown plugin ID or a missing plugin MCP file. If an expected tool is absent, check the plugin in a normal Codex session and repair or reinstall its configuration. GraphGoblin does not verify installed plugin health; diagnostics are tracked in [#442](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/442).
-
-Codex turns still run without independently configured MCP servers, ChatGPT apps, memories, goals, sub-agents, hooks and `notify` ([ADR-0063](../decisions/ADR-0063-loop-turns-without-personal-extensions.md)). To use one of your standalone Codex MCP servers in a node, set **Config overrides** to `{"mcp_servers": {"<name>": {"enabled": true}}}`. `{"features": {"multi_agent": true}}` lets the turn spawn sub-agents again. Write every override key as plain segments of letters, digits, `_` and `-`. A key with any other character, or a segment named `__proto__`, `constructor` or `prototype`, makes the run fail before the turn starts. Claude turns always run without your Claude MCP servers, plugins, hooks and skills.
 
 **Choosing inference context.** **Context** shows **Prompt**, then **Session**, **Input**
 and **Advanced → Files**. Session's **Conversation** stores `session.policy`, with help

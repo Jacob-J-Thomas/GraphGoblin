@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runClaudeProcess } from './process.js';
 import { subscriptionEnvironment } from './environment.js';
+import { ClaudeHarnessError } from './errors.js';
 const folders: string[] = [];
 afterEach(async () => {
   for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true });
@@ -202,5 +203,77 @@ describe('owned native Claude process transport', () => {
       controller.abort();
       await result;
     }
+  });
+});
+describe('held turn input (#715)', () => {
+  const echoScript =
+    'process.stdin.on("data",data=>process.stdout.write(data));process.stdin.on("end",()=>process.exit(0));';
+  it('writes the first input at once and the held input when it is released', async () => {
+    let release!: (text: string | undefined) => void;
+    const held = new Promise<string | undefined>((resolve) => {
+      release = resolve;
+    });
+    const chunks: string[] = [];
+    const result = runClaudeProcess(
+      {
+        binary: process.execPath,
+        args: ['-e', echoScript],
+        cwd: await directory(),
+        env: subscriptionEnvironment(),
+        stdin: 'first\n',
+        heldStdin: held,
+        signal: new AbortController().signal,
+        timeoutMs: 5000,
+        maxOutputBytes: 1024,
+      },
+      (chunk) => {
+        chunks.push(chunk.toString());
+        if (chunks.join('') === 'first\n') release('second\n');
+      },
+    );
+    expect(await result).toMatchObject({ exitCode: 0, stdout: 'first\nsecond\n' });
+  });
+  it('closes the input without more when the held input is withheld', async () => {
+    expect(
+      await run(echoScript.replace('process.exit(0)', 'process.exit(3)'), {
+        args: ['-e', echoScript.replace('process.exit(0)', 'process.exit(3)')],
+        stdin: 'only\n',
+        heldStdin: Promise.resolve(undefined),
+      }),
+    ).toMatchObject({ exitCode: 3, stdout: 'only\n' });
+  });
+  it('stops the process as a callback failure when the held input is refused', async () => {
+    // Handled here so the rejection is never reported before the runner observes it.
+    const rejected = (error: Error) => {
+      const promise = Promise.reject(error);
+      promise.catch(() => undefined);
+      return promise;
+    };
+    const refusal = new ClaudeHarnessError('HARNESS_INVALID_CONFIGURATION', 'refused');
+    const refused = await run('setInterval(()=>{},1000)', {
+      heldStdin: rejected(refusal),
+    });
+    expect(refused).toMatchObject({ callbackError: refusal, timedOut: false });
+    const other = await run('setInterval(()=>{},1000)', {
+      heldStdin: rejected(new Error('PRIVATE')),
+    });
+    expect(other.callbackError).toMatchObject({ code: 'HARNESS_PROTOCOL_ERROR' });
+    expect(JSON.stringify(other)).not.toContain('PRIVATE');
+  });
+  it('ignores a release or refusal that arrives after the process settled', async () => {
+    let release!: (text: string | undefined) => void;
+    let refuse!: (error: unknown) => void;
+    const late = new Promise<string | undefined>((resolve) => {
+      release = resolve;
+    });
+    const lateRefusal = new Promise<string | undefined>((_, reject) => {
+      refuse = reject;
+    });
+    lateRefusal.catch(() => undefined);
+    expect(await run('process.exit(0)', { heldStdin: late })).toMatchObject({ exitCode: 0 });
+    release('late\n');
+    expect(await run('process.exit(0)', { heldStdin: lateRefusal })).toMatchObject({ exitCode: 0 });
+    refuse(new Error('late'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   });
 });

@@ -13,10 +13,12 @@ import {
 import { OutcomeSchema } from './nodes.js';
 import { JsonPatchSchema } from './patch.js';
 import {
+  FallbackReasonSchema,
+  PublicRunPinSchema,
+  TurnBindingShape,
   TurnSubmissionSchema,
   FreshSessionChoiceSchema,
   RunFailureSchema,
-  RunPinSchema,
   RunStatusSchema,
   WaitSpecSchema,
 } from './run.js';
@@ -26,6 +28,14 @@ import {
   NonWebhookReturnChannelSchema,
   UsageSchema,
 } from './thread.js';
+import { ReportedMcpServerSchema } from './tools.js';
+
+/** The harness and the model and effort it was given, as one identity in fallback evidence. */
+const HarnessIdentitySchema = z.strictObject({
+  harness: HarnessIdSchema,
+  model: z.string().min(1).max(256).optional(),
+  effort: EffortSchema.optional(),
+});
 
 const Base = {
   runId: UlidSchema,
@@ -116,8 +126,11 @@ export const RunEventSchema = z.discriminatedUnion('type', [
     type: z.literal('run.queued'),
     /** The immutable definition record the run executes (ADR-0041), as on the run record. */
     versionId: UlidSchema,
-    /** What `versionId` pins: source, number, name, readable label and inherited defaults. */
-    pinned: RunPinSchema,
+    /**
+     * What `versionId` pins: source, number, name, readable label, inherited defaults and tool
+     * access. The log carries the public pin; server definitions stay on the stored run.
+     */
+    pinned: PublicRunPinSchema,
     /** Present when the run is a replay fork; mirrors `invocation.replayOf` on its thread. */
     replayOf: ReplayOriginSchema.optional(),
     /** The thread the run starts from, including a subloop seed, so replay needs no other source. */
@@ -219,6 +232,27 @@ export const RunEventSchema = z.discriminatedUnion('type', [
     prompt: z.string(),
     context: InferenceContextSchema.optional(),
     resumeSessionId: z.string().min(1).max(256).optional(),
+    ...TurnBindingShape,
+  }),
+  z.strictObject({
+    ...Base,
+    type: z.literal('harness.tools'),
+    nodeId: SlugSchema,
+    visitId: z.string().min(1).max(64),
+    turnId: UlidSchema,
+    // The provider's own report of its MCP servers for this turn, when the harness gives one.
+    reported: z.array(ReportedMcpServerSchema).max(256),
+  }),
+  z.strictObject({
+    ...Base,
+    type: z.literal('harness.fallback'),
+    nodeId: SlugSchema,
+    visitId: z.string().min(1).max(64),
+    // The failed attempt, why it qualified, and the step's fallback entry tried next.
+    reason: FallbackReasonSchema,
+    from: HarnessIdentitySchema,
+    to: HarnessIdentitySchema,
+    fallbackIndex: z.number().int().min(0).max(2),
   }),
   z.strictObject({
     ...Base,
@@ -253,6 +287,9 @@ export const RunEventSchema = z.discriminatedUnion('type', [
     type: z.literal('harness.usage'),
     nodeId: SlugSchema,
     usage: UsageSchema,
+    // Which harness and model consumed it; a step with fallbacks can use more than one.
+    harness: HarnessIdSchema.optional(),
+    model: z.string().min(1).max(256).optional(),
   }),
   DecisionEvidenceSchema.safeExtend({
     ...Base,
