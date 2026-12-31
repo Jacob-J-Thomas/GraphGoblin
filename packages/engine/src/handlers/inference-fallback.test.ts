@@ -700,3 +700,67 @@ describe('pins across runs and internal faults', () => {
     });
   });
 });
+
+describe('repair turns keep their transport classification with the attempt chain', () => {
+  // Characterises origin/main (92321e48c): a repair turn refused by transport before submission
+  // keeps HARNESS_TRANSPORT_FAILED at run level (docs/06), resumable when the adapter marks it
+  // retriable, and Resume resends exactly the recorded repair turn on the same session.
+  for (const boundary of ['sync', 'stream'] as const)
+    for (const retriable of [false, true])
+      it(`classifies a ${boundary} repair refusal (retriable=${String(retriable)}) as on main`, async () => {
+        const engine = await createTestEngine();
+        class Repairing extends FakeHarness {
+          refusals = 1;
+          override resume(
+            sessionId: string,
+            request: Parameters<FakeHarness['resume']>[1],
+            signal: AbortSignal,
+          ) {
+            if (this.refusals > 0) {
+              this.refusals -= 1;
+              const error = Object.assign(new Error('Transport failed'), {
+                code: 'HARNESS_TRANSPORT_FAILED',
+                retriable,
+                submission: 'definitely-not-submitted',
+              });
+              if (boundary === 'sync') throw error;
+              this.script([
+                failing('HARNESS_TRANSPORT_FAILED', {
+                  error: {
+                    code: 'HARNESS_TRANSPORT_FAILED',
+                    message: 'Transport failed',
+                    retriable,
+                  },
+                }),
+              ]);
+            } else this.script([{ finalText: '42' }]);
+            return super.resume(sessionId, request, signal);
+          }
+        }
+        const harness = new Repairing([{ finalText: 'invalid first' }]);
+        engine.ports.harnesses.codex = harness;
+        const version = engine.publish(
+          inference({
+            output: { schema: { jsonSchema: { type: 'number' }, repair: { maxAttempts: 3 } } },
+          }),
+        );
+        const run = await engine.runToIdle(version.loopId, { task: 'x' });
+        expect(run.failure).toMatchObject({
+          code: 'HARNESS_TRANSPORT_FAILED',
+          resumable: retriable,
+          inference: { promptKind: 'repair', submission: 'definitely-not-submitted' },
+        });
+        expect(engine.eventTypes(run.id)).not.toContain('harness.fallback');
+        const repair = ofType(engine.events(run.id), 'harness.turn').at(-1)!;
+        if (!retriable) {
+          await expect(engine.manager.resume(run.id)).rejects.toBeDefined();
+          return;
+        }
+        await engine.manager.resume(run.id);
+        expect((await engine.settle(run.id)).status).toBe('succeeded');
+        // A synchronous refusal never reached the fake's record; the resend always does.
+        expect(harness.resumed.at(-1)?.request.turn.prompt).toBe(repair.prompt);
+        expect(harness.resumed.at(-1)?.sessionId).toBe(repair.resumeSessionId);
+        expect(harness.resumed).toHaveLength(boundary === 'sync' ? 1 : 2);
+      });
+});
