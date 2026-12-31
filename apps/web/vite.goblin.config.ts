@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
@@ -14,6 +15,21 @@ const directory = (path: string) => fileURLToPath(new URL(path, import.meta.url)
 const tokens = readFileSync(new URL('./src/styles/tokens.css', import.meta.url), 'utf8');
 const dark = appChromeColors(tokens, 'dark');
 const light = appChromeColors(tokens, 'light');
+
+// Only public, immutable model/runtime assets enter this precache. Verify vendored bytes at
+// build time; neither microphone audio nor recognizer output is ever a service-worker resource.
+const handsFreeAssets = JSON.parse(
+  readFileSync(new URL('./public/hands-free/v1/assets.json', import.meta.url), 'utf8'),
+) as { files: Record<string, { bytes: number; sha256: string }> };
+const handsFreePrecache = Object.entries(handsFreeAssets.files).map(([name, expected]) => {
+  const bytes = readFileSync(new URL(`./public/hands-free/v1/${name}`, import.meta.url));
+  if (
+    bytes.byteLength !== expected.bytes ||
+    createHash('sha256').update(bytes).digest('hex') !== expected.sha256
+  )
+    throw new Error(`Hands-free asset does not match its pinned manifest: ${name}`);
+  return { url: `${GOBLIN_BASE}hands-free/v1/${name}`, revision: expected.sha256 };
+});
 
 function appearanceHead(): Plugin {
   return {
@@ -67,6 +83,9 @@ export default defineConfig({
       workbox: {
         cacheId: 'graphgoblin-goblin',
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+        globIgnores: ['hands-free/**'],
+        // Explicit entries include the 40 MiB speech model without raising the shell size limit.
+        additionalManifestEntries: handsFreePrecache,
         navigateFallback: `${GOBLIN_BASE}index.html`,
         navigateFallbackAllowlist: [/^\/goblin\/[^.]*$/],
         // No runtime caches or Background Sync: no credentials, transcript, upload, or API request

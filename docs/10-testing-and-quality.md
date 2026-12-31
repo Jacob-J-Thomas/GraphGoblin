@@ -492,6 +492,64 @@ The browser cases exercise the audio worklet with public fixture audio. Controll
 exercise draft handling. Physical microphone continuity and wake and speech qualification belong to #720.
 See [ADR-0094](decisions/ADR-0094-configured-off-turn-dictation.md).
 
+## Local Goblin hands-free (#902)
+
+[ADR-0098](decisions/ADR-0098-local-goblin-hands-free.md) defines the privacy and handoff contract.
+Run automated cases on a separate origin/profile with synthetic audio, disposable pairing and a
+disposable gateway store. External actions must be disabled. Record candidate and built revision,
+environment, fixture identity, expected and observed result, counts and the evidence boundary.
+Do not commit household audio, credentials, device IDs, private hostnames or raw recognition logs.
+The matrix below is required acceptance, not a record that any row has passed.
+
+| Boundary            | Reproducible check and expected observation                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Local privacy       | With no wake, ordinary speech/noise, near phrases such as “Hey global” or “Hey gobbling”, a wake alone and mute, inspect network, storage and logs. Expect zero audio uploads, turns and runs; no captured audio or transient recognition words in persistence/logs. Model-cache writes are identified separately.                                                                   |
+| Exact PCM           | Feed known mono PCM with marked first/final request samples, with and without a pause after “Goblin”. Decode the resulting WAV, compare the boundary and final frame, and inspect local Whisper output. Expect no wake/pre-wake samples, preserved first/final request words and exactly one upload, one admitted request and one top-level run. A transcript alone is insufficient. |
+| Sample timing       | Drive the capture core with a deterministic 16-kHz clock at 2.49, 2.50 and 2.51 seconds and an adjusted silence interval. Exercise speech at the deadline and while the flush acknowledgement is pending. Expect resumed speech to cancel silence finalization and continue one clip.                                                                                                |
+| Single handoff      | Race automatic Send, manual Send, Cancel, double wake and repeated controls. Inject wake-only, empty, invalid/stale boundary, delayed alignment, sequence/ack errors, nonfinite input, recorder bounds and long speech. Expect at most one bounded PCM payload, no empty/unverified send, complete final frames and discarded stale generations.                                     |
+| Lifecycle           | Exercise denial, revocation, unplug, track mute/end, audio/context interruption, page termination, conversation/credential change, playback, disable and deliberate mute during capture. Expect capture/lease release, no late send, explicit truthful state and safe Resume. Restart while deliberately muted and expect no capture.                                                |
+| One microphone      | Hold setup, manual voice or dictation, then attempt hands-free in the same and a second tab. Hold a pending permission request across tabs. Expect one origin-wide owner, no stolen stream, and manual drafts preserved. Deny Web Locks support and expect hands-free unavailable.                                                                                                   |
+| Submission/recovery | Exercise offline/reconnect, busy chat, changed readiness, an existing typed/voice draft, a lost upload or turn acknowledgement, and a waiting PWA update. Expect fixed identity, current-state eligibility, synchronous dirty/update protection, existing upload/request IDs, GET-only uncertain recovery and no automatic command replay.                                           |
+| Asset lifecycle     | Start with no model cache; load versioned same-origin worker/WASM/model assets, then check a warm reload and offline asset availability. Verify pinned integrity/notices, worker failure and interrupted loading. Expect no external detector/provider request and no capture after failed loading. An IndexedDB model-cache hit alone does not prove offline PWA startup.           |
+| Existing paths      | Separately exercise text, manual voice, playback and editable dictation with explicit Send; read a saved recipe and save/load an isolated recipe. Use local Whisper with cloud fallback off. Expect existing pairing, conversation identity, recipe content and draft/update behavior preserved.                                                                                     |
+
+Focused code and worklet tests live under `apps/web/src/chat/hands-free/`; recorder import,
+microphone arbitration and `ChatSurface` integration remain under `apps/web/src/chat/`, with
+Goblin preferences and controls under `apps/web/src/goblin/`. Unit tests with injected recognition
+or media prove the supplied decisions and races. Browser tests with fake capture devices prove
+browser wiring and submitted bytes only. An actual local model exercised with synthetic audio
+on a Mac proves that model/browser combination only. Report those three evidence types
+separately from physical microphone and Raspberry Pi results.
+
+### Required Raspberry Pi acceptance
+
+Use the owner's consented speech or controlled playback through the actual Pi microphone. Record
+Pi model/CPU architecture, OS, Chromium version, browser tab or installed-PWA mode, build revision,
+selected microphone and permission state. Do not enable ambient listening merely to run tests.
+With a recipe visible, speak a harmless question beginning “Hey Goblin” and verify one request-only
+upload, one turn/run, the local Whisper transcript, one reply on that same client and a return to
+standby. Repeat immediately after “Goblin” without a pause and with a pause; inspect decoded PCM
+for clipping and wake leakage. Include wake-only, near/far speech, ordinary kitchen noise and
+other audio playing. Record trial denominators, accepted wakes, misses, false triggers, clipped
+requests, response latency, CPU and memory.
+
+Run a timed foreground and hidden/background soak. Record duration, visibility transitions,
+audio-frame continuity, resource use, interruptions and recovery, rather than treating a live
+microphone indicator as evidence. Check mute, disable, permission revocation, unplug/reconnect,
+restart while muted and safe PWA update with the existing pairing. If browser suspension fails
+the requirement after supported remedies, keep the result unqualified and compare measured
+runtime alternatives with the owner before changing scope.
+
+For home routing, use dry runs only in fresh chats and after restart. Verify kitchen's implicit
+room targets the main floor (kitchen and living room), bedroom's implicit room remains Office,
+and each device's explicit cross-room request overrides only that request. Inspect target
+membership and confirm zero device writes. These workflow checks are separate from audio/wake
+acceptance; do not fire a live smart-home action to prove capture.
+
+Repeat the applicable checks on the exact verified merged build and installed client. Record
+merged, deployed, browser-tested and verified-on-Pi states separately. Actual Pi checks that have
+not run remain pending and prevent claiming the full #902 device outcome complete.
+
 ## Adversarial QA (Decided)
 
 The owner's chosen strategy for UI quality is heavy evaluation by adversarial QA agents rather than restructuring the UI for testability. Each milestone that touches the UI ends with a QA pass run by subagents equipped with the Playwright MCP server and computer use. The playbook:

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MicrophoneController,
+  claimMicrophoneCapture,
+  microphoneCaptureCrossTabAvailable,
+  type MicrophoneCaptureLease,
   MICROPHONE_CHECK_LIMIT_MS,
   MICROPHONE_DEVICE_KEY,
   MICROPHONE_SETUP_TIMEOUT_MS,
@@ -865,4 +868,166 @@ describe('explicit local microphone checks', () => {
     expect(value.getSnapshot().status).toBe('error');
     expect(getUserMedia).toHaveBeenCalledOnce();
   });
+});
+
+class OriginLocks {
+  readonly held = new Set<string>();
+  request = vi.fn(
+    async (name: string, options: LockOptions, callback: (lock: Lock | null) => Promise<void>) => {
+      expect(options).toEqual({ mode: 'exclusive', ifAvailable: true });
+      const lock = this.held.has(name) ? null : ({ name, mode: 'exclusive' } as Lock);
+      if (lock) this.held.add(name);
+      try {
+        await callback(lock);
+      } finally {
+        if (lock) this.held.delete(name);
+      }
+    },
+  );
+}
+const leases: MicrophoneCaptureLease[] = [];
+function keepLease(lease: MicrophoneCaptureLease | undefined): MicrophoneCaptureLease {
+  expect(lease).toBeDefined();
+  leases.push(lease!);
+  return lease!;
+}
+afterEach(() => {
+  for (const lease of leases) lease.release();
+  leases.length = 0;
+});
+async function isolatedMicrophones() {
+  vi.resetModules();
+  const first = await import('./microphone.js');
+  vi.resetModules();
+  const second = await import('./microphone.js');
+  return [first, second] as const;
+}
+
+describe('origin-wide microphone arbitration', () => {
+  it('requires explicit cross-tab capability for hands-free and preserves unsupported manual capture', async () => {
+    expect(microphoneCaptureCrossTabAvailable()).toBe(false);
+    expect(claimMicrophoneCapture({ requireCrossTab: true })).toBeUndefined();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    const lease = keepLease(claimMicrophoneCapture());
+    expect(claimMicrophoneCapture()).toBeUndefined();
+    await expect(lease.request({ audio: true })).resolves.toBeDefined();
+    lease.release();
+    expect(keepLease(claimMicrophoneCapture())).toBeDefined();
+  });
+
+  it('fails closed if required cross-tab support disappears before media is requested', async () => {
+    Object.assign(navigator, { locks: new OriginLocks() });
+    const options = { requireCrossTab: true };
+    const lease = keepLease(claimMicrophoneCapture(options));
+    // The lease keeps its original safety requirement even if a caller reuses its options.
+    options.requireCrossTab = false;
+    Object.assign(navigator, { locks: undefined });
+    await expect(lease.request({ audio: true })).rejects.toThrow(/cross-tab/i);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    lease.release();
+  });
+
+  it('excludes a second document until capture releases its same-origin lock', async () => {
+    const locks = new OriginLocks();
+    Object.assign(navigator, { locks });
+    const [first, second] = await isolatedMicrophones();
+    expect(first.microphoneCaptureCrossTabAvailable()).toBe(true);
+    const owner = keepLease(first.claimMicrophoneCapture({ requireCrossTab: true }));
+    const contender = keepLease(second.claimMicrophoneCapture({ requireCrossTab: true }));
+    await owner.request({ audio: true });
+    await expect(contender.request({ audio: true })).rejects.toBeInstanceOf(
+      second.MicrophoneCaptureBusyError,
+    );
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(locks.request.mock.calls[0]![0]).toBe(locks.request.mock.calls[1]![0]);
+    contender.release();
+    owner.release();
+    await settle();
+    const next = keepLease(second.claimMicrophoneCapture({ requireCrossTab: true }));
+    await next.request({ audio: true });
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves permission refusal as the original media error rather than lock contention', async () => {
+    const locks = new OriginLocks();
+    Object.assign(navigator, { locks });
+    const refused = new DOMException('The microphone is in use in another tab.', 'NotAllowedError');
+    getUserMedia.mockRejectedValueOnce(refused);
+    const lease = keepLease(claimMicrophoneCapture());
+    await expect(lease.request({ audio: true })).rejects.toBe(refused);
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    lease.release();
+    await settle();
+    expect(locks.held.size).toBe(0);
+  });
+
+  it('retains both reservations after release until a late permission result has been stopped', async () => {
+    const locks = new OriginLocks();
+    Object.assign(navigator, { locks });
+    const [first, second] = await isolatedMicrophones();
+    const pending = deferred<MediaStream>();
+    getUserMedia.mockReturnValueOnce(pending.promise);
+    const owner = keepLease(first.claimMicrophoneCapture());
+    const requesting = owner.request({ audio: true });
+    const rejected = expect(requesting).rejects.toThrow(/cancelled/i);
+    owner.release();
+    expect(first.claimMicrophoneCapture()).toBeUndefined();
+    const contender = keepLease(second.claimMicrophoneCapture());
+    await expect(contender.request({ audio: true })).rejects.toThrow(/another tab/i);
+    contender.release();
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    pending.resolve(stream(track));
+    await rejected;
+    await settle();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(locks.held.size).toBe(0);
+    const next = keepLease(first.claimMicrophoneCapture());
+    await next.request({ audio: true });
+    // Releasing the old lease again cannot release or steal the new owner's reservation.
+    owner.release();
+    expect(first.claimMicrophoneCapture()).toBeUndefined();
+  });
+
+  it('cancels release-before-grant without opening media or resurrecting ownership', async () => {
+    let grant: ((lock: Lock | null) => Promise<void>) | undefined;
+    const requested = deferred<void>();
+    const request = vi.fn((_name: string, _options: LockOptions, callback: typeof grant) => {
+      grant = callback;
+      return requested.promise;
+    });
+    Object.assign(navigator, { locks: { request } });
+    const lease = keepLease(claimMicrophoneCapture());
+    const opening = lease.request({ audio: true });
+    const rejected = expect(opening).rejects.toThrow(/cancelled/i);
+    lease.release();
+    expect(claimMicrophoneCapture()).toBeUndefined();
+    await grant!({ name: request.mock.calls[0]![0], mode: 'exclusive' }).then(
+      requested.resolve,
+      requested.reject,
+    );
+    await rejected;
+    expect(getUserMedia).not.toHaveBeenCalled();
+    const next = keepLease(claimMicrophoneCapture());
+    lease.release();
+    expect(claimMicrophoneCapture()).toBeUndefined();
+    next.release();
+  });
+
+  it.each(['lock', 'media'])(
+    'releases after %s rejection without a second request from the old lease',
+    async (failure) => {
+      const locks = new OriginLocks();
+      if (failure === 'lock') locks.request.mockRejectedValueOnce(new Error('lock refused'));
+      else getUserMedia.mockRejectedValueOnce(new Error('media refused'));
+      Object.assign(navigator, { locks });
+      const lease = keepLease(claimMicrophoneCapture());
+      await expect(lease.request({ audio: true })).rejects.toThrow(/refused/);
+      lease.release();
+      await settle();
+      expect(locks.held.size).toBe(0);
+      await expect(lease.request({ audio: true })).rejects.toThrow(/no longer available/);
+      const next = keepLease(claimMicrophoneCapture());
+      await next.request({ audio: true });
+    },
+  );
 });

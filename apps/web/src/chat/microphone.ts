@@ -30,14 +30,34 @@ export interface MicrophoneCaptureLease {
   request(constraints: MediaStreamConstraints): Promise<MediaStream>;
   release(): void;
 }
+/** A known origin-wide lease conflict; permission/device errors retain their original type. */
+export class MicrophoneCaptureBusyError extends Error {
+  override readonly name = 'MicrophoneCaptureBusyError';
+  constructor() {
+    super('The microphone is in use in another tab.');
+  }
+}
 let captureOwner: MicrophoneCaptureLease | undefined;
+// Shared by the management app and Goblin on this origin; no audio or device identity is shared.
+const MICROPHONE_CAPTURE_LOCK = 'graphgoblin.microphone.capture';
 
-/** Shared only by this document's setup checks and manual recorders; never steals a capture. */
-export function claimMicrophoneCapture(): MicrophoneCaptureLease | undefined {
-  if (captureOwner) return undefined;
+export function microphoneCaptureCrossTabAvailable(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function';
+}
+
+/** A document reservation plus, when supported, an origin-wide lock; never steals a capture. */
+export function claimMicrophoneCapture(
+  options: { requireCrossTab?: boolean } = {},
+): MicrophoneCaptureLease | undefined {
+  const requireCrossTab = options.requireCrossTab === true;
+  if (captureOwner || (requireCrossTab && !microphoneCaptureCrossTabAvailable())) return undefined;
   let released = false;
   let pending = false;
   let requested = false;
+  let releaseLock!: () => void;
+  const untilReleased = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
   const relinquish = () => {
     if (released && !pending && captureOwner === lease) captureOwner = undefined;
   };
@@ -46,13 +66,36 @@ export function claimMicrophoneCapture(): MicrophoneCaptureLease | undefined {
       if (released || requested) throw new Error('Microphone capture is no longer available.');
       requested = true;
       pending = true;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const accept = (stream: MediaStream) => {
         if (released) {
           stream.getTracks().forEach((track) => track.stop());
           throw new Error('Microphone request was cancelled.');
         }
         return stream;
+      };
+      try {
+        if (!microphoneCaptureCrossTabAvailable()) {
+          if (requireCrossTab)
+            throw new Error('Cross-tab microphone ownership is unavailable in this browser.');
+          return accept(await navigator.mediaDevices.getUserMedia(constraints));
+        }
+        return await new Promise<MediaStream>((resolve, reject) => {
+          void navigator.locks
+            .request(
+              MICROPHONE_CAPTURE_LOCK,
+              { mode: 'exclusive', ifAvailable: true },
+              async (lock) => {
+                if (!lock) throw new MicrophoneCaptureBusyError();
+                if (released) throw new Error('Microphone request was cancelled.');
+                const stream = accept(await navigator.mediaDevices.getUserMedia(constraints));
+                resolve(stream);
+                // The lock callback stays pending for the entire capture. A release during
+                // getUserMedia cannot reach here until its late stream has been stopped.
+                await untilReleased;
+              },
+            )
+            .catch(reject);
+        });
       } finally {
         pending = false;
         relinquish();
@@ -60,8 +103,9 @@ export function claimMicrophoneCapture(): MicrophoneCaptureLease | undefined {
     },
     release: () => {
       released = true;
-      // getUserMedia has no abort API. Keep its reservation until a late result is stopped or
-      // rejected, rather than opening a competing request behind an unresolved permission UI.
+      releaseLock();
+      // getUserMedia has no abort API. Keep both reservations until a late result is stopped
+      // or rejected, rather than opening a competing request behind its permission UI.
       relinquish();
     },
   };

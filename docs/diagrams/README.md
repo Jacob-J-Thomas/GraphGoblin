@@ -72,9 +72,18 @@ Read it from left to right. Everything that calls GraphGoblin is on the left, th
 
 <!-- diagram-02:start -->
 
-![Layers: the app layer (plugins, apps/mcp, apps/web, apps/api) above the api-client, infrastructure and adapter layers, then the engine with its ports, then domain and contracts; run-time arrows between the apps carry REST and SSE](02-layers.drawio.svg)
+![Layers: the app layer (plugins, apps/mcp, apps/web, apps/api) above the api-client, infrastructure and adapter layers, then the engine with its ports, then domain and contracts; run-time arrows between the apps carry REST and SSE, and the Goblin local audio detail shows AudioWorklet PCM, local Vosk/VAD and request-only recorder handoff](02-layers.drawio.svg)
 
 Each dashed band is a layer from `tooling/layers.json`, with the imports it allows. Unlabelled arrows point down from a package to a package it declares as a production dependency; labelled arrows between the apps are run-time requests, and the dashed arrow is the SSE event stream. The infrastructure and adapter boxes list the engine ports each one implements; the engine reaches storage, harnesses and the operating system only through those ports. On Windows, the optional watcher task is a separate process beside the launchers: it reads `/healthz` and `/system/health`, drains an idle gateway through `/system/shutdown` for a requested stop or a stale web build, and starts the gateway again through the launcher ([ADR-0097](../decisions/ADR-0097-gateway-supervision.md)).
+
+Goblin's lower detail stays within `apps/web` on the paired client: an ongoing AudioWorklet
+supplies bounded PCM, the local engine uses a Vosk model worker and WebRTC VAD, and the capture
+core imports only verified request PCM into the existing recorder/upload/admission path. The
+bidirectional dashed edge carries local PCM and numeric word-end proof; transient recognition
+text never enters the core or gateway. Versioned model/worker/WASM files come from the same
+origin, with extracted static model files additionally cached in IndexedDB. This introduces no
+new workspace package or gateway endpoint. Actual Raspberry Pi microphone, background and
+performance qualification remain separate ([ADR-0098](../decisions/ADR-0098-local-goblin-hands-free.md)).
 
 **Sources**
 
@@ -82,8 +91,9 @@ Each dashed band is a layer from `tooling/layers.json`, with the imports it allo
 - `tooling/layers.json`, `tooling/scripts/layers.mjs`, `.dependency-cruiser.cjs`, every `package.json` under `apps/` and `packages/`
 - `packages/engine/src/ports.ts`, `packages/engine/src/admission.ts`, `apps/api/src/container.ts`
 - `apps/windows-launcher/Supervisor.cs` (the Windows watcher) and `apps/api/src/routes/system.ts`
+- `apps/web/src/chat/hands-free/`, `apps/web/src/chat/recorder.ts`, `apps/web/src/chat/ChatSurface.tsx` and `apps/web/src/goblin/useHandsFree.ts`
 
-**Update it when** a package or app is added or removed, a layer rule or declared dependency changes, a port is added, removed or moved to another implementation, or the apps start talking to each other differently.
+**Update it when** a package or app is added or removed, a layer rule or declared dependency changes, a port is added, removed or moved to another implementation, or the apps start talking to each other differently, including client worker/audio boundaries.
 
 <!-- diagram-02:end -->
 
