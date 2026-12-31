@@ -1,3 +1,5 @@
+export type HandsFreePreferenceChange = 'local' | 'storage';
+
 export interface HandsFreePreferences {
   enabled: boolean;
   muted: boolean;
@@ -47,18 +49,18 @@ export function createHandsFreePreferences(deviceId: string) {
     }
   };
   let state = read();
-  const listeners = new Set<() => void>();
-  const publish = () => {
-    for (const listener of listeners) listener();
+  const listeners = new Set<(source: HandsFreePreferenceChange) => void>();
+  const publish = (source: HandsFreePreferenceChange) => {
+    for (const listener of listeners) listener(source);
   };
   const storage = (event: StorageEvent) => {
     if (event.key !== null && event.key !== key) return;
     state = read();
-    publish();
+    publish('storage');
   };
   return {
     getSnapshot: () => state,
-    subscribe: (listener: () => void) => {
+    subscribe: (listener: (source: HandsFreePreferenceChange) => void) => {
       if (!listeners.size) window.addEventListener('storage', storage);
       listeners.add(listener);
       return () => {
@@ -85,7 +87,7 @@ export function createHandsFreePreferences(deviceId: string) {
           /* The unavailable state remains explicit. */
         }
       }
-      publish();
+      publish('local');
       return state.storageAvailable;
     },
   };

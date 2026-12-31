@@ -39,7 +39,10 @@ export function useHandsFree({
     preferences?.getSnapshot ?? (() => undefined),
   );
   const [snapshot, setSnapshot] = useState<Snapshot>(idle);
-  const [armed, setArmed] = useState(true);
+  const [armed, setArmed] = useState(() => {
+    const initial = preferences?.getSnapshot();
+    return Boolean(initial?.enabled && !initial.muted && initial.storageAvailable);
+  });
   const [playbackActive, setPlaybackActive] = useState(false);
   const runtimeRef = useRef<BrowserHandsFree | undefined>(undefined);
   const startedRef = useRef<string | undefined>(undefined);
@@ -93,10 +96,20 @@ export function useHandsFree({
       setSnapshot(next);
     };
     const unsubscribe = runtime.subscribe(changed);
-    const stopPreferences = preferences.subscribe(() => {
+    const stopPreferences = preferences.subscribe((source) => {
       const next = preferences.getSnapshot();
       live.current.prefs = next;
       runtime.setSilenceMs(next.silenceMs);
+      // Shared consent is not an instruction to choose this tab's conversation. A peer may
+      // stop every tab, but only a local Enable/Resume may start an inactive one.
+      if (
+        source === 'storage' &&
+        (!runtime.getSnapshot().active || !next.enabled || next.muted || !next.storageAvailable)
+      ) {
+        live.current.armed = false;
+        setArmed(false);
+        rearmRef.current = false;
+      }
       if (!next.enabled || next.muted || !next.storageAvailable) {
         rearmRef.current = false;
         live.current.onStop();

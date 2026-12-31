@@ -59,4 +59,14 @@ describe('per-device hands-free consent', () => {
       storageAvailable: false,
     });
   });
+  it('distinguishes deliberate local changes from another tab’s preference notifications', () => {
+    const store = createHandsFreePreferences('device');
+    const changed = vi.fn();
+    const stop = store.subscribe(changed);
+    store.update({ enabled: true, muted: false });
+    expect(changed).toHaveBeenLastCalledWith('local');
+    window.dispatchEvent(new StorageEvent('storage', { key: handsFreePreferenceKey('device') }));
+    expect(changed).toHaveBeenLastCalledWith('storage');
+    stop();
+  });
 });

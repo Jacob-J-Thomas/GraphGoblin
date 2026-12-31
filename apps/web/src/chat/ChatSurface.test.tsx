@@ -3258,4 +3258,43 @@ describe('Goblin hands-free submission bridge', () => {
     expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Muted');
     expect(client.upload).not.toHaveBeenCalled();
   });
+
+  it('requires this tab’s Resume after peer consent or unmute while preserving the active owner', async () => {
+    const { runtime, client } = await setup();
+    const peerPreference = (muted: boolean) => {
+      localStorage.setItem(
+        handsFreePreferenceKey(deviceId),
+        JSON.stringify({ enabled: true, muted, silenceMs: 2500 }),
+      );
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent('storage', { key: handsFreePreferenceKey(deviceId) }),
+        );
+      });
+    };
+    // This tab opened with default-off. Another tab’s Enable cannot select this conversation.
+    peerPreference(false);
+    expect(runtime.start).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume hands-free' }));
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    const ownedIdentity = runtime.state.identity;
+    // An already active owner keeps listening to its chosen conversation on a peer update.
+    peerPreference(false);
+    expect(runtime.state).toMatchObject({
+      status: 'standby',
+      active: true,
+      identity: ownedIdentity,
+    });
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    peerPreference(true);
+    expect(runtime.state.active).toBe(false);
+    peerPreference(false);
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Hands-free' })).toHaveTextContent('Paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume hands-free' }));
+    expect(runtime.start).toHaveBeenCalledTimes(2);
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+  });
 });
