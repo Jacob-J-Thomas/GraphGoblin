@@ -13,8 +13,10 @@ const NEAR_DB = 13;
 const FAR_DB = 22;
 /** Near sound this far above the usual level was the talker's own remark, not the background. */
 const REMARK_DB = 6;
+/** Earlier sound reaching this close to the talker's level was the talker, or cannot be told apart. */
+const SAME_VOICE_DB = 12;
 /** Background varies, so speech must exceed its usual peaks by this much. */
-const ABOVE_BACKGROUND_DB = 4;
+const ABOVE_BACKGROUND_DB = 6;
 /** Steady noise hardly varies, so it can be told from speech even close to the talker's level. */
 const ABOVE_STEADY_DB = 3;
 const STEADY_DB = 6;
@@ -127,11 +129,16 @@ export class SpeechActivity {
   }
 
   private limit(talker: number): number {
-    if (!this.background) return talker - NEAR_DB;
-    const { peak, middle } = this.background;
+    // Keeping a request open is recoverable with Send; cutting it short is not.
+    if (!this.background) return talker - FAR_DB;
+    const { peak, middle, floor } = this.background;
     const near = talker - NEAR_DB;
     let above = peak + ABOVE_BACKGROUND_DB;
-    if (above > near) above = Math.min(near, middle + REMARK_DB + ABOVE_BACKGROUND_DB);
+    if (above > near) {
+      // Between the talker's own words, what is left is the room.
+      const usual = peak > talker - SAME_VOICE_DB ? floor : middle;
+      above = Math.min(near, usual + REMARK_DB + ABOVE_BACKGROUND_DB);
+    }
     return Math.max(talker - FAR_DB, above);
   }
 
@@ -146,7 +153,7 @@ export class SpeechActivity {
     const levels = this.history.slice(start, end);
     levels.sort((a, b) => a - b);
     const at = (share: number) => levels[Math.floor(share * levels.length)]!;
-    return { peak: at(0.9), middle: at(0.5), floor: at(0.1) };
+    return { peak: at(0.9), middle: at(0.5), floor: at(0.05) };
   }
 
   private observeRoom(): void {

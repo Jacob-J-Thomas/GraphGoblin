@@ -102,7 +102,7 @@ describe('SpeechActivity', () => {
     const activity = new SpeechActivity();
     talk(activity, 20, -40);
     feed(activity, 60, -15);
-    expect(activity.follow(-15, 60)).toBe(-36);
+    expect(activity.follow(-15, 60)).toBe(-34);
     expect(feed(activity, 300, -33)).toBeGreaterThan(280);
     expect(talk(activity, 20, -40)).toBeLessThan(30);
   });
@@ -125,10 +125,19 @@ describe('SpeechActivity', () => {
     expect(activity.follow(-15, 60)).toBe(-28);
   });
 
-  it('uses the nearer margin when it has heard nothing before the wake phrase', () => {
+  it('hears a quiet question straight after the same person was talking', () => {
+    const activity = new SpeechActivity();
+    talk(activity, 10, -17);
+    feed(activity, 70, -70, false);
+    feed(activity, 60, -15);
+    activity.follow(-15, 60);
+    expect(feed(activity, 300, -30)).toBe(300);
+  });
+
+  it('uses the wider margin when it has heard nothing before the wake phrase', () => {
     const activity = new SpeechActivity();
     feed(activity, 60, -15);
-    expect(activity.follow(-15, 60)).toBe(-28);
+    expect(activity.follow(-15, 60)).toBe(-37);
   });
 
   it('never takes a long even request for the steady sound of the room', () => {
@@ -153,7 +162,7 @@ describe('SpeechActivity', () => {
     talk(activity, 20, -33);
     activity.reset(true);
     feed(activity, 60, -15);
-    expect(activity.follow(-15, 60)).toBe(-29);
+    expect(activity.follow(-15, 60)).toBe(-28);
   });
 
   it('handles digital silence and forgets everything on reset', () => {

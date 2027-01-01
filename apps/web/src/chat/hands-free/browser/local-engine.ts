@@ -94,8 +94,11 @@ export function verifiedWake(
     );
     if (matches.length !== 1) continue;
     const goblin = matches[0]!;
-    const phraseStartSample = baseSample + Math.round(hey.start * 16_000);
     const phraseEndSample = baseSample + Math.round(goblin.end * 16_000);
+    const phraseStartSample = Math.max(
+      baseSample + Math.round(hey.start * 16_000),
+      phraseEndSample - MAX_PHRASE_SAMPLES,
+    );
     if (phraseStartSample >= phraseEndSample || phraseEndSample > throughSample) continue;
     const requestEndSample = Math.min(throughSample, phraseEndSample + maxRequestSamples);
     const later = full.filter(
@@ -173,6 +176,11 @@ const LOUDNESS_SAMPLES = 4_000;
 const FRAME_SAMPLES = 160;
 /** The wake phrase lies within this span before the constrained recognizer reports it. */
 const PHRASE_SAMPLES = 16_000;
+/**
+ * The constrained recognizer can place “hey” seconds early, at the start of steady noise. “Goblin”
+ * is placed reliably, so a phrase reaches back at most this far from its end.
+ */
+const MAX_PHRASE_SAMPLES = 24_000;
 /** Its level is measured where “goblin” is, so sound before the phrase cannot set it. */
 const LEVEL_SAMPLES = 9_600;
 /** Frames that reach the phrase's level, so a short crash within it cannot set it either. */
@@ -343,12 +351,12 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         if (!phrase && powerAround(at) < limit) audio.fill(0, from, from + FRAME_SAMPLES);
       }
     };
-    /** Learn how loudly the phrase was said. */
-    const measurePhrase = (spanStart: number, levelStart: number) => {
+    /** Learn how loudly the phrase that ends here was said. */
+    const measurePhrase = (endSample: number) => {
       const oldest = Math.max(0, throughSample - recent.length);
-      phraseSpan = Math.max(oldest, spanStart);
+      phraseSpan = Math.max(oldest, endSample - PHRASE_SAMPLES);
       const levels: number[] = [];
-      const first = Math.max(oldest, levelStart);
+      const first = Math.max(oldest, endSample - LEVEL_SAMPLES);
       for (let from = first; from < first + LEVEL_SAMPLES; from += FRAME_SAMPLES) {
         if (from + FRAME_SAMPLES > throughSample) break;
         let energy = 0;
@@ -439,16 +447,16 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       )
         reject(end);
     };
-    const observeCandidate = (acknowledgedSample: number, phraseStartSample = Infinity) => {
+    const observeCandidate = (acknowledgedSample: number, phraseEndSample?: number) => {
       candidate = true;
       wakeStopSample = acknowledgedSample + WAKE_TAIL_SAMPLES;
       const start = Math.max(
         baseSample,
         throughSample - recent.length,
-        Math.min(acknowledgedSample, phraseStartSample) - VERIFY_PRE_ROLL_SAMPLES,
+        (phraseEndSample === undefined ? acknowledgedSample : phraseEndSample - LEVEL_SAMPLES) -
+          VERIFY_PRE_ROLL_SAMPLES,
       );
-      const spanStart = Math.min(acknowledgedSample - PHRASE_SAMPLES, phraseStartSample);
-      measurePhrase(spanStart, Math.min(acknowledgedSample - LEVEL_SAMPLES, phraseStartSample));
+      measurePhrase(phraseEndSample ?? acknowledgedSample);
       fullOrigin = start - fullAccepted;
       fullRecognized = fullFinalized = start;
       replay(full!, fullQueue, start);
@@ -513,11 +521,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           const current = epoch;
           const pair = wakePair(wakeWords);
           if (pair) {
-            const phraseStart = baseSample + Math.round(pair.start * 16_000);
+            const end = baseSample + Math.round(pair.end * 16_000);
             // A request without a pause can reveal its wake only here, long after the phrase.
-            if (!candidate) observeCandidate(operation.endSample, phraseStart);
+            if (!candidate) observeCandidate(operation.endSample, end);
             // A late partial may have measured the pause after the phrase; now its place is known.
-            else measurePhrase(phraseStart, phraseStart);
+            else measurePhrase(end);
           }
           if (disposed || current !== epoch) return;
           // Unrelated standby speech is neither kept nor counted toward the word limit.

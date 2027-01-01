@@ -102,14 +102,17 @@ Detected speech lasts up to 230 ms past the last sound, which keeps a fading end
 
 Sound up to 13 dB below the talker is speech and sound more than 22 dB below is not. Between the
 two, the sound heard in the ten seconds before the wake phrase decides: speech must exceed its usual
-peaks by 4 dB. A fixed margin of 13 dB was tried first and rejected, because browser gain and noise
-processing exaggerate level differences: a question asked 6 to 10 dB below the wake phrase was cut
-short and sent. With less than half a second of earlier sound the margin is 13 dB. Steady noise can
-be told apart closer to the talker: speech must also exceed the noise floor before the phrase by
-3 dB, up to 6 dB below the talker.
+peaks by 6 dB. When those peaks are within 12 dB of the talker they are probably the talker's own
+words, so the quietest sound among them is used instead. A fixed margin of 13 dB was tried first and
+rejected, because browser gain and noise processing exaggerate level differences: a question asked
+6 to 10 dB below the wake phrase was cut short and sent. With less than half a second of earlier
+sound the margin is 22 dB. Steady noise can be told apart closer to the talker: speech must also
+exceed the noise floor before the phrase by 3 dB, up to 6 dB below the talker.
 
 While a request is open, the talker's level is the level at which the wake phrase was said. It and
-the background are measured again when the constrained final places the phrase exactly, and stay
+the background are measured again over the last 0.6 seconds before the end of “goblin” when the
+constrained final places it, because that recognizer can place “hey” seconds early in steady noise.
+For the same reason a phrase reaches back at most 1.5 seconds from its end. The levels stay
 fixed otherwise, so a crash cannot hide the talker, a television cannot become speech while the
 silence interval runs, and a long even request cannot become its own background. In standby the
 talker's level follows recent sound and falls by 1 dB per second, and speech must be 5 dB above the
@@ -120,10 +123,11 @@ with silence, except in the phrase itself. Otherwise a quieter television merges
 and because it never pauses the recognizer never returns the final that proves the request. The
 constrained recognizer and the uploaded audio are not altered.
 
-The limits favor keeping a request open over cutting it. A voice closer to the talker's level, or one
-that starts only after the wake phrase, can keep the request open until **Send request now** or the
-recording limit. A question much quieter than the wake phrase can still be cut when a television or
-conversation of about the same level preceded it.
+The limits favor keeping a request open over cutting it. A television can keep the request open until
+**Send request now** or the recording limit, or add a few seconds to the clip, when it is close to the
+talker's level, starts only after the wake phrase, or plays while the talker was already speaking
+before the phrase. A question more than about 13 dB below the wake phrase can still be cut when a
+television or conversation preceded it.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
