@@ -15,7 +15,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   words and ran too slowly on a Pi 4; it is gone. Goblin now judges when you have stopped talking by
   how loud you are compared with your wake phrase, so short bursts from a television no longer hold
   the request open. A voice or television as loud as you still can; use **Send request now** then.
-  Phrases that sound almost the same, such as “hey gobbling”, can now wake it. **Upgrade:** rebuild
+  Phrases that sound almost the same, such as “hey gobbling”, can now wake it. Rarely, other speech
+  close to the microphone can too, and what follows is sent; mute hands-free when that matters. **Upgrade:** rebuild
   and serve the Goblin client, then update the paired `/goblin/` app. No setting, store, model or
   loop change.
 
