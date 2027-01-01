@@ -11,7 +11,12 @@ const dependencies = vi.hoisted(() => ({ model: vi.fn(), fvad: vi.fn() }));
 vi.mock('vosk-browser', () => ({ Model: dependencies.model }));
 vi.mock('/goblin/hands-free/v1/fvad.js', () => ({ default: dependencies.fvad }));
 
-const word = (word: string, start: number, end: number): RecognizedWord => ({ word, start, end });
+const word = (word: string, start: number, end: number, conf = 1): RecognizedWord => ({
+  word,
+  start,
+  end,
+  conf,
+});
 const wake = [word('hey', 0.1, 0.3), word('goblin', 0.3, 0.9)];
 
 describe('verified wake phrase', () => {
@@ -40,6 +45,10 @@ describe('verified wake phrase', () => {
     ['hey alone', [wake[0]!]],
     ['a separated pair', [wake[0]!, word('[unk]', 0.3, 0.4), word('goblin', 0.4, 0.9)]],
     ['overlapping words', [word('hey', 0.1, 0.5), word('goblin', 0.3, 0.9)]],
+    ['a gap between the words', [wake[0]!, word('goblin', 0.4, 0.9)]],
+    ['a word too short to be goblin', [wake[0]!, word('goblin', 0.3, 0.51)]],
+    ['an unsure goblin', [wake[0]!, word('goblin', 0.3, 0.9, 0.664)]],
+    ['missing confidence', [wake[0]!, word('goblin', 0.3, 0.9, NaN)]],
     ['malformed timing', [wake[0]!, word('goblin', 0.3, NaN)]],
     ['a phrase beyond the audio heard', [word('hey', 1.5, 1.7), word('goblin', 1.7, 2.1)]],
   ])('refuses %s', (_name, words) => {
@@ -131,8 +140,15 @@ async function candidate() {
   f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
   return f;
 }
-const shortWake = [word('hey', 0.01, 0.03), word('goblin', 0.03, 0.07)];
-const shortBoundary = { phraseStartSample: 160, phraseEndSample: 1120 };
+const shortWake = [word('hey', 0.01, 0.05), word('goblin', 0.05, 0.35)];
+const shortBoundary = { phraseStartSample: 160, phraseEndSample: 5600 };
+/** Recognition has heard all of that phrase but has not reported it. */
+async function phrase() {
+  const f = await fixture();
+  for (let i = 0; i < 4; i++) f.engine.push(new Float32Array(1600), i * 1600);
+  acknowledge(f.wake, 3);
+  return f;
+}
 beforeEach(() => {
   model = new FakeModel();
   vad = fakeVad();
@@ -150,25 +166,27 @@ afterEach(() => {
 
 describe('local speech worker protocol', () => {
   it('configures one local 16 kHz recognizer that knows only the wake phrase', async () => {
-    const f = await candidate();
+    const f = await phrase();
+    f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
     expect(dependencies.model).toHaveBeenCalledWith('/goblin/hands-free/v1/model.tar.gz', -2);
     expect(f.wake.rate).toBe(16000);
     expect(JSON.parse(f.wake.grammar!)).toEqual(['hey goblin', '[unk]']);
     expect(f.wake.setWords).toHaveBeenCalledWith(true);
-    f.engine.push(new Float32Array(1600), 1600);
+    f.engine.push(new Float32Array(1600), 6400);
     f.wake.emit('result', { result: shortWake });
     expect(f.callbacks.boundary).toHaveBeenCalledOnce();
     expect(model.recognizers).toHaveLength(1);
   });
 
   it('accepts a wake only from a final', async () => {
-    const f = await candidate();
-    expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(1600);
-    f.engine.push(new Float32Array(1600), 1600);
+    const f = await phrase();
+    f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
+    expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(6400);
+    f.engine.push(new Float32Array(1600), 6400);
     f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
     expect(f.callbacks.candidate).toHaveBeenCalledOnce();
     expect(f.callbacks.boundary).not.toHaveBeenCalled();
-    f.engine.push(new Float32Array(1600), 3200);
+    f.engine.push(new Float32Array(1600), 8000);
     f.wake.emit('result', { result: [word('[unk]', 0, 0.01), ...shortWake] });
     expect(f.callbacks.boundary).toHaveBeenCalledExactlyOnceWith(shortBoundary);
   });
@@ -306,12 +324,11 @@ describe('local speech worker protocol', () => {
   });
 
   it('verifies a wake first revealed by the final of a flush', async () => {
-    const f = await fixture();
-    f.engine.push(new Float32Array(1600), 0);
+    const f = await phrase();
     const final = f.engine.flush();
     acknowledge(f.wake, 1);
     f.wake.emit('result', { result: shortWake });
-    expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(1600);
+    expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(6400);
     await expect(final).resolves.toEqual(shortBoundary);
     expect(f.callbacks.failure).not.toHaveBeenCalled();
   });
@@ -501,9 +518,12 @@ describe('local speech worker protocol', () => {
   it.each(['partial', 'final'] as const)(
     'stops cleanly when the %s candidate callback disposes the engine',
     async (kind) => {
-      const f = await fixture();
+      const f = await phrase();
       f.callbacks.candidate.mockImplementation(() => f.engine.dispose());
-      f.engine.push(new Float32Array(1600), 0);
+      if (kind === 'final') {
+        f.wake.emit('partialresult', { partial: '' });
+        void f.engine.flush().catch(() => undefined);
+      }
       if (kind === 'partial') f.wake.emit('partialresult', { partial: 'hey goblin' });
       else f.wake.emit('result', { result: shortWake });
       expect(f.callbacks.boundary).not.toHaveBeenCalled();

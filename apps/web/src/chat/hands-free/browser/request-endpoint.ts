@@ -13,7 +13,7 @@ const HISTORY_FRAMES = 9_000;
 const LEVEL_FRAMES = 18;
 const PHRASE_FRAMES = 60;
 /** Sound this far below the phrase is the room, unless the room was silent before the phrase. */
-const TALKER_MARGIN_DB = 8;
+const TALKER_MARGIN_DB = 9;
 const QUIET_ROOM_MARGIN_DB = 16;
 /** Background is known after this much sound, and quiet when its peaks are this far below. */
 const MIN_BACKGROUND_FRAMES = 300;
