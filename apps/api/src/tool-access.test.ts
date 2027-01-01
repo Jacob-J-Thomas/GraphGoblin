@@ -286,6 +286,56 @@ describe('fallback evidence through the run API', () => {
     ]);
     expect(claude.started[0]?.instructions).toBe('Be brief.');
   });
+
+  it('falls back to the exact Claude 5.6 identities and refuses an unlisted neighbour (#913)', async () => {
+    const { claude, codex } = await open();
+    const refused = await t!.app.inject({
+      method: 'POST',
+      url: '/loops',
+      payload: {
+        definition: loop({
+          fallback: [{ harness: 'claude', model: 'claude-haiku-5-6', effort: 'medium' }],
+        }),
+      },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({
+      errors: expect.arrayContaining([
+        expect.objectContaining({ code: 'MODEL_NOT_IN_CATALOG', path: 'config.fallback.0.model' }),
+      ]),
+    });
+    const quota = () => ({
+      error: { code: 'HARNESS_QUOTA_EXHAUSTED', message: 'usage limit reached' },
+      submission: 'definitely-not-submitted' as const,
+      items: [],
+    });
+    codex.script([quota()]);
+    claude.script([quota(), { finalText: 'answer', usage: { inputTokens: 2 } }]);
+    const id = await t!.publishLoop(
+      loop({
+        fallback: [
+          { harness: 'claude', model: 'claude-sonnet-5-6', effort: 'high' },
+          { harness: 'claude', model: 'claude-opus-5-6', effort: 'xhigh' },
+        ],
+      }),
+    );
+    const started = await t!.app.inject({ method: 'POST', url: `/loops/${id}/runs`, payload: {} });
+    expect(started.statusCode, started.body).toBe(202);
+    await t!.idle();
+    expect(claude.started.map(({ model, effort }) => ({ model, effort }))).toEqual([
+      { model: 'claude-sonnet-5-6', effort: 'high' },
+      { model: 'claude-opus-5-6', effort: 'xhigh' },
+    ]);
+    const run = started.json<{ run: RunRecord }>().run;
+    const events = await t!.app.inject({ method: 'GET', url: `/runs/${run.id}/events` });
+    const items = (events.json<{ items: { type: string }[] }>().items ?? []) as Record<
+      string,
+      unknown
+    >[];
+    expect(items.filter((event) => event['type'] === 'harness.usage')).toMatchObject([
+      { harness: 'claude', model: 'claude-opus-5-6', usage: { inputTokens: 2 } },
+    ]);
+  });
 });
 
 describe('invalid stored tool settings (#906 QA-3)', () => {

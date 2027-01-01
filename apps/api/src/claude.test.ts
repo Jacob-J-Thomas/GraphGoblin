@@ -6,6 +6,8 @@ import {
   claudeModelCapabilities,
   claudePolicy,
   CLAUDE_FABLE_5_2_MODEL,
+  CLAUDE_OPUS_5_6_MODEL,
+  CLAUDE_SONNET_5_6_MODEL,
   CLAUDE_FABLE_MODEL,
   CLAUDE_HAIKU_MODEL,
   CLAUDE_SONNET_MODEL,
@@ -67,6 +69,14 @@ describe('Claude public integration', () => {
         }),
         expect.objectContaining({
           model: CLAUDE_FABLE_5_2_MODEL,
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        }),
+        expect.objectContaining({
+          model: CLAUDE_OPUS_5_6_MODEL,
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        }),
+        expect.objectContaining({
+          model: CLAUDE_SONNET_5_6_MODEL,
           efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
         }),
       ]),
@@ -202,7 +212,13 @@ describe('Claude public integration', () => {
     expect(corrected.statusCode, corrected.body).toBe(200);
     expect(corrected.json()).toMatchObject({ publishable: true });
   });
-  it.each([CLAUDE_FABLE_5_2_MODEL, CLAUDE_SONNET_MODEL, CLAUDE_HAIKU_MODEL])(
+  it.each([
+    CLAUDE_OPUS_5_6_MODEL,
+    CLAUDE_FABLE_5_2_MODEL,
+    CLAUDE_SONNET_MODEL,
+    CLAUDE_SONNET_5_6_MODEL,
+    CLAUDE_HAIKU_MODEL,
+  ])(
     'keeps the saved %s model and each supported effort identical through reopen and the harness request',
     async (model) => {
       const catalogEntry = await t.container.repos.catalog.findOne('claude', model);
