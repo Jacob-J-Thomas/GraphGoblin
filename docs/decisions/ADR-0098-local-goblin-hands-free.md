@@ -133,9 +133,17 @@ When a pause follows the wake phrase, the constrained final can place the end of
 second measurement then includes the pause, so it never lowers the level of the same phrase. Without
 that rule, a wake phrase said alone could take a television as its request and send it.
 
-One case is known and not yet handled. A wake phrase within about half a second of listening starting
-has no earlier sound to compare with, so a television that is already playing can keep that request
-open.
+These cases are known and not yet handled:
+
+- When nobody speaks after the wake phrase, browser gain control can raise a television to within
+  about 10 dB of the talker. It then counts as the talker and holds the wake open until **Cancel
+  request**, **Send request now** or the recording limit.
+- When only the constrained final reveals the wake, there is no first measurement to keep, so a late
+  end of “goblin” still measures the phrase too quiet.
+- A word of a television directly after the wake phrase can be sent as a clip of about a quarter of a
+  second.
+- A wake phrase within about half a second of listening starting has no earlier sound to compare with,
+  so a television that is already playing can keep that request open.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds

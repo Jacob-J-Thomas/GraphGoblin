@@ -1,0 +1,83 @@
+# QA report: wake phrase alone over a television (S1)
+
+**Verdict: PASS**
+
+Commit `6992b3e364e92ba3fb0cde006811e207f76bd2a6`, compared with `2e0f902b2c174067bfec9fda053d1a2022fe573e` ("previous") and, where stated, base `06e7bdaf`.
+
+With audio fed directly to the product, a wake phrase said alone no longer uploads seconds of television. I found no harm from the change. Through the browser's audio processing a television can still hold a bare wake open, exactly as before (finding 1).
+
+Method: synthetic audio on a Raspberry Pi with the real recognizers, no microphone. "Direct" feeds samples to the product runtime. "Chromium" plays a file as the microphone with echo, noise and gain processing on. Levels are relative to the talker. Raw output is in `raw/s1/`.
+
+## 1. Wake phrase alone, television 16 to 25 dB below
+
+| Direct, 15 runs each, same clips | This commit | Previous |
+|---|---|---|
+| Seconds of television uploaded | 0 | 3 (6.6, 6.6 and 7.9 s) |
+| Clip of about 0.24 s uploaded | 2 | 1 |
+| Still open when the clip ended | 1 (16 dB below) | 3 (two at 20 dB, the same one at 16 dB) |
+| Back to standby, nothing sent | 12 | 8 |
+
+The detector log confirms the cause is gone: the previous version lowered the phrase from -16 to about -20 dB on the second measurement; this commit keeps -16.
+
+## 2. Pause after the wake, then the request
+
+| | This commit | Previous | Base |
+|---|---|---|---|
+| Quiet room, pauses 1 to 2.5 s, one request 12 dB softer | 5 of 5 whole, on time | not run | not run |
+| Fixture with a pause of about 3 s, television 20 to 25 dB below | 5 of 5 | 2 of 5 | 0 of 5 |
+| Spliced pauses of 1 to 2.5 s, television 20 dB below | 4 of 10 | 3 of 5 | 0 of 5 |
+
+In the spliced clips the wake was misheard or rejected, so nothing was sent. Results varied between two runs of the same clips (1 of 5, then 3 of 5). See finding 2.
+
+## 3. Loud sound just before the wake
+
+A crash 8 to 12 dB louder or a voice 8 dB louder, with gaps of 0 to 0.3 s, then a normal or 8 to 12 dB softer request: 9 of 9 whole and on time, the same as the previous version. One more through Chromium (10 dB softer) was also whole. Keeping the higher level did not cut any request.
+
+## 4. Earlier fixes
+
+- Steady noise for 3, 8 and 15 s before the wake: 3 of 3 on time.
+- Softer question after talk, and in a quiet room: 2 of 2 whole.
+- Request over television at 25, 20 and 16 dB below, direct: 3 of 3 on time.
+- Near phrases over television (3) and wake alone over steady noise (1): nothing sent.
+- Consecutive requests and manual Send: 4 of 4 correct in a clean run. In an earlier run over television, two of the three wakes were misheard, so those requests, one of them a manual Send, were not sent.
+- Recognizers created and removed matched.
+
+## 5. Suites
+
+- Hands-free unit tests: 252 of 252.
+- Browser suite: 16 of 16 with `--retries=0`. The two noise cases repeated: 4 of 4.
+
+## Findings
+
+### 1. Medium, same on 2e0f902b and base: through Chromium, a television can still hold a bare wake open
+On the same four clips, 2 of 4 were still open about 20 s after the wake on all three versions. Over all my Chromium runs of this commit it was 5 of 10. Nothing was uploaded in that time, but an open request can be sent later, with television in it.
+
+**Cause, from the detector log:** when nobody speaks, the browser's gain control turns the television up. Clips mixed 20 dB below the talker arrived with peaks only about 9 to 10 dB below. The detector treats sound that close as the talker's own voice and uses its widest margin. The direct tests, and the new unit test, do not show this.
+
+The ADR describes the general limit for a television close to the talker. It should add that gain control can bring a quieter television that close, and that this applies to a wake said alone. The new row in the testing guide, which expects a return to standby, will not always pass through a browser.
+
+### 2. Medium, same on 2e0f902b: a correctly heard wake is sometimes rejected over a television
+Some requests were dropped although the full recognizer heard "goblin". Nothing is sent and the user has to repeat.
+- Direct, spliced pause clips: three of the six misses on this commit.
+- Chromium, normal request, television 20 dB below: 2 of 4 missed on this commit, 0 of 4 on the previous one.
+
+The difference in the second case is not from this change. In both missed runs the second measurement was higher than the first, where both versions run the same steps, and the limits were identical. The likely cause is that the two recognizers place "goblin" more than the allowed 0.18 s apart; I did not confirm that.
+
+### 3. Low, same on 2e0f902b: a very short clip of television can be sent
+When a word of television follows the wake directly, about 0.24 s is sent as the request (2 of 15 runs here, 1 of 15 before).
+
+### 4. Low, same on 2e0f902b: one normal request over television stayed open through Chromium
+Second voice, second television clip at 20 dB below: open at the end of the clip on both versions. The other Chromium television clips were sent on time in at least one run on both; base sent neither of the two I tried.
+
+## Review of the change
+
+- The rule is limited to measurements less than one second apart, and it is cleared when standby restarts, so one phrase cannot affect the next.
+- When the second measurement is lower, the phrase position and the learned background also stay as first measured. I saw no side effect.
+- Documentation matches the direct behaviour; see finding 1 for the browser.
+
+## Not tested
+
+- No real microphone, room or live voice. Television was synthetic speech.
+- One clip with a quiet wake and a louder start of the request was misheard on both versions, so that order is untested.
+- Chromium runs are few, so their rates are rough.
+- A wake in the first half second of listening over a television is a known open case and was not repeated.
