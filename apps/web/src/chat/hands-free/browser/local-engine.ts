@@ -37,6 +37,8 @@ export interface RecognizedWord {
   word: string;
   start: number;
   end: number;
+  /** How sure the recognizer is that it was this word, up to 1. */
+  conf: number;
 }
 
 function validWord(value: unknown): value is RecognizedWord {
@@ -46,15 +48,25 @@ function validWord(value: unknown): value is RecognizedWord {
     typeof word.word === 'string' &&
     typeof word.start === 'number' &&
     typeof word.end === 'number' &&
+    typeof word.conf === 'number' &&
     Number.isFinite(word.start) &&
     Number.isFinite(word.end) &&
+    Number.isFinite(word.conf) &&
     word.start >= 0 &&
     word.end > word.start
   );
 }
 
 /**
- * Only an adjacent “hey goblin” in a constrained final is a wake; partials are never passed here.
+ * With only “hey goblin” to choose from, the recognizer sometimes fits it to other speech. It is then
+ * unsure of “goblin”, squeezes it or leaves a gap before it. Real phrases showed none of these.
+ */
+const MIN_GOBLIN_CONFIDENCE = 0.9;
+const MIN_GOBLIN_SECONDS = 0.3;
+const MAX_WORD_GAP_SECONDS = 0.06;
+
+/**
+ * Only a clear, adjacent “hey goblin” in a constrained final is a wake; partials are never passed here.
  * The phrase must lie within the audio heard.
  */
 export function verifiedWake(
@@ -70,7 +82,10 @@ export function verifiedWake(
       !validWord(goblin) ||
       hey.word !== 'hey' ||
       goblin.word !== 'goblin' ||
-      hey.end > goblin.start + 0.03
+      hey.end > goblin.start + 0.03 ||
+      goblin.start > hey.end + MAX_WORD_GAP_SECONDS ||
+      goblin.end - goblin.start < MIN_GOBLIN_SECONDS ||
+      goblin.conf < MIN_GOBLIN_CONFIDENCE
     )
       continue;
     const phraseEndSample = baseSample + Math.round(goblin.end * 16_000);
@@ -344,7 +359,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       recent.fill(0);
       baseSample = throughSample = startSample;
       activity.reset(sameRoom);
-      endpoint.reset(startSample, sameRoom);
+      // Maintenance runs after this chunk's levels were observed, so they and the room stay.
+      if (!sameRoom) endpoint.reset(startSample);
       vad!._fvad_reset(vadPointer);
       vad!._fvad_set_sample_rate(vadPointer, 16000);
       vad!._fvad_set_mode(vadPointer, 2);

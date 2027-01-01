@@ -128,6 +128,7 @@ describe('hands-free playback lifecycle with the real browser runtime', () => {
     const engine: LocalSpeechEngine = {
       speech: vi.fn(() => false),
       recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
+      request: vi.fn(() => undefined),
       push: vi.fn(),
       flush: vi.fn(() => Promise.resolve(undefined)),
       reset: vi.fn(),
@@ -193,6 +194,7 @@ describe('hands-free playback lifecycle with the real browser runtime', () => {
     const engine: LocalSpeechEngine = {
       speech: vi.fn(() => false),
       recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
+      request: vi.fn(() => undefined),
       push: vi.fn(),
       flush: vi.fn(() => Promise.resolve(undefined)),
       reset: vi.fn(),

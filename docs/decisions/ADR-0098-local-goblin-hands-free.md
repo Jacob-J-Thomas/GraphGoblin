@@ -65,7 +65,8 @@ storage is a model cache, not a recording or transcript store.
 
 One recognizer, constrained to “hey goblin” or unknown, hears standby audio. A partial result only
 makes a tentative candidate, which retains audio locally. Half a second later the recognizer is
-finalized, and only an adjacent `hey` and `goblin` in that final result verifies the wake. It then
+finalized, and only an adjacent `hey` and `goblin` in that final result verifies the wake. “Goblin”
+must last 0.3 seconds, follow within 0.06 seconds and have a confidence of 0.9. The recognizer then
 rests until the capture ends. The phrase reaches back at most 1.5 seconds from the end of “goblin”,
 because the recognizer can place “hey” seconds early in steady noise. Cut PCM at the verified end
 of “goblin”, including when the request has no pause. A missing, stale or out-of-buffer phrase is
@@ -79,7 +80,8 @@ has its audio. A final recognition that misses its ten-second deadline is report
 
 No second recognizer confirms the wake; the [amendment of 2027-01-01](#amendment-2027-01-01-one-recognizer-and-a-level-endpoint)
 records why. The cost is that a phrase which sounds very close to the wake, such as “hey gobbling”,
-can be accepted, and the speech after it is then sent as a request.
+can be accepted, and the speech after it is then sent as a request. Long continuous speech close to the
+microphone can also contain a false wake; the QA packet has the measured rate.
 
 ### Speech endpoint and one handoff
 
@@ -90,15 +92,17 @@ every second of background noise.
 
 The talker's level is the level that the loudest 0.18 seconds of the 0.6 seconds before the end of
 “goblin” reach, so a click cannot set it. A 10 ms frame is the talker when the voice detector marks it
-and it is no more than 8 dB below that level. When the ten seconds before the phrase were nearly
+and it is no more than 9 dB below that level. When the ten seconds before the phrase were nearly
 silent, with 90% of them more than 24 dB below it, 16 dB is allowed, so a question asked softly in a
 quiet room is heard.
 
 - A request starts when half of a 0.3-second span is the talker.
-- It ends when less than a fifth of the silence interval is. Any single burst must not restart the
-  interval, because a television reaches the talker's level in short bursts.
-- The clip ends 0.2 seconds after the talker's last word: the last such frame before a gap of a
-  quarter of a second.
+- It ends when less than a fifth of the silence interval is, so about 2 seconds after the talker
+  stops with the 2.5-second default. Any single burst must not restart the interval, because a
+  television reaches the talker's level in short bursts.
+- The clip ends 0.2 seconds after the last word: 0.1 seconds of the talker without a gap longer than
+  a quarter of a second. It may keep a word of the television. A last word shorter or softer than
+  that is taken for a burst and dropped.
 
 The level stays fixed while the request is open. Only numeric levels are kept, for at most 90 seconds,
 in memory, and they describe the same room across standby maintenance.
@@ -107,8 +111,12 @@ These limits are known:
 
 - A television or another person as loud as the talker, and nearly as continuous, keeps the request
   open until it pauses, **Send request now** or the 120-second limit, and is part of the clip.
-- A question more than 8 dB softer than the wake phrase is missed or cut short unless the room was
+- A question more than 9 dB softer than the wake phrase is missed or cut short unless the room was
   quiet. **Send request now** still sends it.
+- After a pause of more than about 1.5 seconds, the request can end a quarter of a second after the
+  next short word, and lose what follows. Waiting 0.6 seconds or longer after every word was tried:
+  with the television on and the talker far away, it kept the request open 9 seconds longer.
+- Loud bursts that recur more often than every quarter of a second keep the request open.
 - A wake phrase alone can take loud speech that follows within five seconds as its request.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
@@ -116,13 +124,13 @@ follow-up window. Keep the wake wait separate: without a request, five seconds
 after the wake was observed abandon it, whatever else is heard; the shorter request-silence setting
 never ends a wake-only candidate. Count that wait in canonical PCM, and only through audio that
 recognition has finished processing. After request speech, show pending send. Speech that resumes
-before the interval has passed continues the same clip. Once it has passed the request's end is fixed,
+before the request has ended continues the same clip. After that its end is fixed,
 and nothing said afterwards is added while the clip is finalized. Send
 request now and Cancel request recording remain explicit controls. Manual Send fixes its
 endpoint at the acknowledged worklet flush, preserves the final frames through that boundary
 and releases the microphone while wake verification finishes. It is the talker's own statement that
-there is a request, so a request too soft for the endpoint is sent if the voice detector heard at
-least 0.3 seconds after the phrase. Finalization
+there is a request, so a request too soft for the endpoint is sent if the voice detector heard speech
+0.3 seconds or more past the phrase. Finalization
 requires the flush acknowledgement, a verified wake and a request before releasing one
 trimmed PCM16 payload. Respect the existing 120-second and byte bounds; never send empty or
 unverified PCM.
@@ -195,9 +203,15 @@ this repository and are deleted after this change merges.
 - The previous endpoint restarted the silence interval on any 0.12-second burst. The peaks of the
   television were only 8 to 10 dB below the talker, in the raw microphone signal as well.
 
-Alternatives were measured against the same recordings. Adding near words to the constrained grammar
-made it miss a real wake. Margins other than 8 dB and a fifth of the interval sent fewer of the
-requests or cut them. The QA packet for this change holds the results, including a later set
+Alternatives were measured against the same recordings. Waiting for the whole interval after every
+word held requests open for television speech, one of them until 28.6 seconds instead of 5.6. Adding near words to the
+constrained grammar made it miss a real wake. A share other than a fifth of the interval sent fewer of
+the requests or cut them. An 8 dB margin sent a softly asked question only when the phrase end was
+placed exactly; 10 dB kept more requests open for the television.
+
+The checks on “goblin” come from the false wakes in an hour of public audiobook speech. Each was unsure,
+under 0.25 seconds or separated from “hey”. In every real recording the word had full confidence, lasted
+0.39 seconds or more and followed directly. The QA packet for this change holds the results, including a later set
 of recordings that the rules were not tuned on.
 
 The amendment of 2026-12-31 describes the two-recognizer design that this one replaces.
