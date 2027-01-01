@@ -262,6 +262,47 @@ describe('local speech worker protocol', () => {
     expect(heard).toEqual([2, 3, 4, 5]);
   });
 
+  it('silences sound far quieter than the wake phrase before full recognition', async () => {
+    const f = await prepared();
+    const push = (chunk: number, level: number) =>
+      f.engine.push(new Float32Array(1600).fill(level), chunk * 1600);
+    // A television at a tenth of the talker's amplitude, the phrase, then the television again.
+    for (let i = 0; i < 20; i++) push(i, 0.05);
+    for (let i = 20; i < 28; i++) push(i, 0.5);
+    acknowledge(f.wake, 27);
+    f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
+    for (let i = 28; i < 33; i++) push(i, 0.5);
+    for (let i = 33; i < 50; i++) push(i, 0.05);
+    acknowledge(f.full, 42);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(([samples]) =>
+      Math.max(...(samples as Float32Array)),
+    );
+    // Replay starts at chunk 8. Chunks next to the speech keep their edges.
+    expect(heard).toHaveLength(42);
+    expect(heard.slice(0, 10).every((level) => level === 0)).toBe(true);
+    expect(heard.slice(12, 25).every((level) => level === 0.5)).toBe(true);
+    expect(heard.slice(28).every((level) => level === 0)).toBe(true);
+    // The constrained recognizer, which finds quiet wakes, still hears everything.
+    const wakeHeard = f.wake.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => (samples as Float32Array)[0],
+    );
+    expect(wakeHeard.every((level) => level! > 0)).toBe(true);
+  });
+
+  it('keeps speech somewhat quieter than the wake phrase', async () => {
+    const f = await prepared();
+    for (let i = 0; i < 8; i++) f.engine.push(new Float32Array(1600).fill(0.5), i * 1600);
+    acknowledge(f.wake, 7);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 8; i < 20; i++) f.engine.push(new Float32Array(1600).fill(0.125), i * 1600);
+    acknowledge(f.full, 20);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => (samples as Float32Array)[800],
+    );
+    expect(heard).toHaveLength(20);
+    expect(heard.slice(8).every((level) => level === 0.125)).toBe(true);
+  });
+
   it('verifies finals before boundaries after an early wake candidate', async () => {
     const f = await prepared();
     f.engine.push(new Float32Array(1600), 0);
@@ -840,6 +881,8 @@ describe('local speech engine resources and failures', () => {
       expect(Array.from(vad.HEAP16.slice(16, 20))).toEqual([-32768, 32767, 0, 0]);
       return 1;
     });
+    // One voiced frame is not yet speech; a sustained run is.
+    for (let i = 1; i < 12; i++) expect(f.engine.speech(new Float32Array([-2, 2]))).toBe(false);
     expect(f.engine.speech(new Float32Array([-2, 2]))).toBe(true);
     expect(vad.HEAP16.every((sample) => sample === 0)).toBe(true);
     expect(() => f.engine.speech(new Float32Array([0.5, NaN]))).toThrow('local-audio');
@@ -847,6 +890,7 @@ describe('local speech engine resources and failures', () => {
     expect(() => f.engine.speech(new Float32Array())).toThrow('local-vad');
     expect(() => f.engine.speech(new Float32Array(161))).toThrow('local-vad');
     vad._fvad_process.mockReturnValue(0);
+    f.engine.reset(0);
     expect(f.engine.speech(new Float32Array(160))).toBe(false);
     vad._fvad_process.mockReturnValue(-1);
     expect(() => f.engine.speech(new Float32Array(160))).toThrow('local-vad');

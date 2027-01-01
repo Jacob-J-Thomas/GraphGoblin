@@ -95,11 +95,26 @@ same way.
 
 ### Speech endpoint and one handoff
 
+A WebRTC VAD verdict alone never counts as speech. In a real kitchen the VAD marked frames in every
+second of background noise, so the silence interval kept restarting and requests were not sent.
+Speech needs 120 ms of VAD-positive sound within 250 ms, at a level within 15 dB of the recent
+talker and at least 5 dB above the room's steady sound. A 100 ms hangover keeps a fading last sound.
+The talker's level falls by 1 dB per second so a loud sound cannot mask quieter speech for long.
+Words recognized in sound below those levels extend a request by at most half a second.
+
+Before the full recognizer, sound more than 15 dB below the wake phrase is replaced with silence.
+Otherwise a quieter television merges with the phrase, and because it never pauses the recognizer
+never returns the final that proves the request. The constrained recognizer and the uploaded audio
+are not altered.
+A second
+voice about as loud as the talker, such as a nearby television, still keeps the request open until
+**Send request now** or the recording limit.
+
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
 without detected speech abandons the wake; the shorter request-silence setting never ends a
 wake-only candidate. Measure that inactivity in canonical PCM from the later of candidate
-observation or the most recent VAD-positive frame end, and only through audio that recognition has
+observation or the most recent detected speech, and only through audio that recognition has
 finished processing, so slow verification is never mistaken for silence. Ongoing unrecognized voice or noise
 classified as speech can extend the wait within the overall bounded capture. Final ASR has a
 ten-second deadline. After request speech, show pending send. Speech

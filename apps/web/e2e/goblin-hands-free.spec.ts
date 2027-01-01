@@ -98,14 +98,33 @@ function wav(pcm: Buffer): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
+/** Steady broadband noise and a dish-like clink every 1.3 s, repeatable between runs. */
+function addKitchenNoise(pcm: Buffer): void {
+  let seed = 7;
+  let low = 0;
+  for (let i = 0; i < pcm.length / 2; i++) {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    low = 0.9 * low + (seed / 2 ** 31 - 1) * 0.1;
+    const since = i % 20_800;
+    const clink = Math.sin(i * 1.1) * Math.exp(-since / 400) * 6_000;
+    const value = pcm.readInt16LE(i * 2) + low * 3_000 + clink;
+    pcm.writeInt16LE(Math.max(-32_768, Math.min(32_767, Math.round(value))), i * 2);
+  }
+}
+
 async function paddedFixture(
   name: string,
+  noise?: { trailingFrames: number },
 ): Promise<{ path: string; bytes: Buffer; source: Buffer; cleanup(): Promise<void> }> {
   const source = await readFile(join(fixtureDirectory, `${name}.wav`));
   const pcm = sourcePcm(source);
-  const bytes = wav(
-    Buffer.concat([Buffer.alloc(leadingFrames * 2), pcm, Buffer.alloc(trailingFrames * 2)]),
-  );
+  const padded = Buffer.concat([
+    Buffer.alloc(leadingFrames * 2),
+    pcm,
+    Buffer.alloc((noise?.trailingFrames ?? trailingFrames) * 2),
+  ]);
+  if (noise) addKitchenNoise(padded);
+  const bytes = wav(padded);
   const directory = await mkdtemp(join(tmpdir(), 'gg-hands-free-'));
   const path = join(directory, 'synthetic.wav');
   await writeFile(path, bytes);
@@ -254,7 +273,12 @@ async function openPairedChat(
   });
   await page.context().route('**/chat/session', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
+    // A poll can still be in flight when the finished test closes its browser.
+    const response = await route.fetch().catch((error: unknown) => {
+      if (page.isClosed()) return undefined;
+      throw error;
+    });
+    if (!response) return;
     if (!response.ok()) return route.fulfill({ response });
     const actual = (await response.json()) as ChatSession;
     return route.fulfill({
@@ -838,6 +862,26 @@ test('a paused wake waits for the request beyond the 2.5-second silence setting'
       ),
       contentType: 'application/json',
     });
+  } finally {
+    await browser.close();
+    await fixture.cleanup();
+  }
+});
+
+test('a request ends by itself while kitchen noise continues', async ({ request }) => {
+  test.setTimeout(180_000);
+  // Twenty seconds of noise after the request: an endpoint that waits for quiet never sends it.
+  const fixture = await paddedFixture('no-pause', { trailingFrames: 20 * sampleRate });
+  const { browser, page } = await openSyntheticBrowser(fixture.path);
+  try {
+    const traffic = await observeTraffic(page);
+    await openPairedChat(page, request);
+    await enable(page);
+    await expect.poll(() => traffic.uploads, { timeout: 45_000 }).toBe(1);
+    const { frames } = inspectWav(traffic.bytes[0]!);
+    // About 2.3 s of request, plus the detector's short tail.
+    expect(frames).toBeGreaterThan(33_000);
+    expect(frames).toBeLessThan(56_000);
   } finally {
     await browser.close();
     await fixture.cleanup();
