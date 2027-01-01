@@ -289,6 +289,22 @@ describe('local speech worker protocol', () => {
     expect(wakeHeard.every((level) => level! > 0)).toBe(true);
   });
 
+  it('measures the phrase, not a louder sound just before it', async () => {
+    const f = await prepared();
+    const level = (chunk: number) => (chunk < 12 ? 0.9 : 0.05);
+    for (let i = 0; i < 22; i++) f.engine.push(new Float32Array(1600).fill(level(i)), i * 1600);
+    acknowledge(f.wake, 21);
+    f.wake.emit('partialresult', { partial: '[unk] hey goblin' });
+    for (let i = 22; i < 30; i++) f.engine.push(new Float32Array(1600).fill(0.05), i * 1600);
+    acknowledge(f.full, 28);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => (samples as Float32Array)[800]!,
+    );
+    // Replay starts at chunk 2; the phrase and the request are 25 dB below the earlier sound.
+    expect(heard).toHaveLength(28);
+    expect(heard.every((value) => value > 0)).toBe(true);
+  });
+
   it('keeps speech somewhat quieter than the wake phrase', async () => {
     const f = await prepared();
     for (let i = 0; i < 8; i++) f.engine.push(new Float32Array(1600).fill(0.5), i * 1600);

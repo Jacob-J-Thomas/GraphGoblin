@@ -5,8 +5,8 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 ## Unreleased
 
 - Hands-free sends a request when you stop talking, even in a noisy kitchen (#902). Background
-  noise, dishes and a quieter television no longer restart the silence before Send. Another voice
-  about as loud as yours still does; use **Send request now** then. **Upgrade:** rebuild and serve
+  noise, dishes and a much quieter television no longer restart the silence before Send. Another
+  voice closer to your own level still can; use **Send request now** then. **Upgrade:** rebuild and serve
   the Goblin client, then update the paired `/goblin/` app. No setting, store, model or loop change.
 
 - Fixed “Hey Goblin” stopping during the first spoken request on a Raspberry Pi 4 (#902). Standby

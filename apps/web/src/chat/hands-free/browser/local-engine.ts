@@ -1,4 +1,4 @@
-import { SpeechActivity } from './speech-activity.js';
+import { BACKGROUND_DB, SILENCE_DB, SpeechActivity } from './speech-activity.js';
 import { HANDS_FREE_MAX_REQUEST_MS } from '../capture-session.js';
 
 /** Local-only numeric boundary; recognition text never crosses this adapter. */
@@ -172,9 +172,11 @@ const MAX_RESUME_SAMPLES = 8 * 16_000;
 const LOUDNESS_SAMPLES = 4_000;
 const FRAME_SAMPLES = 160;
 /** The wake phrase lies within this span before the constrained recognizer reports it. */
-const PHRASE_SAMPLES = 24_000;
-/** Sound with this share of the phrase's power (15 dB below it) is someone or something else. */
-const BACKGROUND_POWER = 10 ** -1.5;
+const PHRASE_SAMPLES = 16_000;
+/** Its level is measured where “goblin” is, so sound before the phrase cannot set it. */
+const LEVEL_SAMPLES = 9_600;
+/** Frames that reach the phrase's level, so a short crash within it cannot set it either. */
+const LEVEL_FRAMES = 18;
 /** Silence the full recognizer decodes while loading. */
 const PREPARATION_SAMPLES = 16_000;
 const MAX_WORDS = 1024;
@@ -240,8 +242,10 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   let fullRecognized = 0;
   /** Input covered by full-vocabulary finals; words before it can no longer change. */
   let fullFinalized = 0;
-  /** Loudest power within the current wake phrase. */
-  let phrasePower = 0;
+  /** Sustained level of the current wake phrase in dBFS, and the span it was measured over. */
+  let phraseLevel: number | undefined;
+  let phraseSpan = 0;
+  const activity = new SpeechActivity();
   const recent = new Float32Array(VERIFY_PRE_ROLL_SAMPLES + MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES);
   let rejectLoading: (() => void) | undefined;
   const destroy = () => {
@@ -331,9 +335,29 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
      * proves the request. The uploaded audio is not altered.
      */
     const silenceBackground = (audio: Float32Array, startSample: number) => {
-      for (let from = 0; from < audio.length; from += FRAME_SAMPLES)
-        if (powerAround(startSample + from) < phrasePower * BACKGROUND_POWER)
-          audio.fill(0, from, from + FRAME_SAMPLES);
+      if (phraseLevel === undefined) return;
+      const limit = 10 ** ((phraseLevel - BACKGROUND_DB) / 10);
+      for (let from = 0; from < audio.length; from += FRAME_SAMPLES) {
+        const at = startSample + from;
+        const phrase = at >= phraseSpan && at < phraseSpan + PHRASE_SAMPLES;
+        if (!phrase && powerAround(at) < limit) audio.fill(0, from, from + FRAME_SAMPLES);
+      }
+    };
+    /** Learn how loudly the phrase was said. */
+    const measurePhrase = (spanStart: number, levelStart: number) => {
+      const oldest = Math.max(0, throughSample - recent.length);
+      phraseSpan = Math.max(oldest, spanStart);
+      const levels: number[] = [];
+      const first = Math.max(oldest, levelStart);
+      for (let from = first; from < first + LEVEL_SAMPLES; from += FRAME_SAMPLES) {
+        if (from + FRAME_SAMPLES > throughSample) break;
+        let energy = 0;
+        for (let i = from; i < from + FRAME_SAMPLES; i++) energy += recent[i % recent.length]! ** 2;
+        levels.push(10 * Math.log10(energy / FRAME_SAMPLES));
+      }
+      const level = levels.sort((a, b) => b - a)[LEVEL_FRAMES - 1] ?? SILENCE_DB;
+      phraseLevel = level > SILENCE_DB ? level : undefined;
+      activity.follow(phraseLevel);
     };
     /** The cheap constrained recognizer is never held back; the full one stays withdrawable. */
     const post = (queue: Operation[]) => {
@@ -423,10 +447,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         throughSample - recent.length,
         Math.min(acknowledgedSample, phraseStartSample) - VERIFY_PRE_ROLL_SAMPLES,
       );
-      const phraseStart = Math.min(acknowledgedSample - PHRASE_SAMPLES, phraseStartSample);
-      phrasePower = 0;
-      for (let at = Math.max(start, phraseStart); at < phraseStart + PHRASE_SAMPLES; at += 800)
-        if (at < throughSample) phrasePower = Math.max(phrasePower, powerAround(at));
+      const spanStart = Math.min(acknowledgedSample - PHRASE_SAMPLES, phraseStartSample);
+      measurePhrase(spanStart, Math.min(acknowledgedSample - LEVEL_SAMPLES, phraseStartSample));
       fullOrigin = start - fullAccepted;
       fullRecognized = fullFinalized = start;
       replay(full!, fullQueue, start);
@@ -570,6 +592,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       wakeWords = [];
       fullWords = [];
       candidate = false;
+      phraseLevel = undefined;
+      activity.follow(undefined);
       wakeListening = true;
       wakeStopSample = Infinity;
       baseSample = Math.max(startSample, baseSample, throughSample - MAX_RESUME_SAMPLES);
@@ -577,7 +601,6 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       createWake();
       replay(wake!, wakeQueue, baseSample);
     };
-    const activity = new SpeechActivity();
     const reset = (startSample: number) => {
       if (disposed) return;
       recent.fill(0);

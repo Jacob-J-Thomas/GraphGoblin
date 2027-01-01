@@ -56,6 +56,27 @@ describe('SpeechActivity', () => {
     expect(feed(activity, 100, -32)).toBeGreaterThan(80);
   });
 
+  it('follows the wake phrase, so a crash cannot hide the talker', () => {
+    const activity = new SpeechActivity();
+    feed(activity, 200, -70, false);
+    activity.follow(-30);
+    feed(activity, 40, -5);
+    expect(feed(activity, 200, -34)).toBe(200);
+    activity.follow(undefined);
+    expect(feed(activity, 100, -34)).toBeLessThan(40);
+  });
+
+  it('never lets a quieter television become speech while a request is open', () => {
+    const activity = new SpeechActivity();
+    feed(activity, 200, -70, false);
+    activity.follow(-20);
+    feed(activity, 100, -20);
+    // The level alternates as speech does, so it is never taken for the room's steady sound.
+    let active = 0;
+    for (let i = 0; i < 50; i++) active += feed(activity, 30, -36) + feed(activity, 30, -60, false);
+    expect(active).toBeLessThan(30);
+  });
+
   it('handles digital silence and forgets everything on reset', () => {
     const activity = new SpeechActivity();
     for (let i = 0; i < 30; i++) expect(activity.observe(true, 0)).toBe(false);

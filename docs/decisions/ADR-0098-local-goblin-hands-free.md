@@ -97,17 +97,20 @@ same way.
 
 A WebRTC VAD verdict alone never counts as speech. In a real kitchen the VAD marked frames in every
 second of background noise, so the silence interval kept restarting and requests were not sent.
-Speech needs 120 ms of VAD-positive sound within 250 ms, at a level within 15 dB of the recent
-talker and at least 5 dB above the room's steady sound. A 100 ms hangover keeps a fading last sound.
-The talker's level falls by 1 dB per second so a loud sound cannot mask quieter speech for long.
-Words recognized in sound below those levels extend a request by at most half a second.
+Speech needs 120 ms of VAD-positive sound within 250 ms, within 13 dB of the talker and at least 5 dB
+above the room's steady sound. Detected speech lasts up to 230 ms past the last sound, which keeps a
+fading ending. While a request is open the talker's level is the level at which the wake phrase was
+said. It stays fixed, so a crash cannot hide the talker and a television cannot become speech while
+the silence interval runs. In standby the level follows recent sound and falls by 1 dB per second.
 
-Before the full recognizer, sound more than 15 dB below the wake phrase is replaced with silence.
-Otherwise a quieter television merges with the phrase, and because it never pauses the recognizer
-never returns the final that proves the request. The constrained recognizer and the uploaded audio
-are not altered.
+Before the full recognizer, sound more than 13 dB below the wake phrase is replaced with silence,
+except in the phrase itself. Otherwise a quieter television merges with the phrase, and because it
+never pauses the recognizer never returns the final that proves the request. The constrained
+recognizer and the uploaded audio are not altered.
 
-A second voice about as loud as the talker, such as a nearby television, still keeps the request open until
+The margin is a compromise. In synthetic tests a question 12 dB below the wake phrase was still sent
+whole, and a continuous voice 18 dB below the talker did not delay Send. A voice closer to the
+talker's level can still keep the request open until
 **Send request now** or the recording limit.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future

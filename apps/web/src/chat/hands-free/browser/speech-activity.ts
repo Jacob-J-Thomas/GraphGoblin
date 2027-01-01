@@ -5,7 +5,7 @@ const ACTIVE_FRAMES = 12;
 /** Kept active after the last voiced window, so a fading last sound stays in the clip. */
 const HANGOVER_FRAMES = 10;
 /** Sound this far below the recent talker is background. */
-const BACKGROUND_DB = 15;
+export const BACKGROUND_DB = 13;
 /** The talker's level fades, so a loud sound cannot mask quieter speech for long. */
 const DECAY_DB_PER_FRAME = 0.01;
 /** Steady sound is background once the room has been heard for this long. */
@@ -14,7 +14,7 @@ const ROOM_BLOCKS = 6;
 const MIN_ROOM_BLOCKS = 3;
 /** Speech rises at least this far above the steady sound of the room. */
 const ABOVE_ROOM_DB = 5;
-const SILENCE_DB = -100;
+export const SILENCE_DB = -100;
 
 /** The level that ACTIVE_FRAMES frames reach: sustained sound counts, a short peak does not. */
 const sustainedLevel = (levels: readonly number[]): number =>
@@ -32,6 +32,7 @@ export class SpeechActivity {
   private blockFrames = 0;
   private blockLevel = Number.POSITIVE_INFINITY;
   private talker = SILENCE_DB;
+  private phrase: number | undefined;
   private hangover = 0;
 
   /** Add one 10 ms frame with the voice detector's verdict and the frame's mean square. */
@@ -50,7 +51,7 @@ export class SpeechActivity {
       this.room.length < MIN_ROOM_BLOCKS || sustained >= Math.min(...this.room) + ABOVE_ROOM_DB;
     if (sustained > SILENCE_DB && aboveRoom) {
       this.talker = Math.max(this.talker, sustained);
-      if (sustained >= this.talker - BACKGROUND_DB) {
+      if (sustained >= (this.phrase ?? this.talker) - BACKGROUND_DB) {
         this.hangover = HANGOVER_FRAMES;
         return true;
       }
@@ -58,6 +59,14 @@ export class SpeechActivity {
     if (this.hangover === 0) return false;
     this.hangover--;
     return true;
+  }
+
+  /**
+   * Compare with the wake phrase while a request is open. A fixed level keeps a crash from hiding
+   * the talker and keeps a television from counting as speech while the silence interval runs.
+   */
+  follow(phraseLevel: number | undefined): void {
+    this.phrase = phraseLevel;
   }
 
   private observeRoom(): void {
@@ -71,6 +80,7 @@ export class SpeechActivity {
   }
 
   reset(): void {
+    this.phrase = undefined;
     this.levels.length = 0;
     this.room.length = 0;
     this.blockFrames = 0;

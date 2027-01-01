@@ -347,38 +347,6 @@ describe('frame-indexed hands-free request capture', () => {
     },
   );
 
-  it('does not let recognized background words keep a request open', () => {
-    const f = fixture();
-    f.append(320, true, 0.25);
-    const candidateId = f.session.candidateWake({
-      generation: f.generation,
-      observedAtSample: 320,
-    })!;
-    f.append(640, true, 0.5);
-    const verify = (endSample: number) =>
-      f.session.verifyWakeBoundary({
-        generation: f.generation,
-        candidateId,
-        phraseStartSample: 0,
-        phraseEndSample: 320,
-        requestSpeech: { startSample: 320, endSample },
-      });
-    f.append(30_000, false, 0.01);
-    // A television's words reach sample 30,000, but the talker stopped at 960.
-    verify(30_000);
-    // Half a second of slack covers a sentence that fades below the detector.
-    const finalize = finalization(f.append(960 + 8_000 + 40_000 - 30_960));
-    expect(finalize.reason).toBe('silence');
-    const ready = f.session
-      .completeFinalization({
-        generation: f.generation,
-        token: finalize.token,
-        flushedThroughSample: f.session.snapshot().nextSample,
-      })
-      .find((item): item is ReadyEvent => item.type === 'ready')!;
-    expect(ready.endSample).toBe(960 + 8_000);
-  });
-
   it('keeps a late-proved request inside the recording limit', () => {
     const f = lateProof(48_000, { maxRequestMs: 20 });
     const finalize = finalization(f.verify(600));

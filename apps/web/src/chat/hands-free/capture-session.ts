@@ -373,7 +373,7 @@ export class HandsFreeCaptureSession {
     // leaving a non-resumable manual/limit token permanently finalizing.
     if (endSample > input.flushedThroughSample) return this.discard('invalid-flush');
     const startSample = candidate.boundary.endSample;
-    if (endSample <= Math.max(startSample, candidate.requestSpeech.startSample)) {
+    if (endSample <= startSample || endSample < candidate.requestSpeech.endSample) {
       return this.discard('no-request-speech');
     }
     const samples = new Float32Array(endSample - startSample);
@@ -413,15 +413,10 @@ export class HandsFreeCaptureSession {
 
   private speechEnd(): number | undefined {
     if (this.candidate?.endSample !== undefined) return this.candidate.endSample;
-    const proof = this.candidate?.requestSpeech;
-    if (this.lastSpeechEnd === undefined || !proof) return this.lastSpeechEnd ?? proof?.endSample;
-    if (this.lastSpeechEnd <= proof.startSample) return proof.endSample;
-    // Recognized words can finish a fading sentence, but words the detector placed in the
-    // background, such as a television, must not keep the request open.
-    return Math.max(
-      this.lastSpeechEnd,
-      Math.min(proof.endSample, this.lastSpeechEnd + RESUME_GRACE_SAMPLES),
-    );
+    const proofEnd = this.candidate?.requestSpeech?.endSample;
+    return this.lastSpeechEnd === undefined
+      ? proofEnd
+      : Math.max(this.lastSpeechEnd, proofEnd ?? 0);
   }
 
   /**
