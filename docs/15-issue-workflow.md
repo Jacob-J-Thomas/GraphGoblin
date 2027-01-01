@@ -14,6 +14,8 @@ Use the [approved product vision](01-vision-and-scope.md) when a change affects 
 - During **implementation**, trace each criterion to behaviour and checks. Preserve shared or independent state and authorization boundaries. Record remaining gaps in the existing issue and PR.
 - During **independent review and QA**, trace the same criteria to positive and negative evidence. Use tests through public interfaces, API, native process or browser observations as required. State what the evidence establishes and its limits. Record results under the existing routing, QA scope and gates.
 
+When a proposal changes the [shared engine](01-vision-and-scope.md#shared-engine), describe the operation in terms another workflow could use. Check whether an unrelated loop could still run without configuring the new workflow's services. Keep domain rules such as risk tiers and pull request gates in the delivery workflow.
+
 Bring material product or architecture conflicts to the owner with evidence, viable alternatives and their consequences. Retain existing architecture approvals and prerequisites.
 
 ### Create Goblin and Add device example

@@ -30,6 +30,8 @@ For a source-referenced snapshot of the code as it stands at `c379f80`, includin
 
 ## Layering (Decided)
 
+Keep [shared execution](01-vision-and-scope.md#shared-engine) independent of the workflow domain. For example, the engine can pause a run for input, validate the reply against a schema and record how the run resumed. A delivery loop decides which technical plans need approval. Its Linear integration verifies the reviewer. A home routine can use the same wait mechanism with a different policy and integration. Neither policy belongs in the executor.
+
 ![Layers and how they communicate](diagrams/02-layers.drawio.svg)
 
 The packages and apps, the layer rules on their imports, the engine ports with what implements them, and the run-time paths between the apps ([reading notes](diagrams/README.md#2-layers-and-how-they-communicate)).

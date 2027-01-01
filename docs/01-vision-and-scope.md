@@ -14,6 +14,12 @@ A loop composes agent-harness sessions, scripts, decisions, and waits into one r
 
 AI engineers building repeatable agentic processes. Software-delivery loops such as issue triage, implementation, review, and QA are the first examples. The core stays general. A loop that researches a topic nightly, curates a dataset, or drives a non-code tool is equally valid. Agents are the main users and reach GraphGoblin through the MCP server, the recommended route for building and running loops. People use the web app to inspect runs and make small changes. Goblin clients are full consumer and power-user apps that use all of GraphGoblin out of the box.
 
+## Shared engine
+
+Software delivery and home automation can use the same execution model. An engineer might inspect why a release paused. A hobbyist might ask why a scheduled light stayed off. Both need a record of the trigger, the decision, the action and the result. Each client can explain that record in the language of its audience.
+
+Keep the engine usable without a repository, issue tracker or home device. The [architecture](02-architecture.md#layering-decided) places workflow policy outside the engine. How to present these capabilities to different audiences remains an [open product question](13-open-questions.md#audience-interfaces).
+
 ## Shipped and intended Goblin behavior
 
 The owner approved the product vision above in [#624](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/624) on 2026-12-03. Parts of the Goblin model are not shipped yet.
