@@ -57,7 +57,7 @@ Harness models offer only the enable switch. Local models served through LiteLLM
 enabled on the next gateway start, with `high` as their suggested effort and every level from
 `low` to `max`. Opus 5.5 and Sonnet 5.5 stay available with their own switches, and your saved
 defaults and loop selections are not changed: to move a loop to a newer version, choose it in
-the step's **Model** (or fallback entry) and publish.
+the step's **Model**, or enter its id in a **Harness fallback** entry, and publish.
 
 **GPT-6.3 Astra** (`gpt-6.3-astra`) and **Claude Fable 5.2** (`claude-fable-5-2`) appear enabled
 on the next gateway start. Their suggested efforts are `medium` and `high`, respectively.
