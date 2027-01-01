@@ -4,6 +4,15 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- “Hey Goblin” requests now send by themselves on a Raspberry Pi with a real voice and a television
+  on (#902). A second speech recognizer, which had to confirm each wake, mistook real voices for other
+  words and ran too slowly on a Pi 4; it is gone. Goblin now judges when you have stopped talking by
+  how loud you are compared with your wake phrase, so short bursts from a television no longer hold
+  the request open. A voice or television as loud as you still can; use **Send request now** then.
+  Phrases that sound almost the same, such as “hey gobbling”, can now wake it. **Upgrade:** rebuild
+  and serve the Goblin client, then update the paired `/goblin/` app. No setting, store, model or
+  loop change.
+
 - Hands-free sends a request when you stop talking, even in a noisy kitchen (#902). Background
   noise, dishes and a much quieter television no longer restart the silence before Send. Another
   voice closer to your own level still can; use **Send request now** then. Saying the wake phrase

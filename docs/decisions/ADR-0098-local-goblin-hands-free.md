@@ -63,106 +63,67 @@ identity for each capture. Recognition text is transient within the local engine
 persisted nor logged; the core receives numeric boundaries only. Origin-local extracted-model
 storage is a model cache, not a recording or transcript store.
 
-A constrained “Hey Goblin” candidate is tentative. Require aligned final `hey`/`goblin` in the
-constrained recognizer, a corresponding full-vocabulary `goblin`, and a distinct positive-duration
-request word after its end before a clip can leave the core. The two recognizers share one model
-and are correlated views, not independent detectors. Cut PCM at the verified full `goblin` end,
-including when the request has no pause. Missing, contradictory, stale or out-of-buffer alignment
-is discarded locally. A partial text callback, callback arrival time or VAD hangover is never a
-phrase boundary or proof of a request. Wake-only and no-speech timeout send nothing.
+One recognizer, constrained to “hey goblin” or unknown, hears standby audio. A partial result only
+makes a tentative candidate, which retains audio locally. Half a second later the recognizer is
+finalized, and only an adjacent `hey` and `goblin` in that final result verifies the wake. It then
+rests until the capture ends. The phrase reaches back at most 1.5 seconds from the end of “goblin”,
+because the recognizer can place “hey” seconds early in steady noise. Cut PCM at the verified end
+of “goblin”, including when the request has no pause. A missing, stale or out-of-buffer phrase is
+discarded locally.
 
-Only the constrained recognizer hears standby audio. When it reports a candidate, the engine
-replays audio from a bounded volatile buffer to the full-vocabulary recognizer, starting two seconds
-before the wake was recognized, or before the phrase itself when only a final result revealed it. It
-then streams live audio there until the capture is reset. The constrained recognizer hears half a
-second more, is finalized and rests until that reset. The conjunctive proof above is unchanged.
+A final without the phrase rejects the candidate. Standby resumes from the false partial, or at most
+eight seconds back, and replays the retained audio, so a real wake spoken meanwhile is still heard.
+Recognition may lag live audio by at most ten seconds before the client stops and reports that the
+device cannot keep up. Volatile pre-roll is twelve seconds so that a wake reported that late still
+has its audio. A final recognition that misses its ten-second deadline is reported the same way.
 
-A candidate is rejected when its constrained final contains no wake phrase, when a full-vocabulary
-final covers the phrase without agreeing, or when a full-vocabulary partial has heard a further
-second of speech without “goblin”. Only finals can accept a wake; a partial can only dismiss one.
-Rejection returns to standby from the end of the disproved phrase, or at most eight seconds back,
-and replays the retained audio, so a real wake spoken meanwhile is still heard. The full recognizer
-receives work two chunks at a time; an abandoned capture's remaining audio is withdrawn.
-
-One full-vocabulary recognizer is kept for the engine's lifetime, because its search graph is
-composed lazily and a new instance decodes speech about three times slower. Ending a capture
-finalizes its utterance and displaces the decoded audio with silence; its words never reach a later
-capture. Standby recognition may lag live audio by at most ten seconds before the client stops and reports
-that the device cannot keep up. Verification has the same bound on live audio, not counting the
-replay that starts it; the candidate's audio is retained throughout. Volatile pre-roll is twelve seconds so that a wake reported that
-late still has its audio. A final recognition that misses its ten-second deadline is reported the
-same way.
+No second recognizer confirms the wake; the [amendment of 2027-01-01](#amendment-2027-01-01-one-recognizer-and-a-level-endpoint)
+records why. The cost is that a phrase which sounds very close to the wake, such as “hey gobbling”,
+can be accepted, and the speech after it is then sent as a request.
 
 ### Speech endpoint and one handoff
 
-A WebRTC VAD verdict alone never counts as speech. In a real kitchen the VAD marked frames in every
-second of background noise, so the silence interval kept restarting and requests were not sent.
-Speech needs 120 ms of VAD-positive sound within 250 ms, at a level close enough to the talker's.
-Detected speech lasts up to 230 ms past the last sound, which keeps a fading ending.
+The start and end of a request are judged from sound level and the voice detector alone, so a request
+ends as quickly on a Raspberry Pi as anywhere else. Recognition takes no part once the wake is
+verified. A WebRTC VAD verdict alone never counts as the talker: in a real kitchen it marks frames in
+every second of background noise.
 
-Sound up to 13 dB below the talker is speech and sound more than 22 dB below is not. Between the
-two, the sound heard in the ten seconds before the wake phrase decides: speech must exceed its usual
-peaks by 6 dB. When those peaks are within 12 dB of the talker they are probably the talker's own
-words, so the quietest sound among them is used instead. A fixed margin of 13 dB was tried first and
-rejected, because browser gain and noise processing exaggerate level differences: a question asked
-6 to 10 dB below the wake phrase was cut short and sent. With less than half a second of earlier
-sound the margin is 22 dB. Steady noise can be told apart closer to the talker: speech must also
-exceed the noise floor before the phrase by 3 dB, up to 6 dB below the talker.
+The talker's level is the level that the loudest 0.18 seconds of the 0.6 seconds before the end of
+“goblin” reach, so a click cannot set it. A 10 ms frame is the talker when the voice detector marks it
+and it is no more than 8 dB below that level. When the ten seconds before the phrase were nearly
+silent, with 90% of them more than 24 dB below it, 16 dB is allowed, so a question asked softly in a
+quiet room is heard.
 
-While a request is open, the talker's level is the level at which the wake phrase was said. It and
-the background are measured again over the last 0.6 seconds before the end of “goblin” when the
-constrained final places it, because that recognizer can place “hey” seconds early in steady noise.
-For the same reason a phrase reaches back at most 1.5 seconds from its end. The levels stay
-fixed otherwise, so a crash cannot hide the talker, a television cannot become speech while the
-silence interval runs, and a long even request cannot become its own background. In standby the
-talker's level follows recent sound and falls by 1 dB per second, and speech must be 5 dB above the
-room's steady sound. Only numeric levels are kept, for at most a minute, in memory.
+- A request starts when half of a 0.3-second span is the talker.
+- It ends when less than a fifth of the silence interval is. Any single burst must not restart the
+  interval, because a television reaches the talker's level in short bursts.
+- The clip ends 0.2 seconds after the talker's last word: the last such frame before a gap of a
+  quarter of a second.
 
-Before the full recognizer, sound below the same limit, without the steady-noise rule, is replaced
-with silence, except in the phrase itself. Otherwise a quieter television merges with the phrase,
-and because it never pauses the recognizer never returns the final that proves the request. The
-constrained recognizer and the uploaded audio are not altered.
+The level stays fixed while the request is open. Only numeric levels are kept, for at most 90 seconds,
+in memory, and they describe the same room across standby maintenance.
 
-The limits favor keeping a request open over cutting it. A television can keep the request open until
-**Send request now** or the recording limit, or add a few seconds to the clip, when it is close to the
-talker's level, starts only after the wake phrase, or plays while the talker was already speaking
-before the phrase. A question more than about 13 dB below the wake phrase can still be cut when a
-television or conversation preceded it.
+These limits are known:
 
-When a pause follows the wake phrase, the constrained final can place the end of “goblin” late. The
-second measurement then includes the pause, so a later end never lowers the level of the same phrase.
-Without that rule, a wake phrase said alone could take a television as its request and send it. An
-earlier end can lower the level, because the first measurement may include a louder start of the
-request.
-
-These cases are known and not yet handled:
-
-- When nobody speaks after the wake phrase, browser gain control can raise a television to within
-  about 10 dB of the talker. It then counts as the talker and holds the wake open until **Cancel
-  request**, **Send request now** or the recording limit.
-- When only the constrained final reveals the wake, there is no first measurement to keep, so a late
-  end of “goblin” still measures the phrase too quiet.
-- A word of a television directly after the wake phrase can be sent as a clip of about a quarter of a
-  second.
-- A wake phrase within about half a second of listening starting has no earlier sound to compare with,
-  so a television that is already playing can keep that request open.
+- A television or another person as loud as the talker, and nearly as continuous, keeps the request
+  open until it pauses, **Send request now** or the 120-second limit, and is part of the clip.
+- A question more than 8 dB softer than the wake phrase is missed or cut short unless the room was
+  quiet. **Send request now** still sends it.
+- A wake phrase alone can take loud speech that follows within five seconds as its request.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
-follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
-without detected speech abandons the wake; the shorter request-silence setting never ends a
-wake-only candidate. Measure that inactivity in canonical PCM from the later of candidate
-observation or the most recent detected speech, and only through audio that recognition has
-finished processing, so slow verification is never mistaken for silence. Ongoing unrecognized voice or noise
-classified as speech can extend the wait within the overall bounded capture. Final ASR has a
-ten-second deadline. After request speech, show pending send. Speech
-resuming during automatic silence finalization cancels it and continues the same clip, but only
-within half a second of audio past the silence limit. A longer silence fixes the request's end
-even when recognition proves the wake later, so a slow device never adds what is said afterwards. Send
+follow-up window. Keep the wake wait separate: without a request, five seconds
+after the wake was observed abandon it, whatever else is heard; the shorter request-silence setting
+never ends a wake-only candidate. Count that wait in canonical PCM, and only through audio that
+recognition has finished processing. After request speech, show pending send. Speech that resumes
+before the interval has passed continues the same clip. Once it has passed the request's end is fixed,
+and nothing said afterwards is added while the clip is finalized. Send
 request now and Cancel request recording remain explicit controls. Manual Send fixes its
 endpoint at the acknowledged worklet flush, preserves the final frames through that boundary
-and releases the microphone while final aligned recognition finishes. Speech arriving after
-that endpoint cannot extend the manual clip or leave it waiting indefinitely. Finalization
-requires the flush acknowledgement and final aligned request evidence before releasing one
+and releases the microphone while wake verification finishes. It is the talker's own statement that
+there is a request, so a request too soft for the endpoint is sent if the voice detector heard at
+least 0.3 seconds after the phrase. Finalization
+requires the flush acknowledgement, a verified wake and a request before releasing one
 trimmed PCM16 payload. Respect the existing 120-second and byte bounds; never send empty or
 unverified PCM.
 
@@ -217,3 +178,26 @@ start offsets was accepted at three by a new recognizer and at three by a reused
 results depend on the start offset and can vary with the recognizer's history. The engine before
 this change also accepted the clip at some offsets: this small model separates the two phrases
 imperfectly.
+
+## Amendment, 2027-01-01: one recognizer and a level endpoint
+
+Earlier versions asked a full-vocabulary recognizer to confirm each wake and to prove each request
+with a recognized word. They were qualified with synthetic voices. On the kitchen Raspberry Pi 4 with
+its real microphone the owner's requests were never sent by themselves, so the owner consented to
+eighteen short recordings, played back through the real engine. They stay on that device, are not in
+this repository and are deleted after this change merges.
+
+- The full recognizer rejected the wake in every one of the first eleven recordings that ran long
+  enough, with the television on or off. It heard “he got one” or “he gobbled up”. The constrained
+  recognizer placed the phrase correctly in all eleven.
+- With that veto removed, request proof still took about nine seconds after the talker stopped, and
+  never arrived in some recordings with a television.
+- The previous endpoint restarted the silence interval on any 0.12-second burst. The peaks of the
+  television were only 8 to 10 dB below the talker, in the raw microphone signal as well.
+
+Alternatives were measured against the same recordings. Adding near words to the constrained grammar
+made it miss a real wake. Margins other than 8 dB and a fifth of the interval sent fewer of the
+requests or cut them. The QA packet for this change holds the results, including a later set
+of recordings that the rules were not tuned on.
+
+The amendment of 2026-12-31 describes the two-recognizer design that this one replaces.
