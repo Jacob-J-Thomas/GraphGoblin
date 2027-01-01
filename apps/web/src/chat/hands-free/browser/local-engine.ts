@@ -177,8 +177,8 @@ const FRAME_SAMPLES = 160;
 /** The wake phrase lies within this span before the constrained recognizer reports it. */
 const PHRASE_SAMPLES = 16_000;
 /**
- * The constrained recognizer can place “hey” seconds early, at the start of steady noise. “Goblin”
- * is placed reliably, so a phrase reaches back at most this far from its end.
+ * The constrained recognizer can place “hey” seconds early, at the start of steady noise. The end
+ * of “goblin” is at most a pause late, so a phrase reaches back at most this far from it.
  */
 const MAX_PHRASE_SAMPLES = 24_000;
 /** Its level is measured where “goblin” is, so sound before the phrase cannot set it. */
@@ -253,6 +253,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   /** Sound below this level in dBFS is background to the wake phrase heard over this span. */
   let backgroundLimit: number | undefined;
   let phraseSpan = 0;
+  /** How loudly the current phrase was said, and where that was measured. */
+  let phrase: { level: number; endSample: number } | undefined;
   const activity = new SpeechActivity();
   const recent = new Float32Array(VERIFY_PRE_ROLL_SAMPLES + MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES);
   let rejectLoading: (() => void) | undefined;
@@ -347,14 +349,17 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       const limit = 10 ** (backgroundLimit / 10);
       for (let from = 0; from < audio.length; from += FRAME_SAMPLES) {
         const at = startSample + from;
-        const phrase = at >= phraseSpan && at < phraseSpan + PHRASE_SAMPLES;
-        if (!phrase && powerAround(at) < limit) audio.fill(0, from, from + FRAME_SAMPLES);
+        const inPhrase = at >= phraseSpan && at < phraseSpan + PHRASE_SAMPLES;
+        if (!inPhrase && powerAround(at) < limit) audio.fill(0, from, from + FRAME_SAMPLES);
       }
     };
-    /** Learn how loudly the phrase that ends here was said. */
+    /**
+     * Learn how loudly the phrase that ends here was said. A later end of the same phrase never
+     * lowers its level: it includes the pause after it, and a television would then pass. An
+     * earlier end can, because the first measurement may include a louder start of the request.
+     */
     const measurePhrase = (endSample: number) => {
       const oldest = Math.max(0, throughSample - recent.length);
-      phraseSpan = Math.max(oldest, endSample - PHRASE_SAMPLES);
       const levels: number[] = [];
       const first = Math.max(oldest, endSample - LEVEL_SAMPLES);
       for (let from = first; from < first + LEVEL_SAMPLES; from += FRAME_SAMPLES) {
@@ -365,7 +370,12 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       }
       const level = levels.sort((a, b) => b - a)[LEVEL_FRAMES - 1] ?? SILENCE_DB;
       const framesAgo = Math.ceil((throughSample - first) / FRAME_SAMPLES);
-      if (level > SILENCE_DB) backgroundLimit = activity.follow(level, framesAgo);
+      const later = phrase ? endSample - phrase.endSample : 0;
+      if (later > 0 && later < PHRASE_SAMPLES && level < phrase!.level) return;
+      phraseSpan = Math.max(oldest, endSample - PHRASE_SAMPLES);
+      if (level <= SILENCE_DB) return;
+      phrase = { level, endSample };
+      backgroundLimit = activity.follow(level, framesAgo);
     };
     /** The cheap constrained recognizer is never held back; the full one stays withdrawable. */
     const post = (queue: Operation[]) => {
@@ -604,7 +614,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       wakeWords = [];
       fullWords = [];
       candidate = false;
-      backgroundLimit = undefined;
+      backgroundLimit = phrase = undefined;
       activity.unfollow();
       wakeListening = true;
       wakeStopSample = Infinity;

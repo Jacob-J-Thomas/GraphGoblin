@@ -358,6 +358,43 @@ describe('local speech worker protocol', () => {
     expect(f.engine.speech(new Float32Array(160).fill(0.05))).toBe(false);
   });
 
+  it('keeps the phrase level when a pause makes “goblin” end late', async () => {
+    const f = await prepared();
+    const push = (chunk: number, level: number) => hear(f.engine, chunk, level);
+    // A television 20 dB below the phrase, which fills chunks 30 to 36 and ends at 3.7 s.
+    for (let i = 0; i < 38; i++) push(i, i >= 30 && i < 37 ? 0.5 : 0.05);
+    acknowledge(f.wake, 37);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 38; i < 43; i++) push(i, 0.05);
+    acknowledge(f.wake, 5);
+    f.wake.emit('result', { result: [word('hey', 3, 3.3), word('goblin', 3.3, 4.2)] });
+    for (let i = 43; i < 55; i++) push(i, 0.05);
+    acknowledge(f.full, 37);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => (samples as Float32Array)[800],
+    );
+    expect(heard.slice(-10).every((level) => level === 0)).toBe(true);
+    expect(f.engine.speech(new Float32Array(160).fill(0.05))).toBe(false);
+  });
+
+  it('corrects the phrase level when the request started louder before the partial', async () => {
+    const f = await prepared();
+    const push = (chunk: number, level: number) => hear(f.engine, chunk, level);
+    // A quiet room, the phrase in chunks 30 to 36, then a loud start of the request.
+    for (let i = 0; i < 40; i++) push(i, i < 30 ? 0.001 : i < 37 ? 0.1 : 0.5);
+    acknowledge(f.wake, 39);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 40; i < 45; i++) push(i, 0.02);
+    acknowledge(f.wake, 5);
+    f.wake.emit('result', { result: [word('hey', 3, 3.3), word('goblin', 3.3, 3.7)] });
+    for (let i = 45; i < 57; i++) push(i, 0.02);
+    acknowledge(f.full, 39);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => (samples as Float32Array)[800],
+    );
+    expect(heard.slice(-10).every((level) => Math.abs(level! - 0.02) < 1e-6)).toBe(true);
+  });
+
   it('keeps speech somewhat quieter than the wake phrase', async () => {
     const f = await prepared();
     for (let i = 0; i < 8; i++) f.engine.push(new Float32Array(1600).fill(0.5), i * 1600);
