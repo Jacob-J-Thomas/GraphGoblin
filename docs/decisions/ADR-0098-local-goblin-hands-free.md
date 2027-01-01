@@ -87,8 +87,9 @@ receives work two chunks at a time; an abandoned capture's remaining audio is wi
 One full-vocabulary recognizer is kept for the engine's lifetime, because its search graph is
 composed lazily and a new instance decodes speech about three times slower. Ending a capture
 finalizes its utterance and displaces the decoded audio with silence; its words never reach a later
-capture. Recognition may lag live audio by at most ten seconds before the client stops and reports
-that the device cannot keep up. Volatile pre-roll is twelve seconds so that a wake reported that
+capture. Standby recognition may lag live audio by at most ten seconds before the client stops and reports
+that the device cannot keep up. Verification has the same bound on live audio, not counting the
+replay that starts it; the candidate's audio is retained throughout. Volatile pre-roll is twelve seconds so that a wake reported that
 late still has its audio. A final recognition that misses its ten-second deadline is reported the
 same way.
 

@@ -479,6 +479,35 @@ describe('local speech worker protocol', () => {
     expect(model.recognizers.filter(({ grammar }) => !grammar)).toEqual([f.full]);
   });
 
+  it('keeps its clock when a capture is abandoned before load-time preparation finishes', async () => {
+    const f = await fixture();
+    f.engine.push(new Float32Array(1600), 0);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    f.engine.reset(1600);
+    const second = model.recognizers[2]!;
+    f.engine.push(new Float32Array(1600), 1600);
+    second.emit('partialresult', { partial: 'hey goblin' });
+    const final = f.engine.flush();
+    second.emit('result', { result: shortWake });
+    await settle();
+    // Two prepared chunks were already posted; the other eight and the first capture were withdrawn.
+    acknowledge(f.full, 2);
+    f.full.emit('result', {});
+    acknowledge(f.full, 2);
+    const posted = f.full.acceptWaveformFloat.mock.calls.reduce(
+      (sum, [samples]) => sum + (samples as Float32Array).length,
+      0,
+    );
+    expect(posted).toBe(4 * 1600);
+    f.full.emit('result', { result: later(shortFull, 0.3) });
+    await expect(final).resolves.toEqual({
+      phraseStartSample: 1760,
+      phraseEndSample: 2720,
+      requestSpeech: { startSample: 2720, endSample: 3040 },
+    });
+    expect(f.callbacks.failure).not.toHaveBeenCalled();
+  });
+
   it('never lets words from an abandoned capture verify a later one', async () => {
     const f = await candidate();
     for (let i = 1; i < 4; i++) f.engine.push(new Float32Array(1600).fill(0.5), i * 1600);

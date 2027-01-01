@@ -365,18 +365,32 @@ function bestStart(
   let best = { frame: -1, correlation: -1 };
   const comparisonFrames = Math.min(6400, b.frames - uploadedOffsetFrames);
   expect(comparisonFrames).toBeGreaterThan(0);
-  for (let start = 0; start + comparisonFrames <= a.frames; start += 16) {
+  const compare = (start: number, step: number) => {
     let dot = 0,
       left = 0,
       right = 0;
-    for (let offset = 0; offset < comparisonFrames; offset += 16) {
+    for (let offset = 0; offset < comparisonFrames; offset += step) {
       const x = a.pcm.readInt16LE((start + offset) * 2);
       const y = b.pcm.readInt16LE((uploadedOffsetFrames + offset) * 2);
       dot += x * y;
       left += x * x;
       right += y * y;
     }
-    const correlation = dot / Math.sqrt(left * right || 1);
+    return dot / Math.sqrt(left * right || 1);
+  };
+  const last = a.frames - comparisonFrames;
+  let coarse = { start: 0, correlation: -1 };
+  for (let start = 0; start <= last; start += 16) {
+    const correlation = compare(start, 16);
+    if (correlation > coarse.correlation) coarse = { start, correlation };
+  }
+  // A clip up to eight samples off the coarse grid loses much of its correlation, so align exactly.
+  for (
+    let start = Math.max(0, coarse.start - 16);
+    start <= Math.min(last, coarse.start + 16);
+    start++
+  ) {
+    const correlation = compare(start, 1);
     if (correlation > best.correlation) best = { frame: start - uploadedOffsetFrames, correlation };
   }
   return best;
