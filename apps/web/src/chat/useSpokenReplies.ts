@@ -4,7 +4,7 @@ import { ChatApiError, type ChatClient } from './client.js';
 export const spokenRepliesKey = (deviceId: string) =>
   `graphgoblin.goblin.spoken-replies.v1/${encodeURIComponent(deviceId)}`;
 
-/** Longer than the gateway gives its engine, so only a lost connection reaches it. */
+/** Longer than the gateway gives its engine, so only a lost or very slow connection reaches it. */
 const SPEECH_DEADLINE_MS = 75_000;
 /** Mono PCM16 at 22 050 Hz. A clip that plays this much longer than it lasts has stalled. */
 const SPEECH_BYTES_PER_MS = 44.1;

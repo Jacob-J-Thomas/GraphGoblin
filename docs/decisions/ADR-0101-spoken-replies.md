@@ -64,7 +64,8 @@ the option says so instead.
 - Speech starts once the whole reply exists and has been synthesized; it is not streamed.
 - #681 also allows an explicit instruction in one request to override this, such as “answer aloud” typed
   or “text only” spoken. That is not built; the device option is the only control.
-- #681 asks for the engine to be qualified under #720, which covers downloaded models. The system engine
-  brings none. Its voice quality and delay still need the owner's judgement on their own Mac.
+- #681 asks for the specific engine to be qualified under #720, which is open: model and dependency
+  review, gateway resource use, delay from generation to playback and cleanup. `say` brings no model
+  or dependency, but no such measurements exist for it. The owner is asked to accept it without them.
 - Talking over a reply does not interrupt it (#706), and a follow-up needs the wake phrase (#682).
 - The gateway owner's system voice is the voice for every device. There is no setting for it here.

@@ -77,6 +77,11 @@ describe('speechText', () => {
     expect(text.length).toBeLessThanOrEqual(SPEECH_MAX_CHARACTERS);
     expect(text).toMatch(/sentence here\.\nThe rest is on screen\.$/);
   });
+  it('keeps every spoken word when only the source of a long reply is cut', () => {
+    expect(speechText(`Here is the file.\n\`\`\`\n${'code\n'.repeat(4_000)}\`\`\`\nDone.`)).toBe(
+      'Here is the file.\nThere is a code example on screen.\nThe rest is on screen.',
+    );
+  });
   it.each([
     ['word '.repeat(50), /word\nThe rest/],
     ['x'.repeat(200), /x\nThe rest/],

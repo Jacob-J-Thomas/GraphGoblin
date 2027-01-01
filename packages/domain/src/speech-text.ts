@@ -56,6 +56,7 @@ export function speechText(reply: string, limit = SPEECH_MAX_CHARACTERS): string
   }
   const text = lines.join('\n');
   if (text.length <= limit && source.length === reply.length) return text;
+  if (text.length + REST_ON_SCREEN.length < limit) return `${text}\n${REST_ON_SCREEN}`.trim();
   const head = text.slice(0, limit - REST_ON_SCREEN.length - 1);
   const sentence = Math.max(...['. ', '! ', '? ', '\n'].map((end) => head.lastIndexOf(end)));
   // A short first sentence is no reason to drop a long text that follows it.

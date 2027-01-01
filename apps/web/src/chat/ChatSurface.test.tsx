@@ -2983,7 +2983,10 @@ describe('spoken replies to messages sent by hand', () => {
       };
       return Promise.resolve(sent);
     });
-    await load(client, options.owner ? { owner: true } : { deviceId: 'paired-kitchen-device' });
+    const { unmount } = await load(
+      client,
+      options.owner ? { owner: true } : { deviceId: 'paired-kitchen-device' },
+    );
     const finish = async () => {
       sent = { ...sent!, runStatus: 'succeeded', response: turn.response };
       await act(async () => {
@@ -2992,7 +2995,7 @@ describe('spoken replies to messages sent by hand', () => {
       });
       await screen.findByText(turn.response!.reply);
     };
-    return { client, finish };
+    return { client, finish, unmount };
   };
   const sendVoice = async (client: ReturnType<typeof mockChatClient>, caption?: string) => {
     await recordClip(userEvent.setup());
@@ -3046,7 +3049,19 @@ describe('spoken replies to messages sent by hand', () => {
     expect(owner.client.speech).not.toHaveBeenCalled();
   });
 
-  it('does not speak a reply after the user starts recording again or leaves the conversation', async () => {
+  it.each(['New chat', 'leaving the page'])('stops speaking on %s', async (how) => {
+    const { client, finish, unmount } = await setup();
+    await sendVoice(client);
+    vi.mocked(HTMLMediaElement.prototype.play).mockResolvedValue(undefined);
+    await finish();
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+    if (how === 'New chat') fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    else unmount();
+    expect(client.speech.mock.calls[0]![1]!.aborted).toBe(true);
+    await waitFor(() => expect(document.querySelector('body > audio')).toBeNull());
+  });
+
+  it('stops speaking when the user starts recording again', async () => {
     const { client, finish } = await setup();
     await sendVoice(client);
     vi.mocked(HTMLMediaElement.prototype.play).mockResolvedValue(undefined);
