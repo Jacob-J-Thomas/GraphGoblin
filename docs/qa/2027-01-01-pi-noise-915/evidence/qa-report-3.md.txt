@@ -1,0 +1,78 @@
+# QA second recheck: PR #915, commit 2e0f902b (previous 6cd59e66, base 06e7bdaf)
+
+**Verdict: PASS, with one medium follow-up (S1).** Every finding that failed the last two rounds is fixed. The new problems happen only with television or noise playing plus a bare wake phrase or a very early one. Base ends those cases no better. I recommend fixing S1 soon; it looks small.
+
+Synthetic audio on a Raspberry Pi, headless Chromium, except local mixes of the owner's recording (no speech described or logged). "Direct" feeds samples to the product runtime; "Chromium" is a fake microphone file with echo, noise and gain processing on. Levels are relative to the talker.
+
+## Earlier findings
+
+| Finding | Result |
+|---|---|
+| R1 noise before the wake | Fixed. Direct, 3 to 20 s of noise first, 10 to 25 dB below, both voices: 14 of 14 ended by themselves with only the request, 13 on time and one about 2 s late (8 s of noise 10 dB below). Chromium: 3 of 5 on time; the other 2 misheard the wake (S4). |
+| R4 dropped after long noise | Fixed: whole after 12, 15 and 20 s of noise (5 of 5, included above). |
+| R2 softer request after talk | Fixed. Direct, talk at the same level or 8 dB lower, request 10 to 16 dB softer, gaps 0.3 to 2 s: 6 of 6 whole. Chromium, 8 to 13 dB softer, both voices: 5 of 5 whole. One documented limit, S3. |
+| Softer request just after enabling or after a request | Fixed in a quiet room: 3 of 3 whole at 13 to 15 dB softer. |
+| F1, F2, F3 | Still fixed. Quiet room: 4 of 4 through Chromium (8 to 16 dB softer), 3 of 3 direct (13 to 20 dB), long softer request whole. Browser suite 16 of 16, noise cases 8 of 8, `--retries=0`. Flattened long requests 2 of 2. |
+| R3 extra room sound | Unchanged: the quietest owner mix carried 1.5 to 1.7 s extra. Known and accepted. |
+
+## New findings
+
+### S1. Medium, regression from 6cd59e66, not worse than base: a wake phrase alone can send or hold on to television
+Nobody asks anything, but television about 20 dB below is taken as the request.
+
+| Wake alone, television 16 to 25 dB below | 2e0f902b | 6cd59e66 | Base |
+|---|---|---|---|
+| Runs | 9 | 8 | 8 |
+| Sent more than a second of television | 2 (4.4 and 6.6 s) | 0 | 0 in the test window |
+| Still open when the clip ended | 2 | 0 | 5 |
+| Sent a clip of 0.1 to 0.2 s | 2 | 2 | 0 |
+| Returned to standby, nothing sent | 3 | 6 | 3 |
+
+An open request can still be sent later, so base is not safer for the owner; it holds on to television more often. This is a privacy matter all the same: room sound is uploaded although no request was made.
+
+**Cause, seen in the detector log:** when a pause follows the wake, the constrained final places the end of "goblin" too late. The 0.6 s window then includes the pause, and the phrase measures 2 to 7 dB too quiet (for example -16, then -20 dB). The limit drops with it and television peaks pass. 6cd59e66 measured the same level both times.
+
+**Suggested fix:** do not let the second measurement lower the level when both cover the same phrase, or measure around the start of "goblin". The code comment that "goblin" is "placed reliably" holds for noise before the phrase, not for a pause after it.
+
+Files: `6-wake-alone-tv-*`, `3-neg-cand.txt`.
+
+### S2. Low, regression from 6cd59e66, same on base: a very early wake with sound already playing does not end by itself
+If the wake phrase starts within about half a second of listening starting, there is no background to compare with and the margin is 22 dB.
+
+- 0.1 s: open in 3 of 3 (television at 20 and 16, noise at 15 dB below). 0.3 s: open. 0.5 s: 1 of 2 on time. 0.7 to 0.9 s: 3 of 3 on time.
+- Six consecutive requests 0.5 s after listening restarted, television 20 dB below: 5 kept it until the clip ended. 6cd59e66 and 24f36ab7 sent all six on time.
+- Base also stayed open in both cases I compared.
+
+It is a deliberate trade against cutting requests, and the window is short. The ADR gives the 22 dB margin but not this effect.
+
+Files: `2-early-*`, `3-consecutive-cand.txt`, `5-early-background-*`.
+
+### S3. Low, as documented, worse than base: a much softer request after quieter talk
+Talk 16 dB below, then a request 14 dB below the wake: only 0.6 s was sent. Base sends it whole. The ADR says a question more than about 13 dB below can still be cut.
+
+### S4. Low, same on base: wake misheard in noise
+Through Chromium one clip with noise 15 dB below was heard as "gobbling" and rejected every time on both versions. Another was misheard in 1 of 2 runs here and 0 of 2 on base, too few to tell apart. Nothing is sent. This is the speech model, not this change.
+
+## Regression check
+
+- Television at 25, 20 and 16 dB below, 5 positions each: 13 of 15 sent (6cd59e66: 13, base: 0). One misheard wake, one stayed open at 16 dB.
+- Clinks, crash or louder voice before the wake, burst in short and long requests, pause after the wake with television, 2.3 s pause with faint noise: whole and on time.
+- Owner's mixes: 4 of 4 sent.
+- Near phrases and 30 s of background speech: nothing sent. Wake alone with steady noise: nothing sent. Wake alone with television: S1.
+- Manual Send and the request after it: correct. Recognizers created and removed matched (14/14).
+- Unit tests: 251 of 251.
+
+## Review of the change
+
+- **1.5 s limit on the phrase:** sound. It only moves the recorded start of the phrase and never the start of the upload, which follows "goblin". It is also what fixes R4, because the early "hey" used to fall outside the retained audio.
+- **Replay start:** now 2.6 s before the end of "goblin" when the wake is found late. That covers the phrase with room to spare. I saw no lost words in late-found requests.
+- **Sound within 12 dB of the talker counts as the talker:** works for R2, and talk followed by noise or television at 15 to 25 dB below still ended on time.
+- **Docs:** ADR-0098 matches what I measured except that it does not mention S1 or S2.
+
+## Limits
+
+- No real microphone, room echo or live voice.
+- A test with speech slowed to 0.6 speed was discarded: the resampled voice was not recognizable. Slowly spoken wakes are therefore untested against the 1.5 s limit.
+- Base controls were run only where shown.
+- **My mistake:** at the start of this round I overwrote two raw files of the first recheck, `raw/recheck/unit.txt` and `browser-suite.txt`. Their results are still in `recheck-915.md`, and a note replaces them.
+- This took well over 45 minutes, mostly for the S1 and S2 controls.

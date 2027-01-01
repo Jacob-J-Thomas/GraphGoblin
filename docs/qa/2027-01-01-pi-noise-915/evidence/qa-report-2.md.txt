@@ -1,0 +1,88 @@
+# QA recheck: PR #915, commit 6cd59e66 (previous 24f36ab7, base 06e7bdaf)
+
+**Verdict: FAIL.** The flaky browser cases and the flattened-speech problem are fixed, and softer requests are much better. But this commit breaks something the previous one did correctly: with steady noise before the wake phrase, requests often do not end on time (R1).
+
+Synthetic audio on a Raspberry Pi, headless Chromium, except local mixes of the owner's recording (no speech described or logged). "Direct" feeds samples to the product runtime; "Chromium" is a fake microphone file with echo, noise and gain processing on. Levels are relative to the talker.
+
+## Status of the earlier findings
+
+| Finding | Result |
+|---|---|
+| F1 softer request cut and sent | Fixed in a quiet room: whole at 6 to 16 dB softer through Chromium (9 of 9, both voices), whole at 12 to 20 dB direct, long softer request whole. Nothing sent at 25 dB. Still happens in R2. |
+| F2 unreliable browser cases | Fixed: full suite 16 of 16, two noise cases 12 of 12, `--retries=0`. |
+| F3 flattened long requests | Fixed: 16 of 16 whole (4 idle, 12 under load). |
+
+## Findings
+
+### R1. High, regression from 24f36ab7: steady noise before the wake phrase keeps the request open
+The request then stays open until the noise stops, or is sent late with seconds of room sound attached.
+
+| Same clip, direct | 6cd59e66 | 24f36ab7 | Base |
+|---|---|---|---|
+| 3 s of noise 20 dB below, then request | 6.8 s of noise attached | on time | 8.2 s of noise attached |
+| 8 s of noise 15 dB below | not sent in 14 s (2 of 2) | on time | not sent |
+| 8 s of noise 20 dB below | on time | on time | not sent |
+
+Overall, 8 of 12 normal-loudness direct runs with 3 to 8 s of noise first were affected, at 15 to 25 dB below. With 1 or 2 s of lead none were, which is why my first report and the repository's tests miss it. Through Chromium, 1 of 8 runs was affected: about 9 s of extra sound was uploaded.
+
+**Cause, confirmed by logging the detector.** When the wake is finalized, the constrained recognizer can place "hey" at the start of the noise, seconds early. `measurePhrase(phraseStart, phraseStart)` then measures 0.6 s of noise instead of the phrase. In one run the phrase level went from -13 to -34 dB and the limit from -30 to -47, so all the noise counted as speech. The same call exists in 24f36ab7, where the separate room rule still ended the request; this commit removed that rule while a request is open.
+
+**Suggested fix:** measure back from the end of "goblin" (`pair.end`) instead of forward from the start of "hey", and add a test with 3 to 8 s of steady noise first.
+
+Privacy: the extra sound comes after the request and goes well beyond the documented 230 ms tail.
+
+Files: `6-noise20-*`, `7-lead-*`, `8-lead-*`, `1-in-noise-*`.
+
+### R2. Medium, regression from base: a softer request right after normal talk is still cut and sent
+With someone talking until 0.7 s before the wake phrase, the margin falls back to 13 dB.
+
+| Talk before, request relative to wake | 6cd59e66 | Base |
+|---|---|---|
+| Direct, same level or 8 dB lower, 14 dB softer | 0.3 to 0.6 s of 2.3 s sent | whole |
+| Direct, same level, 12 dB softer | voice 1 whole but misheard, voice 2 cut | voice 1 whole |
+| Chromium, same level, 13 dB softer | cut (19,520 of about 37,000 frames) | whole |
+| Chromium, same level, 8 dB softer | voice 1 whole, voice 2 cut (32,000) | not run |
+| Chromium, 6 dB lower, 10 dB softer, voice 2 | cut (31,840) | not run |
+
+With 5 or 9 s between the talk and the wake, the request was whole. A wake within half a second of enabling behaves the same way: 12 dB softer was whole but misheard, 15 dB was cut. Right after a previous request uses the same path.
+
+ADR-0098 says the risk is background "of about the same level" as the question. I measured it with talk much louder than the question, so that sentence should be corrected.
+
+Files: `1-after-talk-*`, `5-after-talk-*`, `1-early-*`.
+
+### R3. Low, regression from 24f36ab7: some room sound kept after the request
+The owner's quietest room mix carried about 1.8 s of extra room sound in 3 of 3 repeats; the previous commit added none. The phrase level was measured correctly here. Speech only has to exceed the earlier background peaks by 4 dB, so somewhat louder room sound passes. In a fourth run that mix was not sent at all; the reason was not investigated.
+
+Files: `4-private-*`.
+
+### R4. Medium, same on base and 24f36ab7: a correctly heard request is dropped after long steady noise
+After 15 s of noise 25 dB below, the full recognizer heard the whole question, but the wake was rejected and nothing was sent (2 of 2 here, 1 of 1 on each older version). Also seen once after 12 s at 20 dB below. A likely cause is the same misplaced "hey", which makes the two recognizers disagree on timing; I did not confirm that. Not introduced by this PR, but it is the kind of miss the owner reported.
+
+### R5. Low, as documented: sound that starts after the wake
+Television starting after the wake did not delay Send at 25 and 20 dB below. At 16 dB below, 8.5 s of it was attached.
+
+## Regression spot check
+
+- Noise at 25, 15 and 10 dB below and clinks, 1 s lead: 5 of 5 on time.
+- Television at 25, 20 and 16 dB below: 13 of 15 sent (24f36ab7: 14, base: 0). Both misses at 16 dB.
+- Crash or louder voice before the wake, burst in short and long requests, pause after the wake with television: whole.
+- A 2.3 s pause with faint noise: sent whole, but about 4 s late with noise attached. Probably R1; on time at 24f36ab7.
+- Owner's mixes: loud and soft sent on time; quiet as in R3.
+- Near phrases, wake alone and 40 s of background speech: nothing sent.
+- Six consecutive requests, manual Send and the request after it: correct. Recognizers created and removed matched (14/14).
+- Unit tests: 248 of 248.
+
+## Review of the change
+
+- **Memory:** bounded. At most 6,000 numbers are kept (one minute), matching the ADR.
+- **State between requests:** a reset clears the history, phrase and background, and restarting standby clears the silencing limit. I found no carry-over. The cost is that the next request starts without background (R2).
+- **Browser cases:** waiting for the gateway's answer is the right fix. The television clip is now silent around the wake phrase, so the suite no longer covers hearing the wake over television. The comment says so; it is a deliberate loss of coverage.
+- **Docs:** ADR-0098 says the levels are "measured again when the constrained final places the phrase exactly". R1 shows it often does not. The testing row should add steady noise for several seconds before the wake.
+
+## Limits
+
+- No real microphone, room echo or live voice.
+- R1 through Chromium was seen once in 8 runs, so its real frequency is uncertain. Chromium's noise suppression probably hides it often.
+- Base controls were run only where shown.
+- A port clash stopped one batch and a script error spoiled another; both were rerun and the bad output was removed.
+- This took well over the suggested 45 minutes because of R1.
