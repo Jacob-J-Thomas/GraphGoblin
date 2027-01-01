@@ -451,10 +451,10 @@ export async function createContainer(
       processScripts,
     );
     ports.scripts = new VoiceScripts(processScripts, voice);
-    const speech = new SpeechService(
-      overrides.speech ??
-        new MacSpeechEngine(processScripts, join(config.dataDir, 'voice', 'speech')),
-    );
+    const macSpeech = new MacSpeechEngine(processScripts, join(config.dataDir, 'voice', 'speech'));
+    // A leftover that cannot be removed now is no reason to keep the gateway from starting.
+    await macSpeech.sweep().catch(() => logger.warn({}, 'Old speech files could not be removed'));
+    const speech = new SpeechService(overrides.speech ?? macSpeech);
     const templateCatalog = new TemplateCatalog(
       overrides.templateCatalogRoot ??
         fileURLToPath(
@@ -500,6 +500,7 @@ export async function createContainer(
 
     const prepareShutdown = (): void => {
       voice.stop();
+      speech.stop();
       void stopOllama().catch(() => logger.warn({}, 'Ollama discovery could not stop cleanly'));
       void historyCleanup.stop();
       admissionClosed = true;

@@ -34,7 +34,7 @@ review (#720). `SpeechEngine` is the seam for it.
 can already read the turn. It does not change the turn, its run or the reply contract, so a loop needs
 no change and its failure cannot fail the reply. The engine must write a file: it goes in a private
 directory under the data directory, is deleted before the response is sent, and the directory is
-emptied before its first use after a restart. Closing the request or the gateway stops the engine.
+removed when the gateway starts. Closing the request or the gateway stops the engine.
 A device can have one reply spoken at a time, the gateway four, and a device can ask 20 times a
 minute.
 
@@ -62,5 +62,9 @@ the option says so instead.
 
 - Spoken replies need a gateway on a Mac. Nothing is offered in its place elsewhere.
 - Speech starts once the whole reply exists and has been synthesized; it is not streamed.
+- #681 also allows an explicit instruction in one request to override this, such as “answer aloud” typed
+  or “text only” spoken. That is not built; the device option is the only control.
+- #681 asks for the engine to be qualified under #720, which covers downloaded models. The system engine
+  brings none. Its voice quality and delay still need the owner's judgement on their own Mac.
 - Talking over a reply does not interrupt it (#706), and a follow-up needs the wake phrase (#682).
 - The gateway owner's system voice is the voice for every device. There is no setting for it here.

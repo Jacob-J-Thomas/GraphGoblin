@@ -63,6 +63,7 @@ export interface ChatClient {
 }
 
 const id = encodeURIComponent;
+/** By name, because a Blob made in another realm is not an instance of this one's. */
 const audioBlob = z.custom<Blob>((value) => String(value) === '[object Blob]');
 export function createChatClient(options: {
   getToken: () => string | undefined;

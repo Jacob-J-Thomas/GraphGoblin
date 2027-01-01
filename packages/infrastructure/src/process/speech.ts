@@ -31,14 +31,17 @@ const MAX_WAV_BYTES = 32 * 1024 * 1024;
  * every user already has, so there it reports unavailable.
  */
 export class MacSpeechEngine implements SpeechEngine {
-  private swept: Promise<void> | undefined;
-
   constructor(
     private readonly scripts: ScriptPort,
-    /** Private directory for the one file the engine writes; emptied before first use. */
+    /** Private directory for the one file the engine writes; see `sweep`. */
     private readonly directory: string,
     private readonly options: { platform?: NodeJS.Platform; executable?: string } = {},
   ) {}
+
+  /** Removes what a gateway that stopped mid-reply left. Call before the first reply. */
+  async sweep(): Promise<void> {
+    await rm(this.directory, { recursive: true, force: true });
+  }
 
   async available(): Promise<boolean> {
     if ((this.options.platform ?? process.platform) !== 'darwin') return false;
@@ -51,11 +54,8 @@ export class MacSpeechEngine implements SpeechEngine {
   async synthesize(text: string, signal: AbortSignal): Promise<Buffer> {
     if (!(await this.available())) throw new SpeechError('SPEECH_UNAVAILABLE');
     if (signal.aborted) throw new SpeechError('SPEECH_CANCELLED');
-    // Files of a gateway that stopped mid-reply go before this one's first.
-    this.swept ??= rm(this.directory, { recursive: true, force: true });
     const path = join(this.directory, `${randomUUID()}.wav`);
     try {
-      await this.swept;
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
       const result = await this.scripts.run({
         command: this.options.executable ?? SAY,
@@ -63,7 +63,8 @@ export class MacSpeechEngine implements SpeechEngine {
         args: ['-f', '-', '-o', path, '--file-format=WAVE', '--data-format=LEI16@22050'],
         cwd: this.directory,
         // The chosen voice is a preference of the account that runs the gateway.
-        env: { HOME: homedir() },
+        // Without a UTF-8 locale it could misread anything but plain English letters.
+        env: { HOME: homedir(), LC_ALL: 'en_US.UTF-8' },
         inheritEnv: false,
         stdin: text,
         timeoutMs: SYNTHESIS_TIMEOUT_MS,
@@ -86,16 +87,25 @@ export class MacSpeechEngine implements SpeechEngine {
 
 async function readWav(path: string): Promise<Buffer> {
   const entry = await lstat(path);
-  // 44 bytes are a header alone: the engine accepted the text and said nothing.
-  if (!entry.isFile() || entry.size <= 44 || entry.size > MAX_WAV_BYTES)
-    throw new SpeechError('SPEECH_FAILED');
+  if (!entry.isFile() || entry.size > MAX_WAV_BYTES) throw new SpeechError('SPEECH_FAILED');
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const wav = await handle.readFile();
-    if (wav.toString('latin1', 0, 4) !== 'RIFF' || wav.toString('latin1', 8, 12) !== 'WAVE')
-      throw new SpeechError('SPEECH_FAILED');
+    if (!hasSound(wav)) throw new SpeechError('SPEECH_FAILED');
     return wav;
   } finally {
     await handle.close();
   }
+}
+
+/** macOS pads the header, so only the data chunk tells speech from an accepted but silent text. */
+function hasSound(wav: Buffer): boolean {
+  if (wav.toString('latin1', 0, 4) !== 'RIFF' || wav.toString('latin1', 8, 12) !== 'WAVE')
+    return false;
+  for (let at = 12; at + 8 < wav.length;) {
+    const size = wav.readUInt32LE(at + 4);
+    if (wav.toString('latin1', at, at + 4) === 'data') return size > 0;
+    at += 8 + size + (size % 2);
+  }
+  return false;
 }

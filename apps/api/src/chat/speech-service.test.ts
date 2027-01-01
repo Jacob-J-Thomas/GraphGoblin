@@ -77,7 +77,8 @@ describe('SpeechService', () => {
     const speaking = expect(f.service.speak('device:a', 'Hi', signal())).rejects.toEqual(
       code('SPEECH_CANCELLED', 499),
     );
-    await f.service.close();
+    f.service.stop();
     await speaking;
+    await f.service.close();
   });
 });

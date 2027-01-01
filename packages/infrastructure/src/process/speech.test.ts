@@ -17,7 +17,21 @@ const completed: ScriptRunResult = {
   stdoutOverflow: false,
   stderrOverflow: false,
 };
-const wav = Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVEfmt '), Buffer.alloc(64, 1)]);
+/** As macOS writes it: the sound follows a padding chunk. */
+function speechWav(sound: number): Buffer {
+  const chunk = (id: string, bytes: number) => {
+    const header = Buffer.from(`${id}\0\0\0\0`);
+    header.writeUInt32LE(bytes, 4);
+    return Buffer.concat([header, Buffer.alloc(bytes + (bytes % 2), 1)]);
+  };
+  return Buffer.concat([
+    Buffer.from('RIFF\0\0\0\0WAVE'),
+    chunk('fmt ', 16),
+    chunk('FLLR', 4_043),
+    chunk('data', sound),
+  ]);
+}
+const wav = speechWav(64);
 const signal = () => new AbortController().signal;
 let root: string;
 let directory: string;
@@ -59,23 +73,24 @@ describe('macOS speech', () => {
       '--file-format=WAVE',
       '--data-format=LEI16@22050',
     ]);
-    expect(Object.keys(request.env)).toEqual(['HOME']);
+    expect(request.env).toEqual({ HOME: expect.any(String) as string, LC_ALL: 'en_US.UTF-8' });
     expect(await readdir(directory)).toEqual([]);
   });
 
-  it('removes what an interrupted gateway left, once', async () => {
+  it('removes what an interrupted gateway left', async () => {
+    const f = fixture((path) => writeFile(path, wav));
+    await f.engine.sweep();
     await mkdir(directory);
     await writeFile(join(directory, 'old.wav'), wav);
-    const f = fixture((path) => writeFile(path, wav));
+    await f.engine.sweep();
+    await expect(readdir(directory)).rejects.toThrow('ENOENT');
     await f.engine.synthesize('One.', signal());
     expect(await readdir(directory)).toEqual([]);
-    await writeFile(join(directory, 'other.wav'), wav);
-    await f.engine.synthesize('Two.', signal());
-    expect(await readdir(directory)).toEqual(['other.wav']);
   });
 
   it.each([
     ['no file', () => undefined, completed],
+    ['silence', (path: string) => writeFile(path, speechWav(0)), completed],
     ['a header alone', (path: string) => writeFile(path, wav.subarray(0, 44)), completed],
     ['something else', (path: string) => writeFile(path, Buffer.alloc(100)), completed],
     ['a link', (path: string) => symlink(process.execPath, path), completed],
@@ -133,7 +148,7 @@ describe('macOS speech', () => {
     async () => {
       const engine = new MacSpeechEngine(new ProcessScripts(), directory);
       await expect(engine.available()).resolves.toBe(true);
-      const speech = await engine.synthesize('There are three teaspoons.', signal());
+      const speech = await engine.synthesize('It’s three teaspoons at the café.', signal());
       // At least half a second of 22 050 Hz mono PCM16.
       expect(speech.length).toBeGreaterThan(22_050);
       expect(speech.toString('latin1', 0, 4)).toBe('RIFF');

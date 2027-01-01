@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto';
 import type { ChatSession, ChatTurn, VoiceTranscription } from '@graphgoblin/contracts';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordingState, RecordingSurface, VoiceSegment } from './recorder.js';
@@ -2961,6 +2961,100 @@ describe('Goblin navigation through the shared controller', () => {
     expect(client.discardAudio).not.toHaveBeenCalled();
     expect(client.send).not.toHaveBeenCalled();
     expect(JSON.parse(sessionStorage.getItem(`${key}.voice-upload`)!)).toMatchObject({ audio });
+  });
+});
+
+describe('spoken replies to messages sent by hand', () => {
+  /** A client whose turns finish only when the test says so, unless they finish at once. */
+  const setup = async (options: { owner?: boolean; atOnce?: boolean } = {}) => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    let sent: ChatTurn | undefined;
+    client.turns.mockImplementation(() => Promise.resolve(sent ? [sent] : []));
+    client.send.mockImplementation((conversationId, request) => {
+      sent = {
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        ...(options.atOnce
+          ? { runStatus: 'succeeded', response: turn.response }
+          : { runStatus: 'running', response: undefined }),
+      };
+      return Promise.resolve(sent);
+    });
+    await load(client, options.owner ? { owner: true } : { deviceId: 'paired-kitchen-device' });
+    const finish = async () => {
+      sent = { ...sent!, runStatus: 'succeeded', response: turn.response };
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      await screen.findByText(turn.response!.reply);
+    };
+    return { client, finish };
+  };
+  const sendVoice = async (client: ReturnType<typeof mockChatClient>, caption?: string) => {
+    await recordClip(userEvent.setup());
+    if (caption) fireEvent.change(messageBox(), { target: { value: caption } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+  };
+
+  it.each([undefined, 'Caption'])(
+    'speaks the reply to a voice message once, with caption %s',
+    async (caption) => {
+      const { client, finish } = await setup();
+      await sendVoice(client, caption);
+      expect(client.speech).not.toHaveBeenCalled();
+      await finish();
+      await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+      expect(client.speech.mock.calls[0]![0]).toBe(turn.id);
+      await finish();
+      expect(client.speech).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('speaks a reply that was ready when the message was accepted', async () => {
+    const { client } = await setup({ atOnce: true });
+    await sendVoice(client);
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+  });
+
+  it('stays silent for typed messages, in owner Chat and for replies already there', async () => {
+    const typed = await setup();
+    fireEvent.change(messageBox(), { target: { value: 'Typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(typed.client.send).toHaveBeenCalledOnce());
+    await typed.finish();
+    expect(typed.client.speech).not.toHaveBeenCalled();
+    cleanup();
+    // The same conversation, opened again with a finished voice message in it.
+    const reopened = mockChatClient();
+    reopened.session.mockResolvedValue(audioReady);
+    reopened.conversations.mockResolvedValue([conversation]);
+    reopened.turns.mockResolvedValue([{ ...turn, input: { kind: 'audio', audioId: turn.id } }]);
+    await load(reopened, { deviceId: 'paired-kitchen-device' });
+    await screen.findByText(turn.response!.reply);
+    expect(reopened.speech).not.toHaveBeenCalled();
+    cleanup();
+    sessionStorage.clear();
+    media.drafts.clear();
+    const owner = await setup({ owner: true });
+    await sendVoice(owner.client);
+    await owner.finish();
+    expect(owner.client.speech).not.toHaveBeenCalled();
+  });
+
+  it('does not speak a reply after the user starts recording again or leaves the conversation', async () => {
+    const { client, finish } = await setup();
+    await sendVoice(client);
+    vi.mocked(HTMLMediaElement.prototype.play).mockResolvedValue(undefined);
+    await finish();
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    expect(client.speech.mock.calls[0]![1]!.aborted).toBe(true);
+    expect(document.querySelector('body > audio')).toBeNull();
   });
 });
 

@@ -129,6 +129,35 @@ describe('spoken replies', () => {
     expect(element()).toBeNull();
   });
 
+  it('gives up on a lost connection and on playback that stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = setup();
+      f.client.speech.mockImplementationOnce(
+        (_id, signal) =>
+          new Promise((_resolve, reject) =>
+            signal!.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
+          ),
+      );
+      let heard!: Promise<void>;
+      act(() => void (heard = f.result.current.speak('turn')));
+      await act(() => vi.advanceTimersByTimeAsync(74_000));
+      expect(f.onProblem).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await heard;
+      expect(f.onProblem).toHaveBeenCalledTimes(1);
+      act(() => void (heard = f.result.current.speak('turn')));
+      await act(() => vi.advanceTimersByTimeAsync(14_000));
+      expect(f.result.current.speaking).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await heard;
+      expect(f.onProblem).toHaveBeenCalledTimes(2);
+      expect(f.result.current.speaking).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('explains a gateway without speech beside the choice, not as a problem', async () => {
     const f = setup();
     f.client.speech.mockRejectedValueOnce(

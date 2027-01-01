@@ -43,6 +43,27 @@ describe('speechText', () => {
     );
     expect(speechText('~~~~\na\n~~~\nb')).toBe('There is a code example on screen.');
   });
+  it('recognizes code blocks inside lists and quotes, and inline code that looks like one', () => {
+    expect(speechText('- ```js\n  secret()\n  ```\nAfter')).toBe(
+      'There is a code example on screen.\nAfter.',
+    );
+    expect(speechText('> ```\n> secret()\n> ```\n> After')).toBe(
+      'There is a code example on screen.\nAfter.',
+    );
+    expect(speechText('```npm i``` installs it\nAfter')).toBe('npm i installs it.\nAfter.');
+  });
+  it('keeps arithmetic and comparisons', () => {
+    expect(speechText('5*3=15, 2 * 4 and a<b while c>d')).toBe('5*3=15, 2 * 4 and a<b while c>d.');
+  });
+  it.each(['_', '[', ' ', '<a', '*', '`', '[](', '|', '> ', '<a b="', 'http://', '-', '\n'])(
+    'stays fast on a hostile reply of %j',
+    (piece) => {
+      const started = performance.now();
+      speechText(piece.repeat(Math.floor(32_000 / piece.length)));
+      speechText(`x${piece.repeat(Math.floor(15_000 / piece.length))}x`);
+      expect(performance.now() - started).toBeLessThan(500);
+    },
+  );
   it('never passes a macOS embedded speech command through', () => {
     const text = speechText('Hi [[slnc 90000]] there [ [volm 1]] \u0007 end[[');
     expect(text).not.toMatch(/\[|\]/);
@@ -59,6 +80,8 @@ describe('speechText', () => {
   it.each([
     ['word '.repeat(50), /word\nThe rest/],
     ['x'.repeat(200), /x\nThe rest/],
+    [`Hi. ${'word '.repeat(50)}`, /word\nThe rest/],
+    [`Hi.${' '.repeat(300)}`, /^Hi\.\nThe rest/],
   ])('bounds a long reply without sentences: %#', (reply, end) => {
     const text = speechText(reply, 60);
     expect(text.length).toBeLessThanOrEqual(60);

@@ -791,12 +791,16 @@ export function ChatSurface({
   /** A voice message sent by hand whose reply is still to be spoken. Typed messages never are. */
   const speakRequestRef = useRef<string | undefined>(undefined);
   const { speak } = spokenReplies;
-  useEffect(() => {
-    const turn = state.turns.find((item) => item.requestId === speakRequestRef.current);
-    if (!turn || isActiveTurn(turn)) return;
-    speakRequestRef.current = undefined;
-    if (repliedTurn(turn)) void speak(turn.id);
-  }, [state.turns, speak]);
+  const speakRequested = useCallback(
+    (turns: ChatTurn[]) => {
+      const turn = turns.find((item) => item.requestId === speakRequestRef.current);
+      if (!turn || isActiveTurn(turn)) return;
+      speakRequestRef.current = undefined;
+      if (repliedTurn(turn)) void speak(turn.id);
+    },
+    [speak],
+  );
+  useEffect(() => speakRequested(state.turns), [state.turns, speakRequested]);
   const handsFree = useHandsFree({
     deviceId: owner ? undefined : deviceId,
     storageKey,
@@ -932,7 +936,11 @@ export function ChatSurface({
           submittedRef.current = undefined;
           textareaRef.current?.focus();
           revealTail();
-          if (!expected) speakRequestRef.current = admitted.requestId;
+          if (!expected) {
+            speakRequestRef.current = admitted.requestId;
+            // Its reply may already be here.
+            speakRequested(snapshot.turns);
+          }
           return expected
             ? { requestId: admitted.requestId, conversationId: admitted.conversationId }
             : true;

@@ -27,10 +27,10 @@ export class SpeechService {
 
   /** `audience` is the owner and device that asked; each can have one reply spoken at a time. */
   async speak(audience: string, reply: string, signal: AbortSignal): Promise<Buffer> {
-    const text = speechText(reply);
-    if (!text) throw new ChatError('SPEECH_EMPTY', 409, 'This reply has nothing to read aloud.');
     if (this.active.has(audience) || this.active.size >= MAX_ACTIVE)
       throw new ChatError('SPEECH_BUSY', 429, 'Another reply is being spoken. Try again shortly.');
+    const text = speechText(reply);
+    if (!text) throw new ChatError('SPEECH_EMPTY', 409, 'This reply has nothing to read aloud.');
     this.active.add(audience);
     const job = this.engine.synthesize(text, AbortSignal.any([signal, this.stopping.signal]));
     this.jobs.add(job);
@@ -45,8 +45,12 @@ export class SpeechService {
     }
   }
 
-  async close(): Promise<void> {
+  /** Shutdown waits for open requests, so speech ends first. */
+  stop(): void {
     this.stopping.abort();
+  }
+  async close(): Promise<void> {
+    this.stop();
     await Promise.allSettled([...this.jobs]);
   }
 }

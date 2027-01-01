@@ -52,6 +52,10 @@ jobs:
           src/serve.test.ts src/gateway-logger.test.ts
           src/windows-log/guard.test.ts src/managed-log/gateway-log-writer.test.ts
           src/macos-log/guard.test.ts
+      - name: Real macOS speech
+        run: >-
+          pnpm --filter @graphgoblin/infrastructure exec vitest run
+          src/process/speech.test.ts --reporter=verbose
       - name: Swift native tests and coverage thresholds
         id: native_coverage
         timeout-minutes: 10
