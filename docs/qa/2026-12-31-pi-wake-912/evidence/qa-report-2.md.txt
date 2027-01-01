@@ -1,0 +1,80 @@
+# QA recheck: PR #912, hands-free on a Raspberry Pi 4 (#902)
+
+**Verdict: PASS** for the touched systems, within the limits below. D1, D3 and D4 from the first report are fixed. D2 exists equally on the base version and is not a regression. One documentation correction is recommended before merge (F1).
+
+- Candidate: `8967ecfdbcd809d9c26a63936f6c66cee41c366e`. Base: `92321e48`.
+- The web build is from `f772ed73`. `git diff` to the candidate shows only the browser spec, one unit test and ADR-0098, so the built production code is the same.
+- Raspberry Pi 4 Model B, 8 GB, Debian 13, Node 22.22.2. Normal background processes were running. Start temperature 71 to 75 C; up to 81 C under added load.
+- Synthetic clips only. No physical microphone, real Goblin profile or owner's gateway.
+- `harness-2/` is the first harness plus: an exact sample comparison of each payload with the audio the product received, an independent recorder on the same stream, and a way to block the recognition worker for a set time.
+
+## Results
+
+| Area | Case | Observed | Result | Raw (`raw-2/`) |
+| --- | --- | --- | --- | --- |
+| Unit | Focused tests | 227 of 227 | PASS | `unit.txt` |
+| Browser | Full 14-case suite | 14 of 14 | PASS | `browser-suite.txt` |
+| Browser | Case 1, "a paused wake", "preceding speech and a long request", five repeats each | 15 of 15 | PASS | `browser-repeats.txt` |
+| D1 | Cold request, 3.1 to 6 s silence, other speech | 5 of 5 ended at the request (was 4 of 4 wrong for 3 to 4 s) | PASS | `d1.txt` |
+| D1 | Warm, 2.9 to 4 s silence | 4 of 4 ended at the request | PASS | `d1.txt` |
+| D1 | Warm, 2.0, 2.4 and 2.7 s silence | 3 of 3 continued the clip, as designed (limit plus 0.5 s) | PASS | `d1.txt` |
+| D1 | Recognition blocked about 5 s from before the wake | 2 of 2 sent the request only | PASS | `d1-stall.txt` |
+| D1 | Blocked about 8 to 9 s | 3 of 3 `overloaded`, nothing sent | PASS, see F3 | `d1-stall.txt` |
+| D1 | False trigger, real request, other speech; cold and warm | 4 of 4 sent the real request only | PASS | `d1-false.txt` |
+| D2 | `near-gobbling`, 24 leads | new recognizer accepted 3, reused accepted 3 | Same as base, see F1 and F2 | `d2.txt` |
+| D2 | `near-gobbling` through the runtime | 0 of 6 sent | PASS | `d2-runtime.txt`, `near.txt` |
+| D3 | Final deadline missed (worker blocked 13 s) | `overloaded` after 10.0 s, nothing sent | PASS | `d3.txt` |
+| D3 | Manual send with 4 busy processes | finished in 7.8 s, correct request | PASS | `d3.txt` |
+| D4 | Real wake 0.5 or 2 s after a false one, engine | 3 of 3 verified | PASS | `d4.txt` |
+| D4 | Runtime: real wake after one or two false ones | 2 of 2 sent | PASS | `d4.txt` |
+| D4 | Runtime: false wake, about 20 s of speech, real wake | real wake caught (was lost); returned to standby each time | PASS | `d4.txt` |
+| D4 | 60 s of unrelated speech | nothing sent; three false triggers, each cleared in under 1 s (was 58 s) | PASS | `d4.txt` |
+| Engine | Genuine wakes at 20 leads, plus 6 with speech before | 26 of 26 accepted, none wrongly dismissed | PASS | `wakes.txt` |
+| Engine | 14 requests on one engine, twice | 28 of 28, identical boundaries per clip | PASS | `consecutive.txt` |
+| Runtime | 10 consecutive requests | 10 of 10 | PASS | `consecutive-runtime.txt` |
+| Engine | Abandoned captures; 25 rapid resets | no words reached a later capture; recovered | PASS | `abandoned.txt` |
+| Engine | Immediate flush, double flush | 7 of 7 settled correctly | PASS | `flush.txt` |
+| Runtime | Manual send, cancel, mute | 7 of 7 as expected | PASS | `controls.txt` |
+| Runtime | Wake only and three near phrases | 0 of 4 sent | PASS | `near.txt` |
+| Runtime | Overload: 6 busy processes; worker blocked | 2 of 2 `overloaded`, nothing sent, microphone ended | PASS | `overload.txt` |
+| Runtime | 3.1 s pause after the wake, cold and warm | 2 of 2 sent once | PASS | `pause.txt` |
+| Engine | Memory | about 250 to 260 MiB (engine), 275 to 282 MiB (runtime), flat after warm-up | PASS, short runs only | `consecutive*.txt` |
+| Runtime | Payload integrity | every located payload (44 of 44) is an exact unbroken slice of the product's input | PASS | all `rt` runs |
+
+## Findings
+
+### F1. Low, documentation: the D2 explanation in ADR-0098 is too strong
+
+My first report called D2 a regression. That was wrong: the base engine accepts the same clip at a 600 ms lead (`d2-engine.txt`).
+
+- The start-offset explanation is mostly right. The engine puts 100 ms of silence before each reused utterance, so reused at 500, 800 and 1700 ms matches new at 600, 900 and 1800 ms. Each accepted 3 of 24.
+- At the same nominal lead, the two did not give the same words: 9 of 24 leads differed, 6 of them in acceptance. The ADR says the words were the same at ten offsets.
+- State is not fully excluded. At 600 ms a reused recognizer accepted or rejected the same audio depending on what it had processed earlier, repeatably (`d2-repeat.txt`). Six different preceding inputs, one of them pure silence, gave the same answer when everything else matched (`d2-history.txt`), so nothing shows that earlier speech content matters. The cause is not identified.
+
+Suggested wording: acceptance rates were equal, 3 of 24 each; individual results depend on start offset and can vary with recognizer history.
+
+### F2. Medium, also on base: "Hey gobbling" can still be accepted
+
+About one start offset in eight verified as a request with this voice, on new and reused recognizers alike. No case was sent in 6 runtime tries, but the engine result means one could be. I consider this acceptable for this PR because it does not make the base rate worse. It deserves a follow-up, since an accepted near phrase uploads speech.
+
+### F3. Low: a very slow device can lose a request it had already finished
+
+With recognition blocked 8 to 9 s, later room audio kept counting toward the lag bound while a finished request was being finalized, so `overloaded` arrived 0.3 to 2.4 s into finalizing. It fails safely: nothing is sent and the message is true. The base version fails much earlier on this device.
+
+### F4. Low, also on base: "Hey Goblin" twice counts as a request
+
+Both versions verify the second phrase as the request (`double-wake.txt`).
+
+## The two browser-test changes
+
+- **`bestStart` aligning to the exact sample: justified.** My own coarse search showed the same artefact, with correlation falling to about 0.59 on payloads that were exact slices.
+- **Drift limit 320 to 960 frames: it does not hide a defect that I could find.** In three long requests through Chromium's fake microphone, the payload had zero shift against the product's input. An independent recorder on the same stream shows the 10 ms silent blocks too, and `bare.mjs` reproduced them without Goblin under load (`drift.txt`, `bare.txt`).
+- **The limit is weak as a check.** With 2 busy processes I measured 944 frames between two windows, close to 960, so a loaded host could still fail. It would also miss a product loss of up to six 160-frame blocks. Comparing the upload with the chunks the page received would be exact and immune to browser drift. This is a follow-up suggestion, not a blocker.
+
+## Limits
+
+- Two synthetic voices. No real microphone, room noise, music, or wake-accuracy claim.
+- Not run: the installed app, hidden tab, and the `overloaded` text in the real UI (unit tests and reading only).
+- The longest session on one engine was about 75 s of paced audio. Slow leaks or drift over days are not excluded.
+- Blocking the worker imitates slowness; it is not the same as every kind of real load.
+- One 13 s request with 3 busy processes ended as `overloaded`, so long requests still need some spare CPU.

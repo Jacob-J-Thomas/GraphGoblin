@@ -160,7 +160,8 @@ decoded the same clip again; the constrained recognizer needed 0.46 s. Lowering 
 limits from 3000 to 300 active states saved only about 12% and is not used. These are single synthetic-clip
 measurements under the device's normal background load, not microphone or wake-accuracy evidence.
 
-Reuse does not weaken phrase verification. A synthetic “Hey gobbling” clip decoded at ten start
-offsets gave the same words from a new recognizer and from one reused after a real request. Both
-accepted it at one offset of the ten: this small model separates that phrase from the wake
-imperfectly, and it did so before this change.
+Independent QA found no loss of strictness from reuse. A synthetic “Hey gobbling” clip decoded at 24
+start offsets was accepted at three by a new recognizer and at three by a reused one. Individual
+results depend on the start offset and can vary with the recognizer's history. The engine before
+this change also accepted the clip at some offsets: this small model separates the two phrases
+imperfectly.
