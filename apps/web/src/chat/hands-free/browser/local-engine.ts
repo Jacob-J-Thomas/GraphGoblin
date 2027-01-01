@@ -512,9 +512,13 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           wakeWords.push(...words);
           const current = epoch;
           const pair = wakePair(wakeWords);
-          // A request without a pause can reveal its wake only here, long after the phrase.
-          if (!candidate && pair)
-            observeCandidate(operation.endSample, baseSample + Math.round(pair.start * 16_000));
+          if (pair) {
+            const phraseStart = baseSample + Math.round(pair.start * 16_000);
+            // A request without a pause can reveal its wake only here, long after the phrase.
+            if (!candidate) observeCandidate(operation.endSample, phraseStart);
+            // A late partial may have measured the pause after the phrase; now its place is known.
+            else measurePhrase(phraseStart, phraseStart);
+          }
           if (disposed || current !== epoch) return;
           // Unrelated standby speech is neither kept nor counted toward the word limit.
           if (!candidate) wakeWords = [];

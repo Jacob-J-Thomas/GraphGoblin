@@ -305,6 +305,26 @@ describe('local speech worker protocol', () => {
     expect(heard.every((value) => value > 0)).toBe(true);
   });
 
+  it('measures the phrase again once the constrained final places it', async () => {
+    const f = await prepared();
+    // The phrase fills one second; its partial arrives a second into the pause after it.
+    const push = (chunk: number, level: number) =>
+      f.engine.push(new Float32Array(1600).fill(level), chunk * 1600);
+    for (let i = 0; i < 20; i++) push(i, i < 10 ? 0.5 : 0.05);
+    acknowledge(f.wake, 19);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 20; i < 25; i++) push(i, 0.05);
+    acknowledge(f.wake, 5);
+    f.wake.emit('result', { result: [word('hey', 0.1, 0.4), word('goblin', 0.4, 0.9)] });
+    for (let i = 25; i < 35; i++) push(i, 0.05);
+    acknowledge(f.full, 35);
+    const heard = f.full.acceptWaveformFloat.mock.calls.map(
+      ([samples]) => (samples as Float32Array)[800],
+    );
+    expect(heard).toHaveLength(35);
+    expect(heard.slice(25).every((level) => level === 0)).toBe(true);
+  });
+
   it('keeps speech somewhat quieter than the wake phrase', async () => {
     const f = await prepared();
     for (let i = 0; i < 8; i++) f.engine.push(new Float32Array(1600).fill(0.5), i * 1600);

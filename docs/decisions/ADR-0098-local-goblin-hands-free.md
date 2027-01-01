@@ -100,7 +100,7 @@ second of background noise, so the silence interval kept restarting and requests
 Speech needs 120 ms of VAD-positive sound within 250 ms, within 13 dB of the talker and at least 5 dB
 above the room's steady sound. Detected speech lasts up to 230 ms past the last sound, which keeps a
 fading ending. While a request is open the talker's level is the level at which the wake phrase was
-said. It stays fixed, so a crash cannot hide the talker and a television cannot become speech while
+said, measured again when the constrained final places the phrase exactly. It stays fixed otherwise, so a crash cannot hide the talker and a television cannot become speech while
 the silence interval runs. In standby the level follows recent sound and falls by 1 dB per second.
 
 Before the full recognizer, sound more than 13 dB below the wake phrase is replaced with silence,
