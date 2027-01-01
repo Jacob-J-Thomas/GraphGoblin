@@ -1,5 +1,9 @@
 import { speechText } from '@graphgoblin/domain';
-import { SpeechError, type SpeechEngine, type SpeechErrorCode } from '@graphgoblin/infrastructure/process';
+import {
+  SpeechError,
+  type SpeechEngine,
+  type SpeechErrorCode,
+} from '@graphgoblin/infrastructure/process';
 import { ChatError } from './errors.js';
 
 /** Replies spoken at once for all devices of this gateway; each device waits for its own. */
