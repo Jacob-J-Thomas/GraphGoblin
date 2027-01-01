@@ -1,0 +1,89 @@
+# QA report: PR #917, hands-free requests for a real voice (part of #902)
+
+**Verdict: PASS** for the touched systems (`qa:touched-systems`).
+
+- Tested commit: `57f5200273de294c0e473dcca025ef436dd70f86`. Base: `origin/main` at `1a20e6c42`.
+- Device: Raspberry Pi 4, its normal desktop load, Chromium headless. The tester wrote none of the code.
+- No physical microphone was opened. The owner's consented recordings were replayed on the device only. This report names takes by kind, and holds no words from them.
+
+The change does what it is for. Every recorded question was sent by itself, twice. On the base, none of the eight questions compared was sent. I found no blocking defect. Two limits are somewhat worse than the documents say (F1, F2).
+
+## Results
+
+| Check | Result |
+|---|---|
+| Web and API build | pass |
+| Unit tests, `src/chat/hands-free` and `src/goblin` | 412 of 412 in 19 files |
+| Web typecheck | pass |
+| Hands-free browser suite, no retries | 15 of 15, 6.4 minutes |
+| Real questions, 15 takes, two runs each | 30 of 30 sent by themselves |
+| Real wake-only takes (2) and conversation (1), two runs each | 6 of 6 sent nothing |
+| Base commit, eight question takes, one run each | 0 of 8 sent within the take; seven dropped the wake, one was still finalizing |
+| Synthetic product runs, 31 | 29 as expected; the other two are F3, which the base shares |
+| False wakes, 30 minutes of public audiobook speech | none |
+
+Coverage of the hands-free files from these tests alone: 93.2% lines, 88.7% branches. `capture-session.ts` has 100% of lines, `local-engine.ts` 98.7%, `runtime.ts` 93.2%. The command reported the 90% branch threshold as missed, but that threshold is meant for the whole package, which I did not run. CI must show it.
+
+## Real recordings
+
+Each take was played at microphone pace through the product runtime, recognizer, voice detector and worklet. Short takes were padded with their own last second, repeated.
+
+- **Television off (4 takes):** sent 1.5 to 2.1 seconds after the talker stopped. Levels show the clip ending after the last loud speech.
+- **Television on (11 takes):** all sent. Eight clips were 1.7 to 5.0 seconds long. Three stayed open longer and contain television sound: 24.4, 25.9 and 12.4 to 13.7 seconds. This is the documented limit.
+- **Silence set to 5 seconds:** 6 of 6 questions sent, and a wake-only take sent nothing.
+- **Silence set to 1 second:** 7 of 7 questions sent, and a wake-only take sent nothing. The two takes with a deliberate pause were sent at the pause, losing the rest. That is what this setting asks for.
+
+Whether each clip with a television holds the whole question was judged from sound levels, not from a transcript.
+
+Seven of the 43 clips did not match their take sample for sample. In the six I examined, 10 or 30 ms was missing or inserted at one point. This looks like the test bench's audio feed, as the sizes are whole 10 ms buffers. I did not prove that.
+
+## Synthetic probes through the product
+
+Every clip began at the end of the wake phrase and was one unbroken slice of the input, apart from one clip with a mismatch that did not recur when repeated.
+
+- Silence of 1, 2.5 and 5 seconds; two voices; steady noise; a question 6 dB softer; an 11-second request; a 3.8-second pause after the wake: all sent whole.
+- A short last word after a 1.7-second pause: kept, two of two.
+- A second "Hey Goblin" 0.3 seconds after hands-free re-armed, then a third: three separate requests, each sent once, in two runs and again with four busy processes. No overload.
+- **Send request now** in mid-request, in the closing silence, and pressed three times: one clip each, ending at the press. Pressed before the wake was noticed, it did nothing and the request was still sent once.
+- **Send request now** after a wake alone: nothing sent, and hands-free stops.
+- Mute, mute then resume, and cancel in mid-request: nothing sent. The microphone lock was released by mute.
+- One minute each of steady and pulsed noise, 37 seconds of continuous speech, "hey global", "the goblin": nothing sent.
+
+## Findings
+
+### F1. Low to medium: hesitant speech is cut more easily than documented
+The documents say a request can end early after a pause of more than about 1.5 seconds and one short word. Two shorter pauses around a short word do it too, because their silence adds up. With the 2.5-second default, a 1.2-second pause, a quarter-second word and a 0.8-second pause lost the rest of the sentence.
+
+In 200 random synthetic sentences per row, fed to the endpoint directly:
+
+| Longest pause | Cut |
+|---|---|
+| 0.8 s | 0 |
+| 1.2 s | 11 |
+| 1.5 s | 27 |
+| 1.9 s | 58 |
+
+These sentences are choppier than normal speech, so the rates are not predictions. The shortened clip is sent as if complete. The rule is new in this change; the base waits for the full interval, but did not send the real requests at all. Suggestion: correct the wording in ADR-0098 and the frontend guide, and mention a longer **Silence before Send** for people who pause.
+
+### F2. Low: "hey gobbling" wakes it every time
+The documents say it "can". The synthetic clip was accepted at 12 of 12 positions, each with full confidence. ADR-0098 records 3 of 24 for the earlier design. Suggestion: say that it will usually wake it.
+
+### F3. Low, also on the base: a repeated wake phrase is sent
+"Hey Goblin", two seconds, "Hey Goblin", and then silence sends the second phrase as a request. With a question after it, the clip holds the second phrase and the question. People may well repeat the phrase when unsure they were heard.
+
+### F4. Note: the false-wake evidence is good but narrow
+- The method is sound: the real recognizer, voice detector and product wake rule, with the product's resets.
+- The second hour is new audio, but from the same 40 speakers as the hour used to make the rule. It is clean reading, not conversation or television.
+- No false wake in one hour still allows a true rate of up to about three an hour (95% confidence). It meets the written limit of one an hour as measured, but does not prove it.
+- My spot checks: one piece from each hour, and two more pieces of the second hour at 12% faster and 11% slower speed. No wake in 30 minutes; 23 candidates, all rejected.
+
+## Known limits, checked
+- **Television as loud as the talker:** as documented. In the synthetic mix, a television 9 dB or more below ended on time. At 8 dB it held the request 9.6 seconds, and at 6 dB or less it stayed open for the 30 seconds tested.
+- **Wake phrase alone over such a television:** its speech is taken as the request, as documented.
+- **Soft question:** over room noise, 8 dB softer was sent whole and 10 dB softer was missed. In a quiet room, 14 dB softer was sent and 18 dB softer was missed. This matches the documents.
+
+## Not tested
+- Live speech, the physical microphone, room echo or an installed app. The owner's own live trial is separate evidence.
+- Other real people's voices. All real recordings are of one person, and the wake limits were set partly from them.
+- A full wake-to-reply run on the paired device, a long soak, the 120-second limit through the product, and real overload.
+- The rest of the web test package, lint, and the other browser suites.

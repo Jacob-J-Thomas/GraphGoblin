@@ -80,8 +80,9 @@ has its audio. A final recognition that misses its ten-second deadline is report
 
 No second recognizer confirms the wake; the [amendment of 2027-01-01](#amendment-2027-01-01-one-recognizer-and-a-level-endpoint)
 records why. The cost is that a phrase which sounds very close to the wake, such as “hey gobbling”,
-can be accepted, and the speech after it is then sent as a request. Long continuous speech close to the
-microphone can also contain a false wake; the QA packet has the measured rate.
+is usually accepted, and the speech after it is then sent as a request. Long continuous speech close to the
+microphone can also contain a false wake; the
+[QA packet](../qa/2027-01-01-pi-real-voice/README.md) has the measured rate.
 
 ### Speech endpoint and one handoff
 
@@ -113,8 +114,9 @@ These limits are known:
   open until it pauses, **Send request now** or the 120-second limit, and is part of the clip.
 - A question more than 9 dB softer than the wake phrase is missed or cut short unless the room was
   quiet. **Send request now** still sends it.
-- After a pause of more than about 1.5 seconds, the request can end a quarter of a second after the
-  next short word, and lose what follows. Waiting 0.6 seconds or longer after every word was tried:
+- Silence on both sides of a short word adds up. After a pause of more than about 1.5 seconds, or two of
+  about one second around the word, the request can end a quarter of a second or more after it and lose
+  what follows. A longer silence setting helps people who pause. Waiting 0.6 seconds or longer after every word was tried:
   with the television on and the talker far away, it kept the request open 9 seconds longer.
 - Loud bursts that recur more often than every quarter of a second keep the request open.
 - A wake phrase alone can take loud speech that follows within five seconds as its request.
