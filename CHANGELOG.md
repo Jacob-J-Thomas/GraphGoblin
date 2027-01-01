@@ -14,6 +14,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   **Upgrade:** rebuild and serve the Goblin client, then update the paired `/goblin/` app when its
   drafts are safe. No pairing, store, model or loop change.
 
+- Add Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) to Claude
+  (#913). Both appear enabled on startup beside Opus 5.5 and Sonnet 5.5, with `high` as the
+  suggested effort. The Claude default model, saved defaults, loop selections and existing
+  switches are unchanged.
+
 - Inference steps get tool access, instructions and harness fallback (#713, #714, #715, #906;
   [ADR-0096](docs/decisions/ADR-0096-proposed-harness-capability-policy.md), now accepted, and
   [ADR-0100](docs/decisions/ADR-0100-harness-fallback-for-inference-steps.md)).

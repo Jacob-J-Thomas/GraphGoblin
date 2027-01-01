@@ -242,6 +242,8 @@ describe('model catalog source migration and repository', () => {
         ['claude', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', 'high'],
         ['claude', 'claude-haiku-5-5', 'Claude Haiku 5.5', 'high'],
         ['claude', 'claude-fable-5-2', 'Claude Fable 5.2', 'high'],
+        ['claude', 'claude-opus-5-6', 'Claude Opus 5.6', 'high'],
+        ['claude', 'claude-sonnet-5-6', 'Claude Sonnet 5.6', 'high'],
         ['codex', 'gpt-6.3-astra', 'GPT-6.3 Astra', 'medium'],
       ] as const;
       const addedIds = new Set<string>(added.map(([, model]) => model));

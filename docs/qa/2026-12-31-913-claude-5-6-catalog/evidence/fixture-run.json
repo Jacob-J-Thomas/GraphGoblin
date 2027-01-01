@@ -1,0 +1,797 @@
+{
+  "packet": "Claude Opus 5.6 and Sonnet 5.6 catalog QA (#913)",
+  "candidate": "ae486166d27c79b45d71a36170d11df94d0cf765",
+  "uncommittedPaths": [
+    "apps/web/e2e/server.ts",
+    "docs/06-harness-integration.md",
+    "docs/decisions/ADR-0099-native-macos-claude-code.md",
+    "docs/guide/06-settings-and-secrets.md"
+  ],
+  "runtimeSourcesClean": true,
+  "node": "v22.22.2",
+  "platform": "darwin-arm64",
+  "fixtureCli": "2.1.358 (controlled fixture, no provider)",
+  "summary": {
+    "passed": 21,
+    "failed": 0
+  },
+  "fixtureLaunches": {
+    "version": 98,
+    "help": 98,
+    "auth": 98,
+    "probe": 140,
+    "turn": 28
+  },
+  "turnLaunches": [
+    {
+      "model": "claude-opus-5-6",
+      "effort": "low"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "medium"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "high"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "xhigh"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "max"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "low"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "medium"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "high"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "xhigh"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "max"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "max"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "medium"
+    },
+    {
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "outcome": "quota"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "high",
+      "outcome": "quota"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "xhigh"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "medium",
+      "outcome": "quota"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "low"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "xhigh"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "max"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "low"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "medium"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "high",
+      "reported": "claude-opus-5-5"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "high",
+      "reported": "claude-sonnet-5-5"
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "low"
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium"
+    },
+    {
+      "model": "claude-fable-5-1",
+      "effort": "xhigh"
+    },
+    {
+      "model": "claude-opus-5-6",
+      "effort": "high"
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "high"
+    }
+  ],
+  "cases": [
+    {
+      "id": "F1",
+      "title": "Fresh store seeds both rows enabled with suggested effort high",
+      "result": "pass",
+      "observed": {
+        "newRows": [
+          {
+            "harness": "claude",
+            "model": "claude-opus-5-6",
+            "source": "harness",
+            "displayName": "Claude Opus 5.6",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "enabled": true,
+            "ecosystemDefault": false
+          },
+          {
+            "harness": "claude",
+            "model": "claude-sonnet-5-6",
+            "source": "harness",
+            "displayName": "Claude Sonnet 5.6",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "enabled": true,
+            "ecosystemDefault": false
+          }
+        ],
+        "claudeModels": [
+          "claude-fable-5-1:true:high",
+          "claude-fable-5-2:true:high",
+          "claude-haiku-5-5:true:high",
+          "claude-opus-5-5:true:high",
+          "claude-opus-5-6:true:high",
+          "claude-sonnet-5-5:true:high",
+          "claude-sonnet-5-6:true:high"
+        ],
+        "claudeEcosystemDefault": "claude-opus-5-5"
+      }
+    },
+    {
+      "id": "F2",
+      "title": "Claude capabilities expose both exact ids with low to max",
+      "result": "pass",
+      "observed": {
+        "state": "ready",
+        "version": "2.1.358",
+        "models": [
+          {
+            "model": "claude-opus-5-5",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "model": "claude-opus-5-6",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "model": "claude-fable-5-1",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "model": "claude-fable-5-2",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "model": "claude-sonnet-5-5",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ],
+        "launchProbeModels": [
+          "claude-opus-5-5/low"
+        ],
+        "turnsStarted": 0
+      }
+    },
+    {
+      "id": "F3",
+      "title": "Defaults stay unchanged; the suggested effort is not applied implicitly",
+      "result": "pass",
+      "observed": {
+        "processDefaults": {
+          "byHarness": {
+            "codex": {
+              "model": "gpt-6-luna",
+              "effort": "low"
+            }
+          }
+        },
+        "ownerClaudeDefault": null,
+        "unnamedModel": "MODEL_UNRESOLVED",
+        "unnamedEffort": {
+          "claude-opus-5-6": {
+            "create": "EFFORT_UNRESOLVED",
+            "publish": "LOOP_INVALID"
+          },
+          "claude-sonnet-5-6": {
+            "create": "EFFORT_UNRESOLVED",
+            "publish": "LOOP_INVALID"
+          }
+        }
+      }
+    },
+    {
+      "id": "F4",
+      "title": "Harness rows accept only switches; unknown neighbours are 404",
+      "result": "pass",
+      "observed": {
+        "claude-opus-5-6": {
+          "put": "MODEL_MANAGED_BY_HARNESS",
+          "delete": "MODEL_MANAGED_BY_HARNESS"
+        },
+        "claude-sonnet-5-6": {
+          "put": "MODEL_MANAGED_BY_HARNESS",
+          "delete": "MODEL_MANAGED_BY_HARNESS"
+        },
+        "claude-haiku-5-6": {
+          "patch": "MODEL_NOT_FOUND",
+          "put": "MODEL_MANAGED_BY_HARNESS"
+        }
+      }
+    },
+    {
+      "id": "F5-claude-opus-5-6",
+      "title": "claude-opus-5-6: create, validate, publish and dispatch at each effort",
+      "result": "pass",
+      "observed": {
+        "dispatched": [
+          {
+            "model": "claude-opus-5-6",
+            "effort": "low"
+          },
+          {
+            "model": "claude-opus-5-6",
+            "effort": "medium"
+          },
+          {
+            "model": "claude-opus-5-6",
+            "effort": "high"
+          },
+          {
+            "model": "claude-opus-5-6",
+            "effort": "xhigh"
+          },
+          {
+            "model": "claude-opus-5-6",
+            "effort": "max"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F5-claude-sonnet-5-6",
+      "title": "claude-sonnet-5-6: create, validate, publish and dispatch at each effort",
+      "result": "pass",
+      "observed": {
+        "dispatched": [
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "low"
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "medium"
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "high"
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "xhigh"
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "max"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F6",
+      "title": "Owner and loop defaults select the new models by inheritance",
+      "result": "pass",
+      "observed": {
+        "ownerDefault": {
+          "byHarness": {
+            "claude": {
+              "model": "claude-sonnet-5-6",
+              "effort": "max"
+            }
+          }
+        },
+        "byOwner": [
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "max"
+          }
+        ],
+        "loopDefault": {
+          "byHarness": {
+            "claude": {
+              "model": "claude-opus-5-6",
+              "effort": "medium"
+            }
+          }
+        },
+        "byLoop": [
+          {
+            "model": "claude-opus-5-6",
+            "effort": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F7",
+      "title": "Fallback entries move through Sonnet 5.6 to Opus 5.6 with exact ids",
+      "result": "pass",
+      "observed": {
+        "launched": [
+          {
+            "model": "claude-opus-5-5",
+            "effort": "high"
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "high"
+          },
+          {
+            "model": "claude-opus-5-6",
+            "effort": "xhigh"
+          }
+        ],
+        "fallbackEvents": [
+          {
+            "reason": "HARNESS_QUOTA_EXHAUSTED",
+            "from": {
+              "harness": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "to": {
+              "harness": "claude",
+              "model": "claude-sonnet-5-6",
+              "effort": "high"
+            },
+            "fallbackIndex": 0
+          },
+          {
+            "reason": "HARNESS_QUOTA_EXHAUSTED",
+            "from": {
+              "harness": "claude",
+              "model": "claude-sonnet-5-6",
+              "effort": "high"
+            },
+            "to": {
+              "harness": "claude",
+              "model": "claude-opus-5-6",
+              "effort": "xhigh"
+            },
+            "fallbackIndex": 1
+          }
+        ],
+        "usageModel": "claude-opus-5-6"
+      }
+    },
+    {
+      "id": "F8",
+      "title": "Opus 5.6 as the step model falls back to Sonnet 5.6",
+      "result": "pass",
+      "observed": {
+        "launched": [
+          {
+            "model": "claude-opus-5-6",
+            "effort": "medium"
+          },
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "low"
+          }
+        ],
+        "usageModel": "claude-sonnet-5-6"
+      }
+    },
+    {
+      "id": "F9",
+      "title": "Effort none is refused for both models, as step and as fallback",
+      "result": "pass",
+      "observed": [
+        {
+          "status": 400,
+          "code": "EVALUATION_INVALID_CONFIGURATION",
+          "issue": {
+            "code": "EFFORT_UNSUPPORTED",
+            "path": "config.effort"
+          }
+        },
+        {
+          "status": 400,
+          "code": "EVALUATION_INVALID_CONFIGURATION",
+          "issue": {
+            "code": "EFFORT_UNSUPPORTED",
+            "path": "config.fallback.0.effort"
+          }
+        },
+        {
+          "status": 400,
+          "code": "EVALUATION_INVALID_CONFIGURATION",
+          "issue": {
+            "code": "EFFORT_UNSUPPORTED",
+            "path": "config.effort"
+          }
+        },
+        {
+          "status": 400,
+          "code": "EVALUATION_INVALID_CONFIGURATION",
+          "issue": {
+            "code": "EFFORT_UNSUPPORTED",
+            "path": "config.fallback.0.effort"
+          }
+        }
+      ]
+    },
+    {
+      "id": "F10",
+      "title": "Unlisted neighbours and aliases are refused with MODEL_NOT_IN_CATALOG",
+      "result": "pass",
+      "observed": {
+        "claude-haiku-5-6": "MODEL_NOT_IN_CATALOG",
+        "opus": "MODEL_NOT_IN_CATALOG",
+        "sonnet": "MODEL_NOT_IN_CATALOG",
+        "claude-opus-5.6": "MODEL_NOT_IN_CATALOG",
+        "claude-opus-5-6-20261231": "MODEL_NOT_IN_CATALOG",
+        "Claude-Opus-5-6": "MODEL_NOT_IN_CATALOG",
+        "claude-sonnet-5-6[1m]": "MODEL_NOT_IN_CATALOG",
+        "claude-opus-5-7": "MODEL_NOT_IN_CATALOG",
+        "fallback claude-haiku-5-6": {
+          "code": "MODEL_NOT_IN_CATALOG",
+          "path": "config.fallback.0.model"
+        }
+      }
+    },
+    {
+      "id": "F11",
+      "title": "Other harnesses cannot select the new Claude ids",
+      "result": "pass",
+      "observed": {
+        "codexStep": {
+          "code": "MODEL_HARNESS_MISMATCH",
+          "path": "config.model"
+        },
+        "codexFallback": {
+          "code": "MODEL_HARNESS_MISMATCH",
+          "path": "config.fallback.0.model"
+        },
+        "codexDecision": {
+          "code": "MODEL_HARNESS_MISMATCH",
+          "path": "config.model"
+        }
+      }
+    },
+    {
+      "id": "F12",
+      "title": "Drafts, validation and owner defaults refuse invalid 5.6 selections",
+      "result": "pass",
+      "observed": {
+        "draft": [
+          "MODEL_NOT_IN_CATALOG"
+        ],
+        "validate": [
+          "EFFORT_UNSUPPORTED"
+        ],
+        "owner claude-opus-5-6/none": [
+          "EFFORT_UNSUPPORTED"
+        ],
+        "owner claude-haiku-5-6/high": [
+          "MODEL_NOT_IN_CATALOG"
+        ],
+        "owner opus/high": [
+          "MODEL_NOT_IN_CATALOG"
+        ]
+      }
+    },
+    {
+      "id": "F13",
+      "title": "A disabled new model blocks publication and runs before dispatch",
+      "result": "pass",
+      "observed": {
+        "patch": {
+          "model": "claude-opus-5-6",
+          "enabled": false
+        },
+        "create": [
+          "MODEL_DISABLED"
+        ],
+        "publish": {
+          "status": 422,
+          "code": "LOOP_INVALID"
+        },
+        "fallbackEntry": {
+          "code": "MODEL_DISABLED",
+          "path": "config.fallback.0.model"
+        },
+        "publishedRun": {
+          "status": "failed",
+          "code": "MODEL_DISABLED",
+          "turns": 0
+        }
+      }
+    },
+    {
+      "id": "R1",
+      "title": "Restart keeps the disabled Opus 5.6 switch and every other switch",
+      "result": "pass",
+      "observed": {
+        "claude/claude-opus-5-6": false,
+        "claude/claude-sonnet-5-6": true,
+        "otherSwitchesUnchanged": true
+      }
+    },
+    {
+      "id": "R2",
+      "title": "Restart keeps owner defaults, loop defaults and published selections",
+      "result": "pass",
+      "observed": {
+        "ownerDefault": {
+          "byHarness": {
+            "claude": {
+              "model": "claude-sonnet-5-6",
+              "effort": "max"
+            }
+          }
+        },
+        "publishedSelectionsCompared": 11,
+        "sonnetXhigh": [
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "xhigh"
+          }
+        ],
+        "ownerInherited": [
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "max"
+          }
+        ],
+        "disabledOpusRun": "MODEL_DISABLED, no launch"
+      }
+    },
+    {
+      "id": "R3",
+      "title": "Re-enabling Opus 5.6 survives restart and dispatches the exact id",
+      "result": "pass",
+      "observed": {
+        "enabledAfterRestart": true,
+        "low": [
+          {
+            "model": "claude-opus-5-6",
+            "effort": "low"
+          }
+        ],
+        "loopDefault": [
+          {
+            "model": "claude-opus-5-6",
+            "effort": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R4",
+      "title": "The adapter refuses a turn whose CLI reports a different model",
+      "result": "pass",
+      "observed": {
+        "claude-opus-5-6": {
+          "reported": "claude-opus-5-5",
+          "code": "HARNESS_TURN_FAILED",
+          "adapterCode": "HARNESS_UNSUPPORTED_POLICY"
+        },
+        "claude-sonnet-5-6": {
+          "reported": "claude-sonnet-5-5",
+          "code": "HARNESS_TURN_FAILED",
+          "adapterCode": "HARNESS_UNSUPPORTED_POLICY"
+        }
+      }
+    },
+    {
+      "id": "U1",
+      "title": "Upgrade adds both rows enabled at high and keeps every owner switch",
+      "result": "pass",
+      "observed": {
+        "storeRowsBefore": 16,
+        "storeRowsAfter": 18,
+        "added": [
+          {
+            "harness": "claude",
+            "model": "claude-opus-5-6",
+            "source": "harness",
+            "displayName": "Claude Opus 5.6",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "enabled": true,
+            "ecosystemDefault": false
+          },
+          {
+            "harness": "claude",
+            "model": "claude-sonnet-5-6",
+            "source": "harness",
+            "displayName": "Claude Sonnet 5.6",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "enabled": true,
+            "ecosystemDefault": false
+          }
+        ],
+        "preservedSwitches": {
+          "claude/claude-opus-5-5": false,
+          "claude/claude-haiku-5-5": false,
+          "claude/claude-fable-5-2": false,
+          "codex/gpt-6.3-astra": false
+        }
+      }
+    },
+    {
+      "id": "U2",
+      "title": "Upgrade keeps owner defaults and authored selections on the prior models",
+      "result": "pass",
+      "observed": {
+        "ownerDefault": {
+          "byHarness": {
+            "claude": {
+              "model": "claude-sonnet-5-5",
+              "effort": "medium"
+            }
+          }
+        },
+        "sonnet55": [
+          {
+            "model": "claude-sonnet-5-5",
+            "effort": "low"
+          }
+        ],
+        "ownerInherited": [
+          {
+            "model": "claude-sonnet-5-5",
+            "effort": "medium"
+          }
+        ],
+        "disabledOpus55": "MODEL_DISABLED, no launch",
+        "fable51": [
+          {
+            "model": "claude-fable-5-1",
+            "effort": "xhigh"
+          }
+        ]
+      }
+    },
+    {
+      "id": "U3",
+      "title": "Upgraded store runs both new models at once and stays stable on restart",
+      "result": "pass",
+      "observed": {
+        "opus56": [
+          {
+            "model": "claude-opus-5-6",
+            "effort": "high"
+          }
+        ],
+        "sonnet56": [
+          {
+            "model": "claude-sonnet-5-6",
+            "effort": "high"
+          }
+        ],
+        "sonnetDisabledAcrossRestart": true,
+        "rows": 18
+      }
+    }
+  ]
+}
