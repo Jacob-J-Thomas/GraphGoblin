@@ -130,8 +130,10 @@ before the phrase. A question more than about 13 dB below the wake phrase can st
 television or conversation preceded it.
 
 When a pause follows the wake phrase, the constrained final can place the end of “goblin” late. The
-second measurement then includes the pause, so it never lowers the level of the same phrase. Without
-that rule, a wake phrase said alone could take a television as its request and send it.
+second measurement then includes the pause, so a later end never lowers the level of the same phrase.
+Without that rule, a wake phrase said alone could take a television as its request and send it. An
+earlier end can lower the level, because the first measurement may include a louder start of the
+request.
 
 These cases are known and not yet handled:
 

@@ -354,8 +354,9 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       }
     };
     /**
-     * Learn how loudly the phrase that ends here was said. Measuring the same phrase again never
-     * lowers its level: a late end includes the pause after it, and a television would then pass.
+     * Learn how loudly the phrase that ends here was said. A later end of the same phrase never
+     * lowers its level: it includes the pause after it, and a television would then pass. An
+     * earlier end can, because the first measurement may include a louder start of the request.
      */
     const measurePhrase = (endSample: number) => {
       const oldest = Math.max(0, throughSample - recent.length);
@@ -369,8 +370,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       }
       const level = levels.sort((a, b) => b - a)[LEVEL_FRAMES - 1] ?? SILENCE_DB;
       const framesAgo = Math.ceil((throughSample - first) / FRAME_SAMPLES);
-      const samePhrase = phrase && Math.abs(endSample - phrase.endSample) < PHRASE_SAMPLES;
-      if (samePhrase && level < phrase!.level) return;
+      const later = phrase ? endSample - phrase.endSample : 0;
+      if (later > 0 && later < PHRASE_SAMPLES && level < phrase!.level) return;
       phraseSpan = Math.max(oldest, endSample - PHRASE_SAMPLES);
       if (level <= SILENCE_DB) return;
       phrase = { level, endSample };
