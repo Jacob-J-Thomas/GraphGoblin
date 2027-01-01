@@ -415,6 +415,8 @@ curl -sS http://127.0.0.1:4747/system/preflight
 
 **Settings → Harness preflight** in the UI, and `GET /harness/preflight`, show the Codex check alone.
 
+To [test a saved draft through the API](03-run-and-observe.md#start-through-the-api), send its `versionId` and `allowDraft: true`. This runs a snapshot without publishing it. In [**New run**](03-run-and-observe.md#start-from-the-ui), **Start run** uses the current published version by default.
+
 1. Open **Loops**, enter a name in **New loop name**, and click **Create**. The editor opens on a starter graph that connects a manual trigger to an exit.
 2. Click **Publish**, then **Open in Runs**, and click **Start run**. The inspector opens and should show a succeeded run.
 3. Follow [Build a loop](02-build-a-loop.md) to insert an inference node and have Codex produce a result.
