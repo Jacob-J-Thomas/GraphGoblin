@@ -1,0 +1,68 @@
+# QA recheck: phrase level after a louder start of the request
+
+**Verdict: PASS**
+
+Commit `49bf10eab00b39b03a8a96fa7bc0a2f481f005fb`, compared with `6992b3e364e92ba3fb0cde006811e207f76bd2a6` ("previous").
+
+No regression found. A wake said alone over a television still uploads no seconds of television, and louder starts of the request were sent whole and on time whenever the wake was heard. One limit: in real recognizer runs the changed rule almost never acted, so the fault it repairs is proven only by the unit test.
+
+Method: synthetic clips on a Raspberry Pi with the real recognizers, fed directly to the product. No microphone. Levels are relative to the talker. Raw output is in `raw/s1-recheck/`.
+
+## 1. Wake alone, television 16 to 25 dB below
+
+The same 15 clips as the earlier report.
+
+| Direct, 15 runs | This commit | Previous (earlier report) |
+|---|---|---|
+| Seconds of television uploaded | 0 | 0 |
+| Clip of about 0.2 s uploaded | 2 | 2 |
+| Still open when the clip ended | 1 | 1 |
+| Back to standby, nothing sent | 12 | 12 |
+
+**Lowered by an earlier end: none of the 15.** Wherever the same phrase was accepted twice, the second level was equal or higher. Lower entries in the log belong to separate false candidates in the television, not to the wake.
+
+## 2. Louder start of the request
+
+| | This commit | Previous |
+|---|---|---|
+| Start 8 to 14 dB louder than the wake for 0.2 to 0.5 s, rest equal to or 8 to 14 dB below the wake, both voices, quiet or faint noise | 10 of 10 whole and on time | 8 of 10 |
+| Three such clips under heavy processor load | 3 of 3 whole, on time | 3 of 3 whole, one sent about 3 s late |
+| Extra: end of the wake trimmed, so the loud start comes up to 0.1 s sooner (6 clips) | 3 of 6 | 4 of 6 |
+| Extra: one trimmed clip repeated 5 times | 3 of 5 | 4 of 5 |
+
+**These differences are not from the change.** In every miss, on both versions, the full recognizer misheard the wake ("hey google", "hey gobble", "hey and"), so nothing was sent. In the one clip where the changed rule acted, both versions missed.
+
+**The fault itself did not occur in these clips.** On both versions the first measurement already gave the level of the quiet wake (about -23 to -27 dB), not of the louder start. It needs about 0.18 s of the louder start inside the first 0.6 s window, and the recognizer reported the wake before that.
+
+The changed rule acted once, in a trimmed clip: it lowered the level by 0.6 dB.
+
+The new unit test does cover the fault: it fails on the previous code and passes on this commit.
+
+## 3. Spot check of earlier fixes
+
+| Case | Result |
+|---|---|
+| Steady noise for 3 and 8 s before the wake | 2 of 2 whole, on time |
+| Request over television 20 dB below | 2 of 2 whole, on time |
+| Question 14 dB softer after talk | whole, on time |
+| Crash or voice 8 dB louder just before the wake, question 10 to 12 dB softer | 3 of 3 whole, on time |
+| Near phrase over television | nothing sent |
+| Pause of about 3 s after the wake, television 20 dB below | sent after the pause |
+
+## 4. Suites
+
+- Hands-free unit tests: 253 of 253.
+- Hands-free browser suite: 16 of 16 with `--retries=0`.
+
+## Findings
+
+### 1. Low, documentation: the QA packet in the repository is out of date
+`docs/qa/2027-01-01-pi-wake-alone/README.md` and `manifest.json` name `6992b3e3` as the tested commit, and the README says later commits change only documents. This commit changes product code. The unit test count (252) and the review verdict also refer to the earlier commit.
+
+### 2. Known, same on the previous commit
+The short clip of about 0.2 s and the wake left open with a television 16 dB below are unchanged and already in ADR-0098.
+
+## Not tested
+
+- No real microphone, room or live voice; no Chromium runs beyond the browser suite.
+- A real recording in which the first measurement is raised by the request. I could not produce one.
