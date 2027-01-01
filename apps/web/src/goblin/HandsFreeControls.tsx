@@ -21,6 +21,8 @@ const errors: Record<string, string> = {
   microphone:
     'Check this site’s microphone permission and the selected microphone in Settings, then resume.',
   engine: 'Local speech recognition could not load. Reconnect to load its files, then resume.',
+  overloaded:
+    'This device could not keep up with local speech recognition. Close other apps, then resume.',
   handoff:
     'This request was not confirmed. Resolve its draft or delivery status before resuming. Nothing is automatically retried.',
   interrupted:

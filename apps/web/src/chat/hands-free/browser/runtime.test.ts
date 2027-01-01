@@ -3,6 +3,7 @@ import { BrowserHandsFree } from './runtime.js';
 import { MicrophoneCaptureBusyError } from '../../microphone.js';
 import type * as MicrophoneModule from '../../microphone.js';
 import {
+  LocalEngineOverloadError,
   verifiedWake,
   type LocalEngineCallbacks,
   type LocalSpeechEngine,
@@ -123,6 +124,7 @@ function fixture(
   const engine: LocalSpeechEngine = {
     speech: vi.fn((samples: Float32Array) => samples.some((value) => Math.abs(value) > 0.01)),
     push: vi.fn(),
+    recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
     flush: vi.fn(async () => {
       if (holdFinal)
         await new Promise<void>((resolve) => {
@@ -527,7 +529,7 @@ describe('explicit browser hands-free lifecycle', () => {
       const goblin = { word: 'goblin', start: 0.01, end: 0.02 };
       const early = { word: 'first', start: 0.02, end: 0.04 };
       if (priorProof) f.callbacks().boundary(verifiedWake(wake, [goblin, early], 0, 640)!);
-      while (f.node().frames < (priorProof ? 1_920_640 : 2_080_640))
+      while (f.node().frames < (priorProof ? 1_920_640 : 2_192_640))
         f.node().emit(new Float32Array(1600).fill(0.5));
       f.node().emit(new Float32Array(160).fill(0.5));
       const through = f.node().frames;
@@ -590,6 +592,7 @@ describe('explicit browser hands-free lifecycle', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(f.runtime.getSnapshot()).toMatchObject({
       status: 'unavailable',
+      error: 'overloaded',
       dirty: false,
       active: false,
     });
@@ -1018,6 +1021,69 @@ describe('explicit browser hands-free lifecycle', () => {
     g.callbacks().failure();
     expect(g.runtime.getSnapshot().error).toBe('engine');
     expect(g.track.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [new LocalEngineOverloadError(), 'overloaded'],
+    [new Error('local-engine'), 'engine'],
+  ] as const)('distinguishes a slow device from failed recognition: %s', async (thrown, error) => {
+    const f = fixture();
+    await f.start();
+    vi.mocked(f.engine.push).mockImplementation(() => {
+      throw thrown;
+    });
+    f.node().emit(new Float32Array(1600));
+    expect(f.runtime.getSnapshot()).toMatchObject({ status: 'unavailable', error });
+    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.onReady).not.toHaveBeenCalled();
+  });
+
+  it('returns to standby at once when recognition disproves a candidate', async () => {
+    const f = fixture();
+    await f.start();
+    expect(f.callbacks().rejected()).toBe(false);
+    expect(f.runtime.getSnapshot().status).toBe('standby');
+    f.node().emit(new Float32Array(640).fill(0.25));
+    f.callbacks().candidate(640);
+    expect(f.runtime.getSnapshot()).toMatchObject({ status: 'recording', dirty: true });
+    vi.mocked(f.engine.reset).mockClear();
+    expect(f.callbacks().rejected()).toBe(true);
+    expect(f.runtime.getSnapshot()).toMatchObject({ status: 'standby', dirty: false });
+    // The engine resumes itself from the disproved phrase.
+    expect(f.engine.reset).not.toHaveBeenCalled();
+    // The very next wake is heard; no quiet period is needed.
+    f.node().emit(new Float32Array(640).fill(0.25));
+    f.callbacks().candidate(1280);
+    expect(f.runtime.getSnapshot().status).toBe('recording');
+    expect(f.onReady).not.toHaveBeenCalled();
+  });
+
+  it('still holds a phrase whose wake is reported ten seconds late', async () => {
+    const f = fixture();
+    await f.start();
+    f.node().emit(new Float32Array(640).fill(0.25));
+    f.silence(160_000);
+    f.callbacks().candidate(160_640);
+    f.callbacks().boundary({
+      phraseStartSample: 0,
+      phraseEndSample: 320,
+      requestSpeech: { startSample: 320, endSample: 640 },
+    });
+    await vi.waitFor(() => expect(f.engine.flush).toHaveBeenCalledOnce());
+  });
+
+  it('keeps a wake while its verification is behind live audio', async () => {
+    const f = fixture();
+    await f.start();
+    vi.mocked(f.engine.recognizedSample).mockReturnValue(640);
+    f.node().emit(new Float32Array(640).fill(0.25));
+    f.callbacks().candidate(640);
+    f.silence(96_000);
+    expect(f.runtime.getSnapshot().status).toBe('recording');
+    vi.mocked(f.engine.recognizedSample).mockReturnValue(96_640);
+    f.silence(1600);
+    expect(f.runtime.getSnapshot().status).toBe('standby');
+    expect(f.onReady).not.toHaveBeenCalled();
   });
 
   it('releases capture when observed microphone permission is revoked', async () => {

@@ -683,6 +683,8 @@ remain available through their existing paths.
 
 The client does not deliberately stop hands-free because the document becomes hidden. Continuing
 audio depends on the browser and OS; after an interruption the user resumes it explicitly.
+If local recognition falls more than ten seconds behind live audio, Goblin stops listening, sends
+nothing and says the device could not keep up.
 Raspberry Pi Chromium microphone, recipe-visible and background continuity, performance and a
 timed soak require actual hardware evidence. Synthetic Mac browser checks do not establish
 those results. [Testing and quality](10-testing-and-quality.md#local-goblin-hands-free-902) lists

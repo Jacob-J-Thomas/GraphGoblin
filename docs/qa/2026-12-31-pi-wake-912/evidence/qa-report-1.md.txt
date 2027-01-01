@@ -1,0 +1,79 @@
+# QA report: PR #912, hands-free on a Raspberry Pi 4 (#902)
+
+**Verdict: FAIL for this commit.** Testing was stopped early because the commit is being replaced after code review. Rows marked "not run" are untested, not passed.
+
+- Candidate: `45fe8d5dee12f09b264f3d7229189988d3f892de`. Base used for comparison: `92321e48`.
+- Scope: `qa:touched-systems` (`local-engine.ts`, `runtime.ts`, `capture-session.ts`, `HandsFreeControls.tsx`).
+- Device: Raspberry Pi 4 Model B, 8 GB, Debian 13, aarch64; Node 22.22.2; system Chromium 152 for my harness, Playwright's bundled Chromium for the browser suite.
+- Conditions: the owner's normal background processes were left running (load average about 2 to 5 at the start of runs). Start temperature 71 to 75 C; 80 to 83 C with added load, where the Pi can throttle.
+- Audio: repository synthetic clips only. No physical microphone, real Goblin profile or owner's gateway was used.
+
+## How it was measured
+
+The implementer's bench was read, not relied on. It paces the engine correctly, but it does not exercise the browser runtime or compare payloads. `harness/` holds a rewritten version. It serves the real source, records real worker messages, and drives either the engine (`eng`) or `BrowserHandsFree` (`rt`) with a synthetic MediaStream. Payload starts are located by waveform correlation. Clip notation: `500+no-pause+3000` is 500 ms silence, the clip, 3000 ms silence. "Cold" is the first wake of a new engine; "warm" is a later one.
+
+## Results
+
+| System | Case | Expected | Observed | Result | Raw |
+| --- | --- | --- | --- | --- | --- |
+| All four | Focused unit tests | pass | 201 of 201 tests, 5 files | PASS | `unit.txt` |
+| Browser path | Full 14-case suite, one run | 14 pass | 13 pass, 1 fail: case 1 uploaded 335,680 frames (21.0 s), limit 120,000 | **FAIL** | `browser-suite.txt` |
+| Browser path | Case 1 alone, twice | pass | 2 of 2 pass, so the failure is intermittent (1 of 3) | see D1 | `browser-case1-repeat.txt` |
+| Engine | 14 alternating requests on one engine, two runs | same words and boundaries | 28 of 28 verified; every boundary identical per clip | PASS | `09` |
+| Runtime | 10 consecutive requests | 10 correct sends | 10 of 10, one send each, wake excluded | PASS | `15` |
+| Engine | Memory over those runs | no steady growth | about 250 to 260 MiB (engine), 277 to 285 MiB (runtime) after warm-up | PASS, short runs only | `09`, `15` |
+| Engine | Abandoned capture, then wake only or request without a wake | nothing carried over as words | 5 abandoned; no earlier word or boundary returned; no false request | PASS | `11` |
+| Engine | 25 rapid resets around a wake, then a real request | recovers | no overload; request and wake-only correct | PASS | `19` |
+| Engine | Near phrases, cold | rejected | `near-gobbling` 6 of 6 rejected in runs 10 and 24; `near-global` and `near-the` rejected | PASS | `10`, `24` |
+| Engine | `near-global`, `near-the` after other captures | rejected | 2 of 2 rejected | PASS | `10` |
+| Engine | `near-gobbling` after a real request, 500 ms lead | rejected | **4 of 4 accepted as a request**; base 0 of 2 | **FAIL** (D2) | `10`, `24` |
+| Engine | Same, 300, 700 and 1000 ms leads | rejected | 0 of 6 accepted | PASS | `24` |
+| Runtime | Cold request, 3 to 4 s silence, unrelated speech | later speech excluded | **4 of 4 included it** (132,800 to 149,120 frames, not about 37,000) | **FAIL** (D1) | `05`, `07` |
+| Runtime | Same with 8 s silence, cold; 4 s, warm | later speech excluded | excluded, 1 of 1 each | PASS | `05`, `07` |
+| Engine | Flush at or just after the wake, and double flush | no hang or invented request | 5 of 5 settled; only audio up to the flush used | PASS | `12` |
+| Runtime | 3.1 s pause between wake and request, cold and warm | waits, one send | 6 of 6 sent once, 3 cold and 3 warm; payload start not checked (it begins in silence) | PASS | `22` |
+| Runtime | Manual send, cancel, mute | one send or none | sends correct; cancel and mute sent nothing | PASS | `16` |
+| Runtime | 60 s of unrelated speech, no wake phrase | nothing sent | nothing sent, but shown as "recording" for 58 s | PASS for privacy; see D4 | `14` |
+| Runtime | False candidate, then speech with a real wake inside | recovers for the real wake | real wake lost; 128 s "recording", then stopped with no error | **FAIL** (D4) | `21`, `08` |
+| Engine | "Hey Goblin" said twice, no request | not specified | verified as a request containing "hey goblin"; base not run | OBSERVATION | `13` |
+| Runtime | 5 or 6 busy processes | truthful overload, nothing sent | 2 of 2 `overloaded`, nothing sent, microphone track ended | PASS | `06`, `18` |
+| Runtime | 3 or 4 busy processes, 15 s gap | request only | 3 of 3 correct | PASS | `03`, `18` |
+| Runtime | 4 busy processes, manual send | truthful error if too slow | 1 of 2 failed as `engine`, whose text says recognition "could not load"; nothing sent | **FAIL** (D3) | `17` |
+| Runtime | Base commit, same cold request | known bug | `engine` failure, nothing sent; the candidate fixes this | CONTROL | `20` |
+| Controls | `overloaded` text in the real UI | shown | not run in a browser; covered by reading and unit tests only | NOT RUN | |
+
+## Defects
+
+### D1. High: speech after the silence limit is sent with the first request
+
+On a cold engine, the full recognizer proves the request several seconds late. Speech heard meanwhile extends the clip, even after a gap longer than the 2.5 s silence setting. No added load is needed. The first request after every enable, resume or mute is cold.
+
+1. In `harness/`, run `node drive.mjs t <web>/src "rt([{c:'1000+no-pause+4000+near-the+5000',words:1},{c:'1000+no-pause+4000+near-the+5000',words:1}])"`.
+2. Expected: both payloads are about 37,000 frames, the request only.
+3. Observed: the first is 149,120 frames and includes "the goblin how many..."; the second (warm) is 37,120.
+
+`23` shows the capture core treats late proof this way on both commits; the candidate makes late proof routine. The suite failure fits the same mechanism with the fixture's next loop, 15 s later. That is inferred from frame count and timing: the uploaded audio was not retained, and three completed attempts with a 15 s gap under load did not reproduce it.
+
+### D2. High: a near phrase is accepted after a real request
+
+1. Run `eng([{c:'500+near-gobbling+3000'},{c:'500+no-pause+3000'},{c:'500+near-gobbling+3000'},{c:'500+near-gobbling+3000'}])`.
+2. Expected: all three near phrases rejected.
+3. Observed: the first is rejected ("hey googling"); the last two return `REQUEST` ("hey goblin").
+
+Both commits decoded the same clip from the same start. The base, which makes a new full recognizer at each reset, rejected it. This points to state surviving in the kept recognizer, but the exact state was not identified. It depends on timing: only the 500 ms lead failed. It was seen at engine level; the end-to-end upload was not run.
+
+### D3. Medium: a missed final deadline says speech recognition could not load
+
+Run with `--burn=4`: `rt([{c:'500+no-pause+3000',on:{recording:['manualSend',2300]},words:1,wait:14000}])`. Finalizing started at 22.5 s and failed at 32.5 s as `engine`. Expected the "could not keep up" message.
+
+### D4. Medium: a false candidate leaves hands-free deaf
+
+Run `eng([{c:'1000+near-gobbling+2000+no-pause+4000'}])`. The full recognizer hears the later "hey goblin how many teaspoons...", but the result is `rejected`, because the wake recognizer is resting. The base engine returns `REQUEST` for the same clip. The base capture core would still discard that boundary (`23`), but it would return to standby at once. The candidate waits for 5 s without speech, or the capture limit.
+
+## Not run or not established
+
+- D2 through the runtime, D2 with other histories, and a base control for the doubled wake.
+- A wake revealed only by a late constrained final, and the 5 s pre-roll against a 10 s lag, as targeted cases.
+- Hours-long use: the longest engine session was 27 captures, about 75 s of paced audio. Slow leaks and time drift over days are not excluded.
+- Real microphone, room noise, other voices, wake accuracy, installed app, hidden tab. Two synthetic voices only.
+- The harness replaces `getUserMedia` and bypasses the Goblin UI and gateway; only the browser suite covers those.

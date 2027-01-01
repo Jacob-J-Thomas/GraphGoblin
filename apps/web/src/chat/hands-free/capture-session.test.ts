@@ -259,6 +259,214 @@ describe('frame-indexed hands-free request capture', () => {
     expect(f.session.snapshot().retainedSamples).toBe(0);
   });
 
+  /** A wake at [0,320), request speech to 960, then `gap` samples of silence and other speech. */
+  function lateProof(gap: number, options: CaptureOptions = {}) {
+    const f = fixture(options);
+    f.append(320, true, 0.25);
+    const candidateId = f.session.candidateWake({
+      generation: f.generation,
+      observedAtSample: 320,
+    })!;
+    f.append(640, true, 0.5);
+    f.append(gap);
+    f.append(1600, true, 0.9); // Someone else talking before recognition has caught up.
+    const verify = (endSample: number) =>
+      f.session.verifyWakeBoundary({
+        generation: f.generation,
+        candidateId,
+        phraseStartSample: 0,
+        phraseEndSample: 320,
+        requestSpeech: { startSample: 320, endSample },
+      });
+    const complete = (token: number) =>
+      f.session.completeFinalization({
+        generation: f.generation,
+        token,
+        flushedThroughSample: f.session.snapshot().nextSample,
+      });
+    return { ...f, verify, complete };
+  }
+
+  it.each([48_000, 64_000])(
+    'never adds speech heard after the silence limit when proof arrives late: gap=%i',
+    (gap) => {
+      const f = lateProof(gap);
+      const finalize = finalization(f.verify(900));
+      expect(finalize.reason).toBe('silence');
+      // Neither more speech nor later full-vocabulary words can reopen or extend the clip.
+      expect(f.append(1600, true, 0.9)).toEqual([]);
+      f.verify(960 + gap + 1600);
+      const ready = f
+        .complete(finalize.token)
+        .find((item): item is ReadyEvent => item.type === 'ready')!;
+      expect(ready.endSample).toBe(960);
+      expect(ready.pcm.byteLength).toBe(640 * 2);
+    },
+  );
+
+  it.each(['late candidate', 'released false candidate'])(
+    'ends the request at its own silence when the wake is only recognized afterwards: %s',
+    (order) => {
+      const f = fixture();
+      f.append(320, true, 0.25);
+      if (order === 'released false candidate') {
+        const earlier = f.session.candidateWake({
+          generation: f.generation,
+          observedAtSample: 320,
+        })!;
+        f.append(640, true, 0.5);
+        f.append(64_000);
+        f.append(1600, true, 0.9);
+        f.session.releaseWake(f.generation, earlier);
+      } else {
+        f.append(640, true, 0.5);
+        f.append(64_000);
+        f.append(1600, true, 0.9);
+      }
+      const candidateId = f.session.candidateWake({
+        generation: f.generation,
+        observedAtSample: f.session.snapshot().nextSample,
+      })!;
+      const finalize = finalization(
+        f.session.verifyWakeBoundary({
+          generation: f.generation,
+          candidateId,
+          phraseStartSample: 0,
+          phraseEndSample: 320,
+          requestSpeech: { startSample: 320, endSample: 66_000 },
+        }),
+      );
+      const ready = f.session
+        .completeFinalization({
+          generation: f.generation,
+          token: finalize.token,
+          flushedThroughSample: f.session.snapshot().nextSample,
+        })
+        .find((item): item is ReadyEvent => item.type === 'ready')!;
+      expect(ready.endSample).toBe(960);
+    },
+  );
+
+  it('keeps a late-proved request inside the recording limit', () => {
+    const f = lateProof(48_000, { maxRequestMs: 20 });
+    const finalize = finalization(f.verify(600));
+    const ready = f
+      .complete(finalize.token)
+      .find((item): item is ReadyEvent => item.type === 'ready')!;
+    expect(ready.endSample).toBe(320 + 320);
+  });
+
+  it('keeps a pause shorter than the limit and grace inside a late-proved request', () => {
+    const f = lateProof(47_999);
+    expect(f.verify(900)).toEqual([]);
+    const finalize = finalization(f.append(40_000));
+    const ready = f
+      .complete(finalize.token)
+      .find((item): item is ReadyEvent => item.type === 'ready')!;
+    expect(ready.endSample).toBe(960 + 47_999 + 1600);
+  });
+
+  it('does not mistake the pause between the wake and its request for the end of the request', () => {
+    const f = fixture();
+    f.append(320, true, 0.25);
+    const candidateId = f.session.candidateWake({
+      generation: f.generation,
+      observedAtSample: 320,
+    })!;
+    f.append(160, true); // VAD hangover past the phrase.
+    f.append(49_600);
+    f.append(1600, true, 0.5);
+    expect(
+      f.session.verifyWakeBoundary({
+        generation: f.generation,
+        candidateId,
+        phraseStartSample: 0,
+        phraseEndSample: 320,
+        requestSpeech: { startSample: 50_100, endSample: 51_600 },
+      }),
+    ).toEqual([]);
+    expect(finalization(f.append(40_000)).reason).toBe('silence');
+  });
+
+  it.each([
+    [47_840, true],
+    [48_000, false],
+  ])(
+    'limits how long speech can resume a pending automatic Send: gap=%i resumes=%s',
+    (gap, resumes) => {
+      const f = request();
+      f.verify();
+      const finalize = finalization(f.append(gap));
+      const events = f.append(160, true, 0.9);
+      expect(events.some(({ type }) => type === 'resumed')).toBe(resumes);
+      if (resumes) return;
+      const ready = f.session
+        .completeFinalization({
+          generation: f.generation,
+          token: finalize.token,
+          flushedThroughSample: f.session.snapshot().nextSample,
+        })
+        .find((item): item is ReadyEvent => item.type === 'ready')!;
+      expect(ready.endSample).toBe(1120);
+    },
+  );
+
+  it('releases a disproved candidate but keeps bounded pre-roll for the next wake', () => {
+    const f = fixture({ preRollMs: 100 });
+    f.append(320, true, 0.25);
+    const first = f.session.candidateWake({ generation: f.generation, observedAtSample: 320 })!;
+    f.append(3200, true, 0.5);
+    f.session.releaseWake(f.generation, first + 1);
+    expect(f.session.snapshot().candidateId).toBe(first);
+    f.session.releaseWake(f.generation, first);
+    expect(f.session.snapshot()).toMatchObject({ state: 'standby', retainedSamples: 1600 });
+    const second = f.session.candidateWake({ generation: f.generation, observedAtSample: 3520 })!;
+    expect(second).not.toBe(first);
+    expect(
+      f.session.verifyWakeBoundary({
+        generation: f.generation,
+        candidateId: second,
+        phraseStartSample: 2000,
+        phraseEndSample: 2400,
+      }),
+    ).toEqual([]);
+    expect(f.session.snapshot().state).toBe('waiting-speech');
+  });
+
+  it('does not count audio the recognizer has not finished with as wake inactivity', () => {
+    const f = fixture({ wakeTimeoutMs: 1000 });
+    const behind = (count: number, recognizedThroughSample: number) =>
+      f.session.append({
+        generation: f.generation,
+        startSample: f.session.snapshot().nextSample,
+        samples: new Float32Array(count),
+        speech: false,
+        recognizedThroughSample,
+      });
+    f.append(160);
+    f.session.candidateWake({ generation: f.generation, observedAtSample: 160 });
+    // Four seconds of silence arrive while verification is still working on the wake itself.
+    expect(behind(64_000, 160)).toEqual([]);
+    expect(behind(160, 16_159)).toEqual([]);
+    expect(f.session.snapshot().state).toBe('verifying-wake');
+    expect(behind(160, 16_160)).toEqual([
+      expect.objectContaining({ type: 'discarded', reason: 'wake-timeout' }),
+    ]);
+  });
+
+  it.each([-1, 0.5, NaN])('refuses an invalid recognized position: %s', (value) => {
+    const f = fixture();
+    expect(
+      f.session.append({
+        generation: f.generation,
+        startSample: 0,
+        samples: new Float32Array(160),
+        speech: false,
+        recognizedThroughSample: value,
+      }),
+    ).toEqual([expect.objectContaining({ type: 'discarded', reason: 'invalid-audio' })]);
+  });
+
   it('times out a candidate with no speech without requesting a send', () => {
     const f = fixture({ wakeTimeoutMs: 1000 });
     f.append(160);

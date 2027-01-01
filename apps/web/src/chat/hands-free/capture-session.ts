@@ -3,6 +3,12 @@ import { signed16, VOICE_SAMPLE_RATE } from '../pcm.js';
 /** Shared runtime default and hard ceiling for retained requests and lexical proof. */
 export const HANDS_FREE_MAX_REQUEST_MS = 120_000;
 
+/**
+ * Speech may still resume an automatic Send this long after the silence limit. It is measured in
+ * audio, so a slow device cannot extend the clip with whatever is said while it is recognizing.
+ */
+const RESUME_GRACE_SAMPLES = 8_000;
+
 export interface CaptureOptions {
   /** Measured in input samples, never callback or wall-clock time. */
   silenceMs?: number;
@@ -18,6 +24,8 @@ export interface CaptureFrame {
   samples: Float32Array;
   /** An injected VAD decision for this frame; this alone never proves a request. */
   speech: boolean;
+  /** Input the recognizer has finished with. Unrecognized audio is not wake inactivity. */
+  recognizedThroughSample?: number;
 }
 
 export interface WakeBoundary {
@@ -101,6 +109,8 @@ interface Candidate {
   boundary?: { startSample: number; endSample: number };
   requestSpeech?: { startSample: number; endSample: number };
   finalization?: FinalizeEvent;
+  /** Fixed request end. Speech after it belongs to nobody's request and is never sent. */
+  endSample?: number | undefined;
 }
 
 function samplesForMs(value: number, maximum: number): number {
@@ -137,9 +147,12 @@ export class HandsFreeCaptureSession {
   private mode: 'inactive' | 'armed' | 'ready' = 'inactive';
   private identity: string | undefined;
   private nextSample = 0;
+  private recognizedSample = 0;
   private retainedStart = 0;
   private retainedEnd = 0;
   private lastSpeechEnd: number | undefined;
+  /** Where each long silence in the retained audio began. */
+  private gaps: number[] = [];
   private candidate: Candidate | undefined;
 
   constructor(options: CaptureOptions = {}) {
@@ -196,15 +209,26 @@ export class HandsFreeCaptureSession {
       !(frame.samples instanceof Float32Array) ||
       frame.samples.length === 0 ||
       typeof frame.speech !== 'boolean' ||
+      (frame.recognizedThroughSample !== undefined &&
+        !sampleIndex(frame.recognizedThroughSample)) ||
       !sampleIndex(frame.startSample + frame.samples.length) ||
       frame.samples.some((value) => !Number.isFinite(value))
     ) {
       return this.discard('invalid-audio', true);
     }
     this.nextSample += frame.samples.length;
+    this.recognizedSample = Math.min(
+      this.nextSample,
+      frame.recognizedThroughSample ?? this.nextSample,
+    );
     const candidate = this.candidate;
     const events: CaptureEvent[] = [];
-    if (candidate?.finalization?.reason === 'silence' && frame.speech) {
+    if (frame.speech) this.observeGap(frame.startSample);
+    if (
+      candidate?.finalization?.reason === 'silence' &&
+      frame.speech &&
+      candidate.endSample === undefined
+    ) {
       events.push({
         type: 'resumed',
         generation: this.generation,
@@ -287,10 +311,19 @@ export class HandsFreeCaptureSession {
         startSample: Math.min(proof.startSample, candidate.requestSpeech?.startSample ?? Infinity),
         endSample: Math.max(proof.endSample, candidate.requestSpeech?.endSample ?? 0),
       };
+      const requestStart = candidate.requestSpeech.startSample;
+      candidate.endSample ??= this.gaps.find((startSample) => startSample > requestStart);
+      if (candidate.endSample !== undefined)
+        candidate.requestSpeech.endSample = Math.min(
+          candidate.requestSpeech.endSample,
+          candidate.endSample,
+        );
     }
     this.dropBefore(input.phraseEndSample);
     const limit = input.phraseEndSample + this.maxRequestSamples;
     if (this.retainedEnd > limit) this.dropAfter(limit);
+    if (candidate.endSample !== undefined)
+      candidate.endSample = Math.min(candidate.endSample, limit);
     if (this.lastSpeechEnd !== undefined) this.lastSpeechEnd = Math.min(this.lastSpeechEnd, limit);
     const events = this.nextSample >= limit ? this.finalize('limit') : [];
     return [...events, ...this.evaluate()];
@@ -298,6 +331,13 @@ export class HandsFreeCaptureSession {
 
   rejectWake(generation: number, candidateId: number): CaptureEvent[] {
     return this.match(generation, candidateId) ? this.discard('rejected-wake') : [];
+  }
+
+  /** Forget a disproved candidate but keep ordinary standby pre-roll, which may hold a real wake. */
+  releaseWake(generation: number, candidateId: number): void {
+    if (!this.match(generation, candidateId)) return;
+    this.candidate = undefined;
+    this.dropBefore(Math.max(this.retainedStart, this.nextSample - this.preRollSamples));
   }
 
   send(generation: number): CaptureEvent[] {
@@ -372,10 +412,26 @@ export class HandsFreeCaptureSession {
   }
 
   private speechEnd(): number | undefined {
+    if (this.candidate?.endSample !== undefined) return this.candidate.endSample;
     const proofEnd = this.candidate?.requestSpeech?.endSample;
     return this.lastSpeechEnd === undefined
       ? proofEnd
       : Math.max(this.lastSpeechEnd, proofEnd ?? 0);
+  }
+
+  /**
+   * Speech resumed: a silence past the limit and grace ends the request that came before it. Gaps
+   * are kept for all retained audio, because a wake can be recognized after they have passed.
+   */
+  private observeGap(resumedAt: number): void {
+    const startSample = this.speechEnd();
+    if (
+      startSample === undefined ||
+      resumedAt - startSample < this.silenceSamples + RESUME_GRACE_SAMPLES
+    )
+      return;
+    this.gaps.push(startSample);
+    if (this.candidate?.requestSpeech) this.candidate.endSample ??= startSample;
   }
 
   private evaluate(): CaptureEvent[] {
@@ -384,7 +440,7 @@ export class HandsFreeCaptureSession {
     const speechEnd = this.speechEnd();
     if (
       !candidate.requestSpeech &&
-      this.nextSample - Math.max(candidate.observedAtSample, speechEnd ?? 0) >=
+      this.recognizedSample - Math.max(candidate.observedAtSample, speechEnd ?? 0) >=
         this.wakeTimeoutSamples
     ) {
       return this.discard('wake-timeout');
@@ -431,10 +487,12 @@ export class HandsFreeCaptureSession {
     this.retainedStart = this.nextSample;
     this.retainedEnd = this.nextSample;
     this.lastSpeechEnd = undefined;
+    this.gaps = [];
     this.candidate = undefined;
   }
 
   private dropBefore(boundary: number): void {
+    this.gaps = this.gaps.filter((startSample) => startSample > boundary);
     for (let sample = this.retainedStart; sample < Math.min(boundary, this.retainedEnd); sample++) {
       this.buffer[sample % this.buffer.length] = 0;
     }
