@@ -654,7 +654,7 @@ During a request, **Send request now** ends it deliberately and **Cancel request
 discards it. If no request is verified, five seconds without detected speech abandons the wake;
 the shorter request-silence setting never ends a wake-only candidate. Audio detected as speech
 can extend that wait within the bounded capture. The selected silence interval starts after
-request speech. During automatic pending Send, resumed speech continues the same request. Manual Send preserves its final captured frames and
+request speech and ignores short knocks, steady room noise and sound much quieter than the talker. During automatic pending Send, resumed speech continues the same request. Manual Send preserves its final captured frames and
 releases the microphone at its acknowledged endpoint while local recognition finishes; later
 speech does not extend that clip. A wake phrase alone, a rejected similar phrase or a wake with
 no request sends nothing. The client cuts at the locally verified wake-word end and trims

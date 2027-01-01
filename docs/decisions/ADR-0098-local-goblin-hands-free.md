@@ -95,11 +95,51 @@ same way.
 
 ### Speech endpoint and one handoff
 
+A WebRTC VAD verdict alone never counts as speech. In a real kitchen the VAD marked frames in every
+second of background noise, so the silence interval kept restarting and requests were not sent.
+Speech needs 120 ms of VAD-positive sound within 250 ms, at a level close enough to the talker's.
+Detected speech lasts up to 230 ms past the last sound, which keeps a fading ending.
+
+Sound up to 13 dB below the talker is speech and sound more than 22 dB below is not. Between the
+two, the sound heard in the ten seconds before the wake phrase decides: speech must exceed its usual
+peaks by 6 dB. When those peaks are within 12 dB of the talker they are probably the talker's own
+words, so the quietest sound among them is used instead. A fixed margin of 13 dB was tried first and
+rejected, because browser gain and noise processing exaggerate level differences: a question asked
+6 to 10 dB below the wake phrase was cut short and sent. With less than half a second of earlier
+sound the margin is 22 dB. Steady noise can be told apart closer to the talker: speech must also
+exceed the noise floor before the phrase by 3 dB, up to 6 dB below the talker.
+
+While a request is open, the talker's level is the level at which the wake phrase was said. It and
+the background are measured again over the last 0.6 seconds before the end of “goblin” when the
+constrained final places it, because that recognizer can place “hey” seconds early in steady noise.
+For the same reason a phrase reaches back at most 1.5 seconds from its end. The levels stay
+fixed otherwise, so a crash cannot hide the talker, a television cannot become speech while the
+silence interval runs, and a long even request cannot become its own background. In standby the
+talker's level follows recent sound and falls by 1 dB per second, and speech must be 5 dB above the
+room's steady sound. Only numeric levels are kept, for at most a minute, in memory.
+
+Before the full recognizer, sound below the same limit, without the steady-noise rule, is replaced
+with silence, except in the phrase itself. Otherwise a quieter television merges with the phrase,
+and because it never pauses the recognizer never returns the final that proves the request. The
+constrained recognizer and the uploaded audio are not altered.
+
+The limits favor keeping a request open over cutting it. A television can keep the request open until
+**Send request now** or the recording limit, or add a few seconds to the clip, when it is close to the
+talker's level, starts only after the wake phrase, or plays while the talker was already speaking
+before the phrase. A question more than about 13 dB below the wake phrase can still be cut when a
+television or conversation preceded it.
+
+Two cases are known and not yet handled. When a pause follows the wake phrase, the recognizer can
+place the end of “goblin” late, so the phrase measures too quiet; a wake phrase said alone can then
+take a television about 20 dB below the talker as its request and send it. And a wake phrase within
+about half a second of listening starting has no earlier sound to compare with, so a television that
+is already playing can keep that request open.
+
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
 without detected speech abandons the wake; the shorter request-silence setting never ends a
 wake-only candidate. Measure that inactivity in canonical PCM from the later of candidate
-observation or the most recent VAD-positive frame end, and only through audio that recognition has
+observation or the most recent detected speech, and only through audio that recognition has
 finished processing, so slow verification is never mistaken for silence. Ongoing unrecognized voice or noise
 classified as speech can extend the wait within the overall bounded capture. Final ASR has a
 ten-second deadline. After request speech, show pending send. Speech

@@ -1,3 +1,4 @@
+import { SILENCE_DB, SpeechActivity } from './speech-activity.js';
 import { HANDS_FREE_MAX_REQUEST_MS } from '../capture-session.js';
 
 /** Local-only numeric boundary; recognition text never crosses this adapter. */
@@ -93,8 +94,11 @@ export function verifiedWake(
     );
     if (matches.length !== 1) continue;
     const goblin = matches[0]!;
-    const phraseStartSample = baseSample + Math.round(hey.start * 16_000);
     const phraseEndSample = baseSample + Math.round(goblin.end * 16_000);
+    const phraseStartSample = Math.max(
+      baseSample + Math.round(hey.start * 16_000),
+      phraseEndSample - MAX_PHRASE_SAMPLES,
+    );
     if (phraseStartSample >= phraseEndSample || phraseEndSample > throughSample) continue;
     const requestEndSample = Math.min(throughSample, phraseEndSample + maxRequestSamples);
     const later = full.filter(
@@ -167,6 +171,20 @@ const MAX_POSTED_OPERATIONS = 2;
 const MAX_LAG_SAMPLES = MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES;
 /** A disproved phrase older than this is skipped so standby restarts well inside the lag bound. */
 const MAX_RESUME_SAMPLES = 8 * 16_000;
+/** Loudness is compared over this span, long enough to cover the quiet sounds within words. */
+const LOUDNESS_SAMPLES = 4_000;
+const FRAME_SAMPLES = 160;
+/** The wake phrase lies within this span before the constrained recognizer reports it. */
+const PHRASE_SAMPLES = 16_000;
+/**
+ * The constrained recognizer can place “hey” seconds early, at the start of steady noise. “Goblin”
+ * is placed reliably, so a phrase reaches back at most this far from its end.
+ */
+const MAX_PHRASE_SAMPLES = 24_000;
+/** Its level is measured where “goblin” is, so sound before the phrase cannot set it. */
+const LEVEL_SAMPLES = 9_600;
+/** Frames that reach the phrase's level, so a short crash within it cannot set it either. */
+const LEVEL_FRAMES = 18;
 /** Silence the full recognizer decodes while loading. */
 const PREPARATION_SAMPLES = 16_000;
 const MAX_WORDS = 1024;
@@ -232,6 +250,10 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   let fullRecognized = 0;
   /** Input covered by full-vocabulary finals; words before it can no longer change. */
   let fullFinalized = 0;
+  /** Sound below this level in dBFS is background to the wake phrase heard over this span. */
+  let backgroundLimit: number | undefined;
+  let phraseSpan = 0;
+  const activity = new SpeechActivity();
   const recent = new Float32Array(VERIFY_PRE_ROLL_SAMPLES + MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES);
   let rejectLoading: (() => void) | undefined;
   const destroy = () => {
@@ -303,6 +325,48 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       vad._fvad_set_mode(vadPointer, 2) !== 0
     )
       throw new Error('local-vad');
+    /** Mean power around a position, from retained audio on both sides of it. */
+    const powerAround = (sample: number) => {
+      const from = Math.max(
+        0,
+        throughSample - recent.length,
+        Math.min(sample, throughSample - LOUDNESS_SAMPLES / 2) - LOUDNESS_SAMPLES / 2,
+      );
+      const to = Math.min(throughSample, from + LOUDNESS_SAMPLES);
+      let energy = 0;
+      for (let i = from; i < to; i++) energy += recent[i % recent.length]! ** 2;
+      return to > from ? energy / (to - from) : 0;
+    };
+    /**
+     * Keep a quieter television or conversation from the full recognizer. Its words would merge
+     * with the wake phrase, and an utterance that never pauses never produces the final that
+     * proves the request. The uploaded audio is not altered.
+     */
+    const silenceBackground = (audio: Float32Array, startSample: number) => {
+      if (backgroundLimit === undefined) return;
+      const limit = 10 ** (backgroundLimit / 10);
+      for (let from = 0; from < audio.length; from += FRAME_SAMPLES) {
+        const at = startSample + from;
+        const phrase = at >= phraseSpan && at < phraseSpan + PHRASE_SAMPLES;
+        if (!phrase && powerAround(at) < limit) audio.fill(0, from, from + FRAME_SAMPLES);
+      }
+    };
+    /** Learn how loudly the phrase that ends here was said. */
+    const measurePhrase = (endSample: number) => {
+      const oldest = Math.max(0, throughSample - recent.length);
+      phraseSpan = Math.max(oldest, endSample - PHRASE_SAMPLES);
+      const levels: number[] = [];
+      const first = Math.max(oldest, endSample - LEVEL_SAMPLES);
+      for (let from = first; from < first + LEVEL_SAMPLES; from += FRAME_SAMPLES) {
+        if (from + FRAME_SAMPLES > throughSample) break;
+        let energy = 0;
+        for (let i = from; i < from + FRAME_SAMPLES; i++) energy += recent[i % recent.length]! ** 2;
+        levels.push(10 * Math.log10(energy / FRAME_SAMPLES));
+      }
+      const level = levels.sort((a, b) => b - a)[LEVEL_FRAMES - 1] ?? SILENCE_DB;
+      const framesAgo = Math.ceil((throughSample - first) / FRAME_SAMPLES);
+      if (level > SILENCE_DB) backgroundLimit = activity.follow(level, framesAgo);
+    };
     /** The cheap constrained recognizer is never held back; the full one stays withdrawable. */
     const post = (queue: Operation[]) => {
       for (const operation of queue === fullQueue ? queue.slice(0, MAX_POSTED_OPERATIONS) : queue) {
@@ -317,8 +381,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       samples: Float32Array,
       endSample: number,
     ) => {
-      if (recognizer === full) fullAccepted += samples.length;
       const audio = samples.slice();
+      if (recognizer === full) {
+        fullAccepted += samples.length;
+        if (kind !== 'idle') silenceBackground(audio, endSample - samples.length);
+      }
       queue.push({
         final: false,
         kind,
@@ -380,14 +447,16 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       )
         reject(end);
     };
-    const observeCandidate = (acknowledgedSample: number, phraseStartSample = Infinity) => {
+    const observeCandidate = (acknowledgedSample: number, phraseEndSample?: number) => {
       candidate = true;
       wakeStopSample = acknowledgedSample + WAKE_TAIL_SAMPLES;
       const start = Math.max(
         baseSample,
         throughSample - recent.length,
-        Math.min(acknowledgedSample, phraseStartSample) - VERIFY_PRE_ROLL_SAMPLES,
+        (phraseEndSample === undefined ? acknowledgedSample : phraseEndSample - LEVEL_SAMPLES) -
+          VERIFY_PRE_ROLL_SAMPLES,
       );
+      measurePhrase(phraseEndSample ?? acknowledgedSample);
       fullOrigin = start - fullAccepted;
       fullRecognized = fullFinalized = start;
       replay(full!, fullQueue, start);
@@ -451,9 +520,13 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           wakeWords.push(...words);
           const current = epoch;
           const pair = wakePair(wakeWords);
-          // A request without a pause can reveal its wake only here, long after the phrase.
-          if (!candidate && pair)
-            observeCandidate(operation.endSample, baseSample + Math.round(pair.start * 16_000));
+          if (pair) {
+            const end = baseSample + Math.round(pair.end * 16_000);
+            // A request without a pause can reveal its wake only here, long after the phrase.
+            if (!candidate) observeCandidate(operation.endSample, end);
+            // A late partial may have measured the pause after the phrase; now its place is known.
+            else measurePhrase(end);
+          }
           if (disposed || current !== epoch) return;
           // Unrelated standby speech is neither kept nor counted toward the word limit.
           if (!candidate) wakeWords = [];
@@ -531,6 +604,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       wakeWords = [];
       fullWords = [];
       candidate = false;
+      backgroundLimit = undefined;
+      activity.unfollow();
       wakeListening = true;
       wakeStopSample = Infinity;
       baseSample = Math.max(startSample, baseSample, throughSample - MAX_RESUME_SAMPLES);
@@ -538,10 +613,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       createWake();
       replay(wake!, wakeQueue, baseSample);
     };
-    const reset = (startSample: number) => {
+    const reset = (startSample: number, sameRoom = false) => {
       if (disposed) return;
       recent.fill(0);
       baseSample = throughSample = startSample;
+      activity.reset(sameRoom);
       vad!._fvad_reset(vadPointer);
       vad!._fvad_set_sample_rate(vadPointer, 16000);
       vad!._fvad_set_mode(vadPointer, 2);
@@ -555,14 +631,16 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         const heap = vad!.HEAP16;
         heap.fill(0, framePointer / 2, framePointer / 2 + 160);
         try {
+          let energy = 0;
           for (let i = 0; i < samples.length; i++) {
             if (!Number.isFinite(samples[i])) throw new Error('local-audio');
             const value = Math.max(-1, Math.min(1, samples[i]!));
             heap[framePointer / 2 + i] = Math.round(value * (value < 0 ? 32768 : 32767));
+            energy += value * value;
           }
           const result = vad!._fvad_process(vadPointer, framePointer, 160);
           if (result < 0) throw new Error('local-vad');
-          return result === 1;
+          return activity.observe(result === 1, energy / samples.length);
         } finally {
           heap.fill(0, framePointer / 2, framePointer / 2 + 160);
         }
@@ -619,11 +697,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         if (disposed || epoch !== current) throw new Error('local-engine');
         return verified();
       },
-      reset,
+      reset: (startSample) => reset(startSample),
       resetWhenIdle: (startSample) => {
         if (disposed || candidate || startSample !== throughSample || wakeQueue.length > 0)
           return false;
-        reset(startSample);
+        reset(startSample, true);
         return true;
       },
       dispose: destroy,
