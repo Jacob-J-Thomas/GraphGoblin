@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SpeechError, type SpeechEngine } from '@graphgoblin/infrastructure/process';
-import { ChatError } from './errors.js';
+import type { ChatError } from './errors.js';
 import { SpeechService } from './speech-service.js';
 
 const wav = Buffer.from('RIFF');
