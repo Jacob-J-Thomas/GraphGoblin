@@ -1,5 +1,6 @@
 import { createStopRecorder } from './stop-intent.js';
 import { launchIdentity, launchPaths, type LaunchPaths } from './instance-identity.js';
+import { SpeechService } from './chat/speech-service.js';
 import { VoiceService, VoiceScripts } from './chat/voice-service.js';
 import { ShutdownController, type ShutdownAction } from './shutdown.js';
 import { existsSync } from 'node:fs';
@@ -10,7 +11,7 @@ import {
 } from '@graphgoblin/domain';
 import { mkdir, realpath } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { CodexDecider, createCodexAdapters } from '@graphgoblin/adapter-codex';
 import {
   FsStorageCapacity,
@@ -23,7 +24,11 @@ import {
   HttpWebhookDelivery,
   createReturnDelivery,
 } from '@graphgoblin/infrastructure/http';
-import { ProcessScripts } from '@graphgoblin/infrastructure/process';
+import {
+  MacSpeechEngine,
+  ProcessScripts,
+  type SpeechEngine,
+} from '@graphgoblin/infrastructure/process';
 import { createOllamaServices, type OllamaServices } from '@graphgoblin/infrastructure/ollama';
 import { CronScheduler, TimerService } from '@graphgoblin/infrastructure/scheduler';
 import {
@@ -124,6 +129,7 @@ export interface ContainerOverrides {
   localKeySource?: 'macos';
   probes?: HttpProbePort;
   scripts?: ScriptPort;
+  speech?: SpeechEngine;
   /** Extra secret-change hooks, run after the container's own. */
   secretHooks?: SecretChangeHook[];
   /** Skip starting the timer, cron, and poll-trigger pollers (tests drive `timers.poll()`, `cron.recover()`, `cron.poll()`, and `polls.poll()` directly). */
@@ -134,6 +140,7 @@ export interface Container {
   ollama: OllamaServices;
   chatAudio: ChatAudioStore;
   voice: VoiceService;
+  speech: SpeechService;
   historyCleanup: HistoryCleanup;
   templates: { catalog: TemplateCatalog };
   config: ApiConfig;
@@ -444,6 +451,10 @@ export async function createContainer(
       processScripts,
     );
     ports.scripts = new VoiceScripts(processScripts, voice);
+    const speech = new SpeechService(
+      overrides.speech ??
+        new MacSpeechEngine(processScripts, join(config.dataDir, 'voice', 'speech')),
+    );
     const templateCatalog = new TemplateCatalog(
       overrides.templateCatalogRoot ??
         fileURLToPath(
@@ -515,6 +526,7 @@ export async function createContainer(
         await audioCleaning?.catch(() => undefined);
         await chatAudio.close();
         await voice.close();
+        await speech.close();
         await stopOllama();
         await historyCleanup.stop();
         cron.stop();
@@ -562,6 +574,7 @@ export async function createContainer(
       ollama,
       chatAudio,
       voice,
+      speech,
       historyCleanup,
       templates,
       config,

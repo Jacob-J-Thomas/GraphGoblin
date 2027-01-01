@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HandsFreeControls } from './HandsFreeControls.js';
+import type { useSpokenReplies } from '../chat/useSpokenReplies.js';
 import type { useHandsFree } from './useHandsFree.js';
 
 type Controls = ReturnType<typeof useHandsFree>;
@@ -27,13 +28,24 @@ function controls(patch: Partial<Controls> = {}): Controls {
     ...patch,
   };
 }
-function show(model: Controls, reason?: string) {
+type Spoken = ReturnType<typeof useSpokenReplies>;
+const spokenReplies = (patch: Partial<Spoken> = {}): Spoken => ({
+  enabled: true,
+  setEnabled: vi.fn(),
+  speaking: false,
+  unavailable: undefined,
+  speak: vi.fn(),
+  stop: vi.fn(),
+  ...patch,
+});
+function show(model: Controls, reason?: string, spoken = spokenReplies()) {
   const onStatus = vi.fn();
   const view = render(
     <HandsFreeControls
       controls={model}
       reason={reason}
       waitingForReply={false}
+      spokenReplies={spoken}
       onStatus={onStatus}
     />,
   );
@@ -59,6 +71,31 @@ describe('compact persistent hands-free controls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(dialog).not.toBeVisible();
     expect(options).toHaveFocus();
+  });
+
+  it('says a reply is being spoken and lets the user stop it or turn it off', () => {
+    const spoken = spokenReplies({ speaking: true });
+    const { onStatus } = show(
+      controls({ preferences, paused: false, playbackActive: true }),
+      undefined,
+      spoken,
+    );
+    expect(onStatus).toHaveBeenCalledWith('Hands-free: Speaking the reply…');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop speaking' }));
+    expect(spoken.stop).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Hands-free options' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Speak replies to voice requests' }));
+    expect(spoken.setEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it('explains beside the choice why this gateway cannot speak', () => {
+    const unavailable = 'This gateway has no speech engine.';
+    show(controls(), undefined, spokenReplies({ unavailable }));
+    expect(screen.queryByRole('button', { name: 'Stop speaking' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hands-free options' }));
+    expect(
+      screen.getByRole('switch', { name: 'Speak replies to voice requests' }),
+    ).toHaveAccessibleDescription(unavailable);
   });
 
   it('keeps direct Enable beside a short visible consent explanation', () => {

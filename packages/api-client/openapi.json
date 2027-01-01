@@ -25002,6 +25002,49 @@
         }
       }
     },
+    "/chat/turns/{id}/speech": {
+      "post": {
+        "summary": "Speak one finished reply",
+        "tags": [
+          "chat"
+        ],
+        "description": "Returns audio/wav made on the gateway by its local speech engine. Nothing is stored: the text stays the record and every request makes the audio again. Markdown is not read, and a long reply stops after about five minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "default": {},
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/chat/audio": {
       "post": {
         "summary": "Upload raw audio for the configured workflow normalizer",

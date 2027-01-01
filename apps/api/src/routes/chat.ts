@@ -62,6 +62,7 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
   const uploads = new FixedWindowRateLimiter(container.ports.clock, 6);
   // Dictation has its own budget at the upload limit, so voice-message admission is unchanged.
   const transcriptions = new FixedWindowRateLimiter(container.ports.clock, 6);
+  const speeches = new FixedWindowRateLimiter(container.ports.clock, 20);
   const reservations = new WeakMap<
     FastifyRequest,
     {
@@ -90,6 +91,8 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
     let decisions: { allowed: boolean; retryAfterSeconds: number }[] = [];
     if (route === 'POST /chat/conversations/:id/turns')
       decisions = [sends.hit(`${request.auth.ownerId}:${chatScope(request.auth).audienceKey}`)];
+    else if (route === 'POST /chat/turns/:id/speech')
+      decisions = [speeches.hit(`${request.auth.ownerId}:${chatScope(request.auth).audienceKey}`)];
     else if (route === 'POST /chat/audio') {
       normalizeChatMediaType(request.headers['content-type']);
       const contentLength = Number(request.headers['content-length']);
@@ -353,6 +356,47 @@ export function registerChatRoutes(app: ApiInstance, container: Container): void
       await service.project(turn); // Tombstones never reach a native command.
       await container.manager.cancel(turn.runId, request.auth.actor);
       return service.project(turn);
+    },
+  );
+
+  app.post(
+    '/chat/turns/:id/speech',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Speak one finished reply',
+        description:
+          'Returns audio/wav made on the gateway by its local speech engine. Nothing is stored: ' +
+          'the text stays the record and every request makes the audio again. Markdown is not ' +
+          'read, and a long reply stops after about five minutes.',
+        params: IdParams,
+        body: EmptyBody,
+        response: { 200: z.any().describe('WAV audio') },
+      },
+    },
+    async (request, reply) => {
+      const controller = new AbortController();
+      const cancel = (): void => {
+        if (!reply.raw.writableFinished) controller.abort();
+      };
+      reply.raw.once('close', cancel);
+      if (reply.raw.destroyed) controller.abort();
+      try {
+        const scope = chatScope(request.auth);
+        const turn = await chat.getTurn(scope, request.params.id);
+        if (!turn) throw new ChatError('CHAT_NOT_FOUND', 404, 'turn not found');
+        const { response } = await service.project(turn);
+        if (!response)
+          throw new ChatError('CHAT_REPLY_UNAVAILABLE', 409, 'this turn has no reply to speak');
+        const wav = await container.speech.speak(
+          `${scope.ownerId}:${scope.audienceKey}`,
+          response.reply,
+          controller.signal,
+        );
+        return reply.type('audio/wav').send(wav);
+      } finally {
+        reply.raw.off('close', cancel);
+      }
     },
   );
 

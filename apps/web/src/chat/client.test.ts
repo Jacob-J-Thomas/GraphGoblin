@@ -148,6 +148,29 @@ it('reads audience-safe pairing readiness and upload operation status with GET',
   expect(fetch.mock.calls.every((call) => call[1]?.method === 'GET')).toBe(true);
 });
 
+it('asks for one reply as audio and refuses anything else', async () => {
+  const { client, fetch } = make();
+  const wav = (type: string) => new Response('RIFF', { headers: { 'content-type': type } });
+  const signal = new AbortController().signal;
+  fetch.mockResolvedValueOnce(wav('audio/wav'));
+  const audio = await client.speech('turn/1', signal);
+  expect(audio.size).toBe(4);
+  const [path, init] = fetch.mock.calls[0]!;
+  expect(path).toBe('/chat/turns/turn%2F1/speech');
+  expect(init).toMatchObject({ method: 'POST', signal, cache: 'no-store', redirect: 'error' });
+  const headers = new Headers(init!.headers);
+  expect(headers.get('accept')).toBe('audio/wav');
+  expect(headers.get('authorization')).toBe('Bearer ggd_device-only');
+  fetch.mockResolvedValueOnce(json({ unexpected: true }));
+  await expect(client.speech('turn')).rejects.toMatchObject({ code: 'CHAT_RESPONSE_INVALID' });
+  fetch.mockResolvedValueOnce(
+    json({ code: 'SPEECH_UNAVAILABLE', detail: 'Synthetic: no speech engine.' }, 409),
+  );
+  await expect(client.speech('turn')).rejects.toEqual(
+    new ChatApiError(409, 'SPEECH_UNAVAILABLE', 'Synthetic: no speech engine.'),
+  );
+});
+
 it('transcribes dictation audio with one typed off-turn POST and no upload identity', async () => {
   const { client, fetch } = make();
   const blob = new Blob(['synthetic'], { type: 'audio/wav' });

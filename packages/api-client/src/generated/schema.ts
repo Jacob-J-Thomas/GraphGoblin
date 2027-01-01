@@ -547,6 +547,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/turns/{id}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Speak one finished reply
+         * @description Returns audio/wav made on the gateway by its local speech engine. Nothing is stored: the text stays the record and every request makes the audio again. Markdown is not read, and a long reply stops after about five minutes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/audio": {
         parameters: {
             query?: never;

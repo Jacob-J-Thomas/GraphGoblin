@@ -1030,6 +1030,12 @@ Workspace protection resolves configured fixed directories and recorded retained
 `GET /chat/pairings/readiness` is owner-only and reports whether enrollment is ready for this
 computer or the configured network origin before creation. Device enrollment stays explicit.
 
+`POST /chat/turns/:id/speech` returns `audio/wav` with the reply of one succeeded turn, for the audience
+that can read the turn (`chat:write` for an owner key). It is made on request and never stored. Refusals:
+404 `CHAT_NOT_FOUND`, 409 `CHAT_REPLY_UNAVAILABLE` (no reply), `SPEECH_EMPTY` (no words) or
+`SPEECH_UNAVAILABLE` (not a Mac), 429 `SPEECH_BUSY` or `RATE_LIMITED`, 499 `SPEECH_CANCELLED` and 502
+`SPEECH_FAILED`. See [ADR-0101](decisions/ADR-0101-spoken-replies.md).
+
 `POST /chat/audio` requires a UUID `Idempotency-Key` and SHA-256 `X-Content-SHA256` for the raw body.
 `GET /chat/audio/requests/:uploadId` reads the same audience-scoped operation without repeating its
 upload. Identities bind exact content; different bytes or audience cannot reuse them. An audio turn

@@ -112,7 +112,11 @@ does not display a reply or enter future history. A model-generated guess is nev
 The session's **Configured by loop** state establishes this static contract only: an unavailable
 executable or malformed external result still fails at runtime. The guided preset adds tested
 Whisper.cpp and OpenAI routes; arbitrary custom normalizers remain the owner’s responsibility.
-There is no browser speech-recognition fallback or speech synthesis.
+There is no browser speech-recognition fallback.
+
+`POST /chat/turns/:id/speech` speaks a finished reply with the macOS gateway's own `say` engine and
+returns WAV ([ADR-0101](decisions/ADR-0101-spoken-replies.md)). It runs outside the turn, stores
+nothing, sends nothing off the gateway and never uses a browser or cloud voice instead.
 
 Audio files live in the private `<dataDir>/chat-audio/` directory and retain their bytes for the
 owner's normalizer. Unused uploads expire after one hour. Consumed files remain available while
