@@ -888,7 +888,9 @@ test('preceding speech and a long request retain only the request in one upload'
     expect(lateOffset).toBeGreaterThan(130_000);
     const lateAligned = bestStart(source, captured, lateOffset);
     expect(lateAligned.correlation).toBeGreaterThan(0.3);
-    expect(Math.abs(lateAligned.frame - aligned.frame)).toBeLessThanOrEqual(320);
+    // A busy host's browser inserts or skips 10 ms blocks before the page sees any audio. One lost
+    // application chunk would shift the clip by 1,600 frames.
+    expect(Math.abs(lateAligned.frame - aligned.frame)).toBeLessThanOrEqual(960);
     expect(lateAligned.frame + frames).toBeGreaterThan(leadingFrames + 190_000);
     const harness = await control(request, '/harness/requests', { instanceId });
     expect(harness['started']).toHaveLength(1);
