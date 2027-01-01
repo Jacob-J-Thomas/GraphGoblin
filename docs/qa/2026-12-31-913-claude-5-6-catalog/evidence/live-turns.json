@@ -1,0 +1,190 @@
+{
+  "packet": "Claude Opus 5.6 and Sonnet 5.6 live turns (#913)",
+  "candidate": "ae486166d27c79b45d71a36170d11df94d0cf765",
+  "node": "v22.22.2",
+  "platform": "darwin-arm64",
+  "cli": "2.1.358 (Claude Code)",
+  "submissions": 2,
+  "preflight": {
+    "state": "ready",
+    "version": "2.1.358",
+    "authMethod": "claude.ai",
+    "models": [
+      {
+        "model": "claude-opus-5-6",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "model": "claude-sonnet-5-6",
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      }
+    ]
+  },
+  "runs": [
+    {
+      "model": "claude-opus-5-6",
+      "effort": "high",
+      "status": "succeeded",
+      "failure": null,
+      "seconds": 2,
+      "answer": "OK",
+      "gateway": {
+        "session": {
+          "harness": "claude",
+          "mode": "fresh",
+          "model": "claude-opus-5-6",
+          "effort": "high"
+        },
+        "policy": {
+          "requestedModel": "claude-opus-5-6",
+          "requestedEffort": "high",
+          "effectiveEffort": null,
+          "authMethod": "claude.ai",
+          "sandbox": "read-only",
+          "configuredTools": "isolated",
+          "tools": [
+            "Read",
+            "Glob",
+            "Grep"
+          ]
+        },
+        "usage": [
+          {
+            "harness": "claude",
+            "model": "claude-opus-5-6",
+            "usage": {
+              "inputTokens": 5061,
+              "outputTokens": 4,
+              "cachedInputTokens": 3309,
+              "reasoningOutputTokens": 0
+            }
+          }
+        ]
+      },
+      "cliReported": [
+        {
+          "requested": {
+            "model": "claude-opus-5-6",
+            "effort": "high"
+          },
+          "assistantModels": [
+            "claude-opus-5-6"
+          ],
+          "init": {
+            "model": "claude-opus-5-6",
+            "permissionMode": "dontAsk",
+            "apiKeySource": "none"
+          },
+          "result": {
+            "subtype": "success",
+            "isError": false,
+            "numTurns": 1,
+            "modelUsage": [
+              "claude-opus-5-6"
+            ]
+          },
+          "exitCode": 0,
+          "signal": null
+        }
+      ]
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "effort": "high",
+      "status": "succeeded",
+      "failure": null,
+      "seconds": 2,
+      "answer": "OK",
+      "gateway": {
+        "session": {
+          "harness": "claude",
+          "mode": "fresh",
+          "model": "claude-sonnet-5-6",
+          "effort": "high"
+        },
+        "policy": {
+          "requestedModel": "claude-sonnet-5-6",
+          "requestedEffort": "high",
+          "effectiveEffort": null,
+          "authMethod": "claude.ai",
+          "sandbox": "read-only",
+          "configuredTools": "isolated",
+          "tools": [
+            "Read",
+            "Glob",
+            "Grep"
+          ]
+        },
+        "usage": [
+          {
+            "harness": "claude",
+            "model": "claude-sonnet-5-6",
+            "usage": {
+              "inputTokens": 5408,
+              "outputTokens": 4,
+              "cachedInputTokens": 3309,
+              "reasoningOutputTokens": 0
+            }
+          }
+        ]
+      },
+      "cliReported": [
+        {
+          "requested": {
+            "model": "claude-sonnet-5-6",
+            "effort": "high"
+          },
+          "assistantModels": [
+            "claude-sonnet-5-6"
+          ],
+          "init": {
+            "model": "claude-sonnet-5-6",
+            "permissionMode": "dontAsk",
+            "apiKeySource": "none"
+          },
+          "result": {
+            "subtype": "success",
+            "isError": false,
+            "numTurns": 1,
+            "modelUsage": [
+              "claude-sonnet-5-6"
+            ]
+          },
+          "exitCode": 0,
+          "signal": null
+        }
+      ]
+    }
+  ],
+  "cleanup": {
+    "newProjectFolders": 1,
+    "removedProjectFolders": 1,
+    "otherNewProjectFolders": 0,
+    "temporaryRootRemoved": true
+  },
+  "ownerSettingsUnchanged": [
+    {
+      "file": "<home>/.claude/settings.json",
+      "present": true,
+      "unchanged": true
+    },
+    {
+      "file": "<home>/.claude/settings.local.json",
+      "present": false,
+      "unchanged": true
+    }
+  ],
+  "apiErrorLines": 0
+}

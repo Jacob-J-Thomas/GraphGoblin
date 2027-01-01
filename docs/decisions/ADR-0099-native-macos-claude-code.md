@@ -58,8 +58,8 @@ documentation discloses this identically.
 Readiness and admission are also identical: version 2.1.326 or newer, the required options, the
 zero-query launch-policy probe, and `claude auth status --json` admitting only
 `authMethod: "claude.ai"` under the same classification on both platforms. The exact catalog ids
-(`claude-opus-5-5`, `claude-fable-5-1`, `claude-fable-5-2`, `claude-sonnet-5-5`,
-`claude-haiku-5-5`) are admitted and CLI aliases are refused.
+listed in [the Claude model table](../06-harness-integration.md#authentication-and-supported-models) are
+admitted and CLI aliases are refused.
 
 ### Executable discovery
 

@@ -1220,17 +1220,32 @@ The adapter requires exact model ids, on both platforms, and refuses CLI aliases
 or `haiku`. Each model starts enabled and uses the same technical readiness, model identity, effort and
 owner catalog enablement checks (ADR-0029).
 
-| Model id            | Catalog name      | Requested efforts                       | Verification                                                                                           |
-| ------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `claude-opus-5-5`   | Claude Opus 5.5   | `low`, `medium`, `high`, `xhigh`, `max` | Bounded native fresh/resume turns on CLI 2.1.285 ([#26 QA report](qa/2026-10-07-issue-26.md))          |
-| `claude-fable-5-1`  | Claude Fable 5.1  | `low`, `medium`, `high`, `xhigh`, `max` | Same technical checks as Opus (ADR-0029)                                                               |
-| `claude-fable-5-2`  | Claude Fable 5.2  | `low`, `medium`, `high`, `xhigh`, `max` | CLI 2.1.352 preflight and simulated turns only                                                         |
-| `claude-sonnet-5-5` | Claude Sonnet 5.5 | `low`, `medium`, `high`, `xhigh`, `max` | 2026-10-18 on CLI 2.1.292 (#206): direct turns at `low` and `max`; one product turn at `high`          |
-| `claude-haiku-5-5`  | Claude Haiku 5.5  | `low`, `medium`, `high`, `xhigh`, `max` | 2026-10-18 on CLI 2.1.292 (#206): direct turns at `low`, `xhigh` and `max`; one product turn at `high` |
+| Model id            | Catalog name      | Requested efforts                       | Verification                                                                                                                                     |
+| ------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `claude-opus-5-5`   | Claude Opus 5.5   | `low`, `medium`, `high`, `xhigh`, `max` | Bounded native fresh/resume turns on CLI 2.1.285 ([#26 QA report](qa/2026-10-07-issue-26.md))                                                    |
+| `claude-opus-5-6`   | Claude Opus 5.6   | `low`, `medium`, `high`, `xhigh`, `max` | 2026-12-31 on CLI 2.1.358 (#913): direct turns at every level; one product turn at `high` ([QA](qa/2026-12-31-913-claude-5-6-catalog/README.md)) |
+| `claude-fable-5-1`  | Claude Fable 5.1  | `low`, `medium`, `high`, `xhigh`, `max` | Same technical checks as Opus (ADR-0029)                                                                                                         |
+| `claude-fable-5-2`  | Claude Fable 5.2  | `low`, `medium`, `high`, `xhigh`, `max` | CLI 2.1.352 preflight and simulated turns only                                                                                                   |
+| `claude-sonnet-5-5` | Claude Sonnet 5.5 | `low`, `medium`, `high`, `xhigh`, `max` | 2026-10-18 on CLI 2.1.292 (#206): direct turns at `low` and `max`; one product turn at `high`                                                    |
+| `claude-sonnet-5-6` | Claude Sonnet 5.6 | `low`, `medium`, `high`, `xhigh`, `max` | 2026-12-31 on CLI 2.1.358 (#913): direct turns at every level; one product turn at `high` ([QA](qa/2026-12-31-913-claude-5-6-catalog/README.md)) |
+| `claude-haiku-5-5`  | Claude Haiku 5.5  | `low`, `medium`, `high`, `xhigh`, `max` | 2026-10-18 on CLI 2.1.292 (#206): direct turns at `low`, `xhigh` and `max`; one product turn at `high`                                           |
 
 Claude Fable 5.2 uses Anthropic's [exact model id](https://platform.claude.com/docs/en/models/fable-5-2/overview)
 and [five effort levels](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2).
 Its catalog default effort is `high`. Fable 5.1 and 5.2 have separate enable switches.
+
+**Opus 5.6 and Sonnet 5.6 verification (2026-12-31, #913).** Installed CLI 2.1.358 with a
+`claude.ai` login. Each direct turn ran `--print` with a one-line prompt, no tools, user settings
+only and `--no-session-persistence` in a fresh empty temporary directory, once per level from
+`low` to `max`. All ten turns succeeded, and the result `modelUsage` reported exactly the
+requested id. Both rows have `high` as their default effort and their own enable switches
+beside Opus 5.5 and Sonnet 5.5. The Claude default model stays `claude-opus-5-5`; adding a version does not
+change a default or a saved selection. The same CLI does not recognise `claude-haiku-5-6`, so
+Haiku 5.5 remains the current Haiku.
+Independent QA then ran one product turn per model at `high` through the API's own adapter, where
+the init record, assistant messages and result usage all reported the requested id, and tested
+seeding, upgrade, dispatch, fallback and refusals ([#913 QA packet](qa/2026-12-31-913-claude-5-6-catalog/README.md)).
+This covers one Claude.ai login; catalog membership does not promise account access.
 
 `none` is not offered for any Claude model: Claude Code 2.1.308 documents `--effort` as `low`,
 `medium`, `high`, `xhigh` or `max` and has no zero-reasoning level, so a saved Claude `none` is

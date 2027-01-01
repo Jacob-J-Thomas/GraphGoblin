@@ -164,6 +164,8 @@ test('Claude inference selection stays family-specific through publish and run',
 
 for (const [model, displayName, effort] of [
   ['claude-fable-5-2', 'Claude Fable 5.2', 'high'],
+  ['claude-opus-5-6', 'Claude Opus 5.6', 'xhigh'],
+  ['claude-sonnet-5-6', 'Claude Sonnet 5.6', 'medium'],
   ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'max'],
   ['claude-haiku-5-5', 'Claude Haiku 5.5', 'low'],
 ] as const) {
@@ -441,9 +443,11 @@ test('Settings separates Claude adapter support from CLI readiness and supports 
   const catalog = page.getByRole('region', { name: 'Model catalog' });
   const models = [
     ['claude-opus-5-5', 'Claude Opus 5.5'],
+    ['claude-opus-5-6', 'Claude Opus 5.6'],
     ['claude-fable-5-1', 'Claude Fable 5.1'],
     ['claude-fable-5-2', 'Claude Fable 5.2'],
     ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+    ['claude-sonnet-5-6', 'Claude Sonnet 5.6'],
     ['claude-haiku-5-5', 'Claude Haiku 5.5'],
   ] as const;
   for (const [model, displayName] of models) {

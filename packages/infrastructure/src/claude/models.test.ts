@@ -7,6 +7,8 @@ import {
   CLAUDE_FABLE_MODEL,
   CLAUDE_HAIKU_MODEL,
   CLAUDE_MODEL,
+  CLAUDE_OPUS_5_6_MODEL,
+  CLAUDE_SONNET_5_6_MODEL,
   CLAUDE_SONNET_MODEL,
 } from './models.js';
 import { resolvedClaudeSettings } from './policy.js';
@@ -20,9 +22,11 @@ describe('exact Claude model capabilities', () => {
     const entries = claudeModelCapabilities();
     expect(entries.map((entry) => entry.model)).toEqual([
       CLAUDE_MODEL,
+      CLAUDE_OPUS_5_6_MODEL,
       CLAUDE_FABLE_MODEL,
       CLAUDE_FABLE_5_2_MODEL,
       CLAUDE_SONNET_MODEL,
+      CLAUDE_SONNET_5_6_MODEL,
       CLAUDE_HAIKU_MODEL,
     ]);
     for (const entry of entries) {
@@ -67,6 +71,28 @@ describe('exact Claude model capabilities', () => {
     });
     // The older Haiku has no effort control in the installed CLI, and aliases are not exact ids.
     for (const model of ['claude-haiku-4-5-20251001', 'claude-haiku-4-5', 'sonnet', 'haiku'])
+      expect(() => resolvedClaudeSettings({ model, effort: 'high' })).toThrow(/model/);
+  });
+
+  it('declares Opus 5.6 and Sonnet 5.6 beside, not instead of, the 5.5 versions (#913)', () => {
+    expect(CLAUDE_OPUS_5_6_MODEL).toBe('claude-opus-5-6');
+    expect(CLAUDE_SONNET_5_6_MODEL).toBe('claude-sonnet-5-6');
+    // The harness default stays Opus 5.5; adding a version never changes the default.
+    expect(CLAUDE_MODEL).toBe('claude-opus-5-5');
+    const byModel = new Map(claudeCatalogModels().map((entry) => [entry.model, entry]));
+    expect(byModel.get(CLAUDE_OPUS_5_6_MODEL)).toEqual({
+      model: CLAUDE_OPUS_5_6_MODEL,
+      displayName: 'Claude Opus 5.6',
+      efforts: SUPPORTED_EFFORTS,
+    });
+    expect(byModel.get(CLAUDE_SONNET_5_6_MODEL)).toEqual({
+      model: CLAUDE_SONNET_5_6_MODEL,
+      displayName: 'Claude Sonnet 5.6',
+      efforts: SUPPORTED_EFFORTS,
+    });
+    for (const model of [CLAUDE_MODEL, CLAUDE_SONNET_MODEL]) expect(byModel.has(model)).toBe(true);
+    // Neighbouring identities that the installed CLI does not recognise stay refused.
+    for (const model of ['claude-haiku-5-6', 'claude-opus-5-6-20261231', 'opus', 'claude-sonnet-5'])
       expect(() => resolvedClaudeSettings({ model, effort: 'high' })).toThrow(/model/);
   });
 
