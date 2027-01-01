@@ -162,6 +162,11 @@ const MAX_QUEUED_OPERATIONS = 100;
 /** Speech heard after a phrase before a full-vocabulary partial may dismiss it. */
 const DISMISSAL_CONTEXT_SAMPLES = 16_000;
 const CHUNK_SAMPLES = 1600;
+/** Work posted ahead to the worker. The rest waits here so an abandoned capture can drop it. */
+const MAX_POSTED_OPERATIONS = 2;
+const MAX_LAG_SAMPLES = MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES;
+/** A disproved phrase older than this is skipped so standby restarts well inside the lag bound. */
+const MAX_RESUME_SAMPLES = 8 * 16_000;
 /** Silence the full recognizer decodes while loading. */
 const PREPARATION_SAMPLES = 16_000;
 const MAX_WORDS = 1024;
@@ -182,6 +187,10 @@ interface Operation {
    */
   kind: 'idle' | 'replay' | 'live';
   endSample: number;
+  /** The queue's own copy: callers erase theirs on return, possibly before this is posted. */
+  audio?: Float32Array;
+  /** Unset once posted to the worker, after which it can no longer be withdrawn. */
+  post?: (() => void) | undefined;
   resolve?: () => void;
   reject?: () => void;
 }
@@ -219,6 +228,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   let fullAccepted = 0;
   /** Stream position of the full recognizer's time zero for the current capture. */
   let fullOrigin = 0;
+  let wakeRecognized = 0;
   let fullRecognized = 0;
   /** Input covered by full-vocabulary finals; words before it can no longer change. */
   let fullFinalized = 0;
@@ -230,7 +240,10 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
     epoch++;
     rejectLoading?.();
     rejectLoading = undefined;
-    for (const operation of [...wakeQueue, ...fullQueue]) operation.reject?.();
+    for (const operation of [...wakeQueue, ...fullQueue]) {
+      operation.audio?.fill(0);
+      operation.reject?.();
+    }
     wake?.remove();
     full?.remove();
     wake = full = undefined;
@@ -290,6 +303,13 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       vad._fvad_set_mode(vadPointer, 2) !== 0
     )
       throw new Error('local-vad');
+    /** The cheap constrained recognizer is never held back; the full one stays withdrawable. */
+    const post = (queue: Operation[]) => {
+      for (const operation of queue === fullQueue ? queue.slice(0, MAX_POSTED_OPERATIONS) : queue) {
+        operation.post?.();
+        operation.post = undefined;
+      }
+    };
     const feed = (
       recognizer: Recognizer,
       queue: Operation[],
@@ -297,9 +317,16 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       samples: Float32Array,
       endSample: number,
     ) => {
-      queue.push({ final: false, kind, endSample });
       if (recognizer === full) fullAccepted += samples.length;
-      recognizer.acceptWaveformFloat(samples, 16000);
+      const audio = samples.slice();
+      queue.push({
+        final: false,
+        kind,
+        endSample,
+        audio,
+        post: () => recognizer.acceptWaveformFloat(audio, 16000),
+      });
+      post(queue);
     };
     const replay = (recognizer: Recognizer, queue: Operation[], start: number) => {
       for (let from = start; from < throughSample; from += CHUNK_SAMPLES) {
@@ -313,8 +340,14 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       queue: Operation[],
       settlement: Partial<Operation> = {},
     ) => {
-      queue.push({ final: true, kind: 'live', endSample: throughSample, ...settlement });
-      recognizer.retrieveFinalResult();
+      queue.push({
+        final: true,
+        kind: 'live',
+        endSample: throughSample,
+        post: () => recognizer.retrieveFinalResult(),
+        ...settlement,
+      });
+      post(queue);
     };
     /** The last adjacent constrained pair, in seconds from baseSample. */
     const wakePair = (words: readonly RecognizedWord[]) => {
@@ -387,6 +420,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           return;
         }
         receive(operation, message, result?.filter(validWord));
+        if (live()) post(queue);
         if (live()) operation.resolve?.();
         else operation.reject?.();
       };
@@ -404,6 +438,7 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         wakeQueue,
         () => wake,
         (operation, message, words) => {
+          wakeRecognized = operation.endSample;
           if (!words) {
             if (!candidate && /(?:^|\s)hey goblin\s*$/.test(message.result?.partial ?? ''))
               observeCandidate(operation.endSample);
@@ -422,7 +457,9 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
           if (disposed || current !== epoch) return;
           // Unrelated standby speech is neither kept nor counted toward the word limit.
           if (!candidate) wakeWords = [];
-          if (candidate && !pair) reject(operation.endSample);
+          // Resume where the false partial was heard: always past the previous start, and early
+          // enough that a wake straddling this final is not split.
+          if (candidate && !pair) reject(wakeStopSample - WAKE_TAIL_SAMPLES);
           else notify();
         },
         JSON.stringify(['hey goblin', '[unk]']),
@@ -470,6 +507,13 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
     };
     /** Detach the full recognizer from this capture and displace its decoded audio with silence. */
     const idleFull = () => {
+      const posted = fullQueue.filter((operation) => !operation.post);
+      for (const { post: unposted, audio } of fullQueue)
+        if (unposted && audio) {
+          fullAccepted -= audio.length;
+          audio.fill(0);
+        }
+      fullQueue.splice(0, fullQueue.length, ...posted);
       for (const operation of fullQueue) {
         operation.kind = 'idle';
         delete operation.resolve;
@@ -489,14 +533,15 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       candidate = false;
       wakeListening = true;
       wakeStopSample = Infinity;
-      baseSample = Math.max(startSample, throughSample - recent.length);
+      baseSample = Math.max(startSample, baseSample, throughSample - MAX_RESUME_SAMPLES);
+      wakeRecognized = baseSample;
       createWake();
       replay(wake!, wakeQueue, baseSample);
     };
     const reset = (startSample: number) => {
       if (disposed) return;
       recent.fill(0);
-      throughSample = startSample;
+      baseSample = throughSample = startSample;
       vad!._fvad_reset(vadPointer);
       vad!._fvad_set_sample_rate(vadPointer, 16000);
       vad!._fvad_set_mode(vadPointer, 2);
@@ -525,8 +570,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       push: (samples, startSample) => {
         if (disposed || startSample !== throughSample || samples.length > CHUNK_SAMPLES)
           throw new Error('local-engine');
-        const lag = (queue: Operation[]) => queue.filter(({ kind }) => kind === 'live').length;
-        if (Math.max(lag(wakeQueue), lag(fullQueue)) >= MAX_QUEUED_OPERATIONS)
+        const verifying = fullQueue.filter(({ kind }) => kind === 'live').length;
+        if (
+          (wakeListening && throughSample - wakeRecognized >= MAX_LAG_SAMPLES) ||
+          verifying >= MAX_QUEUED_OPERATIONS
+        )
           throw new LocalEngineOverloadError();
         for (let i = 0; i < samples.length; i++)
           recent[(startSample + i) % recent.length] = samples[i]!;

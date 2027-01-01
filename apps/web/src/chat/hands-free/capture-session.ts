@@ -109,8 +109,6 @@ interface Candidate {
   boundary?: { startSample: number; endSample: number };
   requestSpeech?: { startSample: number; endSample: number };
   finalization?: FinalizeEvent;
-  /** Long silences heard before proof arrived; the first one inside the request ends it. */
-  gaps: { startSample: number }[];
   /** Fixed request end. Speech after it belongs to nobody's request and is never sent. */
   endSample?: number | undefined;
 }
@@ -153,6 +151,8 @@ export class HandsFreeCaptureSession {
   private retainedStart = 0;
   private retainedEnd = 0;
   private lastSpeechEnd: number | undefined;
+  /** Where each long silence in the retained audio began. */
+  private gaps: number[] = [];
   private candidate: Candidate | undefined;
 
   constructor(options: CaptureOptions = {}) {
@@ -223,7 +223,7 @@ export class HandsFreeCaptureSession {
     );
     const candidate = this.candidate;
     const events: CaptureEvent[] = [];
-    if (candidate && frame.speech) this.observeGap(candidate, frame.startSample);
+    if (frame.speech) this.observeGap(frame.startSample);
     if (
       candidate?.finalization?.reason === 'silence' &&
       frame.speech &&
@@ -277,7 +277,6 @@ export class HandsFreeCaptureSession {
       id: ++this.candidateSequence,
       observedAtSample: input.observedAtSample,
       retainedStartSample: this.retainedStart,
-      gaps: [],
     };
     return this.candidate.id;
   }
@@ -313,9 +312,7 @@ export class HandsFreeCaptureSession {
         endSample: Math.max(proof.endSample, candidate.requestSpeech?.endSample ?? 0),
       };
       const requestStart = candidate.requestSpeech.startSample;
-      candidate.endSample ??= candidate.gaps.find(
-        ({ startSample }) => startSample > requestStart,
-      )?.startSample;
+      candidate.endSample ??= this.gaps.find((startSample) => startSample > requestStart);
       if (candidate.endSample !== undefined)
         candidate.requestSpeech.endSample = Math.min(
           candidate.requestSpeech.endSample,
@@ -422,17 +419,19 @@ export class HandsFreeCaptureSession {
       : Math.max(this.lastSpeechEnd, proofEnd ?? 0);
   }
 
-  /** Speech resumed: a silence past the limit and grace ends the request that came before it. */
-  private observeGap(candidate: Candidate, resumedAt: number): void {
+  /**
+   * Speech resumed: a silence past the limit and grace ends the request that came before it. Gaps
+   * are kept for all retained audio, because a wake can be recognized after they have passed.
+   */
+  private observeGap(resumedAt: number): void {
     const startSample = this.speechEnd();
     if (
-      candidate.endSample !== undefined ||
       startSample === undefined ||
       resumedAt - startSample < this.silenceSamples + RESUME_GRACE_SAMPLES
     )
       return;
-    if (candidate.requestSpeech) candidate.endSample = startSample;
-    else candidate.gaps.push({ startSample });
+    this.gaps.push(startSample);
+    if (this.candidate?.requestSpeech) this.candidate.endSample ??= startSample;
   }
 
   private evaluate(): CaptureEvent[] {
@@ -488,10 +487,12 @@ export class HandsFreeCaptureSession {
     this.retainedStart = this.nextSample;
     this.retainedEnd = this.nextSample;
     this.lastSpeechEnd = undefined;
+    this.gaps = [];
     this.candidate = undefined;
   }
 
   private dropBefore(boundary: number): void {
+    this.gaps = this.gaps.filter((startSample) => startSample > boundary);
     for (let sample = this.retainedStart; sample < Math.min(boundary, this.retainedEnd); sample++) {
       this.buffer[sample % this.buffer.length] = 0;
     }

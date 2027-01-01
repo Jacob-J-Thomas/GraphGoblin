@@ -80,8 +80,9 @@ second more, is finalized and rests until that reset. The conjunctive proof abov
 A candidate is rejected when its constrained final contains no wake phrase, when a full-vocabulary
 final covers the phrase without agreeing, or when a full-vocabulary partial has heard a further
 second of speech without “goblin”. Only finals can accept a wake; a partial can only dismiss one.
-Rejection returns to standby from the end of the disproved phrase and replays the retained audio,
-so a real wake spoken meanwhile is still heard.
+Rejection returns to standby from the end of the disproved phrase, or at most eight seconds back,
+and replays the retained audio, so a real wake spoken meanwhile is still heard. The full recognizer
+receives work two chunks at a time; an abandoned capture's remaining audio is withdrawn.
 
 One full-vocabulary recognizer is kept for the engine's lifetime, because its search graph is
 composed lazily and a new instance decodes speech about three times slower. Ending a capture

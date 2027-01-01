@@ -304,6 +304,49 @@ describe('frame-indexed hands-free request capture', () => {
     },
   );
 
+  it.each(['late candidate', 'released false candidate'])(
+    'ends the request at its own silence when the wake is only recognized afterwards: %s',
+    (order) => {
+      const f = fixture();
+      f.append(320, true, 0.25);
+      if (order === 'released false candidate') {
+        const earlier = f.session.candidateWake({
+          generation: f.generation,
+          observedAtSample: 320,
+        })!;
+        f.append(640, true, 0.5);
+        f.append(64_000);
+        f.append(1600, true, 0.9);
+        f.session.releaseWake(f.generation, earlier);
+      } else {
+        f.append(640, true, 0.5);
+        f.append(64_000);
+        f.append(1600, true, 0.9);
+      }
+      const candidateId = f.session.candidateWake({
+        generation: f.generation,
+        observedAtSample: f.session.snapshot().nextSample,
+      })!;
+      const finalize = finalization(
+        f.session.verifyWakeBoundary({
+          generation: f.generation,
+          candidateId,
+          phraseStartSample: 0,
+          phraseEndSample: 320,
+          requestSpeech: { startSample: 320, endSample: 66_000 },
+        }),
+      );
+      const ready = f.session
+        .completeFinalization({
+          generation: f.generation,
+          token: finalize.token,
+          flushedThroughSample: f.session.snapshot().nextSample,
+        })
+        .find((item): item is ReadyEvent => item.type === 'ready')!;
+      expect(ready.endSample).toBe(960);
+    },
+  );
+
   it('keeps a late-proved request inside the recording limit', () => {
     const f = lateProof(48_000, { maxRequestMs: 20 });
     const finalize = finalization(f.verify(600));

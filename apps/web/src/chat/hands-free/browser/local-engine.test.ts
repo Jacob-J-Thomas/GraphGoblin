@@ -153,7 +153,7 @@ async function fixture() {
 const PREPARED = 1;
 async function prepared() {
   const f = await fixture();
-  acknowledge(f.full, f.full.acceptWaveformFloat.mock.calls.length);
+  acknowledge(f.full, 10);
   f.full.acceptWaveformFloat.mockClear();
   return f;
 }
@@ -225,13 +225,16 @@ describe('local speech worker protocol', () => {
     // Acknowledged through chunk 38 of 40, so the replay covers chunks 18 to 39.
     expect(f.callbacks.candidate).toHaveBeenCalledExactlyOnceWith(64_000);
     f.engine.push(chunk(40), 64_000);
+    expect(f.engine.recognizedSample()).toBe(18 * 1600);
+    // Only two chunks are posted ahead, so an abandoned capture can withdraw the rest.
+    expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(2);
+    acknowledge(f.full, 1);
+    expect(f.engine.recognizedSample()).toBe(19 * 1600);
+    acknowledge(f.full, 21);
     const heard = f.full.acceptWaveformFloat.mock.calls.map(
       ([samples]) => Math.round((samples as Float32Array)[0]! * 100) - 1,
     );
     expect(heard).toEqual(Array.from({ length: 23 }, (_, i) => i + 18));
-    expect(f.engine.recognizedSample()).toBe(18 * 1600);
-    acknowledge(f.full, 1);
-    expect(f.engine.recognizedSample()).toBe(19 * 1600);
     f.wake.emit('partialresult', { partial: '' });
     f.wake.emit('result', { result: [word('hey', 3, 3.2), word('goblin', 3.2, 3.6)] });
     f.full.emit('result', {
@@ -242,6 +245,21 @@ describe('local speech worker protocol', () => {
       phraseEndSample: 57_600,
       requestSpeech: { startSample: 57_600, endSample: 60_800 },
     });
+  });
+
+  it('verifies real audio even though the caller erases each chunk on return', async () => {
+    const f = await candidate();
+    for (let i = 1; i < 6; i++) {
+      const samples = new Float32Array(1600).fill(i / 10);
+      f.engine.push(samples, i * 1600);
+      samples.fill(0);
+    }
+    const heard: number[] = [];
+    f.full.acceptWaveformFloat.mockImplementation((samples: Float32Array) => {
+      heard.push(Math.round(samples[0]! * 10));
+    });
+    acknowledge(f.full, 6);
+    expect(heard).toEqual([2, 3, 4, 5]);
   });
 
   it('verifies finals before boundaries after an early wake candidate', async () => {
@@ -266,6 +284,7 @@ describe('local speech worker protocol', () => {
     expect(f.wake.retrieveFinalResult).toHaveBeenCalledOnce();
     f.engine.push(new Float32Array(1600), 9600);
     expect(f.wake.acceptWaveformFloat).toHaveBeenCalledTimes(6);
+    acknowledge(f.full, 7);
     expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(7);
   });
 
@@ -448,6 +467,8 @@ describe('local speech worker protocol', () => {
     const f = await candidate();
     f.engine.push(new Float32Array(1600).fill(0.5), 1600);
     f.engine.reset(3200);
+    acknowledge(f.full, 2);
+    f.full.emit('result', {});
     expect(f.full.remove).not.toHaveBeenCalled();
     expect(f.full.retrieveFinalResult).toHaveBeenCalledOnce();
     const last = f.full.acceptWaveformFloat.mock.calls.at(-1)![0] as Float32Array;
@@ -460,6 +481,7 @@ describe('local speech worker protocol', () => {
 
   it('never lets words from an abandoned capture verify a later one', async () => {
     const f = await candidate();
+    for (let i = 1; i < 4; i++) f.engine.push(new Float32Array(1600).fill(0.5), i * 1600);
     f.engine.reset(3200);
     const second = model.recognizers[2]!;
     // The later phrase sits a second into its stream, so stale words map to plausible times.
@@ -468,12 +490,17 @@ describe('local speech worker protocol', () => {
     second.emit('partialresult', { partial: '[unk] hey goblin' });
     const position = f.engine.recognizedSample();
     const phrase = later(shortWake, 1);
-    // Prepared silence, the first capture's chunk and the displacing silence.
-    const accepted = PREPARED + 0.2;
+    // Prepared silence, two posted chunks and the displacing silence; two more were withdrawn.
+    const accepted = PREPARED + 0.3;
+    f.full.emit('partialresult', { partial: 'hey goblin question' });
     f.full.emit('partialresult', { partial: 'hey goblin question' });
     f.full.emit('result', { result: later(shortFull, 1 + accepted) });
     f.full.emit('partialresult', { partial: '' });
     expect(f.engine.recognizedSample()).toBe(position);
+    const loud = f.full.acceptWaveformFloat.mock.calls.filter(
+      ([samples]) => (samples as Float32Array)[0] === 0.5,
+    );
+    expect(loud).toHaveLength(1);
     const final = f.engine.flush();
     second.emit('result', { result: phrase });
     await settle();
@@ -542,6 +569,37 @@ describe('local speech worker protocol', () => {
     },
   );
 
+  it.each([1600, 9600])(
+    'never retries the same false partial, even when its final comes early: %i',
+    async (through) => {
+      const f = await prepared();
+      f.callbacks.rejected.mockReturnValue(true);
+      f.engine.push(new Float32Array(1600), 0);
+      f.wake.emit('partialresult', { partial: 'hey goblin' });
+      for (let at = 1600; at < 9600; at += 1600) f.engine.push(new Float32Array(1600), at);
+      acknowledge(f.wake, through / 1600 - 1);
+      f.wake.emit('result', { result: [word('[unk]', 0, 0.1)] });
+      const heard = model.recognizers[2]!.acceptWaveformFloat.mock.calls.reduce(
+        (sum, [samples]) => sum + (samples as Float32Array).length,
+        0,
+      );
+      expect(heard).toBe(9600 - 1600);
+    },
+  );
+
+  it('reports overload when standby itself falls ten seconds behind after a rejection', async () => {
+    const f = await prepared();
+    f.callbacks.rejected.mockReturnValue(true);
+    f.engine.push(new Float32Array(1600), 0);
+    f.wake.emit('partialresult', { partial: 'hey goblin' });
+    for (let i = 1; i < 90; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    acknowledge(f.wake, 5);
+    f.wake.emit('result', { result: [word('[unk]', 0, 0.1)] });
+    // Standby restarts eight seconds back, not at the nine-second-old phrase.
+    for (let i = 90; i < 110; i++) f.engine.push(new Float32Array(1600), i * 1600);
+    expect(() => f.engine.push(new Float32Array(1600), 176_000)).toThrow(LocalEngineOverloadError);
+  });
+
   it('hears a real wake spoken while a near phrase was still being disproved', async () => {
     const f = await prepared();
     f.callbacks.rejected.mockReturnValue(true);
@@ -579,6 +637,7 @@ describe('local speech worker protocol', () => {
     const first = f.full.acceptWaveformFloat.mock.calls[0]![0] as Float32Array;
     // Two seconds before "hey" at 3 s, not two seconds before the final at 7 s.
     expect(Math.round(first[0]! * 100)).toBe(10);
+    acknowledge(f.full, 60);
     expect(f.full.acceptWaveformFloat).toHaveBeenCalledTimes(60);
   });
 
