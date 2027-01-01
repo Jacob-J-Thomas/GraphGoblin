@@ -147,6 +147,18 @@ describe('RequestEndpoint', () => {
     }
   });
 
+  it('hears a question up to 9 dB below the phrase over ordinary room sound', () => {
+    for (const [level, asked] of [
+      [-28.5, true],
+      [-29.5, false],
+    ] as const) {
+      const f = fixture(400, -40);
+      f.phrase();
+      f.hear(200, level);
+      expect(f.heard() !== undefined).toBe(asked);
+    }
+  });
+
   it('does not call the room quiet before it has heard three seconds of it', () => {
     const f = fixture(289, -60);
     f.phrase();

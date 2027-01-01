@@ -31,6 +31,10 @@ describe('verified wake phrase', () => {
       ),
     ).toEqual(boundary);
   });
+  it('accepts a quick phrase the recognizer is only fairly sure of', () => {
+    const quick = [word('hey', 0.1, 0.25), word('goblin', 0.28, 0.61, 0.9)];
+    expect(verifiedWake(quick, 0, 32_000)).toBeDefined();
+  });
   it('bounds a phrase whose “hey” was placed at the start of earlier noise', () => {
     const early = [word('hey', 0.1, 14), word('goblin', 14, 14.5)];
     expect(verifiedWake(early, 0, 320_000)).toEqual({
@@ -376,8 +380,7 @@ describe('local speech worker protocol', () => {
   });
 
   it('rejects pending finalization on a recognizer error and ignores late replies', async () => {
-    const f = await fixture();
-    f.engine.push(new Float32Array(1600), 0);
+    const f = await phrase();
     const final = f.engine.flush();
     const rejected = expect(final).rejects.toThrow('local-engine');
     f.wake.emit('error');
@@ -441,11 +444,10 @@ describe('local speech worker protocol', () => {
   });
 
   it('cancels pending operations on reset and ignores old callbacks', async () => {
-    const f = await fixture();
-    f.engine.push(new Float32Array(1600), 0);
+    const f = await phrase();
     const final = f.engine.flush();
     const rejected = expect(final).rejects.toThrow('local-engine');
-    f.engine.reset(3200);
+    f.engine.reset(6400);
     await rejected;
     expect(f.wake.remove).toHaveBeenCalledOnce();
     f.wake.emit('partialresult', { partial: 'hey goblin' });

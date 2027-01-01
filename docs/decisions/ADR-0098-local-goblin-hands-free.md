@@ -109,7 +109,7 @@ in memory, and they describe the same room across standby maintenance.
 
 These limits are known:
 
-- A television or another person as loud as the talker, and nearly as continuous, keeps the request
+- A television or another person within 9 dB of the talker, and nearly as continuous, keeps the request
   open until it pauses, **Send request now** or the 120-second limit, and is part of the clip.
 - A question more than 9 dB softer than the wake phrase is missed or cut short unless the room was
   quiet. **Send request now** still sends it.
