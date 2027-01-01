@@ -129,11 +129,13 @@ talker's level, starts only after the wake phrase, or plays while the talker was
 before the phrase. A question more than about 13 dB below the wake phrase can still be cut when a
 television or conversation preceded it.
 
-Two cases are known and not yet handled. When a pause follows the wake phrase, the recognizer can
-place the end of “goblin” late, so the phrase measures too quiet; a wake phrase said alone can then
-take a television about 20 dB below the talker as its request and send it. And a wake phrase within
-about half a second of listening starting has no earlier sound to compare with, so a television that
-is already playing can keep that request open.
+When a pause follows the wake phrase, the constrained final can place the end of “goblin” late. The
+second measurement then includes the pause, so it never lowers the level of the same phrase. Without
+that rule, a wake phrase said alone could take a television as its request and send it.
+
+One case is known and not yet handled. A wake phrase within about half a second of listening starting
+has no earlier sound to compare with, so a television that is already playing can keep that request
+open.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds
