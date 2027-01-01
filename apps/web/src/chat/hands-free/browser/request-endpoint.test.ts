@@ -75,6 +75,37 @@ describe('RequestEndpoint', () => {
     expect(f.heard()).toMatchObject({ start, end: start + 410, ended: true });
   });
 
+  it.each([
+    [30, 10],
+    [30, 20],
+    [30, 40],
+    [60, 30],
+    [150, 20],
+    [150, 40],
+    [190, 20],
+  ])('keeps short last words after a pause of %i frames: %i frames', (pause, words) => {
+    const f = fixture();
+    f.phrase();
+    const start = f.at();
+    f.hear(100, -22);
+    f.hear(pause, -50);
+    f.hear(words, -22);
+    f.hear(SILENCE, -50);
+    expect(f.heard()).toEqual({ start, end: start + 100 + pause + words + 20, ended: true });
+  });
+
+  it('ends a little before the whole interval, and adds nothing said later', () => {
+    const f = fixture();
+    f.phrase();
+    const start = f.at();
+    f.hear(100, -22);
+    f.hear(200, -50);
+    expect(f.heard()).toMatchObject({ ended: false });
+    f.hear(1, -50);
+    f.hear(100, -22);
+    expect(f.heard()).toEqual({ start, end: start + 120, ended: true });
+  });
+
   it('ends while a television reaches the level of the talker in short bursts', () => {
     const f = fixture(400, -32);
     f.phrase();
@@ -161,22 +192,21 @@ describe('RequestEndpoint', () => {
     expect(f.heard()).toBeUndefined();
   });
 
-  it('forgets the phrase but knows the room after standby maintenance', () => {
-    const f = fixture(400, -60);
-    f.phrase();
-    f.hear(200, -22);
-    f.endpoint.reset(f.at() * 160, true);
-    expect(f.heard()).toBeUndefined();
-    f.hear(70, -60, false);
-    f.phrase();
-    f.hear(200, -33);
-    // The earlier speech is part of what was heard, so this room is no longer silent.
-    expect(f.heard()).toBeUndefined();
-    f.endpoint.reset(f.at() * 160);
-    f.hear(289, -60, false);
-    f.phrase();
-    f.hear(200, -33);
-    expect(f.heard()).toBeUndefined();
+  it('forgets the phrase but knows the room until it is reset', () => {
+    for (const reset of [false, true]) {
+      const f = fixture(400, -60);
+      f.phrase();
+      f.hear(100, -22);
+      f.endpoint.unfollow();
+      expect(f.heard()).toBeUndefined();
+      f.hear(1_000, -60, false);
+      if (reset) f.endpoint.reset(f.at() * 160);
+      f.hear(100, -60, false);
+      f.phrase();
+      // Soft speech counts only while the room is known to be quiet.
+      f.hear(200, -33);
+      expect(f.heard() === undefined).toBe(reset);
+    }
   });
 
   it('keeps judging across its bounded history', () => {

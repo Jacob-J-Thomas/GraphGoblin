@@ -95,10 +95,11 @@ silent, with 90% of them more than 24 dB below it, 16 dB is allowed, so a questi
 quiet room is heard.
 
 - A request starts when half of a 0.3-second span is the talker.
-- It ends when less than a fifth of the silence interval is. Any single burst must not restart the
-  interval, because a television reaches the talker's level in short bursts.
-- The clip ends 0.2 seconds after the talker's last word: the last such frame before a gap of a
-  quarter of a second.
+- It ends when less than a fifth of the silence interval is, so about 2 seconds after the talker
+  stops with the 2.5-second default. Any single burst must not restart the interval, because a
+  television reaches the talker's level in short bursts.
+- The clip ends 0.2 seconds after the last word: 0.1 seconds of the talker without a gap longer than
+  a quarter of a second. It may keep a word of the television, but never drops one of the talker's.
 
 The level stays fixed while the request is open. Only numeric levels are kept, for at most 90 seconds,
 in memory, and they describe the same room across standby maintenance.
@@ -116,13 +117,13 @@ follow-up window. Keep the wake wait separate: without a request, five seconds
 after the wake was observed abandon it, whatever else is heard; the shorter request-silence setting
 never ends a wake-only candidate. Count that wait in canonical PCM, and only through audio that
 recognition has finished processing. After request speech, show pending send. Speech that resumes
-before the interval has passed continues the same clip. Once it has passed the request's end is fixed,
+before the request has ended continues the same clip. After that its end is fixed,
 and nothing said afterwards is added while the clip is finalized. Send
 request now and Cancel request recording remain explicit controls. Manual Send fixes its
 endpoint at the acknowledged worklet flush, preserves the final frames through that boundary
 and releases the microphone while wake verification finishes. It is the talker's own statement that
-there is a request, so a request too soft for the endpoint is sent if the voice detector heard at
-least 0.3 seconds after the phrase. Finalization
+there is a request, so a request too soft for the endpoint is sent if the voice detector heard speech
+0.3 seconds or more past the phrase. Finalization
 requires the flush acknowledgement, a verified wake and a request before releasing one
 trimmed PCM16 payload. Respect the existing 120-second and byte bounds; never send empty or
 unverified PCM.
@@ -195,7 +196,8 @@ this repository and are deleted after this change merges.
 - The previous endpoint restarted the silence interval on any 0.12-second burst. The peaks of the
   television were only 8 to 10 dB below the talker, in the raw microphone signal as well.
 
-Alternatives were measured against the same recordings. Adding near words to the constrained grammar
+Alternatives were measured against the same recordings. Waiting for the whole interval after every
+word held requests open for television speech, one of them for 23 seconds longer. Adding near words to the constrained grammar
 made it miss a real wake. Margins other than 8 dB and a fifth of the interval sent fewer of the
 requests or cut them. The QA packet for this change holds the results, including a later set
 of recordings that the rules were not tuned on.

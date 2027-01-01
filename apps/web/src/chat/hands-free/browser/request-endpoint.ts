@@ -7,7 +7,7 @@ export interface HeardRequest {
 }
 
 const FRAME_SAMPLES = 160;
-/** One minute and a margin: longer than any request with its wake phrase. */
+/** Ninety seconds: far more than is judged at once, even when a wake is recognized late. */
 const HISTORY_FRAMES = 9_000;
 /** The phrase level is the one these many 10 ms frames reach, so a click cannot set it. */
 const LEVEL_FRAMES = 18;
@@ -25,7 +25,11 @@ const ONSET_FRAMES = 30;
  * reach the talker's level in short bursts, so any single burst must not restart the interval.
  */
 const ENDED_SHARE = 0.2;
-/** Within the interval, the talker's last word ends at the first gap this long. */
+/**
+ * The clip still keeps the last word said before that: this many loud frames without a long gap
+ * between them. A shorter sound is a burst. When the two look alike, the sound is kept.
+ */
+const WORD_FRAMES = 10;
 const WORD_GAP_FRAMES = 25;
 /** Kept after the last loud frame, for a fading last sound. */
 const TAIL_FRAMES = 20;
@@ -42,6 +46,8 @@ export class RequestEndpoint {
   private start: number | undefined;
   private end: number | undefined;
   private heard = 0;
+  private wordEnd = 0;
+  private wordLoud = 0;
 
   /** One 10 ms frame, its voice-detector verdict and mean power. */
   observe(voice: boolean, power: number): void {
@@ -64,22 +70,32 @@ export class RequestEndpoint {
     this.threshold = level - (quiet ? QUIET_ROOM_MARGIN_DB : TALKER_MARGIN_DB);
     this.cursor = this.phraseEnd;
     this.start = this.end = undefined;
-    this.heard = this.phraseEnd;
+    this.heard = this.wordEnd = this.phraseEnd;
+    this.wordLoud = 0;
   }
 
-  /** The request so far. It ends once this many frames pass without the talker. */
+  /** The request so far. It ends once most of this many frames pass without the talker. */
   request(silenceFrames: number): HeardRequest | undefined {
     if (this.threshold === undefined) return undefined;
     for (; this.end === undefined && this.cursor <= this.next; this.cursor++) {
-      if (this.cursor > this.phraseEnd && this.isLoud(this.cursor - 1)) this.heard = this.cursor;
+      if (this.cursor > this.phraseEnd && this.isLoud(this.cursor - 1)) {
+        if (this.cursor - this.heard > WORD_GAP_FRAMES) this.wordLoud = 0;
+        this.heard = this.cursor;
+        if (++this.wordLoud >= WORD_FRAMES) this.wordEnd = this.cursor;
+      }
       if (this.start === undefined) {
         const from = this.cursor - ONSET_FRAMES;
         if (from >= this.phraseEnd && this.loud(from, this.cursor) >= ONSET_FRAMES / 2)
           this.start = from;
       } else {
         const from = this.cursor - silenceFrames;
-        if (from >= this.start && this.loud(from, this.cursor) < ENDED_SHARE * silenceFrames)
-          this.end = this.lastWord(from);
+        if (
+          from >= this.start &&
+          // Never in the middle of a word that began in time.
+          this.cursor - this.heard >= WORD_GAP_FRAMES &&
+          this.loud(from, this.cursor) < ENDED_SHARE * silenceFrames
+        )
+          this.end = Math.min(this.wordEnd + TAIL_FRAMES, this.cursor);
       }
     }
     if (this.start === undefined) return undefined;
@@ -96,11 +112,10 @@ export class RequestEndpoint {
     this.start = this.end = undefined;
   }
 
-  /** Positions continue from here. Standby maintenance keeps the levels of the same room. */
-  reset(startSample: number, keepRoom = false): void {
+  /** Forget the room too; positions continue from here. */
+  reset(startSample: number): void {
     this.unfollow();
-    const frame = Math.round(startSample / FRAME_SAMPLES);
-    if (!keepRoom || frame !== this.next) this.first = this.next = frame;
+    this.first = this.next = Math.round(startSample / FRAME_SAMPLES);
   }
 
   private sorted(from: number, to: number): number[] {
@@ -118,17 +133,5 @@ export class RequestEndpoint {
     let count = 0;
     for (let i = Math.max(from, this.first); i < to; i++) if (this.isLoud(i)) count++;
     return count;
-  }
-
-  private lastWord(from: number): number {
-    let quiet = 0;
-    let end = from;
-    for (let i = from; i < this.cursor && quiet < WORD_GAP_FRAMES; i++) {
-      if (this.isLoud(i)) {
-        quiet = 0;
-        end = i + 1;
-      } else quiet++;
-    }
-    return Math.min(end + TAIL_FRAMES, this.cursor);
   }
 }

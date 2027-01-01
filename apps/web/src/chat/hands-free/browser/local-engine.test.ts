@@ -261,6 +261,36 @@ describe('local speech worker protocol', () => {
     expect(f.engine.request(2500)).toBeUndefined();
   });
 
+  it('keeps exact positions and the quiet room through standby maintenance', async () => {
+    const f = await fixture();
+    for (let i = 0; i < 40; i++) hear(f.engine, i, 0.001);
+    f.wake.emit('partialresult', { partial: '' });
+    acknowledge(f.wake, 39);
+    // The runtime judges a chunk, then maintains, then queues that chunk.
+    for (let i = 0; i < 10; i++) f.engine.speech(new Float32Array(160).fill(0.001));
+    expect(f.engine.resetWhenIdle?.(40 * 1600)).toBe(true);
+    f.engine.push(new Float32Array(1600).fill(0.001), 40 * 1600);
+    const wake = model.recognizers.at(-1)!;
+    for (let i = 41; i < 48; i++) hear(f.engine, i, 0.3);
+    acknowledge(wake, 7);
+    wake.emit('partialresult', { partial: '[unk] hey goblin' });
+    // Thirteen decibels softer than the phrase: heard only in a room known to be quiet.
+    for (let i = 48; i < 58; i++) hear(f.engine, i, 0.067);
+    acknowledge(wake, 5);
+    wake.emit('result', { result: [word('hey', 0.1, 0.4), word('goblin', 0.4, 0.8)] });
+    expect(f.engine.request(2500)).toEqual({
+      startSample: 48 * 1600,
+      endSample: 58 * 1600,
+      ended: false,
+    });
+    for (let i = 58; i < 83; i++) hear(f.engine, i, 0.001);
+    expect(f.engine.request(2500)).toEqual({
+      startSample: 48 * 1600,
+      endSample: 60 * 1600,
+      ended: true,
+    });
+  });
+
   it.each([
     [2500, false],
     [1000, true],

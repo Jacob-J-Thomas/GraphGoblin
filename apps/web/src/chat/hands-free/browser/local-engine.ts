@@ -344,7 +344,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       recent.fill(0);
       baseSample = throughSample = startSample;
       activity.reset(sameRoom);
-      endpoint.reset(startSample, sameRoom);
+      // Maintenance runs after this chunk's levels were observed, so they and the room stay.
+      if (!sameRoom) endpoint.reset(startSample);
       vad!._fvad_reset(vadPointer);
       vad!._fvad_set_sample_rate(vadPointer, 16000);
       vad!._fvad_set_mode(vadPointer, 2);
