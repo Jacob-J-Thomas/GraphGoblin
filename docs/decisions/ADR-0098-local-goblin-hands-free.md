@@ -99,7 +99,8 @@ quiet room is heard.
   stops with the 2.5-second default. Any single burst must not restart the interval, because a
   television reaches the talker's level in short bursts.
 - The clip ends 0.2 seconds after the last word: 0.1 seconds of the talker without a gap longer than
-  a quarter of a second. It may keep a word of the television, but never drops one of the talker's.
+  a quarter of a second. It may keep a word of the television. A last word shorter or softer than
+  that is taken for a burst and dropped.
 
 The level stays fixed while the request is open. Only numeric levels are kept, for at most 90 seconds,
 in memory, and they describe the same room across standby maintenance.
@@ -110,6 +111,10 @@ These limits are known:
   open until it pauses, **Send request now** or the 120-second limit, and is part of the clip.
 - A question more than 8 dB softer than the wake phrase is missed or cut short unless the room was
   quiet. **Send request now** still sends it.
+- After a pause of more than about 1.5 seconds, the request can end a quarter of a second after the
+  next short word, and lose what follows. Waiting 0.6 seconds or longer after every word was tried:
+  with the television on and the talker far away, it kept the request open 9 seconds longer.
+- Loud bursts that recur more often than every quarter of a second keep the request open.
 - A wake phrase alone can take loud speech that follows within five seconds as its request.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
@@ -197,7 +202,7 @@ this repository and are deleted after this change merges.
   television were only 8 to 10 dB below the talker, in the raw microphone signal as well.
 
 Alternatives were measured against the same recordings. Waiting for the whole interval after every
-word held requests open for television speech, one of them for 23 seconds longer. Adding near words to the constrained grammar
+word held requests open for television speech, one of them until 28.6 seconds instead of 5.6. Adding near words to the constrained grammar
 made it miss a real wake. Margins other than 8 dB and a fifth of the interval sent fewer of the
 requests or cut them. The QA packet for this change holds the results, including a later set
 of recordings that the rules were not tuned on.
