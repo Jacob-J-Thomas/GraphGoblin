@@ -189,7 +189,7 @@ const terminalNotice = (turn: ChatTurn): string => {
   if (turn.runStatus === 'exhausted') return 'The chat loop hit a limit before replying.';
   return 'The chat loop finished without a usable reply.';
 };
-const repliedTurn = (turn: ChatTurn): turn is ChatTurn & Required<Pick<ChatTurn, 'response'>> =>
+const repliedTurn = (turn: ChatTurn): turn is ChatTurn & { response: NonNullable<ChatTurn['response']> } =>
   turn.runStatus === 'succeeded' && Boolean(turn.response) && !turn.error;
 function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retired: boolean }) {
   const input = turn.input;

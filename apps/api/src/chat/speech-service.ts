@@ -1,18 +1,18 @@
 import { speechText } from '@graphgoblin/domain';
-import { SpeechError, type SpeechEngine } from '@graphgoblin/infrastructure/process';
+import { SpeechError, type SpeechEngine, type SpeechErrorCode } from '@graphgoblin/infrastructure/process';
 import { ChatError } from './errors.js';
 
 /** Replies spoken at once for all devices of this gateway; each device waits for its own. */
 const MAX_ACTIVE = 4;
 
-const problems = {
+const problems: Record<SpeechErrorCode, readonly [status: number, message: string]> = {
   SPEECH_UNAVAILABLE: [
     409,
     'This gateway has no speech engine. Spoken replies need a gateway that runs on a Mac.',
   ],
   SPEECH_CANCELLED: [499, 'Speaking this reply was cancelled.'],
   SPEECH_FAILED: [502, 'This reply could not be spoken. Its text is unaffected.'],
-} as const;
+};
 
 /**
  * Speaks a finished reply (#681). The text is the record: the audio is made on request, returned
