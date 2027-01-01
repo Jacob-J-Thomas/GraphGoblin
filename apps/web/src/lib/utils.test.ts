@@ -82,3 +82,32 @@ describe('utils', () => {
     expect(parseJson('{').ok).toBe(false);
   });
 });
+
+describe('formatDateTime', () => {
+  it('returns the same dash for only spaces and an empty string', () => {
+    expect(formatDateTime('')).toBe('-');
+    expect(formatDateTime('   ')).toBe('-');
+  });
+
+  it('returns the same dash for mixed tabs and newlines and an empty string', () => {
+    expect(formatDateTime('')).toBe('-');
+    expect(formatDateTime('\t\n\t')).toBe('-');
+  });
+
+  it('returns a dash for undefined', () => {
+    expect(formatDateTime(undefined)).toBe('-');
+  });
+
+  it('formats a valid ISO timestamp as the local date and time', () => {
+    const instant = new Date(Date.UTC(2026, 9, 2, 12));
+    expect(formatDateTime('2026-10-02T12:00:00.000Z')).toBe(instant.toLocaleString());
+  });
+
+  it('preserves unparseable text including its surrounding spaces', () => {
+    expect(formatDateTime('  not a date  ')).toBe('  not a date  ');
+  });
+
+  it('does not discard or trim a single invalid character surrounded by spaces', () => {
+    expect(formatDateTime('  ?  ')).toBe('  ?  ');
+  });
+});
