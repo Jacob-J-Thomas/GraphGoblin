@@ -112,11 +112,19 @@ function addKitchenNoise(pcm: Buffer): void {
   }
 }
 
-/** Speech 20 dB below the talker that never pauses for long, from the long fixture's later words. */
+/**
+ * Speech 20 dB below the talker that never pauses for long, from the long fixture's later words.
+ * It is quiet around the wake phrase: whether the model hears the phrase over speech varies with
+ * where Chromium starts the file, and this fixture tests how a request ends.
+ */
 async function addTelevision(pcm: Buffer): Promise<void> {
   const long = sourcePcm(await readFile(join(fixtureDirectory, 'preface-long.wav')));
   const words = long.subarray(34_000 * 2, 200_000 * 2);
+  const quietFrom = (leadingFrames - sampleRate / 2) * 2;
+  // The no-pause fixture's “goblin” ends at frame 10,080.
+  const quietTo = (leadingFrames + 10_080) * 2;
   for (let offset = 0; offset < pcm.length; offset += 2) {
+    if (offset >= quietFrom && offset < quietTo) continue;
     const value = pcm.readInt16LE(offset) + words.readInt16LE(offset % words.length) * 0.1;
     pcm.writeInt16LE(Math.max(-32_768, Math.min(32_767, Math.round(value))), offset);
   }
@@ -335,6 +343,8 @@ async function openPairedChat(
 async function observeTraffic(page: Page) {
   const traffic = {
     uploads: 0,
+    /** Uploads answered by the gateway. Closing the page earlier aborts the route handler. */
+    answered: 0,
     turns: 0,
     bytes: [] as Buffer[],
     urls: [] as string[],
@@ -374,6 +384,7 @@ async function observeTraffic(page: Page) {
     const audio = (await response.json()) as ChatAudioUpload;
     expect(audio.bytes).toBe(bytes.length);
     await route.fulfill({ response });
+    traffic.answered++;
   });
   return traffic;
 }
@@ -889,7 +900,8 @@ for (const kind of ['kitchen noise', 'a quieter television'] as const)
       const traffic = await observeTraffic(page);
       await openPairedChat(page, request);
       await enable(page);
-      await expect.poll(() => traffic.uploads, { timeout: 45_000 }).toBe(1);
+      await expect.poll(() => traffic.answered, { timeout: 45_000 }).toBe(1);
+      expect(traffic.uploads).toBe(1);
       const { frames } = inspectWav(traffic.bytes[0]!);
       // About 2.3 s of request, plus the detector's short tail.
       expect(frames).toBeGreaterThan(33_000);

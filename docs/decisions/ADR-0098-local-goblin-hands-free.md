@@ -97,21 +97,33 @@ same way.
 
 A WebRTC VAD verdict alone never counts as speech. In a real kitchen the VAD marked frames in every
 second of background noise, so the silence interval kept restarting and requests were not sent.
-Speech needs 120 ms of VAD-positive sound within 250 ms, within 13 dB of the talker and at least 5 dB
-above the room's steady sound. Detected speech lasts up to 230 ms past the last sound, which keeps a
-fading ending. While a request is open the talker's level is the level at which the wake phrase was
-said, measured again when the constrained final places the phrase exactly. It stays fixed otherwise, so a crash cannot hide the talker and a television cannot become speech while
-the silence interval runs. In standby the level follows recent sound and falls by 1 dB per second.
+Speech needs 120 ms of VAD-positive sound within 250 ms, at a level close enough to the talker's.
+Detected speech lasts up to 230 ms past the last sound, which keeps a fading ending.
 
-Before the full recognizer, sound more than 13 dB below the wake phrase is replaced with silence,
-except in the phrase itself. Otherwise a quieter television merges with the phrase, and because it
-never pauses the recognizer never returns the final that proves the request. The constrained
-recognizer and the uploaded audio are not altered.
+Sound up to 13 dB below the talker is speech and sound more than 22 dB below is not. Between the
+two, the sound heard in the ten seconds before the wake phrase decides: speech must exceed its usual
+peaks by 4 dB. A fixed margin of 13 dB was tried first and rejected, because browser gain and noise
+processing exaggerate level differences: a question asked 6 to 10 dB below the wake phrase was cut
+short and sent. With less than half a second of earlier sound the margin is 13 dB. Steady noise can
+be told apart closer to the talker: speech must also exceed the noise floor before the phrase by
+3 dB, up to 6 dB below the talker.
 
-The margin is a compromise. In synthetic tests a question 12 dB below the wake phrase was still sent
-whole, and a continuous voice 18 dB below the talker did not delay Send. A voice closer to the
-talker's level can still keep the request open until
-**Send request now** or the recording limit.
+While a request is open, the talker's level is the level at which the wake phrase was said. It and
+the background are measured again when the constrained final places the phrase exactly, and stay
+fixed otherwise, so a crash cannot hide the talker, a television cannot become speech while the
+silence interval runs, and a long even request cannot become its own background. In standby the
+talker's level follows recent sound and falls by 1 dB per second, and speech must be 5 dB above the
+room's steady sound. Only numeric levels are kept, for at most a minute, in memory.
+
+Before the full recognizer, sound below the same limit, without the steady-noise rule, is replaced
+with silence, except in the phrase itself. Otherwise a quieter television merges with the phrase,
+and because it never pauses the recognizer never returns the final that proves the request. The
+constrained recognizer and the uploaded audio are not altered.
+
+The limits favor keeping a request open over cutting it. A voice closer to the talker's level, or one
+that starts only after the wake phrase, can keep the request open until **Send request now** or the
+recording limit. A question much quieter than the wake phrase can still be cut when a television or
+conversation of about the same level preceded it.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
 follow-up window. Keep the wake wait separate: until lexical request proof, five seconds

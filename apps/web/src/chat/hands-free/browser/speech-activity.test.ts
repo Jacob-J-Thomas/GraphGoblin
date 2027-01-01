@@ -59,22 +59,101 @@ describe('SpeechActivity', () => {
   it('follows the wake phrase, so a crash cannot hide the talker', () => {
     const activity = new SpeechActivity();
     feed(activity, 200, -70, false);
-    activity.follow(-30);
+    activity.follow(-30, 0);
     feed(activity, 40, -5);
     expect(feed(activity, 200, -34)).toBe(200);
-    activity.follow(undefined);
-    expect(feed(activity, 100, -34)).toBeLessThan(40);
+    activity.unfollow();
+    // Standby compares with what it hears next, not with the crash or the finished request.
+    expect(feed(activity, 80, -34)).toBe(80);
   });
 
   it('never lets a quieter television become speech while a request is open', () => {
     const activity = new SpeechActivity();
-    feed(activity, 200, -70, false);
-    activity.follow(-20);
+    for (let i = 0; i < 10; i++) {
+      feed(activity, 30, -36);
+      feed(activity, 30, -60, false);
+    }
+    activity.follow(-20, 0);
     feed(activity, 100, -20);
     // The level alternates as speech does, so it is never taken for the room's steady sound.
     let active = 0;
     for (let i = 0; i < 50; i++) active += feed(activity, 30, -36) + feed(activity, 30, -60, false);
     expect(active).toBeLessThan(30);
+  });
+
+  /** Uneven sound, as speech is: 300 ms at a level, then 200 ms well below it. */
+  const talk = (activity: SpeechActivity, rounds: number, db: number) => {
+    let active = 0;
+    for (let i = 0; i < rounds; i++) active += feed(activity, 30, db) + feed(activity, 20, db - 30);
+    return active;
+  };
+
+  it('hears a question asked far more quietly than the wake phrase in a quiet room', () => {
+    for (const lead of [80, 1000]) {
+      const activity = new SpeechActivity();
+      feed(activity, lead, -70, false);
+      feed(activity, 60, -15);
+      expect(activity.follow(-15, 60)).toBe(-37);
+      expect(feed(activity, 300, -35)).toBe(300);
+    }
+  });
+
+  it('separates a quiet question from a television that was already playing', () => {
+    const activity = new SpeechActivity();
+    talk(activity, 20, -40);
+    feed(activity, 60, -15);
+    expect(activity.follow(-15, 60)).toBe(-36);
+    expect(feed(activity, 300, -33)).toBeGreaterThan(280);
+    expect(talk(activity, 20, -40)).toBeLessThan(30);
+  });
+
+  it('does not take an earlier remark by the talker for the background', () => {
+    const activity = new SpeechActivity();
+    feed(activity, 500, -70, false);
+    feed(activity, 200, -16);
+    feed(activity, 200, -70, false);
+    feed(activity, 60, -15);
+    activity.follow(-15, 60);
+    expect(feed(activity, 300, -34)).toBe(300);
+  });
+
+  it('does not learn a quiet room from a microphone that is still starting', () => {
+    const activity = new SpeechActivity();
+    for (let i = 0; i < 300; i++) activity.observe(false, 0);
+    talk(activity, 4, -30);
+    feed(activity, 60, -15);
+    expect(activity.follow(-15, 60)).toBe(-28);
+  });
+
+  it('uses the nearer margin when it has heard nothing before the wake phrase', () => {
+    const activity = new SpeechActivity();
+    feed(activity, 60, -15);
+    expect(activity.follow(-15, 60)).toBe(-28);
+  });
+
+  it('never takes a long even request for the steady sound of the room', () => {
+    const activity = new SpeechActivity();
+    feed(activity, 300, -70, false);
+    feed(activity, 60, -20);
+    activity.follow(-20, 60);
+    expect(feed(activity, 1500, -20)).toBe(1500);
+  });
+
+  it('ends a request over steady noise ten decibels below the talker', () => {
+    const activity = new SpeechActivity();
+    feed(activity, 400, -30);
+    feed(activity, 60, -20);
+    activity.follow(-20, 60);
+    expect(feed(activity, 200, -20)).toBe(200);
+    expect(feed(activity, 300, -30)).toBeLessThan(30);
+  });
+
+  it('keeps knowing the room across standby maintenance', () => {
+    const activity = new SpeechActivity();
+    talk(activity, 20, -33);
+    activity.reset(true);
+    feed(activity, 60, -15);
+    expect(activity.follow(-15, 60)).toBe(-29);
   });
 
   it('handles digital silence and forgets everything on reset', () => {

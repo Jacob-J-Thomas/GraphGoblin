@@ -4,8 +4,27 @@ const WINDOW_FRAMES = 25;
 const ACTIVE_FRAMES = 12;
 /** Kept active after the last voiced window, so a fading last sound stays in the clip. */
 const HANGOVER_FRAMES = 10;
-/** Sound this far below the recent talker is background. */
-export const BACKGROUND_DB = 13;
+/**
+ * Sound within the first margin of the talker is always speech and sound beyond the second never
+ * is. Between them, the sound heard before the talker started decides: a question asked quietly
+ * in a quiet room is speech, and a television that was already playing is not.
+ */
+const NEAR_DB = 13;
+const FAR_DB = 22;
+/** Near sound this far above the usual level was the talker's own remark, not the background. */
+const REMARK_DB = 6;
+/** Background varies, so speech must exceed its usual peaks by this much. */
+const ABOVE_BACKGROUND_DB = 4;
+/** Steady noise hardly varies, so it can be told from speech even close to the talker's level. */
+const ABOVE_STEADY_DB = 3;
+const STEADY_DB = 6;
+/** Background is learned from up to ten seconds of sound, and at least half a second. */
+const BACKGROUND_FRAMES = 1000;
+const MIN_BACKGROUND_FRAMES = 50;
+/** Levels kept, so a wake phrase recognized late is still compared with what preceded it. */
+const HISTORY_FRAMES = 3000;
+/** The talker's level rising after this long is somebody starting to speak. */
+const ONSET_FRAMES = 100;
 /** The talker's level fades, so a loud sound cannot mask quieter speech for long. */
 const DECAY_DB_PER_FRAME = 0.01;
 /** Steady sound is background once the room has been heard for this long. */
@@ -20,6 +39,15 @@ export const SILENCE_DB = -100;
 const sustainedLevel = (levels: readonly number[]): number =>
   [...levels].sort((a, b) => b - a)[ACTIVE_FRAMES - 1] ?? Number.NEGATIVE_INFINITY;
 
+interface Background {
+  /** Usual peaks of the sound, which a television's speech stays close to. */
+  peak: number;
+  /** Its ordinary level. */
+  middle: number;
+  /** The level it hardly falls below. */
+  floor: number;
+}
+
 /**
  * Decides when someone is speaking near the microphone. A voice detector alone reports frames in
  * ordinary room noise every second, which would keep restarting the silence that ends a request.
@@ -33,6 +61,10 @@ export class SpeechActivity {
   private blockLevel = Number.POSITIVE_INFINITY;
   private talker = SILENCE_DB;
   private phrase: number | undefined;
+  /** Sustained levels heard so far, newest last. */
+  private readonly history: number[] = [];
+  private background: Background | undefined;
+  private sinceRise = ONSET_FRAMES;
   private hangover = 0;
 
   /** Add one 10 ms frame with the voice detector's verdict and the frame's mean square. */
@@ -45,16 +77,15 @@ export class SpeechActivity {
       this.voiced.shift();
     }
     this.observeRoom();
+    this.history.push(Math.max(SILENCE_DB, sustainedLevel(this.levels)));
+    // Trimmed in blocks: shifting a long array on every frame is needless work.
+    if (this.history.length >= 2 * HISTORY_FRAMES) this.history.splice(0, HISTORY_FRAMES);
     this.talker = Math.max(SILENCE_DB, this.talker - DECAY_DB_PER_FRAME);
+    this.sinceRise++;
     const sustained = sustainedLevel(this.voiced);
-    const aboveRoom =
-      this.room.length < MIN_ROOM_BLOCKS || sustained >= Math.min(...this.room) + ABOVE_ROOM_DB;
-    if (sustained > SILENCE_DB && aboveRoom) {
-      this.talker = Math.max(this.talker, sustained);
-      if (sustained >= (this.phrase ?? this.talker) - BACKGROUND_DB) {
-        this.hangover = HANGOVER_FRAMES;
-        return true;
-      }
+    if (sustained > SILENCE_DB && this.isSpeech(sustained)) {
+      this.hangover = HANGOVER_FRAMES;
+      return true;
     }
     if (this.hangover === 0) return false;
     this.hangover--;
@@ -62,11 +93,60 @@ export class SpeechActivity {
   }
 
   /**
-   * Compare with the wake phrase while a request is open. A fixed level keeps a crash from hiding
-   * the talker and keeps a television from counting as speech while the silence interval runs.
+   * Compare with the wake phrase, which started this many frames ago, while a request is open. The
+   * reference stays fixed: a crash cannot hide the talker, a television cannot become speech, and
+   * a long request cannot become its own background. Returns the level below which sound is
+   * background.
    */
-  follow(phraseLevel: number | undefined): void {
+  follow(phraseLevel: number, framesAgo: number): number {
     this.phrase = phraseLevel;
+    this.background = this.learnBackground(framesAgo);
+    return this.limit(phraseLevel);
+  }
+
+  /** Return to standby, where the recent talker is the reference. */
+  unfollow(): void {
+    this.phrase = undefined;
+  }
+
+  private isSpeech(sustained: number): boolean {
+    if (this.phrase !== undefined) {
+      const steady = this.background
+        ? Math.min(this.background.floor + ABOVE_STEADY_DB, this.phrase - STEADY_DB)
+        : SILENCE_DB;
+      return sustained >= Math.max(steady, this.limit(this.phrase));
+    }
+    if (this.room.length >= MIN_ROOM_BLOCKS && sustained < Math.min(...this.room) + ABOVE_ROOM_DB)
+      return false;
+    if (sustained > this.talker) {
+      if (this.sinceRise > ONSET_FRAMES) this.background = this.learnBackground(0);
+      this.sinceRise = 0;
+      this.talker = sustained;
+    }
+    return sustained >= this.limit(this.talker);
+  }
+
+  private limit(talker: number): number {
+    if (!this.background) return talker - NEAR_DB;
+    const { peak, middle } = this.background;
+    const near = talker - NEAR_DB;
+    let above = peak + ABOVE_BACKGROUND_DB;
+    if (above > near) above = Math.min(near, middle + REMARK_DB + ABOVE_BACKGROUND_DB);
+    return Math.max(talker - FAR_DB, above);
+  }
+
+  /** Describe the sound up to this many frames ago, less the window that overlaps what followed. */
+  private learnBackground(framesAgo: number): Background | undefined {
+    const end = this.history.length - framesAgo - WINDOW_FRAMES;
+    if (end < MIN_BACKGROUND_FRAMES) return undefined;
+    let start = Math.max(0, end - BACKGROUND_FRAMES);
+    // A microphone that is starting delivers digital silence, which says nothing about the room.
+    const signal = this.history.findIndex((level, i) => i >= start && level > SILENCE_DB);
+    if (signal >= 0 && signal <= end - MIN_BACKGROUND_FRAMES) start = signal;
+    const levels = this.history.slice(start, end);
+    levels.sort((a, b) => a - b);
+    const at = (share: number) => levels[Math.floor(share * levels.length)]!;
+    return { peak: at(0.9), middle: at(0.5), floor: at(0.1) };
   }
 
   private observeRoom(): void {
@@ -79,8 +159,12 @@ export class SpeechActivity {
     this.blockLevel = Number.POSITIVE_INFINITY;
   }
 
-  reset(): void {
+  /** Forget the audio. Standby maintenance keeps the levels that describe the same room. */
+  reset(sameRoom = false): void {
+    if (!sameRoom) this.history.length = 0;
     this.phrase = undefined;
+    this.background = undefined;
+    this.sinceRise = ONSET_FRAMES;
     this.levels.length = 0;
     this.room.length = 0;
     this.blockFrames = 0;

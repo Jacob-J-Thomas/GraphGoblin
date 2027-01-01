@@ -1,4 +1,4 @@
-import { BACKGROUND_DB, SILENCE_DB, SpeechActivity } from './speech-activity.js';
+import { SILENCE_DB, SpeechActivity } from './speech-activity.js';
 import { HANDS_FREE_MAX_REQUEST_MS } from '../capture-session.js';
 
 /** Local-only numeric boundary; recognition text never crosses this adapter. */
@@ -242,8 +242,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
   let fullRecognized = 0;
   /** Input covered by full-vocabulary finals; words before it can no longer change. */
   let fullFinalized = 0;
-  /** Sustained level of the current wake phrase in dBFS, and the span it was measured over. */
-  let phraseLevel: number | undefined;
+  /** Sound below this level in dBFS is background to the wake phrase heard over this span. */
+  let backgroundLimit: number | undefined;
   let phraseSpan = 0;
   const activity = new SpeechActivity();
   const recent = new Float32Array(VERIFY_PRE_ROLL_SAMPLES + MAX_QUEUED_OPERATIONS * CHUNK_SAMPLES);
@@ -335,8 +335,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
      * proves the request. The uploaded audio is not altered.
      */
     const silenceBackground = (audio: Float32Array, startSample: number) => {
-      if (phraseLevel === undefined) return;
-      const limit = 10 ** ((phraseLevel - BACKGROUND_DB) / 10);
+      if (backgroundLimit === undefined) return;
+      const limit = 10 ** (backgroundLimit / 10);
       for (let from = 0; from < audio.length; from += FRAME_SAMPLES) {
         const at = startSample + from;
         const phrase = at >= phraseSpan && at < phraseSpan + PHRASE_SAMPLES;
@@ -356,8 +356,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         levels.push(10 * Math.log10(energy / FRAME_SAMPLES));
       }
       const level = levels.sort((a, b) => b - a)[LEVEL_FRAMES - 1] ?? SILENCE_DB;
-      phraseLevel = level > SILENCE_DB ? level : undefined;
-      activity.follow(phraseLevel);
+      const framesAgo = Math.ceil((throughSample - first) / FRAME_SAMPLES);
+      if (level > SILENCE_DB) backgroundLimit = activity.follow(level, framesAgo);
     };
     /** The cheap constrained recognizer is never held back; the full one stays withdrawable. */
     const post = (queue: Operation[]) => {
@@ -596,8 +596,8 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       wakeWords = [];
       fullWords = [];
       candidate = false;
-      phraseLevel = undefined;
-      activity.follow(undefined);
+      backgroundLimit = undefined;
+      activity.unfollow();
       wakeListening = true;
       wakeStopSample = Infinity;
       baseSample = Math.max(startSample, baseSample, throughSample - MAX_RESUME_SAMPLES);
@@ -605,11 +605,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
       createWake();
       replay(wake!, wakeQueue, baseSample);
     };
-    const reset = (startSample: number) => {
+    const reset = (startSample: number, sameRoom = false) => {
       if (disposed) return;
       recent.fill(0);
       baseSample = throughSample = startSample;
-      activity.reset();
+      activity.reset(sameRoom);
       vad!._fvad_reset(vadPointer);
       vad!._fvad_set_sample_rate(vadPointer, 16000);
       vad!._fvad_set_mode(vadPointer, 2);
@@ -689,11 +689,11 @@ export const createLocalSpeechEngine: LocalEngineFactory = async (callbacks, sig
         if (disposed || epoch !== current) throw new Error('local-engine');
         return verified();
       },
-      reset,
+      reset: (startSample) => reset(startSample),
       resetWhenIdle: (startSample) => {
         if (disposed || candidate || startSample !== throughSample || wakeQueue.length > 0)
           return false;
-        reset(startSample);
+        reset(startSample, true);
         return true;
       },
       dispose: destroy,
