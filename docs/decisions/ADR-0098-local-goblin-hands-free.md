@@ -106,8 +106,8 @@ Before the full recognizer, sound more than 15 dB below the wake phrase is repla
 Otherwise a quieter television merges with the phrase, and because it never pauses the recognizer
 never returns the final that proves the request. The constrained recognizer and the uploaded audio
 are not altered.
-A second
-voice about as loud as the talker, such as a nearby television, still keeps the request open until
+
+A second voice about as loud as the talker, such as a nearby television, still keeps the request open until
 **Send request now** or the recording limit.
 
 The default silence interval is 2.5 seconds and is adjustable independently of any future
