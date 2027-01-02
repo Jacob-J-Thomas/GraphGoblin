@@ -46,7 +46,10 @@ export function speechText(reply: string, limit = SPEECH_MAX_CHARACTERS): string
           ? marks
           : '';
       })
-      .replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}/gu, '')
+      .replace(
+        /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}]|\u{20E3}|\u{FE0F}|\u{200D}/gu,
+        '',
+      )
       // eslint-disable-next-line no-control-regex -- control characters are not words
       .replace(/[[\]\u0000-\u001f\u007f]/g, ' ')
       .replace(/\s+/g, ' ')

@@ -209,7 +209,7 @@ export function HandsFreeControls({
             </div>
             <p id={`${id}-spoken-detail`} className="text-xs text-muted">
               {spokenReplies.unavailable ??
-                'The gateway speaks with its own built-in voice. Typed messages get text only.'}
+                'Replies use the built-in voice of a Mac gateway; other gateways have none. Typed messages get text only.'}
             </p>
           </div>
           <p className="text-xs text-muted">

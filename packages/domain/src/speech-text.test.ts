@@ -72,6 +72,11 @@ describe('speechText', () => {
   it.each(['', '  \n ', '---', '🎉', '***'])('has nothing to say for %j', (reply) => {
     expect(speechText(reply)).toBe('');
   });
+  it('reads no flag, skin tone or keycap mark', () => {
+    expect(
+      speechText('Flag \u{1F1FA}\u{1F1F8} day, step 1\u{FE0F}\u{20E3} \u{1F44D}\u{1F3FD}'),
+    ).toBe('Flag day, step 1.');
+  });
   it('stops a long reply at a sentence and says the rest is on screen', () => {
     const text = speechText('One more sentence here. '.repeat(400));
     expect(text.length).toBeLessThanOrEqual(SPEECH_MAX_CHARACTERS);
