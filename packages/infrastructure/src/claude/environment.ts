@@ -1,4 +1,5 @@
 import { userInfo } from 'node:os';
+import { posix } from 'node:path';
 /** Subscription authentication uses the installed login, never inherited provider credentials. */
 const WINDOWS_ENVIRONMENT = [
   'SystemRoot',
@@ -14,10 +15,10 @@ const WINDOWS_ENVIRONMENT = [
   'LOCALAPPDATA',
 ] as const;
 /**
- * macOS keeps the Claude.ai login in the user's login Keychain, reached through the GUI login
- * session rather than any variable, so only runtime and locale basics pass through (#813).
+ * Linux and macOS share only runtime and locale basics. The CLI uses the service account's
+ * login on Linux and the user's login Keychain on macOS (#813, #919).
  */
-const MACOS_ENVIRONMENT = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG'] as const;
+const POSIX_ENVIRONMENT = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG'] as const;
 /** The gateway process's own account name; never another user's. */
 function processAccount(): string | undefined {
   try {
@@ -41,8 +42,14 @@ export function subscriptionEnvironment(
       if (key !== undefined && source[key] !== undefined) environment[name] = source[key];
     }
   } else {
-    for (const name of MACOS_ENVIRONMENT)
+    for (const name of POSIX_ENVIRONMENT)
       if (source[name] !== undefined) environment[name] = source[name];
+    // Linux CLI helper processes must not search a checkout through an empty or relative PATH component.
+    if (platform === 'linux' && environment.PATH !== undefined) {
+      const absolute = environment.PATH.split(':').filter((entry) => posix.isAbsolute(entry));
+      if (absolute.length) environment.PATH = absolute.join(':');
+      else delete environment.PATH;
+    }
     // Claude Code finds its Keychain login by account name and reports "not signed in" without
     // one. Launchers that pass a minimal environment (the Finder and Dock launcher passes no
     // USER or LOGNAME) get the gateway's own account, so sign-in matches a terminal start.

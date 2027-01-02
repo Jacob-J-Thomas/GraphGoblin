@@ -13,13 +13,13 @@ export type ClaudePolicy = ContractClaudePolicy;
 const unsupported = (message: string): never => {
   throw new ClaudeHarnessError('HARNESS_UNSUPPORTED_POLICY', message);
 };
-/** Native hosts whose launch policy has been qualified with the owner-installed CLI (#813). */
-const QUALIFIED_PLATFORMS: readonly NodeJS.Platform[] = ['win32', 'darwin'];
+/** Native hosts supported by the adapter with the operator-installed CLI (#813, #919). */
+const QUALIFIED_PLATFORMS: readonly NodeJS.Platform[] = ['win32', 'darwin', 'linux'];
 export function isQualifiedClaudePlatform(platform: NodeJS.Platform): boolean {
   return QUALIFIED_PLATFORMS.includes(platform);
 }
 /**
- * Native Windows and macOS sandbox policy: no filesystem/OS sandbox and no prompt approvals. Both
+ * Native launch policy: no filesystem/OS sandbox and no prompt approvals. All
  * platforms launch with identical arguments; only executable discovery and the child environment
  * differ. This is the readiness-probed base policy; a turn's tool access widens it with
  * {@link claudeLaunch}.
@@ -29,7 +29,7 @@ export function claudePolicy(
   platform: NodeJS.Platform = process.platform,
 ): ClaudePolicy {
   if (!isQualifiedClaudePlatform(platform))
-    unsupported('Claude policy is verified only on native Windows and macOS');
+    unsupported('Claude policy requires native Windows, macOS or Linux');
   const parsedOptions = HarnessOptionsSchema.safeParse(options);
   if (!parsedOptions.success) return unsupported('Claude policy configuration is invalid');
   const issue = claudePolicyIssues(parsedOptions.data)[0];

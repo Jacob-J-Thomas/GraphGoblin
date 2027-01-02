@@ -30,6 +30,11 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   **Upgrade:** rebuild and serve the Goblin client, then update the paired `/goblin/` app when its
   drafts are safe. No pairing, store, model or loop change.
 
+- Linux gateways can run native Claude Code steps (#919) with an operator-installed CLI
+  (2.1.358 or newer), an absolute service home and a Claude.ai login for the same account.
+  Use an absolute `GG_CLAUDE_BINARY` or the [Linux search paths](docs/06-harness-integration.md#native-linux-919).
+  This changes no stored data or defaults. The container image still ships without the CLI.
+
 - Add Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) to Claude
   (#913). Both appear enabled on startup beside Opus 5.5 and Sonnet 5.5, with `high` as the
   suggested effort. The Claude default model, saved defaults, loop selections and existing
@@ -185,7 +190,7 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
   `/usr/local/bin`, at every check and turn. The CLI gets only `PATH`, `HOME`, `TMPDIR`, `USER`,
   `LOGNAME` and `LANG` from the gateway's environment, never provider credentials; a missing
   `USER` or `LOGNAME` is filled with the gateway's own account so the Keychain login is found.
-  Linux and the container image still refuse Claude. On macOS only, killing a script, heartbeat
+  On macOS only, killing a script, heartbeat
   probe, voice helper or Claude CLI now reports termination as confirmed only once its process
   group is empty (or already was), waiting up to 4 seconds, and otherwise reports it unconfirmed.
   Linux and the container keep reporting release once the group signal is delivered, because

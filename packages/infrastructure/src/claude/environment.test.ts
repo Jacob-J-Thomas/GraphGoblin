@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { userInfo } from 'node:os';
 import { subscriptionEnvironment } from './environment.js';
+it('strips empty and relative Linux search paths, including a wholly relative PATH', () => {
+  expect(subscriptionEnvironment({ PATH: '::./bad:/bin:.' }, 'linux').PATH).toBe('/bin');
+  expect(subscriptionEnvironment({ PATH: '.:bad:' }, 'linux')).not.toHaveProperty('PATH');
+});
+
 describe('Claude subscription child environment', () => {
   it('copies only explicitly allowlisted Windows runtime/auth-location variables case insensitively', () => {
     expect(
@@ -54,7 +59,7 @@ describe('Claude subscription child environment', () => {
       DISABLE_AUTOUPDATER: '0',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '0',
     };
-    for (const platform of ['win32', 'darwin'] as const)
+    for (const platform of ['win32', 'darwin', 'linux'] as const)
       expect(subscriptionEnvironment(input, platform, () => undefined)).toEqual({
         DISABLE_AUTOUPDATER: '1',
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',

@@ -888,7 +888,7 @@ describe('Claude preflight and transport failure matrix', () => {
       expect(preflight.authMethod).toBeNull();
       expect(JSON.stringify(preflight)).not.toContain('PRIVATE');
     }
-    expect(await new ClaudeHarness({ platform: 'linux' }).preflight()).toMatchObject({
+    expect(await new ClaudeHarness({ platform: 'freebsd' }).preflight()).toMatchObject({
       ok: false,
       supportedPolicies: [],
     });

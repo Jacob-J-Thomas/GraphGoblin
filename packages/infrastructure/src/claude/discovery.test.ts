@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  discoverMacosClaude,
-  macosClaudeCandidates,
-  macosDefaultClaude,
+  discoverPosixClaude,
+  claudeCandidates,
+  defaultClaude,
   type ClaudeDiscoverySeams,
 } from './discovery.js';
 
@@ -25,17 +25,36 @@ function seams(executables: Record<string, string>, failRealpath: string[] = [])
   return { injected, observed };
 }
 
+describe('Linux Claude CLI discovery (#919)', () => {
+  it('honours only absolute PATH entries, the native installer and the Linux system location', () => {
+    expect(
+      claudeCandidates('linux', 'relative:.:/custom/bin::/custom/bin', '/home/worker'),
+    ).toEqual([
+      { path: '/custom/bin/claude', source: 'path' },
+      { path: '/home/worker/.local/bin/claude', source: 'documented' },
+      { path: '/usr/local/bin/claude', source: 'documented' },
+    ]);
+    expect(claudeCandidates('linux', undefined, 'relative')).toEqual([
+      { path: '/usr/local/bin/claude', source: 'documented' },
+    ]);
+    const { injected } = seams({ '/custom/bin/claude': '/native/release' });
+    expect(discoverPosixClaude('linux', '/custom/bin', '/home/worker', injected)).toEqual({
+      binary: '/native/release',
+      source: 'path',
+    });
+  });
+});
 describe('macOS Claude CLI discovery (#813)', () => {
   it('searches absolute PATH entries in order, then the documented locations, without duplicates', () => {
     expect(
-      macosClaudeCandidates('/usr/bin:relative/bin::/opt/homebrew/bin:/usr/bin', home),
+      claudeCandidates('darwin', '/usr/bin:relative/bin::/opt/homebrew/bin:/usr/bin', home),
     ).toEqual([
       { path: '/usr/bin/claude', source: 'path' },
       { path: '/opt/homebrew/bin/claude', source: 'path' },
       { path: '/Users/owner/.local/bin/claude', source: 'documented' },
       { path: '/usr/local/bin/claude', source: 'documented' },
     ]);
-    expect(macosClaudeCandidates(undefined, home).map((entry) => entry.path)).toEqual([
+    expect(claudeCandidates('darwin', undefined, home).map((entry) => entry.path)).toEqual([
       '/Users/owner/.local/bin/claude',
       '/opt/homebrew/bin/claude',
       '/usr/local/bin/claude',
@@ -47,7 +66,7 @@ describe('macOS Claude CLI discovery (#813)', () => {
       '/custom/bin/claude': '/custom/versions/2.1.400/claude',
       '/Users/owner/.local/bin/claude': '/Users/owner/.local/share/claude/versions/2.1.358',
     });
-    expect(discoverMacosClaude('/custom/bin', home, injected)).toEqual({
+    expect(discoverPosixClaude('darwin', '/custom/bin', home, injected)).toEqual({
       binary: '/custom/versions/2.1.400/claude',
       source: 'path',
     });
@@ -57,7 +76,9 @@ describe('macOS Claude CLI discovery (#813)', () => {
     const { injected, observed } = seams({
       '/Users/owner/.local/bin/claude': '/Users/owner/.local/share/claude/versions/2.1.358',
     });
-    expect(discoverMacosClaude('/opt/homebrew/bin:/usr/bin:/bin', home, injected)).toEqual({
+    expect(
+      discoverPosixClaude('darwin', '/opt/homebrew/bin:/usr/bin:/bin', home, injected),
+    ).toEqual({
       binary: '/Users/owner/.local/share/claude/versions/2.1.358',
       source: 'documented',
     });
@@ -71,7 +92,8 @@ describe('macOS Claude CLI discovery (#813)', () => {
 
   it('falls through Homebrew locations in order', () => {
     expect(
-      discoverMacosClaude(
+      discoverPosixClaude(
+        'darwin',
         '',
         home,
         seams({ '/usr/local/bin/claude': '/usr/local/Cellar/c' }).injected,
@@ -88,15 +110,15 @@ describe('macOS Claude CLI discovery (#813)', () => {
       },
       ['/a/claude'],
     );
-    expect(discoverMacosClaude('/a:/b:/c', home, injected)).toEqual({
+    expect(discoverPosixClaude('darwin', '/a:/b:/c', home, injected)).toEqual({
       binary: '/real/claude',
       source: 'path',
     });
   });
 
   it('reports the native installer location when nothing is installed, so start refusal says missing', () => {
-    expect(discoverMacosClaude('/usr/bin', home, seams({}).injected)).toEqual({
-      binary: macosDefaultClaude(home),
+    expect(discoverPosixClaude('darwin', '/usr/bin', home, seams({}).injected)).toEqual({
+      binary: defaultClaude('darwin', home),
       source: 'default',
     });
   });
@@ -118,7 +140,8 @@ describe('macOS Claude CLI discovery (#813)', () => {
         await chmod(join(versions, 'claude-2.1.358'), 0o755);
         await mkdir(linked);
         await symlink(join(versions, 'claude-2.1.358'), join(linked, 'claude'));
-        const found = discoverMacosClaude(
+        const found = discoverPosixClaude(
+          'darwin',
           [notExecutable, directory, linked].join(':'),
           join(root, 'no-home'),
         );
@@ -135,9 +158,11 @@ describe('macOS Claude CLI discovery (#813)', () => {
   it('keeps every candidate absolute when HOME is empty or relative', () => {
     for (const home of ['', 'relative-home'])
       expect(
-        macosClaudeCandidates('/usr/bin', home).every((entry) => entry.path.startsWith('/')),
+        claudeCandidates('darwin', '/usr/bin', home).every((entry) => entry.path.startsWith('/')),
       ).toBe(true);
-    expect(macosDefaultClaude('')).toBe('/opt/homebrew/bin/claude');
-    expect(discoverMacosClaude('', '', seams({}).injected).binary).toBe('/opt/homebrew/bin/claude');
+    expect(defaultClaude('darwin', '')).toBe('/opt/homebrew/bin/claude');
+    expect(discoverPosixClaude('darwin', '', '', seams({}).injected).binary).toBe(
+      '/opt/homebrew/bin/claude',
+    );
   });
 });

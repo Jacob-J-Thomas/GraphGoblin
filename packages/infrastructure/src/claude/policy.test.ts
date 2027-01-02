@@ -47,9 +47,9 @@ describe('approved native Windows Claude policy', () => {
         /approval/,
       ),
   );
-  it('rejects workspace-write, non-Windows assumptions and explicit network isolation, and admits web search', () => {
+  it('rejects workspace-write, unsupported platforms and explicit network isolation, and admits web search', () => {
     expect(() => claudePolicy(options('workspace-write'), 'win32')).toThrow(/workspace-write/);
-    expect(() => claudePolicy(options(), 'linux')).toThrow(/Windows and macOS/);
+    expect(() => claudePolicy(options(), 'freebsd')).toThrow(/Windows, macOS or Linux/);
     expect(() => claudePolicy({ ...options(), networkAccess: false }, 'win32')).toThrow(/network/);
     // #715: web search widens a turn's launch (claudeLaunch), never the probed base policy.
     expect(claudePolicy({ ...options(), webSearch: true }, 'win32').tools).toEqual([
@@ -99,23 +99,26 @@ it('refuses invalid runtime option shapes before selecting a policy', () => {
     ),
   ).toThrow(/configuration/);
 });
-describe('native macOS Claude policy (#813)', () => {
-  it('admits darwin with exactly the Windows policy and launch arguments, and nothing else', () => {
-    expect(isQualifiedClaudePlatform('darwin')).toBe(true);
-    expect(isQualifiedClaudePlatform('win32')).toBe(true);
-    for (const platform of ['linux', 'freebsd', 'openbsd', 'sunos', 'aix'] as const)
-      expect(isQualifiedClaudePlatform(platform)).toBe(false);
-    for (const sandbox of ['read-only', 'danger-full-access'] as const) {
-      const mac = claudePolicy(options(sandbox), 'darwin');
-      const windows = claudePolicy(options(sandbox), 'win32');
-      expect(mac).toEqual(windows);
-      expect(policyArgs(mac)).toEqual(policyArgs(windows));
-    }
-  });
-  it('applies the same option refusals on darwin', () => {
-    expect(() => claudePolicy(options('workspace-write'), 'darwin')).toThrow(/workspace-write/);
-    expect(claudePolicy({ ...options(), webSearch: true }, 'darwin').tools).toHaveLength(3);
-    expect(() => claudePolicy({ ...options(), approval: 'on-request' }, 'darwin')).toThrow(
+describe('native POSIX Claude policy (#813, #919)', () => {
+  it.each(['darwin', 'linux'] as const)(
+    'admits %s with exactly the Windows policy and launch arguments',
+    (platform) => {
+      expect(isQualifiedClaudePlatform(platform)).toBe(true);
+      expect(isQualifiedClaudePlatform('win32')).toBe(true);
+      for (const other of ['freebsd', 'openbsd', 'sunos', 'aix'] as const)
+        expect(isQualifiedClaudePlatform(other)).toBe(false);
+      for (const sandbox of ['read-only', 'danger-full-access'] as const) {
+        const policy = claudePolicy(options(sandbox), platform);
+        const windows = claudePolicy(options(sandbox), 'win32');
+        expect(policy).toEqual(windows);
+        expect(policyArgs(policy)).toEqual(policyArgs(windows));
+      }
+    },
+  );
+  it.each(['darwin', 'linux'] as const)('applies the same option refusals on %s', (platform) => {
+    expect(() => claudePolicy(options('workspace-write'), platform)).toThrow(/workspace-write/);
+    expect(claudePolicy({ ...options(), webSearch: true }, platform).tools).toHaveLength(3);
+    expect(() => claudePolicy({ ...options(), approval: 'on-request' }, platform)).toThrow(
       /approval/,
     );
   });
