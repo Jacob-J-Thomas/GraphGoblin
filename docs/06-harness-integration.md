@@ -835,7 +835,7 @@ Whatever its tool access, a loop turn still inherits from the machine:
 
 `HarnessPort.resume` receives the same `HarnessStartRequest` as `start`: the node's model, effort, harness options, resolved tool access, rendered instructions and working directory, plus the turn. The engine sends it for `resume-previous`, `resume-named` and `resume-own` turns, schema-repair turns, and crash-recovery continuations, so `resumeThread(id, options)` gets exactly the thread options `startThread` would, including after a restart. The adapter keeps no per-session memory.
 
-Composition: `apps/api` builds the Codex adapters from the Codex entry of the harness-keyed process defaults (`GG_DEFAULTS`) and `GG_CODEX_BINARY`, and registers the harness, structured port, Codex structured evaluator and primitive-aware classifier registry. It also registers the Claude harness, with `GG_CLAUDE_BINARY` when set or otherwise the platform's owner-installed CLI location described below; the adapter admits only native Windows and macOS hosts and fails closed elsewhere. `GG_CODEX_BINARY` remains an optional executable or JavaScript launcher; otherwise the SDK bundled CLI is used. Constructing adapters starts no model session. Old process-default variables are rejected with migration guidance.
+Composition: `apps/api` builds the Codex adapters from the Codex entry of the harness-keyed process defaults (`GG_DEFAULTS`) and `GG_CODEX_BINARY`, and registers the harness, structured port, Codex structured evaluator and primitive-aware classifier registry. It also registers the Claude harness, with `GG_CLAUDE_BINARY` when set or otherwise the platform's owner-installed CLI location described below; the adapter admits only native Windows, macOS and Linux hosts and fails closed elsewhere. `GG_CODEX_BINARY` remains an optional executable or JavaScript launcher; otherwise the SDK bundled CLI is used. Constructing adapters starts no model session. Old process-default variables are rejected with migration guidance.
 
 ### Codex tool access (#714)
 
@@ -1197,26 +1197,25 @@ Kev-4B's owner recommends `kev.serve` on CUDA or Apple Silicon MLX; the protocol
 
 GraphGoblin calls the owner's installed Claude Code CLI directly. It adds no Anthropic SDK or
 other Anthropic runtime dependency and never installs, downloads, or bundles the CLI. This
-adapter supports native Windows and native macOS (#813) and requires CLI `2.1.358` or newer with
+adapter supports native Windows, macOS (#813) and Linux (#919) and requires CLI `2.1.358` or newer with
 all required policy and protocol flags; older versions, missing capabilities and other operating
-systems, including Linux and the container image, fail closed. `GG_CLAUDE_BINARY` selects an
-explicit executable on either platform. Otherwise Windows uses
+systems fail closed. `GG_CLAUDE_BINARY` selects an
+explicit executable. Otherwise Windows uses
 `%USERPROFILE%\.local\bin\claude.exe`, and macOS searches for the CLI as described in
-[Native macOS](#native-macos-813). Both platforms launch with the same policy and arguments and
-apply the same authentication, version, capability and model checks; only executable discovery
-and the child environment differ
-([ADR-0099](decisions/ADR-0099-native-macos-claude-code.md)).
+[Native macOS](#native-macos-813). See [Native Linux](#native-linux-919) for Linux discovery.
+All three platforms launch with the same policy and arguments and
+apply the same authentication, version, capability and model checks.
 
 ### Authentication and supported models
 
 Preflight and each new or resumed CLI turn run `claude auth status --json` with the adapter's
 restricted child environment. Only the `claude.ai` authentication category is accepted, with the
-same classification on Windows and macOS. The
+same classification on Windows, macOS and Linux. The
 response exposes that category, never raw login output, account identity, or credentials. No
 GraphGoblin secret stores Claude credentials. Preflight reports the detected CLI version and
 missing capabilities, and checks authentication independently even if those checks fail.
 
-The adapter requires exact model ids, on both platforms, and refuses CLI aliases such as `sonnet`
+The adapter requires exact model ids on all three platforms and refuses CLI aliases such as `sonnet`
 or `haiku`. Each model starts enabled and uses the same technical readiness, model identity, effort and
 owner catalog enablement checks (ADR-0029).
 
@@ -1287,17 +1286,17 @@ registry entry has no effort capability, so the CLI drops any requested effort (
 `max` ran without error, which shows only that the flag is ignored); and `claude-sonnet-5`, the
 previous Sonnet.
 
-### Launch policy (native Windows and macOS)
+### Launch policy (native Windows, macOS and Linux)
 
 The supported pairs are `read-only`/`never` and `danger-full-access`/`never`, with the same
-policy and launch arguments on Windows and macOS. Read-only enables the built-in `Read`, `Glob`,
+policy and launch arguments on Windows, macOS and Linux. Read-only enables the built-in `Read`, `Glob`,
 and `Grep` tools; danger-full-access adds `Edit`, `Write`, and `Bash`. The base launch, which
 readiness probes and an `isolated` turn without declared servers uses, is
 `--safe-mode --setting-sources "" --strict-mcp-config --restricted --tools Read,Glob,Grep
 --permission-mode dontAsk --permission-prompts none`; danger-full-access drops `--restricted` and
 adds `Edit`, `Write`, and `Bash` to `--tools` and `--allowedTools`. The turn's tool access changes
 the launch as [Claude tool access](#claude-tool-access) describes. This is a tool restriction, not
-filesystem-read-path or operating-system confinement: no OS sandbox applies on either platform,
+filesystem-read-path or operating-system confinement: no OS sandbox applies,
 and file reads and network access remain unconfined. Under danger-full-access, commands and
 network access are unconfined under the API user's account. The adapter never promotes another
 policy to this pair.
@@ -1342,7 +1341,7 @@ describes the final `structured_output` field; neither establishes this internal
 ### Claude tool access
 
 The adapter applies the turn's [tool access](#tool-access-adr-0096) through its launch arguments,
-a private MCP configuration file and a few environment variables, identically on Windows and macOS
+a private MCP configuration file and a few environment variables, identically on Windows, macOS and Linux
 (#715; `packages/infrastructure/src/claude/policy.ts` and `tool-access.ts`). The built-ins are the
 sandbox set (`Read,Glob,Grep`, plus `Edit,Write,Bash` for full access); `inherit` adds `Skill` and
 `Task` so configured skills and sub-agents can run, and `webSearch: true` adds `WebSearch` and
@@ -1457,7 +1456,8 @@ requested model.
 
 **GraphGoblin's own plugin.** Before an `inherit` launch the adapter reads, without changing
 anything, the configuration the user-scope launch loads: `enabledPlugins` in the managed settings
-(`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS,
+(`/etc/claude-code/managed-settings.json` and visible `managed-settings.d/*.json` files on Linux,
+`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS,
 `C:\Program Files\ClaudeCode\managed-settings.json` on Windows) and in `~/.claude/settings.json`,
 and the plugin manifests under `~/.claude/skills` (the documented local install of
 `apps/plugin-claude`, `graphgoblin@skills-dir`). Each enabled `graphgoblin@<source>` is turned off
@@ -1487,6 +1487,23 @@ the gate's `HARNESS_TIMEOUT` is recorded as `INFERENCE_TIMEOUT`.
 the minimum version is 2.1.358, the release on which every launch path was qualified, and older
 CLIs are reported as incompatible. The readiness launch probe uses the base `isolated` launch.
 Readiness also requires `--include-hook-events`.
+
+### Native Linux (#919)
+
+The gateway runs the installed Linux CLI as its own service account. Use an absolute `HOME` for
+that account and run `claude auth login` there. A desktop session is unnecessary. An unset home
+uses the account default. An empty or relative home fails closed. The adapter passes the same
+case-sensitive allowlist as on macOS. It strips empty and relative `PATH` entries and takes the
+discovery paths from the environment it will give the CLI. It excludes provider credentials and
+`CLAUDE_CONFIG_DIR`. The service account needs its own protected, persistent login.
+
+If set, `GG_CLAUDE_BINARY` must be absolute. Otherwise each inspection tries `claude` in absolute
+`PATH` entries in order, then `~/.local/bin/claude` and `/usr/local/bin/claude`. The first
+executable file resolves to the real path used for the checks and their turn. Keep these paths
+under operator control. Linux limits each argument or environment string to 131,072 UTF-8 bytes
+including its terminating NUL in this adapter, in addition to the aggregate POSIX limit.
+Cancellation uses the existing Linux process group signal. The container image has no bundled
+Claude CLI or login. See [ADR-0101](decisions/ADR-0101-native-linux-claude-code.md).
 
 ### Native macOS (#813)
 

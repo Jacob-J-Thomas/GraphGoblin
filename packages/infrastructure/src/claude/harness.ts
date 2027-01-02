@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, posix } from 'node:path';
 import {
   cliFailureState,
   readinessDetail,
@@ -62,7 +62,7 @@ import {
 } from './process.js';
 import { EventQueue } from './queue.js';
 import { claudeModelCapabilities } from './models.js';
-import { discoverMacosClaude, type ClaudeDiscoverySeams } from './discovery.js';
+import { discoverPosixClaude, type ClaudeDiscoverySeams } from './discovery.js';
 export interface ClaudeHarnessOptions {
   /** User-installed native executable; never installed, downloaded, or substituted by this adapter. */
   binary?: string;
@@ -72,7 +72,7 @@ export interface ClaudeHarnessOptions {
   maxOutputBytes?: number;
   /** Deterministic process transport injection; no provider call is needed for unit tests. */
   runner?: ClaudeCliRunner;
-  /** macOS discovery observations; injected in tests. */
+  /** POSIX discovery observations; injected in tests. */
   discovery?: ClaudeDiscoverySeams;
   /** Admin-managed Claude settings files read for plugin exclusion; injected in tests. */
   managedSettings?: readonly string[];
@@ -160,8 +160,8 @@ function startFailure(
   if (refusal === 'executable-missing')
     return new ClaudeHarnessError(
       'HARNESS_NOT_INSTALLED',
-      // macOS searches PATH and the documented locations unless GG_CLAUDE_BINARY names a file.
-      platform === 'darwin'
+      // POSIX searches PATH and the documented locations unless GG_CLAUDE_BINARY names a file.
+      platform !== 'win32'
         ? probe
           ? 'Claude CLI was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY.'
           : 'The Claude executable was not found on PATH, in the documented install locations or at GG_CLAUDE_BINARY; install the Claude CLI or set GG_CLAUDE_BINARY'
@@ -269,6 +269,14 @@ export class ClaudeHarness implements HarnessPort {
     this.runner = options.runner ?? runClaudeProcess;
     this.platform = options.platform ?? process.platform;
     this.environment = subscriptionEnvironment(options.env ?? process.env, this.platform);
+    // Keep discovery, managed tool checks and the CLI on the same service account.
+    if (this.platform === 'linux' && this.environment.HOME === undefined) {
+      try {
+        this.environment.HOME = homedir();
+      } catch {
+        // A service UID without a home should fail harness inspection, not gateway construction.
+      }
+    }
     for (const value of [options.preflightTimeoutMs, options.maxOutputBytes])
       if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0))
         throw new ClaudeHarnessError(
@@ -278,11 +286,18 @@ export class ClaudeHarness implements HarnessPort {
   }
   /**
    * The configured executable, else the platform's discovery. Windows keeps its fixed native
-   * installer path. macOS searches on every check and turn, so an install or upgrade after the
+   * installer path. Linux and macOS search on every check and turn, so an install or upgrade after the
    * gateway started is picked up without a restart (#813).
    */
   private binary(): string {
-    if (this.options.binary) return this.options.binary;
+    if (this.options.binary) {
+      if (this.platform === 'linux' && !posix.isAbsolute(this.options.binary))
+        throw new ClaudeHarnessError(
+          'HARNESS_INVALID_CONFIGURATION',
+          'GG_CLAUDE_BINARY must be an absolute path on Linux',
+        );
+      return this.options.binary;
+    }
     if (this.platform === 'win32')
       return join(
         this.options.env?.USERPROFILE ?? process.env.USERPROFILE ?? homedir(),
@@ -290,10 +305,15 @@ export class ClaudeHarness implements HarnessPort {
         'bin',
         'claude.exe',
       );
-    const env = this.options.env ?? process.env;
+    const env = this.platform === 'linux' ? this.environment : (this.options.env ?? process.env);
     // An unset HOME asks os.homedir() for the account's home; a set but empty HOME stays empty
     // there too. Discovery never searches a home that is not absolute.
-    return discoverMacosClaude(env.PATH, env.HOME || homedir(), this.options.discovery).binary;
+    return discoverPosixClaude(
+      this.platform === 'linux' ? 'linux' : 'darwin',
+      env.PATH,
+      env.HOME || homedir(),
+      this.options.discovery,
+    ).binary;
   }
   private supportedPolicies(): ClaudePolicy[] {
     return (['read-only', 'danger-full-access'] as const).map((sandbox) =>
@@ -320,6 +340,11 @@ export class ClaudeHarness implements HarnessPort {
     const failures: unknown[] = [];
     // Platforms without a qualified launch policy cannot execute this native adapter.
     facts.supportedPolicies = this.supportedPolicies();
+    if (this.platform === 'linux' && !posix.isAbsolute(this.environment.HOME ?? ''))
+      throw new ClaudeHarnessError(
+        'HARNESS_INVALID_CONFIGURATION',
+        'The Linux Claude account needs an absolute HOME',
+      );
     const binary = this.binary();
     const cwd = await probeDirectory();
     const run = async (args: string[], authStatus = false): Promise<string> => {
@@ -578,7 +603,7 @@ export class ClaudeHarness implements HarnessPort {
         if (launch.configured === 'inherit') {
           const sources = {
             home: this.platform === 'win32' ? this.environment.USERPROFILE : this.environment.HOME,
-            managed: this.options.managedSettings ?? managedSettingsFiles(this.platform),
+            managed: this.options.managedSettings ?? (await managedSettingsFiles(this.platform)),
           };
           excluded = await ownPluginExclusions(sources);
           const collisions = await declaredCollisions(sources, launch.declared);

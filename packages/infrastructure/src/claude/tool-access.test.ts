@@ -22,7 +22,7 @@ import {
 } from './tool-access.js';
 vi.mock('node:fs/promises', { spy: true });
 
-// Launch policy is qualified only on native Windows and macOS. Default to macOS so these
+// Default to macOS so these
 // cases do not depend on the host running them (CI runs on Linux); cases that are about a
 // particular platform still name it.
 const claudeLaunch = (
@@ -162,8 +162,8 @@ describe('Claude launch arguments for tool access (#715)', () => {
       claudeLaunch(options('read-only'), { configured: 'isolated', mcpServers: [echo, echo] }),
     ).toThrow(expect.objectContaining({ code: 'HARNESS_INVALID_CONFIGURATION' }));
     expect(() =>
-      claudeLaunch(options('read-only'), { configured: 'isolated', mcpServers: [] }, 'linux'),
-    ).toThrow(/Windows and macOS/);
+      claudeLaunch(options('read-only'), { configured: 'isolated', mcpServers: [] }, 'freebsd'),
+    ).toThrow(/Windows, macOS or Linux/);
   });
 });
 
@@ -358,11 +358,31 @@ describe("GraphGoblin's own plugin exclusion (#715, ADR-0096 §2)", () => {
       /could not be read/,
     );
   });
-  it('names the documented managed settings file per platform', () => {
-    expect(managedSettingsFiles('darwin')).toEqual([
+  it('checks Linux managed policy and visible JSON drop-ins, failing closed on unreadable policy', async () => {
+    const entries: string[] = ['20-policy.json', '09-enable.json', '.ignored.json', 'not-json'];
+    const list: (path: string) => Promise<string[]> = fs.readdir;
+    vi.mocked(list).mockResolvedValueOnce(entries);
+    expect(await managedSettingsFiles('linux')).toEqual([
+      '/etc/claude-code/managed-settings.json',
+      '/etc/claude-code/managed-settings.d/09-enable.json',
+      '/etc/claude-code/managed-settings.d/20-policy.json',
+    ]);
+    vi.mocked(fs.readdir).mockRejectedValueOnce(
+      Object.assign(new Error('private'), { code: 'ENOENT' }),
+    );
+    expect(await managedSettingsFiles('linux')).toEqual(['/etc/claude-code/managed-settings.json']);
+    vi.mocked(fs.readdir).mockRejectedValueOnce(
+      Object.assign(new Error('private'), { code: 'EACCES' }),
+    );
+    await expect(managedSettingsFiles('linux')).rejects.toMatchObject({
+      code: 'HARNESS_INVALID_CONFIGURATION',
+    });
+  });
+  it('names the documented managed settings file per platform', async () => {
+    expect(await managedSettingsFiles('darwin')).toEqual([
       '/Library/Application Support/ClaudeCode/managed-settings.json',
     ]);
-    expect(managedSettingsFiles('win32')).toEqual([
+    expect(await managedSettingsFiles('win32')).toEqual([
       'C:\\Program Files\\ClaudeCode\\managed-settings.json',
     ]);
   });
@@ -478,6 +498,18 @@ describe('launch size (#715 review P3-8)', () => {
     expect(fits(['', 'x'.repeat(room - 3)])).toBeUndefined();
     expect(fits(['', 'x'.repeat(room - 2)])).toBeDefined();
     expect(fits(['a\\b', 'x'.repeat(room - 4)])).toBeUndefined();
+  });
+  it('counts each Linux argument and environment entry in UTF-8 including the NUL', () => {
+    const fits = 'é'.repeat(65_535) + 'x';
+    expect(oversizedLaunch('/bin/claude', [fits], { K: fits.slice(1) }, 'linux')).toBeUndefined();
+    for (const failure of [
+      oversizedLaunch('/bin/claude', [fits + 'z'], {}, 'linux'),
+      oversizedLaunch('/bin/claude', [], { K: fits.slice(1) + 'z' }, 'linux'),
+      oversizedLaunch('/bin/claude', Array<string>(8).fill(fits), {}, 'linux'),
+    ]) {
+      expect(failure).toMatchObject({ code: 'HARNESS_INVALID_CONFIGURATION' });
+      expect(failure?.message).not.toContain('é');
+    }
   });
   it('counts argument and environment bytes elsewhere', () => {
     expect(oversizedLaunch('/bin/claude', ['short'], env, 'darwin')).toBeUndefined();

@@ -69,7 +69,7 @@ Maximum run time is elapsed wall time from `run.startedAt` (falling back to `cre
 
 Hands a request to a harness session. Choose the harness on each inference node with
 `config.harness`; omission defaults to `codex`. The current built-ins are Codex and, on supported
-native Windows and macOS installations, Claude Code. Loop defaults provide model and effort under
+native Windows, macOS and Linux installations, Claude Code. Loop defaults provide model and effort under
 `defaults.byHarness`; `settings.defaults.harness` is an unknown field and is rejected. Full
 adapter detail is in 06 and the accepted Claude architecture is in ADR-0023.
 

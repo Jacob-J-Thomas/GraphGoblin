@@ -1,5 +1,5 @@
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path/posix';
 
 /** Read-only file-system observations; injected in tests instead of spying on `node:fs`. */
 export interface ClaudeDiscoverySeams {
@@ -29,26 +29,33 @@ const nodeSeams: ClaudeDiscoverySeams = {
   realpath: (path) => realpathSync(path),
 };
 
+type PosixHost = 'darwin' | 'linux';
+const GLOBAL_CLAUDE = '/usr/local/bin/claude';
 const HOMEBREW_CLAUDE = '/opt/homebrew/bin/claude';
 
 /**
  * The native installer's location; also the reported path when nothing is found. A home that is
  * not absolute (an empty or relative `HOME`) would resolve against the working directory, so the
- * Homebrew location stands in for it and every candidate stays absolute.
+ * first system location stands in for it and every candidate stays absolute.
  */
-export function macosDefaultClaude(home: string): string {
-  return isAbsolute(home) ? join(home, '.local', 'bin', 'claude') : HOMEBREW_CLAUDE;
+export function defaultClaude(platform: PosixHost, home: string): string {
+  return isAbsolute(home)
+    ? join(home, '.local', 'bin', 'claude')
+    : platform === 'linux'
+      ? GLOBAL_CLAUDE
+      : HOMEBREW_CLAUDE;
 }
 
 /**
- * macOS search order when no executable is configured (#813): each absolute `PATH` entry in
- * order, then the documented install locations (native installer, Apple-silicon and Intel
- * Homebrew). Relative `PATH` entries and a non-absolute home are skipped so the working directory
+ * POSIX search order when no executable is configured (#813, #919): each absolute `PATH` entry in
+ * order, then the native installer and system locations. Homebrew is macOS-only.
+ * Relative `PATH` entries and a non-absolute home are skipped so the working directory
  * never supplies the CLI. An absolute `PATH` entry is the operator's own configuration and is
  * trusted even when it points into a checkout. A LaunchAgent's `PATH` usually omits
  * `~/.local/bin`, which is why the documented locations follow.
  */
-export function macosClaudeCandidates(
+export function claudeCandidates(
+  platform: PosixHost,
   pathVariable: string | undefined,
   home: string,
 ): { path: string; source: Exclude<ClaudeDiscoverySource, 'default'> }[] {
@@ -61,8 +68,9 @@ export function macosClaudeCandidates(
   };
   for (const directory of (pathVariable ?? '').split(':'))
     if (directory && isAbsolute(directory)) add(join(directory, 'claude'), 'path');
-  for (const path of [macosDefaultClaude(home), HOMEBREW_CLAUDE, '/usr/local/bin/claude'])
-    add(path, 'documented');
+  add(defaultClaude(platform, home), 'documented');
+  if (platform === 'darwin') add(HOMEBREW_CLAUDE, 'documented');
+  add(GLOBAL_CLAUDE, 'documented');
   return candidates;
 }
 
@@ -72,12 +80,13 @@ export function macosClaudeCandidates(
  * candidate exists, the native installer location is returned so the ordinary start refusal
  * reports the CLI as missing.
  */
-export function discoverMacosClaude(
+export function discoverPosixClaude(
+  platform: PosixHost,
   pathVariable: string | undefined,
   home: string,
   seams: ClaudeDiscoverySeams = nodeSeams,
 ): ClaudeDiscovery {
-  for (const candidate of macosClaudeCandidates(pathVariable, home)) {
+  for (const candidate of claudeCandidates(platform, pathVariable, home)) {
     if (!seams.isExecutableFile(candidate.path)) continue;
     let binary: string;
     try {
@@ -87,5 +96,5 @@ export function discoverMacosClaude(
     }
     if (isAbsolute(binary)) return { binary, source: candidate.source };
   }
-  return { binary: macosDefaultClaude(home), source: 'default' };
+  return { binary: defaultClaude(platform, home), source: 'default' };
 }

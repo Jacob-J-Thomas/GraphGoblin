@@ -4,7 +4,7 @@ For an overview of every install and launch path, and where each keeps its data,
 
 ## Check prerequisites
 
-Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.10.0 and the Codex SDK to 0.179.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows and macOS; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
+Install Git, Node 22 LTS (22.22.2 or later), pnpm, and the Codex CLI. The repository pins pnpm 12.10.0 and the Codex SDK to 0.179.0. The API runs Codex turns through the CLI bundled with that SDK; you need your own Codex CLI to log in and, for the [Codex plugin](05-mcp-and-codex-plugin.md), version 0.117.0 or newer (verified with 0.160.0). Claude Code is an optional, separately installed harness for native Windows, macOS and Linux; GraphGoblin does not install or bundle its CLI. Check the standard prerequisites in PowerShell or Bash:
 
 ```powershell
 git --version
@@ -21,10 +21,10 @@ Select Node 22.22.2 or later on PATH for the whole shell before installing, buil
 
 Run the API as the same operating-system user who logged into Codex. GraphGoblin uses that login and stores no Codex credentials.
 
-To use Claude Code, install and sign in to the native Windows or macOS CLI as the same
+To use Claude Code, install and sign in to the native Windows, macOS or Linux CLI as the same
 operating-system user who runs the API. The adapter accepts version `2.1.358` or newer with the
-required capabilities and fails closed on older versions, missing capabilities or other platforms,
-including Linux and the container image. Both platforms use the same launch policy, sign-in check
+required capabilities and fails closed on older versions, missing capabilities or other platforms.
+All three platforms use the same launch policy, sign-in check
 and models.
 
 - **Windows:** the API looks for `%USERPROFILE%\.local\bin\claude.exe`.
@@ -36,7 +36,11 @@ and models.
   [Finder and Dock launcher](#optional-macos-finder-and-dock-launcher), or a LaunchAgent in that
   session. An API started over SSH or as a LaunchDaemon cannot reach the login.
 
-On either platform, set `GG_CLAUDE_BINARY` to the owner-installed executable when it is
+- **Linux:** the API searches the absolute entries in its own `PATH`, then `~/.local/bin/claude`
+  and `/usr/local/bin/claude`. Use a dedicated service account with a persistent, absolute `HOME`.
+  Sign in as that account. No desktop session is required.
+
+Set `GG_CLAUDE_BINARY` to the full path of the owner-installed executable when it is
 elsewhere. Run `claude auth login` (on macOS, in your GUI login session), then confirm
 **Harness preflight** in Settings. GraphGoblin reports the safe authentication category only; do
 not share raw CLI authentication output. CLI capability and login checks are reported independently.
@@ -284,7 +288,7 @@ The image holds the API, the web app, and the Codex CLI, for one user on a trust
 docker compose up -d --build
 ```
 
-The compose file publishes port 4747 on the host's loopback only, keeps the data directory in the `graphgoblin-data` volume (`/data` in the container), and mounts your Codex login (`~/.codex`) into the container, so run `codex login` on the host first. The image does not contain Claude Code; its adapter admits only native Windows and macOS, so it refuses the Linux container. To use an OpenAI API key instead, set `OPENAI_API_KEY` in the compose file's `environment`. Check readiness while the server runs; stop it before creating a key with a one-off container using the same volume, then restart:
+The compose file publishes port 4747 on the host's loopback only, keeps the data directory in the `graphgoblin-data` volume (`/data` in the container), and mounts your Codex login (`~/.codex`) into the container, so run `codex login` on the host first. The image contains neither Claude Code nor a Claude.ai login. To use an OpenAI API key instead, set `OPENAI_API_KEY` in the compose file's `environment`. Check readiness while the server runs; stop it before creating a key with a one-off container using the same volume, then restart:
 
 ```bash
 docker compose exec graphgoblin node apps/api/dist/main.js --preflight

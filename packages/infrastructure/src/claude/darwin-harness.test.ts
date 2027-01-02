@@ -142,6 +142,89 @@ async function drain(events: AsyncIterable<HarnessEvent>) {
   return values;
 }
 
+describe('native Linux Claude adapter (#919)', () => {
+  const env = {
+    HOME: '/home/worker',
+    PATH: './untrusted:/usr/bin',
+    USER: 'worker',
+    CLAUDE_CONFIG_DIR: '/ignore',
+    ANTHROPIC_API_KEY: 'PRIVATE',
+    CLAUDE_CODE_OAUTH_TOKEN: 'PRIVATE',
+  };
+  const discovery: ClaudeDiscoverySeams = {
+    isExecutableFile: (path) => path === '/home/worker/.local/bin/claude',
+    realpath: () => '/opt/cli/version',
+  };
+  it('runs isolated read-only turns and probes with only the Linux service login and the same resolved CLI', async () => {
+    const { calls, runner } = fakeCli();
+    const source = { ...env };
+    const subject = harness('linux', runner, { env: source, discovery });
+    source.HOME = '/changed';
+    source.PATH = '/other';
+    expect(await subject.preflight()).toMatchObject({
+      ok: true,
+      authMethod: 'claude.ai',
+      state: 'ready',
+    });
+    const session = subject.start(request(), new AbortController().signal);
+    expect((await session.result).finalText).toBe('finished');
+    await drain(session.events);
+    expect(new Set(calls.map((c) => c.binary))).toEqual(new Set(['/opt/cli/version']));
+    expect(calls.at(-1)!.args).toEqual(
+      expect.arrayContaining([
+        '--restricted',
+        '--strict-mcp-config',
+        '--permission-mode',
+        'dontAsk',
+        'Read,Glob,Grep',
+      ]),
+    );
+    for (const { env: child } of calls) {
+      expect(child.HOME).toBe('/home/worker');
+      expect(child.PATH).toBe('/usr/bin');
+      expect(child.ANTHROPIC_API_KEY).toBeUndefined();
+      expect(child.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+      expect(child.CLAUDE_CONFIG_DIR).toBeUndefined();
+    }
+  });
+  it('refuses relative configured paths before launching and never reinterprets a relative home', async () => {
+    const { runner, calls } = fakeCli();
+    for (const config of [
+      { env, binary: './claude' },
+      { env: { ...env, HOME: 'relative' } },
+      { env: { ...env, HOME: '' } },
+    ]) {
+      const subject = harness('linux', runner, config);
+      for (const launch of [
+        () => subject.start(request(), new AbortController().signal),
+        () => subject.resume(id, request(), new AbortController().signal),
+      ]) {
+        const session = launch();
+        await expect(session.result).rejects.toMatchObject({
+          code: 'HARNESS_INVALID_CONFIGURATION',
+        });
+        await drain(session.events);
+      }
+      expect((await subject.preflight()).ok).toBe(false);
+    }
+    expect(calls).toHaveLength(0);
+  });
+  it('reports a missing Linux CLI independently of subscription failures', async () => {
+    const missing = fakeCli({ missing: true });
+    const facts = await harness('linux', missing.runner, {
+      env,
+      discovery: { isExecutableFile: () => false, realpath: () => '' },
+    }).preflight();
+    expect(facts.state).toBe('cli-missing');
+    expect(facts.problems.join(' ')).toContain('PATH');
+    expect(missing.calls[0]?.binary).toBe('/home/worker/.local/bin/claude');
+    const signedOut = fakeCli({ auth: JSON.stringify({ loggedIn: false }) });
+    expect(
+      await harness('linux', signedOut.runner, { env, binary: '/opt/claude' }).preflight(),
+    ).toMatchObject({ ok: false, state: 'auth' });
+    expect(signedOut.calls[0]?.binary).toBe('/opt/claude');
+  });
+});
 describe('native macOS Claude adapter (#813)', () => {
   it('is ready on darwin, launching every check with the discovered real path and the macOS environment', async () => {
     const { calls, runner } = fakeCli();
@@ -327,7 +410,7 @@ describe('native macOS Claude adapter (#813)', () => {
 
   it('still refuses hosts without a qualified launch policy', async () => {
     const { calls, runner } = fakeCli();
-    expect(await harness('linux', runner).preflight()).toMatchObject({
+    expect(await harness('freebsd', runner).preflight()).toMatchObject({
       ok: false,
       supportedPolicies: [],
     });

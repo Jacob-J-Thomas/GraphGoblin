@@ -175,6 +175,8 @@ export async function sweepStaleMcpConfigs(
 export const WINDOWS_COMMAND_LINE_LIMIT = 32_767;
 /** Below macOS `ARG_MAX` (1 MiB for arguments, environment and their pointers), with margin. */
 export const POSIX_ARGUMENT_BYTES_LIMIT = 1_000_000;
+/** Linux MAX_ARG_STRLEN, 32 pages on a 4 KiB-page host, including the NUL. */
+const LINUX_STRING_BYTES_LIMIT = 131_072;
 
 /** The length of one argument as Node (libuv) quotes it on a Windows command line. */
 function windowsQuotedLength(arg: string): number {
@@ -198,8 +200,8 @@ function windowsQuotedLength(arg: string): number {
 /**
  * Refuses a launch the operating system would refuse to start (#715): long instructions or an
  * output schema travel on the command line. Without this check the spawn fails with a cause that
- * reads like a missing executable. Windows counts the quoted command line, macOS the bytes of
- * the arguments and environment. Returns a typed refusal, or undefined when the launch fits.
+ * reads like a missing executable. Windows counts the quoted command line, POSIX the bytes of
+ * the arguments and environment. Linux also caps each individual string. Returns a typed refusal, or undefined when the launch fits.
  */
 export function oversizedLaunch(
   binary: string,
@@ -223,10 +225,17 @@ export function oversizedLaunch(
   const entries = Object.entries(env).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
   );
-  const bytes =
-    argv.reduce((total, arg) => total + Buffer.byteLength(arg) + 1, 0) +
-    entries.reduce((total, [name, value]) => total + Buffer.byteLength(`${name}=${value}`) + 1, 0) +
-    8 * (argv.length + entries.length + 2);
+  const strings = [...argv, ...entries.map(([name, value]) => name + '=' + value)];
+  let bytes = 8 * (strings.length + 2);
+  for (const value of strings) {
+    const size = Buffer.byteLength(value) + 1;
+    if (platform === 'linux' && size > LINUX_STRING_BYTES_LIMIT)
+      return new ClaudeHarnessError(
+        'HARNESS_INVALID_CONFIGURATION',
+        `A Claude launch argument or environment entry exceeds the Linux limit of ${LINUX_STRING_BYTES_LIMIT} bytes including its terminator. Shorten the step instructions, schema or environment.`,
+      );
+    bytes += size;
+  }
   return bytes <= POSIX_ARGUMENT_BYTES_LIMIT
     ? undefined
     : new ClaudeHarnessError(
@@ -236,7 +245,18 @@ export function oversizedLaunch(
 }
 
 /** Admin-managed settings files that can enable a plugin beyond `--settings` (per platform). */
-export function managedSettingsFiles(platform: NodeJS.Platform): string[] {
+export async function managedSettingsFiles(platform: NodeJS.Platform): Promise<string[]> {
+  if (platform === 'linux') {
+    const files = ['/etc/claude-code/managed-settings.json'];
+    const folder = '/etc/claude-code/managed-settings.d';
+    try {
+      for (const name of (await readdir(folder)).sort())
+        if (!name.startsWith('.') && name.endsWith('.json')) files.push(folder + '/' + name);
+    } catch (error) {
+      if (!absent(error)) throw unreadable();
+    }
+    return files;
+  }
   return platform === 'win32'
     ? ['C:\\Program Files\\ClaudeCode\\managed-settings.json']
     : ['/Library/Application Support/ClaudeCode/managed-settings.json'];
