@@ -4,7 +4,7 @@ Date: 2027-01-01. Status: Accepted under the owner's decisions in
 [#681](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/681) (gateway speech) and
 [#722](https://github.com/Jacob-J-Thomas/GraphGoblin/issues/722) (client playback). The choice of
 the macOS engine is this delivery's and is called out for the owner below. Review, QA, CI and merge
-are separate evidence; this ADR claims none of them complete.
+are separate evidence, recorded in the [QA packet](../qa/2027-01-01-spoken-replies/README.md).
 
 ## Context
 

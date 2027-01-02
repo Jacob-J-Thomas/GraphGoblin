@@ -1,0 +1,113 @@
+# QA report: PR #918, spoken replies to voice requests (part of #681)
+
+**Verdict: PASS** for the touched systems (`qa:touched-systems`), with one finding worth a decision (F1). Real macOS speech rests on one CI test; I had no Mac.
+
+- Tested commit: `8deb99489c4b04b026962063055f0ccce2050a78`, against `claude/902-real-voice`. The branch moved to `0ab1f663c5ef39b7075fc67cd70866dce4d6c2a1` during the last browser checks, when #917 was merged. Both commits have the same tree, `068bc07a0`, so every result applies to both.
+- Device: Raspberry Pi (Linux, arm64), headless muted Chromium, synthetic text and audio. No real microphone or speaker was used. The tester wrote none of the code.
+- **Stand-in engine:** Linux has no `say`. Where audio was needed, the product's own `MacSpeechEngine` ran a small script in place of `/usr/bin/say`, passed in through the container's `speech` override. The route, process handling, files and cleanup were the product's. The audio was a tone. Replies and speech recognition were fakes.
+
+## Results
+
+| Check | Result |
+|---|---|
+| Build of web and API; typecheck of five packages | pass |
+| ESLint and Prettier on the changed source files | pass |
+| Speech text tests, domain | 31 of 31 |
+| Process tests, infrastructure | 208 passed, 7 skipped (they include the macOS speech test) |
+| Chat and adversarial tests, API | 142 of 142 |
+| `chat` and `goblin` tests, web | 849 of 849 |
+| Hands-free browser suite, no retries | 15 of 15, 6.3 minutes |
+| Route on disposable gateways | 77 checks: 74 passed, 2 failed for F1, and 1 failed from a wrong address in my script and passed once corrected |
+| Hands-free in the browser, 12 situations, run twice | all behaved as documented |
+| Voice by hand, no engine, lost gateway, owner Chat | all behaved as documented |
+
+Line coverage of the new files `speech-text.ts`, `speech.ts`, `speech-service.ts` and `useSpokenReplies.ts` is 100%. Their branch coverage is 97%, 89%, 100% and 96%.
+
+**macOS.** I read the macOS job log of CI run 53209526864, for commit `8bd9b836e`. "speaks with the engine that ships with macOS" passed in 1,072 ms, and all 15 tests in that file passed. Since then no speech product code has changed, only one type import in `speech-service.test.ts`. That run failed overall on lint; the import fixed it, and the next run, for `0f38884e6`, succeeded. CI for the newest commit was still running.
+
+## The route
+
+- **Access:** a device and the owner can each speak their own turns. No credential, a bad one and a revoked device get 401. A key without `chat:write` gets 403. Another device's turn, the owner's turn, a device's turn asked for by the owner, another owner's key and an unknown turn all get the same 404. The engine was not started for any of the refused requests where I counted calls.
+- **No reply:** failed and unfinished turns get 409 `CHAT_REPLY_UNAVAILABLE`.
+- **No engine:** 409 `SPEECH_UNAVAILABLE`, with the turn unchanged.
+- **Engine faults:** a failed exit that printed the reply, a silent file and a clip over 32 MiB all gave a plain 502, without the reply text.
+- **Limits:** of three requests at once from one device, one was spoken and two got 429. Of five devices at once, four were spoken. The limit of 20 a minute held, and other devices were unaffected.
+- **Text:** 20 shapes, including Markdown, code, links, control characters, `[[...]]` in several disguises, text like command options, shell text and 30,000 characters. No square bracket reached the engine, no text was over 4,000 characters, the six arguments never varied, and nothing ran. The slowest took 241 ms in all.
+- **Size:** a five-minute clip (13.2 MB) arrived whole in 1.8 seconds.
+- **Disconnect:** the engine was killed within 28 ms and its partial file removed.
+
+## The client
+
+- Voice requests were spoken, by hand and hands-free. Typed ones, including just after a voice request, and owner Chat stayed silent.
+- During a 25-second reply the synthetic microphone repeated "Hey Goblin". The microphone was closed, no audio was captured and nothing was sent. Listening resumed by itself.
+- **Stop speaking** worked while the reply played and while it was being made. Hands-free resumed both times.
+- Turning the option off stopped speech at once, and the next reply was silent.
+- Mute, a typed message, a new recording, a new chat, reload and leaving the page all ended speech. Mute stayed muted for the 20 seconds watched. Reload replayed nothing.
+- A reply that arrived after moving to another chat was not spoken, then or on return. With two tabs, only the one that asked spoke.
+- After a failed engine and blocked sound (simulated), a notice appeared, the text stayed and hands-free resumed. After a clip that never ended, it gave up after about 18 seconds and resumed.
+- With the gateway killed, the notice appeared and the text stayed.
+- On a gateway without an engine, there was no notice, hands-free resumed and the option explained why.
+
+## Privacy and cleanup
+
+- In 100 stand-in calls, the text came only through standard input. The process got only `HOME` and `LC_ALL`.
+- Trace-level gateway logs held none of the reply texts I searched for. The browser console held none either.
+- No audio file remained after success, failure, cancel or shutdown, and no WAV was in the data directory. A file left by a hard kill was removed at the next start.
+- The browser contacted only the gateway. I did not record the gateway's own network traffic; the change adds no network call.
+
+## Findings
+
+### F1. Low to medium: stopping the gateway while a reply is being made takes about 70 seconds
+Speech ends within 0.1 seconds, but the gateway process stays for about 70 more while the client keeps its connection open. This happened in 3 of 3 runs with a Node client using the normal shutdown order, and once with Chromium (73 seconds). With no request open, or a client that closes its connection, it stopped in under 0.1 seconds.
+
+**Not caused by the speech code:** an unrelated request open at the same moment gave the same 70 seconds. I ran that control on this branch, not on `main`. This change makes it easier to meet, as speech holds a request open for as long as it takes to make. I did not test what the macOS launcher does meanwhile. Suggestion: close idle connections during shutdown, here or in a separate issue.
+
+### F2. Low: the option describes a voice the gateway may not have
+Until the first spoken reply is refused, and again after each reload, a gateway without an engine still says "The gateway speaks with its own built-in voice". The correct explanation appeared only after a request. The part about reload is from reading the code. New in this change.
+
+### F3. Low: some emoji are still passed to the voice
+Flags and the mark on keycap digits are kept, although ADR-0101 says emoji are not read. Other emoji are removed. New in this change.
+
+### Notes
+- A device revoked while its reply was being made still received that clip. The next request was refused.
+- Asking again in the same instant as a cancel can get 429 `SPEECH_BUSY`. I saw it only when calling the route directly.
+
+## Checks that failed for reasons in my scripts
+- One browser check expected no blob in memory, but one exists before any speech. Corrected, it passed.
+- One reported a page error, which came from my own script on a blank page. I saw this in both runs.
+- One expected to start a new chat before the reply, but **New chat** is disabled then. I tested it by opening another chat instead.
+
+No failure looked flaky.
+
+## Not tested
+- How real macOS speech sounds, other voices or languages, long replies on a real Mac, or how `say` treats unusual text. CI speaks one sentence.
+- Real speakers and microphone, echo, headset controls, an installed app, phones, Safari or Firefox.
+- A browser's own autoplay block. I simulated the refusal.
+- A network that drops while the gateway stays up. My attempt with the browser's offline mode was inconclusive.
+- The per-request instruction in #681 (ADR-0101 says it is not built) and the engine measurements in #720.
+- The full test packages and the other browser suites.
+
+## Recheck, 2027-01-01
+
+**Verdict for `49ea9bdd13fb61ef9003fb4930ff6d2aad44de32`: PASS.** F2 is fixed. F3 is fixed for the flags and keycaps reported, with one rare kind of flag left (R1).
+
+The commit changes three files on top of `0ab1f663c`, whose tree the report above covers: `speech-text.ts`, its test, and one sentence in `HandsFreeControls.tsx`. F1 is unchanged; it will be filed as a separate issue.
+
+| Check | Result |
+|---|---|
+| Build of web and API; typecheck of domain and web; ESLint on the three files | pass |
+| Speech text tests, domain | 32 of 32 |
+| Chat tests, API (this time without the adversarial file) | 108 of 108 |
+| `chat` and `goblin` tests, web | 849 of 849 |
+| Text probes: 13 on the function, 6 through the route with the stand-in engine | 18 of 19; the other is R1 |
+| Option text in a browser, with no engine and with the stand-in | 6 of 6 |
+
+- **Emoji:** country flags, all five skin tones, joined emoji and keycap marks are gone. A reply of only a flag gets `SPEECH_EMPTY`.
+- **Kept:** the digits in keycaps, ordinary numbers, prices, times, fractions, and letters in several scripts, including combining marks. Square brackets around removed emoji still cannot form an embedded command.
+- **Speed:** 17 hostile patterns at 16,000, 32,000 and a million characters took at most 26 ms.
+- **Option text:** it now says "Replies use the built-in voice of a Mac gateway; other gateways have none." That is correct on both gateways, before a request and after a reload. After a refused reply, a gateway without an engine still gives its own explanation.
+
+### R1. Very low: flags of England, Scotland and Wales leave invisible characters
+The black flag is removed, but the invisible tag characters after it (U+E0067 and similar) still reach the voice. I don't know whether `say` ignores them. The earlier commit did the same. It need not hold up this change; adding `\u{E0020}-\u{E007F}` to the pattern would remove them.
+
+I did not rerun the hands-free browser suite, because no capture, playback or timing code changed. I did not look at CI for this commit, so its macOS speech test is not confirmed here.
