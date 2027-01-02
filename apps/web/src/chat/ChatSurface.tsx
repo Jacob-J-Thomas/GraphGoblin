@@ -946,8 +946,11 @@ export function ChatSurface({
           return expected
             ? { requestId: admitted.requestId, conversationId: admitted.conversationId }
             : true;
-        } else if (pendingId) submittedRef.current = { recorder, requestId: pendingId };
-        else {
+        } else if (pendingId) {
+          submittedRef.current = { recorder, requestId: pendingId };
+          // Polling may still find this request; its reply is then spoken like any other.
+          if (!expected) speakRequestRef.current = pendingId;
+        } else {
           recorder.thaw();
           submittedRef.current = undefined;
         }

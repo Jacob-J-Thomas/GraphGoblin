@@ -3024,6 +3024,22 @@ describe('spoken replies to messages sent by hand', () => {
     await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
   });
 
+  it('speaks a reply found again after the acknowledgement was lost', async () => {
+    const { client, finish } = await setup();
+    const accept = client.send.getMockImplementation()!;
+    client.send.mockImplementation(async (...args) => {
+      const accepted = await accept(...args);
+      client.request.mockResolvedValue(accepted);
+      throw new Error('Lost acknowledgement');
+    });
+    await sendVoice(client);
+    await finish();
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+    expect(client.send).toHaveBeenCalledOnce();
+    await finish();
+    expect(client.speech).toHaveBeenCalledOnce();
+  });
+
   it('stays silent for typed messages, in owner Chat and for replies already there', async () => {
     const typed = await setup();
     fireEvent.change(messageBox(), { target: { value: 'Typed' } });
