@@ -40,6 +40,7 @@ import {
 } from './recorder.js';
 import { currentCompositionMode, useCompositionMode } from '../lib/composition-mode.js';
 import { useDictation } from './useDictation.js';
+import { useSpokenReplies } from './useSpokenReplies.js';
 import { useHandsFree } from '../goblin/useHandsFree.js';
 import { HandsFreeControls } from '../goblin/HandsFreeControls.js';
 import { randomRequestId } from '../lib/request-id.js';
@@ -188,6 +189,10 @@ const terminalNotice = (turn: ChatTurn): string => {
   if (turn.runStatus === 'exhausted') return 'The chat loop hit a limit before replying.';
   return 'The chat loop finished without a usable reply.';
 };
+const repliedTurn = (
+  turn: ChatTurn,
+): turn is ChatTurn & { response: NonNullable<ChatTurn['response']> } =>
+  turn.runStatus === 'succeeded' && Boolean(turn.response) && !turn.error;
 function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retired: boolean }) {
   const input = turn.input;
   const typed = caption(input);
@@ -225,7 +230,7 @@ function Turn({ turn, owner, retired }: { turn: ChatTurn; owner: boolean; retire
           <time dateTime={turn.createdAt}>{time(turn.createdAt)}</time>
         </p>
       </article>
-      {turn.runStatus === 'succeeded' && turn.response && !turn.error ? (
+      {repliedTurn(turn) ? (
         <article
           tabIndex={-1}
           data-chat-reply
@@ -780,6 +785,24 @@ export function ChatSurface({
       !dictationRecording.dirty
     );
   };
+  const spokenReplies = useSpokenReplies({
+    client,
+    deviceId: owner ? undefined : deviceId,
+    onProblem: showAudioError,
+  });
+  /** A voice message sent by hand whose reply is still to be spoken. Typed messages never are. */
+  const speakRequestRef = useRef<string | undefined>(undefined);
+  const { speak } = spokenReplies;
+  const speakRequested = useCallback(
+    (turns: ChatTurn[]) => {
+      const turn = turns.find((item) => item.requestId === speakRequestRef.current);
+      if (!turn || isActiveTurn(turn)) return;
+      speakRequestRef.current = undefined;
+      if (repliedTurn(turn)) void speak(turn.id);
+    },
+    [speak],
+  );
+  useEffect(() => speakRequested(state.turns), [state.turns, speakRequested]);
   const handsFree = useHandsFree({
     deviceId: owner ? undefined : deviceId,
     storageKey,
@@ -789,6 +812,9 @@ export function ChatSurface({
     onReady: (pcm, identity) => handsFreeReadyRef.current(pcm, identity),
     onStop: () => {
       handsFreeStopGenerationRef.current++;
+      // Mute, a manual recording and another conversation also end speech.
+      speakRequestRef.current = undefined;
+      spokenReplies.stop();
       for (const check of handsFreeWaitersRef.current) check();
     },
   });
@@ -912,11 +938,19 @@ export function ChatSurface({
           submittedRef.current = undefined;
           textareaRef.current?.focus();
           revealTail();
+          if (!expected) {
+            speakRequestRef.current = admitted.requestId;
+            // Its reply may already be here.
+            speakRequested(snapshot.turns);
+          }
           return expected
             ? { requestId: admitted.requestId, conversationId: admitted.conversationId }
             : true;
-        } else if (pendingId) submittedRef.current = { recorder, requestId: pendingId };
-        else {
+        } else if (pendingId) {
+          submittedRef.current = { recorder, requestId: pendingId };
+          // Polling may still find this request; its reply is then spoken like any other.
+          if (!expected) speakRequestRef.current = pendingId;
+        } else {
           recorder.thaw();
           submittedRef.current = undefined;
         }
@@ -965,12 +999,12 @@ export function ChatSurface({
     // Admission alone is insufficient to arm another request. Wait through the existing
     // controller's read-only polling for this exact turn's successful reply, never replay it.
     setHandsFreeWaitingReply(true);
-    return new Promise<boolean>((resolve) => {
+    const replied = await new Promise<ChatTurn | undefined>((resolve) => {
       let unsubscribe = () => {};
-      const finish = (success: boolean) => {
+      const finish = (reply?: ChatTurn) => {
         unsubscribe();
         handsFreeWaitersRef.current.delete(check);
-        resolve(success);
+        resolve(reply);
       };
       const check = () => {
         const context = currentContextRef.current;
@@ -986,17 +1020,21 @@ export function ChatSurface({
           current.retiredRequestIds.includes(admitted.requestId) ||
           current.conversationId !== admitted.conversationId
         ) {
-          finish(false);
+          finish();
           return;
         }
         const result = current.turns.find((turn) => turn.requestId === admitted.requestId);
-        if (result && !isActiveTurn(result))
-          finish(result.runStatus === 'succeeded' && Boolean(result.response) && !result.error);
+        if (result && !isActiveTurn(result)) finish(repliedTurn(result) ? result : undefined);
       };
       handsFreeWaitersRef.current.add(check);
       unsubscribe = expected.controller.subscribe(check);
       check();
     }).finally(() => setHandsFreeWaitingReply(false));
+    if (!replied) return false;
+    // Listening starts again only after the reply was heard. A reply that could not be spoken is
+    // still a reply, so only a stop meanwhile keeps the microphone off.
+    await speak(replied.id);
+    return handsFreeStopGenerationRef.current === stopGeneration;
   };
   const invalidateUploadedDraft = () => {
     const audio = uploadController.getSnapshot().saved?.audio;
@@ -1492,6 +1530,7 @@ export function ChatSurface({
           <HandsFreeControls
             controls={handsFree}
             waitingForReply={handsFreeWaitingReply}
+            spokenReplies={spokenReplies}
             onStatus={setAnnouncement}
             reason={
               state.authenticationFailed

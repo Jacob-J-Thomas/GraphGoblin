@@ -53,7 +53,7 @@ All six diagrams use the same visual language, so a colour or line style means t
 
 <!-- diagram-01:start -->
 
-![System context: agents, the owner, paired devices and inbound callers on the left reach the GraphGoblin gateway on this machine; the gateway spawns the Codex and Claude Code CLIs, scripts and whisper-cli, calls Ollama, classifier services and your HTTP endpoints, writes to your folders, and keeps its default owned data in the data directory](01-system-context.drawio.svg)
+![System context: agents, the owner, paired devices and inbound callers on the left reach the GraphGoblin gateway on this machine; the gateway spawns the Codex and Claude Code CLIs, scripts, whisper-cli and macOS say, calls Ollama, classifier services and your HTTP endpoints, writes to your folders, and keeps its default owned data in the data directory](01-system-context.drawio.svg)
 
 Read it from left to right. Everything that calls GraphGoblin is on the left, the GraphGoblin processes on this machine are inside the dashed boundary, and everything the gateway calls is on the right, with the transport on each arrow. Agents are the main users and reach GraphGoblin through the MCP server; the owner watches and makes small changes in the web app. The Codex and Claude Code CLIs sign in and talk to OpenAI and Anthropic themselves; GraphGoblin only starts them. The data directory holds the default owned data; fixed working directories, absolute file returns and a database chosen with `GG_DB_URL` can live elsewhere.
 

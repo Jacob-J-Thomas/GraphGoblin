@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Dialog, Label, Select, Switch } from '../components/ui/index.js';
+import type { useSpokenReplies } from '../chat/useSpokenReplies.js';
 import type { useHandsFree } from './useHandsFree.js';
 
 type Controls = ReturnType<typeof useHandsFree>;
@@ -38,10 +39,12 @@ export function HandsFreeControls({
   reason,
   onStatus,
   waitingForReply,
+  spokenReplies,
 }: {
   controls: Controls;
   reason?: string | undefined;
   waitingForReply: boolean;
+  spokenReplies: ReturnType<typeof useSpokenReplies>;
   onStatus: (status: string) => void;
 }) {
   const id = useId();
@@ -58,11 +61,13 @@ export function HandsFreeControls({
           ? 'Muted'
           : controls.paused
             ? 'Paused'
-            : controls.playbackActive
-              ? 'Paused during playback'
-              : waitingForReply && controls.snapshot.status === 'sending'
-                ? 'Waiting for your reply…'
-                : states[controls.snapshot.status];
+            : spokenReplies.speaking
+              ? 'Speaking the reply…'
+              : controls.playbackActive
+                ? 'Paused during playback'
+                : waitingForReply && controls.snapshot.status === 'sending'
+                  ? 'Waiting for your reply…'
+                  : states[controls.snapshot.status];
   const lastStateRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (lastStateRef.current === state) return;
@@ -99,6 +104,11 @@ export function HandsFreeControls({
         {prefs.enabled && !prefs.muted && !controls.paused ? (
           <Button size="sm" variant="outline" onClick={controls.mute}>
             Mute hands-free
+          </Button>
+        ) : null}
+        {spokenReplies.speaking ? (
+          <Button size="sm" variant="outline" onClick={spokenReplies.stop}>
+            Stop speaking
           </Button>
         ) : null}
         {capture ? (
@@ -186,6 +196,21 @@ export function HandsFreeControls({
                 </option>
               ))}
             </Select>
+          </div>
+          <div className="grid gap-1">
+            <div className="flex items-center gap-3">
+              <Label htmlFor={`${id}-spoken`}>Speak replies to voice requests</Label>
+              <Switch
+                id={`${id}-spoken`}
+                checked={spokenReplies.enabled}
+                aria-describedby={`${id}-spoken-detail`}
+                onCheckedChange={spokenReplies.setEnabled}
+              />
+            </div>
+            <p id={`${id}-spoken-detail`} className="text-xs text-muted">
+              {spokenReplies.unavailable ??
+                'Replies use the built-in voice of a Mac gateway; other gateways have none. Typed messages get text only.'}
+            </p>
           </div>
           <p className="text-xs text-muted">
             Resuming speech before Send continues the same request. Mute stops the microphone and

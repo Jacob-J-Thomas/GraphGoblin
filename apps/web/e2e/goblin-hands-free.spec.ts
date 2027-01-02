@@ -580,6 +580,12 @@ test('real local engine rearms after reply and sends a second request once', asy
   const fixture = await paddedFixture('no-pause');
   const { browser, page } = await openSyntheticBrowser(fixture.path);
   const traffic = await observeTraffic(page);
+  // The gateway's engine is part of macOS, so its audio is synthetic here. Playback is real.
+  let spoken = 0;
+  await page.route('**/chat/turns/*/speech', (route) => {
+    spoken++;
+    return route.fulfill({ contentType: 'audio/wav', body: wav(Buffer.alloc(32_000)) });
+  });
   try {
     const { url, instanceId } = await openPairedChat(page, request, 2);
     await enable(page);
@@ -589,7 +595,10 @@ test('real local engine rearms after reply and sends a second request once', asy
     });
     await expect.poll(() => traffic.uploads, { timeout: 45_000 }).toBe(1);
     await expect(replies).toHaveCount(1, { timeout: 45_000 });
+    await expect(region).toContainText('Speaking the reply…', { timeout: 45_000 });
+    expect(await page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls)).toBe(1);
     await expect(region).toContainText('Waiting for “Hey Goblin”', { timeout: 45_000 });
+    await expect(page.locator('audio')).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => window.__handsFreeEvidence.getUserMediaCalls), {
         timeout: 45_000,
@@ -601,6 +610,7 @@ test('real local engine rearms after reply and sends a second request once', asy
     await expect(region).toContainText('Hands-free: Muted');
     expect(traffic.uploads).toBe(2);
     expect(traffic.turns).toBe(2);
+    expect(spoken).toBe(2);
     expect(traffic.bytes).toHaveLength(2);
     expect(
       await page.evaluate(() => window.__handsFreeEvidence.workletNodes),

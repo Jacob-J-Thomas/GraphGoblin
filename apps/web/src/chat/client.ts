@@ -52,6 +52,8 @@ export interface ChatClient {
    * has no idempotency identity and is never retried here: a retry is a new, possibly billed request.
    */
   transcribe(audio: Blob, signal?: AbortSignal): Promise<VoiceTranscription>;
+  /** The reply of one finished turn as WAV, made on the gateway and stored nowhere (#681). */
+  speech(turnId: string, signal?: AbortSignal): Promise<Blob>;
   discardAudio(audioId: string, signal?: AbortSignal): Promise<void>;
   devices(signal?: AbortSignal): Promise<ChatDevice[]>;
   pairingReadiness(signal?: AbortSignal): Promise<ChatPairingReadiness>;
@@ -61,6 +63,8 @@ export interface ChatClient {
 }
 
 const id = encodeURIComponent;
+/** By name, because a Blob made in another realm is not an instance of this one's. */
+const audioBlob = z.custom<Blob>((value) => String(value) === '[object Blob]');
 export function createChatClient(options: {
   getToken: () => string | undefined;
   fetch?: typeof globalThis.fetch;
@@ -89,8 +93,11 @@ export function createChatClient(options: {
       ...(signal ? { signal } : {}),
       ...(body !== undefined ? { body: binary ? body : JSON.stringify(body) } : {}),
     });
+    const audio = response.ok && response.headers.get('content-type')?.startsWith('audio/');
     const value: unknown =
-      response.status === 204 ? undefined : await response.json().catch(() => undefined);
+      response.status === 204
+        ? undefined
+        : await (audio ? response.blob() : response.json()).catch(() => undefined);
     if (!response.ok) {
       const problem = z
         .object({
@@ -183,6 +190,10 @@ export function createChatClient(options: {
       call('DELETE', `/audio/${id(audioId)}`, z.undefined(), undefined, signal),
     transcribe: (audio, signal) =>
       call('POST', '/audio/transcribe', VoiceTranscriptionSchema, audio, signal),
+    speech: (turnId, signal) =>
+      call('POST', `/turns/${id(turnId)}/speech`, audioBlob, {}, signal, {
+        accept: 'audio/wav',
+      }),
     devices: async (signal) =>
       (await call('GET', '/devices', list(ChatDeviceSchema), undefined, signal)).items,
     pairingReadiness: (signal) =>

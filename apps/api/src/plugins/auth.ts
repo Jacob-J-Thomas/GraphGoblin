@@ -45,6 +45,8 @@ export const DEVICE_CHAT_ROUTES = new Set([
   'GET /chat/conversations/:id/requests/:requestId',
   'GET /chat/turns/:id',
   'POST /chat/turns/:id/cancel',
+  // Reads aloud a reply this device can already read (#681).
+  'POST /chat/turns/:id/speech',
   'POST /chat/audio',
   // Dictation (#623) is admitted only where this device can already send voice messages.
   'POST /chat/audio/transcribe',

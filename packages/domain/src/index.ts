@@ -8,6 +8,7 @@ export * from './chat.js';
 export * from './pointer.js';
 export * from './patch.js';
 export { checkTemplate, renderTemplate, observeTemplate, type TemplateFact } from './template.js';
+export * from './speech-text.js';
 export * from './template-bundle.js';
 export {
   checkExpression,

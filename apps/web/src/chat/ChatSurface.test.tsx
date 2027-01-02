@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto';
 import type { ChatSession, ChatTurn, VoiceTranscription } from '@graphgoblin/contracts';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordingState, RecordingSurface, VoiceSegment } from './recorder.js';
@@ -322,6 +322,14 @@ beforeEach(() => {
     value: vi.fn(() => 'blob:preview'),
   });
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  // Speech is heard at once unless a test holds it.
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    queueMicrotask(() => this.dispatchEvent(new Event('ended')));
+    return Promise.resolve();
+  });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -2956,6 +2964,131 @@ describe('Goblin navigation through the shared controller', () => {
   });
 });
 
+describe('spoken replies to messages sent by hand', () => {
+  /** A client whose turns finish only when the test says so, unless they finish at once. */
+  const setup = async (options: { owner?: boolean; atOnce?: boolean } = {}) => {
+    const client = mockChatClient();
+    client.session.mockResolvedValue(audioReady);
+    let sent: ChatTurn | undefined;
+    client.turns.mockImplementation(() => Promise.resolve(sent ? [sent] : []));
+    client.send.mockImplementation((conversationId, request) => {
+      sent = {
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        ...(options.atOnce
+          ? { runStatus: 'succeeded', response: turn.response }
+          : { runStatus: 'running', response: undefined }),
+      };
+      return Promise.resolve(sent);
+    });
+    const { unmount } = await load(
+      client,
+      options.owner ? { owner: true } : { deviceId: 'paired-kitchen-device' },
+    );
+    const finish = async () => {
+      sent = { ...sent!, runStatus: 'succeeded', response: turn.response };
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      await screen.findByText(turn.response!.reply);
+    };
+    return { client, finish, unmount };
+  };
+  const sendVoice = async (client: ReturnType<typeof mockChatClient>, caption?: string) => {
+    await recordClip(userEvent.setup());
+    if (caption) fireEvent.change(messageBox(), { target: { value: caption } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(client.send).toHaveBeenCalledOnce());
+  };
+
+  it.each([undefined, 'Caption'])(
+    'speaks the reply to a voice message once, with caption %s',
+    async (caption) => {
+      const { client, finish } = await setup();
+      await sendVoice(client, caption);
+      expect(client.speech).not.toHaveBeenCalled();
+      await finish();
+      await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+      expect(client.speech.mock.calls[0]![0]).toBe(turn.id);
+      await finish();
+      expect(client.speech).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('speaks a reply that was ready when the message was accepted', async () => {
+    const { client } = await setup({ atOnce: true });
+    await sendVoice(client);
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+  });
+
+  it('speaks a reply found again after the acknowledgement was lost', async () => {
+    const { client, finish } = await setup();
+    const accept = client.send.getMockImplementation()!;
+    client.send.mockImplementation(async (...args) => {
+      const accepted = await accept(...args);
+      client.request.mockResolvedValue(accepted);
+      throw new Error('Lost acknowledgement');
+    });
+    await sendVoice(client);
+    await finish();
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+    expect(client.send).toHaveBeenCalledOnce();
+    await finish();
+    expect(client.speech).toHaveBeenCalledOnce();
+  });
+
+  it('stays silent for typed messages, in owner Chat and for replies already there', async () => {
+    const typed = await setup();
+    fireEvent.change(messageBox(), { target: { value: 'Typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(typed.client.send).toHaveBeenCalledOnce());
+    await typed.finish();
+    expect(typed.client.speech).not.toHaveBeenCalled();
+    cleanup();
+    // The same conversation, opened again with a finished voice message in it.
+    const reopened = mockChatClient();
+    reopened.session.mockResolvedValue(audioReady);
+    reopened.conversations.mockResolvedValue([conversation]);
+    reopened.turns.mockResolvedValue([{ ...turn, input: { kind: 'audio', audioId: turn.id } }]);
+    await load(reopened, { deviceId: 'paired-kitchen-device' });
+    await screen.findByText(turn.response!.reply);
+    expect(reopened.speech).not.toHaveBeenCalled();
+    cleanup();
+    sessionStorage.clear();
+    media.drafts.clear();
+    const owner = await setup({ owner: true });
+    await sendVoice(owner.client);
+    await owner.finish();
+    expect(owner.client.speech).not.toHaveBeenCalled();
+  });
+
+  it.each(['New chat', 'leaving the page'])('stops speaking on %s', async (how) => {
+    const { client, finish, unmount } = await setup();
+    await sendVoice(client);
+    vi.mocked(HTMLMediaElement.prototype.play).mockResolvedValue(undefined);
+    await finish();
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+    if (how === 'New chat') fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    else unmount();
+    expect(client.speech.mock.calls[0]![1]!.aborted).toBe(true);
+    await waitFor(() => expect(document.querySelector('body > audio')).toBeNull());
+  });
+
+  it('stops speaking when the user starts recording again', async () => {
+    const { client, finish } = await setup();
+    await sendVoice(client);
+    vi.mocked(HTMLMediaElement.prototype.play).mockResolvedValue(undefined);
+    await finish();
+    await waitFor(() => expect(client.speech).toHaveBeenCalledOnce());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Record voice message' }));
+    expect(client.speech.mock.calls[0]![1]!.aborted).toBe(true);
+    expect(document.querySelector('body > audio')).toBeNull();
+  });
+});
+
 describe('Goblin hands-free submission bridge', () => {
   const deviceId = 'paired-kitchen-device';
   const setup = async () => {
@@ -3185,6 +3318,74 @@ describe('Goblin hands-free submission bridge', () => {
     await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(2));
     expect(client.upload).toHaveBeenCalledTimes(1);
     expect(client.send).toHaveBeenCalledTimes(1);
+  });
+
+  /** Delivers one spoken request whose reply arrives at once and is then spoken until released. */
+  const spokenRequest = async () => {
+    const view = await setup();
+    vi.mocked(HTMLMediaElement.prototype.play).mockResolvedValue(undefined);
+    view.client.send.mockImplementation((conversationId, request) =>
+      Promise.resolve({
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        runStatus: 'succeeded',
+        response: turn.response,
+      }),
+    );
+    enable();
+    let delivery!: Promise<unknown>;
+    act(() => {
+      delivery = view.runtime.deliver(pcm());
+    });
+    await screen.findByRole('button', { name: 'Stop speaking' });
+    return { ...view, delivery };
+  };
+
+  it('speaks the reply to a spoken request and listens again only after it was heard', async () => {
+    const { runtime, client, delivery } = await spokenRequest();
+    expect(client.speech).toHaveBeenCalledWith(turn.id, expect.any(AbortSignal));
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Stop speaking' }));
+    await act(async () => {
+      await delivery;
+    });
+    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(2));
+    expect(client.speech).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops speaking and stays muted when muted meanwhile', async () => {
+    const { runtime, client, delivery } = await spokenRequest();
+    fireEvent.click(screen.getByRole('button', { name: 'Mute hands-free' }));
+    await act(async () => {
+      await delivery;
+    });
+    expect(client.speech.mock.calls[0]![1]!.aborted).toBe(true);
+    expect(document.querySelector('body > audio')).toBeNull();
+    expect(runtime.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the reply and listens again when it cannot be spoken', async () => {
+    const { runtime, client } = await setup();
+    client.speech.mockRejectedValue(new Error('offline'));
+    client.send.mockImplementation((conversationId, request) =>
+      Promise.resolve({
+        ...turn,
+        conversationId,
+        requestId: request.requestId,
+        input: request.input,
+        runStatus: 'succeeded',
+        response: turn.response,
+      }),
+    );
+    enable();
+    await act(async () => {
+      await runtime.deliver(pcm());
+    });
+    expect(await screen.findByText(/couldn’t be spoken/)).toBeVisible();
+    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(2));
   });
 
   it('never rearms after a terminal failure and ends a pending reply wait when muted', async () => {

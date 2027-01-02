@@ -4,6 +4,12 @@ All notable changes to GraphGoblin. The design is in [docs/](docs/README.md); th
 
 ## Unreleased
 
+- Goblin speaks its replies (#681, #722). When you ask by voice, on a paired device, the reply is read
+  aloud as well as shown; typed messages still get text only. The gateway makes the speech with the
+  voice built into macOS, so it needs a Mac gateway and sends nothing to a cloud service. Pick the voice
+  in the Mac's System Settings. Turn it off per device in **Hands-free options**. **Upgrade:** rebuild
+  and restart the gateway, then update the paired `/goblin/` app. No setting, store or loop change.
+
 - “Hey Goblin” requests now send by themselves on a Raspberry Pi with a real voice and a television
   on (#902). A second speech recognizer, which had to confirm each wake, mistook real voices for other
   words and ran too slowly on a Pi 4; it is gone. Goblin now judges when you have stopped talking by

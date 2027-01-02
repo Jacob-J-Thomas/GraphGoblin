@@ -609,6 +609,111 @@ describe('off-turn dictation transcription route', () => {
   });
 });
 
+describe('spoken replies', () => {
+  const speech = (id: string, token?: string) =>
+    t.app.inject({
+      method: 'POST',
+      url: `/chat/turns/${id}/speech`,
+      payload: {},
+      ...(token ? { headers: headers(token) } : {}),
+    });
+  const replied = async (finalText: string, token?: string) => {
+    const id = await conversation(token);
+    t.harness.script([{ finalText }]);
+    const sent = await send(id, 'Hello', randomUUID(), token);
+    expect(sent.statusCode, sent.body).toBe(202);
+    await t.idle();
+    return sent.json<ChatTurn>().id;
+  };
+
+  it('returns one finished reply as uncached WAV and leaves the turn as it was', async () => {
+    t = await createTestApp();
+    const wav = canonicalWav(64);
+    const speak = vi.spyOn(t.container.speech, 'speak').mockResolvedValue(wav);
+    const id = await replied('**Three** teaspoons');
+    const before = (await t.app.inject(`/chat/turns/${id}`)).json<ChatTurn>();
+    const result = await speech(id);
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.headers['content-type']).toBe('audio/wav');
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.rawPayload).toEqual(wav);
+    expect(speak).toHaveBeenCalledWith(
+      'local:gateway',
+      '**Three** teaspoons',
+      expect.any(AbortSignal),
+    );
+    expect((await t.app.inject(`/chat/turns/${id}`)).json()).toEqual(before);
+    expect((await t.container.repos.runs.list({})).length).toBe(1);
+  });
+
+  it('refuses unknown turns, turns without a reply and a gateway without an engine', async () => {
+    t = await createTestApp();
+    const unknown = await speech('01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    expect(unknown.statusCode).toBe(404);
+    const id = await conversation();
+    t.harness.script([{ error: { code: 'X', message: 'Synthetic' } }]);
+    const failed = (await send(id)).json<ChatTurn>();
+    await t.idle();
+    const silent = await speech(failed.id);
+    expect(silent.statusCode, silent.body).toBe(409);
+    expect(silent.json().code).toBe('CHAT_REPLY_UNAVAILABLE');
+    vi.spyOn(t.container.speech, 'speak').mockRejectedValue(
+      new ChatError('SPEECH_UNAVAILABLE', 409, 'No engine.'),
+    );
+    const unavailable = await speech(await replied('Hi'));
+    expect(unavailable.statusCode).toBe(409);
+    expect(unavailable.json()).toMatchObject({ code: 'SPEECH_UNAVAILABLE', detail: 'No engine.' });
+  });
+
+  it('speaks only replies the device can read, on its own budget', async () => {
+    t = await createTestApp({
+      requireApiKey: true,
+      env: { GG_PUBLIC_URL: 'https://goblin.example' },
+    });
+    const owner = await t.container.repos.apiKeys.create('local', 'owner', ['*']);
+    const kitchen = await pair(owner.token, 'Kitchen');
+    const desk = await pair(owner.token, 'Desk');
+    const speak = vi.spyOn(t.container.speech, 'speak').mockResolvedValue(canonicalWav());
+    const id = await replied('Kitchen reply', kitchen.token);
+    expect((await speech(id)).statusCode).toBe(401);
+    expect((await speech(id, desk.token)).statusCode).toBe(404);
+    expect((await speech(id, owner.token)).statusCode).toBe(404);
+    expect(speak).not.toHaveBeenCalled();
+    for (let i = 0; i < 20; i++) expect((await speech(id, kitchen.token)).statusCode).toBe(200);
+    expect(speak.mock.calls[0]![0]).toBe(`local:device:${kitchen.device.deviceId}`);
+    const limited = await speech(id, kitchen.token);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().code).toBe('RATE_LIMITED');
+    expect((await speech(id, desk.token)).statusCode).toBe(404);
+  });
+
+  it('stops speaking when the device goes away', async () => {
+    t = await createTestApp();
+    const id = await replied('A long reply');
+    const started = deferred<AbortSignal>();
+    vi.spyOn(t.container.speech, 'speak').mockImplementation((_audience, _reply, signal) => {
+      started.resolve(signal);
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () =>
+          reject(new ChatError('SPEECH_CANCELLED', 499, 'Cancelled.')),
+        ),
+      );
+    });
+    const base = await t.app.listen({ host: '127.0.0.1', port: 0 });
+    const request = httpRequest(new URL(`/chat/turns/${id}/speech`, base), {
+      method: 'POST',
+      agent: false,
+      headers: { 'content-type': 'application/json', 'content-length': 2 },
+    });
+    request.on('error', () => undefined);
+    request.end('{}');
+    const signal = await started.promise;
+    expect(signal.aborted).toBe(false);
+    request.destroy();
+    await vi.waitFor(() => expect(signal.aborted).toBe(true));
+  });
+});
+
 describe('native workflow chat', () => {
   it('seeds one real published loop, admits once, and returns the exact native response and history', async () => {
     t = await createTestApp();

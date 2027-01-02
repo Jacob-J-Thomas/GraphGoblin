@@ -679,6 +679,14 @@ and keeps its existing submitted-audio retention policy. See
 [ADR-0098](decisions/ADR-0098-local-goblin-hands-free.md) and the
 [layers diagram](diagrams/02-layers.drawio.svg).
 
+On a paired device, the reply to a voice message or hands-free request is also read aloud. The gateway
+makes the audio, which needs a Mac; the client plays it once and keeps nothing. Typed and dictated
+messages get text only. While it speaks, hands-free does not listen and the state reads **Speaking the
+reply…**; **Stop speaking** ends it and listening resumes. Mute, a manual recording or another
+conversation also end it. **Speak replies to voice requests** in **Hands-free options** turns it off for
+this device. If speech fails, the text stays and a notice says so; a gateway that cannot speak is
+explained beside that option. See [ADR-0101](decisions/ADR-0101-spoken-replies.md).
+
 Hands-free requires a secure context, microphone permission, AudioWorklet, local speech assets
 and cross-tab Web Locks. It shares the microphone with setup, manual voice and dictation. Finish
 or discard another draft or unresolved request before resuming it. Playback, mute, disable,

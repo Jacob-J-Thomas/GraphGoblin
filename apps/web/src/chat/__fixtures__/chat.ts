@@ -53,6 +53,9 @@ export function mockChatClient() {
       .fn<ChatClient['cancel']>()
       .mockResolvedValue({ ...turn, runStatus: 'cancelled', response: undefined }),
     transcribe: vi.fn<ChatClient['transcribe']>(),
+    speech: vi.fn<ChatClient['speech']>(() =>
+      Promise.resolve(new Blob(['RIFF'], { type: 'audio/wav' })),
+    ),
     upload: vi.fn<ChatClient['upload']>().mockResolvedValue({
       id: '01J00000000000000000000006',
       mimeType: 'audio/webm',
