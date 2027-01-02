@@ -651,13 +651,18 @@ another device's active capture.
 The visible states distinguish loading, waiting for “Hey Goblin”, waiting for request speech,
 recording, pending send, finalizing, sending, waiting for the reply, muted, paused and unavailable.
 During a request, **Send request now** ends it deliberately and **Cancel request recording**
-discards it. If no request is verified, five seconds without detected speech abandons the wake;
-the shorter request-silence setting never ends a wake-only candidate. Audio detected as speech
-can extend that wait within the bounded capture. The selected silence interval starts after
-request speech and ignores short knocks, steady room noise and sound much quieter than the talker. During automatic pending Send, resumed speech continues the same request. Manual Send preserves its final captured frames and
+discards it. If no request follows, five seconds
+abandon the wake; the shorter request-silence setting never ends a wake-only candidate. The selected
+silence interval starts after request speech. It ignores short knocks, room noise and sound clearly
+quieter than the wake phrase, and short bursts from a television do not restart it. Speech that
+resumes before the request has ended continues it. It ends about 2 seconds after the talker stops with the
+2.5-second default, because only a fifth of the interval may still be speech. After a long pause, or two shorter ones, it can
+end sooner, right after one short word. Choose a longer **Silence before Send** if you pause often. Another voice or a television as loud as the
+talker can keep the request open; **Send request now** ends it. Manual Send preserves its final captured frames and
 releases the microphone at its acknowledged endpoint while local recognition finishes; later
-speech does not extend that clip. A wake phrase alone, a rejected similar phrase or a wake with
-no request sends nothing. The client cuts at the locally verified wake-word end and trims
+speech does not extend that clip. A wake phrase alone sends nothing. A phrase that sounds almost the
+same, such as “hey gobbling”, is usually taken for the wake, and rarely so is other speech close to the
+microphone; what follows is then sent. Mute hands-free when that matters. The client cuts at the locally verified wake-word end and trims
 post-speech silence, then submits one canonical voice message through the ordinary chat route.
 It keeps the current paired identity and conversation throughout. Within the same page, the
 exact request's proven successful turn and reply automatically return to standby without another

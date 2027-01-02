@@ -73,6 +73,8 @@ interface Capture {
   resetPending?: boolean;
   core: HandsFreeCaptureSession;
   generation: number;
+  /** Fixed for this capture, like the identity. */
+  silenceMs: number;
   warm: WarmResources;
   lease: MicrophoneCaptureLease;
   stream?: MediaStream;
@@ -291,7 +293,6 @@ export class BrowserHandsFree {
       const lease = claimMicrophoneCapture({ requireCrossTab: true });
       if (!lease) throw new Error('busy');
       const core = new HandsFreeCaptureSession({
-        silenceMs: this.silenceMs,
         preRollMs: PRE_ROLL_MS,
       });
       const capture: Capture = {
@@ -300,6 +301,7 @@ export class BrowserHandsFree {
         deviceId: selectedMicrophoneDevice(),
         core,
         generation: core.arm(identity),
+        silenceMs: this.silenceMs,
         warm,
         lease,
         sequence: 0,
@@ -512,6 +514,7 @@ export class BrowserHandsFree {
               startSample: startSample + offset,
               samples: frame,
               speech,
+              request: capture.warm.engine!.request(capture.silenceMs),
               recognizedThroughSample: capture.warm.engine!.recognizedSample(),
             }),
           );
@@ -548,9 +551,6 @@ export class BrowserHandsFree {
   private events(capture: Capture, events: CaptureEvent[]): void {
     for (const event of events) {
       if (this.capture !== capture) return;
-      if (event.type === 'resumed') {
-        if (capture.activeToken === event.token) capture.activeToken = undefined;
-      }
       if (event.type === 'finalize') {
         capture.activeToken = event.token;
         void this.finalize(capture, event);

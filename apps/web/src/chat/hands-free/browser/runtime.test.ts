@@ -4,7 +4,6 @@ import { MicrophoneCaptureBusyError } from '../../microphone.js';
 import type * as MicrophoneModule from '../../microphone.js';
 import {
   LocalEngineOverloadError,
-  verifiedWake,
   type LocalEngineCallbacks,
   type LocalSpeechEngine,
   type LocalWakeBoundary,
@@ -117,12 +116,26 @@ function fixture(
   let proof: LocalWakeBoundary | undefined = {
     phraseStartSample: 0,
     phraseEndSample: 320,
-    requestSpeech: { startSample: 320, endSample: 640 },
   };
+  /** Like the real endpoint detector: loud frames after the verified phrase, then silence. */
+  let phraseEnd = Infinity;
+  let heardSamples = 0;
+  let extent: { startSample: number; endSample: number } | undefined;
   let heldFinal: (() => void) | undefined;
   let holdFinal = false;
   const engine: LocalSpeechEngine = {
-    speech: vi.fn((samples: Float32Array) => samples.some((value) => Math.abs(value) > 0.01)),
+    speech: vi.fn((samples: Float32Array) => {
+      const loud = samples.some((value) => Math.abs(value) > 0.01);
+      const startSample = heardSamples;
+      heardSamples += samples.length;
+      if (loud && !extent && heardSamples > phraseEnd) extent = { startSample, endSample: 0 };
+      if (loud && extent) extent.endSample = heardSamples;
+      return loud;
+    }),
+    request: vi.fn(
+      (silenceMs: number) =>
+        extent && { ...extent, ended: heardSamples - extent.endSample >= silenceMs * 16 },
+    ),
     push: vi.fn(),
     recognizedSample: vi.fn(() => Number.MAX_SAFE_INTEGER),
     flush: vi.fn(async () => {
@@ -132,7 +145,11 @@ function fixture(
         });
       return proof;
     }),
-    reset: vi.fn(),
+    reset: vi.fn((startSample: number) => {
+      heardSamples = startSample;
+      phraseEnd = Infinity;
+      extent = undefined;
+    }),
     dispose: vi.fn(),
   };
   const onReady = vi.fn(
@@ -150,11 +167,16 @@ function fixture(
   instances.push(runtime);
   const start = () => runtime.start('fixed');
   const node = () => Worklet.all.at(-1)!;
+  /** The engine starts judging the request where its verified phrase ended. */
+  const verify = (boundary: LocalWakeBoundary) => {
+    phraseEnd = boundary.phraseEndSample;
+    callbacks.boundary(boundary);
+  };
   const request = () => {
     node().emit(new Float32Array(320).fill(0.25));
+    callbacks.candidate(320);
+    verify(proof!);
     node().emit(new Float32Array(320).fill(0.5));
-    callbacks.candidate(640);
-    callbacks.boundary(proof!);
   };
   const silence = (samples = 40000) => {
     for (let i = 0; i < samples; i += 1600)
@@ -170,6 +192,7 @@ function fixture(
     start,
     node,
     request,
+    verify,
     silence,
     callbacks: () => callbacks,
     setProof: (value: LocalWakeBoundary | undefined) => {
@@ -401,7 +424,21 @@ describe('explicit browser hands-free lifecycle', () => {
     expect(f.onReady).not.toHaveBeenCalled();
   });
 
-  it('permits resumed speech while the final ASR barrier is pending and sends the continued clip once', async () => {
+  it('continues the same clip when speech resumes during pending Send', async () => {
+    const f = fixture();
+    await f.start();
+    f.request();
+    f.silence(32_000);
+    expect(f.runtime.getSnapshot().status).toBe('pending-send');
+    f.node().emit(new Float32Array(160).fill(-0.5));
+    expect(f.runtime.getSnapshot().status).toBe('recording');
+    f.silence();
+    await settle();
+    expect(f.onReady).toHaveBeenCalledOnce();
+    expect(f.onReady.mock.calls[0]![0].byteLength).toBe((320 + 32_000 + 160) * 2);
+  });
+
+  it('never adds speech that follows the ended request while it is being finalized', async () => {
     const f = fixture();
     await f.start();
     f.request();
@@ -411,13 +448,27 @@ describe('explicit browser hands-free lifecycle', () => {
     f.node().emit(new Float32Array(160).fill(-0.5));
     f.finishFinal();
     await settle();
-    expect(f.onReady).not.toHaveBeenCalled();
-    expect(f.runtime.getSnapshot().status).toBe('recording');
-    f.silence();
+    expect(f.onReady).toHaveBeenCalledOnce();
+    expect(f.onReady.mock.calls[0]![0].byteLength).toBe(640);
+  });
+
+  it('applies a changed silence setting at the next start, with the engine still loaded', async () => {
+    const f = fixture();
+    await f.start();
+    f.runtime.setSilenceMs(1000);
+    f.request();
+    f.silence(16_000);
     await settle();
-    f.finishFinal();
+    expect(f.onReady).not.toHaveBeenCalled();
+    f.silence(24_000);
     await settle();
     expect(f.onReady).toHaveBeenCalledOnce();
+    await f.start();
+    expect(f.createEngine).toHaveBeenCalledOnce();
+    f.request();
+    f.silence(16_000);
+    await settle();
+    expect(f.onReady).toHaveBeenCalledTimes(2);
   });
 
   it('flushes final partial speech frames after manual Send and wins a timer race only once', async () => {
@@ -500,16 +551,9 @@ describe('explicit browser hands-free lifecycle', () => {
     },
   );
 
-  it.each([
-    { priorProof: true, earlyFinalWord: false, completion: 'ready' },
-    { priorProof: false, earlyFinalWord: true, completion: 'ready' },
-    { priorProof: false, earlyFinalWord: false, completion: 'no-proof' },
-    { priorProof: true, earlyFinalWord: true, completion: 'timeout' },
-    { priorProof: true, earlyFinalWord: true, completion: 'cancel' },
-    { priorProof: true, earlyFinalWord: true, completion: 'playback' },
-  ])(
-    'keeps the runtime cap and final lexical proof aligned: %j',
-    async ({ priorProof, earlyFinalWord, completion }) => {
+  it.each(['ready', 'timeout', 'cancel', 'playback'])(
+    'ends a request that never pauses at the recording limit: %s',
+    async (completion) => {
       const f = fixture();
       let edgeSamples: number[] = [];
       f.onReady.mockImplementation((pcm: ArrayBuffer) => {
@@ -519,27 +563,8 @@ describe('explicit browser hands-free lifecycle', () => {
       });
       await f.start();
       f.node().hold = true;
-      f.node().emit(new Float32Array(320).fill(0.25));
-      f.node().emit(new Float32Array(320).fill(0.5));
-      f.callbacks().candidate(640);
-      const wake = [
-        { word: 'hey', start: 0, end: 0.01 },
-        { word: 'goblin', start: 0.01, end: 0.02 },
-      ];
-      const goblin = { word: 'goblin', start: 0.01, end: 0.02 };
-      const early = { word: 'first', start: 0.02, end: 0.04 };
-      if (priorProof) f.callbacks().boundary(verifiedWake(wake, [goblin, early], 0, 640)!);
-      while (f.node().frames < (priorProof ? 1_920_640 : 2_192_640))
-        f.node().emit(new Float32Array(1600).fill(0.5));
-      f.node().emit(new Float32Array(160).fill(0.5));
-      const through = f.node().frames;
-      const final = verifiedWake(
-        wake,
-        [goblin, ...(earlyFinalWord ? [early] : []), { word: 'tail', start: 120.01, end: 120.05 }],
-        0,
-        through,
-      )!;
-      f.setProof(final);
+      f.request();
+      while (f.node().frames < 1_920_640) f.node().emit(new Float32Array(1600).fill(0.5));
       f.holdFinal();
       f.node().flush();
       await settle();
@@ -557,7 +582,7 @@ describe('explicit browser hands-free lifecycle', () => {
       else if (completion === 'playback') {
         f.runtime.setPlaybackActive(true);
         f.runtime.setPlaybackActive(false);
-      } else f.callbacks().boundary(final);
+      }
       f.finishFinal();
       await settle();
       if (completion === 'ready') {
@@ -568,8 +593,6 @@ describe('explicit browser hands-free lifecycle', () => {
         expect(edgeSamples).toEqual([16_384, 16_384]);
       } else expect(f.onReady).not.toHaveBeenCalled();
       expect(f.runtime.getSnapshot()).toMatchObject({ active: false, dirty: false });
-      f.callbacks().boundary(final);
-      f.finishFinal();
       f.runtime.manualSend();
       await settle();
       expect(f.onReady).toHaveBeenCalledTimes(completion === 'ready' ? 1 : 0);
@@ -622,20 +645,13 @@ describe('explicit browser hands-free lifecycle', () => {
     f.node().emit(new Float32Array(320).fill(0.25));
     f.node().emit(new Float32Array(160));
     f.callbacks().candidate(480);
-    f.callbacks().boundary({ phraseStartSample: 0, phraseEndSample: 320 });
+    f.verify({ phraseStartSample: 0, phraseEndSample: 320 });
     f.silence(48_000);
     await settle();
     expect(f.runtime.getSnapshot().status).toBe('waiting-speech');
     expect(f.engine.flush).not.toHaveBeenCalled();
     expect(f.onReady).not.toHaveBeenCalled();
     f.node().emit(new Float32Array(320).fill(0.5));
-    const proof = {
-      phraseStartSample: 0,
-      phraseEndSample: 320,
-      requestSpeech: { startSample: 48_480, endSample: 48_800 },
-    };
-    f.setProof(proof);
-    f.callbacks().boundary(proof);
     f.silence(16_000);
     await settle();
     expect(f.onReady).toHaveBeenCalledOnce();
@@ -743,7 +759,7 @@ describe('explicit browser hands-free lifecycle', () => {
     f.setProof({ phraseStartSample: 16000, phraseEndSample: 16320 });
     f.node().emit(new Float32Array(320).fill(0.25));
     f.callbacks().candidate(16320);
-    f.callbacks().boundary({ phraseStartSample: 16000, phraseEndSample: 16320 });
+    f.verify({ phraseStartSample: 16000, phraseEndSample: 16320 });
     f.silence(80000);
     await settle();
     expect(f.onReady).not.toHaveBeenCalled();
@@ -1064,12 +1080,8 @@ describe('explicit browser hands-free lifecycle', () => {
     f.node().emit(new Float32Array(640).fill(0.25));
     f.silence(160_000);
     f.callbacks().candidate(160_640);
-    f.callbacks().boundary({
-      phraseStartSample: 0,
-      phraseEndSample: 320,
-      requestSpeech: { startSample: 320, endSample: 640 },
-    });
-    await vi.waitFor(() => expect(f.engine.flush).toHaveBeenCalledOnce());
+    f.verify({ phraseStartSample: 0, phraseEndSample: 320 });
+    expect(f.runtime.getSnapshot().status).toBe('waiting-speech');
   });
 
   it('keeps a wake while its verification is behind live audio', async () => {
